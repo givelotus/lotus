@@ -27,6 +27,15 @@ height 0, and every reward display names the genesis block instead
 (`addBlockTotals` in [stats/chronik_proxy.go](stats/chronik_proxy.go),
 mirrored in [server.mjs](server.mjs)).
 
+The block and transaction pages lead with formatted facts
+([app/components/FactList.vue](app/components/FactList.vue)) and fold every raw
+field once under one collapsed Details section; exact values stay on hover.
+Difficulty is derived from the header bits by
+[src/block-header.ts](src/block-header.ts), pinned to the stats server's value
+by `tests/block-header.test.mjs` and `stats/block_header_difficulty_test.go`.
+The live check (`tests/browser-live-economic.mjs`) opens that section to read
+the genesis coinbase hex.
+
 ## Explorer ancestry
 
 Maff’s [LotusiaStewardship explorer](https://github.com/LotusiaStewardship/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) and [personal repository](https://github.com/maff1989/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) resolve to the same 2.4.7 commit. Its README lists the historical GiveLotus explorer host. That stack uses Express, Pug, MongoDB, RPC, and Chronik. The current GiveLotus dashboard serves different assets. Its exact source lineage has not been verified.

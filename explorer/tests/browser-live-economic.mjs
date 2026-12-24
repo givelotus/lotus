@@ -116,7 +116,9 @@ try{
       assert.equal(await page.locator('dt',{hasText:'Block reward'}).count(),0);
       await page.getByRole('link',{name:'Genesis transaction'}).click();
       await page.waitForURL(/\/tx\/[0-9a-f]{64}$/);
-      const coinbaseHex=page.locator('.coinbase-data-hex');
+      await page.locator('[data-testid="tx-hero"] .fact',{hasText:'Fee'}).getByText('Coinbase').waitFor();
+      await page.locator('[data-testid="tx-details"] > summary').click();
+      const coinbaseHex=page.locator('[data-testid="tx-details"] .coinbase-data-hex');
       await coinbaseHex.waitFor();
       assert.match(await coinbaseHex.textContent(),/^[0-9a-f]+$/);
       await checkWidths('genesis coinbase');

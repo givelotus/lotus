@@ -96,13 +96,13 @@ function wireIdentity(label: string, value: Json | undefined, route: string) {
   return copyableWrap(anchor, id, label);
 }
 
-function nativeAmount(atoms: Json | undefined): string {
+export function nativeAmount(atoms: Json | undefined): string {
   const exact = BigInt(String(atoms));
   const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
   return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '') + ' ' + nativeTicker();
 }
 
-function amount(record: ObjectValue) {
+export function amount(record: ObjectValue) {
   return record.has_token ? String(record.value) + ' asset units' : nativeAmount(record.value);
 }
 
@@ -476,26 +476,6 @@ function blockRows(items: ObjectValue[]) {
   return wrap;
 }
 
-export function blockSummary(record: ObjectValue) {
-  const summary: [string, string][] = [
-    ['Block height', String(record.height)],
-    ['Block time', blockTime(record.time)],
-    ['Transactions', String(record.tx_count)],
-    ['Confirmations', String(record.confirmations)],
-    ['Block finalized', record.finality === 'finalized' ? 'Yes' : 'Unknown'],
-  ];
-  if (!record.totals) return [fields(summary)];
-
-  const totals = object(record.totals);
-  summary.push(
-    ['Amount spent', String(totals.spent_atoms)],
-    totals.reward_atoms === null ? ['Genesis outputs', String(totals.genesis_output_atoms)] : ['Block reward', String(totals.reward_atoms)],
-    ['Transaction outputs (including burns)', String(totals.sent_atoms)],
-    ['Amount burned', String(totals.burned_atoms)],
-  );
-  return [fields(summary), node('p', 'Totals can include both Lotus amounts and token units.')];
-}
-
 export interface BlockTransactionsOptions {
   showBlockColumn?: boolean;
   onExpand?: (transaction: ObjectValue, container: HTMLElement) => Promise<void>;
@@ -762,34 +742,6 @@ export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
   return txBadge(label, 'confirmed');
 }
 
-export function transactionSummary(record: ObjectValue, raw: HTMLElement) {
-  const hasLocation = record.location !== null && typeof record.location === 'object' && !Array.isArray(record.location);
-  const statusBar = node('div');
-  statusBar.className = 'tx-status-bar';
-  statusBar.append(transactionFinalityBadge(record));
-  const statusMeta = node('span');
-  statusMeta.className = 'tx-status-meta';
-  if (hasLocation) {
-    const location = object(record.location);
-    statusMeta.append('Included in ', link('/blocks/' + String(location.block_id), 'block ' + String(location.height)));
-    if (record.finality === 'finalized') statusMeta.append(' · Finalized');
-  } else {
-    statusMeta.textContent = 'Not yet included in a block';
-  }
-  statusBar.append(statusMeta);
-  const technical = node('div');
-  technical.append(fields([
-    ['Inputs and outputs', String(record.input_count) + ' inputs · ' + String(record.output_count) + ' outputs'],
-    ['Encoded size', String(record.wire_size) + ' bytes'],
-    ['Wire hash', wireIdentity('Wire hash', record.txhash, '/transactions/by-hash/')],
-  ]), raw);
-  return [
-    statusBar,
-    fields([['Transaction ID', wireIdentity('Transaction ID', record.txid, '/transactions/by-id/')]]),
-    details('Technical details', technical),
-  ];
-}
-
 const NULL_HASH = /^0{64}$/;
 
 export function hasNormalizedCoinbaseSelector(record: ObjectValue): boolean {
@@ -826,7 +778,36 @@ function txLinkBadge(label: string, route: string, variant: TxBadgeVariant, titl
   return el;
 }
 
-export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string) {
+/** What an input spends or reads, for a summary row. */
+export function inputSource(record: ObjectValue, blockHeight?: string): HTMLElement {
+  const wrap = node('span');
+  wrap.className = 'tx-input-source';
+  const previous = String(record.prev_txid), index = String(record.prev_index);
+  const outpoint = (label: string) => {
+    const anchor = link('/outputs/' + previous + '/' + index, previous.slice(0, 10) + '…' + previous.slice(-6) + ':' + index);
+    anchor.className = 'id-pill id-pill-link';
+    anchor.title = previous + ':' + index;
+    anchor.setAttribute('aria-label', label + ' ' + previous + ':' + index);
+    return anchor;
+  };
+  if (record.kind === 'spend' || record.kind === 'legacy_spend') wrap.append(outpoint('Previous output'));
+  else if (record.kind === 'expired_spend') wrap.append(node('span', 'Expired coin '), outpoint('Previous output'));
+  else if (record.kind === 'read') wrap.append(txBadge('Read', 'read'), outpoint('Referenced output'));
+  else if (record.kind === 'mint') wrap.append(txBadge('Token', 'token'), node('span', ' Mint'));
+  else wrap.append(txBadge('Coinbase', 'coinbase'), node('span', blockHeight === '0' ? ' Genesis' : ' Block reward'));
+  return wrap;
+}
+
+/** The amount an input brings in, when the spent coin is resolved. */
+export function inputAmount(record: ObjectValue): string | null {
+  const resolved = record.resolved_coin;
+  if (!resolved || typeof resolved !== 'object' || Array.isArray(resolved)) return null;
+  const output = (resolved as ObjectValue).output;
+  return output && typeof output === 'object' && !Array.isArray(output) ? amount(output as ObjectValue) : null;
+}
+
+/** `compact` leaves out the title badges and amount, for a card listed under a summary table that shows them. */
+export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string, compact = false) {
   const card = node('article');
   card.className = 'flow-card flow-card-input';
   const desc: [string, string | HTMLElement][] = [];
@@ -872,9 +853,9 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   head.className = 'flow-card-head';
   const titleWrap = node('div');
   titleWrap.className = 'flow-card-title';
-  titleWrap.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), ...badges);
+  titleWrap.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), ...(compact ? [] : badges));
   head.append(titleWrap);
-  if (headerAmount) {
+  if (headerAmount && !compact) {
     const amt = node('span', headerAmount);
     amt.className = 'flow-card-amount';
     head.append(amt);
@@ -886,13 +867,16 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   return card;
 }
 
-/** Adds the coinbase data (or legacy input script) of an input to its card: readable text first, then the exact hex. */
-export function appendCoinbaseData(card: HTMLElement, hex: string, label = 'Coinbase data') {
+/**
+ * Adds the coinbase data (or legacy input script) of an input to its card:
+ * readable text first, unless `withText` is false, then the exact hex.
+ */
+export function appendCoinbaseData(card: HTMLElement, hex: string, label = 'Coinbase data', withText = true) {
   const list = card.querySelector('dl');
   if (!list) return;
   const detail = node('dd');
   detail.className = 'coinbase-data';
-  for (const text of coinbaseText(hex)) {
+  for (const text of withText ? coinbaseText(hex) : []) {
     const line = node('p');
     line.className = 'coinbase-data-text';
     line.append(node('bdi', text));
@@ -910,7 +894,8 @@ export function transactionStatusLabel(value: Json | undefined) {
   return 'Confirmed';
 }
 
-export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement) {
+/** `compact` leaves out the badges and amount, for a card listed under a summary table that shows them. */
+export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement, compact = false) {
   const card = node('article');
   card.className = 'flow-card flow-card-output';
   const spend = record.spend === null ? undefined : object(record.spend);
@@ -951,6 +936,33 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     raw,
   );
 
+  const badges = compact ? [] : outputBadges(record);
+
+  const head = node('div');
+  head.className = 'flow-card-head';
+  const titleWrap = node('div');
+  titleWrap.className = 'flow-card-title';
+  const title = node('h4', detailLink ? undefined : 'Output ' + String(record.out_idx));
+  if (detailLink) title.append(detailLink);
+  titleWrap.append(title, ...badges);
+  head.append(titleWrap);
+  if (!compact) {
+    const amt = node('span', formattedValue);
+    amt.className = 'flow-card-amount';
+    head.append(amt);
+  }
+
+  if (rows.length) card.append(head, fields(rows), details('Technical details', technical));
+  else card.append(head, details('Technical details', technical));
+  return card;
+}
+
+/** Spend state and kind badges of an output. */
+export function outputBadges(record: ObjectValue): HTMLElement[] {
+  const spend = record.spend === null || record.spend === undefined ? undefined : object(record.spend);
+  const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
+  const paths = record.paths as Json[][];
+  const branches = record.branches as string[];
   const badges: HTMLElement[] = [];
   const creation = record.creation !== null && typeof record.creation === 'object' && !Array.isArray(record.creation)
     ? record.creation as ObjectValue
@@ -987,20 +999,7 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     badges.push(txBadge('Contract', 'contract'));
   }
 
-  const head = node('div');
-  head.className = 'flow-card-head';
-  const titleWrap = node('div');
-  titleWrap.className = 'flow-card-title';
-  const title = node('h4', detailLink ? undefined : 'Output ' + String(record.out_idx));
-  if (detailLink) title.append(detailLink);
-  titleWrap.append(title, ...badges);
-  const amt = node('span', formattedValue);
-  amt.className = 'flow-card-amount';
-  head.append(titleWrap, amt);
-
-  if (rows.length) card.append(head, fields(rows), details('Technical details', technical));
-  else card.append(head, details('Technical details', technical));
-  return card;
+  return badges;
 }
 
 const labelAcronyms: Readonly<Record<string, string>> = {

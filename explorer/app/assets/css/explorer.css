@@ -285,3 +285,28 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   .stat-grid--glance .stat-tile__value { font-size: 1.1rem; }
   .stat-grid--glance .stat-tile__detail { font-size: .75rem; }
 }
+
+/* Record pages: facts at a glance, and one folded details section. */
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .6rem 1rem; margin: 0; }
+.fact-grid .fact { min-inline-size: 0; }
+.fact-grid dt { color: var(--ui-ink-muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.fact-grid dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; display: grid; }
+.fact-rows { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr); gap: .4rem .9rem; margin: .6rem 0; }
+.fact-rows .fact { display: contents; }
+.fact-rows dt { color: var(--ui-ink-muted); font-size: .86rem; }
+.fact-rows dd { margin: 0; overflow-wrap: anywhere; min-inline-size: 0; }
+.fact__detail { color: var(--ui-ink-secondary); font-size: .82rem; font-weight: 500; }
+.record-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-inline-size: 0; }
+.record-details > *, .fact-rows dd > * { min-inline-size: 0; max-inline-size: 100%; }
+.record-details > summary { font-size: 1rem; }
+.record-details h4 { margin: .9rem 0 .2rem; font-size: .95rem; }
+.record-message { margin: 0; font-size: 1.08rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.record-table .mono, .record-table .id-pill { font-family: var(--lotus-font-mono, monospace); font-size: .84rem; }
+.record-table td { overflow-wrap: anywhere; }
+@media (max-width: 42rem) {
+  .fact-rows { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .fact-rows dd { margin-block-end: .45rem; }
+}
+.record-table .id-pill, .record-details code { white-space: normal; overflow-wrap: anywhere; word-break: break-all; max-inline-size: 100%; }
+.record-details .flow-card, .record-details dl, .record-details dd { min-inline-size: 0; max-inline-size: 100%; }
+.record-table .tx-badge { white-space: nowrap; }

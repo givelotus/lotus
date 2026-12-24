@@ -75,8 +75,8 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await paymentLookup.getAttribute('aria-invalid'), 'true');
     await paymentLookup.fill(txid);
     await paymentLookup.press('Enter');
-    await page.getByRole('heading', {name: 'Amounts in this transaction'}).waitFor();
-    await page.getByText(/Included in block/).waitFor();
+    await page.getByRole('heading', {name: 'Outputs', exact: true}).waitFor();
+    await page.locator('[data-testid="tx-hero"] .fact', {hasText: 'Block'}).first().waitFor();
     assert.equal(new URL(page.url()).hash, '#/transactions/by-id/' + txid);
     await noOverflow();
 
