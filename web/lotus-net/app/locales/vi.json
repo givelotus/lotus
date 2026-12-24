@@ -126,8 +126,8 @@
     "ecosystem": "Hệ sinh thái",
     "faq": "Câu hỏi thường gặp",
     "support": "Ủng hộ",
+    "donate": "Quyên góp",
     "socialLinks": "Mạng xã hội & Ủng hộ",
-    "supportPatreon": "Ủng hộ trên Patreon",
     "tour": "Tham quan",
     "useGroup": "Sử dụng",
     "buildGroup": "Xây dựng",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Chính sách quyền riêng tư",
     "securityHeading": "Nhắc nhở bảo mật",
     "securityBody": "Đội ngũ hỗ trợ Lotus và Vase không bao giờ yêu cầu cụm từ hạt giống, khóa riêng tư hay các phần khôi phục của bạn. Đừng bao giờ chia sẻ chúng với bất kỳ ai."
+  },
+  "donatePage": {
+    "metaTitle": "Quyên góp",
+    "metaDescription": "Vì sao Lotus cần đô la Mỹ ngay lúc này, và các hạng Patreon chi trả cho việc phát triển.",
+    "eyebrow": "Quyên góp",
+    "headingFirst": "Lotus miễn phí.",
+    "headingSecond": "Xây dựng nó tốn đô la.",
+    "lead": "Tư cách thành viên miễn phí và sẽ luôn miễn phí. Dùng Lotus miễn phí và sẽ luôn miễn phí. Công sức phía sau được trả bằng đô la, và những người ủng hộ trên Patreon chi trả.",
+    "whyHeading": "Vì sao là đô la, và vì sao là bây giờ",
+    "reasons": {
+      "bills": {
+        "title": "Hóa đơn tính bằng đô la.",
+        "body": "Máy chủ, máy build, tên miền và phí cửa hàng ứng dụng được tính hằng tháng bằng đô la. XPI chưa thể trả được."
+      },
+      "market": {
+        "title": "XPI chưa có thị trường.",
+        "body": "Mạng chính bắt đầu ngày 21 tháng 12 năm 2026. Chưa có nơi nào để đổi XPI lấy đô la."
+      },
+      "treasury": {
+        "title": "Chúng tôi không bán quỹ dự trữ.",
+        "body": "Chúng tôi muốn được người ủng hộ tài trợ hơn là bán coin để trang trải chi phí."
+      },
+      "time": {
+        "title": "Đô la mua thời gian phát triển.",
+        "body": "Kỹ sư làm toàn thời gian cho node, Vase, Explorer và trình biên dịch."
+      }
+    },
+    "tiersHeading": "Chọn một hạng",
+    "join": "Tham gia trên Patreon ↗",
+    "closing": "Dùng Lotus miễn phí. Ủng hộ nếu bạn có thể."
   },
   "specPage": {
     "titleSuffix": "Đặc tả",

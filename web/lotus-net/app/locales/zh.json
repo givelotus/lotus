@@ -126,8 +126,8 @@
     "ecosystem": "生态",
     "faq": "常见问题",
     "support": "支持我们",
+    "donate": "捐助",
     "socialLinks": "社交与支持",
-    "supportPatreon": "在 Patreon 支持",
     "tour": "导览",
     "useGroup": "使用",
     "buildGroup": "构建",
@@ -4073,6 +4073,36 @@
     "privacyLink": "隐私政策",
     "securityHeading": "安全提醒",
     "securityBody": "Lotus 和 Vase 支持人员绝不会向您索要助记词、私钥或恢复分片。请勿向任何人透露这些信息。"
+  },
+  "donatePage": {
+    "metaTitle": "捐助",
+    "metaDescription": "Lotus 现在为什么需要美元，以及为开发买单的 Patreon 档位。",
+    "eyebrow": "捐助",
+    "headingFirst": "Lotus 免费。",
+    "headingSecond": "构建它要花美元。",
+    "lead": "会员免费，永远免费。使用 Lotus 免费，永远免费。背后的工作用美元支付，由 Patreon 上的支持者承担。",
+    "whyHeading": "为什么是美元，为什么是现在",
+    "reasons": {
+      "bills": {
+        "title": "账单以美元结算。",
+        "body": "服务器、构建机器、域名和应用商店费用每月都以美元计费。XPI 还付不了这些账单。"
+      },
+      "market": {
+        "title": "XPI 还没有市场。",
+        "body": "主网于 2026 年 12 月 21 日启动。目前还没有地方能把 XPI 换成美元。"
+      },
+      "treasury": {
+        "title": "我们不卖金库。",
+        "body": "我们宁愿由支持者资助，也不卖币来支付开销。"
+      },
+      "time": {
+        "title": "美元换来开发时间。",
+        "body": "全职投入节点、Vase、Explorer 和编译器的工程开发。"
+      }
+    },
+    "tiersHeading": "选择档位",
+    "join": "在 Patreon 加入 ↗",
+    "closing": "免费使用 Lotus。有余力就支持它。"
   },
   "specPage": {
     "titleSuffix": "规范",
