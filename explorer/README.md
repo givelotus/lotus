@@ -8,7 +8,7 @@ are exact integer strings. A pinned Explorer can look up an unconfirmed or
 Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
 index for block locations, transaction history and wire bytes.
 
-A block can display a **Miner message** from a recognized Lotus V2
+A block can display a **Coinbase message** from a recognized Lotus
 `lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
 bounded wire reference in the same pinned observation and shows valid text
 in isolation. Unrecognized or invalid messages remain opaque. Inclusion

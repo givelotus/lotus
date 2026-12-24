@@ -126,7 +126,7 @@ async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string 
       const label = input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data';
       appendCoinbaseData(cards[i]!, hex, label, false);
       const texts = coinbaseText(hex);
-      if (texts.length) found.push({ label, texts });
+      if (texts.length) found.push({ label: input.kind === 'legacy_coinbase' ? 'Message' : 'Coinbase message', texts });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) throw error;
       onError(error);
@@ -312,9 +312,12 @@ async function inspectWire(offset = '0') {
     <template v-if="tx">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="tx-hero">
         <RecordMount :nodes="statusNodes" />
-        <div v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
-          <p v-for="(text, j) in message.texts" :key="j" class="record-message"><bdi class="coinbase-data-text">{{ text }}</bdi></p>
-        </div>
+        <dl v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
+          <div class="fact">
+            <dt>{{ message.label }}</dt>
+            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><bdi class="coinbase-data-text">{{ text }}</bdi></dd>
+          </div>
+        </dl>
         <FactList :facts="facts" grid />
         <LotusCopyField label="Transaction ID" :value="String(tx.txid)" monospace />
         <RecordMount :nodes="watchNodes" />
