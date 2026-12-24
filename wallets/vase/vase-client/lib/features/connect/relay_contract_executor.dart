@@ -476,11 +476,32 @@ class RelayContractCallExecutor {
         ? (intent['memo']! as String).trim()
         : null;
 
-    // 4. Validate and authenticate every contract input & its witnesses.
+    // 4. Compute wallet-owned roots (HD keys — both standard branchRoot and
+    //    HolderWallet<pubkey> — plus ONLY this verified session origin's
+    //    SLIP-13 identity roots) and validate every contract input & witness.
+    final walletOwnedRoots = <String>{
+      for (final r in originIdentityRoots) r.toLowerCase(),
+    };
+    for (final k in wallet.keys.keys) {
+      walletOwnedRoots.add(k.branchRootHex.toLowerCase());
+      walletOwnedRoots.add(
+        HEX
+            .encode(
+              branchLeaf(
+                lotusHolderWalletProgram(k.key.xOnlyPublicKey),
+                commitments: wallet.keys.commitments,
+              ),
+            )
+            .toLowerCase(),
+      );
+    }
+    bool ownsRoot(String rootHex) =>
+        walletOwnedRoots.contains(rootHex.toLowerCase());
+
     final preparedSpendInputs = <ContractSpendInput>[];
     final contractCoins = <V2Output>[];
     final seenOutpoints = <String>{};
-    final allSpentContractRoots = <String>{contractRoot};
+    final allSpentContractRoots = <String>{contractRoot.toLowerCase()};
     final allMethodNames = <String>{topMethodName};
     final tokenRulesByTokenId = <String, String>{};
 
@@ -490,9 +511,8 @@ class RelayContractCallExecutor {
         throw _ContractCallRejection('Invalid contractInputs[$i] object.');
       }
       final entry = _stringKeyMap(rawEntry);
-      final prevTxid = _decodeHexExact(
+      final prevTxid = _decodeRpcTxid(
         entry['prevTxid'],
-        32,
         'contractInputs[$i].prevTxid',
       );
       final prevIndex = _parseUint32(
@@ -509,15 +529,18 @@ class RelayContractCallExecutor {
       }
 
       final outpointKey = '${HEX.encode(prevTxid)}:$prevIndex';
+      final displayOutpoint = '${wireTxidBytesToRpcHex(prevTxid)}:$prevIndex';
       if (!seenOutpoints.add(outpointKey)) {
-        throw _ContractCallRejection('Duplicate input outpoint $outpointKey.');
+        throw _ContractCallRejection(
+          'Duplicate input outpoint $displayOutpoint.',
+        );
       }
 
       // Fetch coin from Vase's own node/Chronik; NEVER trust entry['coin'].
       final resolvedCoin = await coinResolver(prevTxid, prevIndex);
       if (resolvedCoin == null) {
         throw _ContractCallRejection(
-          'Contract input $outpointKey was not found on chain.',
+          'Contract input $displayOutpoint was not found on chain.',
         );
       }
       if (resolvedCoin.isBurn) {
@@ -619,7 +642,7 @@ class RelayContractCallExecutor {
       }
 
       for (final b in resolvedCoin.branches) {
-        allSpentContractRoots.add(HEX.encode(b));
+        allSpentContractRoots.add(HEX.encode(b).toLowerCase());
       }
       if (resolvedCoin.hasToken &&
           resolvedCoin.branches.length == 2 &&
@@ -627,9 +650,20 @@ class RelayContractCallExecutor {
           resolvedCoin.paths.single.length == 2 &&
           resolvedCoin.paths.single[0] == 0 &&
           resolvedCoin.paths.single[1] == 1) {
-        tokenRulesByTokenId[HEX.encode(resolvedCoin.tokenId!)] = HEX.encode(
-          resolvedCoin.branches[0],
-        );
+        final tid = HEX.encode(resolvedCoin.tokenId!).toLowerCase();
+        final b0 = HEX.encode(resolvedCoin.branches[0]).toLowerCase();
+        final b1 = HEX.encode(resolvedCoin.branches[1]).toLowerCase();
+        if (ownsRoot(b0) && !ownsRoot(b1)) {
+          tokenRulesByTokenId[tid] = b1;
+        } else if (ownsRoot(b1) && !ownsRoot(b0)) {
+          tokenRulesByTokenId[tid] = b0;
+        } else if (b0 == universalStandardTransferRulesRootHex) {
+          tokenRulesByTokenId[tid] = b0;
+        } else if (b1 == universalStandardTransferRulesRootHex) {
+          tokenRulesByTokenId[tid] = b1;
+        } else {
+          tokenRulesByTokenId.putIfAbsent(tid, () => b0);
+        }
       }
 
       preparedSpendInputs.add(
@@ -760,31 +794,13 @@ class RelayContractCallExecutor {
       );
     }
 
-    // 8. Compute exact net XPI & token changes (recognizing wallet HD keys —
-    //    both standard branchRoot and HolderWallet<pubkey> — plus ONLY this
-    //    verified session origin's SLIP-13 identity roots).
-    final walletOwnedRoots = <String>{...originIdentityRoots};
-    for (final k in wallet.keys.keys) {
-      walletOwnedRoots.add(k.branchRootHex.toLowerCase());
-      walletOwnedRoots.add(
-        HEX
-            .encode(
-              branchLeaf(
-                lotusHolderWalletProgram(k.key.xOnlyPublicKey),
-                commitments: wallet.keys.commitments,
-              ),
-            )
-            .toLowerCase(),
-      );
-    }
-    bool ownsRoot(String rootHex) =>
-        walletOwnedRoots.contains(rootHex.toLowerCase());
-
+    // 8. Compute exact net XPI & token changes.
     final accounting = _computeAccounting(
       contractCoins: contractCoins,
       walletCoins: selectedWalletCoins,
       allOutputs: allOutputs,
       spentContractRoots: allSpentContractRoots,
+      walletOwnedRoots: walletOwnedRoots,
       tokenRulesByTokenId: tokenRulesByTokenId,
       ownsRoot: ownsRoot,
     );
@@ -828,7 +844,10 @@ class RelayContractCallExecutor {
     );
 
     // 10. Verify allowance (when autoApproved) or request interactive user approval.
-    final actualOutflow = summary.netXpiOutflowAtoms;
+    final actualOutflow =
+        accounting.thirdPartyNativeOut > summary.netXpiOutflowAtoms
+        ? accounting.thirdPartyNativeOut
+        : summary.netXpiOutflowAtoms;
     final actualTokenOutflows = <String, BigInt>{...summary.netTokenOutflows};
     for (final entry in accounting.thirdPartyTokenOut.entries) {
       final tid = entry.key.toLowerCase();
@@ -905,8 +924,8 @@ class RelayContractCallExecutor {
 
     return RelayRpcExecutionResult.ok(
       <String, Object?>{
-        'txid': HEX.encode(finalized.txid),
-        'txhash': HEX.encode(finalized.txhash),
+        'txid': wireTxidBytesToRpcHex(finalized.txid),
+        'txhash': wireTxidBytesToRpcHex(finalized.txhash),
         'rawTx': HEX.encode(finalized.wire),
         'broadcast': broadcast,
       },
@@ -1229,9 +1248,8 @@ class RelayContractCallExecutor {
           }
           final map = _stringKeyMap(entry);
           return LotusReadInput(
-            txid: _decodeHexExact(
+            txid: _decodeRpcTxid(
               map['prevTxid'],
-              32,
               'reads[$i].prevTxid',
             ),
             index: _parseUint32(map['prevIndex'], 'reads[$i].prevIndex'),
@@ -1374,10 +1392,19 @@ class RelayContractCallExecutor {
         coin.paths.single.length == 2 &&
         coin.paths.single[0] == 0 &&
         coin.paths.single[1] == 1) {
-      // Wallet-owned token coins use a 2-branch conjunction of
-      // [ownerBranch, transferRulesBranch] or [transferRulesBranch, ownerBranch].
-      return ownsRoot(HEX.encode(coin.branches[0])) ||
-          ownsRoot(HEX.encode(coin.branches[1]));
+      final tid = HEX.encode(coin.tokenId!).toLowerCase();
+      final knownRules = tokenRulesByTokenId[tid]?.toLowerCase();
+      final b0 = HEX.encode(coin.branches[0]).toLowerCase();
+      final b1 = HEX.encode(coin.branches[1]).toLowerCase();
+      bool isTokenRules(String rootHex) =>
+          rootHex == universalStandardTransferRulesRootHex ||
+          (knownRules != null && rootHex == knownRules);
+      // A token output is wallet-owned ONLY when the user alone can spend it
+      // (aside from the token's own transfer-rules root). A conjunction with
+      // any third-party branch (e.g. [attacker, user] with paths [[0, 1]])
+      // locks funds and MUST NOT count as the user's.
+      return (ownsRoot(b0) && isTokenRules(b1)) ||
+          (ownsRoot(b1) && isTokenRules(b0));
     }
     return false;
   }
@@ -1387,6 +1414,7 @@ class RelayContractCallExecutor {
     required List<V2SpendableCoin> walletCoins,
     required List<V2Output> allOutputs,
     required Set<String> spentContractRoots,
+    required Set<String> walletOwnedRoots,
     required Map<String, String> tokenRulesByTokenId,
     required bool Function(String rootHex) ownsRoot,
   }) {
@@ -1424,10 +1452,24 @@ class RelayContractCallExecutor {
 
     for (final out in allOutputs) {
       final toWallet = _isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId);
+      final tokenRules = out.hasToken
+          ? tokenRulesByTokenId[HEX.encode(out.tokenId!).toLowerCase()]
+          : null;
+      final excludedContractRoots = <String>{
+        universalStandardTransferRulesRootHex,
+        ...walletOwnedRoots,
+        ?tokenRules,
+      };
       final toContract =
           !out.isBurn &&
           !toWallet &&
-          out.branches.any((b) => spentContractRoots.contains(HEX.encode(b)));
+          isContractContinuationOutput(
+            burn: out.isBurn,
+            branches: [for (final b in out.branches) HEX.encode(b)],
+            paths: out.paths,
+            spentContractRoots: spentContractRoots,
+            excludedRoots: excludedContractRoots,
+          );
       if (out.hasToken) {
         final tid = HEX.encode(out.tokenId!);
         if (toWallet) {
@@ -1627,6 +1669,18 @@ Map<String, Object?> _extractParams(Map<String, Object?> request) {
   final raw = request['params'];
   if (raw is Map) return _stringKeyMap(raw);
   return request;
+}
+
+Uint8List _decodeRpcTxid(Object? raw, String field) {
+  if (raw is! String) {
+    throw _ContractCallRejection('$field must be a 64-character hex txid.');
+  }
+  final trimmed = raw.trim();
+  try {
+    return rpcTxidToWireBytes(trimmed);
+  } on ArgumentError {
+    throw _ContractCallRejection('$field must be a 64-character hex txid.');
+  }
 }
 
 Map<String, Object?> _stringKeyMap(Map raw) => <String, Object?>{

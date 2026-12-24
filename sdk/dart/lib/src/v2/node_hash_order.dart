@@ -71,3 +71,31 @@ enum LotusNodeHashOrder {
 
 /// Default standalone hash text order for Lotus nodes (`reverse-native`).
 const lotusNodeHashOrder = LotusNodeHashOrder.reversed;
+
+/// Reverse the 32-byte order of a 64-hex-character Lotus transaction ID.
+///
+/// `browser-connect/1` uses node JSON-RPC / display byte order for `prevTxid`
+/// and `txid` on the wire (matching `lotusd` JSON-RPC, Chronik HTTP, block
+/// explorers, and dApp APIs). Internal Lotus wire encoding and Chronik
+/// protobufs use raw SHA-256d digest byte order.
+String reverseTxidHex(String hex) => lotusNodeHashOrder.parseDigestHex(hex);
+
+/// Convert a canonical node JSON-RPC / `browser-connect/1` txid hex string
+/// into internal wire/digest byte order (64 lowercase hex characters).
+String rpcTxidToWireHex(String rpcTxid) =>
+    lotusNodeHashOrder.parseDigestHex(rpcTxid);
+
+/// Convert a canonical node JSON-RPC / `browser-connect/1` txid hex string
+/// into internal 32-byte wire/digest bytes.
+Uint8List rpcTxidToWireBytes(String rpcTxid) =>
+    lotusNodeHashOrder.parseDigest(rpcTxid);
+
+/// Convert an internal wire/digest-order txid hex string into canonical node
+/// JSON-RPC / `browser-connect/1` byte order (64 lowercase hex characters).
+String wireTxidToRpcHex(String wireTxid) =>
+    lotusNodeHashOrder.formatDigestHex(wireTxid);
+
+/// Convert internal 32-byte wire/digest txid bytes into canonical node
+/// JSON-RPC / `browser-connect/1` byte order (64 lowercase hex characters).
+String wireTxidBytesToRpcHex(List<int> wireTxid) =>
+    lotusNodeHashOrder.formatDigest(wireTxid);

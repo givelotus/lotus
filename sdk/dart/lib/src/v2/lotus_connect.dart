@@ -771,3 +771,53 @@ LotusAuthRequest parseLotusAuthUri(
     requiredFields: requiredFields,
   );
 }
+
+/// Canonical MAST root of `StandardTransferRules` (edition 2026.2, optimizer v1).
+const String universalStandardTransferRulesRootHex =
+    '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
+
+/// Return true iff an output is a genuine contract continuation:
+/// - it is not a burn output,
+/// - it has non-empty [branches] and [paths], and
+/// - EVERY spend path in [paths] executes at least one branch whose root is in
+///   [spentContractRoots] and not in [excludedRoots] (such as token
+///   transfer-rules roots or wallet-owned roots).
+///
+/// An output such as `branches: [attacker, orderRoot], paths: [[0]]` is
+/// spendable by `attacker` alone (path `[0]` never runs `orderRoot`) and MUST
+/// return `false`.
+bool isContractContinuationOutput({
+  required bool burn,
+  required List<String> branches,
+  required List<List<int>> paths,
+  required Iterable<String> spentContractRoots,
+  Iterable<String> excludedRoots = const <String>[],
+}) {
+  if (burn) return false;
+  if (branches.isEmpty || paths.isEmpty) return false;
+
+  final excluded = <String>{
+    for (final r in excludedRoots)
+      if (r.isNotEmpty) r.toLowerCase(),
+  };
+  final contractRoots = <String>{
+    for (final r in spentContractRoots)
+      if (r.isNotEmpty && !excluded.contains(r.toLowerCase())) r.toLowerCase(),
+  };
+  if (contractRoots.isEmpty) return false;
+
+  for (final path in paths) {
+    if (path.isEmpty) return false;
+    var runsContractBranch = false;
+    for (final branchIdx in path) {
+      if (branchIdx < 0 || branchIdx >= branches.length) {
+        return false;
+      }
+      if (contractRoots.contains(branches[branchIdx].toLowerCase())) {
+        runsContractBranch = true;
+      }
+    }
+    if (!runsContractBranch) return false;
+  }
+  return true;
+}

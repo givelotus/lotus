@@ -1,0 +1,133 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:hex/hex.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lotus_dart/chronik_v2.dart';
+import 'package:lotus_dart/v2.dart';
+import 'package:test/test.dart';
+
+void main() {
+  group('shared contract-continuation vectors (F1)', () {
+    final vectorFile = File(
+      '../typescript/browser-connect/vectors/contract-continuation.json',
+    );
+    final data =
+        jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
+    final cases = (data['cases'] as List<dynamic>).cast<Map<String, dynamic>>();
+
+    test('vector file is present and non-empty', () {
+      expect(
+        data['schema'],
+        equals('lotus-browser-connect-contract-continuation-vectors/1'),
+      );
+      expect(cases, isNotEmpty);
+    });
+
+    for (final testCase in cases) {
+      final name = testCase['name'] as String;
+      test('vector: $name', () {
+        final output = testCase['output'] as Map<String, dynamic>;
+        final branches = (output['branches'] as List<dynamic>).cast<String>();
+        final paths = (output['paths'] as List<dynamic>)
+            .map((p) => (p as List<dynamic>).cast<int>())
+            .toList();
+        final spentRoots = (testCase['spentContractRoots'] as List<dynamic>)
+            .cast<String>();
+        final excludedRoots = (testCase['excludedRoots'] as List<dynamic>)
+            .cast<String>();
+        final expected = testCase['expectedContinuation'] as bool;
+
+        final actual = isContractContinuationOutput(
+          burn: output['burn'] as bool? ?? false,
+          branches: branches,
+          paths: paths,
+          spentContractRoots: spentRoots,
+          excludedRoots: excludedRoots,
+        );
+        expect(actual, equals(expected), reason: testCase['description'] as String?);
+      });
+    }
+  });
+
+  group('shared txid-byte-order vectors (S3)', () {
+    final vectorFile = File(
+      '../typescript/browser-connect/vectors/txid-byte-order.json',
+    );
+    final data =
+        jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
+    final vectors =
+        (data['vectors'] as List<dynamic>).cast<Map<String, dynamic>>();
+
+    test('real mined regtest tx matches canonical RPC and wire txid order', () {
+      expect(
+        data['schema'],
+        equals('lotus-browser-connect-txid-byte-order-vectors/1'),
+      );
+      expect(vectors, isNotEmpty);
+
+      for (final v in vectors) {
+        final rawTxHex = v['rawTxHex'] as String;
+        final rpcTxid = (v['rpcTxid'] as String).toLowerCase();
+        final wireTxid = (v['wireTxid'] as String).toLowerCase();
+        final rpcTxhash = (v['rpcTxhash'] as String).toLowerCase();
+        final wireTxhash = (v['wireTxhash'] as String).toLowerCase();
+
+        // Decode real mined transaction and verify consensus txid/txhash digests.
+        final tx = V2Transaction.decode(Uint8List.fromList(HEX.decode(rawTxHex)));
+        final ids = tx.identities(V2Network.regtest.chainId);
+        expect(HEX.encode(ids.txid), equals(wireTxid));
+        expect(HEX.encode(ids.txhash), equals(wireTxhash));
+
+        // Canonical conversions match node JSON-RPC byte order.
+        expect(rpcTxidToWireHex(rpcTxid), equals(wireTxid));
+        expect(wireTxidToRpcHex(wireTxid), equals(rpcTxid));
+        expect(reverseTxidHex(rpcTxid), equals(wireTxid));
+        expect(reverseTxidHex(wireTxid), equals(rpcTxid));
+        expect(HEX.encode(rpcTxidToWireBytes(rpcTxid)), equals(wireTxid));
+        expect(wireTxidBytesToRpcHex(ids.txid), equals(rpcTxid));
+        expect(wireTxidBytesToRpcHex(ids.txhash), equals(rpcTxhash));
+        expect(txidToRpcHex(ids.txid), equals(rpcTxid));
+        expect(HEX.encode(txidFromRpcHex(rpcTxid)), equals(wireTxid));
+        expect(ids.txidRpcHex, equals(rpcTxid));
+        expect(ids.txhashRpcHex, equals(rpcTxhash));
+        expect(rpcTxidToWireHex(rpcTxhash), equals(wireTxhash));
+      }
+    });
+
+    test('ChronikV2Client.txByRpcId queries node RPC path and verifies wire txid', () async {
+      final v = vectors.first;
+      final rpcTxid = (v['rpcTxid'] as String).toLowerCase();
+      final wireTxidBytes = Uint8List.fromList(
+        HEX.decode(v['wireTxid'] as String),
+      );
+      String? requestedPath;
+
+      final mockHttp = MockClient((request) async {
+        requestedPath = request.url.path;
+        final proto = Tx()
+          ..txid = wireTxidBytes
+          ..version = 7;
+        return http.Response.bytes(proto.writeToBuffer(), 200);
+      });
+
+      final client = ChronikV2Client(
+        'https://chronik.example',
+        client: mockHttp,
+        nodeHashOrder: LotusNodeHashOrder.reversed,
+      );
+      final fetched = await client.txByRpcId(rpcTxid);
+      expect(requestedPath, equals('/tx/$rpcTxid'));
+      expect(HEX.encode(fetched.txid), equals(v['wireTxid']));
+      expect(wireTxidBytesToRpcHex(fetched.txid), equals(rpcTxid));
+    });
+
+    test('rejects invalid hex lengths', () {
+      expect(() => rpcTxidToWireHex('abcd'), throwsArgumentError);
+      expect(() => wireTxidToRpcHex('zz' * 32), throwsArgumentError);
+      expect(() => wireTxidBytesToRpcHex(Uint8List(31)), throwsArgumentError);
+    });
+  });
+}

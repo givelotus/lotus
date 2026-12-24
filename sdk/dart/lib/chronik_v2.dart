@@ -1206,7 +1206,12 @@ class ChronikV2Client {
       ? BigInt.parse(record.expiryHeight.toStringUnsigned())
       : null;
 
-  /// `GET /tx/:txid` for a digest-order [txid].
+  /// `GET /tx/:txid` for an internal wire/digest-order 32-byte [txid].
+  ///
+  /// The HTTP URL path uses [nodeHashOrder] (node JSON-RPC / display byte order)
+  /// while the protobuf response `tx.txid` is verified against the raw digest bytes.
+  /// Callers holding a canonical node JSON-RPC / `browser-connect/1` hex txid
+  /// should use [txByRpcId].
   Future<V2ChronikTx> tx(List<int> txid) async {
     final requested = List<int>.of(txid, growable: false);
     final t = pb.Tx.fromBuffer(
@@ -1249,6 +1254,11 @@ class ChronikV2Client {
       ),
     );
   }
+
+  /// `GET /tx/:txid` for a canonical node JSON-RPC / `browser-connect/1`
+  /// hex [rpcTxid] (converted to internal wire/digest bytes via [nodeHashOrder]).
+  Future<V2ChronikTx> txByRpcId(String rpcTxid) =>
+      tx(nodeHashOrder.parseDigest(rpcTxid));
 
   /// `POST /broadcast-tx`. Returns the node's unverified digest-order TxID.
   /// Use [VerifiedChronikBroadcast.broadcastVerified] when signing a payment.

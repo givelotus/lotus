@@ -538,7 +538,7 @@ void main() {
         expect(broadcastTxid, isNotNull);
 
         final resultMap = outcome.result! as Map<String, Object?>;
-        expect(resultMap['txid'], HEX.encode(broadcastTxid!));
+        expect(resultMap['txid'], wireTxidBytesToRpcHex(broadcastTxid!));
         expect(resultMap['broadcast'], isTrue);
 
         // Decode broadcast transaction and verify all 3 BIP-340 signatures!
