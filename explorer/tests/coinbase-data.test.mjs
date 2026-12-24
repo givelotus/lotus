@@ -23,6 +23,32 @@ test('the legacy genesis spend input script is found in its wire and reads as te
   assert.equal(legacyInputScript('zz', 0), null);
 });
 
+// lotusd writes the height as a minimal number, then OP_0; its pool adds a
+// 16-byte tag (an 8-byte salt and an 8-byte job number, both little-endian).
+const heightPush = height => {
+  if (height <= 16) return (0x50 + height).toString(16);
+  const bytes = [];
+  for (let n = height; n > 0; n = Math.floor(n / 256)) bytes.push(n % 256);
+  if (bytes.at(-1) & 0x80) bytes.push(0);
+  return Buffer.from([bytes.length, ...bytes]).toString('hex');
+};
+
+test('the block height in coinbase data is never shown as text', () => {
+  assert.equal(heightPush(33), '0121');
+  assert.equal(heightPush(16706), '024241');
+  const tag = '10' + Buffer.from('ABCDEFGH').toString('hex') + '2100000000000000';
+  const message = '13' + Buffer.from('Let there be light.').toString('hex');
+  for (const height of [1, 16, 17, 33, 126, 128, 16706, 32768, 4276803, 2 ** 31]) {
+    const data = heightPush(height) + '00';
+    assert.deepEqual(coinbaseText(data), [], 'solo block ' + height);
+    assert.deepEqual(coinbaseText(data + tag), [], 'pool block ' + height);
+    assert.deepEqual(coinbaseText(data + tag + message), ['Let there be light.'], 'message at ' + height);
+  }
+  for (let height = 1; height < 200000; height++) {
+    if (coinbaseText(heightPush(height) + '00').length) assert.fail('height ' + height + ' reads as text');
+  }
+});
+
 test('coinbase data that is not a push sequence shows its text runs; binary shows none', () => {
   const vanity = '6c6f7475733a76616e6974793a763100' + Buffer.from('Let there be light.').toString('hex');
   assert.deepEqual(coinbaseText(vanity), ['lotus:vanity:v1', 'Let there be light.']);
