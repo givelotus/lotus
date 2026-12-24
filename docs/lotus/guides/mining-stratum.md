@@ -8,7 +8,8 @@ P01 (coinbase), and neither is frozen yet. Byte orders follow P04 and the daemon
 
 - No Stratum server or client exists anywhere. The miner has none, and in
   `phase6-legacy` the word appears only in vendored eCash files.
-- The daemon has a built-in PPLNS pool. It serves work over JSON-RPC
+- The daemon has a built-in mining pool. It pays each accepted share once, in the
+  coinbase of a later block the pool finds. It serves work over JSON-RPC
   (`getminingjob`, `submitminingshare`) and over local HTTP (`/pool/jobs`,
   `/pool/submit`, `/pool/stats`). The GPU miner on branch `miner/v2-network` uses the
   RPC pair. See [mining.md](mining.md).

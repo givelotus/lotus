@@ -3847,11 +3847,11 @@
         "badge": "사전 검증",
         "summary": "서명하기 전에 Vase가 모든 입력과 송금액, 잔돈 주소, 정적 연산 비용(cu)을 대조합니다. 숨겨진 수수료 없이 정확한 거래 내역을 미리 확인합니다.",
         "field1Label": "사용 UTXO",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "수신자 및 잔돈",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 잔돈 0.249713 XPI",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · 잔돈 {change} XPI",
         "field3Label": "보존 및 수수료",
-        "field3Value": "0.000287 XPI 수수료 · 50% 소각 · 되돌림 위험 0"
+        "field3Value": "{fee} XPI 수수료 · 50% 소각 · 되돌림 위험 0"
       },
       "sign": {
         "short": "2. BIP-340 Schnorr 서명",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "운영자 가이드",
-    "metaDescription": "Snowstorm XPI 스테이킹, 트레저리 투표, Lotus 마이닝 풀 운영, 솔로 마이닝, Chronik 풀노드 운영을 위한 실전 가이드.",
+    "metaDescription": "Avalanche XPI 스테이킹, 트레저리 투표, Lotus 마이닝 풀 운영, 솔로 마이닝, Chronik 풀노드 운영을 위한 실전 가이드.",
     "heading": "운영자 가이드",
-    "lead": "Lotus 인프라 운영을 위한 실전 매뉴얼입니다. Snowstorm XPI 스테이킹, 트레저리 정책 투표, PPLNS 마이닝 풀 운영, GPU 및 CPU 솔로 마이닝, Chronik 풀노드 구성을 다룹니다.",
+    "lead": "Lotus 인프라 운영을 위한 실전 매뉴얼입니다. Avalanche XPI 스테이킹, 트레저리 정책 투표, 내장 마이닝 풀 운영(승인된 각 셰어는 풀이 이후에 찾은 블록의 coinbase에서 한 번만 지급됨), GPU 및 CPU 솔로 마이닝, Chronik 풀노드 구성을 다룹니다.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm 및 거버넌스",
+        "eyebrow": "Avalanche 및 거버넌스",
         "title": "스테이킹 및 트레저리 투표",
         "description": "일반 확정 UTXO를 스테이킹해 Avalanche 최종성 투표에 참여하고, 오프라인 마스터 키를 위임하고, 트레저리 정책을 설정하세요."
       },
       "mining": {
         "eyebrow": "작업 증명",
         "title": "채굴 및 풀",
-        "description": "lotusd 내장 PPLNS 마이닝 풀을 운영하거나 lotus-miner-cli로 GPU 및 CPU에서 솔로 채굴을 시작하세요."
+        "description": "lotusd 내장 마이닝 풀(승인된 각 셰어는 풀이 이후에 찾은 블록의 coinbase에서 한 번만 지급됨)을 운영하거나 lotus-miner-cli로 GPU 및 CPU에서 솔로 채굴을 시작하세요."
       },
       "nodes": {
         "eyebrow": "인프라",

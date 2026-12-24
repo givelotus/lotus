@@ -3847,11 +3847,11 @@
         "badge": "Kiểm tra tiền ký",
         "summary": "Trước khi ký, Vase kiểm tra từng đầu vào cùng số tiền gửi đi, địa chỉ tiền thừa và chi phí tính toán tĩnh (cu). Bạn xem trước chính xác giao dịch mà không có bất kỳ khoản phí ẩn nào.",
         "field1Label": "UTXO chi tiêu",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Người nhận & tiền thừa",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI tiền thừa",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI tiền thừa",
         "field3Label": "Bảo toàn & phí",
-        "field3Value": "0.000287 XPI phí · đốt 50% · 0 rủi ro hoàn tác"
+        "field3Value": "{fee} XPI phí · đốt 50% · 0 rủi ro hoàn tác"
       },
       "sign": {
         "short": "2. Ký Schnorr BIP-340",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Hướng dẫn vận hành",
-    "metaDescription": "Hướng dẫn thực hành về staking XPI trên Snowstorm, bỏ phiếu ngân quỹ, vận hành pool đào Lotus, đào solo và chạy full node kèm Chronik.",
+    "metaDescription": "Hướng dẫn thực hành về staking XPI trong Avalanche, bỏ phiếu ngân quỹ, vận hành pool đào Lotus, đào solo và chạy full node kèm Chronik.",
     "heading": "Hướng dẫn vận hành",
-    "lead": "Tài liệu thực tế để vận hành hạ tầng Lotus: staking XPI trên Snowstorm, bỏ phiếu chính sách ngân quỹ, chạy pool PPLNS, đào solo bằng GPU hoặc CPU và vận hành full node kèm Chronik.",
+    "lead": "Tài liệu thực tế để vận hành hạ tầng Lotus: staking XPI trong Avalanche, bỏ phiếu chính sách ngân quỹ, chạy pool đào tích hợp sẵn, trả cho mỗi share được chấp nhận đúng một lần trong coinbase của một khối mà pool tìm được sau đó, đào solo bằng GPU hoặc CPU và vận hành full node kèm Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm & Quản trị",
+        "eyebrow": "Avalanche & Quản trị",
         "title": "Staking & Bỏ phiếu ngân quỹ",
         "description": "Đặt cược các UTXO thông thường đã xác nhận để bỏ phiếu trong cơ chế chung cuộc Avalanche, ủy quyền khóa chính ngoại tuyến và cấu hình chính sách ngân quỹ."
       },
       "mining": {
         "eyebrow": "Bằng chứng công việc",
         "title": "Đào coin & Pool đào",
-        "description": "Chạy pool PPLNS tích hợp sẵn trong lotusd hoặc đào solo bằng lotus-miner-cli trên GPU và CPU."
+        "description": "Chạy pool đào tích hợp sẵn trong lotusd, trả cho mỗi share được chấp nhận đúng một lần trong coinbase của một khối mà pool tìm được sau đó, hoặc đào solo bằng lotus-miner-cli trên GPU và CPU."
       },
       "nodes": {
         "eyebrow": "Hạ tầng",

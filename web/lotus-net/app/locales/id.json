@@ -3847,11 +3847,11 @@
         "badge": "Pemeriksaan awal",
         "summary": "Sebelum menandatangani, Vase memeriksa setiap input beserta jumlah tujuan, alamat kembalian, dan biaya komputasi statis (cu). Anda meninjau transaksi persis di muka tanpa biaya tersembunyi.",
         "field1Label": "UTXO dibelanjakan",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Penerima & kembalian",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI kembalian",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI kembalian",
         "field3Label": "Konservasi & biaya",
-        "field3Value": "Biaya 0.000287 XPI · 50% dibakar · 0 risiko revert"
+        "field3Value": "Biaya {fee} XPI · 50% dibakar · 0 risiko revert"
       },
       "sign": {
         "short": "2. Tanda tangan Schnorr BIP-340",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Panduan Operator",
-    "metaDescription": "Panduan praktis staking XPI di Snowstorm, pemungutan suara treasury, menjalankan pool mining Lotus, solo mining, dan mengoperasikan full node dengan Chronik.",
+    "metaDescription": "Panduan praktis staking XPI di Avalanche, pemungutan suara treasury, menjalankan pool mining Lotus, solo mining, dan mengoperasikan full node dengan Chronik.",
     "heading": "Panduan Operator",
-    "lead": "Manual praktis untuk mengoperasikan infrastruktur Lotus: staking XPI di Snowstorm, pemungutan suara kebijakan treasury, menjalankan pool PPLNS, solo mining dengan GPU atau CPU, dan mengoperasikan full node dengan Chronik.",
+    "lead": "Manual praktis untuk mengoperasikan infrastruktur Lotus: staking XPI di Avalanche, pemungutan suara kebijakan treasury, menjalankan pool mining bawaan, yang membayar setiap share yang diterima tepat sekali di coinbase blok yang ditemukannya kemudian, solo mining dengan GPU atau CPU, dan mengoperasikan full node dengan Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm & Tata Kelola",
+        "eyebrow": "Avalanche & Tata Kelola",
         "title": "Staking & Pemungutan Suara Treasury",
         "description": "Pertaruhkan UTXO terkonfirmasi biasa untuk ikut memberi suara dalam finalitas Avalanche, delegasikan kunci master offline, dan atur kebijakan treasury."
       },
       "mining": {
         "eyebrow": "Proof of Work",
         "title": "Mining & Pool",
-        "description": "Jalankan pool PPLNS bawaan di lotusd atau lakukan solo mining dengan lotus-miner-cli di GPU dan CPU."
+        "description": "Jalankan pool mining bawaan di lotusd, yang membayar setiap share yang diterima tepat sekali di coinbase blok yang ditemukannya kemudian, atau lakukan solo mining dengan lotus-miner-cli di GPU dan CPU."
       },
       "nodes": {
         "eyebrow": "Infrastruktur",

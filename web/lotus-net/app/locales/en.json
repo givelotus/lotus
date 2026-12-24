@@ -3847,11 +3847,11 @@
         "badge": "Pre-flight check",
         "summary": "Before signing, Vase checks every input alongside the destination amount, change address, and static compute cost (cu). You inspect the exact transaction upfront with zero hidden fees.",
         "field1Label": "Spend UTXO",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Recipient & change",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI change",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI change",
         "field3Label": "Conservation & fee",
-        "field3Value": "0.000287 XPI fee · 50% burned · 0 revert risk"
+        "field3Value": "{fee} XPI fee · 50% burned · 0 revert risk"
       },
       "sign": {
         "short": "2. BIP-340 Schnorr sign",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Operator Guides",
-    "metaDescription": "Practical guides for staking XPI on Snowstorm, treasury voting, running a Lotus mining pool, solo mining, and operating a full node with Chronik.",
+    "metaDescription": "Practical guides for staking XPI in Avalanche, treasury voting, running a Lotus mining pool, solo mining, and operating a full node with Chronik.",
     "heading": "Operator Guides",
-    "lead": "Hands-on manuals for running Lotus infrastructure: staking XPI on Snowstorm, voting on treasury policy, running a PPLNS mining pool, solo mining with GPU or CPU, and operating a full node with Chronik.",
+    "lead": "Hands-on manuals for running Lotus infrastructure: staking XPI in Avalanche, voting on treasury policy, running the built-in mining pool, which pays each accepted share once in the coinbase of a later block it finds, solo mining with GPU or CPU, and operating a full node with Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm & Governance",
+        "eyebrow": "Avalanche & Governance",
         "title": "Staking & Treasury Voting",
         "description": "Stake ordinary confirmed UTXOs to vote in Avalanche finality, delegate offline master keys, and configure treasury policy."
       },
       "mining": {
         "eyebrow": "Proof of Work",
         "title": "Mining & Pools",
-        "description": "Run the built-in PPLNS mining pool in lotusd or mine solo with lotus-miner-cli on GPU and CPU."
+        "description": "Run the mining pool built into lotusd, which pays each accepted share once in the coinbase of a later block it finds, or mine solo with lotus-miner-cli on GPU and CPU."
       },
       "nodes": {
         "eyebrow": "Infrastructure",
