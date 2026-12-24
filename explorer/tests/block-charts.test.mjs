@@ -111,11 +111,16 @@ test('the latest-blocks table has age, size and reward columns and fills rewards
   assert.equal(first.children[1].textContent, '23m ago');
   assert.equal(first.children[3].textContent, '1.6 kB');
   assert.equal(first.children[4].textContent, '—');
-  setBlockReward(table, list[0].block_id, '11814330480702');
+  setBlockReward(table, list[0].block_id, {reward_atoms: '11814330480702'});
   assert.equal(first.children[4].textContent, '11.81M XPI');
   assert.equal(first.children[4].title, '11814330.480702 XPI');
-  setBlockReward(table, list[0].block_id, 'not-a-number');
+  setBlockReward(table, list[0].block_id, {reward_atoms: 'not-a-number'});
   assert.equal(first.children[4].textContent, '11.81M XPI');
+  // Genesis outputs are not reward: the cell names the block instead.
+  const second = table.querySelectorAll('tbody tr')[1];
+  setBlockReward(table, list[1].block_id, {reward_atoms: null, genesis_output_atoms: '100000000'});
+  assert.equal(second.children[4].textContent, 'Genesis');
+  assert.equal(second.children[4].title, 'Genesis outputs 100 XPI');
   assert.equal(compactNativeAmount('26000001200'), '26K XPI');
   assert.equal(compactNativeAmount('0'), '0 XPI');
   assert.equal(formatRelativeAge(String(Math.floor(now / 1000) - 4 * 3600), now), '4h ago');

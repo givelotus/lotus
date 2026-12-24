@@ -29,7 +29,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/price')return send(price);
-  if(url.pathname==='/api/v1/explorer/stats')return send(stats);
+  if(url.pathname==='/api/v1/explorer/stats')return send({...stats,mempool:{tx_count:'3',bytes:'1200',min_fee_per_kb_atoms:null}});
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
   if(url.pathname==='/api/v1/explorer/pool'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',data:pool}));return;}
   if(url.pathname.startsWith('/api/')){res.writeHead(404);res.end();return;}
@@ -66,6 +66,7 @@ async function verify(page, width, height, slow=false) {
   const hashrate=page.locator('.stat-tile a[href="/stats?metric=hashrate&range=7d"]');
   await hashrate.waitFor();
   assert.match(await card.textContent(),/2.78e-14 USD\/XPI/);
+  await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('3 txs').waitFor();
   assert.equal(await page.getByText(/Lotus testnet .* No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);

@@ -508,6 +508,8 @@
 .explorer-records .block-transactions li, .explorer-records .asset-list li { display: flex; flex-wrap: wrap; gap: .25rem .85rem; align-items: baseline; }
 .explorer-records .asset-list li > a:first-child { font-family: monospace; font-size: .84em; overflow-wrap: anywhere; }
 .explorer-records .miner-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.explorer-records .coinbase-data-text { margin: 0 0 0.35rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
+.explorer-records .coinbase-data-hex { overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
 .explorer-records .mining-cost-form { max-inline-size: 36rem; }
 .explorer-records .mining-cost-form label { margin-block: .75rem; }
 .explorer-records .mining-cost-form input { display: block; inline-size: 100%; margin-block-start: .2rem; }

@@ -298,6 +298,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 					fresh.state.Indexed.Height == snap.Height
 			},
 		)
+		p.oracle.mempool = &mempoolReader{read: p.readMempool, now: time.Now}
 	}
 	return p
 }
@@ -650,7 +651,17 @@ func (p *chronikProxy) addBlockTotals(ctx context.Context, data jsonObject) {
 			return
 		}
 	}
-	data["totals"] = totals
+	out := make(jsonObject, len(totals)+1)
+	for name, amount := range totals {
+		out[name] = amount
+	}
+	// Genesis outputs are not issuance and never enter the coin set, so the
+	// genesis block reports them under their own name and no reward.
+	if height == 0 {
+		out["genesis_output_atoms"] = out["reward_atoms"]
+		out["reward_atoms"] = nil
+	}
+	data["totals"] = out
 }
 
 // verifyPinnedResponse checks that a reply still describes the network and

@@ -55,8 +55,7 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
     for (const block of listed) {
       const id = String(block.block_id);
       void pinned.get('/blocks/' + id).then(detail => {
-        const totals = detail.data.totals;
-        if (!signal.aborted && totals && typeof totals === 'object' && !Array.isArray(totals)) setBlockReward(table, id, String(object(totals).reward_atoms));
+        if (!signal.aborted) setBlockReward(table, id, detail.data.totals);
       }, () => {});
     }
   }
@@ -79,7 +78,7 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
       <StatTile label="Block time" :value="statText('avg_block_interval_secs', v => durationText(Number(v)))" :to="statsChart('interval')" :detail="day ? count(day.blocks) + (day.blocks === 1n ? ' block' : ' blocks') + ' in 24 h' : undefined" />
       <StatTile label="Estimated hashrate" :value="statText('hashrate_hs', v => hashrateText(v))" :to="statsChart('hashrate')" />
       <StatTile label="Difficulty" :value="statText('difficulty', v => significant(v))" :to="statsChart('difficulty')" />
-      <StatTile label="Mempool" :value="mempool ? mempool.tx_count + ' txs' : undefined" :detail="mempool ? formatBytes(mempool.bytes) + ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms) : 'Next block (mempool)'" />
+      <StatTile label="Mempool" :value="mempool ? mempool.tx_count + ' txs' : undefined" :detail="mempool ? formatBytes(mempool.bytes) + (mempool.min_fee_per_kb_atoms === null ? '' : ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms)) : 'Next block (mempool)'" />
       <StatTile label="Transactions in 24 h" :value="day ? count(day.transactions) : undefined" :to="statsChart('transactions', '24h')" detail="excl. block rewards" />
     </div>
     <div v-if="chartNodes.length" class="block-charts">
