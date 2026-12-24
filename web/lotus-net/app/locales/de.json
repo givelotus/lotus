@@ -3847,11 +3847,11 @@
         "badge": "Vorabprüfung",
         "summary": "Vor dem Signieren prüft Vase jeden Input zusammen mit Zielbetrag, Wechselgeldadresse und statischen Rechenkosten (cu). Du siehst die exakte Transaktion vorab — ohne versteckte Gebühren.",
         "field1Label": "Ausgegebener UTXO",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Empfänger & Wechselgeld",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI Wechselgeld",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI Wechselgeld",
         "field3Label": "Erhaltung & Gebühr",
-        "field3Value": "0.000287 XPI Gebühr · 50% verbrannt · 0 Revert-Risiko"
+        "field3Value": "{fee} XPI Gebühr · 50% verbrannt · 0 Revert-Risiko"
       },
       "sign": {
         "short": "2. BIP-340-Schnorr-Signatur",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Betreiber-Anleitungen",
-    "metaDescription": "Praxisnahe Anleitungen für XPI-Staking auf Snowstorm, Treasury-Abstimmungen, einen Lotus-Mining-Pool, Solo-Mining und Full Nodes mit Chronik.",
+    "metaDescription": "Praxisnahe Anleitungen für XPI-Staking in Avalanche, Treasury-Abstimmungen, einen Lotus-Mining-Pool, Solo-Mining und Full Nodes mit Chronik.",
     "heading": "Betreiber-Anleitungen",
-    "lead": "Praxisnahe Handbücher für Lotus-Infrastruktur: XPI-Staking auf Snowstorm, Abstimmung über die Treasury-Richtlinie, integrierter PPLNS-Mining-Pool, Solo-Mining per GPU oder CPU und Full Nodes mit Chronik.",
+    "lead": "Praxisnahe Handbücher für Lotus-Infrastruktur: XPI-Staking in Avalanche, Abstimmung über die Treasury-Richtlinie, integrierter Mining-Pool, der jeden akzeptierten Share genau einmal in der Coinbase eines später gefundenen Blocks bezahlt, Solo-Mining per GPU oder CPU und Full Nodes mit Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm & Governance",
+        "eyebrow": "Avalanche & Governance",
         "title": "Staking & Treasury-Abstimmung",
         "description": "Setzen Sie normale bestätigte UTXOs ein, um bei der Avalanche-Finalität mitzustimmen, delegieren Sie Offline-Master-Keys und konfigurieren Sie die Treasury-Richtlinie."
       },
       "mining": {
         "eyebrow": "Proof of Work",
         "title": "Mining & Pools",
-        "description": "Betreiben Sie den integrierten PPLNS-Mining-Pool in lotusd oder minen Sie solo mit lotus-miner-cli auf GPU und CPU."
+        "description": "Betreiben Sie den in lotusd integrierten Mining-Pool, der jeden akzeptierten Share genau einmal in der Coinbase eines später gefundenen Blocks bezahlt, oder minen Sie solo mit lotus-miner-cli auf GPU und CPU."
       },
       "nodes": {
         "eyebrow": "Infrastruktur",

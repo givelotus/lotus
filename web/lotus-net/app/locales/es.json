@@ -3847,11 +3847,11 @@
         "badge": "Comprobación previa",
         "summary": "Antes de firmar, Vase verifica cada entrada junto con el monto de destino, la dirección de cambio y el costo estático de cómputo (cu). Inspeccionas la transacción exacta de antemano sin comisiones ocultas.",
         "field1Label": "UTXO gastado",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Destinatario y cambio",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI de cambio",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI de cambio",
         "field3Label": "Conservación y comisión",
-        "field3Value": "0.000287 XPI comisión · 50% quemado · 0 riesgo de reversión"
+        "field3Value": "{fee} XPI comisión · 50% quemado · 0 riesgo de reversión"
       },
       "sign": {
         "short": "2. Firma Schnorr BIP-340",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Guías para operadores",
-    "metaDescription": "Guías prácticas para hacer staking de XPI en Snowstorm, votar la tesorería, operar un pool de minería de Lotus, minar en solitario y ejecutar un nodo completo con Chronik.",
+    "metaDescription": "Guías prácticas para hacer staking de XPI en Avalanche, votar la tesorería, operar un pool de minería de Lotus, minar en solitario y ejecutar un nodo completo con Chronik.",
     "heading": "Guías para operadores",
-    "lead": "Manuales prácticos para operar infraestructura de Lotus: staking de XPI en Snowstorm, votación de política de tesorería, pools PPLNS, minería en solitario con GPU o CPU y nodos completos con Chronik.",
+    "lead": "Manuales prácticos para operar infraestructura de Lotus: staking de XPI en Avalanche, votación de política de tesorería, el pool de minería integrado, que paga cada share aceptado una sola vez en la coinbase de un bloque posterior que encuentre, minería en solitario con GPU o CPU y nodos completos con Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm y gobernanza",
+        "eyebrow": "Avalanche y gobernanza",
         "title": "Staking y votación de tesorería",
         "description": "Aporta tu stake de UTXO confirmados comunes para votar en la finalidad de Avalanche, delega claves maestras sin conexión y configura la política de tesorería."
       },
       "mining": {
         "eyebrow": "Prueba de trabajo",
         "title": "Minería y pools",
-        "description": "Opera el pool PPLNS integrado en lotusd o mina en solitario con lotus-miner-cli en GPU y CPU."
+        "description": "Opera el pool de minería integrado en lotusd, que paga cada share aceptado una sola vez en la coinbase de un bloque posterior que encuentre, o mina en solitario con lotus-miner-cli en GPU y CPU."
       },
       "nodes": {
         "eyebrow": "Infraestructura",
