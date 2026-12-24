@@ -932,24 +932,20 @@ export function parseGiftClaimFragment(rawInput) {
   };
 }
 
+const PENDING_CLAIM_FRAGMENT_KEY = 'vase.pending_claim_fragment.v1';
+
 /**
- * Immediately reads and strips `window.location.hash` via `history.replaceState`
- * so `#k` never remains in browser history, referrers, or Sentry breadcrumbs.
+ * Clears any tab-scoped pending claim fragment saved across reloads.
  */
-export function consumeClaimHashFromLocation(
-  loc = globalThis.window?.location,
-  hist = globalThis.window?.history,
-) {
-  if (!loc || typeof loc.hash !== 'string' || !loc.hash || loc.hash === '#') {
-    return null;
-  }
-  const rawHash = loc.hash;
-  const pathname = loc.pathname || '/claim';
+export function clearPendingClaimFragment(storage = globalThis.window?.sessionStorage) {
   try {
-    hist?.replaceState?.(null, '', `${pathname}${loc.search || ''}`);
+    storage?.removeItem?.(PENDING_CLAIM_FRAGMENT_KEY);
   } catch {
-    // Ignore history errors in restricted contexts, still parse in memory.
+    // Ignore storage restrictions.
   }
+}
+
+function parseClaimFragmentForPath(pathname, rawHash) {
   const shortMatch = /^\/(?:c|claim)\/([A-Za-z0-9_-]{6,32})\/?$/.exec(pathname);
   if (shortMatch) {
     const secretB64 = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
@@ -961,6 +957,70 @@ export function consumeClaimHashFromLocation(
     };
   }
   return parseGiftClaimFragment(rawHash);
+}
+
+/**
+ * Immediately reads and strips `window.location.hash` via `history.replaceState`
+ * so `#k` never remains in browser history, referrers, or Sentry breadcrumbs.
+ *
+ * A tab-scoped `sessionStorage` copy is retained until the claim is completed or
+ * dismissed (`clearPendingClaimFragment`) so a service-worker refresh, network
+ * switch reload, or browser refresh on `/claim` does not lose the stripped hash.
+ */
+export function consumeClaimHashFromLocation(
+  loc = globalThis.window?.location,
+  hist = globalThis.window?.history,
+  storage = globalThis.window?.sessionStorage,
+) {
+  if (!loc) return null;
+  const pathname = loc.pathname || '/claim';
+  const hasHash = typeof loc.hash === 'string' && Boolean(loc.hash) && loc.hash !== '#';
+
+  if (hasHash) {
+    const rawHash = loc.hash;
+    try {
+      hist?.replaceState?.(null, '', `${pathname}${loc.search || ''}`);
+    } catch {
+      // Ignore history errors in restricted contexts, still parse in memory.
+    }
+    try {
+      const parsed = parseClaimFragmentForPath(pathname, rawHash);
+      try {
+        storage?.setItem?.(PENDING_CLAIM_FRAGMENT_KEY, JSON.stringify({ pathname, rawHash }));
+      } catch {
+        // Ignore storage restrictions.
+      }
+      return parsed;
+    } catch (err) {
+      clearPendingClaimFragment(storage);
+      throw err;
+    }
+  }
+
+  let stashedRaw;
+  try {
+    stashedRaw = storage?.getItem?.(PENDING_CLAIM_FRAGMENT_KEY) ?? null;
+  } catch {
+    stashedRaw = null;
+  }
+  if (!stashedRaw) return null;
+
+  try {
+    const stashed = JSON.parse(stashedRaw);
+    if (
+      !stashed
+      || stashed.pathname !== pathname
+      || typeof stashed.rawHash !== 'string'
+      || !stashed.rawHash
+      || stashed.rawHash === '#'
+    ) {
+      return null;
+    }
+    return parseClaimFragmentForPath(pathname, stashed.rawHash);
+  } catch {
+    clearPendingClaimFragment(storage);
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------

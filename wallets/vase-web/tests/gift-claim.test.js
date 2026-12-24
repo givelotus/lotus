@@ -1256,3 +1256,72 @@ test('GiftClaim notes support up to 600 chars and parseSafeGiftNote only allows 
     assert.match(claimHtml, /\[bad\]\(javascript:alert\(1\)\)/);
   });
 });
+
+test('consumeClaimHashFromLocation survives reloads via sessionStorage until cleared', async () => {
+  await withViteModules(async ({ giftMod }) => {
+    const {
+      buildGiftClaimUrl,
+      clearPendingClaimFragment,
+      consumeClaimHashFromLocation,
+    } = giftMod;
+
+    const claimSecretBytes = new Uint8Array(32).fill(0x44);
+    const refundPubkeyBytes = new Uint8Array(32).fill(0x55);
+    const txid = 'cd'.repeat(32);
+    const url = new URL(buildGiftClaimUrl({
+      network: 'testnet',
+      claimSecretBytes,
+      refundPubkeyBytes,
+      refundHeight: 98765n,
+      txid,
+      note: 'Survives reload',
+    }));
+
+    const store = new Map();
+    const fakeSession = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    };
+    const replaced = [];
+    const fakeHistory = {
+      replaceState: (_s, _t, nextUrl) => { replaced.push(nextUrl); },
+    };
+
+    // 1. Initial load: strips hash from history and stashes in sessionStorage.
+    const first = consumeClaimHashFromLocation(
+      { pathname: '/claim', search: '', hash: url.hash },
+      fakeHistory,
+      fakeSession,
+    );
+    assert.equal(first.txid, txid);
+    assert.equal(first.note, 'Survives reload');
+    assert.deepEqual(replaced, ['/claim']);
+
+    // 2. Simulated reload (SW update / network switch / refresh) with empty hash recovers the claim.
+    const afterReload = consumeClaimHashFromLocation(
+      { pathname: '/claim', search: '', hash: '' },
+      fakeHistory,
+      fakeSession,
+    );
+    assert.equal(afterReload.txid, txid);
+    assert.equal(afterReload.note, 'Survives reload');
+
+    // 3. Different pathname does not reuse the stashed claim.
+    const otherPath = consumeClaimHashFromLocation(
+      { pathname: '/c/other123', search: '', hash: '' },
+      fakeHistory,
+      fakeSession,
+    );
+    assert.equal(otherPath, null);
+
+    // 4. Clearing the pending claim prevents reopening on subsequent reloads.
+    clearPendingClaimFragment(fakeSession);
+    const afterClear = consumeClaimHashFromLocation(
+      { pathname: '/claim', search: '', hash: '' },
+      fakeHistory,
+      fakeSession,
+    );
+    assert.equal(afterClear, null);
+  });
+});
