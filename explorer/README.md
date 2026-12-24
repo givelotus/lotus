@@ -478,7 +478,10 @@ The `/stats` `mempool` figure counts the node's Chronik `/unconfirmed-txs`
 page as it streams in (transactions and the sum of their sizes; reused for
 10 seconds) in [stats/mempool.go](stats/mempool.go). The node publishes no
 minimum fee rate, so `min_fee_per_kb_atoms` is null. The Node dev server
-reports no mempool figure. A payout outside the qualified output format leaves
+reports no mempool figure. The figure needs the node relay in front of Chronik
+to allow `/unconfirmed-txs`; until it does, the read fails and the tile shows
+"—". Once that relay change is deployed, make `tests/browser-live-economic.mjs`
+require the count. A payout outside the qualified output format leaves
 the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed
 native observations return the canonical API error envelope.
 

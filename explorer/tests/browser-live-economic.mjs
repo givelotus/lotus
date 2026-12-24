@@ -75,8 +75,6 @@ try{
       assert.match(await card.locator('.analytics-card-value').textContent(),/USD\/(t|r)?XPI/);
       assert.doesNotMatch(await card.textContent(),/Unknown|Unavailable/i);
       await page.getByText(/Lotus testnet.*No real-money use/).waitFor();
-      // The node's pending-transaction count.
-      await page.locator('.stat-tile',{hasText:'Mempool'}).locator('.stat-tile__value').getByText(/^[0-9][0-9,]* txs?$/).waitFor();
       async function checkWidths(label){
         for(const [width,height] of viewports){
           await page.setViewportSize({width,height});
