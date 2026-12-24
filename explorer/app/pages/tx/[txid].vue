@@ -246,7 +246,10 @@ const detailFacts = computed<Fact[]>(() => {
   const data = tx.value;
   if (!data) return [];
   const accounting = data.accounting && typeof data.accounting === 'object' && !Array.isArray(data.accounting) ? data.accounting as ObjectValue : {};
+  const loc = object(data.location);
   return [
+    { label: 'Block ID', value: String(loc.block_id), mono: true },
+    { label: 'Transaction index', value: String(loc.tx_index) },
     { label: 'Wire hash', value: String(data.txhash), mono: true },
     { label: 'Lock', value: String(data.lock) },
     { label: 'Finality', value: String(data.finality) },
