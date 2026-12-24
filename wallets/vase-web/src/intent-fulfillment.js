@@ -12,8 +12,8 @@ import {
   validateSessionAllowanceControlRequest,
   validateSessionAllowancePayload,
   validateSessionAllowanceRequest,
+  wireTxidToRpcHex,
 } from '@givelotus/browser-connect/wallet';
-import { reverseHex32 } from '@givelotus/lotus-wallet';
 import { prepareVerifiedContractCall } from './contract-call.js';
 import { defaultCouponDropStore } from './coupon-drops.js';
 import {
@@ -268,15 +268,22 @@ export async function handleFulfillIntentRequest(
       } else {
         const s = preparedContractCall.summary;
         const hasNegativeTokenDelta = Array.isArray(s.tokenDeltas) && s.tokenDeltas.some((t) => t.deltaAtoms < 0n);
+        const hasThirdPartyTokenOut =
+          s.thirdPartyTokenOut &&
+          Object.values(s.thirdPartyTokenOut).some((v) => typeof v === 'bigint' && v > 0n);
         const hasTokenOutput = Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o.asset || o.tokenId));
-        hasTokenOutflow = hasNegativeTokenDelta || hasTokenOutput;
+        hasTokenOutflow = hasNegativeTokenDelta || hasThirdPartyTokenOut || hasTokenOutput;
         maxFeeAtoms = s.maxFeeAtoms;
+        let walletNetOutflow;
         if (s.mode === 'fund' || s.mode === 'cofund') {
           const grossOut = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
-          netOutflowAtoms = grossOut > s.feeAtoms ? grossOut - s.feeAtoms : 0n;
+          walletNetOutflow = grossOut > s.feeAtoms ? grossOut - s.feeAtoms : 0n;
         } else {
-          netOutflowAtoms = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
+          walletNetOutflow = s.xpiDeltaAtoms < 0n ? -s.xpiDeltaAtoms : 0n;
         }
+        const thirdPartyNativeOut =
+          typeof s.thirdPartyNativeOutAtoms === 'bigint' ? s.thirdPartyNativeOutAtoms : 0n;
+        netOutflowAtoms = thirdPartyNativeOut > walletNetOutflow ? thirdPartyNativeOut : walletNetOutflow;
         const roots = new Set([s.contractRoot.toLowerCase()]);
         for (const root of s.branchRoots ?? []) {
           if (typeof root === 'string' && root) roots.add(root.toLowerCase());
@@ -538,7 +545,7 @@ export async function handleFulfillIntentRequest(
     const isLotusCaip2 = validated.caip2.startsWith('bip122:');
     const toDisplayTxid = (value) =>
       isLotusCaip2 && typeof value === 'string' && /^[0-9a-f]{64}$/i.test(value)
-        ? reverseHex32(value.toLowerCase())
+        ? wireTxidToRpcHex(value)
         : value;
     const txid = toDisplayTxid(tx.txid ?? tx.txHash);
     const txhash = tx.txHash ? toDisplayTxid(tx.txHash) : undefined;
@@ -779,8 +786,13 @@ export async function handleGetFundingOutpointRequest(
       );
     }
     const selected = await wallet.selectFundingOutpoint(validated.minAtoms ?? 0n);
+    const isLotusCaip2 = validated.caip2.startsWith('bip122:');
+    const displayTxid =
+      isLotusCaip2 && typeof selected.txid === 'string' && /^[0-9a-f]{64}$/i.test(selected.txid)
+        ? wireTxidToRpcHex(selected.txid)
+        : selected.txid;
     return successResponse(validated.id, {
-      txid: selected.txid,
+      txid: displayTxid,
       vout: selected.vout,
       valueAtoms: String(selected.valueAtoms),
     });

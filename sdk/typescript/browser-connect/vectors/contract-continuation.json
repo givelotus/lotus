@@ -1,0 +1,179 @@
+{
+  "schema": "lotus-browser-connect-contract-continuation-vectors/1",
+  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, and EVERY spend path executes at least one branch whose root is in spentContractRoots and not in excludedRoots (such as token transfer-rules roots).",
+  "roots": {
+    "orderRoot": "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+    "ammRoot": "a222222222222222222222222222222222222222222222222222222222222222",
+    "attackerRoot": "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+    "userRoot": "1111111111111111111111111111111111111111111111111111111111111111",
+    "transferRulesRoot": "7777777777777777777777777777777777777777777777777777777777777777"
+  },
+  "cases": [
+    {
+      "name": "single_branch_order_continuation",
+      "description": "Honest XPI order remainder: only orderRoot, single path [[0]]",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+        "paths": [[0]]
+      },
+      "expectedContinuation": true
+    },
+    {
+      "name": "ruled_token_order_continuation",
+      "description": "Honest ruled token order remainder: [transferRulesRoot, orderRoot], single conjunction path [[0, 1]]",
+      "spentContractRoots": [
+        "7777777777777777777777777777777777777777777777777777777777777777",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "7777777777777777777777777777777777777777777777777777777777777777",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0, 1]]
+      },
+      "expectedContinuation": true
+    },
+    {
+      "name": "f1_poc_unexecuted_order_branch_attacker_only_path",
+      "description": "F1 theft PoC: branches [attacker, orderRoot] with paths [[0]] is spendable by attacker alone",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0]]
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "f1_disjunctive_attacker_escape_path",
+      "description": "Disjunctive escape path: branches [attacker, orderRoot] with paths [[0], [1]] lets attacker spend via path [0]",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0], [1]]
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "f1_ruled_token_attacker_with_unexecuted_order_branch",
+      "description": "F1 ruled token theft: branches [transferRulesRoot, attacker, orderRoot] with paths [[0, 1]] is spendable by attacker via transferRules",
+      "spentContractRoots": [
+        "7777777777777777777777777777777777777777777777777777777777777777",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "7777777777777777777777777777777777777777777777777777777777777777",
+          "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0, 1]]
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "f1_ruled_token_attacker_payment_only_rules_shared",
+      "description": "Ruled token paid to attacker [transferRulesRoot, attacker] must NOT count as continuation just because transferRulesRoot was on the spent coin",
+      "spentContractRoots": [
+        "7777777777777777777777777777777777777777777777777777777777777777",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "7777777777777777777777777777777777777777777777777777777777777777",
+          "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+        ],
+        "paths": [[0, 1]]
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "multi_path_every_path_runs_contract",
+      "description": "Multiple spend paths where EVERY path runs a spent contract root (e.g. [orderRoot, ammRoot] paths [[0], [1]])",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "a222222222222222222222222222222222222222222222222222222222222222"
+      ],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "a222222222222222222222222222222222222222222222222222222222222222"
+        ],
+        "paths": [[0], [1]]
+      },
+      "expectedContinuation": true
+    },
+    {
+      "name": "conjunction_with_order_root_required",
+      "description": "Conjunction path [[0, 1]] on [attacker, orderRoot]: orderRoot must execute on the only spend path",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0, 1]]
+      },
+      "expectedContinuation": true
+    },
+    {
+      "name": "burn_output_never_continuation",
+      "description": "Burn outputs are never continuations even if branches list a spent contract root",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": [],
+      "output": {
+        "burn": true,
+        "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+        "paths": []
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "empty_paths_unspendable_not_continuation",
+      "description": "Output with empty paths cannot be spent and is not a continuation",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+        "paths": []
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "plain_third_party_payment",
+      "description": "Plain payment to attacker [attacker] paths [[0]] is not a continuation",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": ["3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"],
+        "paths": [[0]]
+      },
+      "expectedContinuation": false
+    }
+  ]
+}

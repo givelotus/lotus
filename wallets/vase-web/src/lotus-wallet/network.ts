@@ -6,11 +6,11 @@
  * This module adds only hex at storage/indexer boundaries, network validation, output
  * sizing for spendable + IS_BURN outputs, and legacy Chronik / JSON-RPC txid order.
  */
+import { reverseTxidHex } from "@givelotus/browser-connect/wallet";
 import {
   keyhashPaymentFee,
   type FeeParameters,
   LotusUnsupportedNetworkError,
-  reverseHex32,
   type KeyhashFeeOutput,
   type NativeBurnOutput as BaseNativeBurnOutput,
   type NativeOutput as BaseNativeOutput,
@@ -89,12 +89,12 @@ export const LOTUS_RPC_REVERSES_HASHES = true;
 
 /** Legacy Chronik routes (`GET /tx/:id`, `POST /broadcast-tx`) use byte-reversed ids. */
 export function legacyChronikTxid(txid: string): string {
-  return reverseHex32(txid);
+  return reverseTxidHex(txid);
 }
 
 /** Node JSON-RPC order <-> wire (digest) order; its own inverse. */
 export function rpcTxid(txid: string): string {
-  return LOTUS_RPC_REVERSES_HASHES ? reverseHex32(txid) : toHex(fromHex(txid, 32));
+  return LOTUS_RPC_REVERSES_HASHES ? reverseTxidHex(txid) : toHex(fromHex(txid, 32));
 }
 
 function addressRoot(chain: LotusChainDescriptor, address: string): string {

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { coreHashHex, fromHex } from '@givelotus/chronik-client';
+import { wireTxidToRpcHex } from '@givelotus/browser-connect/wallet';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
 import { LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
@@ -323,7 +324,9 @@ function activeRpcHashOrder() {
 }
 function displayTxid(txid) {
   if (typeof txid !== 'string' || !/^[0-9a-f]{64}$/i.test(txid)) return txid ?? '';
-  return coreHashHex(fromHex(txid.toLowerCase()), activeRpcHashOrder());
+  return activeRpcHashOrder() === 'reverse-native'
+    ? wireTxidToRpcHex(txid)
+    : coreHashHex(fromHex(txid.toLowerCase()), activeRpcHashOrder());
 }
 const receiptDisplayTxid = computed(() => displayTxid(receipt.value?.txid));
 const receiptUrl = computed(() => {

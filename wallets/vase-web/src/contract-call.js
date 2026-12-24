@@ -27,8 +27,11 @@ import {
   checkDeferred,
   evaluateScript,
 } from '@givelotus/compiler/vm';
-import { parseLotusTokenAsset } from '@givelotus/browser-connect/wallet';
-import { reverseHex32 } from '@givelotus/lotus-wallet';
+import {
+  isContractContinuationOutput,
+  parseLotusTokenAsset,
+  rpcTxidToWireHex,
+} from '@givelotus/browser-connect/wallet';
 import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   lotusHolderWalletProgram,
@@ -225,7 +228,7 @@ export function normalizeReadInputs(rawReads) {
       throw new Error(`Invalid read input at reads[${idx}].`);
     }
     const displayTxid = toHex(fromHex(entry.prevTxid, 32));
-    const prevTxid = reverseHex32(displayTxid);
+    const prevTxid = rpcTxidToWireHex(displayTxid);
     const prevIndex = entry.prevIndex;
     if (
       typeof prevIndex !== 'number' ||
@@ -832,8 +835,15 @@ function computeTransactionAccounting({
 
   for (const out of allOutputs) {
     const toWallet = isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId);
+    const excludedContractRoots = [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT];
+    if (out.tokenId) {
+      const tokenRules = tokenRulesByTokenId?.get(out.tokenId);
+      if (tokenRules) excludedContractRoots.push(tokenRules);
+    }
     const toContract =
-      !out.burn && !toWallet && out.branches.some((b) => spentContractRoots.has(b));
+      !out.burn &&
+      !toWallet &&
+      isContractContinuationOutput(out, spentContractRoots, excludedContractRoots);
     if (out.tokenId) {
       if (toWallet) {
         tokenDeltaMap.set(out.tokenId, (tokenDeltaMap.get(out.tokenId) ?? 0n) + out.value);
@@ -956,6 +966,7 @@ function assertThirdPartyOutputsWithinShownChange({
   accounting,
   feeAtoms,
   enforceStrict,
+  mintedTokenIds,
 }) {
   if (!enforceStrict) return;
   const shownXpiNonFeeOutflow =
@@ -970,6 +981,7 @@ function assertThirdPartyOutputsWithinShownChange({
     );
   }
   for (const [tokenId, thirdPartyAtoms] of accounting.thirdPartyTokenOut.entries()) {
+    if (mintedTokenIds?.has(tokenId)) continue;
     const delta = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
     const shownTokenOutflow = delta < 0n ? -delta : 0n;
     if (thirdPartyAtoms > shownTokenOutflow) {
@@ -1227,7 +1239,11 @@ export async function prepareVerifiedContractCall({
         xpiDeltaAtoms,
         contractSpendAtoms: 0n,
         contractContinuationAtoms: resolvedOutputs
-          .filter((o) => !o.tokenId && o.branches.includes(contractRoot))
+          .filter(
+            (o) =>
+              !o.tokenId &&
+              isContractContinuationOutput(o, [contractRoot], [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]),
+          )
           .reduce((sum, o) => sum + o.value, 0n),
         readCount: 0,
         tokenDeltas,
@@ -1291,7 +1307,7 @@ export async function prepareVerifiedContractCall({
     // Canonical browser-connect/1 outpoints use display/node RPC txid byte order;
     // convert to internal wire/digest byte order for Chronik lookup and wire encoding.
     const displayInputTxid = toHex(fromHex(rawInput.prevTxid, 32));
-    const normalizedInputTxid = reverseHex32(displayInputTxid);
+    const normalizedInputTxid = rpcTxidToWireHex(displayInputTxid);
     const prevIndex = rawInput.prevIndex;
     if (
       typeof prevIndex !== 'number' ||
@@ -2107,6 +2123,7 @@ export async function prepareVerifiedContractCall({
     accounting,
     feeAtoms,
     enforceStrict: enforceThirdPartyBound,
+    mintedTokenIds,
   });
 
   assertTradePreviewMatchesBuiltTx({
@@ -2130,6 +2147,8 @@ export async function prepareVerifiedContractCall({
     xpiDeltaAtoms: accounting.xpiDeltaAtoms,
     contractSpendAtoms: accounting.contractSpendAtoms,
     contractContinuationAtoms: accounting.contractContinuationAtoms,
+    thirdPartyNativeOutAtoms: accounting.thirdPartyNativeOut,
+    thirdPartyTokenOut: Object.fromEntries(accounting.thirdPartyTokenOut),
     readCount: normalizedReads.length,
     ...(readsRootHex ? { readsRoot: readsRootHex } : {}),
     tokenDeltas: accounting.tokenDeltas,

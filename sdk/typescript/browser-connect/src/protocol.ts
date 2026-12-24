@@ -3093,3 +3093,95 @@ export function validateSignDataSigResult(value: unknown): WalletSignDataSigResu
     scheme: LOTUS_DATA_SIG_SCHEME,
   })
 }
+
+/**
+ * Reverse the byte order of a 32-byte (64-hex-character) Lotus transaction ID.
+ *
+ * `browser-connect/1` uses node JSON-RPC / display byte order for `prevTxid` and `txid`
+ * on the wire (matching `lotusd` JSON-RPC, Chronik HTTP, block explorers, and dApp APIs).
+ * Internal Lotus wire encoding and Chronik protobufs use raw SHA-256d digest byte order.
+ * Converting between the two is an involution (its own inverse).
+ */
+export function reverseTxidHex(hex: string): string {
+  if (typeof hex !== 'string' || !HEX_32_BYTES_RE.test(hex)) {
+    throw invalid('Expected a 64-character hexadecimal 32-byte txid.')
+  }
+  const lower = hex.toLowerCase()
+  let out = ''
+  for (let i = 62; i >= 0; i -= 2) {
+    out += lower.slice(i, i + 2)
+  }
+  return out
+}
+
+/** Convert a canonical node JSON-RPC / `browser-connect/1` txid hex string to internal wire/digest byte order. */
+export function rpcTxidToWireHex(rpcTxid: string): string {
+  return reverseTxidHex(rpcTxid)
+}
+
+/** Convert an internal wire/digest-order txid hex string to canonical node JSON-RPC / `browser-connect/1` byte order. */
+export function wireTxidToRpcHex(wireTxid: string): string {
+  return reverseTxidHex(wireTxid)
+}
+
+export interface ContractContinuationOutputLike {
+  readonly burn?: boolean
+  readonly branches?: readonly string[]
+  readonly paths?: readonly (readonly number[])[]
+}
+
+/**
+ * Return true iff `output` is a genuine contract continuation:
+ * - it is not a burn output,
+ * - it has non-empty `branches` and `paths`, and
+ * - EVERY spend path in `output.paths` executes at least one branch whose root is in
+ *   `spentContractRoots` and not in `excludedRoots` (such as token transfer-rules roots).
+ *
+ * An output such as `branches: [attacker, orderRoot], paths: [[0]]` is spendable by
+ * `attacker` alone (path `[0]` never runs `orderRoot`) and MUST return `false`.
+ */
+export function isContractContinuationOutput(
+  output: ContractContinuationOutputLike | null | undefined,
+  spentContractRoots: Iterable<string>,
+  excludedRoots?: Iterable<string>,
+): boolean {
+  if (!output || output.burn === true) return false
+  if (!Array.isArray(output.branches) || output.branches.length === 0) return false
+  if (!Array.isArray(output.paths) || output.paths.length === 0) return false
+
+  const excluded = new Set<string>()
+  if (excludedRoots) {
+    for (const r of excludedRoots) {
+      if (typeof r === 'string' && r.length > 0) excluded.add(r.toLowerCase())
+    }
+  }
+  const contractRoots = new Set<string>()
+  for (const r of spentContractRoots) {
+    if (typeof r === 'string' && r.length > 0) {
+      const lower = r.toLowerCase()
+      if (!excluded.has(lower)) contractRoots.add(lower)
+    }
+  }
+  if (contractRoots.size === 0) return false
+
+  for (const path of output.paths) {
+    if (!Array.isArray(path) || path.length === 0) return false
+    let runsContractBranch = false
+    for (const branchIdx of path) {
+      if (
+        typeof branchIdx !== 'number' ||
+        !Number.isInteger(branchIdx) ||
+        branchIdx < 0 ||
+        branchIdx >= output.branches.length
+      ) {
+        return false
+      }
+      const root = output.branches[branchIdx]
+      if (typeof root === 'string' && contractRoots.has(root.toLowerCase())) {
+        runsContractBranch = true
+      }
+    }
+    if (!runsContractBranch) return false
+  }
+  return true
+}

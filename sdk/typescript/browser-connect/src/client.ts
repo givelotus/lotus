@@ -58,6 +58,11 @@ export {
 
 export {
   BROWSER_CONNECT_AUTH_SCHEME,
+  isContractContinuationOutput,
+  reverseTxidHex,
+  rpcTxidToWireHex,
+  wireTxidToRpcHex,
+  type ContractContinuationOutputLike,
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,

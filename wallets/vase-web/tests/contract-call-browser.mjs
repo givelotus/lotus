@@ -651,7 +651,7 @@ try {
   });
   assert.ok(swapResp.result?.txid, `Expected 3-input AMM swap success, got ${JSON.stringify(swapResp)}`);
 
-  const swapRpcTxid = toRpcTxid(swapResp.result.txid);
+  const swapRpcTxid = swapResp.result.txid;
   const swapMempool = await rpc('getrawmempool');
   assert.ok(swapMempool.includes(swapRpcTxid), '3-input AMM swap must be in regtest mempool');
   const [swapBlockHash] = await rpc('generatetoaddress', [1, operatorAddr]);
@@ -730,7 +730,7 @@ try {
   });
   assert.ok(orderResp.result?.txid, `Expected token-funded limit-order fill success, got ${JSON.stringify(orderResp)}`);
 
-  const orderRpcTxid = toRpcTxid(orderResp.result.txid);
+  const orderRpcTxid = orderResp.result.txid;
   const orderMempool = await rpc('getrawmempool');
   assert.ok(orderMempool.includes(orderRpcTxid), 'Limit-order fill must be in regtest mempool');
   const [orderBlockHash] = await rpc('generatetoaddress', [1, operatorAddr]);
@@ -920,7 +920,7 @@ try {
     { expectApproval: true },
   );
   assert.ok(fundOrderResp.result?.txid, `Expected identity LimitOrder fund success, got ${JSON.stringify(fundOrderResp)}`);
-  const fundOrderRpcTxid = toRpcTxid(fundOrderResp.result.txid);
+  const fundOrderRpcTxid = fundOrderResp.result.txid;
   const [fundOrderBlockHash] = await rpc('generatetoaddress', [1, operatorAddr]);
   const fundOrderBlock = await rpc('getblock', [fundOrderBlockHash]);
   assert.ok(fundOrderBlock.tx.includes(fundOrderRpcTxid), 'Identity LimitOrder fund tx must be mined');
@@ -973,7 +973,7 @@ try {
     },
   );
   assert.ok(cancelOrderResp.result?.txid, `Expected identity LimitOrder cancel success, got ${JSON.stringify(cancelOrderResp)}`);
-  const cancelOrderRpcTxid = toRpcTxid(cancelOrderResp.result.txid);
+  const cancelOrderRpcTxid = cancelOrderResp.result.txid;
   const [cancelOrderBlockHash] = await rpc('generatetoaddress', [1, operatorAddr]);
   const cancelOrderBlock = await rpc('getblock', [cancelOrderBlockHash]);
   assert.ok(cancelOrderBlock.tx.includes(cancelOrderRpcTxid), 'Identity LimitOrder cancel tx must be mined');
@@ -1025,7 +1025,7 @@ try {
     { expectApproval: true, approveLabel: 'Pay' },
   );
   assert.ok(spendHolderResp.result?.txid, `Expected HolderWallet spend success, got ${JSON.stringify(spendHolderResp)}`);
-  const spendHolderRpcTxid = toRpcTxid(spendHolderResp.result.txid);
+  const spendHolderRpcTxid = spendHolderResp.result.txid;
   const [spendHolderBlockHash] = await rpc('generatetoaddress', [1, operatorAddr]);
   const spendHolderBlock = await rpc('getblock', [spendHolderBlockHash]);
   assert.ok(spendHolderBlock.tx.includes(spendHolderRpcTxid), 'HolderWallet spend tx must be mined');
@@ -1034,7 +1034,7 @@ try {
   const spendHolderRaw = hexToBytes(await rpc('getrawtransaction', [spendHolderRpcTxid]));
   const spendHolderDecoded = decodeLotusTransaction(LOTUS_REGTEST, spendHolderRaw);
   const spentHolderInput = spendHolderDecoded.inputs.find(
-    (inp) => bytesToHex(inp.prevTxid) === cancelOrderResp.result.txid && inp.prevIndex === 0,
+    (inp) => toRpcTxid(bytesToHex(inp.prevTxid)) === cancelOrderResp.result.txid && inp.prevIndex === 0,
   );
   assert.ok(spentHolderInput, 'Mined spend tx must consume the HolderWallet payout UTXO');
   assert.equal(spentHolderInput.witnesses.length, 1);
