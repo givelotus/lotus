@@ -74,6 +74,7 @@ class RelayAllowanceConfig {
   final Duration ttl;
   final int maxCallsPerMinute;
   final Set<String> allowedIntentKinds;
+  final Map<String, BigInt> maxTokenAtoms;
 
   const RelayAllowanceConfig({
     required this.maxTotalAtoms,
@@ -81,6 +82,7 @@ class RelayAllowanceConfig {
     this.ttl = const Duration(minutes: 30),
     this.maxCallsPerMinute = defaultRelayMaxCallsPerMinute,
     this.allowedIntentKinds = const <String>{'contractCall'},
+    this.maxTokenAtoms = const <String, BigInt>{},
   });
 }
 
@@ -100,8 +102,10 @@ class RelaySessionAllowance {
   final BigInt? maxPerCallAtoms;
   final DateTime expiresAt;
   final int maxCallsPerMinute;
+  final Map<String, BigInt> maxTokenAtoms;
 
   BigInt _spentAtoms = BigInt.zero;
+  final Map<String, BigInt> _spentTokenAtoms = <String, BigInt>{};
   int _callCount = 0;
   final List<DateTime> _recentCallTimestamps = <DateTime>[];
 
@@ -114,9 +118,14 @@ class RelaySessionAllowance {
     this.maxPerCallAtoms,
     required this.expiresAt,
     this.maxCallsPerMinute = defaultRelayMaxCallsPerMinute,
+    Map<String, BigInt> maxTokenAtoms = const <String, BigInt>{},
   }) : allowedIntentKinds = Set<String>.unmodifiable(
          _sanitizeIntentKinds(allowedIntentKinds, originAttestation),
-       ) {
+       ),
+       maxTokenAtoms = Map<String, BigInt>.unmodifiable(<String, BigInt>{
+         for (final entry in maxTokenAtoms.entries)
+           entry.key.trim().toLowerCase(): entry.value,
+       }) {
     if (maxTotalAtoms <= BigInt.zero) {
       throw ArgumentError.value(
         maxTotalAtoms,
@@ -138,6 +147,15 @@ class RelaySessionAllowance {
         'must be positive',
       );
     }
+    for (final entry in this.maxTokenAtoms.entries) {
+      if (entry.key.isEmpty || entry.value <= BigInt.zero) {
+        throw ArgumentError.value(
+          entry.value,
+          'maxTokenAtoms[${entry.key}]',
+          'must be positive',
+        );
+      }
+    }
   }
 
   /// Strips forbidden silent `payment`/`burn` intents on unverified origins.
@@ -155,6 +173,15 @@ class RelaySessionAllowance {
 
   BigInt get spentAtoms => _spentAtoms;
   BigInt get remainingAtoms => maxTotalAtoms - _spentAtoms;
+  Map<String, BigInt> get spentTokenAtoms =>
+      Map<String, BigInt>.unmodifiable(_spentTokenAtoms);
+  BigInt remainingTokenAtoms(String tokenId) {
+    final key = tokenId.trim().toLowerCase();
+    final cap = maxTokenAtoms[key];
+    if (cap == null) return BigInt.zero;
+    return cap - (_spentTokenAtoms[key] ?? BigInt.zero);
+  }
+
   int get callCount => _callCount;
 
   bool isExpired(DateTime now) => !expiresAt.isAfter(now.toUtc());
@@ -167,6 +194,7 @@ class RelaySessionAllowance {
     required String intentKind,
     required BigInt amountAtoms,
     required DateTime now,
+    Map<String, BigInt> tokenOutflowAtoms = const <String, BigInt>{},
   }) {
     if (requestSessionId != sessionId || requestDappPubHex != dappPubHex) {
       return const RelaySpendCheckResult.denied(
@@ -213,6 +241,33 @@ class RelaySessionAllowance {
         message: 'Request would exceed total session allowance cap.',
       );
     }
+    for (final entry in tokenOutflowAtoms.entries) {
+      final tokenId = entry.key.trim().toLowerCase();
+      final outflow = entry.value;
+      if (outflow < BigInt.zero) {
+        return const RelaySpendCheckResult.denied(
+          code: 'INVALID_REQUEST',
+          message: 'Token spend amount must be non-negative.',
+        );
+      }
+      if (outflow == BigInt.zero) continue;
+      final tokenCap = maxTokenAtoms[tokenId];
+      if (tokenCap == null) {
+        return RelaySpendCheckResult.denied(
+          code: 'TOKEN_ALLOWANCE_NOT_ALLOWED',
+          message:
+              'Token outflow for $tokenId is not covered by the session allowance.',
+        );
+      }
+      final alreadySpent = _spentTokenAtoms[tokenId] ?? BigInt.zero;
+      if (alreadySpent + outflow > tokenCap) {
+        return RelaySpendCheckResult.denied(
+          code: 'TOKEN_ALLOWANCE_EXCEEDED',
+          message:
+              'Request would exceed session token allowance cap for $tokenId.',
+        );
+      }
+    }
     final cutoff = utcNow.subtract(const Duration(minutes: 1));
     _recentCallTimestamps.removeWhere((ts) => !ts.isAfter(cutoff));
     if (_recentCallTimestamps.length >= maxCallsPerMinute) {
@@ -226,8 +281,18 @@ class RelaySessionAllowance {
 
   /// Records a committed spend. MUST only be called while holding the
   /// single-writer spend mutex immediately after [check] succeeds.
-  void recordSpend(BigInt amountAtoms, DateTime now) {
+  void recordSpend(
+    BigInt amountAtoms,
+    DateTime now, {
+    Map<String, BigInt> tokenOutflowAtoms = const <String, BigInt>{},
+  }) {
     _spentAtoms += amountAtoms;
+    for (final entry in tokenOutflowAtoms.entries) {
+      if (entry.value <= BigInt.zero) continue;
+      final tokenId = entry.key.trim().toLowerCase();
+      _spentTokenAtoms[tokenId] =
+          (_spentTokenAtoms[tokenId] ?? BigInt.zero) + entry.value;
+    }
     _callCount++;
     _recentCallTimestamps.add(now.toUtc());
   }
@@ -237,6 +302,10 @@ class RelaySessionAllowance {
     'allowedIntentKinds': allowedIntentKinds.toList(growable: false),
     'maxTotalAtoms': maxTotalAtoms.toString(),
     if (maxPerCallAtoms != null) 'maxPerCallAtoms': maxPerCallAtoms.toString(),
+    if (maxTokenAtoms.isNotEmpty)
+      'maxTokenAtoms': <String, String>{
+        for (final e in maxTokenAtoms.entries) e.key: e.value.toString(),
+      },
     'expiresAt': expiresAt.toUtc().toIso8601String(),
     'maxCallsPerMinute': maxCallsPerMinute,
   };
@@ -279,18 +348,23 @@ class RelayRpcExecutionResult {
   final String? errorMessage;
   final String? errorDataCode;
   final BigInt? actualSpendAtoms;
+  final Map<String, BigInt>? actualTokenSpendAtoms;
 
-  const RelayRpcExecutionResult.ok(this.result, {this.actualSpendAtoms})
-    : errorCode = null,
-      errorMessage = null,
-      errorDataCode = null;
+  const RelayRpcExecutionResult.ok(
+    this.result, {
+    this.actualSpendAtoms,
+    this.actualTokenSpendAtoms,
+  }) : errorCode = null,
+       errorMessage = null,
+       errorDataCode = null;
 
   const RelayRpcExecutionResult.error({
     required this.errorCode,
     required this.errorMessage,
     this.errorDataCode,
   }) : result = null,
-       actualSpendAtoms = null;
+       actualSpendAtoms = null,
+       actualTokenSpendAtoms = null;
 
   bool get isOk => errorCode == null;
 }
@@ -511,6 +585,7 @@ class RelaySessionManager extends ChangeNotifier {
         maxPerCallAtoms: allowanceConfig.maxPerCallAtoms,
         expiresAt: now.add(allowanceConfig.ttl),
         maxCallsPerMinute: allowanceConfig.maxCallsPerMinute,
+        maxTokenAtoms: allowanceConfig.maxTokenAtoms,
       );
     }
 
@@ -711,7 +786,12 @@ class RelaySessionManager extends ChangeNotifier {
       // 5. Commit spend atomically under the mutex on success.
       final committedSpend = outcome.actualSpendAtoms ?? spendAtoms;
       if (outcome.isOk && autoApproved && committedSpend != null) {
-        session.allowance?.recordSpend(committedSpend, _clock().toUtc());
+        session.allowance?.recordSpend(
+          committedSpend,
+          _clock().toUtc(),
+          tokenOutflowAtoms:
+              outcome.actualTokenSpendAtoms ?? const <String, BigInt>{},
+        );
         _notify();
       }
 

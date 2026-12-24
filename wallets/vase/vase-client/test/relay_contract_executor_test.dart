@@ -530,7 +530,7 @@ void main() {
 
         expect(outcome.isOk, isTrue, reason: outcome.errorMessage);
         expect(shownSummary, isNotNull);
-        expect(shownSummary!.vmValidated, isTrue);
+        expect(shownSummary!.vmValidated, isFalse);
         expect(shownSummary!.contractInputCount, 3);
         expect(shownSummary!.feeAtoms, BigInt.from(50000));
         expect(shownSummary!.estimatedCu, greaterThan(BigInt.zero));

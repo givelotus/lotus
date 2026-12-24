@@ -700,6 +700,109 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
 
   bool get _isUnverified => summary.originAttestation is UnverifiedRelayedOrigin;
 
+  Widget _buildOriginAttestationBadge(OriginAttestation attestation) {
+    return switch (attestation) {
+      DomainAttestedOrigin(:final origin) => Container(
+        key: const ValueKey('relay-contract-verified-origin-badge'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticSuccessBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+          border: Border.all(color: LotusTokens.darkSemanticSuccessBorder),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.verified_rounded,
+              size: 16,
+              color: LotusTokens.darkSemanticSuccess,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Verified domain: $origin',
+                style: const TextStyle(
+                  color: LotusTokens.darkSemanticSuccessText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      BrowserAttestedOrigin(:final origin) => Container(
+        key: const ValueKey('relay-contract-verified-origin-badge'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticSuccessBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+          border: Border.all(color: LotusTokens.darkSemanticSuccessBorder),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.verified_rounded,
+              size: 16,
+              color: LotusTokens.darkSemanticSuccess,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Verified origin: $origin',
+                style: const TextStyle(
+                  color: LotusTokens.darkSemanticSuccessText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      UnverifiedRelayedOrigin(:final claimedOrigin) => Container(
+        key: const ValueKey('relay-contract-unverified-origin-badge'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticWarningBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+          border: Border.all(color: LotusTokens.darkSemanticWarningBorder),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              size: 16,
+              color: LotusTokens.darkSemanticWarning,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                claimedOrigin != null && claimedOrigin.isNotEmpty
+                    ? 'Unverified remote site (claims $claimedOrigin)'
+                    : 'Unverified remote site',
+                style: const TextStyle(
+                  color: LotusTokens.darkSemanticWarningText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final netXpiColor = summary.xpiDeltaAtoms.isNegative
@@ -784,7 +887,9 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: LotusTokens.space4),
-            if (summary.vmValidated)
+            _buildOriginAttestationBadge(summary.originAttestation),
+            if (summary.vmValidated) ...[
+              const SizedBox(height: LotusTokens.space2),
               Container(
                 key: const ValueKey('relay-contract-validated-badge'),
                 padding: const EdgeInsets.symmetric(
@@ -819,6 +924,7 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                   ],
                 ),
               ),
+            ],
             const SizedBox(height: LotusTokens.space3),
             Container(
               padding: const EdgeInsets.all(LotusTokens.space4),

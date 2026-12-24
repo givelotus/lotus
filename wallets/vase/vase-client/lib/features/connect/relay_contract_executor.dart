@@ -88,6 +88,13 @@ class RelayContractCallSummary {
   /// zero when the wallet receives or breaks even).
   BigInt get netXpiOutflowAtoms =>
       xpiDeltaAtoms.isNegative ? -xpiDeltaAtoms : BigInt.zero;
+
+  /// Net token outflows from the wallet keyed by lowercased tokenId hex.
+  Map<String, BigInt> get netTokenOutflows => <String, BigInt>{
+    for (final delta in tokenDeltas)
+      if (delta.deltaAtoms.isNegative)
+        delta.tokenId.toLowerCase(): -delta.deltaAtoms,
+  };
 }
 
 /// Interactive approval callback invoked when a relayed `contractCall` is not
@@ -753,16 +760,25 @@ class RelayContractCallExecutor {
       );
     }
 
-    // 8. Compute exact net XPI & token changes (recognizing wallet HD keys +
-    //    ONLY this verified session origin's SLIP-13 identity roots).
-    bool ownsRoot(String rootHex) {
-      final lower = rootHex.toLowerCase();
-      if (originIdentityRoots.contains(lower)) return true;
-      for (final k in wallet.keys.keys) {
-        if (k.branchRootHex == lower) return true;
-      }
-      return false;
+    // 8. Compute exact net XPI & token changes (recognizing wallet HD keys —
+    //    both standard branchRoot and HolderWallet<pubkey> — plus ONLY this
+    //    verified session origin's SLIP-13 identity roots).
+    final walletOwnedRoots = <String>{...originIdentityRoots};
+    for (final k in wallet.keys.keys) {
+      walletOwnedRoots.add(k.branchRootHex.toLowerCase());
+      walletOwnedRoots.add(
+        HEX
+            .encode(
+              branchLeaf(
+                lotusHolderWalletProgram(k.key.xOnlyPublicKey),
+                commitments: wallet.keys.commitments,
+              ),
+            )
+            .toLowerCase(),
+      );
     }
+    bool ownsRoot(String rootHex) =>
+        walletOwnedRoots.contains(rootHex.toLowerCase());
 
     final accounting = _computeAccounting(
       contractCoins: contractCoins,
@@ -802,7 +818,9 @@ class RelayContractCallExecutor {
       contractSpendAtoms: accounting.contractSpendAtoms,
       contractContinuationAtoms: accounting.contractContinuationAtoms,
       tokenDeltas: accounting.tokenDeltas,
-      vmValidated: true,
+      // Mobile Vase does not execute a local script VM; report honestly so the
+      // approval sheet never displays a false "verified on device" badge.
+      vmValidated: false,
       originAttestation: session.originAttestation,
       sasDisplay: session.sasDisplay,
       displayName: session.displayName,
@@ -811,14 +829,23 @@ class RelayContractCallExecutor {
 
     // 10. Verify allowance (when autoApproved) or request interactive user approval.
     final actualOutflow = summary.netXpiOutflowAtoms;
+    final actualTokenOutflows = <String, BigInt>{...summary.netTokenOutflows};
+    for (final entry in accounting.thirdPartyTokenOut.entries) {
+      final tid = entry.key.toLowerCase();
+      final existing = actualTokenOutflows[tid] ?? BigInt.zero;
+      if (entry.value > existing) {
+        actualTokenOutflows[tid] = entry.value;
+      }
+    }
     if (autoApproved) {
       final allowance = session.allowance;
-      if (allowance != null && actualOutflow > BigInt.zero) {
+      if (allowance != null) {
         final recheck = allowance.check(
           requestSessionId: session.sessionTopic,
           requestDappPubHex: session.proposal.dappPubHex,
           intentKind: 'contractCall',
           amountAtoms: actualOutflow,
+          tokenOutflowAtoms: actualTokenOutflows,
           now: DateTime.now().toUtc(),
         );
         if (!recheck.allowed) {
@@ -884,6 +911,7 @@ class RelayContractCallExecutor {
         'broadcast': broadcast,
       },
       actualSpendAtoms: actualOutflow,
+      actualTokenSpendAtoms: actualTokenOutflows,
     );
   }
 
@@ -1079,6 +1107,17 @@ class RelayContractCallExecutor {
             '$label: Signature argument "${param.name}" must be null (wallet-filled).',
           );
         }
+        // Wallet always chooses SIGHASH_ALL (V2SigMode.full). Never allow a
+        // remote page's unauthenticated artifact signs.sighash metadata to
+        // downgrade the signature mode to a partial sighash.
+        if (param.signs != null &&
+            param.signs!.sighash != V2SigMode.full.byte) {
+          throw _ContractCallRejection(
+            '$label: Signature argument "${param.name}" requests non-full '
+            'sighash mode ${param.signs!.sighash}; wallet only signs '
+            'SIGHASH_ALL (mode ${V2SigMode.full.byte}).',
+          );
+        }
         // If no explicit signs.key and artifact/args reference this session's
         // verified SLIP-13 identity pubkey, pin expectedPublicKey to it so
         // multi-binding contracts resolve cleanly while preserving isolation.
@@ -1093,8 +1132,8 @@ class RelayContractCallExecutor {
             )) {
           originOverride = Uint8List.fromList(HEX.decode(originIdentityPubHex));
         }
-        coerced[param.name] = LotusSignatureSlot(
-          expectedPublicKey: originOverride,
+        coerced[param.name] = LotusSignatureSlot.full(
+          publicKey: originOverride,
         );
         continue;
       }
@@ -1104,7 +1143,14 @@ class RelayContractCallExecutor {
             '$label: argument "${param.name}" cannot be null.',
           );
         }
-        coerced[param.name] = const LotusSignatureSlot();
+        if (param.signs!.sighash != V2SigMode.full.byte) {
+          throw _ContractCallRejection(
+            '$label: argument "${param.name}" requests non-full sighash mode '
+            '${param.signs!.sighash}; wallet only signs SIGHASH_ALL '
+            '(mode ${V2SigMode.full.byte}).',
+          );
+        }
+        coerced[param.name] = const LotusSignatureSlot.full();
         continue;
       }
       coerced[param.name] = _coerceArgValue(param, val, '$label.${param.name}');
@@ -1307,7 +1353,15 @@ class RelayContractCallExecutor {
     bool Function(String rootHex) ownsRoot,
     Map<String, String> tokenRulesByTokenId,
   ) {
-    if (coin.isBurn || coin.hasState) return false;
+    if (coin.isBurn) return false;
+    if (!coin.hasToken) {
+      if (coin.hasState) return false;
+      return coin.branches.length == 1 &&
+          coin.paths.length == 1 &&
+          coin.paths.single.length == 1 &&
+          coin.paths.single.single == 0 &&
+          ownsRoot(HEX.encode(coin.branches.single));
+    }
     if (coin.branches.length == 1 &&
         coin.paths.length == 1 &&
         coin.paths.single.length == 1 &&
@@ -1315,19 +1369,15 @@ class RelayContractCallExecutor {
         ownsRoot(HEX.encode(coin.branches.single))) {
       return true;
     }
-    if (coin.hasToken &&
-        coin.branches.length == 2 &&
+    if (coin.branches.length == 2 &&
         coin.paths.length == 1 &&
         coin.paths.single.length == 2 &&
         coin.paths.single[0] == 0 &&
-        coin.paths.single[1] == 1 &&
-        ownsRoot(HEX.encode(coin.branches[1]))) {
-      final rulesHex = HEX.encode(coin.branches[0]);
-      final tidHex = HEX.encode(coin.tokenId!);
-      if (rulesHex == universalStandardTransferRulesRoot ||
-          rulesHex == tokenRulesByTokenId[tidHex]) {
-        return true;
-      }
+        coin.paths.single[1] == 1) {
+      // Wallet-owned token coins use a 2-branch conjunction of
+      // [ownerBranch, transferRulesBranch] or [transferRulesBranch, ownerBranch].
+      return ownsRoot(HEX.encode(coin.branches[0])) ||
+          ownsRoot(HEX.encode(coin.branches[1]));
     }
     return false;
   }
