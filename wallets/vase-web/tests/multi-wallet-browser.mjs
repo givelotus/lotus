@@ -1,0 +1,592 @@
+// Real Chromium multi-session E2E QA for multiple named wallets under one
+// Lotus account: legacy unnamed "Default" backwards compatibility, naming and
+// backing up, creating a second named wallet, live switching between wallets,
+// and restoring/switching across 3 completely isolated browser contexts.
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createServer as createHttpsServer } from 'node:https';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { chromium } from 'playwright';
+import { build as viteBuild, createServer as createViteServer } from 'vite';
+import * as opaque from '@serenity-kit/opaque';
+import { ChronikClient } from '@givelotus/chronik-client';
+import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
+import { chronikIdentity } from '../scripts/chronik-node.mjs';
+import { networkBackupChain } from '../src/account-backup-network.js';
+import { profileIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
+import { publishedChainIdentity } from '../src/testnet-review-profile.js';
+import { startSyntheticWalletReads } from './shared-account-node-fixture.mjs';
+
+await opaque.ready;
+
+const profileId = registry.signing_profiles.testnet;
+const profile = registry.profiles[profileId];
+const chain = networkBackupChain(profile);
+
+const ACCOUNT_ID = '11111111-1111-4111-8111-111111111111';
+const CREDENTIAL_ID = '22222222-2222-4222-8222-222222222222';
+const EMAIL = 'qa-multiwallet@example.test';
+const PASSWORD = 'QaMultiWalletPassword123!';
+
+// Set up a real OPAQUE server keypair and register our synthetic QA account.
+const serverSetup = opaque.server.createSetup();
+const serverPublicKey = opaque.server.getPublicKey(serverSetup);
+const regClientStart = opaque.client.startRegistration({ password: PASSWORD });
+const regServerResp = opaque.server.createRegistrationResponse({
+  serverSetup,
+  userIdentifier: ACCOUNT_ID,
+  registrationRequest: regClientStart.registrationRequest,
+});
+const regClientFinish = opaque.client.finishRegistration({
+  clientRegistrationState: regClientStart.clientRegistrationState,
+  registrationResponse: regServerResp.registrationResponse,
+  password: PASSWORD,
+  keyStretching: 'memory-constrained',
+});
+const registrationRecord = regClientFinish.registrationRecord;
+
+const pendingLogins = new Map();
+const sessions = new Map(); // sessionId -> { email, accountId, authenticatedAt }
+const assertions = new Map(); // token -> { sessionId, scopes }
+const backups = new Map(); // walletId -> { scope, envelope, revision, credentialEpoch, deleted }
+
+function parseCookie(header) {
+  const match = String(header || '').match(/(?:^|;\s*)qa_session=([^;]+)/);
+  return match ? match[1] : null;
+}
+
+async function readJson(req) {
+  const chunks = [];
+  for await (const chunk of req) chunks.push(chunk);
+  return chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {};
+}
+
+function sendJson(res, status, data, extraHeaders = {}) {
+  res.writeHead(status, {
+    'content-type': 'application/json',
+    'cache-control': 'no-store',
+    ...extraHeaders,
+  });
+  res.end(JSON.stringify(data));
+}
+
+const workDir = await mkdtemp(join(tmpdir(), 'vase-multiwallet-qa-'));
+const block1Chronik = Buffer.from(profile.block_1_rpc_hex, 'hex').reverse().toString('hex');
+const reads = await startSyntheticWalletReads(
+  { ...profile, block_1_rpc_hex: block1Chronik },
+  join(workDir, 'cookie'),
+);
+const chronikClient = new ChronikClient(`http://127.0.0.1:${reads.chronikPort}`);
+const rawIdentity = await chronikIdentity(chronikClient, {
+  profile,
+  profileId,
+  chainProfile: () => null,
+});
+const nodeIdentity = {
+  ...rawIdentity,
+  profileId,
+  rpcGenesis: profile.genesis_rpc_hex,
+  chain: {
+    ...rawIdentity.chain,
+    ...rpcChainDescription(profile, profile.genesis_rpc_hex),
+    genesis: profile.genesis_rpc_hex,
+  },
+  rpcBefore: { ...rawIdentity.rpcBefore, bestblockhash: profile.block_1_rpc_hex },
+  rpcAfter: { ...rawIdentity.rpcAfter, bestblockhash: profile.block_1_rpc_hex },
+  checkpoint: { height: 1, hash: profile.block_1_rpc_hex },
+  expectedCheckpoint: profile.block_1_rpc_hex,
+  expectedIdentity: publishedChainIdentity(profile),
+  explorer: {
+    ...rawIdentity.explorer,
+    indexed_anchor: { block_id: block1Chronik, height: '1' },
+    authoritative_anchor: { block_id: block1Chronik, height: '1' },
+  },
+  nativeCheckpoints: [
+    { ...rawIdentity.nativeCheckpoints[0], snapshot: { ...rawIdentity.nativeCheckpoints[0].snapshot, tip: block1Chronik } },
+    { ...rawIdentity.nativeCheckpoints[1], blockId: block1Chronik, snapshot: { ...rawIdentity.nativeCheckpoints[1].snapshot, tip: block1Chronik } },
+  ],
+};
+assert.equal(profileIdentityFailure(nodeIdentity, profile, true), undefined, 'Synthetic nodeIdentity must pass profileIdentityFailure');
+const tlsKeyPath = join(workDir, 'tls.key');
+const tlsCertPath = join(workDir, 'tls.crt');
+execFileSync('openssl', [
+  'req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+  '-keyout', tlsKeyPath, '-out', tlsCertPath,
+  '-days', '1', '-subj', '/CN=localhost',
+  '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+], { stdio: 'ignore' });
+const [tlsKey, tlsCert] = await Promise.all([readFile(tlsKeyPath), readFile(tlsCertPath)]);
+
+// Create an outer HTTPS server that handles /api/auth/*, /api/v1/backups*,
+// /node-profile, /api/v1/chronik/*, and serves the built Vase Web bundle!
+const distDir = join(workDir, 'dist');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+  '.wasm': 'application/wasm',
+};
+let viteServer;
+let httpServer;
+let origin;
+
+const handler = async (req, res) => {
+  const url = new URL(req.url, origin);
+  const path = url.pathname;
+
+  // Proxy /api/v1/chronik/* and /testnet/api/v1/chronik/* to our synthetic Chronik read fixture
+  const chronikPath = path.startsWith('/testnet/api/v1/chronik/')
+    ? path.slice('/testnet/api/v1/chronik'.length)
+    : path.startsWith('/api/v1/chronik/')
+      ? path.slice('/api/v1/chronik'.length)
+      : null;
+  if (chronikPath !== null) {
+    const target = `http://127.0.0.1:${reads.chronikPort}${chronikPath}${url.search}`;
+    const bodyChunks = [];
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      for await (const chunk of req) bodyChunks.push(chunk);
+    }
+    const upstream = await fetch(target, {
+      method: req.method,
+      headers: req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : undefined,
+      body: bodyChunks.length ? Buffer.concat(bodyChunks) : undefined,
+    });
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    res.writeHead(upstream.status, {
+      'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+      'cache-control': 'no-store',
+    });
+    res.end(buf);
+    return;
+  }
+
+  // /node-profile for Vase Web
+  if (path === '/node-profile' || path === '/testnet/node-profile') {
+    return sendJson(res, 200, {
+      ...nodeIdentity,
+      walletPayments: true,
+    });
+  }
+
+  // Real OPAQUE login start
+  if (path === '/api/auth/opaque/login/start' && req.method === 'POST') {
+    const body = await readJson(req);
+    if (String(body.email || '').trim().toLowerCase() !== EMAIL) {
+      return sendJson(res, 401, { code: 'AUTHENTICATION_FAILED', error: 'Invalid credentials' });
+    }
+    const started = opaque.server.startLogin({
+      serverSetup,
+      userIdentifier: ACCOUNT_ID,
+      registrationRecord,
+      startLoginRequest: body.request,
+    });
+    const flowId = randomUUID();
+    pendingLogins.set(flowId, started.serverLoginState);
+    return sendJson(res, 200, { flowId, response: started.loginResponse });
+  }
+
+  // Real OPAQUE login finish
+  if (path === '/api/auth/opaque/login/finish' && req.method === 'POST') {
+    const body = await readJson(req);
+    const state = pendingLogins.get(body.flowId);
+    pendingLogins.delete(body.flowId);
+    if (!state) return sendJson(res, 401, { code: 'AUTHENTICATION_FAILED' });
+    try {
+      opaque.server.finishLogin({
+        finishLoginRequest: body.request,
+        serverLoginState: state,
+      });
+    } catch {
+      return sendJson(res, 401, { code: 'AUTHENTICATION_FAILED' });
+    }
+    const sessionId = randomUUID();
+    sessions.set(sessionId, {
+      accountId: ACCOUNT_ID,
+      email: EMAIL,
+      credentialEpoch: 1,
+      opaqueCredentialId: CREDENTIAL_ID,
+      authenticatedAt: new Date().toISOString(),
+    });
+    return sendJson(
+      res,
+      200,
+      {
+        accountId: ACCOUNT_ID,
+        credentialId: CREDENTIAL_ID,
+        credentialEpoch: 1,
+        keyEpoch: 1,
+      },
+      { 'set-cookie': `qa_session=${sessionId}; Path=/; HttpOnly; SameSite=Lax` },
+    );
+  }
+
+  // Account session check
+  if (path === '/api/auth/account' && req.method === 'GET') {
+    const sid = parseCookie(req.headers.cookie);
+    const sess = sid ? sessions.get(sid) : null;
+    if (!sess) return sendJson(res, 401, { code: 'UNAUTHENTICATED' });
+    return sendJson(res, 200, {
+      accountId: sess.accountId,
+      email: sess.email,
+      credentialEpoch: sess.credentialEpoch,
+      sessionId: sid,
+      authenticatedAt: sess.authenticatedAt,
+      authMethod: 'strong',
+      hasLegacyPassword: false,
+      opaqueCredentialId: sess.opaqueCredentialId,
+    });
+  }
+
+  if (path === '/api/auth/passkey/list' && req.method === 'GET') {
+    const sid = parseCookie(req.headers.cookie);
+    if (!sid || !sessions.has(sid)) return sendJson(res, 401, { code: 'UNAUTHENTICATED' });
+    return sendJson(res, 200, { credentials: [] });
+  }
+
+  if (path === '/api/auth/sign-out' && req.method === 'POST') {
+    const sid = parseCookie(req.headers.cookie);
+    if (sid) sessions.delete(sid);
+    return sendJson(res, 200, { ok: true }, { 'set-cookie': 'qa_session=; Path=/; Max-Age=0' });
+  }
+
+  // Scoped backup bearer assertion
+  if (path === '/api/auth/vase-assertion' && req.method === 'POST') {
+    const sid = parseCookie(req.headers.cookie);
+    const sess = sid ? sessions.get(sid) : null;
+    if (!sess) return sendJson(res, 401, { code: 'UNAUTHENTICATED' });
+    const body = await readJson(req);
+    const token = `qa-tok-${randomUUID()}`;
+    assertions.set(token, { sessionId: sid, scopes: body.scopes || [] });
+    return sendJson(res, 200, {
+      token,
+      accountId: sess.accountId,
+      sessionId: sid,
+      credentialEpoch: 1,
+      expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      scopes: body.scopes || [],
+    });
+  }
+
+  // Backup API endpoints
+  if (path.startsWith('/api/v1/backup')) {
+    const authz = String(req.headers.authorization || '');
+    const tok = authz.startsWith('Bearer ') ? authz.slice(7) : '';
+    const grant = assertions.get(tok);
+    if (!grant || !sessions.has(grant.sessionId)) {
+      return sendJson(res, 401, { error: 'Unauthorized' });
+    }
+    if (path === '/api/v1/backup-profiles' && req.method === 'GET') {
+      return sendJson(res, 200, { profiles: [chain] });
+    }
+    if (path === '/api/v1/backups' && req.method === 'GET') {
+      return sendJson(res, 200, {
+        backups: [...backups.values()].map((b) => ({
+          scope: b.scope,
+          revision: b.revision,
+          credentialEpoch: b.credentialEpoch,
+          deleted: b.deleted,
+        })),
+      });
+    }
+    if (path.startsWith('/api/v1/backups/')) {
+      const parts = path.split('/').filter(Boolean);
+      const walletId = decodeURIComponent(parts[parts.length - 1]);
+      if (req.method === 'GET') {
+        const found = backups.get(walletId);
+        if (!found) return sendJson(res, 404, { error: 'Not found' });
+        return sendJson(res, 200, found);
+      }
+      if (req.method === 'PUT') {
+        const body = await readJson(req);
+        const existing = backups.get(walletId);
+        const expected = body.expectedRevision;
+        if ((existing?.revision ?? 0) !== expected) {
+          return sendJson(res, 409, { error: 'Revision conflict' });
+        }
+        const scope = { AccountID: ACCOUNT_ID, WalletID: walletId, ...chain };
+        const saved = {
+          scope,
+          envelope: body.envelope,
+          revision: expected + 1,
+          credentialEpoch: 1,
+          deleted: false,
+        };
+        backups.set(walletId, saved);
+        return sendJson(res, 200, saved);
+      }
+    }
+  }
+
+  // Serve built static assets from distDir
+  const rel = path === '/' || path === '/live.html' ? '/live.html' : path;
+  let filePath = join(distDir, rel.replace(/^\/+/, ''));
+  try {
+    let content;
+    try {
+      content = await readFile(filePath);
+    } catch {
+      if (rel === '/live.html') {
+        filePath = join(distDir, 'index.html');
+        content = await readFile(filePath);
+      } else {
+        throw new Error('not found');
+      }
+    }
+    const ext = filePath.slice(filePath.lastIndexOf('.'));
+    res.writeHead(200, {
+      'content-type': MIME[ext] || 'application/octet-stream',
+      'cache-control': 'no-store',
+    });
+    res.end(content);
+  } catch {
+    res.writeHead(404);
+    res.end('Not found');
+  }
+};
+
+httpServer = createHttpsServer({ key: tlsKey, cert: tlsCert }, handler);
+await new Promise((resolve) => httpServer.listen(0, '127.0.0.1', resolve));
+const port = httpServer.address().port;
+origin = `https://localhost:${port}`;
+
+// Configure Vite with our synthetic origin's OPAQUE server keypin & testnet profile.
+process.env.VITE_VASE_HOSTED_TESTNET = '1';
+process.env.VITE_VASE_HOSTED_PAYMENTS = '1';
+process.env.VITE_VASE_SHARED_ACCOUNT = '1';
+process.env.VITE_VASE_WALLET_ORIGIN = origin;
+process.env.VITE_VASE_TESTNET_REVIEW_PROFILE = profileId;
+process.env.VITE_VASE_TESTNET_REVIEW_CHECKPOINT = profile.block_1_rpc_hex;
+process.env.VITE_LOTUS_ACCOUNT_REALMS = JSON.stringify({
+  [origin]: {
+    serverPublicKey,
+    rpId: 'localhost',
+  },
+});
+
+await viteBuild({
+  configFile: 'vite.live.config.js',
+  build: { outDir: distDir, emptyOutDir: true },
+  logLevel: 'silent',
+});
+
+viteServer = await createViteServer({
+  configFile: 'vite.live.config.js',
+  server: { middlewareMode: true, hmr: false, watch: null },
+  appType: 'custom',
+});
+
+// Seed ONE legacy unnamed cloud backup (no walletName / no StateCiphertext)
+// using the real account-wallet-envelope module, exactly like an existing user!
+const envelopeMod = await viteServer.ssrLoadModule('/src/account-wallet-envelope.js');
+const legacySeed = new Uint8Array(32).fill(0x42);
+const legacyBinding = { AccountID: ACCOUNT_ID, ...chain };
+const legacyWalletId = await envelopeMod.deriveAccountWalletId(legacyBinding, legacySeed);
+const legacyScope = { ...legacyBinding, WalletID: legacyWalletId };
+// Derive the real OPAQUE export key for our QA password!
+const exportKeyBytes = Buffer.from(
+  regClientFinish.exportKey.replace(/-/g, '+').replace(/_/g, '/') +
+    '='.repeat((4 - (regClientFinish.exportKey.length % 4)) % 4),
+  'base64',
+);
+const legacyEnvelope = await envelopeMod.createWalletEnvelope(legacyScope, legacySeed, {
+  kind: 'opaque-export',
+  credentialId: CREDENTIAL_ID,
+  keyEpoch: 1,
+  secret: new Uint8Array(exportKeyBytes),
+});
+backups.set(legacyWalletId, {
+  scope: legacyScope,
+  envelope: legacyEnvelope,
+  revision: 1,
+  credentialEpoch: 1,
+  deleted: false,
+});
+
+const browser = await chromium.launch({ headless: true });
+
+async function readReceiveAddress(page) {
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  const showFull = page.getByRole('button', { name: 'Show full address', exact: true });
+  if (await showFull.isVisible({ timeout: 3000 }).catch(() => false)) {
+    await showFull.click();
+  }
+  const fullInput = page.getByLabel('Full receiving address');
+  if (await fullInput.isVisible({ timeout: 5000 }).catch(() => false)) {
+    const val = (await fullInput.inputValue()).trim();
+    assert.match(val, /^txpi1[0-9a-z]+$/i, `Expected txpi1 address, got: ${val}`);
+    return val;
+  }
+  const addrLocator = page.locator('code, textarea, [data-testid="receive-address"]').filter({ hasText: /^txpi1/ }).first();
+  await addrLocator.waitFor({ timeout: 15000 });
+  const text = (await addrLocator.textContent() || await addrLocator.inputValue()).trim();
+  assert.match(text, /^txpi1[0-9a-z]+$/i, `Expected txpi1 address, got: ${text}`);
+  return text;
+}
+
+async function openAccountAndSecurity(page) {
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('button', { name: /Account & Security/i }).click();
+  await page.getByTestId('lotus-wallet-record').waitFor({ timeout: 15000 });
+}
+
+async function signInAccountForm(page) {
+  const emailInput = page.locator('#lotus-wallet-email');
+  await emailInput.waitFor({ timeout: 15000 });
+  await emailInput.fill(EMAIL);
+  await page.locator('#lotus-wallet-account-password').fill(PASSWORD);
+  await page.getByTestId('lotus-account-sign-in').click();
+}
+
+let lastPage;
+try {
+  // === SESSION A: Legacy unnamed wallet backwards-compat + rename + create second named wallet ===
+  console.log('QA Step 1: Session A signs in and verifies legacy unnamed wallet surfaces as "Default"');
+  const ctxA = await browser.newContext({ ignoreHTTPSErrors: true });
+  const pageA = await ctxA.newPage();
+  lastPage = pageA;
+  const errorsA = [];
+  pageA.on('pageerror', (e) => errorsA.push(String(e)));
+
+  await pageA.goto(`${origin}/live.html`, { waitUntil: 'domcontentloaded' });
+  const restoreTabA = pageA.getByText('Sign in / Restore', { exact: true });
+  await restoreTabA.waitFor({ timeout: 15000 });
+  await restoreTabA.click();
+  const openBtnA = pageA.getByTestId('lotus-account-open');
+  if (await openBtnA.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await openBtnA.click();
+  }
+  await signInAccountForm(pageA);
+
+  // Restore picker must show "Default (<shortId>) · revision 1"
+  const restoreSelectA = pageA.getByLabel('Encrypted wallet to restore');
+  await restoreSelectA.waitFor({ timeout: 15000 });
+  const restoreLabelA = (await restoreSelectA.textContent())?.trim() || '';
+  assert.match(
+    restoreLabelA,
+    new RegExp(`Default \\(${legacyWalletId.slice(0, 8)}\\) · revision 1`),
+    `Expected legacy unnamed wallet to show as Default, got: ${restoreLabelA}`,
+  );
+  await pageA.getByTestId('lotus-wallet-restore').click();
+  await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  const defaultWalletAddr = await readReceiveAddress(pageA);
+  console.log('  ✓ Session A restored legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
+
+  console.log('QA Step 2: Session A opens Account & Security, verifies "Default", renames to "Main Wallet" & backs up');
+  await openAccountAndSecurity(pageA);
+  await pageA.getByTestId('lotus-signed-in-email').filter({ hasText: EMAIL }).waitFor({ timeout: 10000 });
+  const recordTextA = await pageA.getByTestId('lotus-wallet-record').textContent();
+  assert.match(recordTextA || '', /Wallet “Default”/, `Expected Wallet “Default” in status line, got: ${recordTextA}`);
+
+  await signInAccountForm(pageA);
+  const nameInputA = pageA.getByTestId('lotus-wallet-name-input');
+  await nameInputA.waitFor({ timeout: 15000 });
+  assert.equal(await nameInputA.inputValue(), 'Default', 'Name input should pre-fill "Default" for unnamed legacy wallet');
+
+  await nameInputA.fill('Main Wallet');
+  await pageA.getByLabel('I choose to upload this encrypted backup to my Lotus account.').check();
+  await pageA.getByTestId('lotus-wallet-backup').click();
+  await pageA.getByTestId('lotus-wallet-status').filter({ hasText: 'Encrypted backup verified (revision 2)' }).waitFor({ timeout: 15000 });
+  // Must stay signed in after backup AND show updated name in the list!
+  await pageA.getByTestId('lotus-cloud-wallets').filter({ hasText: 'Main Wallet' }).waitFor({ timeout: 15000 });
+  assert.equal(await pageA.getByTestId('lotus-wallet-backup').isVisible(), true, 'Must stay signed in after backup');
+  console.log('  ✓ Session A renamed wallet to "Main Wallet", backed up rev 2, and stayed signed in');
+
+  console.log('QA Step 3: Session A creates a second named wallet "Mining Rig" under the same Lotus account');
+  await pageA.getByText('Create a new named wallet', { exact: true }).click();
+  await pageA.getByTestId('lotus-new-wallet-name').fill('Mining Rig');
+  await pageA.getByLabel('Archive my current local wallet and open the new named wallet in this browser.').check();
+  await pageA.getByTestId('lotus-wallet-create-named').click();
+  // LiveWallet remounts cleanly with a brand-new address
+  await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  const miningWalletAddr = await readReceiveAddress(pageA);
+  assert.notEqual(miningWalletAddr, defaultWalletAddr, 'New named wallet must have a distinct address');
+  await openAccountAndSecurity(pageA);
+  const miningRecordText = await pageA.getByTestId('lotus-wallet-record').textContent();
+  assert.match(miningRecordText || '', /Wallet “Mining Rig”/, `Expected Wallet “Mining Rig”, got: ${miningRecordText}`);
+  console.log('  ✓ Session A created "Mining Rig" with distinct addr:', miningWalletAddr.slice(0, 18) + '…');
+
+  // === SESSION B: Separate clean browser context restores "Main Wallet" then switches live to "Mining Rig" ===
+  console.log('QA Step 4: Session B (clean browser) signs in, sees both named wallets, restores "Main Wallet"');
+  const ctxB = await browser.newContext({ ignoreHTTPSErrors: true });
+  const pageB = await ctxB.newPage();
+  lastPage = pageB;
+  const errorsB = [];
+  pageB.on('pageerror', (e) => errorsB.push(String(e)));
+
+  await pageB.goto(`${origin}/live.html`, { waitUntil: 'domcontentloaded' });
+  const restoreTabB = pageB.getByText('Sign in / Restore', { exact: true });
+  await restoreTabB.waitFor({ timeout: 15000 });
+  await restoreTabB.click();
+  const openBtnB = pageB.getByTestId('lotus-account-open');
+  if (await openBtnB.isVisible({ timeout: 2000 }).catch(() => false)) {
+    await openBtnB.click();
+  }
+  await signInAccountForm(pageB);
+
+  const restoreSelectB = pageB.getByLabel('Encrypted wallet to restore');
+  await restoreSelectB.waitFor({ timeout: 15000 });
+  await restoreSelectB.click();
+  await pageB.getByRole('option', { name: /Main Wallet .* revision 2/ }).waitFor({ timeout: 10000 });
+  await pageB.getByRole('option', { name: /Mining Rig .* revision 1/ }).waitFor({ timeout: 10000 });
+  await pageB.getByRole('option', { name: /Main Wallet .* revision 2/ }).click();
+  await pageB.getByTestId('lotus-wallet-restore').click();
+  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  const sessionBMainAddr = await readReceiveAddress(pageB);
+  assert.equal(sessionBMainAddr, defaultWalletAddr, 'Session B restored Main Wallet address must match Session A');
+  console.log('  ✓ Session B saw both named wallets and restored "Main Wallet" with matching address');
+
+  console.log('QA Step 5: Session B switches live in Account & Security from "Main Wallet" to "Mining Rig"');
+  await openAccountAndSecurity(pageB);
+  await signInAccountForm(pageB);
+  await pageB.getByTestId('lotus-cloud-wallets').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
+  await pageB.getByTestId('lotus-wallet-switch-btn').click();
+  await pageB.getByLabel(/Switch this browser to Mining Rig/).check();
+  await pageB.getByTestId('lotus-wallet-switch-confirm').click();
+  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  const sessionBMiningAddr = await readReceiveAddress(pageB);
+  assert.equal(sessionBMiningAddr, miningWalletAddr, 'Session B switched Mining Rig address must match Session A');
+  await openAccountAndSecurity(pageB);
+  await pageB.getByTestId('lotus-signed-in-email').filter({ hasText: EMAIL }).waitFor({ timeout: 10000 });
+  const switchedRecordText = await pageB.getByTestId('lotus-wallet-record').textContent();
+  assert.match(switchedRecordText || '', /Wallet “Mining Rig”/, `Expected Wallet “Mining Rig” after switch, got: ${switchedRecordText}`);
+  console.log('  ✓ Session B switched live to "Mining Rig" with matching address, name, and signed-in email');
+
+  console.log('QA Step 6: Session B reloads browser and unlocks directly back into "Mining Rig"');
+  await pageB.reload({ waitUntil: 'domcontentloaded' });
+  await signInAccountForm(pageB);
+  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  const reloadedAddr = await readReceiveAddress(pageB);
+  assert.equal(reloadedAddr, miningWalletAddr, 'Reloaded Session B must unlock into switched Mining Rig wallet');
+  console.log('  ✓ Session B persisted "Mining Rig" cleanly across full page reload');
+
+  assert.deepEqual(errorsA, [], `Uncaught page errors in Session A: ${errorsA.join('; ')}`);
+  assert.deepEqual(errorsB, [], `Uncaught page errors in Session B: ${errorsB.join('; ')}`);
+
+  await ctxA.close();
+  await ctxB.close();
+  console.log('PASS: Cross-session named multi-wallet browser QA succeeded with 0 uncaught errors!');
+} catch (err) {
+  console.error('QA FAILED:', err);
+  if (lastPage) {
+    try {
+      console.error('--- PAGE BODY TEXT ---\n' + (await lastPage.locator('body').innerText()));
+    } catch { /* ignore */ }
+  }
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+  await viteServer.close();
+  await new Promise((resolve) => httpServer.close(resolve));
+  for (const srv of reads.servers) {
+    await new Promise((resolve) => srv.close(resolve));
+  }
+  await rm(workDir, { recursive: true, force: true });
+}

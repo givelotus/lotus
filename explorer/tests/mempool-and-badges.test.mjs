@@ -68,6 +68,7 @@ test('recentBlockActivity prepends dashed Next block (Mempool) card when present
   const firstChild = stripWithMempool.firstElementChild;
   assert.ok(firstChild?.classList.contains('block-strip-mempool'));
   assert.match(firstChild.textContent, /Next block/);
+  assert.equal(firstChild.querySelector('a.mempool-title')?.getAttribute('href'), '#/live');
   assert.match(firstChild.textContent, /Mempool/);
   assert.match(firstChild.textContent, /14 txs/);
   assert.match(firstChild.textContent, /250\.0 kB/);
@@ -127,6 +128,7 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   view1.start();
   await wait(() => main.querySelector('[data-mempool-overview="true"]'));
   const card = main.querySelector('[data-mempool-overview="true"]');
+  assert.equal(card.querySelector('a.analytics-card-title')?.getAttribute('href'), '#/live');
   assert.match(card.textContent, /Next block \(Mempool\)/);
   assert.match(card.textContent, /27 txs · 410\.2 kB/);
   assert.match(card.textContent, /Min fee 1,000 drops\/kB/);

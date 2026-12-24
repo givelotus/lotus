@@ -51,15 +51,24 @@ function pushes(bytes: Uint8Array): Uint8Array[] | null {
 }
 
 /**
+ * Whether the data begins as lotusd writes every coinbase: the block height as
+ * a number (at most 5 bytes), then OP_0. The height is not text, though its
+ * bytes can look like it: height 33 is "!".
+ */
+function startsWithHeight(parts: Uint8Array[]): boolean {
+  return parts.length > 1 && parts[0]!.length > 0 && parts[0]!.length <= 5 && parts[1]!.length === 0;
+}
+
+/**
  * The readable text in coinbase data: each data push that is entirely text,
- * or, when the data is not a sequence of pushes, its runs of text of at least
+ * except the leading block height, or, when the data is not a sequence of pushes, its runs of text of at least
  * four characters.
  */
 export function coinbaseText(hex: string): string[] {
   const bytes = hexBytes(hex);
   if (!bytes || bytes.length === 0) return [];
   const parts = pushes(bytes);
-  if (parts) return parts.map(printableText).filter((text): text is string => text !== null && text.trim().length > 0);
+  if (parts) return parts.slice(startsWithHeight(parts) ? 1 : 0).map(printableText).filter((text): text is string => text !== null && text.trim().length > 0);
   return lenientUtf8.decode(bytes).split(/[\p{Cc}\p{Bidi_Control}\u2028\u2029\uFFFD]+/u)
     .map(run => run.trim()).filter(run => [...run].length >= MIN_TEXT_RUN);
 }

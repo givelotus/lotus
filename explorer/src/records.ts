@@ -214,7 +214,7 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
 
   const top = node('div');
   top.className = 'block-strip-top';
-  const title = node('span', 'Next block');
+  const title = link('/live', 'Next block');
   title.className = 'block-strip-height mempool-title';
   const pill = node('span', 'Mempool');
   pill.className = 'mempool-pill';
@@ -255,7 +255,7 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
 
   const head = node('div');
   head.className = 'mempool-overview-head';
-  const title = node('span', 'Next block (Mempool)');
+  const title = link('/live', 'Next block (Mempool)');
   title.className = 'analytics-card-title';
   const pill = node('span', 'Live');
   pill.className = 'mempool-pill';

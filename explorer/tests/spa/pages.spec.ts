@@ -210,7 +210,7 @@ describe('network overview', () => {
     });
     expect(wrapper.findAll('.stat-tile a').map(a => a.attributes('href'))).toEqual([
       '/stats?metric=height&range=7d', '/block/' + items[0]!.block_id, '/stats?metric=interval&range=7d',
-      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/stats?metric=transactions&range=24h',
+      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/live', '/stats?metric=transactions&range=24h',
     ]);
     const cardTitles = wrapper.findAll('.analytics-card-title').map(t => t.text());
     for (const title of ['Indexed height', 'Latest block', 'Estimated hashrate', 'Difficulty', 'Average block interval']) expect(cardTitles).not.toContain(title);
