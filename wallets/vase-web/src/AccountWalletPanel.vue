@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
 import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
@@ -41,6 +41,7 @@ const error=ref('');
 const status=ref('');
 const pending=ref(false);
 const auth=shallowRef(null);
+const signedInAccount=shallowRef(null);
 const backups=shallowRef([]);
 const previousTestnetBackup=ref(false);
 const freshPassword=ref(true);
@@ -92,6 +93,19 @@ function dispose() {
   selected.value='';
   backups.value=[];
 }
+async function loadSignedInAccount() {
+  if (props.signupOnly) return;
+  try {
+    const session = await accountClient().account();
+    signedInAccount.value = session;
+    if (session?.email && !email.value) {
+      email.value = session.email;
+    }
+  } catch {
+    signedInAccount.value = null;
+  }
+}
+
 function showError(failure) {
   const code=failure?.data?.code;
   const serverMessage=typeof failure?.data?.error==='string' ? failure.data.error.trim() : '';
@@ -141,6 +155,7 @@ function authenticate(method) {
       freshPassword.value=method!=='passkey';
       auth.value=result;result=undefined;
       timer=setTimeout(expire,120_000);
+      void loadSignedInAccount();
       emit('authenticated',{authority:client,auth:auth.value});
       if(recovering.value && method==='passkey') throw new Error('Use your Lotus account password for recovery.');
       if(!walletKeyAvailable.value) {
@@ -207,9 +222,14 @@ function action(name) {
       } else {
         status.value=name==='backup'? 'Encrypted backup verified (revision '+result+').'
           :name==='delete-backup'?'Server backup deleted. Your local wallet remains available.':String(result);
-        // Credential management and remote mutation require a fresh login
-        // for the next action, particularly after credential registration.
-        clearCredentials();
+        if (name === 'backup') {
+          confirmBackup.value = false;
+          void loadSignedInAccount();
+        } else {
+          // Credential management and destructive mutations require a fresh login
+          // for the next action, particularly after credential registration.
+          clearCredentials();
+        }
       }
     }catch(failure){clearCredentials();throw failure;}
   });
@@ -217,6 +237,8 @@ function action(name) {
 async function switchAccount() {
   await run(async(check)=>{
     clearCredentials();
+    signedInAccount.value=null;
+    email.value='';
     selected.value='';backups.value=[];
     await accountClient().logout();
     check();
@@ -373,7 +395,13 @@ function cancel() {
   status.value='';
   if (props.startExpanded) emit('close');
 }
-watch(()=>props.unlocked,()=>dispose());
+watch(()=>props.unlocked,(next)=>{
+  dispose();
+  if (next) void loadSignedInAccount();
+});
+onMounted(()=>{
+  if (props.unlocked) void loadSignedInAccount();
+});
 onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 </script>
 <template>
@@ -442,7 +470,12 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
     <button v-if="!expanded" type="button" data-testid="lotus-account-open" class="secondary" :disabled="busy"
       @click="expanded=true;error='';status=''">Use Lotus account</button>
     <template v-else>
+      <div v-if="unlocked && signedInAccount?.email" class="account-signed-in-card" data-testid="lotus-signed-in-email">
+        <span class="account-signed-in-dot" aria-hidden="true"></span>
+        <span>Signed in as <strong>{{ signedInAccount.email }}</strong></span>
+      </div>
       <p v-if="record && unlocked" class="small muted" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
+      <p v-if="unlocked && signedInAccount?.email && !auth && !forgotPasswordMode" class="small muted">Re-enter your password or passkey to manage encrypted backups, passkeys, or sessions.</p>
       <form v-if="!auth && forgotPasswordMode" method="post" name="lotus-account-password-reset" @submit.prevent="requestAccountPasswordReset" autocomplete="on">
         <p class="recovery-status is-invalid reset-warning-box" role="note" data-testid="lotus-account-reset-warning">
           Resetting your password (instead of changing it while signed in) cannot decrypt your existing cloud wallet backup. Your wallet will be lost unless you have your Recovery Code or Recovery Shares.
@@ -469,15 +502,15 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <input id="lotus-wallet-account-password" v-model="password" name="password" type="password" required autocomplete="current-password" :disabled="pending||busy">
         </div>
         <div class="actions account-signin-actions">
-          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">{{ hideHeading && !record ? 'Sign in with Lotus account' : 'Sign in to Lotus' }}</button>
-          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">Sign in with passkey</button>
+          <button type="submit" data-testid="lotus-account-sign-in" :disabled="pending||busy">{{ unlocked && signedInAccount?.email ? 'Verify & manage account' : (hideHeading && !record ? 'Sign in with Lotus account' : 'Sign in to Lotus') }}</button>
+          <button v-if="canPasskey" type="button" class="secondary" :disabled="pending||busy" data-testid="lotus-wallet-passkey-unlock" @click="authenticate('passkey')">{{ unlocked && signedInAccount?.email ? 'Verify with passkey' : 'Sign in with passkey' }}</button>
         </div>
         <template v-if="!unlocked && record && canPasskey && !previous && !refreshingLocked && !recovering && record.passkeyCredentials.length">
           <p class="small muted">Use a locally enrolled wallet passkey without signing in to Lotus. This only opens the encrypted local key and cannot authorize account backup actions.</p>
           <button v-for="(mapping,index) in record.passkeyCredentials" :key="mapping.credentialId" type="button" class="secondary"
             :disabled="pending||busy" @click="offlineUnlock(mapping)">Unlock locally with passkey {{index+1}}</button>
         </template>
-        <p v-if="!hideHeading" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>.</p>
+        <p v-if="!hideHeading && !signedInAccount?.email" class="small muted">New to Lotus? <a href="https://lotus.net/citizens/" target="_blank" rel="noopener noreferrer">Create or manage your free Lotus account</a>.</p>
       </form>
       <template v-if="auth && !pending">
         <p v-if="previousTestnetBackup" role="status" data-testid="lotus-wallet-testnet-reset">{{ resetTestnetBackupMessage }}</p>
@@ -708,5 +741,23 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 }
 .account-select {
   width: 100%;
+}
+.account-signed-in-card {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .55rem .8rem;
+  border-radius: 10px;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  background: rgba(52, 211, 153, 0.1);
+  color: var(--text-primary);
+  font-size: .9rem;
+}
+.account-signed-in-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--status-ok, #34d399);
+  flex: none;
 }
 </style>
