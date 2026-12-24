@@ -195,8 +195,8 @@ impl CreateChallengeOptions {
 }
 
 /// Parsed `WalletAuthenticateResult` wire payload.
-/// `chain_addresses` and `customer_info` are unauthenticated, wallet-supplied
-/// metadata outside the 5-field BIP-340 challenge signature.
+/// `chain_addresses` is covered canonically by the BIP-340 challenge signature;
+/// `customer_info` is unauthenticated, wallet-supplied metadata outside the signature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthResult {
@@ -208,7 +208,7 @@ pub struct AuthResult {
     pub issued_at: String,
     pub expires_at: String,
     pub action: AuthAction,
-    /// Optional, unauthenticated wallet-supplied CAIP-2 -> address metadata.
+    /// Optional wallet-supplied CAIP-2 -> address map covered by the BIP-340 signature.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chain_addresses: Option<BTreeMap<String, String>>,
     /// Optional, unauthenticated wallet-supplied customer profile metadata.
@@ -254,7 +254,7 @@ pub struct VerifiedAuth {
     pub expires_at: String,
     pub action: AuthAction,
     pub digest_hex: String,
-    /// Optional, unauthenticated wallet-supplied metadata outside the BIP-340 signature.
+    /// Optional wallet-supplied CAIP-2 -> address map covered by the BIP-340 signature.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chain_addresses: Option<BTreeMap<String, String>>,
     /// Optional, unauthenticated wallet-supplied metadata outside the BIP-340 signature.
@@ -494,13 +494,68 @@ pub fn tagged_hash(tag: &str, payload: &[u8]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
-/// Compose the exact 6-line UTF-8 canonical challenge string (`browser-connect-auth/1`).
+fn has_forbidden_text_char(s: &str) -> bool {
+    s.chars().any(|c| {
+        c.is_control()
+            || matches!(
+                c,
+                '\u{2028}' | '\u{2029}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'
+            )
+    })
+}
+
+fn validate_chain_addresses_map(map: &BTreeMap<String, String>) -> Result<(), AuthError> {
+    if map.is_empty() || map.len() > 16 {
+        return Err(AuthError::InvalidChallenge(
+            "chainAddresses must contain between 1 and 16 entries.".into(),
+        ));
+    }
+    for (chain_id, addr) in map {
+        validate_caip2(chain_id)?;
+        if addr.is_empty()
+            || addr.len() > 256
+            || addr.trim() != addr
+            || has_forbidden_text_char(addr)
+        {
+            return Err(AuthError::InvalidChallenge(format!(
+                "Invalid address for chain \"{chain_id}\"."
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Compose the exact UTF-8 canonical challenge string (`browser-connect-auth/1`)
+/// without `chainAddresses`.
 pub fn build_canonical_challenge(
     origin: &str,
     nonce: &str,
     issued_at: &str,
     expires_at: &str,
     action: AuthAction,
+    allow_loopback_http: bool,
+) -> Result<String, AuthError> {
+    build_canonical_challenge_with_addresses(
+        origin,
+        nonce,
+        issued_at,
+        expires_at,
+        action,
+        None,
+        allow_loopback_http,
+    )
+}
+
+/// Compose the exact UTF-8 canonical challenge string (`browser-connect-auth/1`),
+/// appending sorted `chainAddress:<caip2>=<address>` lines when `chain_addresses`
+/// is `Some`.
+pub fn build_canonical_challenge_with_addresses(
+    origin: &str,
+    nonce: &str,
+    issued_at: &str,
+    expires_at: &str,
+    action: AuthAction,
+    chain_addresses: Option<&BTreeMap<String, String>>,
     allow_loopback_http: bool,
 ) -> Result<String, AuthError> {
     let canonical_origin = normalize_origin(origin, allow_loopback_http)?;
@@ -518,13 +573,24 @@ pub fn build_canonical_challenge(
             "Challenge lifetime exceeds 10 minutes.".into(),
         ));
     }
-    Ok(format!(
+    let mut out = format!(
         "{AUTH_SCHEME}\norigin:{canonical_origin}\nnonce:{nonce}\nissuedAt:{issued_at}\nexpiresAt:{expires_at}\naction:{}",
         action.as_str()
-    ))
+    );
+    if let Some(addrs) = chain_addresses {
+        validate_chain_addresses_map(addrs)?;
+        for (chain_id, addr) in addrs {
+            out.push_str("\nchainAddress:");
+            out.push_str(chain_id);
+            out.push('=');
+            out.push_str(addr);
+        }
+    }
+    Ok(out)
 }
 
-/// Compute the 32-byte `browser-connect-auth/1` BIP-340 tagged challenge digest.
+/// Compute the 32-byte `browser-connect-auth/1` BIP-340 tagged challenge digest
+/// without `chainAddresses`.
 pub fn challenge_digest(
     origin: &str,
     nonce: &str,
@@ -533,12 +599,35 @@ pub fn challenge_digest(
     action: AuthAction,
     allow_loopback_http: bool,
 ) -> Result<[u8; 32], AuthError> {
-    let canonical = build_canonical_challenge(
+    challenge_digest_with_addresses(
         origin,
         nonce,
         issued_at,
         expires_at,
         action,
+        None,
+        allow_loopback_http,
+    )
+}
+
+/// Compute the 32-byte `browser-connect-auth/1` BIP-340 tagged challenge digest,
+/// canonically including `chain_addresses` when `Some`.
+pub fn challenge_digest_with_addresses(
+    origin: &str,
+    nonce: &str,
+    issued_at: &str,
+    expires_at: &str,
+    action: AuthAction,
+    chain_addresses: Option<&BTreeMap<String, String>>,
+    allow_loopback_http: bool,
+) -> Result<[u8; 32], AuthError> {
+    let canonical = build_canonical_challenge_with_addresses(
+        origin,
+        nonce,
+        issued_at,
+        expires_at,
+        action,
+        chain_addresses,
         allow_loopback_http,
     )?;
     Ok(tagged_hash(AUTH_SCHEME, canonical.as_bytes()))
@@ -606,6 +695,11 @@ pub fn parse_auth_result(raw: &[u8], max_bytes: usize) -> Result<AuthResult, Aut
     let chain_addresses = match obj.remove("chainAddresses") {
         None => None,
         Some(StrictValue::Object(map)) => {
+            if map.is_empty() || map.len() > 16 {
+                return Err(AuthError::InvalidChallenge(
+                    "chainAddresses must contain between 1 and 16 entries.".into(),
+                ));
+            }
             let mut out = BTreeMap::new();
             for (k, v) in map {
                 validate_caip2(&k)?;
@@ -614,7 +708,11 @@ pub fn parse_auth_result(raw: &[u8], max_bytes: usize) -> Result<AuthResult, Aut
                         "Address for chain \"{k}\" must be a string."
                     )));
                 };
-                if addr.is_empty() || addr.len() > 256 || addr.trim() != addr {
+                if addr.is_empty()
+                    || addr.len() > 256
+                    || addr.trim() != addr
+                    || has_forbidden_text_char(&addr)
+                {
                     return Err(AuthError::InvalidChallenge(format!(
                         "Invalid address for chain \"{k}\"."
                     )));
@@ -858,12 +956,13 @@ pub fn verify_auth_result(
         ));
     }
 
-    let digest = challenge_digest(
+    let digest = challenge_digest_with_addresses(
         &response_origin,
         &result.nonce,
         &result.issued_at,
         &result.expires_at,
         result.action,
+        result.chain_addresses.as_ref(),
         opts.allow_loopback_http,
     )?;
 
@@ -1055,9 +1154,6 @@ mod tests {
             "issuedAt": issued_at,
             "expiresAt": expires_at,
             "action": "login",
-            "chainAddresses": {
-                FIXTURE_CAIP2: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
-            },
             "customerInfo": {
                 "name": "Ada Lovelace",
                 "email": "ada@example.org"
@@ -1069,14 +1165,158 @@ mod tests {
         let verified = verify_auth(&raw, &opts).unwrap();
         assert_eq!(verified.pubkey, want_pub);
         assert_eq!(verified.digest_hex, want_digest);
-        assert!(verified
-            .chain_addresses
-            .unwrap()
-            .contains_key(FIXTURE_CAIP2));
+        assert!(verified.chain_addresses.is_none());
         assert_eq!(
             verified.customer_info.unwrap().email.as_deref(),
             Some("ada@example.org")
         );
+
+        // Injecting chainAddresses onto a signature created without them MUST fail.
+        let injected = serde_json::json!({
+            "scheme": AUTH_SCHEME,
+            "pubkey": want_pub,
+            "signature": want_sig,
+            "origin": origin,
+            "nonce": nonce,
+            "issuedAt": issued_at,
+            "expiresAt": expires_at,
+            "action": "login",
+            "chainAddresses": {
+                FIXTURE_CAIP2: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n"
+            }
+        });
+        assert!(matches!(
+            verify_auth(&serde_json::to_vec(&injected).unwrap(), &opts),
+            Err(AuthError::SignatureInvalid(_))
+        ));
+    }
+
+    #[test]
+    fn shared_auth_vectors_and_chain_addresses_tamper_rejection() {
+        const VECTORS_JSON: &str =
+            include_str!("../../../../typescript/browser-connect/vectors/auth.json");
+        let parsed: serde_json::Value = serde_json::from_str(VECTORS_JSON).unwrap();
+        let vectors = parsed["vectors"].as_array().unwrap();
+        assert!(vectors.len() >= 3);
+
+        for vec in vectors {
+            let origin = vec["origin"].as_str().unwrap();
+            let nonce = vec["nonce"].as_str().unwrap();
+            let issued_at = vec["issuedAt"].as_str().unwrap();
+            let expires_at = vec["expiresAt"].as_str().unwrap();
+            let action = AuthAction::parse(vec["action"].as_str().unwrap()).unwrap();
+            let want_priv = vec["privkey"].as_str().unwrap();
+            let want_pub = vec["pubkey"].as_str().unwrap();
+            let want_canonical = vec["canonicalChallenge"].as_str().unwrap();
+            let want_digest = vec["digest"].as_str().unwrap();
+            let want_sig = vec["signature"].as_str().unwrap();
+
+            let chain_addresses: Option<BTreeMap<String, String>> =
+                vec.get("chainAddresses").and_then(|v| {
+                    v.as_object().map(|obj| {
+                        obj.iter()
+                            .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+                            .collect()
+                    })
+                });
+
+            let canonical = build_canonical_challenge_with_addresses(
+                origin,
+                nonce,
+                issued_at,
+                expires_at,
+                action,
+                chain_addresses.as_ref(),
+                false,
+            )
+            .unwrap();
+            assert_eq!(canonical, want_canonical);
+
+            let digest = challenge_digest_with_addresses(
+                origin,
+                nonce,
+                issued_at,
+                expires_at,
+                action,
+                chain_addresses.as_ref(),
+                false,
+            )
+            .unwrap();
+            assert_eq!(hex::encode(digest), want_digest);
+
+            let (got_pub, got_sig) = sign_bip340_zero_aux(want_priv, &digest);
+            assert_eq!(got_pub, want_pub);
+            assert_eq!(got_sig, want_sig);
+
+            let mut payload = serde_json::json!({
+                "scheme": AUTH_SCHEME,
+                "pubkey": want_pub,
+                "signature": want_sig,
+                "origin": origin,
+                "nonce": nonce,
+                "issuedAt": issued_at,
+                "expiresAt": expires_at,
+                "action": action.as_str(),
+            });
+            if let Some(ref addrs) = chain_addresses {
+                payload["chainAddresses"] = serde_json::to_value(addrs).unwrap();
+            }
+
+            let mut opts = VerifyAuthOptions::new(origin);
+            opts.now = Some(parse_rfc3339_utc("2026-12-08T00:01:00Z").unwrap());
+            let verified = verify_auth(&serde_json::to_vec(&payload).unwrap(), &opts).unwrap();
+            assert_eq!(verified.pubkey, want_pub);
+            assert_eq!(verified.digest_hex, want_digest);
+            assert_eq!(verified.chain_addresses, chain_addresses);
+
+            if let Some(ref addrs) = chain_addresses {
+                // Mutate an entry -> SIGNATURE_INVALID
+                let mut mutated = addrs.clone();
+                let first_key = mutated.keys().next().unwrap().clone();
+                mutated.insert(
+                    first_key,
+                    "lotus_16PSJLkXR5e6XrC1jNHxaeu1EvvNkYFYGdtuRUajm".into(),
+                );
+                let mut p_mut = payload.clone();
+                p_mut["chainAddresses"] = serde_json::to_value(&mutated).unwrap();
+                assert!(matches!(
+                    verify_auth(&serde_json::to_vec(&p_mut).unwrap(), &opts),
+                    Err(AuthError::SignatureInvalid(_))
+                ));
+
+                // Add an entry -> SIGNATURE_INVALID
+                let mut added = addrs.clone();
+                added.insert(
+                    "eip155:137".into(),
+                    "0x0000000000000000000000000000000000001234".into(),
+                );
+                let mut p_add = payload.clone();
+                p_add["chainAddresses"] = serde_json::to_value(&added).unwrap();
+                assert!(matches!(
+                    verify_auth(&serde_json::to_vec(&p_add).unwrap(), &opts),
+                    Err(AuthError::SignatureInvalid(_))
+                ));
+
+                // Remove one entry -> SIGNATURE_INVALID
+                let mut removed = addrs.clone();
+                let last_key = removed.keys().last().unwrap().clone();
+                removed.remove(&last_key);
+                let mut p_rem = payload.clone();
+                p_rem["chainAddresses"] = serde_json::to_value(&removed).unwrap();
+                assert!(matches!(
+                    verify_auth(&serde_json::to_vec(&p_rem).unwrap(), &opts),
+                    Err(AuthError::SignatureInvalid(_))
+                ));
+
+                // Remove chainAddresses completely -> SIGNATURE_INVALID
+                let mut p_none = payload.clone();
+                p_none.as_object_mut().unwrap().remove("chainAddresses");
+                assert!(matches!(
+                    verify_auth(&serde_json::to_vec(&p_none).unwrap(), &opts),
+                    Err(AuthError::SignatureInvalid(_))
+                ));
+            }
+        }
     }
 
     #[test]

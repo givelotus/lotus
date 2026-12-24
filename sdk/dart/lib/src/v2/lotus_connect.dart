@@ -369,14 +369,42 @@ Slip13AuthKey deriveSlip13AuthKey(
   }
 }
 
-/// Compose the exact 6-line UTF-8 canonical challenge string
-/// (`browser-connect-auth/1`, LF-delimited, no trailing newline).
+final RegExp _forbiddenTextPattern = RegExp(
+  r'[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]',
+);
+
+List<String> _formatChainAddressLines(Map<String, String>? chainAddresses) {
+  if (chainAddresses == null) return const <String>[];
+  if (chainAddresses.isEmpty || chainAddresses.length > 16) {
+    throw _invalid('chainAddresses must contain between 1 and 16 entries.');
+  }
+  final sortedKeys = chainAddresses.keys.toList()..sort();
+  final lines = <String>[];
+  for (final chainId in sortedKeys) {
+    _validateCaip2(chainId);
+    final addr = chainAddresses[chainId]!;
+    if (addr.isEmpty ||
+        addr.length > 256 ||
+        addr.trim() != addr ||
+        _forbiddenTextPattern.hasMatch(addr)) {
+      throw _invalid('Invalid chainAddresses[$chainId].');
+    }
+    lines.add('chainAddress:$chainId=$addr');
+  }
+  return lines;
+}
+
+/// Compose the exact UTF-8 canonical challenge string
+/// (`browser-connect-auth/1`, LF-delimited, no trailing newline),
+/// appending sorted `chainAddress:<caip2>=<address>` lines when
+/// [chainAddresses] is provided.
 String canonicalAuthChallenge({
   required String origin,
   required String nonce,
   required String issuedAt,
   required String expiresAt,
   WalletAuthenticateAction action = WalletAuthenticateAction.login,
+  Map<String, String>? chainAddresses,
   bool allowLoopbackHttp = true,
 }) {
   final canonicalOrigin = normalizeAuthOrigin(
@@ -401,6 +429,7 @@ String canonicalAuthChallenge({
     'issuedAt:$issuedAt',
     'expiresAt:$expiresAt',
     'action:${action.wireValue}',
+    ..._formatChainAddressLines(chainAddresses),
   ].join('\n');
 }
 
@@ -419,6 +448,7 @@ Uint8List authChallengeDigest({
   required String issuedAt,
   required String expiresAt,
   WalletAuthenticateAction action = WalletAuthenticateAction.login,
+  Map<String, String>? chainAddresses,
   bool allowLoopbackHttp = true,
 }) {
   final canonical = canonicalAuthChallenge(
@@ -427,6 +457,7 @@ Uint8List authChallengeDigest({
     issuedAt: issuedAt,
     expiresAt: expiresAt,
     action: action,
+    chainAddresses: chainAddresses,
     allowLoopbackHttp: allowLoopbackHttp,
   );
   return browserConnectTaggedHash(
@@ -443,8 +474,8 @@ Uint8List _secureAux32() {
 /// `WalletAuthenticateResponse.result` JSON payload
 /// (`docs/lotus/browser-connect.md`).
 ///
-/// [chainAddresses] and [customerInfo] are optional, unauthenticated
-/// wallet-supplied metadata outside the 5-field BIP-340 challenge signature.
+/// [chainAddresses] is covered canonically by the BIP-340 challenge signature;
+/// [customerInfo] is optional, unauthenticated wallet-supplied metadata.
 class WalletAuthenticateResult {
   const WalletAuthenticateResult({
     required this.pubkey,
@@ -466,7 +497,7 @@ class WalletAuthenticateResult {
   final String expiresAt;
   final WalletAuthenticateAction action;
 
-  /// Optional, unauthenticated wallet-supplied CAIP-2 -> address map.
+  /// Optional wallet-supplied CAIP-2 -> address map covered by the BIP-340 signature.
   final Map<String, String>? chainAddresses;
 
   /// Optional, unauthenticated wallet-supplied customer profile metadata.
@@ -518,15 +549,13 @@ WalletAuthenticateResult signAuthChallenge({
   if (!expires.isAfter(current)) {
     throw BrowserConnectAuthException(BrowserConnectAuthErrorCode.expired);
   }
-  for (final chainId in chainAddresses?.keys ?? const <String>[]) {
-    _validateCaip2(chainId);
-  }
   final digest = authChallengeDigest(
     origin: origin,
     nonce: nonce,
     issuedAt: issuedAt,
     expiresAt: expiresAt,
     action: action,
+    chainAddresses: chainAddresses,
     allowLoopbackHttp: allowLoopbackHttp,
   );
   final key = deriveSlip13AuthKey(
@@ -566,6 +595,7 @@ bool verifyAuthChallenge({
   required String issuedAt,
   required String expiresAt,
   WalletAuthenticateAction action = WalletAuthenticateAction.login,
+  Map<String, String>? chainAddresses,
   bool allowLoopbackHttp = true,
 }) {
   if (!_hex64Pattern.hasMatch(pubkey) || !_hex128Pattern.hasMatch(signature)) {
@@ -578,6 +608,7 @@ bool verifyAuthChallenge({
       issuedAt: issuedAt,
       expiresAt: expiresAt,
       action: action,
+      chainAddresses: chainAddresses,
       allowLoopbackHttp: allowLoopbackHttp,
     );
     return verifySchnorrBip340(

@@ -70,6 +70,7 @@
         "default": "./dist/cjs/verify.js"
       }
     },
+    "./vectors/auth.json": "./vectors/auth.json",
     "./vectors/htlc.json": "./vectors/htlc.json"
   },
   "files": [

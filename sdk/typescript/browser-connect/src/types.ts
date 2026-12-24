@@ -139,6 +139,7 @@ export interface AuthChallengeParams {
   issuedAt: string
   expiresAt: string
   action?: WalletAuthenticateAction
+  chainAddresses?: Readonly<Record<string, string>>
 }
 
 export interface WalletAuthenticateOptions {

@@ -3,6 +3,7 @@ import {
   AUTH_MAX_LIFETIME_MS,
   AUTH_NONCE_RE,
   BROWSER_CONNECT_AUTH_TAG,
+  formatChainAddressLines,
   parseTimestamp,
 } from './protocol.js'
 import { type AuthChallengeParams, type WalletAuthenticateAction } from './types.js'
@@ -62,5 +63,6 @@ export function buildAuthChallenge(params: AuthChallengeParams): string {
     `issuedAt:${params.issuedAt}`,
     `expiresAt:${params.expiresAt}`,
     `action:${action}`,
+    ...formatChainAddressLines(params.chainAddresses),
   ].join('\n')
 }

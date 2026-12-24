@@ -619,7 +619,7 @@ export type WalletAuthenticateResponse = {
     issuedAt: string;         // echoed RFC 3339 timestamp
     expiresAt: string;        // echoed RFC 3339 timestamp
     action: WalletAuthenticateAction; // resolved action (default "login")
-    chainAddresses?: Record<string, string>; // caip2 -> address, iff requestedChains approved; not covered by the signature
+    chainAddresses?: Record<string, string>; // caip2 -> address, iff requestedChains approved; covered by the signature
     customerInfo?: CustomerInfoPayload;      // iff requestedCustomerInfo approved
   };
 };
@@ -639,6 +639,15 @@ issuedAt:<issuedAt>
 expiresAt:<expiresAt>
 action:<action>
 ```
+
+When `chainAddresses` is present (1 to 16 entries), both signer and verifier
+append one line per entry sorted by CAIP-2 key in ascending ASCII byte order:
+
+```text
+chainAddress:<caip2>=<address>
+```
+
+When `chainAddresses` is omitted, no `chainAddress:` lines are appended.
 
 The 32-byte signing digest is the BIP-340 tagged hash with tag
 `"browser-connect-auth/1"`:
@@ -662,9 +671,11 @@ and returns `pubkey` and `signature` as lowercase hex strings.
    and verify `origin`, `expiresAt`, and `bip340_verify(pubkey, challenge_digest, signature)`.
 3. **Optional chain addresses and customer info**: If `requestedChains` or
    `requestedCustomerInfo` are present, the wallet MUST display them in the same
-   approval prompt. `chainAddresses` and `customerInfo` are supplied by the
-   wallet and are not covered by the BIP-340 challenge signature; a relying
-   party treats them as unauthenticated. `customerInfo` follows the same
+   approval prompt. `chainAddresses` is canonically included in the
+   `browser-connect-auth/1` signed challenge (sorted by CAIP-2 key as
+   `chainAddress:<caip2>=<address>` lines) so any post-signing edit, addition,
+   or removal fails BIP-340 verification. `customerInfo` is supplied by the
+   wallet outside the BIP-340 challenge signature and follows the same
    off-chain privacy invariants as `wallet_fulfillIntent`.
 
 ### Authentication session lifecycle
@@ -832,6 +843,41 @@ action:login
 challenge_digest      = dea092c32ade201e1d0406e345bfa4e358c9230e7a45a3d97f48e9d19eda51e6
 aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
 signature (64 bytes)  = b48f6341eb49ee75b823f36ed396cc4e0695b313c7f272016bd460f063405f726992242034ba8bd8570db3678411ff6d6fed06fad16be6962e999b9f043f5ce3
+```
+
+#### Vector 3: 64-byte BIP-39 master seed with canonical `chainAddresses`
+
+Machine-readable vectors live in `sdk/typescript/browser-connect/vectors/auth.json`.
+Entries are sorted by CAIP-2 key in ascending ASCII byte order regardless of JSON
+key insertion order:
+
+```text
+seed (64 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+origin                = https://lotus.net
+index                 = 0
+derivation_path       = m/13'/2057342934'/2109982340'/2052321508'/1513634846'
+privkey (test only)   = 6e9935fdabc0e86ef493979b3466a0e68c3ee8b1625bf84b4e985c512c7c8919
+pubkey (BIP-340 x)    = 879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a
+
+nonce                 = 0123456789abcdef0123456789abcdef
+issuedAt              = 2026-12-08T00:00:00Z
+expiresAt             = 2026-12-08T00:05:00Z
+action                = login
+chainAddresses        = { "eip155:1": "0x000000000000000000000000000000000000dEaD", "bip122:00000000000079514549e150a0954d63": "lotus_16PSJMStv9sve3DfhDpiwUCa7RtqkyNBoS8RjFZSt" }
+
+canonical_challenge   =
+browser-connect-auth/1
+origin:https://lotus.net
+nonce:0123456789abcdef0123456789abcdef
+issuedAt:2026-12-08T00:00:00Z
+expiresAt:2026-12-08T00:05:00Z
+action:login
+chainAddress:bip122:00000000000079514549e150a0954d63=lotus_16PSJMStv9sve3DfhDpiwUCa7RtqkyNBoS8RjFZSt
+chainAddress:eip155:1=0x000000000000000000000000000000000000dEaD
+
+challenge_digest      = 22eecb8ed6cfa026ea5878e746335ad96e666a8875728d693f8fa30c97f11333
+aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
+signature (64 bytes)  = 908b13806a6a24a0862be4991fd6b29923cd07057df263cd125f3ec5bb28657d3c1068ab1354307d2617c09f886de13ebf4f60642cd40b8a23a9f8acd80a4e06
 ```
 
 ## Mobile Universal Links, Deep Links, and Callback Transport

@@ -143,8 +143,8 @@ export interface ApprovalDecision {
   /** Only honoured for identity-only `login` requests. */
   readonly rememberOrigin?: boolean
   /**
-   * Optional UNAUTHENTICATED, wallet-supplied chain addresses (`caip2 -> address`),
-   * outside the 5-field BIP-340 challenge signature.
+   * Optional wallet-supplied chain addresses (`caip2 -> address`),
+   * covered canonically by the BIP-340 challenge signature.
    */
   readonly chainAddresses?: Readonly<Record<string, string>>
   /**
@@ -162,6 +162,7 @@ export interface SignChallengeCapabilityInput {
   readonly action: AuthAction
   readonly index?: number
   readonly aux?: Uint8Array
+  readonly chainAddresses?: Readonly<Record<string, string>>
 }
 
 /**
@@ -311,6 +312,7 @@ async function signWithKeys(
         action: input.action,
         index: input.index ?? 0,
         ...(input.aux ? { aux: input.aux } : {}),
+        ...(input.chainAddresses === undefined ? {} : { chainAddresses: input.chainAddresses }),
       }),
     )
   }
@@ -507,6 +509,7 @@ export async function handleAuthRequest(
         expiresAt: request.expiresAt,
         action: request.action,
         ...(options.aux ? { aux: options.aux() } : {}),
+        ...(decisionChainAddresses === undefined ? {} : { chainAddresses: decisionChainAddresses }),
       },
       messages,
     )

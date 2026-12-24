@@ -8,6 +8,7 @@ import {
   deriveSlip13Identity,
 } from '../dist/index.js'
 import { createAuthChallenge } from '../dist/server.js'
+import { verifyAuthResponse } from '../dist/verify.js'
 import {
   acceptOpenerHandshake,
   handleAuthRequest,
@@ -81,6 +82,20 @@ describe('wallet engine async custody & assertLive (C6)', () => {
     assert.equal(sawPubkeyInApproval, undefined, 'AuthApproval.pubkey is omitted pre-consent')
     assert.equal(first.result.chainAddresses?.[LOTUS_REGTEST_CAIP2], 'xpi1approved')
     assert.equal(first.result.customerInfo?.name, 'Grace')
+    const verifiedFirst = verifyAuthResponse(first, { origin })
+    assert.equal(verifiedFirst.ok, true, 'handleAuthRequest must sign decision.chainAddresses')
+    const tamperedFirst = verifyAuthResponse(
+      {
+        ...first,
+        result: {
+          ...first.result,
+          chainAddresses: { [LOTUS_REGTEST_CAIP2]: 'xpi1attacker' },
+        },
+      },
+      { origin },
+    )
+    assert.equal(tamperedFirst.ok, false)
+    if (!tamperedFirst.ok) assert.equal(tamperedFirst.code, 'SIGNATURE_INVALID')
 
     // Second identity-only login uses remembered grant without prompting
     let prompts = 0
