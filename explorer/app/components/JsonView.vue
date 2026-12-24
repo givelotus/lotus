@@ -18,6 +18,7 @@ const kind = computed(() => props.value === null ? 'null' : Array.isArray(props.
 const entries = computed(() => kind.value === 'object' ? Object.entries(props.value as ObjectValue) : []);
 const text = computed(() => {
   if (props.fieldKey === 'reward_basis' && props.value === 'native_coinbase_payout') return 'Gross native coinbase payout (testnet reference)';
+  if (props.fieldKey === 'reward_basis' && props.value === 'native_coinbase_payout_share') return 'Share of native coinbase payout';
   return String(props.value);
 });
 const href = computed(() => {

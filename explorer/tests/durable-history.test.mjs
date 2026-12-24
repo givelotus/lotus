@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {rewardBasisFor} from '../oracle-api.mjs';
 import {bundledDatasets} from '../economic-data.mjs';
 import {durableSeries,durableItems} from '../durable-history.mjs';
 const baseline=await bundledDatasets();
@@ -18,7 +19,7 @@ const good={...identity,from:range.from,to:range.to,interval:range.interval,econ
 test('durable adapter verifies exact canonical bucket geometry and nonzero revision',()=>{
   const check=series=>durableSeries(series,identity,snapshot,range);
   const valid=check(good);
-  assert.ok(Number(durableItems(valid.series,valid.sourceData,'/price/history',true,null)[0].usd_per_xpi)>0);
+  assert.ok(Number(durableItems(valid.series,valid.sourceData,'/price/history',rewardBasisFor(true,false),null)[0].usd_per_xpi)>0);
   for(const change of [
     {revision:'0'}, {source_revision:'2'},
     {items:[{...good.items[0],bucket_start:'2026-12-03T12:00:00Z'}]},

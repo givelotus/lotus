@@ -128,7 +128,9 @@ type webConfig struct {
 	watchResetBranch bool
 	networkLabel     string
 	testnetReference bool
-	liveTraffic      bool
+	// rewardBasis is what this network's energy-spend reference divides by.
+	rewardBasis rewardBasis
+	liveTraffic bool
 	// network and networks are set when one process serves several networks
 	// (EXPLORER_NETWORKS); nativeHrp and networkName come from the profile.
 	network     networkInfo
@@ -639,6 +641,14 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 
 	cfg.testnetReference = qualifiedPublicTestnet && matchesRegistry && checkpoint == profile.Block1RPCHex
+	switch {
+	case cfg.testnetReference:
+		cfg.rewardBasis = testnetRewardBasis
+	case mainnet:
+		cfg.rewardBasis = mainnetRewardShare
+	default:
+		cfg.rewardBasis = unobservedReward
+	}
 	switch {
 	case profile.RPCNetwork == "regtest":
 		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"

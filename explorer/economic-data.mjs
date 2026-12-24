@@ -130,7 +130,7 @@ export function schedules(dataset, asKnownAt = null) {
 }
 // A source observation may remain usable, but a strict client must distinguish
 // a stale historical observation, an unmeasured scenario and live chain state.
-export function qualify(data, testnet, dataset, now = Date.now()) {
+export function qualify(data, testnet, dataset, now = Date.now(), priced = testnet) {
   const rates = data.assumptions?.electricity_observations ?? [];
   const efficiencies = data.assumptions?.efficiency_observations ?? [];
   const latest = rates.map(r=>dataset.electricity.find(x=>x.id===r.id)).filter(Boolean);
@@ -160,7 +160,7 @@ export function qualify(data, testnet, dataset, now = Date.now()) {
     measuredAge&&(dataset.origin!=='persistent'||(dataset.health?.efficiency?.fresh===true&&dataset.health?.efficiency?.status==='curated'))?'current':'stale';
   return {network:testnet?'testnet':'other',chain:'qualified',commercial_eligible:false,
     assumptions,electricity,hardware_freshness,source_origin:dataset.origin,reference_eligible:
-      testnet && electricity==='current' && (hardware_freshness==='current'||hardware_freshness==='model') &&
+      priced && electricity==='current' && (hardware_freshness==='current'||hardware_freshness==='model') &&
         data.avu_per_xpi !== null && data.usd_per_xpi !== null,
     strict_eligible:false};
 }
