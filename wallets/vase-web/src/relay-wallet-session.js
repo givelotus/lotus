@@ -24,7 +24,9 @@ import {
   RATCHET_MAX_EPOCH_MS,
   RATCHET_MAX_MESSAGES,
   RELAY_PROTOCOL_VERSION,
+  RelayChunkAssembler,
   ReplayWindow,
+  splitRelayPayloadIntoChunks,
   WalletConnectError,
   base64UrlDecode,
   bytesToHex,
@@ -296,6 +298,7 @@ export function createRelayWalletSession({
   let highestInboundEpoch = 0;
   let relayAuthKey;
   const replayWindow = new ReplayWindow();
+  const chunkAssembler = new RelayChunkAssembler();
   const seenRequestIds = new Set();
 
   function sendFrame(frame) {
@@ -351,7 +354,7 @@ export function createRelayWalletSession({
     };
   }
 
-  async function encryptAndPublishSessionPayload(payload) {
+  async function encryptAndPublishSingleSessionFrame(plaintext) {
     if (closed || !settled || !outboundKey || !sessionTopicBytes || !sessionTopic) {
       return;
     }
@@ -389,7 +392,7 @@ export function createRelayWalletSession({
       direction: DIRECTION_W2D,
       epoch: outboundEpoch,
       seq,
-      plaintext: utf8Bytes(serializeRelayJson(payload)),
+      plaintext,
     });
     if (closed) return;
     const frame = {
@@ -403,6 +406,18 @@ export function createRelayWalletSession({
       sendFrame(frame);
     } else {
       outboundQueue.push(frame);
+    }
+  }
+
+  async function encryptAndPublishSessionPayload(payload) {
+    const jsonText = serializeRelayJson(payload);
+    const chunks = splitRelayPayloadIntoChunks(jsonText, generateId('chk'));
+    if (!chunks) {
+      await encryptAndPublishSingleSessionFrame(utf8Bytes(jsonText));
+      return;
+    }
+    for (const chunk of chunks) {
+      await encryptAndPublishSingleSessionFrame(utf8Bytes(JSON.stringify(chunk)));
     }
   }
 
@@ -940,6 +955,12 @@ export function createRelayWalletSession({
       payload = parsed;
     } catch {
       return;
+    }
+
+    const chunked = chunkAssembler.feed(payload, now());
+    if (chunked !== null) {
+      if (!chunked.complete) return;
+      payload = chunked.payload;
     }
 
     if (payload.protocol === BROWSER_CONNECT_PROTOCOL && payload.type === 'connection-closed') {
