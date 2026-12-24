@@ -189,6 +189,7 @@ type oracleService struct {
 	readNative       nativeReadFunc
 	readStats        statsReadFunc
 	recheck          recheckFunc
+	mempool          *mempoolReader // nil: the stats mempool figure is null
 	now              func() time.Time
 
 	cacheMu    sync.Mutex
@@ -1297,6 +1298,11 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 			}
 		}
 		statsData["accounting"] = accounting
+		if o.mempool != nil {
+			if m, ok := o.mempool.stats(ctx); ok {
+				statsData["mempool"] = m
+			}
+		}
 		singleData = statsData
 	} else {
 		ds, err := o.loadDatasets(ctx, asKnownAtStr, sourceFrom, sourceTo, allRevisions)

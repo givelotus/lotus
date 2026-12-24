@@ -288,3 +288,15 @@ test('transactionSummary surfaces live finality and confirmation badges cleanly'
   assert.equal(unconfirmedBadge.className, 'tx-badge tx-badge-unconfirmed');
   assert.equal(unconfirmedBadge.textContent, 'Unconfirmed');
 });
+
+test('a mempool figure without a minimum fee rate shows count and size only', () => {
+  setupDom();
+  const mempool = parseMempool({ tx_count: '2', bytes: '500', min_fee_per_kb_atoms: null });
+  assert.deepEqual(mempool, { tx_count: '2', bytes: '500', min_fee_per_kb_atoms: null });
+  const overview = mempoolOverviewCard(mempool);
+  assert.match(overview.querySelector('.analytics-card-value').textContent, /^2 txs · 500 B$/);
+  assert.equal(overview.querySelector('.analytics-card-detail'), null);
+  const strip = mempoolStripCard(mempool);
+  assert.equal(strip.querySelector('.mempool-fee'), null);
+  assert.equal(parseMempool({ tx_count: '2', bytes: '500', min_fee_per_kb_atoms: 7 }), null);
+});

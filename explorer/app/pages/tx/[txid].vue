@@ -2,13 +2,14 @@
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
-import { hasNormalizedCoinbaseSelector, inputCard, link, node, outputCard, transactionStatusLabel, transactionSummary } from '~~/src/records';
+import { appendCoinbaseData, hasNormalizedCoinbaseSelector, inputCard, link, node, outputCard, transactionStatusLabel, transactionSummary } from '~~/src/records';
 import { observeTransaction, watchTransactionButton } from '~~/src/watches';
 import { WatchEvents } from '~~/src/watch-events';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
 import { ValidationError, domButton, loadSection, renderJson, verifyWireDetails } from '~/utils/legacy-render';
 import { transactionApiRoute } from '~/utils/routes';
+import { loadCoinbaseData } from '~/utils/coinbase-data-loader';
 
 const route = useRoute();
 const router = useRouter();
@@ -105,6 +106,7 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
   const inputs = document.createElement('div');
   const outputs = document.createElement('div');
   const onError = (error: unknown) => load.reportSecondary(error);
+  const coinbaseCards: [ObjectValue, HTMLElement][] = [];
   const [inputPage] = await Promise.all([
     loadSection(pinned, 'Inputs', txRoute + '/inputs', {
       onError,
@@ -114,7 +116,9 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
           loadSection(pinned, 'Public witnesses for input ' + index, txRoute + '/witnesses?input_index=' + index, { onError })
             .then(({ element }) => { wireNodes.value = [...wireNodes.value, element]; }, onError);
         });
-        return inputCard(input, renderJson(input), witness, blockHeight);
+        const card = inputCard(input, renderJson(input), witness, blockHeight);
+        if (input.kind === 'coinbase' || input.kind === 'legacy_coinbase') coinbaseCards.push([input, card]);
+        return card;
       }),
     }, inputs),
     loadSection(pinned, 'Amounts in this transaction', txRoute + '/outputs', {
@@ -125,6 +129,15 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
       }),
     }, outputs),
   ]);
+  await Promise.all(coinbaseCards.map(async ([input, card]) => {
+    try {
+      const hex = await loadCoinbaseData(pinned, data, input);
+      if (hex !== null) appendCoinbaseData(card, hex, input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data');
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) throw error;
+      onError(error);
+    }
+  }));
   const flowGrid = node('div');
   flowGrid.className = 'tx-flow-grid';
   const arrow = node('div', '→');

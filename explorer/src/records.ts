@@ -1,6 +1,7 @@
 import { object, type Json, type ObjectValue } from './client.js';
 import { nativeTicker } from './network-base.js';
 import { mempoolCloudElement } from './mempool-cloud.js';
+import { coinbaseText } from './coinbase-data.js';
 import { networkBase } from './network-base.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -157,7 +158,8 @@ export function formatRelativeAge(seconds: Json | undefined, now = Date.now()): 
 export interface MempoolSnapshot {
   tx_count: string;
   bytes: string;
-  min_fee_per_kb_atoms: string;
+  /** Null when the node publishes no minimum fee rate. */
+  min_fee_per_kb_atoms: string | null;
 }
 
 const DEFAULT_BLOCK_CAPACITY_BYTES = 1_000_000;
@@ -165,9 +167,10 @@ const DEFAULT_BLOCK_CAPACITY_BYTES = 1_000_000;
 export function parseMempool(raw: MempoolSnapshot | Json | undefined): MempoolSnapshot | null {
   if (raw === null || raw === undefined || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const o = raw as ObjectValue;
-  if (typeof o.tx_count !== 'string' || typeof o.bytes !== 'string' || typeof o.min_fee_per_kb_atoms !== 'string') return null;
-  if (!/^(0|[1-9][0-9]*)$/.test(o.tx_count) || !/^(0|[1-9][0-9]*)$/.test(o.bytes) || !/^(0|[1-9][0-9]*)$/.test(o.min_fee_per_kb_atoms)) return null;
-  return { tx_count: o.tx_count, bytes: o.bytes, min_fee_per_kb_atoms: o.min_fee_per_kb_atoms };
+  const fee = o.min_fee_per_kb_atoms;
+  if (typeof o.tx_count !== 'string' || typeof o.bytes !== 'string' || (fee !== null && typeof fee !== 'string')) return null;
+  if (!/^(0|[1-9][0-9]*)$/.test(o.tx_count) || !/^(0|[1-9][0-9]*)$/.test(o.bytes) || (fee !== null && !/^(0|[1-9][0-9]*)$/.test(fee))) return null;
+  return { tx_count: o.tx_count, bytes: o.bytes, min_fee_per_kb_atoms: fee };
 }
 
 export function formatFeeRate(atomsPerKb: string): string {
@@ -228,14 +231,16 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
 
   const foot = node('div');
   foot.className = 'block-strip-foot';
-  const fee = node('span', 'Min ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
-  fee.className = 'mempool-fee';
-  foot.append(fee);
+  if (mempool.min_fee_per_kb_atoms !== null) {
+    const fee = node('span', 'Min ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
+    fee.className = 'mempool-fee';
+    foot.append(fee);
+  }
 
   const cloud = mempoolCloudElement({
     txCount: Number(mempool.tx_count),
     bytes: Number(mempool.bytes),
-    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms,
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms ?? undefined,
   }, { variant: 'strip', height: 42 });
 
   card.append(top, cloud, meta, mempoolFillBar(mempool.bytes, capacityBytes), foot);
@@ -263,13 +268,15 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
   const cloud = mempoolCloudElement({
     txCount: Number(mempool.tx_count),
     bytes: Number(mempool.bytes),
-    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms,
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms ?? undefined,
   }, { variant: 'overview', height: 96 });
 
-  const detail = node('span', 'Min fee ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
-  detail.className = 'analytics-card-detail';
-
-  card.append(head, main, cloud, mempoolFillBar(mempool.bytes, capacityBytes), detail);
+  card.append(head, main, cloud, mempoolFillBar(mempool.bytes, capacityBytes));
+  if (mempool.min_fee_per_kb_atoms !== null) {
+    const detail = node('span', 'Min fee ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
+    detail.className = 'analytics-card-detail';
+    card.append(detail);
+  }
   return card;
 }
 
@@ -304,10 +311,15 @@ function blockStripCard(block: ObjectValue, isLatest: boolean): HTMLElement {
 
   const foot = node('div');
   foot.className = 'block-strip-foot';
-  if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals) && 'reward_atoms' in block.totals) {
-    const reward = node('span', nativeAmount(object(block.totals).reward_atoms));
+  const totals = block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals) ? object(block.totals) : undefined;
+  if (totals && typeof totals.reward_atoms === 'string') {
+    const reward = node('span', nativeAmount(totals.reward_atoms));
     reward.className = 'block-strip-reward';
     foot.append(reward);
+  } else if (totals && typeof totals.genesis_output_atoms === 'string') {
+    const genesis = node('span', 'Genesis');
+    genesis.className = 'block-strip-reward';
+    foot.append(genesis);
   } else {
     const conf = String(block.confirmations ?? '1');
     const confBadge = node('span', conf + (conf === '1' ? ' conf' : ' confs'));
@@ -379,13 +391,22 @@ export function compactNativeAmount(atoms: string): string {
   return new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 }).format(whole) + ' ' + nativeTicker();
 }
 
-/** Shows a block's reward in its latest-blocks row once the block detail has it. */
-export function setBlockReward(root: ParentNode, blockId: string, atoms: string): void {
-  if (!/^(0|[1-9][0-9]{0,38})$/.test(atoms)) return;
+/**
+ * Shows a block's reward in its latest-blocks row once the block detail has it.
+ * The genesis block has outputs but no reward: its cell reads "Genesis".
+ */
+export function setBlockReward(root: ParentNode, blockId: string, totals: Json | undefined): void {
+  if (!totals || typeof totals !== 'object' || Array.isArray(totals)) return;
+  const reward = totals.reward_atoms, genesis = totals.genesis_output_atoms;
+  const amount = /^(0|[1-9][0-9]{0,38})$/;
+  let text: string, title: string;
+  if (typeof reward === 'string' && amount.test(reward)) [text, title] = [compactNativeAmount(reward), nativeAmount(reward)];
+  else if (reward === null && typeof genesis === 'string' && amount.test(genesis)) [text, title] = ['Genesis', 'Genesis outputs ' + nativeAmount(genesis)];
+  else return;
   for (const cell of Array.from(root.querySelectorAll<HTMLElement>('[data-reward-for]'))) {
     if (cell.dataset.rewardFor !== blockId) continue;
-    cell.textContent = compactNativeAmount(atoms);
-    cell.title = nativeAmount(atoms);
+    cell.textContent = text;
+    cell.title = title;
   }
 }
 
@@ -404,7 +425,7 @@ function blockTableRow(block: ObjectValue) {
   reward.dataset.rewardFor = id;
   row.append(height, node('td', formatRelativeAge(block.time)), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
     node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
-  if (block.totals && typeof block.totals === 'object' && !Array.isArray(block.totals)) setBlockReward(row, id, String(object(block.totals).reward_atoms));
+  setBlockReward(row, id, block.totals);
   return row;
 }
 
@@ -468,7 +489,7 @@ export function blockSummary(record: ObjectValue) {
   const totals = object(record.totals);
   summary.push(
     ['Amount spent', String(totals.spent_atoms)],
-    ['Block reward', String(totals.reward_atoms)],
+    totals.reward_atoms === null ? ['Genesis outputs', String(totals.genesis_output_atoms)] : ['Block reward', String(totals.reward_atoms)],
     ['Transaction outputs (including burns)', String(totals.sent_atoms)],
     ['Amount burned', String(totals.burned_atoms)],
   );
@@ -486,7 +507,7 @@ function buildTransactionRowPair(transaction: ObjectValue, colCount: number, opt
   const loc = object(transaction.location);
   const index = String(loc.tx_index);
   const isCoinbase = index === '0';
-  const label = isCoinbase ? 'Block reward transaction' : 'Transaction ' + index;
+  const label = isCoinbase ? (String(loc.height) === '0' ? 'Genesis transaction' : 'Block reward transaction') : 'Transaction ' + index;
   const id = String(transaction.txid);
   const txHref = '/transactions/by-id/' + id;
 
@@ -668,7 +689,8 @@ export function renderInlineTxAccordion(transaction: ObjectValue, inputs: Object
     const li = node('li');
     const kind = String(input.kind ?? 'input');
     if (kind === 'coinbase' || kind === 'legacy_coinbase') {
-      li.append(txBadge('Coinbase', 'coinbase'), node('span', ' Block reward'));
+      const genesis = transaction.location && typeof transaction.location === 'object' && !Array.isArray(transaction.location) && object(transaction.location).height === '0';
+      li.append(txBadge('Coinbase', 'coinbase'), node('span', genesis ? ' Genesis' : ' Block reward'));
     } else if (kind === 'mint') {
       li.append(txBadge('Token', 'token'), node('span', ' Asset mint'));
     } else if (kind === 'read') {
@@ -810,7 +832,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   const desc: [string, string | HTMLElement][] = [];
   const previous = String(record.prev_txid);
   const index = String(record.prev_index);
-  let title = 'Block reward';
+  let title = blockHeight === '0' ? 'Genesis' : 'Block reward';
   const badges: HTMLElement[] = [];
   let headerAmount: string | undefined;
   if (record.kind === 'spend' || record.kind === 'expired_spend' || record.kind === 'legacy_spend') {
@@ -862,6 +884,24 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   if (record.witness_count !== '0') card.append(witness);
   card.append(expanded);
   return card;
+}
+
+/** Adds the coinbase data (or legacy input script) of an input to its card: readable text first, then the exact hex. */
+export function appendCoinbaseData(card: HTMLElement, hex: string, label = 'Coinbase data') {
+  const list = card.querySelector('dl');
+  if (!list) return;
+  const detail = node('dd');
+  detail.className = 'coinbase-data';
+  for (const text of coinbaseText(hex)) {
+    const line = node('p');
+    line.className = 'coinbase-data-text';
+    line.append(node('bdi', text));
+    detail.append(line);
+  }
+  const code = node('code', hex || '(empty)');
+  code.className = 'coinbase-data-hex';
+  detail.append(hex ? copyableWrap(code, hex, label.toLowerCase()) : code);
+  list.append(node('dt', label), detail);
 }
 
 export function transactionStatusLabel(value: Json | undefined) {

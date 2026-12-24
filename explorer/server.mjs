@@ -312,7 +312,8 @@ async function addBlockTotals(data, signal) {
     const {blockId, height, totals} = decodeBlockTotals(response.bytes, nodeHashOrder);
     if (blockId !== data.block_id || height !== blockHeight) return;
     for (const name of ['spent_atoms', 'reward_atoms', 'sent_atoms', 'burned_atoms']) decimal(totals[name]);
-    data.totals = totals;
+    // As addBlockTotals in stats/chronik_proxy.go: genesis outputs are not reward.
+    data.totals = height === '0' ? {...totals, reward_atoms: null, genesis_output_atoms: totals.reward_atoms} : totals;
   } catch {
     // An optional totals read must not make a verified block unavailable.
   }

@@ -75,6 +75,8 @@ try{
       assert.match(await card.locator('.analytics-card-value').textContent(),/USD\/(t|r)?XPI/);
       assert.doesNotMatch(await card.textContent(),/Unknown|Unavailable/i);
       await page.getByText(/Lotus testnet.*No real-money use/).waitFor();
+      // The node's pending-transaction count.
+      await page.locator('.stat-tile',{hasText:'Mempool'}).locator('.stat-tile__value').getByText(/^[0-9][0-9,]* txs?$/).waitFor();
       async function checkWidths(label){
         for(const [width,height] of viewports){
           await page.setViewportSize({width,height});
@@ -110,11 +112,22 @@ try{
       await page.getByText(/View exact data table/).click();
       await page.getByRole('table').waitFor();
       await checkWidths('network chart');
+      // Genesis: its outputs are not reward, and its coinbase data is readable.
+      await page.goto(base+network+'/block/0');
+      await page.locator('dt',{hasText:'Genesis outputs'}).waitFor();
+      assert.equal(await page.locator('dt',{hasText:'Block reward'}).count(),0);
+      await page.getByRole('link',{name:'Genesis transaction'}).click();
+      await page.waitForURL(/\/tx\/[0-9a-f]{64}$/);
+      const coinbaseHex=page.locator('.coinbase-data-hex');
+      await coinbaseHex.waitFor();
+      assert.match(await coinbaseHex.textContent(),/^[0-9a-f]+$/);
+      await checkWidths('genesis coinbase');
+      await page.setViewportSize({width:1440,height:900});
       assert.ok(requests.some(url=>url.includes('/price/history?')));
       assert.ok(requests.some(url=>url.includes('/stats/history?')));
       assert.deepEqual(errors,[]);
       assert.deepEqual(bad,[]);
-      console.log(engine.name(),origin.origin,'overview and both history charts pass at all four viewports');
+      console.log(engine.name(),origin.origin,'overview, both history charts and the genesis pages pass at all four viewports');
       await context.close();
     }finally{await browser.close();}
   }

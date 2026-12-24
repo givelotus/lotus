@@ -14,6 +14,19 @@ bounded wire reference in the same pinned observation and shows valid text
 in isolation. Unrecognized or invalid messages remain opaque. Inclusion
 commits the bytes, but establishes no authorship.
 
+A transaction page shows each coinbase input's data as exact hex and, for each
+data push that is text, as text ([src/coinbase-data.ts](src/coinbase-data.ts),
+read by [app/utils/coinbase-data-loader.ts](app/utils/coinbase-data-loader.ts)).
+The bytes come from the input's `coinbase_data.wire_ref` range of the
+transaction wire. A legacy-format coinbase input (the mainnet genesis spend)
+has no `wire_ref`, so its input script is read from the transaction's wire.
+
+Genesis outputs are not issuance and never enter the coin set. A block's
+`totals` therefore carry `reward_atoms: null` and `genesis_output_atoms` at
+height 0, and every reward display names the genesis block instead
+(`addBlockTotals` in [stats/chronik_proxy.go](stats/chronik_proxy.go),
+mirrored in [server.mjs](server.mjs)).
+
 ## Explorer ancestry
 
 Maff’s [LotusiaStewardship explorer](https://github.com/LotusiaStewardship/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) and [personal repository](https://github.com/maff1989/lotus-explorer/tree/294c50e2c2069b78b0d8bcc0ef5716ba315c9834) resolve to the same 2.4.7 commit. Its README lists the historical GiveLotus explorer host. That stack uses Express, Pug, MongoDB, RPC, and Chronik. The current GiveLotus dashboard serves different assets. Its exact source lineage has not been verified.
@@ -461,7 +474,11 @@ reference divides by half of the qualified native coinbase payout on mainnet
 and the approved public testnet, and names that basis in the response
 (`rewardShare` in [stats/oracle_web.go](stats/oracle_web.go), mirrored by
 `REWARD_SHARE` in [src/oracle.ts](src/oracle.ts); owner decisions 2026-12-23).
-A payout outside the qualified output format leaves
+The `/stats` `mempool` figure counts the node's Chronik `/unconfirmed-txs`
+page as it streams in (transactions and the sum of their sizes; reused for
+10 seconds) in [stats/mempool.go](stats/mempool.go). The node publishes no
+minimum fee rate, so `min_fee_per_kb_atoms` is null. The Node dev server
+reports no mempool figure. A payout outside the qualified output format leaves
 the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed
 native observations return the canonical API error envelope.
 

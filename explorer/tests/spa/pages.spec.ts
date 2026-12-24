@@ -158,7 +158,7 @@ describe('network overview', () => {
     const stats = { observed_at: '2026-12-23T16:00:00Z', window_blocks: '7', difficulty: '235789.028533930082167339', hashrate_hs: '90089812859', avg_block_interval_secs: '14000.00',
       supply: { circulating_atoms: null, cumulative_burned_atoms: null, gross_issuance_atoms: null, annualized_inflation_pct: null },
       rewards: { total_subsidy_atoms: null, miner_atoms: null, staker_atoms: null, treasury_atoms: null, burned_fees_atoms: null, coinbase_payout_atoms: '11814330480702' },
-      accounting: { scope: 'bounded_native_window', reason: 'x' }, activity: { non_coinbase_tx_count: '1' }, mempool: null, mining_pool: null };
+      accounting: { scope: 'bounded_native_window', reason: 'x' }, activity: { non_coinbase_tx_count: '1' }, mempool: { tx_count: '2', bytes: '500', min_fee_per_kb_atoms: null }, mining_pool: null };
     const hour = 3_600_000;
     const routes: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -170,7 +170,8 @@ describe('network overview', () => {
         const b = items.find(item => path.endsWith(String(item.block_id)))!;
         return Response.json(env({ ...b, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown',
           header: { prev_id: b.prev_id, tx_root: h, state_root: h, bits: '440870661', time: b.time, nonce: '1', version: '2', size: b.size, height: b.height },
-          totals: { spent_atoms: '0', reward_atoms: '11814330480702', sent_atoms: '0', burned_atoms: '0' } }));
+          totals: b.height === '0' ? { spent_atoms: '0', reward_atoms: null, genesis_output_atoms: '100000000', sent_atoms: '0', burned_atoms: '0' }
+            : { spent_atoms: '0', reward_atoms: '11814330480702', sent_atoms: '0', burned_atoms: '0' } }));
       }
       if (path === '/stats') return Response.json(env(stats));
       if (path === '/stats/history') {
@@ -198,6 +199,7 @@ describe('network overview', () => {
       'Estimated hashrate': '90.09 GH/s | ',
       'Difficulty': '235,800 | ',
       'Transactions in 24 h': '1 | excl. block rewards',
+      'Mempool': '2 txs | 500 B',
     });
     expect(wrapper.findAll('.stat-tile a').map(a => a.attributes('href'))).toEqual([
       '/stats?metric=height&range=7d', '/block/' + items[0]!.block_id, '/stats?metric=interval&range=7d',
@@ -210,7 +212,7 @@ describe('network overview', () => {
     expect(wrapper.findAll('.block-charts rect.analytics-bar')).toHaveLength(6 + 7);
     expect(routes.filter(r => r === '/blocks')).toHaveLength(1);
     expect(routes.filter(r => r.startsWith('/blocks/'))).toHaveLength(7);
-    expect(wrapper.findAll('[data-reward-for]').map(c => c.text())).toEqual(Array(7).fill('11.81M XPI'));
+    expect(wrapper.findAll('[data-reward-for]').map(c => c.text())).toEqual([...Array(6).fill('11.81M XPI'), 'Genesis']);
     wrapper.unmount();
   });
 });
@@ -317,6 +319,40 @@ describe('output page & auto hash search fallback', () => {
     expect(useExplorer().state.notice?.message).toBe('The explorer is temporarily unavailable.');
     expect(typeof useExplorer().state.notice?.retry).toBe('function');
     wrapper503.unmount();
+  });
+});
+
+describe('transaction page', () => {
+  it('shows coinbase data as text and hex, read from the coinbase wire range', async () => {
+    const text = 'In the beginning was the Logos';
+    const data = '04ffff001d0104' + (text.length).toString(16) + Buffer.from(text).toString('hex') + '20' + '0a'.repeat(32);
+    const detail = { ...tx, wire_size: '175', accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true };
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const path = u.pathname.replace('/api/v1/explorer', '');
+      calls.push(path + u.search);
+      if (path === '/transactions/by-id/' + coinbaseId) return Response.json(env(detail));
+      if (path === '/transactions/by-id/' + coinbaseId + '/inputs') {
+        return Response.json(env(page([{ input_index: '0', flags: '2', kind: 'coinbase', prev_txid: '00'.repeat(32), prev_index: '0', sequence: '4294967295', path_index: null, witness_count: '0',
+          coinbase_data: { present: true, wire_ref: { offset: '59', length: String(data.length / 2) } }, resolved_coin: { availability: 'not_applicable' } }])));
+      }
+      if (path === '/transactions/by-id/' + coinbaseId + '/outputs') return Response.json(env(page([])));
+      if (path === '/transactions/by-id/' + coinbaseId + '/wire') {
+        return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: '175', offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
+      }
+      throw new Error('Unexpected route ' + path);
+    }));
+    const router = routerFor('/tx/' + coinbaseId);
+    await router.isReady();
+    const wrapper = mount(TxPage, { global: { plugins: [router] } });
+    await settle();
+    expect(useExplorer().state.notice).toBeNull();
+    expect(wrapper.find('.coinbase-data-text').text()).toBe(text);
+    expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
+    expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
+    expect(calls.some(call => call.startsWith('/transactions/by-id/' + coinbaseId + '/wire?offset=59&length=' + data.length / 2))).toBe(true);
+    wrapper.unmount();
   });
 });
 
