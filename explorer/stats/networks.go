@@ -21,12 +21,15 @@ import (
 // unprefixed variables, as before.
 
 // sharedNetworkEnv are process settings, read unprefixed for every network.
+// servingPath answers 200 once every served network is open; see ServeHTTP.
+const servingPath = "/servingz"
+
 var sharedNetworkEnv = map[string]bool{"PORT": true, "EXPLORER_STATIC_DIR": true, "EXPLORER_PUBLIC_HOST": true}
 
 // reservedNetworkID reports a first path segment the site already uses.
 func reservedNetworkID(id string) bool {
 	switch id {
-	case "api", "v1", "v2", "dist", "healthz", "readyz":
+	case "api", "v1", "v2", "dist", "healthz", "readyz", "servingz":
 		return true
 	}
 	return slices.ContainsFunc(spaRoutePrefixes, func(prefix string) bool { return strings.Trim(prefix, "/") == id })
@@ -114,6 +117,23 @@ func underPrefix(path, prefix string) (string, bool) {
 func (n *networkRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Local process health only: it never waits for a node or a database.
 	if r.Method == http.MethodGet && r.URL.Path == "/healthz" {
+		_, _ = w.Write([]byte("ok"))
+		return
+	}
+	// Readiness: every network has opened its handler. Until then its paths
+	// answer 503, so the pod must not take traffic. It reads local state only;
+	// once a network is open it stays open, whatever its node does later.
+	if r.Method == http.MethodGet && r.URL.Path == servingPath {
+		var waiting []string
+		for i := range n.handlers {
+			if n.handlers[i].Load() == nil {
+				waiting = append(waiting, n.networks[i].network.ID)
+			}
+		}
+		if len(waiting) > 0 {
+			writeUnavailableJSON(w, "Explorer is waiting for its node: "+strings.Join(waiting, ", "), "index_unavailable")
+			return
+		}
 		_, _ = w.Write([]byte("ok"))
 		return
 	}

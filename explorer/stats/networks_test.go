@@ -116,10 +116,17 @@ func TestNetworkRouterNamesTheNetworkByPath(t *testing.T) {
 		t.Fatalf("/healthz before any network is open = %d", rec.Code)
 	}
 	for i, config := range networks {
+		rec := request(http.MethodGet, "/servingz")
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), config.network.ID) {
+			t.Fatalf("/servingz with %s not open = %d %s", config.network.ID, rec.Code, rec.Body.String())
+		}
 		var handler http.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			got = seen{config.network.ID, r.URL.Path, r.URL.RawPath, r.URL.RawQuery}
 		})
 		router.handlers[i].Store(&handler)
+	}
+	if rec := request(http.MethodGet, "/servingz"); rec.Code != http.StatusOK || rec.Body.String() != "ok" || got != (seen{}) {
+		t.Fatalf("/servingz with every network open = %d %q, reached %+v", rec.Code, rec.Body.String(), got)
 	}
 
 	for target, want := range map[string]seen{

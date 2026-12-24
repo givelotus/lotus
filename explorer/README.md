@@ -374,7 +374,11 @@ EXPLORER_NETWORKS=mainnet,testnet
   are refused. Every network must be pinned to a registry profile.
 - Each network waits for its own node and opens its own statistics database,
   so one network being down answers 503 on its own paths only. `/healthz` is
-  local to the process and always answers.
+  local to the process and always answers; it is the liveness and startup
+  check. `/servingz` answers 200 only once every network is open (503 naming
+  the networks still waiting) and is the readiness check, so a new pod takes
+  no traffic while its paths would answer 503. It reads local state only: a
+  network that has opened stays open whatever its node does later.
 - The web process only reads statistics. Each network's writers
   (`ingest`, `sources-poll`, and `init` for migrations) run as separate
   processes with that network's `STATS_*` variables and database; see
