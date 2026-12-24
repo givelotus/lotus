@@ -133,7 +133,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     // 1. ACYCLIC AMM: seed -> authority -> reserve & LP -> controller
     // =========================================================================
     const ammSeed = fees.shift();
-    const ammAuth = std('std/tokens/authority-token', { seed_txid: ammSeed.txid, seed_vout: BigInt(ammSeed.index) });
+    const ammAuth = std('std/tokens/authority-token', { seed_txid: ammSeed.txid, seed_vout: BigInt(ammSeed.index), controller_root: NONE });
     const ammAuthId = ammAuth.policy.root;
     const ammReserve = std('std/defi/amm-reserve', { authority_token: ammAuthId });
     const ammLp = std('std/defi/amm-lp-token', { authority_token: ammAuthId, transfer_rules: R });
@@ -464,19 +464,21 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     await mine(remTx);
 
     // =========================================================================
-    // 2. ACYCLIC CAPPED-SUPPLY TOKEN: seed -> authority -> token -> controller
+    // 2. ACYCLIC CAPPED-SUPPLY TOKEN: controller -> authority -> token (100% on-chain cap)
     // =========================================================================
     const capSeed = fees.shift();
-    const capAuth = std('std/tokens/authority-token', { seed_txid: capSeed.txid, seed_vout: BigInt(capSeed.index) });
+    const capCtrl = std('std/tokens/supply-controller', {
+      issuer: issuerKey,
+      max_supply: 1_000_000n,
+    });
+    const capAuth = std('std/tokens/authority-token', {
+      seed_txid: capSeed.txid,
+      seed_vout: BigInt(capSeed.index),
+      controller_root: capCtrl.policy.root,
+    });
     const capAuthId = capAuth.policy.root;
     const capToken = std('std/tokens/capped-supply-token', { authority_token: capAuthId, transfer_rules: R });
     const capTokenId = capToken.policy.root;
-    const capCtrl = std('std/tokens/supply-controller', {
-      issuer: issuerKey,
-      authority_token: capAuthId,
-      token_id: capTokenId,
-      max_supply: 1_000_000n,
-    });
     signerFor.set(capCtrl.policy.root, issuerScalar);
 
     const capGenesisPlan = await plan(
@@ -510,7 +512,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(fakeCtrlCoin, call(capCtrl, 'mint', { sig: null, prev_issued: 0n, delta: 1000n })),
         own(user, fees[0]),
-        { kind: 'mint', ...call(capToken, 'issue') },
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 0n }) },
       ],
       [
         { flags: 4, value: 50_000n, branches: [capCtrl.policy.root], paths: [[0]], stateRoot: stateOf(1000n, 0n) },
@@ -523,7 +525,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(capCtrlCoin, call(capCtrl, 'mint', { sig: null, prev_issued: 0n, delta: 600_000n })),
         own(user, fees.shift()),
-        { kind: 'mint', ...call(capToken, 'issue') },
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 0n }) },
       ],
       [
         authCoin(capAuthId, capCtrl, stateOf(600_000n, 0n)),
@@ -539,11 +541,24 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(capCtrlCoin, call(capCtrl, 'mint', { sig: null, prev_issued: 600_000n, delta: 400_001n })),
         own(user, fees[0]),
-        { kind: 'mint', ...call(capToken, 'issue') },
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 600_000n }) },
       ],
       [
         authCoin(capAuthId, capCtrl, stateOf(1_000_001n, 0n)),
         held(capTokenId, user, 400_001n),
+      ],
+    )));
+
+    // Reject: mint more tokens (400,000) than the controller state delta (100,000).
+    await refused(sign(await plan(
+      [
+        spend(capCtrlCoin, call(capCtrl, 'mint', { sig: null, prev_issued: 600_000n, delta: 100_000n })),
+        own(user, fees[0]),
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 600_000n }) },
+      ],
+      [
+        authCoin(capAuthId, capCtrl, stateOf(700_000n, 0n)),
+        held(capTokenId, user, 400_000n),
       ],
     )));
 
@@ -552,7 +567,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(capCtrlCoin, call(capCtrl, 'mint', { sig: null, prev_issued: 600_000n, delta: 400_000n })),
         own(user, fees[0]),
-        { kind: 'mint', ...call(capToken, 'issue') },
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 600_000n }) },
       ],
       [
         authCoin(capTokenId, capCtrl, stateOf(1_000_000n, 0n)),
@@ -566,7 +581,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(capCtrlCoin, call(capCtrl, 'mint', { sig: null, prev_issued: 600_000n, delta: 400_000n })),
         own(user, fees.shift()),
-        { kind: 'mint', ...call(capToken, 'issue') },
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 600_000n }) },
       ],
       [
         authCoin(capAuthId, capCtrl, stateOf(1_000_000n, 0n)),
@@ -582,7 +597,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(capCtrlCoin, call(capCtrl, 'lock_mint', { sig: null, prev_issued: 1_000_000n })),
         own(user, fees[0]),
-        { kind: 'mint', ...call(capToken, 'issue') },
+        { kind: 'mint', ...call(capToken, 'issue', { prev_issued: 1_000_000n }) },
       ],
       [
         authCoin(capAuthId, capCtrl, stateOf(1_000_000n, 1n)),
@@ -612,19 +627,21 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     )));
 
     // =========================================================================
-    // 3. ACYCLIC NFT COLLECTION: seed -> authority -> collection_mint -> authority_ctrl
+    // 3. ACYCLIC NFT COLLECTION: authority_ctrl -> authority -> collection_mint (100% on-chain cap)
     // =========================================================================
     const nftSeed = fees.shift();
-    const nftAuth = std('std/tokens/authority-token', { seed_txid: nftSeed.txid, seed_vout: BigInt(nftSeed.index) });
+    const nftCtrl = std('std/nft/collection-authority', {
+      creator: issuerKey,
+      max_items: 2n,
+    });
+    const nftAuth = std('std/tokens/authority-token', {
+      seed_txid: nftSeed.txid,
+      seed_vout: BigInt(nftSeed.index),
+      controller_root: nftCtrl.policy.root,
+    });
     const nftAuthId = nftAuth.policy.root;
     const nftMint = std('std/nft/collection-mint', { authority_token: nftAuthId, transfer_rules: R });
     const nftTokenId = nftMint.policy.root;
-    const nftCtrl = std('std/nft/collection-authority', {
-      creator: issuerKey,
-      authority_token: nftAuthId,
-      collection_token: nftTokenId,
-      max_items: 2n,
-    });
     signerFor.set(nftCtrl.policy.root, issuerScalar);
 
     const nftGenesisPlan = await plan(
@@ -658,7 +675,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(fakeNftCoin, call(nftCtrl, 'mint_next', { sig: null, prev_count: 0n })),
         own(user, fees[0]),
-        { kind: 'mint', ...call(nftMint, 'mint_item') },
+        { kind: 'mint', ...call(nftMint, 'mint_item', { prev_count: 0n }) },
       ],
       [
         { flags: 4, value: 50_000n, branches: [nftCtrl.policy.root], paths: [[0]], stateRoot: stateOf(1n) },
@@ -671,7 +688,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(nftCtrlCoin, call(nftCtrl, 'mint_next', { sig: null, prev_count: 0n })),
         own(user, fees.shift()),
-        { kind: 'mint', ...call(nftMint, 'mint_item') },
+        { kind: 'mint', ...call(nftMint, 'mint_item', { prev_count: 0n }) },
       ],
       [authCoin(nftAuthId, nftCtrl, stateOf(1n)), held(nftTokenId, user, 1n)],
     );
@@ -683,7 +700,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(nftCtrlCoin, call(nftCtrl, 'mint_next', { sig: null, prev_count: 1n })),
         own(user, fees.shift()),
-        { kind: 'mint', ...call(nftMint, 'mint_item') },
+        { kind: 'mint', ...call(nftMint, 'mint_item', { prev_count: 1n }) },
       ],
       [authCoin(nftAuthId, nftCtrl, stateOf(2n)), held(nftTokenId, user, 1n)],
     );
@@ -696,69 +713,144 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [
         spend(nftCtrlCoin, call(nftCtrl, 'mint_next', { sig: null, prev_count: 2n })),
         own(user, fees[0]),
-        { kind: 'mint', ...call(nftMint, 'mint_item') },
+        { kind: 'mint', ...call(nftMint, 'mint_item', { prev_count: 2n }) },
       ],
       [authCoin(nftAuthId, nftCtrl, stateOf(3n)), held(nftTokenId, user, 1n)],
     )));
 
     // =========================================================================
-    // 4. MALICIOUS GENESIS PLACEMENT (extra bypass path [[0], [1]])
+    // 4. ON-CHAIN GENESIS ENFORCEMENT (W5 regression: cap 100 cannot be bypassed)
     // =========================================================================
-    const badSeed = fees.shift();
-    const badAuth = std('std/tokens/authority-token', { seed_txid: badSeed.txid, seed_vout: BigInt(badSeed.index) });
-    const badAuthId = badAuth.policy.root;
-    const badTok = std('std/tokens/capped-supply-token', { authority_token: badAuthId, transfer_rules: R });
-    const badCtrl = std('std/tokens/supply-controller', {
+    const smallSeed = fees.shift();
+    const smallCtrl = std('std/tokens/supply-controller', {
       issuer: issuerKey,
-      authority_token: badAuthId,
-      token_id: badTok.policy.root,
       max_supply: 100n,
     });
-    const badOut0 = {
+    const smallAuth = std('std/tokens/authority-token', {
+      seed_txid: smallSeed.txid,
+      seed_vout: BigInt(smallSeed.index),
+      controller_root: smallCtrl.policy.root,
+    });
+    const smallAuthId = smallAuth.policy.root;
+    const smallTok = std('std/tokens/capped-supply-token', { authority_token: smallAuthId, transfer_rules: R });
+    const smallTokId = smallTok.policy.root;
+    signerFor.set(smallCtrl.policy.root, issuerScalar);
+
+    // 4a. Reject ON CHAIN: malicious genesis placing authority coin with bypass path [[0], [1]]
+    // (previously mined and let attacker mint 1,000 of a 100 cap).
+    const badBypassOut0 = {
       flags: 1,
       value: 1n,
-      tokenId: badAuthId,
-      branches: [badCtrl.policy.root, attacker.policy.root],
+      tokenId: smallAuthId,
+      branches: [smallCtrl.policy.root, attacker.policy.root],
       paths: [[0], [1]],
     };
     const badGenesisPlan = await plan(
-      [own(user, badSeed), { kind: 'mint', ...call(badAuth, 'genesis') }],
-      [badOut0],
+      [own(user, smallSeed), { kind: 'mint', ...call(smallAuth, 'genesis') }],
+      [badBypassOut0],
     );
-    // verifyAuthorityGenesis MUST reject this placement!
     const badCheck = verifyAuthorityGenesis({
-      seedTxid: badSeed.txid,
-      seedVout: badSeed.index,
-      authorityTokenId: badAuthId,
-      controllerRoot: badCtrl.policy.root,
+      seedTxid: smallSeed.txid,
+      seedVout: smallSeed.index,
+      authorityTokenId: smallAuthId,
+      controllerRoot: smallCtrl.policy.root,
       inputs: [
-        { kind: 'spend', prevTxid: badSeed.txid, prevIndex: badSeed.index },
-        { kind: 'mint', tokenId: badAuthId },
+        { kind: 'spend', prevTxid: smallSeed.txid, prevIndex: smallSeed.index },
+        { kind: 'mint', tokenId: smallAuthId },
       ],
       outputs: badGenesisPlan.intent.outputs,
     });
-    assert.equal(badCheck.ok, false, 'genesis check must reject authority coin placed with extra bypass path');
-    // Prove on regtest why the genesis check is essential: if accepted, attacker can spend path 1 around the controller
-    // and mint above the cap (1000 > 100)!
-    const badGenesis = sign(badGenesisPlan);
-    await mine(badGenesis);
-    const badAuthCoin = coinAt(badGenesis, badGenesisPlan, 0);
-    const bypassPlan = await plan(
-      [
-        {
-          kind: 'spend',
-          prevTxid: badAuthCoin.txid,
-          prevIndex: badAuthCoin.index,
-          sequence: sdk.LOTUS_SEQUENCE_FINAL,
-          coin: badAuthCoin.coin,
-          pathIndex: 1,
-          witnesses: [call(attacker, 'spend', { signature: null })],
-        },
-        own(user, fees.shift()),
-        { kind: 'mint', ...call(badTok, 'issue') },
-      ],
-      [held(badTok.policy.root, attacker, 1000n)],
+    assert.equal(badCheck.ok, false, 'verifyAuthorityGenesis must reject extra bypass path');
+    await refused(sign(badGenesisPlan));
+
+    // 4b. Reject ON CHAIN: genesis placing authority coin directly under attacker (wrong controller).
+    await refused(sign(await plan(
+      [own(user, smallSeed), { kind: 'mint', ...call(smallAuth, 'genesis') }],
+      [{ flags: 1, value: 1n, tokenId: smallAuthId, branches: [attacker.policy.root], paths: [[0]] }],
+    )));
+
+    // 4c. Reject ON CHAIN: genesis with non-zero initial state (HAS_STATE set).
+    await refused(sign(await plan(
+      [own(user, smallSeed), { kind: 'mint', ...call(smallAuth, 'genesis') }],
+      [authCoin(smallAuthId, smallCtrl, stateOf(0n, 0n))],
+    )));
+
+    // 4d. Honest genesis for 100-cap token succeeds and is mined.
+    const smallGenesisPlan = await plan(
+      [own(user, smallSeed), { kind: 'mint', ...call(smallAuth, 'genesis') }],
+      [authCoin(smallAuthId, smallCtrl)],
     );
-    await mine(sign(bypassPlan));
+    const smallGenesis = sign(smallGenesisPlan);
+    await mine(smallGenesis);
+    let smallCtrlCoin = coinAt(smallGenesis, smallGenesisPlan, 0);
+
+    // 4e. Reject ON CHAIN: attempting to mint 1,000 of a 100 cap in one transaction.
+    await refused(sign(await plan(
+      [
+        spend(smallCtrlCoin, call(smallCtrl, 'mint', { sig: null, prev_issued: 0n, delta: 1000n })),
+        own(user, fees[0]),
+        { kind: 'mint', ...call(smallTok, 'issue', { prev_issued: 0n }) },
+      ],
+      [
+        authCoin(smallAuthId, smallCtrl, stateOf(1000n, 0n)),
+        held(smallTokId, attacker, 1000n),
+      ],
+    )));
+
+    // 4f. Mint 60 (within 100 cap) succeeds and is mined.
+    const smallMint1Plan = await plan(
+      [
+        spend(smallCtrlCoin, call(smallCtrl, 'mint', { sig: null, prev_issued: 0n, delta: 60n })),
+        own(user, fees.shift()),
+        { kind: 'mint', ...call(smallTok, 'issue', { prev_issued: 0n }) },
+      ],
+      [
+        authCoin(smallAuthId, smallCtrl, stateOf(60n, 0n)),
+        held(smallTokId, user, 60n),
+      ],
+    );
+    const smallMint1 = sign(smallMint1Plan);
+    await mine(smallMint1);
+    smallCtrlCoin = coinAt(smallMint1, smallMint1Plan, 0);
+
+    // 4g. Reject ON CHAIN: cumulative mint exceeding cap (60 + 41 = 101 > 100).
+    await refused(sign(await plan(
+      [
+        spend(smallCtrlCoin, call(smallCtrl, 'mint', { sig: null, prev_issued: 60n, delta: 41n })),
+        own(user, fees[0]),
+        { kind: 'mint', ...call(smallTok, 'issue', { prev_issued: 60n }) },
+      ],
+      [
+        authCoin(smallAuthId, smallCtrl, stateOf(101n, 0n)),
+        held(smallTokId, user, 41n),
+      ],
+    )));
+
+    // 4h. Reject ON CHAIN: minting 40 via controller while trying to bypass with extra 1,000 token output.
+    await refused(sign(await plan(
+      [
+        spend(smallCtrlCoin, call(smallCtrl, 'mint', { sig: null, prev_issued: 60n, delta: 40n })),
+        own(user, fees[0]),
+        { kind: 'mint', ...call(smallTok, 'issue', { prev_issued: 60n }) },
+      ],
+      [
+        authCoin(smallAuthId, smallCtrl, stateOf(100n, 0n)),
+        held(smallTokId, user, 1000n),
+      ],
+    )));
+
+    // 4i. Mint exact remainder 40 (60 + 40 = 100) succeeds and is mined.
+    const smallMint2Plan = await plan(
+      [
+        spend(smallCtrlCoin, call(smallCtrl, 'mint', { sig: null, prev_issued: 60n, delta: 40n })),
+        own(user, fees.shift()),
+        { kind: 'mint', ...call(smallTok, 'issue', { prev_issued: 60n }) },
+      ],
+      [
+        authCoin(smallAuthId, smallCtrl, stateOf(100n, 0n)),
+        held(smallTokId, user, 40n),
+      ],
+    );
+    await mine(sign(smallMint2Plan));
   }),
 );

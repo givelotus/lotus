@@ -25,10 +25,10 @@ const LP32 = '44'.repeat(32);
 const NONE32 = '00'.repeat(32);
 
 const SAMPLE_BINDINGS = {
-  'std/tokens/authority-token': { seed_txid: HASH32, seed_vout: 0n },
+  'std/tokens/authority-token': { seed_txid: HASH32, seed_vout: 0n, controller_root: HASH32 },
   'std/tokens/standard-transfer-rules': {},
   'std/tokens/fixed-supply-token': { seed_txid: HASH32, seed_vout: 0n, total_supply: 21000000n, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
-  'std/tokens/supply-controller': { issuer: PK1, authority_token: AUTH32, token_id: TOKEN32, max_supply: 1000000n },
+  'std/tokens/supply-controller': { issuer: PK1, max_supply: 1000000n },
   'std/tokens/capped-supply-token': { authority_token: AUTH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/tokens/voucher-mint-token': { issuer: PK1, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/tokens/lrc20': { issuer: PK1, metadata_hash: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
@@ -37,7 +37,7 @@ const SAMPLE_BINDINGS = {
   'std/tokens/upgradable-rules': { governance: PK1 },
   'std/tokens/upgradable-token': { issuer: PK1, initial_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/unique-nft': { seed_txid: HASH32, seed_vout: 0n, metadata_hash: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
-  'std/nft/collection-authority': { creator: PK1, authority_token: AUTH32, collection_token: TOKEN32, max_items: 1000n },
+  'std/nft/collection-authority': { creator: PK1, max_items: 1000n },
   'std/nft/collection-mint': { authority_token: AUTH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/nft/royalty-transfer-rules': { creator: PK1, creator_wallet: HASH32, min_royalty_xpi: 1000n },
   'std/custody/single-owner-wallet': { owner: PK1 },
@@ -88,7 +88,7 @@ test('all 24 canonical standard contracts compile cleanly with zero lint warning
 test('acyclic bindings for AMM, capped-supply token, and NFT collection converge in one pass', () => {
   // Pass 1: derive from seed outpoint only; Pass 2: re-derive and assert exact fixed point.
   const deriveAmm = () => {
-    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 0n }).artifact.policy.root;
+    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 0n, controller_root: NONE32 }).artifact.policy.root;
     const reserve = compileStandardContract('std/defi/amm-reserve', { authority_token: auth }).artifact.policy.root;
     const lp = compileStandardContract('std/defi/amm-lp-token', { authority_token: auth, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT }).artifact.policy.root;
     const ctrl = compileStandardContract('std/defi/amm-pool-v2', {
@@ -107,18 +107,18 @@ test('acyclic bindings for AMM, capped-supply token, and NFT collection converge
   assert.deepEqual(deriveAmm(), deriveAmm());
 
   const deriveCapped = () => {
-    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 1n }).artifact.policy.root;
+    const ctrl = compileStandardContract('std/tokens/supply-controller', { issuer: PK1, max_supply: 1000000n }).artifact.policy.root;
+    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 1n, controller_root: ctrl }).artifact.policy.root;
     const tok = compileStandardContract('std/tokens/capped-supply-token', { authority_token: auth, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT }).artifact.policy.root;
-    const ctrl = compileStandardContract('std/tokens/supply-controller', { issuer: PK1, authority_token: auth, token_id: tok, max_supply: 1000000n }).artifact.policy.root;
-    return { auth, tok, ctrl };
+    return { ctrl, auth, tok };
   };
   assert.deepEqual(deriveCapped(), deriveCapped());
 
   const deriveNft = () => {
-    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 2n }).artifact.policy.root;
+    const ctrl = compileStandardContract('std/nft/collection-authority', { creator: PK1, max_items: 100n }).artifact.policy.root;
+    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 2n, controller_root: ctrl }).artifact.policy.root;
     const mint = compileStandardContract('std/nft/collection-mint', { authority_token: auth, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT }).artifact.policy.root;
-    const ctrl = compileStandardContract('std/nft/collection-authority', { creator: PK1, authority_token: auth, collection_token: mint, max_items: 100n }).artifact.policy.root;
-    return { auth, mint, ctrl };
+    return { ctrl, auth, mint };
   };
   assert.deepEqual(deriveNft(), deriveNft());
 });

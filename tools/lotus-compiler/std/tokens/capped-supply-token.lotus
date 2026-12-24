@@ -1,22 +1,24 @@
 pragma edition "2026.2";
 pragma optimizer "v2";
 
-// Capped-Supply Fungible Token with acyclic one-way bindings:
-//   seed -> AuthorityToken (authority_token) -> CappedSupplyToken (token_id) -> SupplyController
+// Capped-Supply Fungible Token with acyclic one-way bindings and on-chain cap enforcement:
+//   SupplyController (controller_root) -> AuthorityToken (authority_token) -> CappedSupplyToken (token_id)
 //
-// The controller coin carries the singleton `authority_token` (value == 1), starts with no state
-// (zero state root = 0 issued, unlocked), and advances state via ENFORCEOUTPUT (state_mode 1,
-// value EXACT, token EXACT, paths INHERIT). `lock_mint` permanently seals future minting and
-// forbids any mint in the locking transaction itself.
+// `AuthorityToken<seed_txid, seed_vout, controller_root>` enforces on-chain at genesis that the
+// singleton authority coin (value == 1) is placed exclusively under `[controller_root]` / `[[0]]`
+// with zero initial state. `SupplyController` carries that singleton authority coin, advances
+// `(issued, locked)` via ENFORCEOUTPUT (state_mode 1, value EXACT, token EXACT, paths INHERIT) up
+// to `max_supply`, and `lock_mint` permanently seals future minting. `CappedSupplyToken.issue`
+// enforces on-chain that the singleton `authority_token` coin is spent and transitions its state
+// from `(prev_issued, 0)` to `(prev_issued + amount, 0)` where `tout - tin == amount`.
 contract SupplyController<
   issuer: PublicKey,
-  authority_token: TokenId,
-  token_id: TokenId,
   max_supply: Amount
 > {
   function mint(sig: Signature, prev_issued: Amount, delta: Amount) {
     require(checksig(sig, issuer));
-    require(this.coin.token_id == authority_token && this.coin.value >= 1 && this.coin.value <= 1);
+    require(this.coin.flags == 1 || this.coin.flags == 5);
+    require(this.coin.value >= 1 && this.coin.value <= 1);
     require(delta > 0 && prev_issued >= 0);
     next_issued = prev_issued + delta;
     require(next_issued <= max_supply);
@@ -25,36 +27,50 @@ contract SupplyController<
     } else {
       require(this.coin.state_root == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
     }
-    let (tin, tout) = tx_token_balance(token_id);
-    require(tout - tin == delta);
-    require(continue_stateful_coin(authority_token, 1, state_hash(num2bin(next_issued, 16), num2bin(0, 16))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_issued, 16), num2bin(0, 16))));
   }
 
   function lock_mint(sig: Signature, prev_issued: Amount) {
     require(checksig(sig, issuer));
-    require(this.coin.token_id == authority_token && this.coin.value >= 1 && this.coin.value <= 1);
+    require(this.coin.flags == 1 || this.coin.flags == 5);
+    require(this.coin.value >= 1 && this.coin.value <= 1);
     require(prev_issued >= 0);
     if prev_issued <= 0 {
       require(is_zero_state_root(bytes32(this.coin.state_root)));
     } else {
       require(this.coin.state_root == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
     }
-    let (tin, tout) = tx_token_balance(token_id);
-    require(tout <= tin);
-    require(continue_stateful_coin(authority_token, 1, state_hash(num2bin(prev_issued, 16), num2bin(1, 16))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(prev_issued, 16), num2bin(1, 16))));
   }
 }
 
 token CappedSupplyToken<authority_token: TokenId, transfer_rules: BranchRoot> {
-  function issue(amount: Amount) {
-    require(amount > 0);
-    auth = 0;
+  function issue(amount: Amount, prev_issued: Amount) {
+    require(amount > 0 && prev_issued >= 0);
+    let (tin, tout) = tx_token_balance(this.root);
+    require(tout - tin == amount);
+    auth_in = 0;
     for inp in tx.inputs {
       if inp.is_spend && inp.coin.token_id == authority_token {
-        auth += 1;
+        require(inp.coin.value >= 1 && inp.coin.value <= 1);
+        if prev_issued <= 0 {
+          require(cat(bytes32(inp.coin.state_root), num2bin(0, 0)) == num2bin(0, 32));
+        } else {
+          require(inp.coin.state_root == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
+        }
+        auth_in += 1;
       }
     }
-    require(auth == 1);
+    require(auth_in == 1);
+    auth_out = 0;
+    for out in tx.outputs {
+      if out.token_id == authority_token {
+        require(out.value >= 1 && out.value <= 1);
+        require(out.state_root == state_hash(num2bin(prev_issued + amount, 16), num2bin(0, 16)));
+        auth_out += 1;
+      }
+    }
+    require(auth_out == 1);
     if cat(bytes32(transfer_rules), num2bin(0, 0)) != num2bin(0, 32) {
       for out in tx.outputs {
         if out.token_id == this.root {
