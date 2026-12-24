@@ -224,6 +224,7 @@ type chronikProxy struct {
 	pinned           bool
 	canonicalHost    bool
 	testnetReference bool
+	rewardBasis      rewardBasis
 	binding          binding
 	checkpointWire   string
 	nodeHashOrder    string
@@ -259,6 +260,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		pinned:           cfg.pinned,
 		canonicalHost:    cfg.canonicalHost,
 		testnetReference: cfg.testnetReference,
+		rewardBasis:      cfg.rewardBasis,
 		binding:          cfg.binding,
 		checkpointWire:   cfg.checkpointWire,
 		nodeHashOrder:    order,
@@ -274,6 +276,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 			displayIdentity(cfg.statsIdentity, order),
 			order,
 			cfg.testnetReference,
+			cfg.rewardBasis,
 			func(ctx context.Context, route string) ([]byte, error) {
 				routePath, rawQuery, _ := strings.Cut(route, "?")
 				status, reply, err := p.readChronik(ctx, routePath, rawQuery, http.MethodGet, nil)
@@ -606,7 +609,7 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	}
 
 	if p.oracle != nil && reply.status != nil && status == http.StatusOK {
-		injectStatusCapabilities(reply.body, p.testnetReference)
+		injectStatusCapabilities(reply.body, p.rewardBasis)
 	}
 
 	out, err := json.Marshal(reply.body)
@@ -683,7 +686,7 @@ func (p *chronikProxy) verifyPinnedResponse(reply chronikReply, verified sourceS
 
 // injectStatusCapabilities advertises the metrics this server derives from
 // the node's blocks, transactions and outputs.
-func injectStatusCapabilities(state jsonObject, testnetReference bool) {
+func injectStatusCapabilities(state jsonObject, basis rewardBasis) {
 	caps, _ := state["capabilities"].(jsonObject)
 	if caps == nil {
 		caps = jsonObject{}
@@ -693,6 +696,6 @@ func injectStatusCapabilities(state jsonObject, testnetReference bool) {
 	outputs, _ := caps["outputs"].(bool)
 	nativeMetrics := blocks && txs && outputs
 	caps["stats"] = nativeMetrics
-	caps["price_oracle"] = nativeMetrics && testnetReference
+	caps["price_oracle"] = nativeMetrics && basis.usesPayout()
 	state["capabilities"] = caps
 }

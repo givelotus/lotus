@@ -63,6 +63,7 @@ let nodeHashOrder = workbench && process.env.LOTUS_WORKBENCH_HASH_ORDER || DEFAU
 if (!['native', 'reverse-native'].includes(nodeHashOrder)) throw new Error('Invalid workbench hash order.');
 let watchResetBranch = false;
 let testnetReference = false;
+let mainnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 function readRegtestCapture(capture, configuredProfile, configuredCheckpoint) {
   const {profile_pins: profile, genesis, block_one: blockOne} = capture;
@@ -161,6 +162,7 @@ if (pinned) {
     throw new Error('Select a generated Lotus profile and, except on mainnet, a trusted instance block-1 RPC hash.');
   }
   testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;
+  mainnetReference = mainnet;
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
     : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS'
     : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS' : 'LOTUS';
@@ -560,7 +562,7 @@ const server = http.createServer(async (req, res) => {
         if (oracleSource) {
           const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
             verified, upstreamOptions.signal, testnetReference, {
-              identity: statsBinding,
+              identity: statsBinding, mainnet: mainnetReference,
               ...(statsOrigin ? {readStats: async (path, signal) => {
                 const response = await readResponse(path, {signal}, statsOrigin, 2_097_152);
                 if (response.status !== 200) throw new Error('Statistics source unavailable');
@@ -632,7 +634,7 @@ const server = http.createServer(async (req, res) => {
           const nativeMetrics = state.capabilities?.blocks === true &&
             state.capabilities?.transactions === true && state.capabilities?.outputs === true;
           state.capabilities = {...state.capabilities, stats: nativeMetrics,
-            price_oracle: nativeMetrics && testnetReference};
+            price_oracle: nativeMetrics && (testnetReference || mainnetReference)};
         } else {
           state.capabilities = {...state.capabilities, stats: false, price_oracle: false};
         }
