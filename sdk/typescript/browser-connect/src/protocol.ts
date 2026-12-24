@@ -1060,12 +1060,22 @@ export interface ValidatedContractCallRead {
   readonly prevIndex: number
 }
 
+export interface ValidatedGetFundingOutpointRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_getFundingOutpoint'
+  readonly caip2: string
+  readonly minAtoms?: bigint
+}
+
 export interface ValidatedContractCallIntent {
   readonly kind: 'contractCall'
   readonly artifact: Record<string, unknown>
   readonly method: string
   readonly args: Record<string, bigint | boolean | number | string | Uint8Array | null>
   readonly contractInputs?: readonly ValidatedContractCallInput[]
+  readonly mintInputs?: readonly ValidatedContractCallWitness[]
+  readonly requiredWalletOutpoints?: readonly ValidatedContractCallRead[]
   readonly reads?: readonly ValidatedContractCallRead[]
   readonly outputs?: readonly ValidatedContractCallOutput[]
   readonly lock?: bigint
@@ -1793,14 +1803,49 @@ export function validateContractCallIntent(
     )
   }
 
+  let mintInputs: readonly ValidatedContractCallWitness[] | undefined
+  if (obj.mintInputs !== undefined) {
+    if (!Array.isArray(obj.mintInputs) || obj.mintInputs.length > MAX_CONTRACT_INPUTS) {
+      throw invalid(`mintInputs must be an array of at most ${MAX_CONTRACT_INPUTS} inputs.`)
+    }
+    if (obj.mintInputs.length > 0) {
+      mintInputs = Object.freeze(
+        obj.mintInputs.map((entry, idx) => validateContractCallWitness(entry, `mintInputs[${idx}]`)),
+      )
+    }
+  }
+
+  let requiredWalletOutpoints: readonly ValidatedContractCallRead[] | undefined
+  if (obj.requiredWalletOutpoints !== undefined) {
+    if (
+      !Array.isArray(obj.requiredWalletOutpoints) ||
+      obj.requiredWalletOutpoints.length > MAX_CONTRACT_INPUTS
+    ) {
+      throw invalid(
+        `requiredWalletOutpoints must be an array of at most ${MAX_CONTRACT_INPUTS} outpoints.`,
+      )
+    }
+    if (obj.requiredWalletOutpoints.length > 0) {
+      requiredWalletOutpoints = Object.freeze(
+        obj.requiredWalletOutpoints.map((entry, idx) => validateContractCallRead(entry, idx)),
+      )
+    }
+  }
+
   let reads: readonly ValidatedContractCallRead[] | undefined
   if (obj.reads !== undefined) {
     if (!Array.isArray(obj.reads)) {
       throw invalid('reads must be an array.')
     }
-    if ((contractInputs?.length ?? 0) + obj.reads.length > MAX_TOTAL_INPUTS) {
+    if (
+      (contractInputs?.length ?? 0) +
+        (mintInputs?.length ?? 0) +
+        (requiredWalletOutpoints?.length ?? 0) +
+        obj.reads.length >
+      MAX_TOTAL_INPUTS
+    ) {
       throw invalid(
-        `contractInputs plus reads cannot exceed ${MAX_TOTAL_INPUTS} total inputs.`,
+        `contractInputs, mintInputs, requiredWalletOutpoints, and reads cannot exceed ${MAX_TOTAL_INPUTS} total inputs.`,
       )
     }
     if (obj.reads.length > 0) {
@@ -1819,12 +1864,22 @@ export function validateContractCallIntent(
     }
     seenOutpoints.add(key)
   }
+  for (let idx = 0; idx < (requiredWalletOutpoints?.length ?? 0); idx++) {
+    const reqOut = requiredWalletOutpoints![idx]!
+    const key = `${reqOut.prevTxid}:${reqOut.prevIndex}`
+    if (seenOutpoints.has(key)) {
+      throw invalid(
+        `Duplicate outpoint ${key} in requiredWalletOutpoints[${idx}] (outpoints must be unique across inputs).`,
+      )
+    }
+    seenOutpoints.add(key)
+  }
   for (let idx = 0; idx < (reads?.length ?? 0); idx++) {
     const read = reads![idx]!
     const key = `${read.prevTxid}:${read.prevIndex}`
     if (seenOutpoints.has(key)) {
       throw invalid(
-        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs and reads).`,
+        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs, requiredWalletOutpoints, and reads).`,
       )
     }
     seenOutpoints.add(key)
@@ -1865,6 +1920,8 @@ export function validateContractCallIntent(
     method,
     args,
     ...(contractInputs !== undefined ? { contractInputs } : {}),
+    ...(mintInputs !== undefined ? { mintInputs } : {}),
+    ...(requiredWalletOutpoints !== undefined ? { requiredWalletOutpoints } : {}),
     ...(reads !== undefined ? { reads } : {}),
     ...(outputs !== undefined ? { outputs } : {}),
     ...(lock !== undefined ? { lock } : {}),
@@ -2273,10 +2330,38 @@ function computeIntentSpendAtoms(
   return null
 }
 
+/** Validate a `wallet_getFundingOutpoint` request. */
+export function validateGetFundingOutpointRequest(
+  request: unknown,
+): ValidatedGetFundingOutpointRequest {
+  const obj = assertPlainRecord(request, 'Invalid wallet_getFundingOutpoint request.')
+  if (obj.protocol !== BROWSER_CONNECT_PROTOCOL) {
+    throw invalid('Unsupported protocol.')
+  }
+  if (typeof obj.id !== 'string' || !REQUEST_ID_RE.test(obj.id)) {
+    throw invalid('Invalid request id.')
+  }
+  if (obj.method !== 'wallet_getFundingOutpoint') {
+    throw invalid('Unsupported method.')
+  }
+  const caip2 = validateCaip2ChainId(obj.caip2)
+  const minAtoms =
+    obj.minAtoms !== undefined
+      ? parseIntentAmountAtoms(obj.minAtoms, true, 'minAtoms')
+      : undefined
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: 'wallet_getFundingOutpoint',
+    caip2,
+    ...(minAtoms !== undefined ? { minAtoms } : {}),
+  })
+}
+
 /**
- * Every (artifact, method) pair a `contractCall` would run: the top-level one
- * and each witness of each `contractInputs[i].spend`. Returns `null` when the
- * inputs are not shaped as arrays of plain objects.
+ * Every (artifact, method) pair a `contractCall` would run: the top-level one,
+ * each witness of each `contractInputs[i].spend`, and each `mintInputs[i]`.
+ * Returns `null` when the inputs are not shaped as arrays of plain objects.
  */
 function collectContractCallInvocations(
   intentObj: Record<string, unknown>,
@@ -2285,19 +2370,29 @@ function collectContractCallInvocations(
     { artifact: intentObj.artifact, method: intentObj.method },
   ]
   const inputs = intentObj.contractInputs
-  if (inputs === undefined) return out
-  if (!Array.isArray(inputs)) return null
-  for (const input of inputs) {
-    if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
-    const spend = (input as Record<string, unknown>).spend
-    if (spend === undefined) continue
-    if (typeof spend !== 'object' || spend === null || Array.isArray(spend)) return null
-    const witnesses = (spend as Record<string, unknown>).witnesses
-    if (!Array.isArray(witnesses)) return null
-    for (const witness of witnesses) {
-      if (typeof witness !== 'object' || witness === null || Array.isArray(witness)) return null
-      const w = witness as Record<string, unknown>
-      out.push({ artifact: w.artifact, method: w.method })
+  if (inputs !== undefined) {
+    if (!Array.isArray(inputs)) return null
+    for (const input of inputs) {
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
+      const spend = (input as Record<string, unknown>).spend
+      if (spend === undefined) continue
+      if (typeof spend !== 'object' || spend === null || Array.isArray(spend)) return null
+      const witnesses = (spend as Record<string, unknown>).witnesses
+      if (!Array.isArray(witnesses)) return null
+      for (const witness of witnesses) {
+        if (typeof witness !== 'object' || witness === null || Array.isArray(witness)) return null
+        const w = witness as Record<string, unknown>
+        out.push({ artifact: w.artifact, method: w.method })
+      }
+    }
+  }
+  const mintInputs = intentObj.mintInputs
+  if (mintInputs !== undefined) {
+    if (!Array.isArray(mintInputs)) return null
+    for (const mint of mintInputs) {
+      if (typeof mint !== 'object' || mint === null || Array.isArray(mint)) return null
+      const m = mint as Record<string, unknown>
+      out.push({ artifact: m.artifact, method: m.method })
     }
   }
   return out

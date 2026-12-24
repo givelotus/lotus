@@ -293,6 +293,31 @@ export interface ContractCallReadSpec {
   prevIndex: number
 }
 
+/** One token mint input (`kind: 'mint'`) invoking a `token` artifact's mint method. */
+export interface ContractCallMintInputSpec {
+  /** Compiled `lotus/contract-artifact/2` JSON of the `token` mint policy. */
+  artifact: Record<string, unknown>
+  /** Mint method name declared by that artifact. */
+  method: string
+  /** Method arguments (`null` for wallet-filled signature slots). */
+  args?: Record<string, ContractCallArgValue>
+}
+
+export interface WalletGetFundingOutpointOptions {
+  /** CAIP-2 chain identifier (e.g. `lotus:regtest`). */
+  caip2: string
+  /** Optional minimum native value in atoms to prefer when selecting a coin. */
+  minAtoms?: bigint | string | number
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface WalletGetFundingOutpointResult {
+  readonly txid: string
+  readonly vout: number
+  readonly valueAtoms: string
+}
+
 export type TradeRouteLabel = 'AMM' | 'Limit Book' | 'Cross-Chain'
 
 export type PredictionSide = 'YES' | 'NO'
@@ -361,6 +386,10 @@ export interface ContractCallIntentPayload {
   args?: Record<string, ContractCallArgValue>
   /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
   contractInputs?: ContractCallInputSpec[]
+  /** Token mint inputs (`kind: 'mint'`) to attach to the transaction. */
+  mintInputs?: ContractCallMintInputSpec[]
+  /** Specific wallet UTXO outpoints that MUST be spent as funding inputs (e.g. singleton genesis). */
+  requiredWalletOutpoints?: ContractCallReadSpec[]
   /** Read-only inputs (input kind 05) inspected without spending. */
   reads?: ContractCallReadSpec[]
   /** Explicit outputs required by the contract call. */
@@ -395,6 +424,10 @@ export interface CallContractOptions {
   args?: Record<string, ContractCallArgValue>
   /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
   contractInputs?: ContractCallInputSpec[]
+  /** Token mint inputs (`kind: 'mint'`) to attach to the transaction. */
+  mintInputs?: ContractCallMintInputSpec[]
+  /** Specific wallet UTXO outpoints that MUST be spent as funding inputs (e.g. singleton genesis). */
+  requiredWalletOutpoints?: ContractCallReadSpec[]
   /** Read-only inputs (input kind 05) inspected without spending. */
   reads?: ContractCallReadSpec[]
   /** Explicit outputs required by the contract call. */
@@ -666,6 +699,9 @@ export interface BrowserConnectSession {
   requestAllowance(options: SessionAllowanceOptions): Promise<SessionAllowanceStatus>
   revokeAllowance(options?: RequestOptions): Promise<SessionAllowanceRevokeResult>
   getAllowanceStatus(options?: RequestOptions): Promise<SessionAllowanceStatus>
+  getFundingOutpoint(
+    options: WalletGetFundingOutpointOptions,
+  ): Promise<WalletGetFundingOutpointResult>
   getOriginDropAddress(options?: OriginDropAddressOptions): Promise<OriginDropAddressResponse>
   announceCouponDrop(
     bundle: CouponTokenBundle,
