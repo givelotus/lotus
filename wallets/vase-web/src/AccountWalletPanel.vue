@@ -61,6 +61,7 @@ const walletKeyAvailable=computed(()=>!!auth.value&&(freshPassword.value?auth.va
 let authority;
 function accountClient(){return authority??=newAccountClient();}
 let operation=0,timer;
+const DEFAULT_WALLET_NAME='Default';
 const localWallet=computed(()=>Boolean(props.record));
 const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
 const currentWalletId=computed(()=>props.record?.scope?.WalletID || '');
@@ -68,12 +69,16 @@ const currentWalletName=computed(()=>{
   const local = getStoredWalletName(props.checkpoint);
   if (local) return local;
   const match = availableBackups.value.find(row => row.scope.WalletID === currentWalletId.value);
-  return match?.walletName || '';
+  return match?.walletName || DEFAULT_WALLET_NAME;
 });
-function walletDisplayName(item) {
+function walletTitle(item) {
   const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
+  return name || DEFAULT_WALLET_NAME;
+}
+function walletDisplayName(item) {
+  const title = walletTitle(item);
   const shortId = item?.scope?.WalletID ? item.scope.WalletID.slice(0, 8) : '';
-  return name ? `${name} (${shortId})` : `Wallet ${shortId}`;
+  return shortId ? `${title} (${shortId})` : title;
 }
 const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
 const switchTargetBackup=computed(()=>availableBackups.value.find(row=>row.scope.WalletID===switchTargetId.value));
@@ -215,7 +220,7 @@ function authenticate(method) {
         backups.value=found.backups;
         previousTestnetBackup.value=found.previousTestnet;
         const activeMatch = found.backups.find(row => row.scope.WalletID === props.record?.scope?.WalletID);
-        walletNameInput.value = getStoredWalletName(props.checkpoint) || activeMatch?.walletName || '';
+        walletNameInput.value = getStoredWalletName(props.checkpoint) || activeMatch?.walletName || DEFAULT_WALLET_NAME;
         status.value=record?.deleted?'The server backup has been deleted.'
           : record?'Server backup revision '+record.revision+'.':'No server backup has been created.';
       } else status.value='You’re signed in. You can now connect the open wallet to your account.';
@@ -513,7 +518,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <span>Signed in as <strong>{{ signedInAccount.email }}</strong></span>
       </div>
       <p v-if="record && unlocked" class="small muted" data-testid="lotus-wallet-record">
-        {{ currentWalletName ? `Wallet “${currentWalletName}”` : `Wallet ${record.scope.WalletID.slice(0, 8)}` }} is connected to a Lotus account. Local revision: {{ record.revision }}.
+        Wallet “{{ currentWalletName }}” is connected to a Lotus account. Local revision: {{ record.revision }}.
       </p>
       <p v-if="unlocked && signedInAccount?.email && !auth && !forgotPasswordMode" class="small muted">Re-enter your password or passkey to manage encrypted backups, passkeys, or sessions.</p>
       <form v-if="!auth && forgotPasswordMode" method="post" name="lotus-account-password-reset" @submit.prevent="requestAccountPasswordReset" autocomplete="on">
@@ -616,7 +621,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <template v-if="walletKeyAvailable && unlocked && record">
           <div class="field">
             <label for="lotus-wallet-name-input">Wallet name (encrypted in backup)</label>
-            <input id="lotus-wallet-name-input" v-model="walletNameInput" data-testid="lotus-wallet-name-input" type="text" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Main Wallet, Mining, Savings">
+            <input id="lotus-wallet-name-input" v-model="walletNameInput" data-testid="lotus-wallet-name-input" type="text" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="Default (e.g. Main Wallet, Mining, Savings)">
           </div>
           <label class="backup-consent"><input v-model="confirmBackup" type="checkbox"> I choose to upload this encrypted backup to my Lotus account.</label>
           <button type="button" data-testid="lotus-wallet-backup" :disabled="busy||!confirmBackup" @click="action('backup')">Back up to Lotus account</button>
@@ -626,7 +631,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
             <ul v-else class="cloud-wallet-list">
               <li v-for="item in availableBackups" :key="item.scope.WalletID" class="cloud-wallet-item" :class="{ 'is-current': item.scope.WalletID === currentWalletId }">
                 <div class="cloud-wallet-meta">
-                  <strong class="cloud-wallet-title">{{ item.walletName || `Wallet ${item.scope.WalletID.slice(0, 8)}` }}</strong>
+                  <strong class="cloud-wallet-title">{{ walletTitle(item) }}</strong>
                   <span class="small muted">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
                 </div>
                 <span v-if="item.scope.WalletID === currentWalletId" class="cloud-wallet-badge">Active</span>
