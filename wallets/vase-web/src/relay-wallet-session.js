@@ -51,6 +51,7 @@ import {
 } from '@givelotus/browser-connect/wallet';
 import {
   handleFulfillIntentRequest,
+  handleGetFundingOutpointRequest,
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
 import { handleSignMessageRequest } from './lotus-message-signing.js';
@@ -847,6 +848,12 @@ export function createRelayWalletSession({
         assertLive: options.assertLive,
         approveAllowance: options.fulfillIntent.approve,
         allowanceStore,
+        ...options.fulfillIntent,
+      });
+    } else if (request.method === 'wallet_getFundingOutpoint' && options.fulfillIntent) {
+      response = await handleGetFundingOutpointRequest(request, requestContext, {
+        walletName: 'Vase',
+        assertLive: options.assertLive,
         ...options.fulfillIntent,
       });
     } else if (request.method === 'wallet_fulfillIntent' && options.fulfillIntent) {

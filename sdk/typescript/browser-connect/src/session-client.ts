@@ -318,6 +318,10 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
         method: options.method,
         ...(options.args !== undefined ? { args: options.args } : {}),
         ...(options.contractInputs !== undefined ? { contractInputs: options.contractInputs } : {}),
+        ...(options.mintInputs !== undefined ? { mintInputs: options.mintInputs } : {}),
+        ...(options.requiredWalletOutpoints !== undefined
+          ? { requiredWalletOutpoints: options.requiredWalletOutpoints }
+          : {}),
         ...(options.reads !== undefined ? { reads: options.reads } : {}),
         ...(options.outputs !== undefined ? { outputs: options.outputs } : {}),
         ...(options.lock !== undefined ? { lock: options.lock } : {}),
@@ -373,6 +377,19 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
             },
           }
         : {}),
+    }))
+  }
+  if (validated.mintInputs !== undefined) {
+    intent.mintInputs = validated.mintInputs.map((mint) => ({
+      artifact: mint.artifact,
+      method: mint.method,
+      args: { ...mint.args },
+    }))
+  }
+  if (validated.requiredWalletOutpoints !== undefined) {
+    intent.requiredWalletOutpoints = validated.requiredWalletOutpoints.map((reqOut) => ({
+      prevTxid: reqOut.prevTxid,
+      prevIndex: reqOut.prevIndex,
     }))
   }
   if (validated.reads !== undefined) {
@@ -732,6 +749,31 @@ export async function createSessionFromTransport(
           method: 'wallet_getSessionAllowanceStatus',
         },
         reqOptions,
+      )
+    },
+    getFundingOutpoint(
+      fundingOptions: { caip2: string; minAtoms?: bigint | string | number; timeoutMs?: number },
+    ): Promise<{ txid: string; vout: number; valueAtoms: string }> {
+      try {
+        validateCaip2ChainId(fundingOptions.caip2)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid caip2 chain identifier.',
+        )
+      }
+      const id = generateRequestId()
+      return request<{ txid: string; vout: number; valueAtoms: string }>(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id,
+          method: 'wallet_getFundingOutpoint',
+          caip2: fundingOptions.caip2,
+          ...(fundingOptions.minAtoms !== undefined
+            ? { minAtoms: String(fundingOptions.minAtoms) }
+            : {}),
+        },
+        { timeoutMs: fundingOptions.timeoutMs },
       )
     },
     getOriginDropAddress(

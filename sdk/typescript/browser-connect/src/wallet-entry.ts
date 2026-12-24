@@ -79,6 +79,7 @@ export {
   validateContractCallTradePreview,
   validateCustomerInfo,
   validateFulfillIntentRequest,
+  validateGetFundingOutpointRequest,
   validateNonce,
   validatePaymentIntent,
   validateRequestedChains,
