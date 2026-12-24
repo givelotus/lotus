@@ -25,6 +25,10 @@ import {
   validateRequestedChains,
   validateRequestedCustomerInfo,
   validateSessionAllowancePayload,
+  validateDeriveAppSecretParams,
+  validateDeriveAppSecretResult,
+  validateSignDataSigParams,
+  validateSignDataSigResult,
   validateSignMessageParams,
   validateSignMessageResult,
 } from './protocol.js'
@@ -54,6 +58,12 @@ import {
   type WalletFulfillIntentRequest,
   type WalletFulfillIntentResult,
   type WalletRequestSessionAllowanceRequest,
+  type WalletDeriveAppSecretOptions,
+  type WalletDeriveAppSecretRequest,
+  type WalletDeriveAppSecretResult,
+  type WalletSignDataSigOptions,
+  type WalletSignDataSigRequest,
+  type WalletSignDataSigResult,
   type WalletSignMessageOptions,
   type WalletSignMessageRequest,
   type WalletSignMessageResult,
@@ -308,6 +318,10 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
         method: options.method,
         ...(options.args !== undefined ? { args: options.args } : {}),
         ...(options.contractInputs !== undefined ? { contractInputs: options.contractInputs } : {}),
+        ...(options.mintInputs !== undefined ? { mintInputs: options.mintInputs } : {}),
+        ...(options.requiredWalletOutpoints !== undefined
+          ? { requiredWalletOutpoints: options.requiredWalletOutpoints }
+          : {}),
         ...(options.reads !== undefined ? { reads: options.reads } : {}),
         ...(options.outputs !== undefined ? { outputs: options.outputs } : {}),
         ...(options.lock !== undefined ? { lock: options.lock } : {}),
@@ -363,6 +377,19 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
             },
           }
         : {}),
+    }))
+  }
+  if (validated.mintInputs !== undefined) {
+    intent.mintInputs = validated.mintInputs.map((mint) => ({
+      artifact: mint.artifact,
+      method: mint.method,
+      args: { ...mint.args },
+    }))
+  }
+  if (validated.requiredWalletOutpoints !== undefined) {
+    intent.requiredWalletOutpoints = validated.requiredWalletOutpoints.map((reqOut) => ({
+      prevTxid: reqOut.prevTxid,
+      prevIndex: reqOut.prevIndex,
     }))
   }
   if (validated.reads !== undefined) {
@@ -591,6 +618,76 @@ export async function createSessionFromTransport(
         )
       }
     },
+    async deriveAppSecret(
+      deriveOptions: WalletDeriveAppSecretOptions,
+    ): Promise<WalletDeriveAppSecretResult> {
+      let params
+      try {
+        params = validateDeriveAppSecretParams({
+          domain: deriveOptions.domain,
+          context: deriveOptions.context,
+        })
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid wallet_deriveAppSecret options.',
+          err,
+        )
+      }
+      const req: WalletDeriveAppSecretRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: 'wallet_deriveAppSecret',
+        params,
+      }
+      const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
+        timeoutMs: deriveOptions.timeoutMs,
+      })
+      try {
+        return validateDeriveAppSecretResult(raw)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_RESPONSE',
+          err instanceof Error ? err.message : 'Invalid wallet_deriveAppSecret response.',
+          raw,
+        )
+      }
+    },
+    async signDataSig(
+      dataSigOptions: WalletSignDataSigOptions,
+    ): Promise<WalletSignDataSigResult> {
+      let params
+      try {
+        params = validateSignDataSigParams({
+          digestHex: dataSigOptions.digestHex,
+          ...(dataSigOptions.domain !== undefined ? { domain: dataSigOptions.domain } : {}),
+        })
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid wallet_signDataSig options.',
+          err,
+        )
+      }
+      const req: WalletSignDataSigRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: 'wallet_signDataSig',
+        params,
+      }
+      const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
+        timeoutMs: dataSigOptions.timeoutMs,
+      })
+      try {
+        return validateSignDataSigResult(raw)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_RESPONSE',
+          err instanceof Error ? err.message : 'Invalid wallet_signDataSig response.',
+          raw,
+        )
+      }
+    },
     pay(payOptions: PayOptions): Promise<WalletFulfillIntentResult> {
       const intent = buildPaymentIntent(payOptions)
       return fulfillIntentMethod({
@@ -652,6 +749,31 @@ export async function createSessionFromTransport(
           method: 'wallet_getSessionAllowanceStatus',
         },
         reqOptions,
+      )
+    },
+    getFundingOutpoint(
+      fundingOptions: { caip2: string; minAtoms?: bigint | string | number; timeoutMs?: number },
+    ): Promise<{ txid: string; vout: number; valueAtoms: string }> {
+      try {
+        validateCaip2ChainId(fundingOptions.caip2)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid caip2 chain identifier.',
+        )
+      }
+      const id = generateRequestId()
+      return request<{ txid: string; vout: number; valueAtoms: string }>(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id,
+          method: 'wallet_getFundingOutpoint',
+          caip2: fundingOptions.caip2,
+          ...(fundingOptions.minAtoms !== undefined
+            ? { minAtoms: String(fundingOptions.minAtoms) }
+            : {}),
+        },
+        { timeoutMs: fundingOptions.timeoutMs },
       )
     },
     getOriginDropAddress(
@@ -815,6 +937,28 @@ export async function signMessage(
   options: WalletSignMessageOptions & ConnectWalletOptions,
 ): Promise<WalletSignMessageResult> {
   return await withSession(options, undefined, session => session.signMessage(options))
+}
+
+/**
+ * One-shot helper: derive a deterministic domain-separated 32-byte application secret
+ * from the wallet's origin-scoped SLIP-13 identity (`wallet_deriveAppSecret`).
+ * Reuses `options.session` without closing it when provided.
+ */
+export async function deriveAppSecret(
+  options: WalletDeriveAppSecretOptions & ConnectWalletOptions,
+): Promise<WalletDeriveAppSecretResult> {
+  return await withSession(options, undefined, session => session.deriveAppSecret(options))
+}
+
+/**
+ * One-shot helper: produce a deterministic 64-byte BIP-340 Schnorr signature
+ * (`OP_CHECKDATASIG`, alg 0) under the wallet's origin-scoped SLIP-13 identity
+ * (`wallet_signDataSig`). Reuses `options.session` without closing it when provided.
+ */
+export async function signDataSig(
+  options: WalletSignDataSigOptions & ConnectWalletOptions,
+): Promise<WalletSignDataSigResult> {
+  return await withSession(options, undefined, session => session.signDataSig(options))
 }
 
 /**

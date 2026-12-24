@@ -24,7 +24,9 @@ import {
   RATCHET_MAX_EPOCH_MS,
   RATCHET_MAX_MESSAGES,
   RELAY_PROTOCOL_VERSION,
+  RelayChunkAssembler,
   ReplayWindow,
+  splitRelayPayloadIntoChunks,
   WalletConnectError,
   base64UrlDecode,
   bytesToHex,
@@ -49,9 +51,14 @@ import {
 } from '@givelotus/browser-connect/wallet';
 import {
   handleFulfillIntentRequest,
+  handleGetFundingOutpointRequest,
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
 import { handleSignMessageRequest } from './lotus-message-signing.js';
+import {
+  handleDeriveAppSecretRequest,
+  handleSignDataSigRequest,
+} from './app-secret-derivation.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
 import { defaultRelaySessionStore } from './relay-session-store.js';
 
@@ -292,6 +299,7 @@ export function createRelayWalletSession({
   let highestInboundEpoch = 0;
   let relayAuthKey;
   const replayWindow = new ReplayWindow();
+  const chunkAssembler = new RelayChunkAssembler();
   const seenRequestIds = new Set();
 
   function sendFrame(frame) {
@@ -347,7 +355,7 @@ export function createRelayWalletSession({
     };
   }
 
-  async function encryptAndPublishSessionPayload(payload) {
+  async function encryptAndPublishSingleSessionFrame(plaintext) {
     if (closed || !settled || !outboundKey || !sessionTopicBytes || !sessionTopic) {
       return;
     }
@@ -361,12 +369,12 @@ export function createRelayWalletSession({
         await closeInternal('Relay session epoch limit reached.', { notifyPeer: false });
         return;
       }
-      const nextKey = ratchetDirectionalKey(
-        outboundKey,
+      const nextKey = ratchetDirectionalKey({
+        currentKey: outboundKey,
         sessionTopicBytes,
-        DIRECTION_W2D,
+        direction: DIRECTION_W2D,
         nextEpoch,
-      );
+      });
       zeroize(outboundKey);
       outboundKey = nextKey;
       outboundEpoch = nextEpoch;
@@ -385,7 +393,7 @@ export function createRelayWalletSession({
       direction: DIRECTION_W2D,
       epoch: outboundEpoch,
       seq,
-      plaintext: utf8Bytes(serializeRelayJson(payload)),
+      plaintext,
     });
     if (closed) return;
     const frame = {
@@ -402,6 +410,18 @@ export function createRelayWalletSession({
     }
   }
 
+  async function encryptAndPublishSessionPayload(payload) {
+    const jsonText = serializeRelayJson(payload);
+    const chunks = splitRelayPayloadIntoChunks(jsonText, generateId('chk'));
+    if (!chunks) {
+      await encryptAndPublishSingleSessionFrame(utf8Bytes(jsonText));
+      return;
+    }
+    for (const chunk of chunks) {
+      await encryptAndPublishSingleSessionFrame(utf8Bytes(JSON.stringify(chunk)));
+    }
+  }
+
   function resolveInboundKeyForEpoch(epoch) {
     const existing = inboundEpochKeys.get(epoch);
     if (existing) return existing.key;
@@ -414,7 +434,12 @@ export function createRelayWalletSession({
 
     let cursorKey = new Uint8Array(baseEntry.key);
     for (let e = highestInboundEpoch + 1; e <= epoch; e += 1) {
-      const nextKey = ratchetDirectionalKey(cursorKey, sessionTopicBytes, DIRECTION_D2W, e);
+      const nextKey = ratchetDirectionalKey({
+        currentKey: cursorKey,
+        sessionTopicBytes,
+        direction: DIRECTION_D2W,
+        nextEpoch: e,
+      });
       zeroize(cursorKey);
       cursorKey = nextKey;
       inboundEpochKeys.set(e, { key: new Uint8Array(cursorKey) });
@@ -825,6 +850,12 @@ export function createRelayWalletSession({
         allowanceStore,
         ...options.fulfillIntent,
       });
+    } else if (request.method === 'wallet_getFundingOutpoint' && options.fulfillIntent) {
+      response = await handleGetFundingOutpointRequest(request, requestContext, {
+        walletName: 'Vase',
+        assertLive: options.assertLive,
+        ...options.fulfillIntent,
+      });
     } else if (request.method === 'wallet_fulfillIntent' && options.fulfillIntent) {
       response = await handleFulfillIntentRequest(request, requestContext, {
         walletName: 'Vase',
@@ -837,6 +868,18 @@ export function createRelayWalletSession({
         request,
         { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
         { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
+      );
+    } else if (request.method === 'wallet_deriveAppSecret' && options.appSecret) {
+      response = await handleDeriveAppSecretRequest(
+        request,
+        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
+        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+      );
+    } else if (request.method === 'wallet_signDataSig' && options.appSecret) {
+      response = await handleSignDataSigRequest(
+        request,
+        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
+        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
       );
     } else {
       response = await handleAuthRequest(request, requestContext, {
@@ -924,6 +967,12 @@ export function createRelayWalletSession({
       payload = parsed;
     } catch {
       return;
+    }
+
+    const chunked = chunkAssembler.feed(payload, now());
+    if (chunked !== null) {
+      if (!chunked.complete) return;
+      payload = chunked.payload;
     }
 
     if (payload.protocol === BROWSER_CONNECT_PROTOCOL && payload.type === 'connection-closed') {
