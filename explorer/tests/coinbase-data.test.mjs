@@ -23,6 +23,19 @@ test('the legacy genesis spend input script is found in its wire and reads as te
   assert.equal(legacyInputScript('zz', 0), null);
 });
 
+// A pool's coinbase data with a miner's message, as lotusd writes it
+// (daemon/lotusd src/test/mining_pool_tests.cpp has the same vectors): the
+// height, OP_0, the job's 16-byte tag, then the message as a data push.
+test('a pool miner message reads as text at any height', () => {
+  const tail = '0010' + '11'.repeat(16) + '13' + Buffer.from('Let there be light.').toString('hex');
+  assert.deepEqual(coinbaseText('02e803' + tail), ['Let there be light.']);
+  // A height up to 16 is OP_1..OP_16.
+  assert.deepEqual(coinbaseText('53' + tail), ['Let there be light.']);
+  // A message of more than 255 bytes, the longest a coinbase data can hold.
+  const long = 'x'.repeat(8167);
+  assert.deepEqual(coinbaseText('02e803' + '0010' + '11'.repeat(16) + '4de71f' + Buffer.from(long).toString('hex')), [long]);
+});
+
 test('coinbase data that is not a push sequence shows its text runs; binary shows none', () => {
   const vanity = '6c6f7475733a76616e6974793a763100' + Buffer.from('Let there be light.').toString('hex');
   assert.deepEqual(coinbaseText(vanity), ['lotus:vanity:v1', 'Let there be light.']);

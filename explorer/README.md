@@ -8,11 +8,14 @@ are exact integer strings. A pinned Explorer can look up an unconfirmed or
 Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
 index for block locations, transaction history and wire bytes.
 
-A block can display a **Coinbase message** from a recognized Lotus
-`lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
-bounded wire reference in the same pinned observation and shows valid text
-in isolation. Unrecognized or invalid messages remain opaque. Inclusion
-commits the bytes, but establishes no authorship.
+A block can display a **Coinbase message**: a recognized Lotus
+`lotus:vanity:v1` coinbase payload, or otherwise the readable text of the
+coinbase data, read as the transaction page reads it (below). A node's
+built-in pool writes a miner's message that way, as a data push after the
+height and the job's tag ([Coinbase message](../docs/lotus/mining-pool.md#coinbase-message)).
+The client follows the coinbase input's wire reference in the same pinned
+observation and shows valid text in isolation. Inclusion commits the bytes,
+but establishes no authorship.
 
 A transaction page shows each coinbase input's data as exact hex and, for each
 data push that is text, as text ([src/coinbase-data.ts](src/coinbase-data.ts),

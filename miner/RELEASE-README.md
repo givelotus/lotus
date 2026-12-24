@@ -52,7 +52,8 @@ your saved configuration keeps the network it already names:
 ./bin/lotus-miner-cli --network testnet --mine-to-address YOUR_TESTNET_ADDRESS
 ```
 
-Add `--worker-id rig1` to label this machine (defaults to `miner`).
+Add `--worker-id rig1` to label this machine (defaults to `miner`), and
+`--message "your text"` to write a message into a block you find.
 (On Windows, replace `./bin/lotus-miner-cli` with `.\bin\lotus-miner-cli.exe`.)
 
 ## 4. Mine to your own `lotusd` node or another pool

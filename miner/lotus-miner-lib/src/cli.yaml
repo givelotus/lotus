@@ -68,6 +68,10 @@ args:
                   long: worker-id
                   help: "Worker label or full <address>.<label> (default: <mine-to-address>.miner)"
                   takes_value: true
+        - message:
+                  long: message
+                  help: "Text for the coinbase of a block the pool finds on your job (optional); left out when the block has no room for it"
+                  takes_value: true
         - device:
                   long: device
                   help: "Mining backend: auto (OpenCL -> wgpu -> CPU), opencl, wgpu, or cpu"

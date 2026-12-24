@@ -114,6 +114,8 @@ pub struct GuiSettings {
     pub gpu_index: usize,
     pub payout_address: String,
     pub worker_label: String,
+    /// Optional text for the coinbase of a block the pool finds on our jobs.
+    pub message: String,
     #[serde(alias = "rpc_url")]
     pub pool_url: String,
     #[serde(alias = "rpc_poll_interval")]
@@ -132,6 +134,7 @@ impl Default for GuiSettings {
             gpu_index: settings::DEFAULT_GPU_INDEX.max(0) as usize,
             payout_address: String::new(),
             worker_label: String::new(),
+            message: String::new(),
             pool_url: settings::DEFAULT_POOL_URL.to_string(),
             poll_interval: settings::DEFAULT_RPC_POLL_INTERVAL.max(1) as u64,
             global_size: defaults.global_size.max(256) as usize,
@@ -160,6 +163,7 @@ impl GuiSettings {
             gpu_index: config.gpu_index.max(0) as usize,
             payout_address: config.mine_to_address.clone(),
             worker_label: config.v2.worker_id.clone(),
+            message: config.v2.message.clone(),
             pool_url: config.effective_pool_url().to_string(),
             poll_interval: config.rpc_poll_interval.max(1) as u64,
             global_size: config.v2.global_size.max(256) as usize,
@@ -552,6 +556,7 @@ impl MinerApp {
             let miner_config = V2MinerConfig {
                 pool_url,
                 worker_id,
+                message: settings.message.clone(),
                 poll_interval: Duration::from_secs(settings.poll_interval.max(1)),
                 max_blocks: None,
                 max_shares_per_batch: 8,
@@ -887,6 +892,15 @@ impl MinerApp {
                                 vec2(field_width, 26.0),
                                 TextEdit::singleline(&mut self.settings.worker_label)
                                     .hint_text("miner (optional)")
+                                    .margin(Margin::symmetric(8, 4)),
+                            );
+
+                            ui.add_space(5.0);
+                            theme::section_label(ui, &p, "Block Message");
+                            ui.add_sized(
+                                vec2(field_width, 26.0),
+                                TextEdit::singleline(&mut self.settings.message)
+                                    .hint_text("Written in a block you find (optional)")
                                     .margin(Margin::symmetric(8, 4)),
                             );
 
@@ -2001,6 +2015,7 @@ mod tests {
         );
         assert_eq!(defaults.backend, BackendChoice::Auto);
         assert!(defaults.worker_label.is_empty());
+        assert!(defaults.message.is_empty());
         assert_eq!(defaults.theme, ThemeMode::Dark);
     }
 
@@ -2011,6 +2026,7 @@ mod tests {
             gpu_index: 1,
             payout_address: "xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq2q7t9v".to_string(),
             worker_label: "rig1".to_string(),
+            message: "Let there be light.".to_string(),
             pool_url: "192.168.1.50:11604".to_string(),
             poll_interval: 5,
             global_size: 1 << 18,

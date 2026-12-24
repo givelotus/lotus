@@ -26,6 +26,8 @@ The miner requests a job from `GET /pool/jobs` and returns shares to
 `POST /pool/submit`. The node assigns the high 24 bits of the nonce.
 The miner searches the remaining 40 bits. A worker can add a rig label
 to its payout address. The pool divides rewards among contributors.
+A miner may also send a `message` for the coinbase of a block found on its
+job ([Coinbase message](../mining-pool.md#coinbase-message)).
 
 ## Byte order
 

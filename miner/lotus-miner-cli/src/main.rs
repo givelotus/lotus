@@ -180,6 +180,7 @@ async fn run_lotus_pool(config: ConfigSettings) -> Result<(), Box<dyn std::error
     let miner_config = V2MinerConfig {
         pool_url,
         worker_id,
+        message: config.v2.message.clone(),
         poll_interval: Duration::from_secs(config.rpc_poll_interval.max(1) as u64),
         max_blocks: (config.v2.max_blocks > 0).then_some(config.v2.max_blocks as u64),
         max_shares_per_batch: 8,

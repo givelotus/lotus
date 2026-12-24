@@ -5,7 +5,10 @@
 //!
 //! - `GET /pool/stats` — pool status and fee metadata.
 //! - `GET /pool/jobs?worker=<address>.<label>` — fetch a 134-byte header job
-//!   with an assigned 24-bit `nonce_prefix` (40-bit local nonce space).
+//!   with an assigned 24-bit `nonce_prefix` (40-bit local nonce space). An
+//!   optional `&message=<percent-encoded UTF-8>` asks the pool to write that
+//!   text into the coinbase of a block found on the job; the reply's
+//!   `message_included` and `message_room` say whether it fit.
 //! - `POST /pool/submit` with `Content-Type: application/json` and body
 //!   `{"job_id":"...","worker":"...","nonce":"..."}` — submit a share or block.
 //!
@@ -256,6 +259,10 @@ pub struct NetworkJob {
     pub nonce_prefix: u32,
     pub chain_id: [u8; 32],
     pub prev_block_hash: String,
+    /// Whether the job's coinbase carries the miner's message, and the most
+    /// bytes of message it had room for; `None` when no message was sent.
+    pub message_included: Option<bool>,
+    pub message_room: Option<u64>,
 }
 
 impl NetworkJob {
@@ -368,6 +375,8 @@ impl NetworkJob {
             nonce_prefix,
             chain_id,
             prev_block_hash,
+            message_included: job.get("message_included").and_then(Value::as_bool),
+            message_room: job.get("message_room").and_then(Value::as_u64),
         })
     }
 }
@@ -428,6 +437,8 @@ pub struct PoolClient {
     base_url: String,
     submit_client: reqwest::Client,
     jobs_client: reqwest::Client,
+    /// Text asked for in the coinbase of a block found on our jobs; empty for none.
+    message: String,
 }
 
 impl PoolClient {
@@ -448,7 +459,23 @@ impl PoolClient {
             base_url,
             submit_client,
             jobs_client,
+            message: String::new(),
         })
+    }
+
+    /// Ask for `message` in the coinbase of every block found on this client's jobs.
+    pub fn with_message(mut self, message: &str) -> Self {
+        self.message = message.to_string();
+        self
+    }
+
+    /// The `/pool/jobs` URL for a query, with the message when there is one.
+    fn jobs_url(&self, query: String) -> Result<String> {
+        let mut url = Url::parse(&format!("{}/pool/jobs?{query}", self.base_url))?;
+        if !self.message.is_empty() {
+            url.query_pairs_mut().append_pair("message", &self.message);
+        }
+        Ok(url.to_string())
     }
 
     pub fn base_url(&self) -> &str {
@@ -482,7 +509,7 @@ impl PoolClient {
         worker_id: &str,
         expected_chain_id: Option<&[u8; 32]>,
     ) -> Result<NetworkJob> {
-        let url = format!("{}/pool/jobs?worker={worker_id}", self.base_url);
+        let url = self.jobs_url(format!("worker={worker_id}"))?;
         self.fetch_job(&url, worker_id, expected_chain_id, false)
             .await
     }
@@ -496,16 +523,12 @@ impl PoolClient {
         timeout_ms: u64,
         expected_chain_id: Option<&[u8; 32]>,
     ) -> Result<NetworkJob> {
-        let url = match since_tip.filter(|s| !s.is_empty()) {
-            Some(tip) => format!(
-                "{}/pool/jobs?worker={worker_id}&longpoll=1&since_tip={tip}&timeout_ms={timeout_ms}",
-                self.base_url
-            ),
-            None => format!(
-                "{}/pool/jobs?worker={worker_id}&longpoll=1&timeout_ms={timeout_ms}",
-                self.base_url
-            ),
-        };
+        let url = self.jobs_url(match since_tip.filter(|s| !s.is_empty()) {
+            Some(tip) => {
+                format!("worker={worker_id}&longpoll=1&since_tip={tip}&timeout_ms={timeout_ms}")
+            }
+            None => format!("worker={worker_id}&longpoll=1&timeout_ms={timeout_ms}"),
+        })?;
         self.fetch_job(&url, worker_id, expected_chain_id, true)
             .await
     }
@@ -913,6 +936,38 @@ mod tests {
         job["prev_block_hash"] =
             json!("1F1E1D1C1B1A191817161514131211100F0E0D0C0B0A09080706050403020100");
         NetworkJob::from_pool_job(&job, None).unwrap();
+    }
+
+    #[test]
+    fn job_requests_carry_the_message_only_when_there_is_one() {
+        let plain = PoolClient::new("http://127.0.0.1:11604").unwrap();
+        assert_eq!(
+            plain
+                .jobs_url("worker=txpi1pqqqq.rig1".to_string())
+                .unwrap(),
+            "http://127.0.0.1:11604/pool/jobs?worker=txpi1pqqqq.rig1"
+        );
+        let with = plain.with_message("Let there be light & café 🌱");
+        assert_eq!(
+            with.jobs_url("worker=txpi1pqqqq.rig1&longpoll=1".to_string())
+                .unwrap(),
+            "http://127.0.0.1:11604/pool/jobs?worker=txpi1pqqqq.rig1&longpoll=1\
+             &message=Let+there+be+light+%26+caf%C3%A9+%F0%9F%8C%B1"
+        );
+    }
+
+    #[test]
+    fn reads_whether_the_message_fit() {
+        let mut job = sample_pool_job("txpi1pqqqq.rig1");
+        let parsed = NetworkJob::from_pool_job(&job, None).unwrap();
+        assert_eq!((parsed.message_included, parsed.message_room), (None, None));
+        job["message_included"] = json!(false);
+        job["message_room"] = json!(37);
+        let parsed = NetworkJob::from_pool_job(&job, None).unwrap();
+        assert_eq!(
+            (parsed.message_included, parsed.message_room),
+            (Some(false), Some(37))
+        );
     }
 
     #[test]

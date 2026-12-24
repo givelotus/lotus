@@ -49,6 +49,8 @@ const WORKER_REFUSED_RETRY_INTERVAL: Duration = Duration::from_secs(60);
 pub struct V2MinerConfig {
     pub pool_url: String,
     pub worker_id: String,
+    /// Text for the coinbase of a block found on our jobs; empty for none.
+    pub message: String,
     pub poll_interval: Duration,
     /// Stop after this many accepted blocks (tests and demos).
     pub max_blocks: Option<u64>,
@@ -357,6 +359,7 @@ async fn job_watcher(
     let mut last_prev_id: Option<[u8; 32]> = None;
     let mut longpoll_disabled_until: Option<Instant> = None;
     let mut force_immediate_poll = true;
+    let mut message_included: Option<bool> = None;
 
     loop {
         if control.is_stopped() || job_tx.is_closed() {
@@ -404,6 +407,24 @@ async fn job_watcher(
                         LogSeverity::Info,
                         format!("Connected to ChainID {}", hex::encode(job.chain_id)),
                     ));
+                }
+                if job.message_included.is_some() && job.message_included != message_included {
+                    message_included = job.message_included;
+                    let _ = log_tx.send(if job.message_included == Some(true) {
+                        (
+                            LogSeverity::Info,
+                            "A block found on these jobs carries your message".to_string(),
+                        )
+                    } else {
+                        (
+                            LogSeverity::Warn,
+                            format!(
+                                "Your message does not fit in this block's coinbase ({} bytes \
+                                 free); mining without it",
+                                job.message_room.unwrap_or(0)
+                            ),
+                        )
+                    });
                 }
                 let new_tip =
                     (!job.prev_block_hash.is_empty()).then(|| job.prev_block_hash.clone());
@@ -582,7 +603,7 @@ pub async fn run_cancellable(
     if control.is_stopped() {
         return Ok(V2Stats::default());
     }
-    let pool = PoolClient::new(&config.pool_url)?;
+    let pool = PoolClient::new(&config.pool_url)?.with_message(&config.message);
     log.info(format!(
         "Lotus pool {}, worker {}, {}",
         pool.base_url(),
@@ -811,6 +832,8 @@ mod tests {
             nonce_prefix: 1,
             chain_id: [0; 32],
             prev_block_hash: String::new(),
+            message_included: None,
+            message_room: None,
         }
     }
 
@@ -958,6 +981,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url,
             worker_id: worker.clone(),
+            message: String::new(),
             poll_interval: Duration::from_secs(3),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -990,6 +1014,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url,
             worker_id: worker,
+            message: String::new(),
             poll_interval: Duration::from_secs(3),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1345,6 +1370,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker.clone(),
+            message: String::new(),
             // Very large poll_interval so standard polling cannot fire in this test.
             poll_interval: Duration::from_secs(60),
             max_blocks: Some(1),
@@ -1490,6 +1516,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker.clone(),
+            message: String::new(),
             poll_interval: Duration::from_millis(100),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1634,6 +1661,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker.clone(),
+            message: String::new(),
             poll_interval: Duration::from_secs(60),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1790,6 +1818,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker,
+            message: String::new(),
             poll_interval: Duration::from_secs(60),
             max_blocks: Some(1),
             max_shares_per_batch: 4,

@@ -23,13 +23,21 @@ export function printableText(bytes: Uint8Array): string | null {
   }
 }
 
-/** Data pushes (opcodes 0x00-0x4e) of a script, or null if it holds anything else. */
+/**
+ * Data pushes (opcodes 0x00-0x4e) and small numbers (OP_1NEGATE, OP_1-OP_16,
+ * which a coinbase uses for a height up to 16) of a script, or null if it
+ * holds anything else.
+ */
 function pushes(bytes: Uint8Array): Uint8Array[] | null {
   const out: Uint8Array[] = [];
   let i = 0;
   while (i < bytes.length) {
     const op = bytes[i++]!;
     let n: number;
+    if (op === 0x4f || (op >= 0x51 && op <= 0x60)) {
+      out.push(Uint8Array.of(op === 0x4f ? 0x81 : op - 0x50));
+      continue;
+    }
     if (op <= 0x4b) n = op;
     else if (op === 0x4c && i + 1 <= bytes.length) n = bytes[i++]!;
     else if (op === 0x4d && i + 2 <= bytes.length) { n = bytes[i]! | bytes[i + 1]! << 8; i += 2; }

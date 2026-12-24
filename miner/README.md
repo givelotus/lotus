@@ -85,6 +85,15 @@ defaults to `miner`; set it with `--worker-id rig1`. A label is 1 to 32
 letters, digits, `_` or `-`. `--worker-id` also accepts a full
 `<address>.<label>`, in which case `--mine-to-address` is not needed.
 
+### Block message
+
+`--message "Let there be light."` (or `message` under `[v2]` in the config
+file, or the Block Message field of the desktop miner) asks the pool to write
+that text into the coinbase of a block found on your jobs, where the explorer
+shows it. It goes in after the payouts, in the room they leave, and is left
+out of a block that has no room for it; the miner logs when that happens. See
+[Coinbase message](../docs/lotus/mining-pool.md#coinbase-message).
+
 ## Mine on your own node
 
 Every `lotusd` node with its RPC server enabled serves the same pool on its RPC
