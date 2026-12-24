@@ -6,15 +6,16 @@ pragma optimizer "v2";
 // serves as an unforgeable singleton authority coin for stateful controllers (AMM pools,
 // capped-supply tokens, NFT collections) without cyclic contract bindings.
 //
-// When `controller_root` is non-zero (used by capped-supply tokens and bounded NFT collections),
-// genesis enforces ON CHAIN that the sole minted authority coin has exactly one branch
-// (`controller_root`), one spend path (`[[0]]`, via `exclusive_branch`), no burn flag, and no
-// initial state — so the cap cannot be bypassed even without an off-chain genesis check.
+// Genesis enforces ON CHAIN that `controller_root` is non-zero and that the sole minted
+// authority coin has exactly one branch (`controller_root`), one spend path (`[[0]]`, via
+// `exclusive_branch`), `flags == 1` (no burn flag, no state flag), and zero initial state —
+// so neither supply caps nor AMM LP issuance can be bypassed even without an off-chain check.
 token AuthorityToken<seed_txid: TxId, seed_vout: Int, controller_root: BranchRoot> {
   function genesis(amount: Amount) {
     require(amount >= 1 && amount <= 1);
     let (tin, tout) = tx_token_balance(this.root);
     require(tin <= 0 && tout >= 1 && tout <= 1);
+    require(cat(bytes32(controller_root), num2bin(0, 0)) != num2bin(0, 32));
     seed_spent = 0;
     for inp in tx.inputs {
       if inp.is_spend && inp.txid == seed_txid && inp.vout == seed_vout {
@@ -28,13 +29,11 @@ token AuthorityToken<seed_txid: TxId, seed_vout: Int, controller_root: BranchRoo
         require(out.value >= 1 && out.value <= 1);
         require(out.flags == 1);
         require(cat(bytes32(out.state_root), num2bin(0, 0)) == num2bin(0, 32));
-        if cat(bytes32(controller_root), num2bin(0, 0)) != num2bin(0, 32) {
-          require(out.branch_count() == 1);
-          require(out.branch(0) == bytes32(controller_root));
-          require(out.path_count() == 1);
-          require(out.requires_branch(controller_root));
-          require(out.exclusive_branch(controller_root));
-        }
+        require(out.branch_count() == 1);
+        require(out.branch(0) == bytes32(controller_root));
+        require(out.path_count() == 1);
+        require(out.requires_branch(controller_root));
+        require(out.exclusive_branch(controller_root));
         auth_outs += 1;
       }
     }

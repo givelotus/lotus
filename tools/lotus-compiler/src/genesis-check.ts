@@ -2,9 +2,9 @@
  * Genesis verification for acyclic singleton-authority std contracts
  * (AMM pools, capped-supply tokens, NFT collections).
  *
- * Because `AuthorityToken<seed_txid, seed_vout>` does not depend on the controller root
- * (breaking the circular binding cycle), indexers, wallets, and counterparties verify the
- * genesis transaction once:
+ * `AuthorityToken<seed_txid, seed_vout, controller_root>` enforces these placement rules
+ * directly on chain at genesis; indexers, wallets, and counterparties can also use this
+ * helper to inspect a genesis transaction off chain:
  *  - the seed outpoint `(seed_txid, seed_vout)` is spent in the genesis transaction,
  *  - `authority_token` is minted once with total value 1,
  *  - output 0 carries exact `tokenId == authority_token`, `value == 1`,

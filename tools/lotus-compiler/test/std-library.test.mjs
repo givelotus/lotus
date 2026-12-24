@@ -21,7 +21,6 @@ const HASH32 = '11'.repeat(32);
 const TOKEN32 = '22'.repeat(32);
 
 const AUTH32 = '33'.repeat(32);
-const LP32 = '44'.repeat(32);
 const NONE32 = '00'.repeat(32);
 
 const SAMPLE_BINDINGS = {
@@ -47,15 +46,12 @@ const SAMPLE_BINDINGS = {
   'std/custody/arbiter-escrow': { buyer: PK1, seller: PK2, arbiter: PK3, timeout_height: 75000n },
   'std/defi/indexed-limit-order': { maker: PK1, maker_payout: HASH32, quote_token: TOKEN32, quote_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, price_num: 3n, price_den: 2n, min_fill: 1000n },
   'std/defi/amm-reserve': { authority_token: AUTH32 },
-  'std/defi/amm-lp-token': { authority_token: AUTH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
+  'std/defi/amm-lp-token': { authority_token: AUTH32, reserve_branch: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/defi/amm-pool-v2': {
-    authority_token: AUTH32,
     token0: NONE32,
     token0_rules: NONE32,
     token1: TOKEN32,
     token1_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
-    reserve_branch: HASH32,
-    lp_token: LP32,
     fee_bps: 30n,
     min_liquidity: 1000n,
   },
@@ -88,21 +84,22 @@ test('all 24 canonical standard contracts compile cleanly with zero lint warning
 test('acyclic bindings for AMM, capped-supply token, and NFT collection converge in one pass', () => {
   // Pass 1: derive from seed outpoint only; Pass 2: re-derive and assert exact fixed point.
   const deriveAmm = () => {
-    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 0n, controller_root: NONE32 }).artifact.policy.root;
-    const reserve = compileStandardContract('std/defi/amm-reserve', { authority_token: auth }).artifact.policy.root;
-    const lp = compileStandardContract('std/defi/amm-lp-token', { authority_token: auth, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT }).artifact.policy.root;
     const ctrl = compileStandardContract('std/defi/amm-pool-v2', {
-      authority_token: auth,
       token0: NONE32,
       token0_rules: NONE32,
       token1: TOKEN32,
       token1_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
-      reserve_branch: reserve,
-      lp_token: lp,
       fee_bps: 30n,
       min_liquidity: 1000n,
     }).artifact.policy.root;
-    return { auth, reserve, lp, ctrl };
+    const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 0n, controller_root: ctrl }).artifact.policy.root;
+    const reserve = compileStandardContract('std/defi/amm-reserve', { authority_token: auth }).artifact.policy.root;
+    const lp = compileStandardContract('std/defi/amm-lp-token', {
+      authority_token: auth,
+      reserve_branch: reserve,
+      transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    }).artifact.policy.root;
+    return { ctrl, auth, reserve, lp };
   };
   assert.deepEqual(deriveAmm(), deriveAmm());
 

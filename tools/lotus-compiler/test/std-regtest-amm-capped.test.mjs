@@ -38,6 +38,13 @@ const num2bin16 = (n) => {
   return out;
 };
 const stateOf = (...nums) => hex(stateHash(nums.map(num2bin16)));
+const ammStateOf = (x, y, lp, reserveBranch, lpToken) => hex(stateHash([
+  num2bin16(x),
+  num2bin16(y),
+  num2bin16(lp),
+  unhex(reserveBranch),
+  unhex(lpToken),
+]));
 
 const std = (id, bindings = {}) => {
   const { artifact, warnings } = compileStandardContract(id, bindings);
@@ -130,25 +137,32 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     let userTok1 = coinAt(mint1, mint1Plan, 0);
 
     // =========================================================================
-    // 1. ACYCLIC AMM: seed -> authority -> reserve & LP -> controller
+    // 1. ACYCLIC AMM: controller -> authority -> reserve -> LP (100% on-chain genesis placement)
     // =========================================================================
     const ammSeed = fees.shift();
-    const ammAuth = std('std/tokens/authority-token', { seed_txid: ammSeed.txid, seed_vout: BigInt(ammSeed.index), controller_root: NONE });
-    const ammAuthId = ammAuth.policy.root;
-    const ammReserve = std('std/defi/amm-reserve', { authority_token: ammAuthId });
-    const ammLp = std('std/defi/amm-lp-token', { authority_token: ammAuthId, transfer_rules: R });
-    const ammLpId = ammLp.policy.root;
     const ammCtrl = std('std/defi/amm-pool-v2', {
-      authority_token: ammAuthId,
       token0: NONE,
       token0_rules: NONE,
       token1: tok1Id,
       token1_rules: R,
-      reserve_branch: ammReserve.policy.root,
-      lp_token: ammLpId,
       fee_bps: BigInt(ammVectors.feeBps),
       min_liquidity: BigInt(ammVectors.minLiquidity),
     });
+    const ammAuth = std('std/tokens/authority-token', {
+      seed_txid: ammSeed.txid,
+      seed_vout: BigInt(ammSeed.index),
+      controller_root: ammCtrl.policy.root,
+    });
+    const ammAuthId = ammAuth.policy.root;
+    const ammReserve = std('std/defi/amm-reserve', { authority_token: ammAuthId });
+    const ammReserveRoot = ammReserve.policy.root;
+    const ammLp = std('std/defi/amm-lp-token', {
+      authority_token: ammAuthId,
+      reserve_branch: ammReserveRoot,
+      transfer_rules: R,
+    });
+    const ammLpId = ammLp.policy.root;
+    const poolMeta = { reserve_branch: unhex(ammReserveRoot), lp_token: unhex(ammLpId) };
 
     // Pool genesis: mint singleton authority token at output 0 with zero state.
     const ammGenesisPlan = await plan(
@@ -180,15 +194,15 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const r1Init = BigInt(fdOk.y);
     const lpTotal0 = BigInt(fdOk.lpTotal);
     const lpMinted0 = BigInt(fdOk.lpMinted);
-    const state0 = stateOf(r0Init, r1Init, lpTotal0);
+    const state0 = ammStateOf(r0Init, r1Init, lpTotal0, ammReserveRoot, ammLpId);
 
     // Reject: first_deposit minting 1 extra LP atom.
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init })),
+        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init, ...poolMeta })),
         own(user, userTok1),
         own(user, fees[0]),
-        { kind: 'mint', ...call(ammLp, 'issue') },
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: r0Init, next_y: r1Init, next_lp: lpTotal0 }) },
       ],
       [
         authCoin(ammAuthId, ammCtrl, state0),
@@ -199,13 +213,30 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       ],
     )));
 
+    // Reject: first_deposit binding a forged reserve_branch (attacker) while minting real LP token.
+    await refused(sign(await plan(
+      [
+        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init, reserve_branch: unhex(attacker.policy.root), lp_token: unhex(ammLpId) })),
+        own(user, userTok1),
+        own(user, fees[0]),
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: r0Init, next_y: r1Init, next_lp: lpTotal0 }) },
+      ],
+      [
+        authCoin(ammAuthId, ammCtrl, ammStateOf(r0Init, r1Init, lpTotal0, attacker.policy.root, ammLpId)),
+        native(attacker, r0Init),
+        held(tok1Id, attacker, r1Init),
+        held(ammLpId, user, lpMinted0),
+        held(tok1Id, user, 2_000_000n - r1Init),
+      ],
+    )));
+
     // Reject: continuing controller coin with a DIFFERENT token (authority coin stolen).
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init })),
+        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init, ...poolMeta })),
         own(user, userTok1),
         own(user, fees[0]),
-        { kind: 'mint', ...call(ammLp, 'issue') },
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: r0Init, next_y: r1Init, next_lp: lpTotal0 }) },
       ],
       [
         authCoin(tok1Id, ammCtrl, state0),
@@ -220,10 +251,10 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     // Mine honest first_deposit.
     const fdPlan = await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init })),
+        spend(poolCtrlCoin, call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init, ...poolMeta })),
         own(user, userTok1),
         own(user, fees.shift()),
-        { kind: 'mint', ...call(ammLp, 'issue') },
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: r0Init, next_y: r1Init, next_lp: lpTotal0 }) },
       ],
       [
         authCoin(ammAuthId, ammCtrl, state0),
@@ -254,19 +285,19 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const dy1 = BigInt(s01Ok.dy);
     const x1 = r0Init + dx1;
     const y1 = r1Init - dy1;
-    const state1 = stateOf(x1, y1, lpTotal0);
+    const state1 = ammStateOf(x1, y1, lpTotal0, ammReserveRoot, ammLpId);
 
     // Reject: dy + 1 violates constant product invariant.
     const dy1Bad = BigInt(s01Bad.dy);
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1Bad, min_out: dy1Bad })),
+        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1Bad, min_out: dy1Bad, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, fees[0]),
       ],
       [
-        authCoin(ammAuthId, ammCtrl, stateOf(x1, r1Init - dy1Bad, lpTotal0)),
+        authCoin(ammAuthId, ammCtrl, ammStateOf(x1, r1Init - dy1Bad, lpTotal0, ammReserveRoot, ammLpId)),
         native(ammReserve, x1),
         held(tok1Id, ammReserve, r1Init - dy1Bad),
         held(tok1Id, user, dy1Bad),
@@ -276,11 +307,11 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     // Reject: swap that also mints LP tokens (lp_out != lp_in).
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1 })),
+        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, fees[0]),
-        { kind: 'mint', ...call(ammLp, 'issue') },
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: x1, next_y: y1, next_lp: lpTotal0 }) },
       ],
       [
         authCoin(ammAuthId, ammCtrl, state1),
@@ -298,7 +329,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const decoyReserve = coinAt(decoyTx, decoyPlan, 0);
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1 })),
+        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         spend(decoyReserve, call(ammReserve, 'authorize')),
@@ -315,7 +346,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     // Mine honest swap_0_for_1.
     const s01Plan = await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1 })),
+        spend(poolCtrlCoin, call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, fees.shift()),
@@ -340,19 +371,19 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const dx2 = BigInt(s10Ok.dx);
     const x2 = x1 - dx2;
     const y2 = y1 + dy2;
-    const state2 = stateOf(x2, y2, lpTotal0);
+    const state2 = ammStateOf(x2, y2, lpTotal0, ammReserveRoot, ammLpId);
 
     const dx2Bad = BigInt(s10Bad.dx);
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'swap_1_for_0', { old_x: x1, old_y: y1, total_lp: lpTotal0, dy: dy2, dx: dx2Bad, min_out: dx2Bad })),
+        spend(poolCtrlCoin, call(ammCtrl, 'swap_1_for_0', { old_x: x1, old_y: y1, total_lp: lpTotal0, dy: dy2, dx: dx2Bad, min_out: dx2Bad, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, userTok1),
         own(user, fees[0]),
       ],
       [
-        authCoin(ammAuthId, ammCtrl, stateOf(x1 - dx2Bad, y2, lpTotal0)),
+        authCoin(ammAuthId, ammCtrl, ammStateOf(x1 - dx2Bad, y2, lpTotal0, ammReserveRoot, ammLpId)),
         native(ammReserve, x1 - dx2Bad),
         held(tok1Id, ammReserve, y2),
         held(tok1Id, user, userTok1.coin.value - dy2),
@@ -362,7 +393,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     // Mine honest swap_1_for_0.
     const s10Plan = await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'swap_1_for_0', { old_x: x1, old_y: y1, total_lp: lpTotal0, dy: dy2, dx: dx2, min_out: dx2 })),
+        spend(poolCtrlCoin, call(ammCtrl, 'swap_1_for_0', { old_x: x1, old_y: y1, total_lp: lpTotal0, dy: dy2, dx: dx2, min_out: dx2, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, userTok1),
@@ -391,16 +422,16 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const x3 = x2 + addX;
     const y3 = y2 + addY;
     const lp3 = lpTotal0 + mintLp;
-    const state3 = stateOf(x3, y3, lp3);
+    const state3 = ammStateOf(x3, y3, lp3, ammReserveRoot, ammLpId);
 
     await refused(sign(await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'add_liquidity', { old_x: x2, old_y: y2, total_lp: lpTotal0, add_x: addX, add_y: addY, min_lp: mintLp })),
+        spend(poolCtrlCoin, call(ammCtrl, 'add_liquidity', { old_x: x2, old_y: y2, total_lp: lpTotal0, add_x: addX, add_y: addY, min_lp: mintLp, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, userTok1),
         own(user, fees[0]),
-        { kind: 'mint', ...call(ammLp, 'issue') },
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: x3, next_y: y3, next_lp: lp3 }) },
       ],
       [
         authCoin(ammAuthId, ammCtrl, state3),
@@ -413,12 +444,12 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
 
     const addPlan = await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'add_liquidity', { old_x: x2, old_y: y2, total_lp: lpTotal0, add_x: addX, add_y: addY, min_lp: mintLp })),
+        spend(poolCtrlCoin, call(ammCtrl, 'add_liquidity', { old_x: x2, old_y: y2, total_lp: lpTotal0, add_x: addX, add_y: addY, min_lp: mintLp, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, userTok1),
         own(user, fees.shift()),
-        { kind: 'mint', ...call(ammLp, 'issue') },
+        { kind: 'mint', ...call(ammLp, 'issue', { next_x: x3, next_y: y3, next_lp: lp3 }) },
       ],
       [
         authCoin(ammAuthId, ammCtrl, state3),
@@ -442,11 +473,11 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const x4 = x3 - outX;
     const y4 = y3 - outY;
     const lp4 = lp3 - burnLp;
-    const state4 = stateOf(x4, y4, lp4);
+    const state4 = ammStateOf(x4, y4, lp4, ammReserveRoot, ammLpId);
 
     const remPlan = await plan(
       [
-        spend(poolCtrlCoin, call(ammCtrl, 'remove_liquidity', { old_x: x3, old_y: y3, total_lp: lp3, burn_lp: burnLp, min_x: outX, min_y: outY })),
+        spend(poolCtrlCoin, call(ammCtrl, 'remove_liquidity', { old_x: x3, old_y: y3, total_lp: lp3, burn_lp: burnLp, min_x: outX, min_y: outY, ...poolMeta })),
         spend(poolR0, call(ammReserve, 'authorize')),
         spend(poolR1, call(rules, 'transfer'), call(ammReserve, 'authorize')),
         own(user, userLp),
@@ -852,5 +883,95 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       ],
     );
     await mine(sign(smallMint2Plan));
+
+    // =========================================================================
+    // 5. F3 / V10 REGRESSION: AMM authority genesis placement enforced ON CHAIN
+    //    (blocks minting 1,000,000 LP tokens from nothing via bypass path [[0],[1]])
+    // =========================================================================
+    const v10Seed = fees.shift();
+
+    // 5a. V10 (zero controller_root): previously skipped placement check in authority-token.lotus
+    //     and let attacker place the pool authority coin with bypass path [[0],[1]] to mint
+    //     1,000,000 LP tokens with zero deposit. Must be REJECTED ON CHAIN.
+    const v10ZeroAuth = std('std/tokens/authority-token', {
+      seed_txid: v10Seed.txid,
+      seed_vout: BigInt(v10Seed.index),
+      controller_root: NONE,
+    });
+    const v10ZeroPlaced = {
+      flags: 1,
+      value: 1n,
+      tokenId: v10ZeroAuth.policy.root,
+      branches: [attacker.policy.root, ammCtrl.policy.root],
+      paths: [[0], [1]],
+    };
+    await refused(sign(await plan(
+      [own(user, v10Seed), { kind: 'mint', ...call(v10ZeroAuth, 'genesis') }],
+      [v10ZeroPlaced],
+    )));
+
+    // 5b. V10 (real controller_root): malicious AMM genesis placing pool authority coin with
+    //     extra attacker bypass path [[0],[1]] must be REJECTED ON CHAIN.
+    const v10Auth = std('std/tokens/authority-token', {
+      seed_txid: v10Seed.txid,
+      seed_vout: BigInt(v10Seed.index),
+      controller_root: ammCtrl.policy.root,
+    });
+    const v10AuthId = v10Auth.policy.root;
+    const v10Reserve = std('std/defi/amm-reserve', { authority_token: v10AuthId });
+    const v10Lp = std('std/defi/amm-lp-token', {
+      authority_token: v10AuthId,
+      reserve_branch: v10Reserve.policy.root,
+      transfer_rules: R,
+    });
+    const v10BypassPlaced = {
+      flags: 1,
+      value: 1n,
+      tokenId: v10AuthId,
+      branches: [attacker.policy.root, ammCtrl.policy.root],
+      paths: [[0], [1]],
+    };
+    const v10BypassPlan = await plan(
+      [own(user, v10Seed), { kind: 'mint', ...call(v10Auth, 'genesis') }],
+      [v10BypassPlaced],
+    );
+    assert.equal(
+      verifyAuthorityGenesis({
+        seedTxid: v10Seed.txid,
+        seedVout: v10Seed.index,
+        authorityTokenId: v10AuthId,
+        controllerRoot: ammCtrl.policy.root,
+        inputs: [
+          { kind: 'spend', prevTxid: v10Seed.txid, prevIndex: v10Seed.index },
+          { kind: 'mint', tokenId: v10AuthId },
+        ],
+        outputs: v10BypassPlan.intent.outputs,
+      }).ok,
+      false,
+      'verifyAuthorityGenesis must reject AMM bypass path [[0],[1]]',
+    );
+    await refused(sign(v10BypassPlan));
+
+    // 5c. Reject ON CHAIN: AMM genesis placing pool authority coin directly under attacker.
+    await refused(sign(await plan(
+      [own(user, v10Seed), { kind: 'mint', ...call(v10Auth, 'genesis') }],
+      [{ flags: 1, value: 1n, tokenId: v10AuthId, branches: [attacker.policy.root], paths: [[0]] }],
+    )));
+
+    // 5d. Reject ON CHAIN: AMM genesis with non-zero initial state (HAS_STATE set).
+    await refused(sign(await plan(
+      [own(user, v10Seed), { kind: 'mint', ...call(v10Auth, 'genesis') }],
+      [authCoin(v10AuthId, ammCtrl, ammStateOf(1n, 1n, 1n, v10Reserve.policy.root, v10Lp.policy.root))],
+    )));
+
+    // 5e. Reject ON CHAIN: minting 1,000,000 AMM LP tokens inside the authority genesis tx.
+    await refused(sign(await plan(
+      [
+        own(user, v10Seed),
+        { kind: 'mint', ...call(v10Auth, 'genesis') },
+        { kind: 'mint', ...call(v10Lp, 'issue', { next_x: 1n, next_y: 1n, next_lp: 1_000_000n }) },
+      ],
+      [authCoin(v10AuthId, ammCtrl), held(v10Lp.policy.root, attacker, 1_000_000n)],
+    )));
   }),
 );
