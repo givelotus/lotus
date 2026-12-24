@@ -99,6 +99,7 @@ const localizedPageNames = new Set([
   "faq",
   "help",
   "support",
+  "donate",
   "privacy",
   "domain-notice",
   "downloads",

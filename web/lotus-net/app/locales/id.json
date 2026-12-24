@@ -126,8 +126,8 @@
     "ecosystem": "Ekosistem",
     "faq": "FAQ",
     "support": "Dukung",
+    "donate": "Donasi",
     "socialLinks": "Sosial & Dukungan",
-    "supportPatreon": "Dukung di Patreon",
     "tour": "Tur",
     "useGroup": "Pakai",
     "buildGroup": "Bangun",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Kebijakan Privasi",
     "securityHeading": "Pengingat keamanan",
     "securityBody": "Tim dukungan Lotus dan Vase tidak akan pernah meminta frasa seed, kunci privat, atau bagian pemulihan Anda. Jangan pernah membagikannya kepada siapa pun."
+  },
+  "donatePage": {
+    "metaTitle": "Donasi",
+    "metaDescription": "Mengapa Lotus butuh dolar AS sekarang, dan tingkatan Patreon yang membiayai pengembangannya.",
+    "eyebrow": "Donasi",
+    "headingFirst": "Lotus gratis.",
+    "headingSecond": "Membangunnya butuh dolar.",
+    "lead": "Keanggotaan gratis dan tetap gratis. Memakai Lotus gratis dan tetap gratis. Kerja di baliknya dibayar dengan dolar, dan para pendukung di Patreon yang membayarnya.",
+    "whyHeading": "Mengapa dolar, dan mengapa sekarang",
+    "reasons": {
+      "bills": {
+        "title": "Tagihannya dalam dolar.",
+        "body": "Server, mesin build, domain, dan biaya toko aplikasi ditagih setiap bulan dalam dolar. XPI belum bisa membayarnya."
+      },
+      "market": {
+        "title": "XPI belum punya pasar.",
+        "body": "Mainnet dimulai pada 21 Desember 2026. Belum ada tempat untuk menukar XPI ke dolar."
+      },
+      "treasury": {
+        "title": "Kami tidak menjual kas.",
+        "body": "Kami lebih memilih didanai para pendukung daripada menjual koin untuk menutup biaya."
+      },
+      "time": {
+        "title": "Dolar membeli waktu pengembangan.",
+        "body": "Rekayasa penuh waktu untuk node, Vase, Explorer, dan compiler."
+      }
+    },
+    "tiersHeading": "Pilih tingkatan",
+    "join": "Gabung di Patreon ↗",
+    "closing": "Pakai Lotus gratis. Dukung jika kamu bisa."
   },
   "specPage": {
     "titleSuffix": "Spesifikasi",

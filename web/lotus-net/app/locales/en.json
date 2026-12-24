@@ -4078,7 +4078,8 @@
     "metaTitle": "Donate",
     "metaDescription": "Why Lotus needs US dollars right now, and the Patreon tiers that pay for its development.",
     "eyebrow": "Donate",
-    "heading": "Lotus is free. Building it costs dollars.",
+    "headingFirst": "Lotus is free.",
+    "headingSecond": "Building it costs dollars.",
     "lead": "Membership is free and stays free. Using Lotus is free and stays free. The work behind it is paid in dollars, and supporters on Patreon pay it.",
     "whyHeading": "Why dollars, and why now",
     "reasons": {

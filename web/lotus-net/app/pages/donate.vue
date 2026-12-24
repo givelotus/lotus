@@ -8,6 +8,16 @@ const { t } = useI18n({ useScope: 'global' })
 const patreonUrl = 'https://www.patreon.com/c/lotusnet'
 const paidTiers = CITIZEN_TIERS.filter(tier => tier.minCents > 0)
 const reasons = ['bills', 'market', 'treasury', 'time']
+// The headline breaks between its two sentences. The second sentence's first
+// two words are kept together so it never wraps after its first word, unless
+// enlarged text leaves too little room (see .donate-keep).
+const headingSecond = computed(() => {
+  const text = t('donatePage.headingSecond')
+  const first = text.indexOf(' ')
+  if (first < 0) return { keep: '', rest: text }
+  const second = text.indexOf(' ', first + 1)
+  return second < 0 ? { keep: text, rest: '' } : { keep: text.slice(0, second), rest: text.slice(second) }
+})
 
 useHead(() => ({
   title: t('donatePage.metaTitle'),
@@ -18,7 +28,10 @@ useHead(() => ({
 <template>
   <main id="content" tabindex="-1" class="article donate-page">
     <p class="eyebrow">{{ t('donatePage.eyebrow') }}</p>
-    <h1>{{ t('donatePage.heading') }}</h1>
+    <h1 class="donate-heading">
+      <span>{{ t('donatePage.headingFirst') }}</span>
+      <span><span class="donate-keep">{{ headingSecond.keep }}</span>{{ headingSecond.rest }}</span>
+    </h1>
     <p class="lead">{{ t('donatePage.lead') }}</p>
 
     <section aria-labelledby="donate-why">
@@ -74,6 +87,44 @@ useHead(() => ({
   font-weight: 800;
   color: var(--purple);
   margin: 0 0 0.35rem;
+}
+
+.donate-heading {
+  font-size: clamp(1.75rem, 9vw, 3.6rem);
+  overflow-wrap: normal;
+  text-wrap: pretty;
+}
+
+.donate-heading:lang(ko) {
+  word-break: keep-all;
+}
+
+.donate-heading:lang(ja),
+.donate-closing:lang(ja) {
+  word-break: auto-phrase;
+}
+
+.donate-heading > span {
+  display: block;
+}
+
+.donate-heading {
+  container-type: inline-size;
+}
+
+.donate-keep {
+  white-space: nowrap;
+}
+
+/* Enlarged text: let the second sentence wrap anywhere rather than overflow. */
+@container (max-width: 15rem) {
+  .donate-keep {
+    white-space: normal;
+  }
+
+  .donate-heading > span {
+    overflow-wrap: anywhere;
+  }
 }
 
 .lead {
@@ -143,6 +194,7 @@ useHead(() => ({
 }
 
 .donate-closing {
+  text-wrap: balance;
   font-size: clamp(1.04rem, 1.4vw, 1.18rem);
   font-weight: 700;
   color: #3b1644;
