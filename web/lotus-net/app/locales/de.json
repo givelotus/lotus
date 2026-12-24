@@ -126,8 +126,8 @@
     "ecosystem": "Ökosystem",
     "faq": "FAQ",
     "support": "Unterstützen",
+    "donate": "Spenden",
     "socialLinks": "Socials & Unterstützung",
-    "supportPatreon": "Auf Patreon unterstützen",
     "tour": "Tour",
     "useGroup": "Nutzen",
     "buildGroup": "Entwickeln",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Datenschutzerklärung",
     "securityHeading": "Sicherheitshinweis",
     "securityBody": "Der Support von Lotus und Vase fragt niemals nach Ihrer Seed-Phrase, Ihren privaten Schlüsseln oder Ihren Wiederherstellungsanteilen. Teilen Sie diese niemals mit anderen."
+  },
+  "donatePage": {
+    "metaTitle": "Spenden",
+    "metaDescription": "Warum Lotus gerade jetzt US-Dollar braucht, und die Patreon-Stufen, die seine Entwicklung bezahlen.",
+    "eyebrow": "Spenden",
+    "headingFirst": "Lotus ist kostenlos.",
+    "headingSecond": "Es zu bauen kostet Dollar.",
+    "lead": "Die Mitgliedschaft ist kostenlos und bleibt kostenlos. Lotus zu nutzen ist kostenlos und bleibt kostenlos. Die Arbeit dahinter wird in Dollar bezahlt, und die Unterstützer auf Patreon bezahlen sie.",
+    "whyHeading": "Warum Dollar, und warum jetzt",
+    "reasons": {
+      "bills": {
+        "title": "Die Rechnungen kommen in Dollar.",
+        "body": "Server, Build-Maschinen, Domains und App-Store-Gebühren werden jeden Monat in Dollar abgerechnet. XPI kann sie noch nicht bezahlen."
+      },
+      "market": {
+        "title": "XPI hat noch keinen Markt.",
+        "body": "Das Mainnet startete am 21. Dezember 2026. Noch gibt es keinen Ort, an dem man XPI gegen Dollar tauschen kann."
+      },
+      "treasury": {
+        "title": "Wir verkaufen die Treasury nicht.",
+        "body": "Wir lassen uns lieber von Unterstützern finanzieren, als Coins zu verkaufen, um Kosten zu decken."
+      },
+      "time": {
+        "title": "Dollar kaufen Entwicklungszeit.",
+        "body": "Vollzeit-Entwicklung an Node, Vase, Explorer und Compiler."
+      }
+    },
+    "tiersHeading": "Stufe wählen",
+    "join": "Auf Patreon beitreten ↗",
+    "closing": "Nutze Lotus kostenlos. Unterstütze es, wenn du kannst."
   },
   "specPage": {
     "titleSuffix": "Spezifikation",

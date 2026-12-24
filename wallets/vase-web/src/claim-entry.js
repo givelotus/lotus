@@ -1,7 +1,15 @@
-import { clearPendingClaimFragment } from './gift-claim.js';
-
 export const CLAIM_UNLOCK_NOTICE = 'Unlock your wallet below — your Lotus Payment Link will open automatically right after.';
 export const CLAIM_CREATE_NOTICE = 'Create or sign in to a wallet below — your Lotus Payment Link will open automatically right after.';
+export const PENDING_CLAIM_FRAGMENT_KEY = 'vase.pending_claim_fragment.v1';
+
+/** Clears any tab-scoped pending claim fragment saved across reloads. */
+export function clearPendingClaimFragment(storage = globalThis.window?.sessionStorage) {
+  try {
+    storage?.removeItem?.(PENDING_CLAIM_FRAGMENT_KEY);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
 
 /** "Create Wallet & Claim" never opens a vault itself: it points the user at the normal create/unlock form. */
 export function claimWalletNotice(vaultState) {

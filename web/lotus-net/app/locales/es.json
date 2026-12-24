@@ -126,8 +126,8 @@
     "ecosystem": "Ecosistema",
     "faq": "Preguntas frecuentes",
     "support": "Apoyar",
+    "donate": "Donar",
     "socialLinks": "Redes y apoyo",
-    "supportPatreon": "Apoyar en Patreon",
     "tour": "Recorrido",
     "useGroup": "Usar",
     "buildGroup": "Construir",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Política de privacidad",
     "securityHeading": "Recordatorio de seguridad",
     "securityBody": "El soporte de Lotus y Vase nunca te pedirá tu frase semilla, tus claves privadas ni tus fragmentos de recuperación. Nunca los compartas con nadie."
+  },
+  "donatePage": {
+    "metaTitle": "Donar",
+    "metaDescription": "Por qué Lotus necesita dólares estadounidenses ahora mismo y los niveles de Patreon que pagan su desarrollo.",
+    "eyebrow": "Donar",
+    "headingFirst": "Lotus es gratis.",
+    "headingSecond": "Construirlo cuesta dólares.",
+    "lead": "La membresía es gratis y seguirá siéndolo. Usar Lotus es gratis y seguirá siéndolo. El trabajo detrás se paga en dólares, y lo pagan quienes nos apoyan en Patreon.",
+    "whyHeading": "Por qué dólares, y por qué ahora",
+    "reasons": {
+      "bills": {
+        "title": "Las facturas llegan en dólares.",
+        "body": "Servidores, máquinas de compilación, dominios y tarifas de tiendas de apps se facturan cada mes en dólares. XPI todavía no puede pagarlas."
+      },
+      "market": {
+        "title": "XPI aún no tiene mercado.",
+        "body": "La red principal empezó el 21 de diciembre de 2026. Todavía no hay dónde cambiar XPI por dólares."
+      },
+      "treasury": {
+        "title": "No vendemos la tesorería.",
+        "body": "Preferimos que nos financien quienes nos apoyan antes que vender monedas para cubrir gastos."
+      },
+      "time": {
+        "title": "Los dólares compran tiempo de desarrollo.",
+        "body": "Ingeniería a tiempo completo en el nodo, Vase, el Explorer y el compilador."
+      }
+    },
+    "tiersHeading": "Elige un nivel",
+    "join": "Unirse en Patreon ↗",
+    "closing": "Usa Lotus gratis. Apóyalo si puedes."
   },
   "specPage": {
     "titleSuffix": "Especificación",

@@ -126,8 +126,8 @@
     "ecosystem": "Écosystème",
     "faq": "FAQ",
     "support": "Soutenir",
+    "donate": "Faire un don",
     "socialLinks": "Réseaux et soutien",
-    "supportPatreon": "Soutenir sur Patreon",
     "tour": "Visite guidée",
     "useGroup": "Utiliser",
     "buildGroup": "Construire",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Politique de confidentialité",
     "securityHeading": "Rappel de sécurité",
     "securityBody": "L’assistance Lotus et Vase ne vous demandera jamais votre phrase de récupération, vos clés privées ou vos parts de récupération. Ne les partagez jamais avec qui que ce soit."
+  },
+  "donatePage": {
+    "metaTitle": "Faire un don",
+    "metaDescription": "Pourquoi Lotus a besoin de dollars américains dès maintenant, et les niveaux Patreon qui financent son développement.",
+    "eyebrow": "Faire un don",
+    "headingFirst": "Lotus est gratuit.",
+    "headingSecond": "Le construire coûte des dollars.",
+    "lead": "L’adhésion est gratuite et le restera. Utiliser Lotus est gratuit et le restera. Le travail derrière se paie en dollars, et ce sont nos soutiens sur Patreon qui le paient.",
+    "whyHeading": "Pourquoi des dollars, et pourquoi maintenant",
+    "reasons": {
+      "bills": {
+        "title": "Les factures arrivent en dollars.",
+        "body": "Serveurs, machines de build, domaines et frais des boutiques d’applications sont facturés chaque mois en dollars. XPI ne peut pas encore les payer."
+      },
+      "market": {
+        "title": "XPI n’a pas encore de marché.",
+        "body": "Le réseau principal a démarré le 21 décembre 2026. Il n’existe encore aucun endroit où échanger des XPI contre des dollars."
+      },
+      "treasury": {
+        "title": "Nous ne vendons pas la trésorerie.",
+        "body": "Nous préférons être financés par nos soutiens plutôt que vendre des pièces pour couvrir les frais."
+      },
+      "time": {
+        "title": "Les dollars achètent du temps de développement.",
+        "body": "De l’ingénierie à plein temps sur le nœud, Vase, l’Explorer et le compilateur."
+      }
+    },
+    "tiersHeading": "Choisissez un niveau",
+    "join": "Rejoindre sur Patreon ↗",
+    "closing": "Utilisez Lotus gratuitement. Soutenez-le si vous le pouvez."
   },
   "specPage": {
     "titleSuffix": "Spécification",

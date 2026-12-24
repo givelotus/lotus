@@ -126,8 +126,8 @@
     "ecosystem": "Ecosystem",
     "faq": "FAQ",
     "support": "Support",
+    "donate": "Donate",
     "socialLinks": "Social & Support",
-    "supportPatreon": "Support on Patreon",
     "tour": "Tour",
     "useGroup": "Use",
     "buildGroup": "Build",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Privacy Policy",
     "securityHeading": "Security reminder",
     "securityBody": "Lotus and Vase support will never ask for your seed phrase, private keys, or recovery shares. Never share them with anyone."
+  },
+  "donatePage": {
+    "metaTitle": "Donate",
+    "metaDescription": "Why Lotus needs US dollars right now, and the Patreon tiers that pay for its development.",
+    "eyebrow": "Donate",
+    "headingFirst": "Lotus is free.",
+    "headingSecond": "Building it costs dollars.",
+    "lead": "Membership is free and stays free. Using Lotus is free and stays free. The work behind it is paid in dollars, and supporters on Patreon pay it.",
+    "whyHeading": "Why dollars, and why now",
+    "reasons": {
+      "bills": {
+        "title": "The bills come in dollars.",
+        "body": "Servers, build machines, domains and app-store fees are billed every month in dollars. XPI cannot pay them yet."
+      },
+      "market": {
+        "title": "XPI has no market yet.",
+        "body": "Mainnet began on 21 December 2026. There is nowhere yet to trade XPI for dollars."
+      },
+      "treasury": {
+        "title": "We are not selling the treasury.",
+        "body": "We would rather be funded by supporters than sell coins to cover costs."
+      },
+      "time": {
+        "title": "Dollars buy development time.",
+        "body": "Full-time engineering on the node, Vase, the Explorer and the compiler."
+      }
+    },
+    "tiersHeading": "Choose a tier",
+    "join": "Join on Patreon ↗",
+    "closing": "Use Lotus for free. Fund it if you can."
   },
   "specPage": {
     "titleSuffix": "Specification",

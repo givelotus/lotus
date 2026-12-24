@@ -126,8 +126,8 @@
     "ecosystem": "Ecossistema",
     "faq": "Perguntas frequentes",
     "support": "Apoiar",
+    "donate": "Doar",
     "socialLinks": "Redes e apoio",
-    "supportPatreon": "Apoiar no Patreon",
     "tour": "Tour",
     "useGroup": "Usar",
     "buildGroup": "Construir",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Política de Privacidade",
     "securityHeading": "Lembrete de segurança",
     "securityBody": "O suporte da Lotus e da Vase nunca pedirá sua frase-semente, chaves privadas ou partes de recuperação. Nunca compartilhe essas informações com ninguém."
+  },
+  "donatePage": {
+    "metaTitle": "Doar",
+    "metaDescription": "Por que o Lotus precisa de dólares americanos agora e os níveis do Patreon que pagam o seu desenvolvimento.",
+    "eyebrow": "Doar",
+    "headingFirst": "O Lotus é gratuito.",
+    "headingSecond": "Construí-lo custa dólares.",
+    "lead": "A adesão é gratuita e continuará gratuita. Usar o Lotus é gratuito e continuará gratuito. O trabalho por trás dele é pago em dólares, e quem nos apoia no Patreon paga.",
+    "whyHeading": "Por que dólares, e por que agora",
+    "reasons": {
+      "bills": {
+        "title": "As contas chegam em dólares.",
+        "body": "Servidores, máquinas de build, domínios e taxas de lojas de apps são cobrados todo mês em dólares. O XPI ainda não pode pagá-los."
+      },
+      "market": {
+        "title": "O XPI ainda não tem mercado.",
+        "body": "A rede principal começou em 21 de dezembro de 2026. Ainda não há onde trocar XPI por dólares."
+      },
+      "treasury": {
+        "title": "Não vendemos a tesouraria.",
+        "body": "Preferimos ser financiados por apoiadores a vender moedas para cobrir custos."
+      },
+      "time": {
+        "title": "Dólares compram tempo de desenvolvimento.",
+        "body": "Engenharia em tempo integral no nó, no Vase, no Explorer e no compilador."
+      }
+    },
+    "tiersHeading": "Escolha um nível",
+    "join": "Participar no Patreon ↗",
+    "closing": "Use o Lotus de graça. Apoie se puder."
   },
   "specPage": {
     "titleSuffix": "Especificação",
