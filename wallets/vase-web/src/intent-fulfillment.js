@@ -225,9 +225,11 @@ export async function handleFulfillIntentRequest(
         ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
       });
     } else {
+      const signerOrigin =
+        effectiveOrigin || (isUnverifiedRelayed ? validAttestation?.claimedOrigin : undefined);
       const originSigner =
-        verifiedOrigin && typeof getOriginSigner === 'function'
-          ? await getOriginSigner(verifiedOrigin)
+        signerOrigin && typeof getOriginSigner === 'function'
+          ? await getOriginSigner(signerOrigin)
           : undefined;
       preparedContractCall = await prepareVerifiedContractCall({
         intent,
