@@ -52,6 +52,10 @@ import {
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
 import { handleSignMessageRequest } from './lotus-message-signing.js';
+import {
+  handleDeriveAppSecretRequest,
+  handleSignDataSigRequest,
+} from './app-secret-derivation.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
 import { defaultRelaySessionStore } from './relay-session-store.js';
 
@@ -837,6 +841,18 @@ export function createRelayWalletSession({
         request,
         { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
         { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
+      );
+    } else if (request.method === 'wallet_deriveAppSecret' && options.appSecret) {
+      response = await handleDeriveAppSecretRequest(
+        request,
+        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
+        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+      );
+    } else if (request.method === 'wallet_signDataSig' && options.appSecret) {
+      response = await handleSignDataSigRequest(
+        request,
+        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
+        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
       );
     } else {
       response = await handleAuthRequest(request, requestContext, {

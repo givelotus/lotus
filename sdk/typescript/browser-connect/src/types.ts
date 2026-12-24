@@ -3,6 +3,8 @@ import {
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
+  LOTUS_APP_SECRET_SCHEME,
+  LOTUS_DATA_SIG_SCHEME,
   LOTUS_MESSAGE_SIGNING_SCHEME,
   type CustomerInfoField,
   type CustomerInfoPayload,
@@ -11,6 +13,12 @@ import {
   type WalletAuthenticateAction,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
+  type WalletDeriveAppSecretParams,
+  type WalletDeriveAppSecretRequest,
+  type WalletDeriveAppSecretResult,
+  type WalletSignDataSigParams,
+  type WalletSignDataSigRequest,
+  type WalletSignDataSigResult,
   type WalletSignMessageNetwork,
   type WalletSignMessageParams,
   type WalletSignMessageRequest,
@@ -21,6 +29,8 @@ export {
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
+  LOTUS_APP_SECRET_SCHEME,
+  LOTUS_DATA_SIG_SCHEME,
   LOTUS_MESSAGE_SIGNING_SCHEME,
   type CustomerInfoField,
   type CustomerInfoPayload,
@@ -29,6 +39,12 @@ export {
   type WalletAuthenticateAction,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
+  type WalletDeriveAppSecretParams,
+  type WalletDeriveAppSecretRequest,
+  type WalletDeriveAppSecretResult,
+  type WalletSignDataSigParams,
+  type WalletSignDataSigRequest,
+  type WalletSignDataSigResult,
   type WalletSignMessageNetwork,
   type WalletSignMessageParams,
   type WalletSignMessageRequest,
@@ -149,6 +165,24 @@ export interface WalletSignMessageOptions {
   message: string
   /** Optional Lotus network (`mainnet`, `testnet`, or `regtest`) to enforce chain binding. */
   network?: WalletSignMessageNetwork
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface WalletDeriveAppSecretOptions {
+  /** Domain separation tag (1..128 UTF-8 bytes, e.g. `"parlor/ludo-dice/v1"`). */
+  domain: string
+  /** Per-action / per-table context string (1..512 UTF-8 bytes). */
+  context: string
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface WalletSignDataSigOptions {
+  /** 32-byte digest as a 64-character hex string. */
+  digestHex: string
+  /** Optional domain separation tag mixed into deterministic BIP-340 aux_rand. */
+  domain?: string
   /** Per-request timeout in milliseconds. */
   timeoutMs?: number
 }
@@ -623,6 +657,8 @@ export interface BrowserConnectSession {
   ): Promise<TResult>
   authenticate(options: WalletAuthenticateOptions): Promise<WalletAuthenticateResult>
   signMessage(options: WalletSignMessageOptions): Promise<WalletSignMessageResult>
+  deriveAppSecret(options: WalletDeriveAppSecretOptions): Promise<WalletDeriveAppSecretResult>
+  signDataSig(options: WalletSignDataSigOptions): Promise<WalletSignDataSigResult>
   pay(options: PayOptions): Promise<WalletFulfillIntentResult>
   burn(options: BurnOptions): Promise<WalletFulfillIntentResult>
   callContract(options: CallContractOptions): Promise<WalletFulfillIntentResult>

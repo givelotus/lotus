@@ -25,6 +25,10 @@ import {
   validateRequestedChains,
   validateRequestedCustomerInfo,
   validateSessionAllowancePayload,
+  validateDeriveAppSecretParams,
+  validateDeriveAppSecretResult,
+  validateSignDataSigParams,
+  validateSignDataSigResult,
   validateSignMessageParams,
   validateSignMessageResult,
 } from './protocol.js'
@@ -54,6 +58,12 @@ import {
   type WalletFulfillIntentRequest,
   type WalletFulfillIntentResult,
   type WalletRequestSessionAllowanceRequest,
+  type WalletDeriveAppSecretOptions,
+  type WalletDeriveAppSecretRequest,
+  type WalletDeriveAppSecretResult,
+  type WalletSignDataSigOptions,
+  type WalletSignDataSigRequest,
+  type WalletSignDataSigResult,
   type WalletSignMessageOptions,
   type WalletSignMessageRequest,
   type WalletSignMessageResult,
@@ -591,6 +601,76 @@ export async function createSessionFromTransport(
         )
       }
     },
+    async deriveAppSecret(
+      deriveOptions: WalletDeriveAppSecretOptions,
+    ): Promise<WalletDeriveAppSecretResult> {
+      let params
+      try {
+        params = validateDeriveAppSecretParams({
+          domain: deriveOptions.domain,
+          context: deriveOptions.context,
+        })
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid wallet_deriveAppSecret options.',
+          err,
+        )
+      }
+      const req: WalletDeriveAppSecretRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: 'wallet_deriveAppSecret',
+        params,
+      }
+      const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
+        timeoutMs: deriveOptions.timeoutMs,
+      })
+      try {
+        return validateDeriveAppSecretResult(raw)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_RESPONSE',
+          err instanceof Error ? err.message : 'Invalid wallet_deriveAppSecret response.',
+          raw,
+        )
+      }
+    },
+    async signDataSig(
+      dataSigOptions: WalletSignDataSigOptions,
+    ): Promise<WalletSignDataSigResult> {
+      let params
+      try {
+        params = validateSignDataSigParams({
+          digestHex: dataSigOptions.digestHex,
+          ...(dataSigOptions.domain !== undefined ? { domain: dataSigOptions.domain } : {}),
+        })
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_REQUEST',
+          err instanceof Error ? err.message : 'Invalid wallet_signDataSig options.',
+          err,
+        )
+      }
+      const req: WalletSignDataSigRequest = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: generateRequestId(),
+        method: 'wallet_signDataSig',
+        params,
+      }
+      const raw = await request<unknown>(req as unknown as Record<string, unknown>, {
+        timeoutMs: dataSigOptions.timeoutMs,
+      })
+      try {
+        return validateSignDataSigResult(raw)
+      } catch (err) {
+        throw new BrowserConnectError(
+          'INVALID_RESPONSE',
+          err instanceof Error ? err.message : 'Invalid wallet_signDataSig response.',
+          raw,
+        )
+      }
+    },
     pay(payOptions: PayOptions): Promise<WalletFulfillIntentResult> {
       const intent = buildPaymentIntent(payOptions)
       return fulfillIntentMethod({
@@ -815,6 +895,28 @@ export async function signMessage(
   options: WalletSignMessageOptions & ConnectWalletOptions,
 ): Promise<WalletSignMessageResult> {
   return await withSession(options, undefined, session => session.signMessage(options))
+}
+
+/**
+ * One-shot helper: derive a deterministic domain-separated 32-byte application secret
+ * from the wallet's origin-scoped SLIP-13 identity (`wallet_deriveAppSecret`).
+ * Reuses `options.session` without closing it when provided.
+ */
+export async function deriveAppSecret(
+  options: WalletDeriveAppSecretOptions & ConnectWalletOptions,
+): Promise<WalletDeriveAppSecretResult> {
+  return await withSession(options, undefined, session => session.deriveAppSecret(options))
+}
+
+/**
+ * One-shot helper: produce a deterministic 64-byte BIP-340 Schnorr signature
+ * (`OP_CHECKDATASIG`, alg 0) under the wallet's origin-scoped SLIP-13 identity
+ * (`wallet_signDataSig`). Reuses `options.session` without closing it when provided.
+ */
+export async function signDataSig(
+  options: WalletSignDataSigOptions & ConnectWalletOptions,
+): Promise<WalletSignDataSigResult> {
+  return await withSession(options, undefined, session => session.signDataSig(options))
 }
 
 /**

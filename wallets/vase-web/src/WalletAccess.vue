@@ -859,6 +859,9 @@ function startAuthBridge() {
         },
         approve: requestSignMessageApproval,
       },
+      appSecret: {
+        getSeed: () => activeSeed(),
+      },
       crossChain: {
         getSeed: () => activeSeed(),
         getWallet: async () => {
