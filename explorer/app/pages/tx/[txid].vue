@@ -3,7 +3,7 @@ import { computed, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
 import { amount, appendCoinbaseData, formatRelativeAge, hasNormalizedCoinbaseSelector, inputAmount, inputCard, inputSource, link, nativeAmount, outputBadges, outputCard, transactionFinalityBadge, transactionStatusLabel } from '~~/src/records';
-import { coinbaseText } from '~~/src/coinbase-data';
+import { coinbaseMessages } from '~~/src/miner-message';
 import type { Fact } from '~/components/FactList.vue';
 import { blockTimeUtc, formatBytes, shortHash } from '~/utils/format';
 import { observeTransaction, watchTransactionButton } from '~~/src/watches';
@@ -125,7 +125,7 @@ async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string 
       if (hex === null) return;
       const label = input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data';
       appendCoinbaseData(cards[i]!, hex, label, false);
-      const texts = coinbaseText(hex);
+      const texts = coinbaseMessages(hex);
       if (texts.length) found.push({ label: input.kind === 'legacy_coinbase' ? 'Message' : 'Coinbase message', texts });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) throw error;
@@ -315,7 +315,7 @@ async function inspectWire(offset = '0') {
         <dl v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
           <div class="fact">
             <dt>{{ message.label }}</dt>
-            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><bdi class="coinbase-data-text">{{ text }}</bdi></dd>
+            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><CoinbaseMessage class="coinbase-data-text" :text="text" /></dd>
           </div>
         </dl>
         <FactList :facts="facts" grid />

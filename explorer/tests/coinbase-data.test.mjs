@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { coinbaseText, legacyInputScript } from '../dist/coinbase-data.js';
+import { decodeMinerMessage } from '../dist/miner-message.js';
 
 // Wire bytes of the two mainnet genesis transactions, as the Explorer API serves them.
 const genesisCoinbase = '07000000000000000000000001000100000000000000000000000000000000000000000000000000000000000000000000000000ffffffff02014704ffff001d01041e496e2074686520626567696e6e696e672077617320746865204c6f676f732070f458d989ac4e4bd1d51fdd4a84e683e14d3d9d917eee58de0cbc0a000000000080f0fa020000000001d68229ec459a28fc47d94c42599a40d3696b900b0f7cc50c08a0e7ed9161f46a010100';
@@ -63,6 +64,27 @@ test('the block height in coinbase data is never shown as text', () => {
   for (let height = 1; height < 200000; height++) {
     if (coinbaseText(heightPush(height) + '00').length) assert.fail('height ' + height + ' reads as text');
   }
+});
+
+test('tabs and line breaks are text; other control characters hide a message', () => {
+  const push = text => {
+    const bytes = Buffer.from(text);
+    const size = bytes.length <= 75 ? [bytes.length] : [0x4d, bytes.length & 255, bytes.length >> 8];
+    return '012100' + Buffer.from([...size, ...bytes]).toString('hex');
+  };
+  const poster = 'Hoodies\n\tblack\r\n\tgold\nhttps://example.com/shop';
+  const longest = 'line\n'.repeat(204) + 'last';
+  assert.equal(longest.length, 1024);
+  for (const text of [poster, longest]) assert.deepEqual(coinbaseText(push(text)), [text]);
+  for (const bad of ['\r', '\0', '\x0b', '\x0c', '\x1b', '\x7f', '\x85', '\u200e', '\u202e', '\u2066', '\u2028', '\u2029']) {
+    assert.deepEqual(coinbaseText(push('one\n' + bad + 'two')), [], JSON.stringify(bad));
+  }
+  assert.deepEqual(coinbaseText(push(' \t\r\n')), []);
+  assert.deepEqual(coinbaseText('012100' + '04' + '610ac080'), []);
+  // The payload that is not a push sequence keeps its line breaks too.
+  const vanity = '6c6f7475733a76616e6974793a763100' + Buffer.from(poster).toString('hex');
+  assert.deepEqual(coinbaseText(vanity), ['lotus:vanity:v1', poster]);
+  assert.equal(decodeMinerMessage(vanity), poster);
 });
 
 test('coinbase data that is not a push sequence shows its text runs; binary shows none', () => {

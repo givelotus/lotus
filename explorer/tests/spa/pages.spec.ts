@@ -16,7 +16,9 @@ import { connect, resetExplorerForTests, useExplorer } from '~/composables/useEx
 const h = '12'.repeat(32);
 const coinbaseId = '90'.repeat(32);
 const evil = '<img src=x onerror=alert(2)>';
-const messageHex = '6c6f7475733a76616e6974793a763100' + Buffer.from(evil).toString('hex');
+const shop = 'https://example.com/a?b=1#c';
+const poster = evil + '\n\t' + shop + '.';
+const messageHex = '6c6f7475733a76616e6974793a763100' + Buffer.from(poster).toString('hex');
 const location = { block_id: h, height: '0', tx_index: '0' };
 const block = { block_id: h, prev_id: '00'.repeat(32), height: '0', time: '1', size: '134', tx_count: '1', status: 'confirmed', confirmations: '1' };
 const tx = { txid: coinbaseId, txhash: '34'.repeat(32), location, status: 'confirmed', confirmations: '1', input_count: '1', output_count: '1', wire_size: '150', lock: '0', finality: 'unknown' };
@@ -27,6 +29,8 @@ const env = (data: unknown) => ({
   coverage: { from_height: '0', through_height: '0', complete: true, scope: 'canonical_confirmed' },
   data,
 });
+
+const safeLink = { href: shop, rel: 'noopener noreferrer nofollow ugc', target: '_blank', dir: 'ltr' };
 
 function routerFor(path: string) {
   const Blank = defineComponent({ render: () => render('div') });
@@ -100,7 +104,8 @@ describe('block page', () => {
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.find('[data-testid="block-hero"]').text()).toContain('#0');
     const message = wrapper.find('[data-testid="miner-message"] bdi');
-    expect(message.text()).toBe(evil);
+    expect(message.element.textContent).toBe(poster);
+    expect(message.findAll('a').map(a => a.attributes())).toEqual([safeLink]);
     expect(wrapper.find('img').exists()).toBe(false);
     const facts = Object.fromEntries(wrapper.findAll('[data-testid="block-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
     expect(facts).toMatchObject({ Time: '1970-01-01 00:00:01 UTC' + facts.Time!.slice(23), Confirmations: '1', Transactions: '1', Size: '134 B', 'Genesis outputs': '100 XPI', Difficulty: '1' });
@@ -330,10 +335,12 @@ describe('output page & auto hash search fallback', () => {
 });
 
 describe('transaction page', () => {
-  it('shows coinbase data as text and hex, read from the coinbase wire range', async () => {
-    const text = 'In the beginning was the Logos';
+  it.each([
+    ['In the beginning was the Logos', []],
+    ['Hoodies\n\t' + shop + '.', [safeLink]],
+  ])('shows coinbase data as text and hex, read from the coinbase wire range: %j', async (text, links) => {
     const data = '04ffff001d0104' + (text.length).toString(16) + Buffer.from(text).toString('hex') + '20' + '0a'.repeat(32);
-    const detail = { ...tx, wire_size: '175', accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true };
+    const detail = { ...tx, wire_size: String(59 + data.length / 2 + 45), accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true };
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = new URL(url);
@@ -350,7 +357,7 @@ describe('transaction page', () => {
       }
       if (path === '/blocks/' + h) return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
       if (path === '/transactions/by-id/' + coinbaseId + '/wire') {
-        return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: '175', offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
+        return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: detail.wire_size, offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
       }
       throw new Error('Unexpected route ' + path);
     }));
@@ -359,9 +366,12 @@ describe('transaction page', () => {
     const wrapper = mount(TxPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
-    expect(wrapper.find('[data-testid="tx-hero"] .coinbase-data-text').text()).toBe(text);
+    const message = wrapper.find('[data-testid="tx-hero"] .coinbase-data-text');
+    expect(message.element.textContent).toBe(text);
+    expect(wrapper.findAll('.coinbase-data-text')).toHaveLength(1);
+    expect(message.findAll('a').map(a => a.attributes())).toEqual(links);
     const facts = Object.fromEntries(wrapper.findAll('[data-testid="tx-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
-    expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: '175 B' });
+    expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: detail.wire_size + ' B' });
     expect(facts.Time).toContain('1970-01-01 00:00:01 UTC');
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('50 XPI');
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('Standard pay');
