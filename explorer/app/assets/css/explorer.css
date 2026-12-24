@@ -100,6 +100,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   color: var(--ui-accent-text);
   box-shadow: inset 0 0 0 1px var(--ui-accent-border);
 }
+.explorer-nav__link--external { margin-inline-start: auto; }
 .explorer-subnav { padding-inline: 0; margin-block: .25rem .75rem; }
 /* Inside a page the grid gap already separates the tabs from what follows. */
 .explorer-page > .explorer-subnav { margin-block-end: 0; }

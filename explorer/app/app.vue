@@ -64,6 +64,7 @@ function submitConnect() {
         >
           {{ item.label }}
         </NuxtLink>
+        <a href="https://lotus.net/donate/" class="explorer-nav__link explorer-nav__link--external">Support</a>
       </nav>
       <form v-if="!config.pinned" class="explorer-connect" @submit.prevent="submitConnect">
         <UiInput v-model="base" type="url" label="Configured Chronik API origin" dense hide-bottom-space />

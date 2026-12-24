@@ -57,6 +57,7 @@ const localizedPublicPaths = [
   "/faq/",
   "/help/",
   "/support/",
+  "/donate/",
   "/privacy/",
   "/domain-notice/",
   "/downloads/",
