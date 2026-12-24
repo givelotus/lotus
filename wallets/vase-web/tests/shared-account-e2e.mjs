@@ -275,7 +275,7 @@ try {
   await walletPassword(b.page, fixture);
 async function selectUiWalletOption(page, label, walletId) {
   await page.getByLabel(label).click();
-  await page.getByRole('option', { name: new RegExp(`Wallet ${walletId.slice(0, 8)}`) }).click();
+  await page.getByRole('option', { name: new RegExp(walletId.slice(0, 8)) }).click();
 }
   await selectUiWalletOption(b.page, 'Encrypted wallet to restore', scope.WalletID);
   await openAccountWalletReady(b.page, 'lotus-wallet-restore');
@@ -501,7 +501,7 @@ async function selectUiWalletOption(page, label, walletId) {
   await resetDevice.page.getByTestId('lotus-wallet-restore').click();
   await resetDevice.page.locator('.account-wallet-panel [role="alert"]').waitFor();
   assert.equal(await exactButton(resetDevice.page, 'Receive').count(), 0, 'Reset credential must not unlock old ciphertext.');
-  await exactButton(resetDevice.page, 'Recover with Codex32 code after account reset').click();
+  await exactButton(resetDevice.page, 'Recover with Recovery Code after account reset').click();
   await walletPassword(resetDevice.page, reset);
   await selectUiWalletOption(resetDevice.page, 'Wallet to recover', scope.WalletID);
   await resetDevice.page.getByLabel('Vase recovery code').fill(code);
