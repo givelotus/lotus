@@ -1,5 +1,6 @@
 import { instantiateContractArtifact } from '@givelotus/compiler/template';
 import giftClaimTemplate from '@givelotus/compiler/gift-claim-template.json';
+import { PENDING_CLAIM_FRAGMENT_KEY, clearPendingClaimFragment } from './claim-entry.js';
 import {
   contractSpendIntent,
   estimateTransactionCuAndFee,
@@ -932,18 +933,7 @@ export function parseGiftClaimFragment(rawInput) {
   };
 }
 
-const PENDING_CLAIM_FRAGMENT_KEY = 'vase.pending_claim_fragment.v1';
-
-/**
- * Clears any tab-scoped pending claim fragment saved across reloads.
- */
-export function clearPendingClaimFragment(storage = globalThis.window?.sessionStorage) {
-  try {
-    storage?.removeItem?.(PENDING_CLAIM_FRAGMENT_KEY);
-  } catch {
-    // Ignore storage restrictions.
-  }
-}
+export { clearPendingClaimFragment };
 
 function parseClaimFragmentForPath(pathname, rawHash) {
   const shortMatch = /^\/(?:c|claim)\/([A-Za-z0-9_-]{6,32})\/?$/.exec(pathname);
