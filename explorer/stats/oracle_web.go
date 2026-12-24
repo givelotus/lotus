@@ -701,11 +701,10 @@ type rewardBasis struct {
 }
 
 var (
-	// mainnetRewardShare is the owner's chosen basis for mainnet: half of the
-	// native coinbase payout.
-	mainnetRewardShare = rewardBasis{name: "native_coinbase_payout_share", num: 1, den: 2}
-	testnetRewardBasis = rewardBasis{name: "native_coinbase_payout", num: 1, den: 1}
-	unobservedReward   = rewardBasis{name: "verified_miner_reward"}
+	// rewardShare is the owner's chosen basis for every priced network
+	// (mainnet and the public testnet): half of the native coinbase payout.
+	rewardShare      = rewardBasis{name: "native_coinbase_payout_share", num: 1, den: 2}
+	unobservedReward = rewardBasis{name: "verified_miner_reward"}
 )
 
 // usesPayout reports whether the basis prices blocks by their coinbase payout.
@@ -719,10 +718,10 @@ func (b rewardBasis) share(payout *big.Int) *big.Int {
 	return new(big.Int).Quo(new(big.Int).Mul(payout, big.NewInt(b.num)), big.NewInt(b.den))
 }
 
-// describe adds the basis name and, for a fractional share, its exact ratio.
+// describe adds the basis name and, for a payout share, its exact ratio.
 func (b rewardBasis) describe(into map[string]any) {
 	into["reward_basis"] = b.name
-	if b.usesPayout() && b.num != b.den {
+	if b.usesPayout() {
 		into["reward_share"] = map[string]any{"numerator": strconv.FormatInt(b.num, 10), "denominator": strconv.FormatInt(b.den, 10)}
 	}
 }
@@ -978,12 +977,12 @@ func oracleMethodologyPayload(testnet bool, basis rewardBasis, id identity) map[
 		"precision":            "Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.",
 		"historical_selection": "UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.",
 		"source_freshness":     "Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Measured complete-trial efficiency requires curated source health and an effective date at most 365 days old. Model assumptions are not measured benchmarks.",
-		"limits":               "Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.",
+		"limits":               "Native coinbase payout share excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.",
 		"merchant_policy":      "No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.",
 	}
 	basis.describe(payload)
-	if basis == mainnetRewardShare {
-		payload["reward_basis_rule"] = "matching_reward_atoms = floor(sum of priced native coinbase payout atoms × 1/2); genesis excluded."
+	if basis.usesPayout() {
+		payload["reward_basis_rule"] = fmt.Sprintf("matching_reward_atoms = floor(sum of priced native coinbase payout atoms × %d/%d); genesis excluded.", basis.num, basis.den)
 	}
 	return payload
 }

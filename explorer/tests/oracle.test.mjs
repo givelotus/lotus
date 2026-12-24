@@ -204,12 +204,13 @@ test('public testnet coinbase payout reference preserves unknown accounting and 
   assert.equal(history[0].cumulative_issuance_atoms, null);
   assert.equal(history[0].burned_atoms, null);
 
-  const configured = {...schedule,rewardBasis: 'native_coinbase_payout'};
+  const configured = {...schedule,rewardBasis: 'native_coinbase_payout_share'};
   assert.equal(computeEnergyPriceSnapshot(blocks).usd_per_xpi, null);
   const price = computeEnergyPriceSnapshot(blocks, configured);
   assert.equal(price.avg_miner_reward_atoms, null);
   assert.equal(price.avg_coinbase_payout_atoms, '5000000000');
-  assert.equal(price.assumptions.reward_basis, 'native_coinbase_payout');
+  assert.equal(price.assumptions.reward_basis, 'native_coinbase_payout_share');
+  assert.deepEqual(price.assumptions.reward_share, {numerator: '1', denominator: '2'});
   assert.ok(Number(price.usd_per_xpi) > 0);
   validateRoute('/price', price);
   const buckets = computeEnergyPriceHistory(blocks, {...configured, interval: '1d'});

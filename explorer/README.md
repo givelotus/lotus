@@ -457,10 +457,11 @@ Native Chronik provides canonical block work, timestamps, transaction counts
 and native coinbase output amounts. Its public accounting API does not establish
 gross subsidy, fee burns, circulating supply or allocation of payouts to miner,
 staker and treasury roles; those fields are explicitly null. The energy-spend
-reference divides by the qualified native coinbase payout and names its basis
-in the response: the whole payout on the approved public testnet, half of it on
-mainnet (`mainnetRewardShare` in [stats/oracle_web.go](stats/oracle_web.go),
-owner decision 2026-12-23). A payout outside the qualified output format leaves
+reference divides by half of the qualified native coinbase payout on mainnet
+and the approved public testnet, and names that basis in the response
+(`rewardShare` in [stats/oracle_web.go](stats/oracle_web.go), mirrored by
+`REWARD_SHARE` in [src/oracle.ts](src/oracle.ts); owner decisions 2026-12-23).
+A payout outside the qualified output format leaves
 the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed
 native observations return the canonical API error envelope.
 

@@ -645,7 +645,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		networkLabel:     "TESTNET · LOTUS",
 		nativeHrp:        "txpi",
 		testnetReference: true,
-		rewardBasis:      testnetRewardBasis,
+		rewardBasis:      rewardShare,
 	}
 	memFS := fstest.MapFS{
 		"index.html": {Data: []byte(`<body data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-hash-order="" data-daily-stats=""><div aria-label="Network" hidden></div><p>LOTUS EXPLORER</p><form id="connect"></form></body>`)},

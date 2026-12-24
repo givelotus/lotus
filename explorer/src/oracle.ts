@@ -104,15 +104,23 @@ export interface SupplyReconciliationInput {
   grossIssuanceAtoms: bigint | null;
 }
 
-export type RewardBasis = 'verified_miner_reward' | 'native_coinbase_payout' | 'native_coinbase_payout_share';
+export type RewardBasis = 'verified_miner_reward' | 'native_coinbase_payout_share';
 
-/** The fraction of each priced coinbase payout a share basis divides by. */
-export interface RewardShare { numerator: bigint; denominator: bigint }
+/**
+ * The owner's chosen basis for every priced network: half of each priced
+ * native coinbase payout. Mirrors rewardShare in stats/oracle_web.go.
+ */
+export const REWARD_SHARE = { numerator: 1n, denominator: 2n } as const;
+
+/** The response fields that name a basis: reward_basis, and reward_share for the payout share. */
+export function rewardBasisFields(basis: RewardBasis) {
+  return basis === 'native_coinbase_payout_share'
+    ? { reward_basis: basis, reward_share: { numerator: REWARD_SHARE.numerator.toString(), denominator: REWARD_SHARE.denominator.toString() } }
+    : { reward_basis: basis };
+}
 
 export interface OracleScheduleOptions {
   rewardBasis?: RewardBasis;
-  /** Required with `native_coinbase_payout_share`: floor(summed payout × numerator / denominator). */
-  rewardShare?: RewardShare;
   efficiencySchedule?: readonly EfficiencyScheduleEntry[];
   electricitySchedule?: readonly ElectricityRateEntry[];
   observedAt?: string;
@@ -266,7 +274,7 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
     usd = usd && groupEnergy && r && r.n > 0n ? add(usd, multiply(groupEnergy, r)) : null;
     payout = payout !== null && group.payoutAtoms !== null ? payout + group.payoutAtoms : null;
   }
-  const share = (atoms: bigint | null) => atoms !== null && options.rewardShare ? atoms * options.rewardShare.numerator / options.rewardShare.denominator : atoms;
+  const share = (atoms: bigint | null) => atoms !== null && options.rewardBasis === 'native_coinbase_payout_share' ? atoms * REWARD_SHARE.numerator / REWARD_SHARE.denominator : atoms;
   payout = share(payout);
   for (const contribution of contributions.values()) contribution.payout = share(contribution.payout);
   const denominator = payout !== null && payout > 0n && groups.length ? rational(payout, ATOMS_PER_XPI) : null;
@@ -278,11 +286,6 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
     contributions:[...contributions.values()].map(g=>({efficiency_observation_id:g.efficiency,electricity_observation_id:g.electricity,
       group_count:g.groups.toString(),expected_work:g.work?.toString()??null,reward_atoms:g.payout?.toString()??null})),
   };
-}
-
-function rewardShareField(options: OracleScheduleOptions) {
-  const share = options.rewardShare;
-  return share ? { reward_share: { numerator: share.numerator.toString(), denominator: share.denominator.toString() } } : {};
 }
 
 function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: OracleScheduleOptions) {
@@ -334,8 +337,7 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
       avg_coinbase_payout_atoms: grossPayout === null || priceCount === 0n ? null : (grossPayout / priceCount).toString(),
     } : {}),
     assumptions: {
-      reward_basis: basis,
-      ...rewardShareField(options),
+      ...rewardBasisFields(basis),
       algorithm: 'BLAKE3',
       hardware_profile: eff?.hardwareProfile ?? (reference.efficiencies.length > 1 ? 'multiple' : 'unavailable'),
       efficiency_j_per_gh: eff ? String(eff.efficiencyJPerGh) : null,
@@ -398,7 +400,6 @@ export function computeEnergyPriceHistory(
       efficiencySchedule: effSchedule,
       electricitySchedule: rateSchedule,
       ...(options.rewardBasis ? { rewardBasis: options.rewardBasis } : {}),
-      ...(options.rewardShare ? { rewardShare: options.rewardShare } : {}),
       observedAt: isoUtc(last.time),
     });
     const avgDiff = averageDifficulty(blocks);
@@ -416,8 +417,7 @@ export function computeEnergyPriceHistory(
       avg_miner_reward_atoms: snap.avg_miner_reward_atoms,
       ...(options.rewardBasis && options.rewardBasis !== 'verified_miner_reward' ? {
         avg_coinbase_payout_atoms: snap.avg_coinbase_payout_atoms,
-        reward_basis: options.rewardBasis,
-        ...rewardShareField(options),
+        ...rewardBasisFields(options.rewardBasis),
       } : {}),
       efficiency_j_per_gh: snap.assumptions.efficiency_j_per_gh,
       usd_per_kwh: snap.assumptions.usd_per_kwh,

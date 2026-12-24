@@ -12,7 +12,7 @@ export const price = {
   window_blocks:'144',avu_per_xpi:avuValue,usd_per_xpi:priceValue,kwh_per_block:'0.00000000165494949494949512509236',
   expected_hashes_per_block:'131072',hashrate_hs:'94',avg_miner_reward_atoms:null,avg_coinbase_payout_atoms:'5000000012',
   qualification:{network:'testnet',commercial_eligible:false,chain:'qualified',assumptions:'model',electricity:'stale',reference_eligible:true,strict_eligible:false},
-  assumptions:{reward_basis:'native_coinbase_payout',algorithm:'BLAKE3',hardware_profile:'test-only model',
+  assumptions:{reward_basis:'native_coinbase_payout_share',reward_share:{numerator:'1',denominator:'2'},algorithm:'BLAKE3',hardware_profile:'test-only model',
     efficiency_j_per_gh:'45.4545',usd_per_kwh:'0.0952',rate_source:'Synthetic fixture electricity',rate_effective_date:'2026-09-01'},
 };
 export const stats = {
@@ -37,7 +37,7 @@ export function history(url, options={}) {
     bucket_start:iso(t),from_height:String(i+1),through_height:String(i+1),block_count:'1',
     avu_per_xpi:avuValue,usd_per_xpi:i===3?null:priceValue,avg_difficulty:'0.003181',hashrate_hs:'94',
     avg_miner_reward_atoms:null,avg_coinbase_payout_atoms:'5000000012',efficiency_j_per_gh:'45.4545',
-    usd_per_kwh:'0.0952',reward_basis:'native_coinbase_payout',provisional:i===2,
+    usd_per_kwh:'0.0952',reward_basis:'native_coinbase_payout_share',reward_share:{numerator:'1',denominator:'2'},provisional:i===2,
   }) : ({
     bucket_start:iso(t),from_height:String(i+1),through_height:String(i+1),block_count:'1',
     avg_difficulty:'0.003181',hashrate_hs:i===3?null:'94',avg_block_interval_secs:null,non_coinbase_tx_count:'1',

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {
   DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS, METHODOLOGY_VERSION, computeEnergyPriceSnapshot,
-  computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory,
+  computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory, REWARD_SHARE, rewardBasisFields,
 } from './dist/oracle.js';
 import {bundledDatasets,datasets,schedules,qualify,validDate} from './economic-data.mjs';
 import {durableSeries,durableItems} from './durable-history.mjs';
@@ -84,20 +84,14 @@ async function loadDatasets(context, signal, asKnownAt, sourceRange=null, allRev
   ]);
   return datasets(electricity,efficiency);
 }
-// The owner's chosen mainnet basis: half of each priced native coinbase payout.
-export const MAINNET_REWARD_SHARE={numerator:1n,denominator:2n};
-/** What the energy-spend reference divides by on this network. */
-export function rewardBasisFor(testnet,mainnet){
-  if(testnet)return {rewardBasis:'native_coinbase_payout'};
-  if(mainnet)return {rewardBasis:'native_coinbase_payout_share',rewardShare:MAINNET_REWARD_SHARE};
-  return {rewardBasis:'verified_miner_reward'};
+/** What the energy-spend reference divides by: the payout share on priced networks. */
+export function rewardBasisFor(priced){
+  return {rewardBasis:priced?'native_coinbase_payout_share':'verified_miner_reward'};
 }
-function basisFields(basis){
-  return {reward_basis:basis.rewardBasis,...(basis.rewardShare?{reward_share:{numerator:String(basis.rewardShare.numerator),denominator:String(basis.rewardShare.denominator)}}:{})};
-}
-function methodology(testnet,identity,basis=rewardBasisFor(testnet,false)){
-  return {...basisFields(basis),
-    ...(basis.rewardShare?{reward_basis_rule:'matching_reward_atoms = floor(sum of priced native coinbase payout atoms × 1/2); genesis excluded.'}:{}),
+function methodology(testnet,identity,basis=rewardBasisFor(testnet)){
+  const priced=basis.rewardBasis!=='verified_miner_reward';
+  return {...rewardBasisFields(basis.rewardBasis),
+    ...(priced?{reward_basis_rule:`matching_reward_atoms = floor(sum of priced native coinbase payout atoms × ${REWARD_SHARE.numerator}/${REWARD_SHARE.denominator}); genesis excluded.`}:{}),
     methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
     sources:{electricity:{series_id:'EIA-EPM-5.3-US-industrial-monthly',provider:'U.S. Energy Information Administration',unit:'USD/kWh',
       source_url:'https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx',provenance_url:'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_03',kind:'industrial retail, not wholesale'},
@@ -111,7 +105,7 @@ function methodology(testnet,identity,basis=rewardBasisFor(testnet,false)){
     precision:'Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.',
     historical_selection:'UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.',
     source_freshness:'Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Measured complete-trial efficiency requires curated source health and an effective date at most 365 days old. Model assumptions are not measured benchmarks.',
-    limits:'Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
+    limits:'Native coinbase payout share excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
     merchant_policy:'No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.'};
 }
 function metricsFrom(blocksAsc){
@@ -169,7 +163,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const observation=await source.collect({windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
   if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
-  const basis=rewardBasisFor(testnetReference,context.mainnet===true);
+  const basis=rewardBasisFor(testnetReference||context.mainnet===true);
   if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity,basis),observation);
   let dataset, data, items, historyCoverage, historyRevision;
   const observedAt=new Date(context.now?.()??Date.now()).toISOString();

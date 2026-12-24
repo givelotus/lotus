@@ -1,4 +1,4 @@
-import {computeReference} from './dist/oracle.js';
+import {computeReference,rewardBasisFields} from './dist/oracle.js';
 import {decimalText,rational} from './dist/exact-decimal.js';
 import {datasets,schedules} from './economic-data.mjs';
 
@@ -84,8 +84,7 @@ export function durableItems(series, sourceData, route, basis, asKnownAt) {
     const e = ref.efficiencies[0], r = ref.rates[0];
     return {...common,avu_per_xpi:ref.avu,usd_per_xpi:ref.usd,expected_work:b.expected_work,matching_reward_atoms:ref.payout?.toString()??null,
       avg_miner_reward_atoms:null,avg_coinbase_payout_atoms:average(payout,priced),
-      reward_basis:basis.rewardBasis,
-      ...(basis.rewardShare?{reward_share:{numerator:String(basis.rewardShare.numerator),denominator:String(basis.rewardShare.denominator)}}:{}),
+      ...rewardBasisFields(basis.rewardBasis),
       efficiency_j_per_gh:e?String(e.efficiencyJPerGh):null,usd_per_kwh:r?String(r.usdPerKwh):null,
       efficiency_observation_id:e?.observationId??null,electricity_observation_id:r?.observationId??null,
       energy_assumption_status:e?.status??'unavailable',

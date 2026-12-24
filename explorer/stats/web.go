@@ -641,13 +641,9 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 
 	cfg.testnetReference = qualifiedPublicTestnet && matchesRegistry && checkpoint == profile.Block1RPCHex
-	switch {
-	case cfg.testnetReference:
-		cfg.rewardBasis = testnetRewardBasis
-	case mainnet:
-		cfg.rewardBasis = mainnetRewardShare
-	default:
-		cfg.rewardBasis = unobservedReward
+	cfg.rewardBasis = unobservedReward
+	if cfg.testnetReference || mainnet {
+		cfg.rewardBasis = rewardShare
 	}
 	switch {
 	case profile.RPCNetwork == "regtest":
