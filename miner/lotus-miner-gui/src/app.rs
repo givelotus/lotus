@@ -154,7 +154,6 @@ impl GuiSettings {
         let worker_id =
             v2_rpc::resolve_worker_id(&self.payout_address, &self.worker_label, &pool_url)
                 .map_err(|err| err.to_string())?;
-        v2_rpc::check_message(&self.message).map_err(|err| format!("Block message: {err}"))?;
         Ok((pool_url, worker_id))
     }
 
@@ -906,10 +905,17 @@ impl MinerApp {
                             );
                             let message_bytes = self.settings.message.len();
                             if message_bytes > 0 {
-                                ui.label(format!(
-                                    "{message_bytes} / {} bytes",
-                                    v2_rpc::MAX_MESSAGE_BYTES
-                                ));
+                                ui.horizontal(|ui| {
+                                    ui.label(format!(
+                                        "{message_bytes} / {} bytes",
+                                        v2_rpc::MAX_MESSAGE_BYTES
+                                    ));
+                                    if let Some(warning) =
+                                        v2_rpc::shortened_warning(&self.settings.message)
+                                    {
+                                        ui.colored_label(p.warning, "⚠").on_hover_text(warning);
+                                    }
+                                });
                             }
 
                             ui.add_space(5.0);
@@ -2055,7 +2061,7 @@ mod tests {
     }
 
     #[test]
-    fn start_is_refused_for_a_message_the_pool_would_not_take() {
+    fn a_message_of_any_length_starts() {
         let address = "xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx";
         let form = |message: String| GuiSettings {
             payout_address: address.to_string(),
@@ -2063,11 +2069,9 @@ mod tests {
             message,
             ..GuiSettings::default()
         };
-        assert!(form("🌱".repeat(256)).pool_target().is_ok());
-        assert!(form(format!("{}x", "🌱".repeat(256)))
-            .pool_target()
-            .unwrap_err()
-            .starts_with("Block message:"));
+        for message in ["🌱".repeat(256), format!("{}x", "🌱".repeat(256))] {
+            assert!(form(message).pool_target().is_ok());
+        }
     }
 
     #[test]

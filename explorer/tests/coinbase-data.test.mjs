@@ -31,7 +31,8 @@ test('a pool miner message reads as text at any height', () => {
   assert.deepEqual(coinbaseText('02e803' + tail), ['Let there be light.']);
   // A height up to 16 is OP_1..OP_16.
   assert.deepEqual(coinbaseText('53' + tail), ['Let there be light.']);
-  // A height whose bytes are text, 16706, is not read as part of it.
+  // Heights whose own bytes are text, 33 ("!") and 16706 ("BA").
+  assert.deepEqual(coinbaseText('0121' + tail), ['Let there be light.']);
   assert.deepEqual(coinbaseText('024241' + tail), ['Let there be light.']);
   // The longest message the pool takes, 1,024 bytes, in a two-byte-length push.
   const long = 'x'.repeat(1024);

@@ -91,7 +91,8 @@ letters, digits, `_` or `-`. `--worker-id` also accepts a full
 file, or the Block Message field of the desktop miner) asks the pool to write
 that text into the coinbase of a block found on your jobs, where the explorer
 shows it. A message is at most 1,024 bytes of UTF-8 (an emoji is four); the
-miner refuses a longer one before it starts. See
+miner shortens a longer one, between characters, and says so. It also says when
+the pool does not support messages. See
 [Coinbase message](../docs/lotus/mining-pool.md#coinbase-message).
 
 ## Mine on your own node

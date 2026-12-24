@@ -70,7 +70,7 @@ args:
                   takes_value: true
         - message:
                   long: message
-                  help: "Text for the coinbase of a block the pool finds on your job (optional); left out when the block has no room for it"
+                  help: "Text for the coinbase of a block the pool finds on your job (optional); at most 1024 bytes of UTF-8, a longer one is shortened"
                   takes_value: true
         - device:
                   long: device

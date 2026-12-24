@@ -229,7 +229,7 @@ Pool status (`getpoolinfo`, `GET /pool/stats`) includes `enabled`, `payout_ready
 
 - Worker status (`getpoolworker`, `GET /pool/stats?worker=`) includes `worker_id`, `nonce_prefix`, `share_target`, `accepted_shares`, `rejected_shares`, `worker_blocks_found`, `cumulative_work`, `estimated_hashrate`, `is_newsletter_subscriber`, `newsletter_credits_usd_cents`, `subscription_unlocked`, plus the pool-wide observations `active_workers`, `pool_hashrate`, `blocks_found` and `unpaid_recipients`.
 - Known workers also return `nonce_prefix_hex`.
-- It also returns `unpaid_weight`, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, `paid_next_block`, whether a block found now would pay that address, and `expected_payment_sats`, how much, on the terms of the last job.
+- It also returns `unpaid_weight`, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, `paid_next_block`, whether a block found now would pay that address, and `expected_payment_sats`, how much, on the terms of the last job. When a job on the same tip pays fewer workers to make room for a message, `paid_next_block` is true only if that job would pay the address too, and `expected_payment_sats` is the smaller of the two payments.
 - These change with every share the pool accepts.
 - An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.
 - Reading its stats leaves it unregistered.

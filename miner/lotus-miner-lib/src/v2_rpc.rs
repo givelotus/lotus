@@ -46,15 +46,26 @@ pub const POOL_PROTOCOL: u64 = 1;
 /// `POOL_MAX_MESSAGE_BYTES`), in bytes of UTF-8.
 pub const MAX_MESSAGE_BYTES: usize = 1024;
 
-/// Refuse a message the pool would not write, before anything is sent.
-pub fn check_message(message: &str) -> Result<()> {
-    if message.len() > MAX_MESSAGE_BYTES {
-        bail!(
-            "the message is {} bytes of UTF-8; the pool takes at most {MAX_MESSAGE_BYTES}",
-            message.len()
-        );
+/// The start of `message` that the pool takes: at most [`MAX_MESSAGE_BYTES`]
+/// bytes of UTF-8, never ending inside a character.
+pub fn shorten_message(message: &str) -> &str {
+    let mut end = message.len().min(MAX_MESSAGE_BYTES);
+    while !message.is_char_boundary(end) {
+        end -= 1;
     }
-    Ok(())
+    &message[..end]
+}
+
+/// What to tell the user about a message that [`shorten_message`] cuts.
+pub fn shortened_warning(message: &str) -> Option<String> {
+    let kept = shorten_message(message).len();
+    (kept < message.len()).then(|| {
+        format!(
+            "Your message was shortened to {kept} bytes: you entered {} and the limit is \
+             {MAX_MESSAGE_BYTES}",
+            message.len()
+        )
+    })
 }
 
 /// Default worker label appended when only a payout address is provided.
@@ -479,10 +490,15 @@ impl PoolClient {
         })
     }
 
-    /// Ask for `message` in the coinbase of every block found on this client's jobs.
+    /// Ask for `message`, shortened to what the pool takes, in the coinbase of
+    /// every block found on this client's jobs.
     pub fn with_message(mut self, message: &str) -> Self {
-        self.message = message.to_string();
+        self.message = shorten_message(message).to_string();
         self
+    }
+
+    pub fn has_message(&self) -> bool {
+        !self.message.is_empty()
     }
 
     /// The `/pool/jobs` URL for a query, with the message when there is one.
@@ -990,13 +1006,39 @@ mod tests {
     }
 
     #[test]
-    fn messages_are_counted_in_utf8_bytes() {
-        assert!(check_message("").is_ok());
-        assert!(check_message(&"x".repeat(MAX_MESSAGE_BYTES)).is_ok());
-        assert!(check_message(&"x".repeat(MAX_MESSAGE_BYTES + 1)).is_err());
-        // 256 four-byte characters are 1,024 bytes; one more is too many.
-        assert!(check_message(&"🌱".repeat(256)).is_ok());
-        assert!(check_message(&format!("{}x", "🌱".repeat(256))).is_err());
+    fn a_long_message_is_shortened_between_characters() {
+        let x = "x".repeat(MAX_MESSAGE_BYTES);
+        let trees = "🌱".repeat(256);
+        // Up to 1,024 bytes of UTF-8 a message is sent as it is.
+        for message in ["", "Let there be light.", &x, &trees] {
+            assert_eq!(shorten_message(message), message);
+            assert_eq!(shortened_warning(message), None);
+        }
+        assert_eq!(shorten_message(&format!("{x}y")), x);
+        assert_eq!(shorten_message(&format!("{trees}🌱")), trees);
+        // A character that would cross the limit is left out whole.
+        for (fill, end) in [(1021, "🌱"), (1022, "🌱"), (1023, "🌱"), (1023, "é")] {
+            let kept = "x".repeat(fill);
+            let message = format!("{kept}{end}");
+            assert_eq!(shorten_message(&message), kept);
+            assert_eq!(
+                shortened_warning(&message).unwrap(),
+                format!(
+                    "Your message was shortened to {fill} bytes: you entered {} and the limit is \
+                     1024",
+                    message.len()
+                )
+            );
+        }
+        // What is sent is the shortened message.
+        let client = PoolClient::new("http://127.0.0.1:11604").unwrap();
+        assert_eq!(
+            client
+                .with_message(&format!("{x}y"))
+                .jobs_url("worker=a".to_string())
+                .unwrap(),
+            format!("http://127.0.0.1:11604/pool/jobs?worker=a&message={x}")
+        );
     }
 
     #[test]

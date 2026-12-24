@@ -603,7 +603,7 @@
 <ul>
 <li>Worker status (<code>getpoolworker</code>, <code>GET /pool/stats?worker=</code>) includes <code>worker_id</code>, <code>nonce_prefix</code>, <code>share_target</code>, <code>accepted_shares</code>, <code>rejected_shares</code>, <code>worker_blocks_found</code>, <code>cumulative_work</code>, <code>estimated_hashrate</code>, <code>is_newsletter_subscriber</code>, <code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code>, plus the pool-wide observations <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code> and <code>unpaid_recipients</code>.</li>
 <li>Known workers also return <code>nonce_prefix_hex</code>.</li>
-<li>It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job.</li>
+<li>It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job. When a job on the same tip pays fewer workers to make room for a message, <code>paid_next_block</code> is true only if that job would pay the address too, and <code>expected_payment_sats</code> is the smaller of the two payments.</li>
 <li>These change with every share the pool accepts.</li>
 <li>An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.</li>
 <li>Reading its stats leaves it unregistered.</li>
