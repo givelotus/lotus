@@ -8,7 +8,8 @@
 //!   with an assigned 24-bit `nonce_prefix` (40-bit local nonce space). An
 //!   optional `&message=<percent-encoded UTF-8>` asks the pool to write that
 //!   text into the coinbase of a block found on the job; the reply's
-//!   `message_included` and `message_room` say whether it fit.
+//!   `message_included` says whether it went in. A message is at most
+//!   [`MAX_MESSAGE_BYTES`] bytes of UTF-8.
 //! - `POST /pool/submit` with `Content-Type: application/json` and body
 //!   `{"job_id":"...","worker":"...","nonce":"..."}` — submit a share or block.
 //!
@@ -41,6 +42,21 @@ use crate::v2_search::SearchJob;
 pub const POOL_NONCE_BITS: u32 = 40;
 /// The `protocol` number of a `/pool/jobs` reply this miner implements.
 pub const POOL_PROTOCOL: u64 = 1;
+/// The longest message the pool writes into a coinbase (lotusd's
+/// `POOL_MAX_MESSAGE_BYTES`), in bytes of UTF-8.
+pub const MAX_MESSAGE_BYTES: usize = 1024;
+
+/// Refuse a message the pool would not write, before anything is sent.
+pub fn check_message(message: &str) -> Result<()> {
+    if message.len() > MAX_MESSAGE_BYTES {
+        bail!(
+            "the message is {} bytes of UTF-8; the pool takes at most {MAX_MESSAGE_BYTES}",
+            message.len()
+        );
+    }
+    Ok(())
+}
+
 /// Default worker label appended when only a payout address is provided.
 pub const DEFAULT_WORKER_LABEL: &str = "miner";
 /// Default backoff when an HTTP 429 response omits a valid `Retry-After` header.
@@ -260,9 +276,9 @@ pub struct NetworkJob {
     pub chain_id: [u8; 32],
     pub prev_block_hash: String,
     /// Whether the job's coinbase carries the miner's message, and the most
-    /// bytes of message it had room for; `None` when no message was sent.
+    /// bytes a message may be; `None` when no message was sent.
     pub message_included: Option<bool>,
-    pub message_room: Option<u64>,
+    pub message_max_bytes: Option<u64>,
 }
 
 impl NetworkJob {
@@ -376,7 +392,7 @@ impl NetworkJob {
             chain_id,
             prev_block_hash,
             message_included: job.get("message_included").and_then(Value::as_bool),
-            message_room: job.get("message_room").and_then(Value::as_u64),
+            message_max_bytes: job.get("message_max_bytes").and_then(Value::as_u64),
         })
     }
 }
@@ -960,14 +976,27 @@ mod tests {
     fn reads_whether_the_message_fit() {
         let mut job = sample_pool_job("txpi1pqqqq.rig1");
         let parsed = NetworkJob::from_pool_job(&job, None).unwrap();
-        assert_eq!((parsed.message_included, parsed.message_room), (None, None));
+        assert_eq!(
+            (parsed.message_included, parsed.message_max_bytes),
+            (None, None)
+        );
         job["message_included"] = json!(false);
-        job["message_room"] = json!(37);
+        job["message_max_bytes"] = json!(1024);
         let parsed = NetworkJob::from_pool_job(&job, None).unwrap();
         assert_eq!(
-            (parsed.message_included, parsed.message_room),
-            (Some(false), Some(37))
+            (parsed.message_included, parsed.message_max_bytes),
+            (Some(false), Some(1024))
         );
+    }
+
+    #[test]
+    fn messages_are_counted_in_utf8_bytes() {
+        assert!(check_message("").is_ok());
+        assert!(check_message(&"x".repeat(MAX_MESSAGE_BYTES)).is_ok());
+        assert!(check_message(&"x".repeat(MAX_MESSAGE_BYTES + 1)).is_err());
+        // 256 four-byte characters are 1,024 bytes; one more is too many.
+        assert!(check_message(&"🌱".repeat(256)).is_ok());
+        assert!(check_message(&format!("{}x", "🌱".repeat(256))).is_err());
     }
 
     #[test]

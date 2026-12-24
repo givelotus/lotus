@@ -31,9 +31,9 @@ test('a pool miner message reads as text at any height', () => {
   assert.deepEqual(coinbaseText('02e803' + tail), ['Let there be light.']);
   // A height up to 16 is OP_1..OP_16.
   assert.deepEqual(coinbaseText('53' + tail), ['Let there be light.']);
-  // A message of more than 255 bytes, the longest a coinbase data can hold.
-  const long = 'x'.repeat(8167);
-  assert.deepEqual(coinbaseText('02e803' + '0010' + '11'.repeat(16) + '4de71f' + Buffer.from(long).toString('hex')), [long]);
+  // The longest message the pool takes, 1,024 bytes, in a two-byte-length push.
+  const long = 'x'.repeat(1024);
+  assert.deepEqual(coinbaseText('02e803' + '0010' + '11'.repeat(16) + '4d0004' + Buffer.from(long).toString('hex')), [long]);
 });
 
 test('coinbase data that is not a push sequence shows its text runs; binary shows none', () => {

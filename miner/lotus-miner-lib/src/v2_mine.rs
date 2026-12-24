@@ -419,9 +419,9 @@ async fn job_watcher(
                         (
                             LogSeverity::Warn,
                             format!(
-                                "Your message does not fit in this block's coinbase ({} bytes \
-                                 free); mining without it",
-                                job.message_room.unwrap_or(0)
+                                "The pool did not take your message (at most {} bytes); mining \
+                                 without it",
+                                job.message_max_bytes.unwrap_or(0)
                             ),
                         )
                     });
@@ -603,6 +603,7 @@ pub async fn run_cancellable(
     if control.is_stopped() {
         return Ok(V2Stats::default());
     }
+    crate::v2_rpc::check_message(&config.message)?;
     let pool = PoolClient::new(&config.pool_url)?.with_message(&config.message);
     log.info(format!(
         "Lotus pool {}, worker {}, {}",
@@ -833,7 +834,7 @@ mod tests {
             chain_id: [0; 32],
             prev_block_hash: String::new(),
             message_included: None,
-            message_room: None,
+            message_max_bytes: None,
         }
     }
 

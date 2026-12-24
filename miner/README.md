@@ -90,8 +90,8 @@ letters, digits, `_` or `-`. `--worker-id` also accepts a full
 `--message "Let there be light."` (or `message` under `[v2]` in the config
 file, or the Block Message field of the desktop miner) asks the pool to write
 that text into the coinbase of a block found on your jobs, where the explorer
-shows it. It goes in after the payouts, in the room they leave, and is left
-out of a block that has no room for it; the miner logs when that happens. See
+shows it. A message is at most 1,024 bytes of UTF-8 (an emoji is four); the
+miner refuses a longer one before it starts. See
 [Coinbase message](../docs/lotus/mining-pool.md#coinbase-message).
 
 ## Mine on your own node

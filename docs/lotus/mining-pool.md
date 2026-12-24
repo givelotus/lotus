@@ -41,7 +41,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | `longpoll` | `1` or `true` waits for a change of the active tip before building the job. |
 | `timeout_ms` | Long-poll wait in milliseconds, clamped to 10 through 30,000. Default 15,000. The server adds up to 10% jitter in either direction and clamps again. |
 | `sse`, `format` | `sse=1`, `sse=true` or `format=sse` selects SSE as `Accept: text/event-stream` does. |
-| `message` | Optional bytes, percent-encoded (`+` is a space), for the coinbase of a block found on the job. See [Coinbase message](#coinbase-message). Absent or empty asks for none. |
+| `message` | Optional bytes, at most 1,024, percent-encoded (`+` is a space), for the coinbase of a block found on the job. See [Coinbase message](#coinbase-message). Absent or empty asks for none. |
 
 ### Errors
 
@@ -79,7 +79,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | `share_target`, `network_target`, `target` | 32-byte targets in integer display order, as 64 hex digits. `target` aliases `share_target`. The network target is decoded from compact `bits`. |
 | `coinbase_tx_hex`, `coinbase_outputs` | Version-7 coinbase serialization and ordered output descriptions. Each description has integer `value_sats` in atomic units, `script_hex` containing the native wire output bytes for the amount and branch/path policy, and `branch_root` in standalone text hash order (byte-reversed on `reverse-native` nodes; raw digest order on `preview.7`). |
 | `operator_fee_bps`, `operator_address`, `operator_commission_sats`, `worker_reward_sats` | Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job. |
-| `message_included`, `message_room` | Present only when the request carried a message: whether the job's coinbase carries it, and the most bytes of message this job's coinbase had room for. |
+| `message_included`, `message_max_bytes` | Present only when the request carried a message: whether the job's coinbase carries it, and the most bytes a message may be (1,024). |
 
 A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by up to 75% on mainnet and testnet (15% on regtest) when the average interval is under 80% of `-pooltargetspacing`, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).
 
@@ -87,10 +87,9 @@ A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps 
 
 A worker may send a message with its job request: the `message` query parameter of `/pool/jobs`, or the third parameter of `getminingjob`. The pool pushes its bytes, unchanged, as the last data push of the job's coinbase data, after the block height, `OP_0` and the job's 16-byte tag. A block found on that job carries the message; the explorer shows a push that is readable text as the block's coinbase message.
 
-- The message goes in after the payouts, so it never changes who is paid or how much.
-- It has the room the payouts leave under two limits consensus already sets: coinbase data of at most 8,192 bytes, and a coinbase of at most 10,000 bytes. Nothing else limits it, except that an HTTP request line and headers may be at most 8,192 bytes, so a long message, or one of many non-ASCII bytes (three characters each when percent-encoded), is sent through `getminingjob` instead.
-- With few outputs the data limit applies: about 8,167 bytes. Each coinbase output takes about 45 bytes, so past about 39 outputs the coinbase limit applies and the room is about 9,932 − 45 × outputs bytes; a coinbase filled with worker outputs leaves a few dozen bytes or none.
-- A message that does not fit whole is left out, and the job is handed out without it (`message_included: false`). The pool does not shorten it.
+- A message may be at most 1,024 bytes (`POOL_MAX_MESSAGE_BYTES`). This is a pool rule; the consensus limits (coinbase data of at most 8,192 bytes, a coinbase of at most 10,000 bytes) are unchanged.
+- A message of up to 1,024 bytes always goes in. When the payouts leave too little room, the job pays fewer workers: the payout rule (see [Who is paid](#payout-calculation)) runs with just enough fewer worker outputs, at most 23 fewer (each takes about 45 bytes). The rule itself picks who is paid with fewer outputs, the heaviest unpaid work first and the oldest after, so those left out are the ones it would have reached last; no new choice is made. The worker reward is the same, split among those paid; the workers left out keep their unpaid work, and later blocks pay it as usual.
+- A longer message is left out, and the job is handed out without it (`message_included: false`, with `message_max_bytes`). The pool does not shorten it.
 - A request without a message gets the job it got before, with no message fields.
 
 ## Work and submission
