@@ -315,7 +315,7 @@ async function inspectWire(offset = '0') {
         <dl v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
           <div class="fact">
             <dt>{{ message.label }}</dt>
-            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><bdi class="coinbase-data-text">{{ text }}</bdi></dd>
+            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><CoinbaseMessage class="coinbase-data-text" :text="text" /></dd>
           </div>
         </dl>
         <FactList :facts="facts" grid />

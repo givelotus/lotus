@@ -136,7 +136,7 @@ const nextHeight = computed(() => {
       </UiCard>
       <section v-if="minerMessage !== null" class="explorer-panel miner-message" data-testid="miner-message">
         <h3 class="explorer-panel__title">Coinbase message</h3>
-        <p><bdi class="miner-message-text">{{ minerMessage }}</bdi></p>
+        <p><CoinbaseMessage class="miner-message-text" :text="minerMessage" /></p>
         <p class="explorer-muted">Public block data. The author is unverified.</p>
       </section>
       <RecordMount :nodes="transactionNodes" />

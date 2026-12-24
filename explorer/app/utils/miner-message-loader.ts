@@ -4,7 +4,7 @@ import { readWire } from './coinbase-data-loader';
 
 /**
  * Reads the coinbase miner message for a block's transaction page. Returns the
- * decoded text (untrusted: render with text interpolation only) or null.
+ * decoded text (untrusted: render with CoinbaseMessage) or null.
  */
 export async function loadMinerMessage(transactions: Envelope, pinned: PinnedView): Promise<string | null> {
   const coinbase = (transactions.data.items as Json[]).map(object).find(tx => object(tx.location).tx_index === '0');

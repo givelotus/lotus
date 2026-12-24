@@ -11,7 +11,11 @@ index for block locations, transaction history and wire bytes.
 A block can display a **Coinbase message** from a recognized Lotus
 `lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
 bounded wire reference in the same pinned observation and shows valid text
-in isolation. Unrecognized or invalid messages remain opaque. Inclusion
+in isolation. Tabs and line breaks show as written; any other control character,
+a text-direction mark or invalid UTF-8 leaves the message as hex. On this page
+and the transaction page an `https://` address becomes a link when its host is
+plain ASCII and not `xn--` ([src/message-text.ts](src/message-text.ts)).
+Unrecognized or invalid messages remain opaque. Inclusion
 commits the bytes, but establishes no authorship.
 
 A transaction page shows each coinbase input's data as exact hex and, for each
