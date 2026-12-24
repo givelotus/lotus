@@ -39,39 +39,13 @@ test('inputCard renders non-null coinbase parent_block_selector as a link and nu
  win.happyDOM.abort();
 });
 
-test('block and transaction overviews reflect the published block finalization', async t => {
-  const win = new Window({url: 'http://127.0.0.1:9000/'});
-  t.after(() => win.happyDOM.abort());
-  globalThis.document = win.document;
-  const {blockSummary, transactionSummary} = await import('../dist/records.js');
-  for (const [finality, blockStatus, expectedBadge] of [
-    ['unknown', 'Unknown', 'Confirmed · 20 blocks'],
-    ['finalized', 'Yes', 'Finalized'],
-  ]) {
-    const [statusBar] = transactionSummary(
-      {...tx, confirmations: '20', finality}, win.document.createElement('pre'),
-    );
-    assert.match(statusBar.textContent, new RegExp(expectedBadge));
-    assert.match(statusBar.textContent, /Included in block 0/);
-
-    const [summary] = blockSummary({...block, confirmations: '20', finality});
-    const label = [...summary.querySelectorAll('dt')].find(label => label.textContent === 'Block finalized');
-    assert.equal(label?.nextElementSibling?.textContent, blockStatus);
-  }
-});
-
-test('the genesis block summary names its outputs and reports no reward', async t => {
+test('the genesis block strip card names the block, not a reward', async t => {
   const win = new Window({url: 'http://127.0.0.1:9000/'});
   t.after(() => win.happyDOM.abort());
   globalThis.window = win;
   globalThis.document = win.document;
-  const {blockSummary, recentBlockActivity} = await import('../dist/records.js');
+  const {recentBlockActivity} = await import('../dist/records.js');
   const totals = {spent_atoms: '0', reward_atoms: null, genesis_output_atoms: '100000000', sent_atoms: '0', burned_atoms: '0'};
-  const [summary] = blockSummary({...block, height: '0', confirmations: '15', totals});
-  const labels = [...summary.querySelectorAll('dt')].map(dt => dt.textContent);
-  assert.ok(labels.includes('Genesis outputs'));
-  assert.ok(!labels.includes('Block reward'));
-  assert.equal(summary.querySelectorAll('dd')[labels.indexOf('Genesis outputs')].textContent, '100000000');
   const [, strip] = recentBlockActivity([{...block, height: '0', totals}]);
   assert.equal(strip.querySelector('.block-strip-reward').textContent, 'Genesis');
 });

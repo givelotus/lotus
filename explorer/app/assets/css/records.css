@@ -111,6 +111,7 @@
 }
 .explorer-records .copyable-id {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: .3rem;
   max-inline-size: 100%;
@@ -312,7 +313,7 @@
 .explorer-records .flow-card { padding: .8rem .95rem; border: 1px solid var(--line); border-radius: .65rem; margin: .55rem 0; background: rgba(11, 14, 20, 0.45); min-inline-size: 0; }
 .explorer-records .flow-card dl { grid-template-columns: minmax(6.5rem, 9rem) minmax(0, 1fr); gap: .3rem .75rem; font-size: .87rem; }
 .explorer-records .flow-card dd { font-variant-numeric: tabular-nums; }
-.explorer-records .flow-card .copyable-id { display: flex; max-inline-size: 100%; }
+.explorer-records .flow-card .copyable-id { display: flex; flex-wrap: wrap; max-inline-size: 100%; }
 .explorer-records .flow-card .id-pill {
   display: inline-block;
   max-inline-size: 100%;
@@ -429,7 +430,7 @@
 .explorer-records .tx-index-link { font-weight: 600; text-decoration: none; color: var(--muted); }
 .explorer-records .tx-index-link:hover { color: var(--accent); text-decoration: underline; }
 .explorer-records .tx-col-id { width: auto; }
-.explorer-records .tx-col-id .copyable-id { display: flex; max-inline-size: 100%; }
+.explorer-records .tx-col-id .copyable-id { display: flex; flex-wrap: wrap; max-inline-size: 100%; }
 .explorer-records .tx-col-id .id-pill {
   display: inline-block;
   max-inline-size: 100%;
@@ -1056,3 +1057,7 @@
 .explorer-records .analytics-reference-label { margin-inline-start: .6rem; color: var(--muted); font-size: .8rem; font-weight: 500; }
 .explorer-records .analytics-reference-label::before { content: ''; display: inline-block; inline-size: 1.1rem; margin-inline-end: .35rem; vertical-align: middle; border-block-start: 2px dashed currentColor; }
 
+@media (max-width: 30rem) {
+  .explorer-records .flow-card dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .explorer-records .flow-card dd { margin-block-end: .4rem; }
+}

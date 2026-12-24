@@ -2,7 +2,10 @@
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
-import { appendCoinbaseData, hasNormalizedCoinbaseSelector, inputCard, link, node, outputCard, transactionStatusLabel, transactionSummary } from '~~/src/records';
+import { amount, appendCoinbaseData, formatRelativeAge, hasNormalizedCoinbaseSelector, inputAmount, inputCard, inputSource, link, nativeAmount, outputBadges, outputCard, transactionFinalityBadge, transactionStatusLabel } from '~~/src/records';
+import { coinbaseText } from '~~/src/coinbase-data';
+import type { Fact } from '~/components/FactList.vue';
+import { blockTimeUtc, formatBytes, shortHash } from '~/utils/format';
 import { observeTransaction, watchTransactionButton } from '~~/src/watches';
 import { WatchEvents } from '~~/src/watch-events';
 import { usePageLoad } from '~/composables/usePageLoad';
@@ -18,8 +21,17 @@ const txid = computed(() => String(route.params.txid ?? ''));
 const byHash = computed(() => route.query.by === 'hash');
 useHead(() => ({ title: 'Transaction ' + txid.value.slice(0, 12) + '… · Lotus Explorer' }));
 
-const overviewNodes = shallowRef<Node[]>([]);
-const flowNodes = shallowRef<Node[]>([]);
+const tx = shallowRef<ObjectValue | null>(null);
+const blockTime = ref<Json | null>(null);
+const statusNodes = shallowRef<Node[]>([]);
+const watchNodes = shallowRef<Node[]>([]);
+const inputs = shallowRef<ObjectValue[]>([]);
+const outputs = shallowRef<ObjectValue[]>([]);
+const inputsNext = ref<string | null>(null);
+const outputsNext = ref<string | null>(null);
+const inputCards = shallowRef<Node[]>([]);
+const outputCards = shallowRef<Node[]>([]);
+const messages = shallowRef<{ label: string; texts: string[] }[]>([]);
 const wireNodes = shallowRef<Node[]>([]);
 const pending = ref<{ id: string; status: string } | null>(null);
 const pendingWatch = shallowRef<Node[]>([]);
@@ -29,8 +41,17 @@ let normalizedCoinbase = false;
 let view: PinnedView | undefined;
 
 function reset() {
-  overviewNodes.value = [];
-  flowNodes.value = [];
+  tx.value = null;
+  blockTime.value = null;
+  statusNodes.value = [];
+  watchNodes.value = [];
+  inputs.value = [];
+  outputs.value = [];
+  inputsNext.value = null;
+  outputsNext.value = null;
+  inputCards.value = [];
+  outputCards.value = [];
+  messages.value = [];
   wireNodes.value = [];
   pending.value = null;
   pendingWatch.value = [];
@@ -67,6 +88,85 @@ async function showPending(id: string, signal: AbortSignal): Promise<boolean> {
   return true;
 }
 
+/** Items of one page, checking that the continuation advances. */
+function pageItems(data: ObjectValue, previous: string | null): { items: ObjectValue[]; next: string | null } {
+  const next = data.next_cursor;
+  if (typeof data.exhausted !== 'boolean' || !(next === null || typeof next === 'string') || (!data.exhausted && next === null)) {
+    throw new Error('Invalid page continuation');
+  }
+  if (next !== null && next === previous) throw new Error('Nonadvancing cursor');
+  return { items: (data.items as Json[]).map(object), next };
+}
+
+function withCursor(route: string, cursor: string | null) {
+  return cursor === null ? route : route + '?cursor=' + encodeURIComponent(cursor);
+}
+
+async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string | null) {
+  const id = hash(data.txid), route = '/transactions/by-id/' + id;
+  const blockHeight = String(object(data.location).height);
+  const env = await pinned.get(withCursor(route + '/inputs', cursor));
+  pinned.signal.throwIfAborted();
+  const { items, next } = pageItems(env.data, cursor);
+  const onError = (error: unknown) => load.reportSecondary(error);
+  const cards = items.map(input => {
+    const index = decimal(input.input_index, 4294967295n);
+    const witness = domButton('Witnesses: input ' + index, () => {
+      loadSection(pinned, 'Public witnesses for input ' + index, route + '/witnesses?input_index=' + index, { onError })
+        .then(({ element }) => { wireNodes.value = [...wireNodes.value, element]; }, onError);
+    });
+    return inputCard(input, renderJson(input), witness, blockHeight, true);
+  });
+  const found: { label: string; texts: string[] }[] = [];
+  await Promise.all(items.map(async (input, i) => {
+    if (input.kind !== 'coinbase' && input.kind !== 'legacy_coinbase') return;
+    try {
+      const hex = await loadCoinbaseData(pinned, data, input);
+      if (hex === null) return;
+      const label = input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data';
+      appendCoinbaseData(cards[i]!, hex, label, false);
+      const texts = coinbaseText(hex);
+      if (texts.length) found.push({ label, texts });
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409) throw error;
+      onError(error);
+    }
+  }));
+  if (items.some(hasNormalizedCoinbaseSelector)) normalizedCoinbase = true;
+  inputs.value = [...inputs.value, ...items];
+  inputCards.value = [...inputCards.value, ...cards];
+  messages.value = [...messages.value, ...found];
+  inputsNext.value = next;
+}
+
+async function loadOutputs(pinned: PinnedView, data: ObjectValue, cursor: string | null) {
+  const id = hash(data.txid);
+  const env = await pinned.get(withCursor('/transactions/by-id/' + id + '/outputs', cursor));
+  pinned.signal.throwIfAborted();
+  const { items, next } = pageItems(env.data, cursor);
+  outputs.value = [...outputs.value, ...items];
+  outputCards.value = [...outputCards.value, ...items.map(output => {
+    const index = decimal(output.out_idx, 4294967295n);
+    return outputCard(output, renderJson(output), link('/outputs/' + id + '/' + index, 'Output ' + index), true);
+  })];
+  outputsNext.value = next;
+}
+
+const loadingMore = ref(false);
+async function more(kind: 'inputs' | 'outputs') {
+  const pinned = view, data = tx.value;
+  if (!pinned || !data || loadingMore.value) return;
+  loadingMore.value = true;
+  try {
+    if (kind === 'inputs') await loadInputs(pinned, data, inputsNext.value);
+    else await loadOutputs(pinned, data, outputsNext.value);
+  } catch (error) {
+    if (!pinned.signal.aborted) load.reportSecondary(error);
+  } finally {
+    loadingMore.value = false;
+  }
+}
+
 const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }) => {
   view = pinned;
   const apiRoute = transactionApiRoute(txid.value, byHash.value);
@@ -98,61 +198,81 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
   pinned.signal.throwIfAborted();
   const data = env.data;
   const id = hash(data.txid);
-  const overview = node('section');
-  overview.append(node('h3', 'Overview'), ...transactionSummary(data, renderJson(data)));
-  if (explorer.transactionWatches) overview.append(watchTransactionButton(explorer.transactionWatches, id));
-  const txRoute = '/transactions/by-id/' + id;
-  const blockHeight = String(object(data.location).height);
-  const inputs = document.createElement('div');
-  const outputs = document.createElement('div');
-  const onError = (error: unknown) => load.reportSecondary(error);
-  const coinbaseCards: [ObjectValue, HTMLElement][] = [];
-  const [inputPage] = await Promise.all([
-    loadSection(pinned, 'Inputs', txRoute + '/inputs', {
-      onError,
-      presentation: page => (page.items as Json[]).map(item => {
-        const input = object(item), index = decimal(input.input_index, 4294967295n);
-        const witness = domButton('Witnesses: input ' + index, () => {
-          loadSection(pinned, 'Public witnesses for input ' + index, txRoute + '/witnesses?input_index=' + index, { onError })
-            .then(({ element }) => { wireNodes.value = [...wireNodes.value, element]; }, onError);
-        });
-        const card = inputCard(input, renderJson(input), witness, blockHeight);
-        if (input.kind === 'coinbase' || input.kind === 'legacy_coinbase') coinbaseCards.push([input, card]);
-        return card;
-      }),
-    }, inputs),
-    loadSection(pinned, 'Amounts in this transaction', txRoute + '/outputs', {
-      onError,
-      presentation: page => (page.items as Json[]).map(item => {
-        const output = object(item), index = decimal(output.out_idx, 4294967295n);
-        return outputCard(output, renderJson(output), link('/outputs/' + id + '/' + index, 'Output ' + index));
-      }),
-    }, outputs),
-  ]);
-  await Promise.all(coinbaseCards.map(async ([input, card]) => {
-    try {
-      const hex = await loadCoinbaseData(pinned, data, input);
-      if (hex !== null) appendCoinbaseData(card, hex, input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data');
-    } catch (error) {
+  normalizedCoinbase = false;
+  const location = object(data.location);
+  const [block] = await Promise.all([
+    pinned.get('/blocks/' + hash(location.block_id)).then(b => b.data.time as Json, (error: unknown) => {
       if (error instanceof ApiError && error.status === 409) throw error;
-      onError(error);
-    }
-  }));
-  const flowGrid = node('div');
-  flowGrid.className = 'tx-flow-grid';
-  const arrow = node('div', '→');
-  arrow.className = 'tx-flow-arrow';
-  arrow.setAttribute('aria-hidden', 'true');
-  outputs.firstElementChild?.classList.add('tx-flow-col-outputs');
-  inputs.firstElementChild?.classList.add('tx-flow-col-inputs');
-  flowGrid.append(...outputs.childNodes, arrow, ...inputs.childNodes);
-  normalizedCoinbase = (inputPage.env.data.items as Json[]).some(item => hasNormalizedCoinbaseSelector(object(item)));
+      load.reportSecondary(error);
+      return null;
+    }),
+    loadInputs(pinned, data, null),
+    loadOutputs(pinned, data, null),
+  ]);
   transaction = data;
-  overviewNodes.value = [overview];
-  flowNodes.value = [flowGrid];
+  tx.value = data;
+  blockTime.value = block;
+  statusNodes.value = [transactionFinalityBadge(data)];
+  watchNodes.value = explorer.transactionWatches ? [watchTransactionButton(explorer.transactionWatches, id)] : [];
   wireNodes.value = [];
   wireLabel.value = normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
 }, reset);
+
+const isCoinbase = computed(() => inputs.value.some(input => input.kind === 'coinbase' || input.kind === 'legacy_coinbase'));
+const location = computed(() => tx.value ? object(tx.value.location) : null);
+
+// At a glance. Exact values stay on hover.
+const facts = computed<Fact[]>(() => {
+  const data = tx.value, loc = location.value;
+  if (!data || !loc) return [];
+  const out: Fact[] = [{ label: 'Block', value: '#' + String(loc.height), to: '/block/' + String(loc.block_id) }];
+  if (blockTime.value !== null) out.push({ label: 'Time', value: blockTimeUtc(blockTime.value), detail: formatRelativeAge(blockTime.value), title: String(blockTime.value) + ' Unix seconds' });
+  out.push(
+    { label: 'Inputs', value: Number(data.input_count).toLocaleString('en-US') },
+    { label: 'Outputs', value: Number(data.output_count).toLocaleString('en-US') },
+  );
+  if (outputsNext.value === null && outputs.value.every(output => !output.has_token)) {
+    const total = outputs.value.reduce((sum, output) => sum + BigInt(String(output.value)), 0n);
+    out.push({ label: 'Output total', value: nativeAmount(total.toString()) });
+  }
+  const accounting = data.accounting && typeof data.accounting === 'object' && !Array.isArray(data.accounting) ? data.accounting as ObjectValue : {};
+  out.push({ label: 'Fee', value: isCoinbase.value ? 'Coinbase' : accounting.availability === 'known' && typeof accounting.fee_atoms === 'string' ? nativeAmount(accounting.fee_atoms) : 'Unknown' });
+  out.push({ label: 'Size', value: formatBytes(data.wire_size), title: String(data.wire_size) + ' bytes' });
+  return out;
+});
+
+// Everything else, each value once.
+const detailFacts = computed<Fact[]>(() => {
+  const data = tx.value;
+  if (!data) return [];
+  const accounting = data.accounting && typeof data.accounting === 'object' && !Array.isArray(data.accounting) ? data.accounting as ObjectValue : {};
+  return [
+    { label: 'Wire hash', value: String(data.txhash), mono: true },
+    { label: 'Lock', value: String(data.lock) },
+    { label: 'Finality', value: String(data.finality) },
+    { label: 'Accounting', value: String(accounting.availability) },
+    { label: 'Core available', value: String(data.core_available) },
+    { label: 'Wire available', value: String(data.wire_available) },
+    { label: 'Witness available', value: String(data.witness_available) },
+  ];
+});
+
+const inputColumns = [
+  { key: 'input_index', label: 'Input', numeric: true, width: '4.5rem' },
+  { key: 'source', label: 'Source' },
+  { key: 'amount', label: 'Amount', numeric: true },
+];
+const outputColumns = [
+  { key: 'out_idx', label: 'Output', numeric: true, width: '4.5rem' },
+  { key: 'value', label: 'Amount', numeric: true },
+  { key: 'state', label: 'Status' },
+  { key: 'branch', label: 'Branch root' },
+];
+const blockHeight = computed(() => location.value ? String(location.value.height) : undefined);
+function branchOf(output: ObjectValue) {
+  const branches = output.branches as string[];
+  return branches.length ? { root: branches[0]!, more: branches.length - 1 } : null;
+}
 
 async function inspectWire(offset = '0') {
   const pinned = view;
@@ -186,9 +306,54 @@ async function inspectWire(offset = '0') {
       <LotusCopyField label="Transaction ID" :value="pending.id" monospace />
       <RecordMount :nodes="pendingWatch" />
     </UiCard>
-    <RecordMount :nodes="overviewNodes" />
-    <RecordMount :nodes="flowNodes" />
-    <UiButton v-if="wireLabel" outline rounded no-caps :label="wireLabel" @click="inspectWire()" />
-    <RecordMount :nodes="wireNodes" />
+    <template v-if="tx">
+      <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="tx-hero">
+        <RecordMount :nodes="statusNodes" />
+        <div v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
+          <p v-for="(text, j) in message.texts" :key="j" class="record-message"><bdi class="coinbase-data-text">{{ text }}</bdi></p>
+        </div>
+        <FactList :facts="facts" grid />
+        <LotusCopyField label="Transaction ID" :value="String(tx.txid)" monospace />
+        <RecordMount :nodes="watchNodes" />
+      </UiCard>
+      <UiCard class="explorer-panel" bordered flat data-testid="tx-inputs">
+        <h3 class="explorer-panel__title">Inputs</h3>
+        <LotusTable class="record-table" :columns="inputColumns" :rows="inputs" row-key="input_index" empty-text="No inputs.">
+          <template #cell-source="{ row }"><RecordMount :nodes="[inputSource(row, blockHeight)]" /></template>
+          <template #cell-amount="{ row }">{{ inputAmount(row) ?? '—' }}</template>
+        </LotusTable>
+        <div v-if="inputsNext" class="explorer-more">
+          <UiButton outline rounded no-caps data-next-page :loading="loadingMore" :disabled="loadingMore" label="Load next page" @click="more('inputs')" />
+        </div>
+      </UiCard>
+      <UiCard class="explorer-panel" bordered flat data-testid="tx-outputs">
+        <h3 class="explorer-panel__title">Outputs</h3>
+        <LotusTable class="record-table" :columns="outputColumns" :rows="outputs" row-key="out_idx" empty-text="No outputs.">
+          <template #cell-out_idx="{ row }"><NuxtLink :to="'/output/' + tx.txid + '/' + row.out_idx">{{ row.out_idx }}</NuxtLink></template>
+          <template #cell-value="{ row }">{{ amount(row) }}</template>
+          <template #cell-state="{ row }"><RecordMount :nodes="outputBadges(row)" /></template>
+          <template #cell-branch="{ row }">
+            <template v-if="branchOf(row)">
+              <NuxtLink class="mono" :to="'/branches?root=' + branchOf(row)!.root" :title="branchOf(row)!.root">{{ shortHash(branchOf(row)!.root, 8, 6) }}</NuxtLink>
+              <span v-if="branchOf(row)!.more"> +{{ branchOf(row)!.more }}</span>
+            </template>
+            <template v-else>—</template>
+          </template>
+        </LotusTable>
+        <div v-if="outputsNext" class="explorer-more">
+          <UiButton outline rounded no-caps data-next-page :loading="loadingMore" :disabled="loadingMore" label="Load next page" @click="more('outputs')" />
+        </div>
+      </UiCard>
+      <details class="explorer-panel explorer-technical record-details" data-testid="tx-details">
+        <summary>Details</summary>
+        <FactList :facts="detailFacts" />
+        <h4>Inputs</h4>
+        <RecordMount :nodes="inputCards" />
+        <h4>Outputs</h4>
+        <RecordMount :nodes="outputCards" />
+        <UiButton v-if="wireLabel" outline rounded no-caps :label="wireLabel" @click="inspectWire()" />
+        <RecordMount :nodes="wireNodes" />
+      </details>
+    </template>
   </div>
 </template>

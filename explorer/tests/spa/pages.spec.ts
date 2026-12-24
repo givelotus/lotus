@@ -81,7 +81,8 @@ describe('block page', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const path = new URL(url).pathname.replace('/api/v1/explorer', '');
       calls.push(path + new URL(url).search);
-      if (path === '/blocks/by-height/0') return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
+      if (path === '/blocks/by-height/0') return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '486604799', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height },
+        totals: { spent_atoms: '0', reward_atoms: null, genesis_output_atoms: '100000000', sent_atoms: '0', burned_atoms: '0' } }));
       if (path === '/blocks/' + h + '/transactions') return Response.json(env(page([tx])));
       if (path === '/transactions/by-id/' + coinbaseId + '/inputs') {
         return Response.json(env(page([{ input_index: '0', flags: '2', kind: 'coinbase', prev_txid: '00'.repeat(32), prev_index: '4294967295', sequence: '0', path_index: null, witness_count: '0',
@@ -101,7 +102,13 @@ describe('block page', () => {
     const message = wrapper.find('[data-testid="miner-message"] bdi');
     expect(message.text()).toBe(evil);
     expect(wrapper.find('img').exists()).toBe(false);
-    expect(wrapper.text()).toContain('Block height');
+    const facts = Object.fromEntries(wrapper.findAll('[data-testid="block-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
+    expect(facts).toMatchObject({ Time: '1970-01-01 00:00:01 UTC' + facts.Time!.slice(23), Confirmations: '1', Transactions: '1', Size: '134 B', 'Genesis outputs': '100 XPI', Difficulty: '1' });
+    expect(Object.keys(facts)).not.toContain('Block reward');
+    // Raw fields are folded once, and no value repeats outside it.
+    const details = wrapper.findAll('[data-testid="block-details"] dt').map(dt => dt.text());
+    expect(details).toEqual(['Block finalized', 'Status', 'Body availability', 'Amount spent', 'Transaction outputs (including burns)', 'Amount burned', 'Version', 'Bits', 'Nonce', 'Transaction root', 'State root', 'Header wire']);
+    expect(wrapper.text().match(/Confirmations/g)).toHaveLength(1);
     expect(calls.some(call => call.startsWith('/blocks/' + h + '/transactions'))).toBe(true);
     wrapper.unmount();
   });
@@ -337,7 +344,11 @@ describe('transaction page', () => {
         return Response.json(env(page([{ input_index: '0', flags: '2', kind: 'coinbase', prev_txid: '00'.repeat(32), prev_index: '0', sequence: '4294967295', path_index: null, witness_count: '0',
           coinbase_data: { present: true, wire_ref: { offset: '59', length: String(data.length / 2) } }, resolved_coin: { availability: 'not_applicable' } }])));
       }
-      if (path === '/transactions/by-id/' + coinbaseId + '/outputs') return Response.json(env(page([])));
+      if (path === '/transactions/by-id/' + coinbaseId + '/outputs') {
+        return Response.json(env(page([{ txid: coinbaseId, out_idx: '0', value: '50000000', flags: '0', has_state: false, has_token: false, is_burn: false, paths: [['0']], branches: ['ab'.repeat(32)],
+          spend: null, state_root: '00'.repeat(32), token_id: '00'.repeat(32), tx_status: 'confirmed', expiry_height: '21024000', creation: { block_id: h, height: '0', tx_index: '0', txid: coinbaseId, txhash: tx.txhash } }])));
+      }
+      if (path === '/blocks/' + h) return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
       if (path === '/transactions/by-id/' + coinbaseId + '/wire') {
         return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: '175', offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
       }
@@ -348,7 +359,13 @@ describe('transaction page', () => {
     const wrapper = mount(TxPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
-    expect(wrapper.find('.coinbase-data-text').text()).toBe(text);
+    expect(wrapper.find('[data-testid="tx-hero"] .coinbase-data-text').text()).toBe(text);
+    const facts = Object.fromEntries(wrapper.findAll('[data-testid="tx-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
+    expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: '175 B' });
+    expect(facts.Time).toContain('1970-01-01 00:00:01 UTC');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('50 XPI');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('Standard pay');
+    expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain('Genesis');
     expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
     expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
     expect(calls.some(call => call.startsWith('/transactions/by-id/' + coinbaseId + '/wire?offset=59&length=' + data.length / 2))).toBe(true);
