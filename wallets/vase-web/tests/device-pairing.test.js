@@ -22,19 +22,24 @@ const {
   applyVasePairingBundleData,
   BouncerPairingClient,
   buildVasePairingBundle,
+  buildVaseStateBundleBytes,
   DEFAULT_BOUNCER_BASE_URL,
   encodePairingQrUri,
   encodeUniversalPairUrl,
   generatePairingSessionId,
   getStoredBouncerBaseUrl,
+  getStoredWalletName,
   handleWebPairingNavigationMessage,
   isWalletStateBundleFramed,
+  normalizeWalletName,
   parseVasePairingBundle,
   parseVasePairingScan,
+  parseVaseStateBundleBytes,
   receiveVaseDeviceBundle,
   requestWebPairingNavigation,
   sendVaseDeviceBundle,
   setStoredBouncerBaseUrl,
+  setStoredWalletName,
   startVasePairingSenderSession,
   VASE_EXTENSION_PAIR_CHANNEL,
   VASE_PAIRING_BUNDLE_FORMAT,
@@ -754,4 +759,35 @@ test('BouncerPairingClient.createSession registers session via POST /api/v1/pair
     async () => new Response(JSON.stringify({ session_id: 'not-hex' }), { status: 201 }),
   );
   await assert.rejects(() => malformedClient.createSession(), /malformed session id/i);
+});
+
+test('WalletStateBundle round-trips encrypted walletName extension field and local storage helpers', async () => {
+  const storage = createMemoryStorage();
+  const checkpoint = 'a'.repeat(64);
+  const seed = new Uint8Array(32).fill(9);
+
+  assert.equal(normalizeWalletName('  Mining   Rig\n#1  '), 'Mining Rig #1');
+  assert.equal(getStoredWalletName(checkpoint, storage), '');
+  assert.equal(setStoredWalletName(checkpoint, '  Main   Wallet  ', storage), 'Main Wallet');
+  assert.equal(getStoredWalletName(checkpoint, storage), 'Main Wallet');
+
+  const stateBytes = buildVaseStateBundleBytes({
+    checkpoint,
+    walletName: 'Mining Rig',
+    contacts: { xpi1qalice: 'Alice' },
+  });
+  const parsed = parseVaseStateBundleBytes(stateBytes, checkpoint);
+  assert.equal(parsed.walletName, 'Mining Rig');
+  assert.deepEqual(parsed.contacts, { xpi1qalice: 'Alice' });
+
+  const applied = await applyVasePairingBundleData(checkpoint, seed, parsed, storage);
+  assert.equal(applied.walletName, 'Mining Rig');
+  assert.equal(getStoredWalletName(checkpoint, storage), 'Mining Rig');
+
+  // Switching to an unnamed wallet with replaceWallet: true clears the old name.
+  const unnamedBytes = buildVaseStateBundleBytes({ checkpoint });
+  const parsedUnnamed = parseVaseStateBundleBytes(unnamedBytes, checkpoint);
+  assert.equal(parsedUnnamed.walletName, '');
+  await applyVasePairingBundleData(checkpoint, seed, { ...parsedUnnamed, replaceWallet: true }, storage);
+  assert.equal(getStoredWalletName(checkpoint, storage), '');
 });

@@ -1,10 +1,14 @@
 import { createBackupClient,createBackupAssertionPool,createBackupRequestPacer, BackupServiceError, sameWalletScope, matchWalletChain } from './account-backup-client.js';
 import {
-  createWalletEnvelope, unlockWalletEnvelope, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
+  createWalletEnvelope, unlockWalletEnvelope, updateWalletEnvelopeState, enrollWalletWrap, removeWalletWrap, deriveAccountWalletId, walletEnvelopeDigest,
 } from './account-wallet-envelope.js';
 import {
-  inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, recoverAccountWalletFromRemote, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
+  archiveAccountWallet, inspectAccountWallet, saveAccountWallet, migrateAccountWallet, assertRemoteWalletRevision, recoverAccountWallet, recoverRemoteAccountWallet, recoverAccountWalletFromRemote, unlockAccountWallet, finalizeInterruptedMigration, inspectPreviousAccountWallet, recoverPreviousAccountWallet,
 } from './account-wallet-local.js';
+import { extractWalletNameFromStateBundle } from './account-state-sync.js';
+import {
+  buildVaseStateBundleBytes, collectLocalWalletState, normalizeWalletName, setStoredWalletName,
+} from './device-pairing.js';
 import { qualifiedHistoricalBackupProfile } from './testnet-review-profile.js';
 import {
   belongsToPreviousTestnet, chainBoundBackupChain, knownNetworkBackupChain, networkBound,
@@ -77,8 +81,9 @@ export async function openLocalPasskeyWallet(authority, record, mapping, checkpo
       kind:'webauthn-prf',credentialId:wrap.CredentialID,keyEpoch:wrap.KeyEpoch,secret},record);
   }finally{secret?.fill(0);}
 }
-export async function inspectCloudWallets(authority, auth, chain) {
-  const api=createBackupClient(authority,auth,chain);
+export async function inspectCloudWallets(authority, auth, chain, { credential } = {}) {
+  const assertionPool=createBackupAssertionPool(authority,auth);
+  const api=createBackupClient(authority,auth,chain,{assertionPool});
   try {
     await api.qualify();
     const records = await api.listAllScopes();
@@ -90,9 +95,32 @@ export async function inspectCloudWallets(authority, auth, chain) {
             return record?.scope.AccountID === auth.accountId && belongsToPreviousTestnet(record.scope, chain);
           } catch { return false; }
         }));
-    return { backups: records.filter(record => matchWalletChain(record.scope, chain)), previousTestnet };
+    const chainBackups = records.filter(record => matchWalletChain(record.scope, chain));
+    if (!credential) {
+      return { backups: chainBackups, previousTestnet };
+    }
+    const enriched = [];
+    for (const record of chainBackups) {
+      if (record.deleted) {
+        enriched.push({ ...record, walletName: '' });
+        continue;
+      }
+      let opened = null;
+      let walletName = '';
+      try {
+        const remote = await api.get(record.scope);
+        opened = await unlockWalletEnvelope(remote.scope, remote.envelope, credential);
+        walletName = extractWalletNameFromStateBundle(opened.stateBundle);
+      } catch {
+        // Non-fatal: keep unnamed fallback if a backup uses another credential or has no state bundle.
+      } finally {
+        clearUnlocked(opened);
+      }
+      enriched.push({ ...record, walletName });
+    }
+    return { backups: enriched, previousTestnet };
   }
-  finally {api.close();}
+  finally {assertionPool.clear();api.close();}
 }
 
 // A recovery code authenticates the immutable wallet identity, not the
@@ -199,7 +227,7 @@ async function recoverAndUpdateServer({api,prior,selected,auth,chain,checkpoint,
 // Caller holds the wallet's exclusive Web Lock. The current check is made
 // before every persistent transition, including after network round trips.
 export async function openAccountWallet({action, auth, credential, authority, chain, checkpoint,
-  selected,legacyPassword,legacySeed,recoveryCode,ensureCurrent,confirm=false,allowUnreadableReplacement=false}) {
+  selected,legacyPassword,legacySeed,recoveryCode,walletName,backupNow=true,ensureCurrent,confirm=false,allowUnreadableReplacement=false}) {
   const api=createBackupClient(authority,auth,chain);
   let prior,opened;
   try {
@@ -277,6 +305,69 @@ export async function openAccountWallet({action, auth, credential, authority, ch
         ensureCurrent();
         return opened;
       } finally{recovered.fill(0);}
+    }
+    if(action==='switch-wallet') {
+      if(!confirm) throw new Error('Confirm switching to this encrypted wallet.');
+      if(!selected || selected.deleted) throw new Error('Choose an available encrypted wallet to open.');
+      assertAccountRecord(selected,auth,chain);
+      if(prior && sameWalletScope(prior.scope,selected.scope)) {
+        throw new Error('This wallet is already open in this browser.');
+      }
+      await api.qualify();
+      const remote=await api.get(selected.scope);
+      if(remote.revision<selected.revision) throw new Error('The backup service returned an older revision.');
+      const verified=await unlockWalletEnvelope(remote.scope,remote.envelope,credential);
+      const targetWalletName=extractWalletNameFromStateBundle(verified.stateBundle);
+      clearUnlocked(verified);
+      ensureCurrent();
+      if(prior) archiveAccountWallet(checkpoint,prior);
+      opened=await saveAccountWallet(remote.scope,remote.envelope,credential,{
+        slot:checkpoint,
+        expected:null,
+        revision:remote.revision,
+        synced:true,
+        passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[],
+      });
+      setStoredWalletName(checkpoint,targetWalletName);
+      ensureCurrent();
+      return {...opened,walletName:targetWalletName};
+    }
+    if(action==='create-named') {
+      if(prior && !confirm) throw new Error('Confirm switching to a new wallet in this browser.');
+      const cleanName=normalizeWalletName(walletName || '');
+      await api.qualify();
+      const seed=crypto.getRandomValues(new Uint8Array(32));
+      try {
+        const binding={AccountID:auth.accountId,...chain};
+        const scope={...binding,WalletID:await deriveAccountWalletId(binding,seed)};
+        const stateBundle=cleanName ? buildVaseStateBundleBytes({checkpoint,walletName:cleanName}) : undefined;
+        let envelope=await createWalletEnvelope(scope,seed,credential,{stateBundle});
+        let revision=0;
+        let synced=false;
+        if(backupNow) {
+          ensureCurrent();
+          const remote=await api.put(scope,0,envelope);
+          const readback=await api.get(scope);
+          if(readback.revision!==remote.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(envelope)) {
+            throw new Error('The new wallet backup could not be verified after upload.');
+          }
+          envelope=readback.envelope;
+          revision=readback.revision;
+          synced=true;
+        }
+        ensureCurrent();
+        if(prior) archiveAccountWallet(checkpoint,prior);
+        opened=await saveAccountWallet(scope,envelope,credential,{
+          slot:checkpoint,
+          expected:null,
+          revision,
+          synced,
+          passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[],
+        });
+        setStoredWalletName(checkpoint,cleanName);
+        ensureCurrent();
+        return {...opened,walletName:cleanName};
+      } finally {seed.fill(0);}
     }
     if(prior) throw new Error('This browser already has an account wallet. Unlock it rather than replacing it.');
     if(action==='restore') {
@@ -369,7 +460,7 @@ async function eligibleWalletEnvelope(record,unlocked,authority,auth,knownAllowe
   }
   return envelope;
 }
-export async function manageAccountWallet({action,auth,credential,authority,chain,checkpoint,seed,
+export async function manageAccountWallet({action,auth,credential,authority,chain,checkpoint,seed,walletName,
   ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email,rotationClock=()=>globalThis.performance.now(),rotationPacing={},reportProgress=()=>{}}) {
   const assertionPool=createBackupAssertionPool(authority,auth);
   let rotationGuard=ensureCurrent;
@@ -403,7 +494,30 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       if(!confirm) throw new Error('Choose to back up your encrypted wallet first.');
       await api.qualify();
       ensureCurrent();
-      const envelope=await eligibleWalletEnvelope(prior,unlocked,authority,auth);
+      if(walletName !== undefined) {
+        setStoredWalletName(checkpoint,walletName);
+      }
+      let envelope=await eligibleWalletEnvelope(prior,unlocked,authority,auth);
+      const localState=collectLocalWalletState(checkpoint);
+      const hasStatePayload=walletName !== undefined || Boolean(localState.walletName)
+        || localState.contactRecords.length > 0 || localState.txNotes.length > 0
+        || localState.pendingGifts.length > 0 || localState.pendingSwaps.length > 0
+        || localState.blockedSenders.length > 0 || Boolean(localState.passwordRecipesVault);
+      if(hasStatePayload) {
+        const stateBytes=buildVaseStateBundleBytes({
+          checkpoint,
+          walletName:localState.walletName,
+          contactRecords:localState.contactRecords,
+          txNotes:localState.txNotes,
+          shippingProfile:localState.shippingProfile,
+          pendingGifts:localState.pendingGifts,
+          pendingSwaps:localState.pendingSwaps,
+          blockedSenders:localState.blockedSenders,
+          preferences:localState.preferences,
+          passwordRecipesVault:localState.passwordRecipesVault,
+        });
+        envelope=await updateWalletEnvelopeState(prior.scope,envelope,unlocked,stateBytes);
+      }
       ensureCurrent();
       const remote=await api.put(prior.scope,prior.revision,envelope);
       const readback=await api.get(prior.scope);

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
+import { getStoredWalletName } from './device-pairing.js';
 import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
 import { UiPasswordStrength, UiSelect } from '@givelotus/ui';
@@ -31,6 +32,11 @@ const confirmRefresh=ref(false);
 const label=ref('');
 const confirmBackup=ref(false);
 const confirmDelete=ref(false);
+const walletNameInput=ref('');
+const newWalletName=ref('');
+const confirmCreateNamed=ref(false);
+const switchTargetId=ref('');
+const confirmSwitchWallet=ref(false);
 const confirmation=ref('');
 const newPassword=ref('');
 const newPasswordConfirmation=ref('');
@@ -57,10 +63,23 @@ function accountClient(){return authority??=newAccountClient();}
 let operation=0,timer;
 const localWallet=computed(()=>Boolean(props.record));
 const availableBackups=computed(()=>backups.value.filter(row=>!row.deleted));
+const currentWalletId=computed(()=>props.record?.scope?.WalletID || '');
+const currentWalletName=computed(()=>{
+  const local = getStoredWalletName(props.checkpoint);
+  if (local) return local;
+  const match = availableBackups.value.find(row => row.scope.WalletID === currentWalletId.value);
+  return match?.walletName || '';
+});
+function walletDisplayName(item) {
+  const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
+  const shortId = item?.scope?.WalletID ? item.scope.WalletID.slice(0, 8) : '';
+  return name ? `${name} (${shortId})` : `Wallet ${shortId}`;
+}
 const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
+const switchTargetBackup=computed(()=>availableBackups.value.find(row=>row.scope.WalletID===switchTargetId.value));
 const localWraps=computed(()=>props.record?.envelope?.Wraps?.filter(w=>w.Kind==='webauthn-prf') || []);
-const restoreBackupOptions=computed(()=>availableBackups.value.map(item=>({value:item.scope.WalletID,label:`Wallet ${item.scope.WalletID.slice(0,8)} · revision ${item.revision}`})));
-const recoverBackupOptions=computed(()=>backups.value.map(item=>({value:item.scope.WalletID,label:`Wallet ${item.scope.WalletID.slice(0,8)} · revision ${item.revision}${item.deleted?' · deleted backup':''}`})));
+const restoreBackupOptions=computed(()=>availableBackups.value.map(item=>({value:item.scope.WalletID,label:`${walletDisplayName(item)} · revision ${item.revision}`})));
+const recoverBackupOptions=computed(()=>backups.value.map(item=>({value:item.scope.WalletID,label:`${walletDisplayName(item)} · revision ${item.revision}${item.deleted?' · deleted backup':''}`})));
 const localWrapOptions=computed(()=>localWraps.value.map(wrap=>({value:wrap.CredentialID,label:`Passkey ${wrap.CredentialID.slice(0,8)}`})));
 const sessionOptions=computed(()=>accountSessions.value.map(session=>({value:session.sessionId,label:`${session.current ? 'This browser' : 'Other session'} · signed in ${session.authenticatedAt} · expires ${session.expiresAt}`})));
 const passkeyOptions=computed(()=>accountPasskeys.value.map(key=>({value:key.credentialId,label:`${key.label||'Passkey'} · ${key.credentialId.slice(0,8)}`})));
@@ -76,6 +95,9 @@ function clearCredentials() {
   confirmPasswordChange.value=false;
   confirmBackup.value=confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
   confirmRemoteRecovery.value=confirmUnreadableReplacement.value=false;
+  confirmCreateNamed.value=confirmSwitchWallet.value=false;
+  switchTargetId.value='';
+  newWalletName.value='';
   confirmation.value='';
   accountSettingsLoaded.value=false;
   accountPasskeys.value=[];accountSessions.value=[];
@@ -170,7 +192,7 @@ function authenticate(method) {
       } else if(!props.unlocked && localWallet.value && recovering.value) {
         status.value='Enter the private recovery code or required number of shares for this wallet. It will be verified and encrypted locally.';
       } else if(!props.unlocked) {
-        const found=await inspectCloudWallets(authority,auth.value,props.chain);
+        const found=await inspectCloudWallets(authority,auth.value,props.chain,{credential:getCredential()});
         check();
         backups.value=found.backups;
         previousTestnetBackup.value=found.previousTestnet;
@@ -185,8 +207,15 @@ function authenticate(method) {
             : previousTestnetBackup.value ? '' : 'No encrypted backups exist on this network.';
         }
       } else if(localWallet.value) {
-        const record=await props.perform('status',{auth:auth.value,authority,credential:getCredential(),check,busyOwner});
+        const [record, found] = await Promise.all([
+          props.perform('status',{auth:auth.value,authority,credential:getCredential(),check,busyOwner}),
+          inspectCloudWallets(authority,auth.value,props.chain,{credential:getCredential()}).catch(()=>({backups:[],previousTestnet:false})),
+        ]);
         check();
+        backups.value=found.backups;
+        previousTestnetBackup.value=found.previousTestnet;
+        const activeMatch = found.backups.find(row => row.scope.WalletID === props.record?.scope?.WalletID);
+        walletNameInput.value = getStoredWalletName(props.checkpoint) || activeMatch?.walletName || '';
         status.value=record?.deleted?'The server backup has been deleted.'
           : record?'Server backup revision '+record.revision+'.':'No server backup has been created.';
       } else status.value='You’re signed in. You can now connect the open wallet to your account.';
@@ -207,9 +236,11 @@ function offlineUnlock(mapping) {
 }
 function action(name) {
   return run(async(check,busyOwner)=>{
-    const args={auth:auth.value,authority,credential:getCredential(),check,busyOwner,selected:selectedBackup.value,
+    const args={auth:auth.value,authority,credential:getCredential(),check,busyOwner,
+      selected:name==='switch-wallet'?switchTargetBackup.value:selectedBackup.value,
+      walletName:name==='create-named'?newWalletName.value:name==='backup'?walletNameInput.value:undefined,
       legacyPassword:legacyPassword.value,recoveryCode:recoveryCode.value,
-      confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
+      confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:name==='switch-wallet'?confirmSwitchWallet.value:name==='create-named'?(localWallet.value?confirmCreateNamed.value:true):['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
       allowUnreadableReplacement:confirmUnreadableReplacement.value,
       email:email.value,newPassword:newPassword.value,reportProgress:text=>{check();status.value=text;},
       passkey:label.value,removeCredentialId:removeCredentialId.value};
@@ -217,7 +248,7 @@ function action(name) {
     try {
       const result=await props.perform(name,args);
       check();
-      if(['create','restore','migrate','recover-account','recover-account-server','restore-current','recover-previous'].includes(name)) {
+      if(['create','restore','migrate','recover-account','recover-account-server','restore-current','recover-previous','switch-wallet','create-named'].includes(name)) {
         dispose();
       } else {
         status.value=name==='backup'? 'Encrypted backup verified (revision '+result+').'
@@ -225,6 +256,13 @@ function action(name) {
         if (name === 'backup') {
           confirmBackup.value = false;
           void loadSignedInAccount();
+          try {
+            const found = await inspectCloudWallets(authority, auth.value, props.chain, { credential: getCredential() });
+            check();
+            backups.value = found.backups;
+          } catch {
+            // Non-fatal: keep the backup confirmation visible even if list refresh fails.
+          }
         } else {
           // Credential management and destructive mutations require a fresh login
           // for the next action, particularly after credential registration.
@@ -474,7 +512,9 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
         <span class="account-signed-in-dot" aria-hidden="true"></span>
         <span>Signed in as <strong>{{ signedInAccount.email }}</strong></span>
       </div>
-      <p v-if="record && unlocked" class="small muted" data-testid="lotus-wallet-record">This wallet is connected to a Lotus account. Local revision: {{ record.revision }}.</p>
+      <p v-if="record && unlocked" class="small muted" data-testid="lotus-wallet-record">
+        {{ currentWalletName ? `Wallet “${currentWalletName}”` : `Wallet ${record.scope.WalletID.slice(0, 8)}` }} is connected to a Lotus account. Local revision: {{ record.revision }}.
+      </p>
       <p v-if="unlocked && signedInAccount?.email && !auth && !forgotPasswordMode" class="small muted">Re-enter your password or passkey to manage encrypted backups, passkeys, or sessions.</p>
       <form v-if="!auth && forgotPasswordMode" method="post" name="lotus-account-password-reset" @submit.prevent="requestAccountPasswordReset" autocomplete="on">
         <p class="recovery-status is-invalid reset-warning-box" role="note" data-testid="lotus-account-reset-warning">
@@ -529,6 +569,14 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
             <label for="lotus-restore-selection">Encrypted wallet to restore</label>
             <UiSelect id="lotus-restore-selection" v-model="selected" class="account-select" aria-label="Encrypted wallet to restore" :options="restoreBackupOptions" />
             <button type="button" data-testid="lotus-wallet-restore" :disabled="!selectedBackup||busy" @click="action('restore')">Restore encrypted backup</button>
+            <details v-if="freshPassword && !legacy" class="create-another-wallet">
+              <summary>Or create a new named wallet on this Lotus account</summary>
+              <div class="field">
+                <label for="lotus-restore-new-wallet-name">New wallet name</label>
+                <input id="lotus-restore-new-wallet-name" v-model="newWalletName" data-testid="lotus-new-wallet-name" type="text" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Savings, Mining, Mobile">
+              </div>
+              <button type="button" class="secondary" data-testid="lotus-wallet-create-named" :disabled="busy" @click="action('create-named')">Create &amp; back up new wallet</button>
+            </details>
           </template>
           <button v-else-if="freshPassword && !legacy" type="button" data-testid="lotus-wallet-create" :disabled="busy"
             @click="action('create')">Create account wallet</button>
@@ -566,8 +614,47 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           <button type="button" :disabled="busy||!legacyPassword" data-testid="lotus-wallet-migrate" @click="action('migrate')">Connect existing wallet</button>
         </template>
         <template v-if="walletKeyAvailable && unlocked && record">
+          <div class="field">
+            <label for="lotus-wallet-name-input">Wallet name (encrypted in backup)</label>
+            <input id="lotus-wallet-name-input" v-model="walletNameInput" data-testid="lotus-wallet-name-input" type="text" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Main Wallet, Mining, Savings">
+          </div>
           <label class="backup-consent"><input v-model="confirmBackup" type="checkbox"> I choose to upload this encrypted backup to my Lotus account.</label>
           <button type="button" data-testid="lotus-wallet-backup" :disabled="busy||!confirmBackup" @click="action('backup')">Back up to Lotus account</button>
+          <div class="cloud-wallets-section" data-testid="lotus-cloud-wallets">
+            <h3 class="cloud-wallets-heading">Wallets on this Lotus account</h3>
+            <p v-if="!availableBackups.length" class="small muted">No cloud backups on this network yet. Name and back up this wallet above so you can restore or switch between wallets anytime.</p>
+            <ul v-else class="cloud-wallet-list">
+              <li v-for="item in availableBackups" :key="item.scope.WalletID" class="cloud-wallet-item" :class="{ 'is-current': item.scope.WalletID === currentWalletId }">
+                <div class="cloud-wallet-meta">
+                  <strong class="cloud-wallet-title">{{ item.walletName || `Wallet ${item.scope.WalletID.slice(0, 8)}` }}</strong>
+                  <span class="small muted">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
+                </div>
+                <span v-if="item.scope.WalletID === currentWalletId" class="cloud-wallet-badge">Active</span>
+                <button v-else type="button" class="secondary cloud-wallet-switch-btn" data-testid="lotus-wallet-switch-btn" :disabled="busy"
+                  @click="switchTargetId = switchTargetId === item.scope.WalletID ? '' : item.scope.WalletID; confirmSwitchWallet = false">
+                  {{ switchTargetId === item.scope.WalletID ? 'Cancel' : 'Switch to wallet' }}
+                </button>
+                <div v-if="switchTargetId === item.scope.WalletID" class="cloud-wallet-confirm">
+                  <p v-if="record.revision === 0" class="recovery-status is-invalid" role="note">
+                    Your current wallet has not been backed up to your Lotus account yet. It will be archived locally in this browser, or you can back it up above first.
+                  </p>
+                  <p v-else class="small muted">Your current wallet will be archived locally and replaced by <strong>{{ walletDisplayName(item) }}</strong> in this browser.</p>
+                  <label class="backup-consent"><input v-model="confirmSwitchWallet" type="checkbox"> Switch this browser to {{ walletDisplayName(item) }}.</label>
+                  <button type="button" data-testid="lotus-wallet-switch-confirm" :disabled="busy || !confirmSwitchWallet" @click="action('switch-wallet')">Confirm switch</button>
+                </div>
+              </li>
+            </ul>
+            <details v-if="freshPassword" class="create-another-wallet">
+              <summary>Create a new named wallet</summary>
+              <p class="small muted">Creates a separate wallet with a new seed under this Lotus account and backs it up immediately. Your current wallet stays backed up (and archived locally).</p>
+              <div class="field">
+                <label for="lotus-new-wallet-name">New wallet name</label>
+                <input id="lotus-new-wallet-name" v-model="newWalletName" data-testid="lotus-new-wallet-name" type="text" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="e.g. Savings, Mining, Travel">
+              </div>
+              <label class="backup-consent"><input v-model="confirmCreateNamed" type="checkbox"> Archive my current local wallet and open the new named wallet in this browser.</label>
+              <button type="button" class="secondary" data-testid="lotus-wallet-create-named" :disabled="busy || !confirmCreateNamed" @click="action('create-named')">Create &amp; back up new wallet</button>
+            </details>
+          </div>
           <details v-if="freshPassword">
             <summary>Change Lotus account password safely</summary>
             <form method="post" name="lotus-account-password-change" @submit.prevent="action('change-password')" autocomplete="on">
@@ -759,5 +846,71 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
   border-radius: 999px;
   background: var(--status-ok, #34d399);
   flex: none;
+}
+.cloud-wallets-section {
+  display: grid;
+  gap: .55rem;
+  margin-top: .35rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+}
+.cloud-wallets-heading {
+  margin: 0;
+  font-size: .95rem;
+  font-weight: 600;
+}
+.cloud-wallet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .45rem;
+}
+.cloud-wallet-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .6rem .75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.12));
+  background: rgba(255, 255, 255, 0.03);
+}
+.cloud-wallet-item.is-current {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.08);
+}
+.cloud-wallet-meta {
+  display: grid;
+  gap: .15rem;
+  min-width: 0;
+}
+.cloud-wallet-title {
+  font-size: .92rem;
+  overflow-wrap: anywhere;
+}
+.cloud-wallet-badge {
+  font-size: .78rem;
+  font-weight: 600;
+  padding: .2rem .55rem;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--status-ok, #34d399);
+}
+.cloud-wallet-switch-btn {
+  width: auto;
+  padding: .4rem .75rem;
+  font-size: .85rem;
+}
+.cloud-wallet-confirm {
+  flex: 1 0 100%;
+  display: grid;
+  gap: .5rem;
+  padding-top: .45rem;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.08));
+}
+.create-another-wallet {
+  margin-top: .2rem;
 }
 </style>

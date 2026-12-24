@@ -639,4 +639,95 @@ test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys
   await server.close();
  }
 });
+
+test(name+': multiple named wallets can be backed up, listed with decrypted names, created, and switched cleanly', async()=>{
+ const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const originalFetch=globalThis.fetch;
+ const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ const storage=localStorageFixture();
+ Object.defineProperty(globalThis,'localStorage',{value:storage,configurable:true,writable:true});
+ const sessionId='eeeeeeee-eeee-4eee-eeee-eeeeeeeeeeee';
+ let issued=0;
+ const authority={
+  assertion:async scopes=>({token:'synthetic-'+(++issued),accountId,sessionId,credentialEpoch:1,expiresAt:new Date(Date.now()+300_000).toISOString(),scopes}),
+  account:async()=>({accountId,sessionId,credentialEpoch:1,opaqueCredentialId:oldId,authenticatedAt:new Date().toISOString()}),
+  listPasskeys:async()=>[],
+ };
+ try{
+  const flow=await server.ssrLoadModule('/src/account-wallet-flow.js');
+  const local=await server.ssrLoadModule('/src/account-wallet-local.js');
+  const pairing=await server.ssrLoadModule('/src/device-pairing.js');
+  const credential=flow.walletCredential(auth,'opaque-export');
+  const checkpoint=slot;
+  const base={auth,credential,authority,chain,checkpoint,ensureCurrent:()=>{}};
+  const remote=new Map();
+  globalThis.fetch=async(url,init={})=>{
+   const path=new URL(url,'https://wallet.lotus.net').pathname;
+   if(path==='/api/v1/backup-profiles') return new Response(JSON.stringify({profiles:[chain]}),{status:200});
+   if(path==='/api/v1/backups') return new Response(JSON.stringify({backups:[...remote.values()].map(item=>({
+    scope:item.scope,revision:item.revision,credentialEpoch:1,deleted:false,
+   }))}),{status:200});
+   if(path.startsWith('/api/v1/backups/')){
+    const id=path.split('/').pop();
+    if(init.method==='PUT'){
+     const body=JSON.parse(init.body);
+     const existing=remote.get(id);
+     const nextRevision=(existing?.revision??0)+1;
+     const scope={AccountID:accountId,WalletID:id,...chain};
+     const saved={scope,envelope:body.envelope,revision:nextRevision,credentialEpoch:1,deleted:false};
+     remote.set(id,saved);
+     return new Response(JSON.stringify(saved),{status:200});
+    }
+    const found=remote.get(id);
+    if(!found) return new Response(JSON.stringify({error:'not found'}),{status:404});
+    return new Response(JSON.stringify(found),{status:200});
+   }
+   throw new Error('Unexpected URL '+url);
+  };
+
+  // 1. Create first wallet and back it up with a human-readable name.
+  const first=await flow.openAccountWallet({...base,action:'create'});
+  const firstSeed=new Uint8Array(first.seed);
+  const firstRecord=local.inspectAccountWallet(checkpoint);
+  assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed:firstSeed,confirm:true,walletName:'Main Wallet'}),1);
+  assert.equal(pairing.getStoredWalletName(checkpoint),'Main Wallet');
+
+  // 2. Create a second named wallet under the same Lotus account while unlocked.
+  const second=await flow.openAccountWallet({...base,action:'create-named',confirm:true,walletName:'Mining Rig'});
+  const secondSeed=new Uint8Array(second.seed);
+  const secondRecord=local.inspectAccountWallet(checkpoint);
+  assert.notEqual(secondRecord.scope.WalletID,firstRecord.scope.WalletID);
+  assert.equal(secondRecord.revision,1);
+  assert.equal(pairing.getStoredWalletName(checkpoint),'Mining Rig');
+
+  // 3. Listing cloud wallets with credential returns both decrypted names.
+  const listed=await flow.inspectCloudWallets(authority,auth,chain,{credential});
+  assert.equal(listed.backups.length,2);
+  const byId=new Map(listed.backups.map(item=>[item.scope.WalletID,item]));
+  assert.equal(byId.get(firstRecord.scope.WalletID)?.walletName,'Main Wallet');
+  assert.equal(byId.get(secondRecord.scope.WalletID)?.walletName,'Mining Rig');
+
+  // 4. Switch back to the first wallet cleanly.
+  const switched=await flow.openAccountWallet({
+   ...base,
+   action:'switch-wallet',
+   confirm:true,
+   selected:byId.get(firstRecord.scope.WalletID),
+  });
+  assert.deepEqual(switched.seed,firstSeed);
+  assert.equal(local.inspectAccountWallet(checkpoint).scope.WalletID,firstRecord.scope.WalletID);
+  assert.equal(pairing.getStoredWalletName(checkpoint),'Main Wallet');
+
+  flow.clearUnlocked(first);
+  flow.clearUnlocked(second);
+  flow.clearUnlocked(switched);
+  firstSeed.fill(0);
+  secondSeed.fill(0);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);
+  else delete globalThis.localStorage;
+  await server.close();
+ }
+});
 }
