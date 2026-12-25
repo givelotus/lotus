@@ -118,8 +118,8 @@ class V2Output {
   bool get hasToken => flags & V2OutputFlags.hasToken != 0;
   bool get hasState => flags & V2OutputFlags.hasState != 0;
 
-  /// A spendable output without a token: plain XPI.
-  bool get isNativeCoin => flags == 0;
+  /// A spendable output without a token: plain XPI (including state-stamped ordinary coins).
+  bool get isNativeCoin => !isBurn && !hasToken;
 
   void _validate() {
     if (flags & 0xf8 != 0 || (hasState && isBurn)) {

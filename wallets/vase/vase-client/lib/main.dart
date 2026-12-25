@@ -11,6 +11,7 @@ import 'package:vase/config/theme.dart';
 import 'package:vase/features/connect/browser_connect.dart';
 import 'package:vase/features/connect/browser_connect_sheet.dart';
 import 'package:vase/features/connect/relay_approval_sheet.dart';
+import 'package:vase/features/connect/relay_contract_executor.dart';
 import 'package:vase/features/connect/relay_session_banner.dart';
 import 'package:vase/features/connect/relay_session_manager.dart';
 import 'package:vase/features/gift/gift_claim_crypto.dart';
@@ -151,6 +152,7 @@ class _VaseAppState extends State<VaseApp> {
   bool _openingSend = false;
   bool _checkedFreshWalletOnboarding = false;
   WalletModel? _observedWallet;
+  RelaySessionManager? _observedRelayManager;
 
   @override
   void initState() {
@@ -253,6 +255,23 @@ class _VaseAppState extends State<VaseApp> {
       _observedWallet = wallet;
       _observedWallet?.addListener(_onWalletChanged);
       _onWalletChanged();
+    }
+    final relayManager = Provider.of<RelaySessionManager?>(
+      context,
+      listen: false,
+    );
+    if (relayManager != null && !identical(relayManager, _observedRelayManager)) {
+      _observedRelayManager = relayManager;
+      final executor = RelayContractCallExecutor(
+        getWallet: () => _observedWallet?.wallet,
+        allowLocalhost: relayManager.allowLocalhost,
+        approveContractCall: (session, summary) async {
+          final ctx = _router.routerDelegate.navigatorKey.currentContext;
+          if (ctx == null || !ctx.mounted) return false;
+          return showRelayContractCallApprovalSheet(ctx, session, summary);
+        },
+      );
+      relayManager.setRequestExecutor(executor.execute);
     }
   }
 
