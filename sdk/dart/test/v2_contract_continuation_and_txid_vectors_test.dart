@@ -51,8 +51,88 @@ void main() {
           excludedRoots: excludedRoots,
         );
         expect(actual, equals(expected), reason: testCase['description'] as String?);
+
+        final rawExpectedBacking = testCase['expectedBackingRoots'];
+        if (rawExpectedBacking is List<dynamic>) {
+          final actualBacking = collectContinuationBackingContractRoots(
+            burn: output['burn'] as bool? ?? false,
+            branches: branches,
+            paths: paths,
+            spentContractRoots: spentRoots,
+            excludedRoots: excludedRoots,
+          ).toList()
+            ..sort();
+          final expectedBacking = rawExpectedBacking
+              .cast<String>()
+              .map((r) => r.toLowerCase())
+              .toList()
+            ..sort();
+          expect(
+            actualBacking,
+            equals(expectedBacking),
+            reason: 'backing roots for $name: ${testCase['description']}',
+          );
+        }
       });
     }
+
+    test('inferTokenTransferRulesRoot trusts only wallet-owned or universal rules (B9)', () {
+      final universal = '77' * 32;
+      final owned = '11' * 32;
+      final customRules = '22' * 32;
+      final baitA = 'aa' * 32;
+      final baitB = 'bb' * 32;
+      bool ownsRoot(String r) => r.toLowerCase() == owned;
+
+      expect(
+        inferTokenTransferRulesRoot(
+          hasToken: true,
+          branches: [customRules, owned],
+          paths: const [
+            [0, 1],
+          ],
+          ownsRoot: ownsRoot,
+          universalStandardTransferRulesRootHex: universal,
+        ),
+        equals(customRules),
+      );
+      expect(
+        inferTokenTransferRulesRoot(
+          hasToken: true,
+          branches: [owned, customRules],
+          paths: const [
+            [0, 1],
+          ],
+          ownsRoot: ownsRoot,
+          universalStandardTransferRulesRootHex: universal,
+        ),
+        equals(customRules),
+      );
+      expect(
+        inferTokenTransferRulesRoot(
+          hasToken: true,
+          branches: [universal, baitA],
+          paths: const [
+            [0, 1],
+          ],
+          ownsRoot: ownsRoot,
+          universalStandardTransferRulesRootHex: universal,
+        ),
+        equals(universal),
+      );
+      expect(
+        inferTokenTransferRulesRoot(
+          hasToken: true,
+          branches: [baitA, baitB],
+          paths: const [
+            [0, 1],
+          ],
+          ownsRoot: ownsRoot,
+          universalStandardTransferRulesRootHex: universal,
+        ),
+        isNull,
+      );
+    });
 
     for (final testCase in spentRootCases) {
       final name = testCase['name'] as String;

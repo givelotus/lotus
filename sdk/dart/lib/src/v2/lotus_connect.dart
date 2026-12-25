@@ -825,30 +825,30 @@ Set<String> collectExecutedSpentContractRoots(
   return executed;
 }
 
-/// Return true iff an output is a genuine contract continuation:
+/// Return the set of spent contract roots (excluding [excludedRoots]) that
+/// execute on EVERY spend path of an output, iff the output is a valid
+/// contract continuation:
 /// - it is not a burn output,
 /// - it has non-empty [branches] and [paths], and
-/// - EVERY spend path in [paths]:
-///   1. executes at least one branch whose root is in [spentContractRoots] and
-///      not in [excludedRoots] (such as token transfer-rules or wallet-owned
-///      roots), AND
-///   2. contains NO unknown/third-party branch (every branch on the spend path
-///      must be either a spent contract root or in [excludedRoots]).
+/// - EVERY spend path in [paths] is non-empty, has valid branch indices, and
+///   contains NO unknown/third-party branch (every branch on every path must
+///   be either in [spentContractRoots] or in [excludedRoots]).
 ///
-/// Examples that MUST return `false`:
-/// - `branches: [attacker, orderRoot], paths: [[0]]` (attacker spends alone)
-/// - `branches: [attacker, orderRoot], paths: [[0], [1]]` (attacker escape path)
-/// - `branches: [attacker, orderRoot], paths: [[0, 1]]` (requires attacker
-///   co-signature, locking funds)
-bool isContractContinuationOutput({
+/// Security invariant (A1 / Variant H):
+/// Backing budget for a continuation output may ONLY be drawn from spent
+/// contract roots present in the INTERSECTION across every spend path. If two
+/// disjoint paths run different spent contracts (e.g. `[orderRoot, baitRoot]`
+/// with `paths: [[0], [1]]`), the intersection is empty, so neither contract's
+/// budget can back the output.
+Set<String> collectContinuationBackingContractRoots({
   required bool burn,
   required List<String> branches,
   required List<List<int>> paths,
   required Iterable<String> spentContractRoots,
   Iterable<String> excludedRoots = const <String>[],
 }) {
-  if (burn) return false;
-  if (branches.isEmpty || paths.isEmpty) return false;
+  if (burn) return <String>{};
+  if (branches.isEmpty || paths.isEmpty) return <String>{};
 
   final excluded = <String>{
     for (final r in excludedRoots)
@@ -858,27 +858,79 @@ bool isContractContinuationOutput({
     for (final r in spentContractRoots)
       if (r.isNotEmpty && !excluded.contains(r.toLowerCase())) r.toLowerCase(),
   };
-  if (contractRoots.isEmpty) return false;
+  if (contractRoots.isEmpty) return <String>{};
 
+  Set<String>? common;
   for (final path in paths) {
-    if (path.isEmpty) return false;
-    var runsContractBranch = false;
+    if (path.isEmpty) return <String>{};
+    final onPath = <String>{};
     for (final branchIdx in path) {
       if (branchIdx < 0 || branchIdx >= branches.length) {
-        return false;
+        return <String>{};
       }
       final root = branches[branchIdx];
-      if (root.isEmpty) return false;
+      if (root.isEmpty) return <String>{};
       final lower = root.toLowerCase();
       if (contractRoots.contains(lower)) {
-        runsContractBranch = true;
+        onPath.add(lower);
       } else if (!excluded.contains(lower)) {
         // Unknown / third-party branch on spend path (e.g. [attacker, orderRoot] [[0,1]]):
         // either attacker can spend or attacker co-signature is required, locking funds.
-        return false;
+        return <String>{};
       }
     }
-    if (!runsContractBranch) return false;
+    if (onPath.isEmpty) return <String>{};
+    common = common == null ? onPath : common.intersection(onPath);
+    if (common.isEmpty) return <String>{};
   }
-  return true;
+  return common ?? <String>{};
+}
+
+/// Return true iff an output is a genuine contract continuation backed by at
+/// least one spent contract root that executes on EVERY spend path.
+bool isContractContinuationOutput({
+  required bool burn,
+  required List<String> branches,
+  required List<List<int>> paths,
+  required Iterable<String> spentContractRoots,
+  Iterable<String> excludedRoots = const <String>[],
+}) {
+  return collectContinuationBackingContractRoots(
+    burn: burn,
+    branches: branches,
+    paths: paths,
+    spentContractRoots: spentContractRoots,
+    excludedRoots: excludedRoots,
+  ).isNotEmpty;
+}
+
+/// Infer a token's transfer-rules branch root from a 2-branch single-path
+/// `[0, 1]` token coin ONLY when the wallet owns the other branch or one
+/// branch matches [universalStandardTransferRulesRootHex].
+///
+/// Security invariant (B9): NEVER blindly trust `branches[0]` of an arbitrary
+/// unowned page-supplied input coin as the token's transfer rules.
+String? inferTokenTransferRulesRoot({
+  required bool hasToken,
+  required List<String> branches,
+  required List<List<int>> paths,
+  required bool Function(String rootHex) ownsRoot,
+  required String universalStandardTransferRulesRootHex,
+}) {
+  if (!hasToken) return null;
+  if (branches.length != 2) return null;
+  if (paths.length != 1 ||
+      paths.single.length != 2 ||
+      paths.single[0] != 0 ||
+      paths.single[1] != 1) {
+    return null;
+  }
+  final b0 = branches[0].toLowerCase();
+  final b1 = branches[1].toLowerCase();
+  final universal = universalStandardTransferRulesRootHex.toLowerCase();
+  if (ownsRoot(b0) && !ownsRoot(b1)) return b1;
+  if (ownsRoot(b1) && !ownsRoot(b0)) return b0;
+  if (b0 == universal) return b0;
+  if (b1 == universal) return b1;
+  return null;
 }

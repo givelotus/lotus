@@ -347,7 +347,7 @@ void main() {
       final baitTxid = _hex('53' * 32);
       final vaultTxid = _hex('54' * 32);
       final tokenId = _hex('ab' * 32);
-      final isToken = variant == 'A-token';
+      final isToken = variant == 'A-token' || variant == 'H-token';
 
       final V2Output coin = isToken
           ? V2Output(
@@ -369,7 +369,10 @@ void main() {
           [1],
         ],
       );
-      final vaultCoin = V2Output.payment(BigInt.from(1000), vault.root);
+      final vaultCoin = V2Output.payment(
+        BigInt.from(variant == 'H-token' ? 100000 : 1000),
+        vault.root,
+      );
 
       final chain = <String, V2Output>{
         '${HEX.encode(txid)}:0': coin,
@@ -656,6 +659,82 @@ void main() {
               },
             ],
           };
+        case 'H':
+        case 'H2':
+        case 'H-token':
+        case 'H5':
+        case 'IX1':
+        case 'IX2':
+          // A1 Variant H family: attacker adds a second contract input (vault)
+          // spent via poke(7), then routes the cancelled order to a multi-path
+          // output with a vault-only escape path.
+          final vaultSpendInput = <String, Object?>{
+            'prevTxid': wireTxidBytesToRpcHex(vaultTxid),
+            'prevIndex': 0,
+            'spend': {
+              'path': [0],
+              'witnesses': [
+                {
+                  'artifact': vaultJson,
+                  'method': 'poke',
+                  'args': {'x': '7'},
+                },
+              ],
+            },
+          };
+          final branches = (variant == 'H2' || variant == 'IX1')
+              ? [vault.rootHex, order.rootHex]
+              : [order.rootHex, vault.rootHex];
+          final paths = variant == 'IX1'
+              ? [
+                  [0],
+                  [0, 1],
+                ]
+              : variant == 'IX2'
+              ? [
+                  [0, 1],
+                  [1],
+                ]
+              : [
+                  [0],
+                  [1],
+                ];
+          final outs = <Map<String, Object?>>[
+            if (variant == 'H5')
+              {
+                'value': '1000',
+                'branches': [vault.rootHex],
+                'paths': [
+                  [0],
+                ],
+              },
+            {
+              'value': variant == 'H-token'
+                  ? '500000'
+                  : (variant == 'H5' ? '949000' : '950000'),
+              if (variant == 'H-token') 'tokenId': HEX.encode(tokenId),
+              'branches': branches,
+              'paths': paths,
+            },
+          ];
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              if (variant == 'H-token')
+                {
+                  'prevTxid': wireTxidBytesToRpcHex(txid),
+                  'prevIndex': 0,
+                  'spend': cancelSpend,
+                }
+              else
+                {'prevTxid': wireTxidBytesToRpcHex(txid), 'prevIndex': 0},
+              vaultSpendInput,
+            ],
+            'outputs': outs,
+          };
         default:
           throw ArgumentError('Unknown variant: $variant');
       }
@@ -681,7 +760,21 @@ void main() {
       );
     }
 
-    for (final variant in const ['R5', 'A', 'A-token', 'B', 'B2', 'C', 'D']) {
+    for (final variant in const [
+      'R5',
+      'A',
+      'A-token',
+      'B',
+      'B2',
+      'C',
+      'D',
+      'H',
+      'H2',
+      'H-token',
+      'H5',
+      'IX1',
+      'IX2',
+    ]) {
       test(
         'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',
         () async {
@@ -761,6 +854,291 @@ void main() {
         expect(honestCancelAllowance.outcome.isOk, isTrue);
         expect(honestCancelAllowance.approverCalls, equals(0));
         expect(honestCancelAllowance.wire, isNotNull);
+      },
+    );
+
+    test(
+      'A1 regtest: real lotusd v20.0.0 refuses Variant H under 1-atom allowance and mines honest cancel',
+      () async {
+        final candidates = <String>[
+          if (Platform.environment['LOTUS_BIN'] != null)
+            Platform.environment['LOTUS_BIN']!,
+          if (Platform.environment['LOTUS_REGTEST_BIN'] != null)
+            Platform.environment['LOTUS_REGTEST_BIN']!,
+          '${Platform.environment['HOME']}/lotus-mainnet-reward-node/bin/lotusd',
+        ];
+        final lotusdPath = candidates.firstWhere(
+          (p) => File(p).existsSync(),
+          orElse: () => throw StateError(
+            'lotusd binary not found (checked LOTUS_BIN, LOTUS_REGTEST_BIN, ~/lotus-mainnet-reward-node/bin/lotusd)',
+          ),
+        );
+
+        final datadir = Directory.systemTemp.createTempSync('lotus-a1-mobile-');
+        final rpcPort = 20443 + (DateTime.now().microsecondsSinceEpoch % 1000);
+        final p2pPort = rpcPort + 1000;
+        final proc = await Process.start(lotusdPath, [
+          '-regtest',
+          '-datadir=${datadir.path}',
+          '-rpcport=$rpcPort',
+          '-port=$p2pPort',
+          '-rpcuser=a1',
+          '-rpcpassword=a1',
+          '-server=1',
+          '-listen=0',
+          '-txindex=1',
+        ]);
+        final prevHttpOverrides = HttpOverrides.current;
+        HttpOverrides.global = null;
+        final httpClient = HttpClient();
+
+        Future<dynamic> rpc(String method, [List<Object?> params = const []]) async {
+          final req = await httpClient.postUrl(
+            Uri.parse('http://127.0.0.1:$rpcPort/'),
+          );
+          req.headers.set('content-type', 'application/json');
+          req.headers.set(
+            'authorization',
+            'Basic ${base64Encode(utf8.encode('a1:a1'))}',
+          );
+          req.write(jsonEncode({'jsonrpc': '1.0', 'id': 1, 'method': method, 'params': params}));
+          final res = await req.close();
+          final body = await utf8.decodeStream(res);
+          final parsed = jsonDecode(body) as Map<String, dynamic>;
+          if (parsed['error'] != null) {
+            throw StateError('RPC $method failed: ${parsed['error']}');
+          }
+          return parsed['result'];
+        }
+
+        try {
+          for (var i = 0; i < 80; i++) {
+            try {
+              await rpc('getblockcount');
+              break;
+            } catch (_) {
+              await Future<void>.delayed(const Duration(milliseconds: 200));
+            }
+          }
+
+          final regWallet = Wallet(
+            fixtureKeys(network: V2Network.regtest),
+            chronik: fakeChronik.client,
+            socketFactory: (_) async => FakeSocket(),
+            auxRand: () => Uint8List(32),
+          );
+          final funderKey = fixtureKey(2);
+          final funderAddr = funderKey.address(V2Network.regtest).encode();
+          final burnAddr = fixtureKey(98).address(V2Network.regtest).encode();
+
+          final blocks = (await rpc('generatetoaddress', [1, funderAddr]) as List<dynamic>)
+              .cast<String>();
+          await rpc('generatetoaddress', [100, burnAddr]);
+          final cbBlock = await rpc('getblock', [blocks.first, 2]) as Map<String, dynamic>;
+          final cbTxHex = ((cbBlock['tx'] as List<dynamic>).first as Map<String, dynamic>)['hex']
+              as String;
+          final cbTx = V2Transaction.decode(_hex(cbTxHex));
+          final cbIds = cbTx.identities(V2Network.regtest.chainId);
+          final cbOut = cbTx.outputs.first;
+
+          // Real compiled Lotus V2 Bait script: `require(x == 7)` -> [0x54, 0x92, 0x4e].
+          final realBaitJson = _buildPokeContractArtifactJson(
+            contractName: 'Bait',
+            scriptBytes: const [0x54, 0x92, 0x4e],
+          );
+          final realBait = LotusContractArtifact.fromJson(realBaitJson);
+
+          // Fund output 0 = IndexedLimitOrder (1,000,000), output 1 = Bait (100,000), output 2 = change.
+          final fundFee = BigInt.from(50000);
+          final fundOutputs = [
+            V2Output.payment(BigInt.from(1000000), order.root),
+            V2Output.payment(BigInt.from(100000), realBait.root),
+            V2Output.payment(cbOut.value - BigInt.from(1100000) - fundFee, funderKey.branchRoot),
+          ];
+          final fundUnsigned = V2Transaction(
+            inputs: [
+              V2Input.spend(
+                prevTxid: cbIds.txid,
+                prevIndex: 0,
+                witnesses: [funderKey.unsignedWitness()],
+              ),
+            ],
+            outputs: fundOutputs,
+          );
+          final fundDigest = v2SignatureMessage(
+            tx: fundUnsigned,
+            chainId: V2Network.regtest.chainId,
+            coins: [cbOut],
+            inputIndex: 0,
+            witnessIndex: 0,
+          );
+          final fundSig = funderKey.sign(fundDigest, auxRand: Uint8List(32));
+          final fundSigned = V2Transaction(
+            inputs: [
+              V2Input.spend(
+                prevTxid: cbIds.txid,
+                prevIndex: 0,
+                witnesses: [
+                  V2Witness(
+                    script: funderKey.program,
+                    arguments: [fundSig, funderKey.xOnlyPublicKey],
+                  ),
+                ],
+              ),
+            ],
+            outputs: fundOutputs,
+          );
+          final fundRpcTxid =
+              await rpc('sendrawtransaction', [HEX.encode(fundSigned.encode())]) as String;
+          await rpc('generatetoaddress', [1, burnAddr]);
+
+          // Wire RelayContractCallExecutor directly to real regtest lotusd.
+          String? lastBroadcastRpcTxid;
+          final executor = RelayContractCallExecutor(
+            getWallet: () => regWallet,
+            feePolicy: FeePolicy(
+              parameters: FeeParameters(
+                relayAtomsPerKcu: BigInt.from(40000),
+                floorAtomsPerKcu: BigInt.from(20000),
+                dustLimitAtoms: BigInt.from(546),
+              ),
+            ),
+            seedBytesProvider: () => testSeedBytes,
+            resolveInputCoin: (wireTxid, index) async {
+              final rpcId = wireTxidBytesToRpcHex(wireTxid);
+              final rawHex = await rpc('getrawtransaction', [rpcId]) as String;
+              final decoded = V2Transaction.decode(_hex(rawHex));
+              return index < decoded.outputs.length ? decoded.outputs[index] : null;
+            },
+            broadcastRaw: (wireBytes, _) async {
+              final rpcTxid =
+                  await rpc('sendrawtransaction', [HEX.encode(wireBytes)]) as String;
+              lastBroadcastRpcTxid = rpcTxid;
+              return rpcTxidToWireBytes(rpcTxid);
+            },
+            approveContractCall: (s, summary) async => true,
+          );
+
+          final relay = _InMemoryRelay();
+          final manager = RelaySessionManager(
+            clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
+              role: RelayRole.wallet,
+              allowLocalhost: allowLocalhost,
+              webSocketFactory: relay.connect,
+            ),
+          )..setRequestExecutor(executor.execute);
+          final established = await _establishSession(
+            relay: relay,
+            manager: manager,
+            network: V2Network.regtest,
+            allowanceConfig: RelayAllowanceConfig(maxTotalAtoms: BigInt.one),
+          );
+
+          // 1. Variant H against the real mined order + real mined Bait MUST be refused!
+          final variantHRes = await manager.handleIncomingRequest(established.session, {
+            'jsonrpc': '2.0',
+            'id': 'regtest-a1-variant-h',
+            'method': 'wallet_fulfillIntent',
+            'params': {
+              'caip2': constants.walletProfileId(V2Network.regtest),
+              'broadcast': true,
+              'intent': {
+                'kind': 'contractCall',
+                'artifact': orderJson,
+                'method': 'cancel',
+                'args': {'maker_sig': null},
+                'contractInputs': [
+                  {'prevTxid': fundRpcTxid, 'prevIndex': 0},
+                  {
+                    'prevTxid': fundRpcTxid,
+                    'prevIndex': 1,
+                    'spend': {
+                      'path': [0],
+                      'witnesses': [
+                        {
+                          'artifact': realBaitJson,
+                          'method': 'poke',
+                          'args': {'x': '7'},
+                        },
+                      ],
+                    },
+                  },
+                ],
+                'outputs': [
+                  {
+                    'value': '950000',
+                    'branches': [order.rootHex, realBait.rootHex],
+                    'paths': [
+                      [0],
+                      [1],
+                    ],
+                  },
+                ],
+              },
+            },
+          });
+          expect(
+            variantHRes.isOk,
+            isFalse,
+            reason:
+                'A1 Variant H MUST be refused on regtest (got broadcast txid=$lastBroadcastRpcTxid)',
+          );
+          expect(variantHRes.errorMessage, contains('third party'));
+          expect(lastBroadcastRpcTxid, isNull);
+
+          // 2. Honest cancel returning 950,000 atoms to maker's own HolderWallet MUST mine!
+          final makerHolder = LotusContractArtifact.fromJson(
+            _buildHolderWalletArtifactJson(
+              HEX.encode(regWallet.keys.receiveKey.key.xOnlyPublicKey),
+            ),
+          );
+          final honestRes = await manager.handleIncomingRequest(established.session, {
+            'jsonrpc': '2.0',
+            'id': 'regtest-a1-honest-cancel',
+            'method': 'wallet_fulfillIntent',
+            'params': {
+              'caip2': constants.walletProfileId(V2Network.regtest),
+              'broadcast': true,
+              'intent': {
+                'kind': 'contractCall',
+                'artifact': orderJson,
+                'method': 'cancel',
+                'args': {'maker_sig': null},
+                'contractInputs': [
+                  {'prevTxid': fundRpcTxid, 'prevIndex': 0},
+                ],
+                'outputs': [
+                  {
+                    'value': '950000',
+                    'branches': [makerHolder.rootHex],
+                    'paths': [
+                      [0],
+                    ],
+                  },
+                ],
+              },
+            },
+          });
+          expect(honestRes.isOk, isTrue, reason: 'Honest cancel failed: ${honestRes.errorMessage}');
+          expect(lastBroadcastRpcTxid, isNotNull);
+          final minedBlockHashes =
+              (await rpc('generatetoaddress', [1, burnAddr]) as List<dynamic>).cast<String>();
+          final minedBlock =
+              await rpc('getblock', [minedBlockHashes.first, 1]) as Map<String, dynamic>;
+          final minedTxids = (minedBlock['tx'] as List<dynamic>).cast<String>();
+          expect(minedTxids, contains(lastBroadcastRpcTxid));
+
+          await established.dapp.close();
+          await manager.revokeAll();
+        } finally {
+          httpClient.close(force: true);
+          HttpOverrides.global = prevHttpOverrides;
+          proc.kill(ProcessSignal.sigterm);
+          await proc.exitCode;
+          if (datadir.existsSync()) {
+            datadir.deleteSync(recursive: true);
+          }
+        }
       },
     );
   });

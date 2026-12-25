@@ -638,26 +638,17 @@ class RelayContractCallExecutor {
         );
       }
 
-      if (resolvedCoin.hasToken &&
-          resolvedCoin.branches.length == 2 &&
-          resolvedCoin.paths.length == 1 &&
-          resolvedCoin.paths.single.length == 2 &&
-          resolvedCoin.paths.single[0] == 0 &&
-          resolvedCoin.paths.single[1] == 1) {
+      final inferredTokenRules = inferTokenTransferRulesRoot(
+        hasToken: resolvedCoin.hasToken,
+        branches: [for (final b in resolvedCoin.branches) HEX.encode(b)],
+        paths: resolvedCoin.paths,
+        ownsRoot: ownsRoot,
+        universalStandardTransferRulesRootHex:
+            universalStandardTransferRulesRootHex,
+      );
+      if (inferredTokenRules != null) {
         final tid = HEX.encode(resolvedCoin.tokenId!).toLowerCase();
-        final b0 = HEX.encode(resolvedCoin.branches[0]).toLowerCase();
-        final b1 = HEX.encode(resolvedCoin.branches[1]).toLowerCase();
-        if (ownsRoot(b0) && !ownsRoot(b1)) {
-          tokenRulesByTokenId[tid] = b1;
-        } else if (ownsRoot(b1) && !ownsRoot(b0)) {
-          tokenRulesByTokenId[tid] = b0;
-        } else if (b0 == universalStandardTransferRulesRootHex) {
-          tokenRulesByTokenId[tid] = b0;
-        } else if (b1 == universalStandardTransferRulesRootHex) {
-          tokenRulesByTokenId[tid] = b1;
-        } else {
-          tokenRulesByTokenId.putIfAbsent(tid, () => b0);
-        }
+        tokenRulesByTokenId[tid] = inferredTokenRules;
       }
 
       preparedSpendInputs.add(
@@ -1526,29 +1517,18 @@ class RelayContractCallExecutor {
         ...walletOwnedRoots,
         ?tokenRules,
       };
-      final toContract =
-          !out.isBurn &&
-          !toWallet &&
-          isContractContinuationOutput(
-            burn: out.isBurn,
-            branches: [for (final b in out.branches) HEX.encode(b)],
-            paths: out.paths,
-            spentContractRoots: spentContractRoots,
-            excludedRoots: excludedContractRoots,
-          );
+      final outContractRoots = (!out.isBurn && !toWallet)
+          ? collectContinuationBackingContractRoots(
+              burn: out.isBurn,
+              branches: [for (final b in out.branches) HEX.encode(b)],
+              paths: out.paths,
+              spentContractRoots: spentContractRoots,
+              excludedRoots: excludedContractRoots,
+            )
+          : const <String>{};
+      final toContract = outContractRoots.isNotEmpty;
       var unbackedContinuation = BigInt.zero;
       if (toContract) {
-        final outContractRoots = <String>{};
-        for (final p in out.paths) {
-          for (final idx in p) {
-            if (idx >= 0 && idx < out.branches.length) {
-              final lower = HEX.encode(out.branches[idx]).toLowerCase();
-              if (spentContractRoots.contains(lower)) {
-                outContractRoots.add(lower);
-              }
-            }
-          }
-        }
         final budgetMap = out.hasToken
             ? remainingTokenByRoot[HEX.encode(out.tokenId!)]
             : remainingNativeByRoot;
