@@ -815,21 +815,33 @@ function computeTransactionAccounting({
   let thirdPartyNativeOut = 0n;
   const tokenDeltaMap = new Map();
   const thirdPartyTokenOut = new Map();
+  let signedContractInputCount = 0;
   const remainingNativeBudget = [];
   const remainingTokenBudget = new Map();
+  const unsignedNativeEntries = [];
+  const unsignedTokenEntries = new Map();
+  let unsignedUnbudgetedNative = 0n;
+  const unsignedUnbudgetedToken = new Map();
 
   for (const pi of preparedInputs) {
     const coin = pi.coin;
     if (!coin.tokenId) {
       contractSpendAtoms += coin.value;
     }
-    if (isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId)) {
+    const walletOwned = isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId);
+    if (walletOwned) {
       if (coin.tokenId) {
         tokenDeltaMap.set(coin.tokenId, (tokenDeltaMap.get(coin.tokenId) ?? 0n) - coin.value);
       } else {
         walletInNative += coin.value;
       }
     }
+    const hasWalletSig =
+      walletOwned || (Array.isArray(pi.witnesses) && pi.witnesses.some((w) => w.hasWalletFilledSig));
+    if (hasWalletSig) {
+      signedContractInputCount += 1;
+    }
+    const isUnsignedContractInput = !hasWalletSig;
     const inputExclusions = [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT];
     if (coin.tokenId) {
       const rules = tokenRulesByTokenId?.get(coin.tokenId);
@@ -852,8 +864,28 @@ function computeTransactionAccounting({
           remainingTokenBudget.set(coin.tokenId, tokenEntries);
         }
         tokenEntries.push(entry);
+        if (isUnsignedContractInput) {
+          let uEntries = unsignedTokenEntries.get(coin.tokenId);
+          if (!uEntries) {
+            uEntries = [];
+            unsignedTokenEntries.set(coin.tokenId, uEntries);
+          }
+          uEntries.push(entry);
+        }
       } else {
         remainingNativeBudget.push(entry);
+        if (isUnsignedContractInput) {
+          unsignedNativeEntries.push(entry);
+        }
+      }
+    } else if (isUnsignedContractInput && coin.value > 0n) {
+      if (coin.tokenId) {
+        unsignedUnbudgetedToken.set(
+          coin.tokenId,
+          (unsignedUnbudgetedToken.get(coin.tokenId) ?? 0n) + coin.value,
+        );
+      } else {
+        unsignedUnbudgetedNative += coin.value;
       }
     }
   }
@@ -919,6 +951,22 @@ function computeTransactionAccounting({
     }
   }
 
+  // Compute remaining unallocated value from permissionless (unsigned) contract
+  // inputs AFTER continuation budgets have been drawn so an unsigned input can
+  // never be double-counted for both a continuation output and a third-party payment.
+  let unsignedContractNativeIn = unsignedUnbudgetedNative;
+  for (const entry of unsignedNativeEntries) {
+    if (entry.remainingAtoms > 0n) unsignedContractNativeIn += entry.remainingAtoms;
+  }
+  const unsignedContractTokenIn = new Map(unsignedUnbudgetedToken);
+  for (const [tokenId, entries] of unsignedTokenEntries.entries()) {
+    let rem = unsignedContractTokenIn.get(tokenId) ?? 0n;
+    for (const entry of entries) {
+      if (entry.remainingAtoms > 0n) rem += entry.remainingAtoms;
+    }
+    if (rem > 0n) unsignedContractTokenIn.set(tokenId, rem);
+  }
+
   const xpiDeltaAtoms = walletOutNative - walletInNative;
   const tokenDeltas = [...tokenDeltaMap.entries()]
     .filter(([, delta]) => delta !== 0n)
@@ -933,6 +981,9 @@ function computeTransactionAccounting({
     contractContinuationAtoms,
     thirdPartyNativeOut,
     thirdPartyTokenOut,
+    signedContractInputCount,
+    unsignedContractNativeIn,
+    unsignedContractTokenIn,
   };
 }
 
@@ -1020,6 +1071,43 @@ function assertTradePreviewMatchesBuiltTx({
   }
 }
 
+function effectiveThirdPartyOutputs({ accounting, feeAtoms }) {
+  const shownXpiNonFeeOutflow =
+    accounting.xpiDeltaAtoms < 0n
+      ? -accounting.xpiDeltaAtoms > feeAtoms
+        ? -accounting.xpiDeltaAtoms - feeAtoms
+        : 0n
+      : 0n;
+  const hasWalletTokenOutflow = [...accounting.tokenDeltaMap.values()].some((d) => d < 0n);
+  // Only a pure permissionless call (ZERO wallet signatures on contract inputs AND ZERO
+  // non-fee wallet outflows — caller only pays network fee, e.g. NftAuctionLc2.settle)
+  // may offset third-party outputs by remaining unallocated unsigned contract inputs.
+  // Any wallet-signed contract input (e.g. IndexedLimitOrder.cancel) or wallet-funded
+  // trade (e.g. order fill) retains 100% strict third-party output accounting.
+  const isPurePermissionless =
+    accounting.signedContractInputCount === 0 &&
+    shownXpiNonFeeOutflow === 0n &&
+    !hasWalletTokenOutflow;
+
+  const effectiveNativeOut = isPurePermissionless
+    ? accounting.thirdPartyNativeOut > accounting.unsignedContractNativeIn
+      ? accounting.thirdPartyNativeOut - accounting.unsignedContractNativeIn
+      : 0n
+    : accounting.thirdPartyNativeOut;
+
+  const effectiveTokenOut = new Map();
+  for (const [tokenId, thirdPartyAtoms] of accounting.thirdPartyTokenOut.entries()) {
+    const unsignedAtoms = isPurePermissionless
+      ? (accounting.unsignedContractTokenIn.get(tokenId) ?? 0n)
+      : 0n;
+    if (thirdPartyAtoms > unsignedAtoms) {
+      effectiveTokenOut.set(tokenId, thirdPartyAtoms - unsignedAtoms);
+    }
+  }
+
+  return { shownXpiNonFeeOutflow, effectiveNativeOut, effectiveTokenOut };
+}
+
 function assertThirdPartyOutputsWithinShownChange({
   accounting,
   feeAtoms,
@@ -1027,18 +1115,14 @@ function assertThirdPartyOutputsWithinShownChange({
   mintedTokenIds,
 }) {
   if (!enforceStrict) return;
-  const shownXpiNonFeeOutflow =
-    accounting.xpiDeltaAtoms < 0n
-      ? -accounting.xpiDeltaAtoms > feeAtoms
-        ? -accounting.xpiDeltaAtoms - feeAtoms
-        : 0n
-      : 0n;
-  if (accounting.thirdPartyNativeOut > shownXpiNonFeeOutflow) {
+  const { shownXpiNonFeeOutflow, effectiveNativeOut, effectiveTokenOut } =
+    effectiveThirdPartyOutputs({ accounting, feeAtoms });
+  if (effectiveNativeOut > shownXpiNonFeeOutflow) {
     throw new Error(
-      `Refusing contract call: outputs pay a third party ${accounting.thirdPartyNativeOut} XPI atoms, which exceeds the shown net XPI outflow (${shownXpiNonFeeOutflow} atoms).`,
+      `Refusing contract call: outputs pay a third party ${effectiveNativeOut} XPI atoms, which exceeds the shown net XPI outflow (${shownXpiNonFeeOutflow} atoms).`,
     );
   }
-  for (const [tokenId, thirdPartyAtoms] of accounting.thirdPartyTokenOut.entries()) {
+  for (const [tokenId, thirdPartyAtoms] of effectiveTokenOut.entries()) {
     if (mintedTokenIds?.has(tokenId)) continue;
     const delta = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
     const shownTokenOutflow = delta < 0n ? -delta : 0n;
@@ -2222,6 +2306,11 @@ export async function prepareVerifiedContractCall({
           .reduce((sum, o) => sum + o.value, 0n)
       : accounting.contractContinuationAtoms;
 
+  const { effectiveNativeOut, effectiveTokenOut } = effectiveThirdPartyOutputs({
+    accounting,
+    feeAtoms,
+  });
+
   const summary = {
     contractName: artifact.contract,
     methodName,
@@ -2235,8 +2324,8 @@ export async function prepareVerifiedContractCall({
     xpiDeltaAtoms: accounting.xpiDeltaAtoms,
     contractSpendAtoms: accounting.contractSpendAtoms,
     contractContinuationAtoms: summaryContractContinuationAtoms,
-    thirdPartyNativeOutAtoms: accounting.thirdPartyNativeOut,
-    thirdPartyTokenOut: Object.fromEntries(accounting.thirdPartyTokenOut),
+    thirdPartyNativeOutAtoms: effectiveNativeOut,
+    thirdPartyTokenOut: Object.fromEntries(effectiveTokenOut),
     readCount: normalizedReads.length,
     ...(readsRootHex ? { readsRoot: readsRootHex } : {}),
     tokenDeltas: accounting.tokenDeltas,
