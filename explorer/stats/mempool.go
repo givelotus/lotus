@@ -71,7 +71,7 @@ func (p *chronikProxy) readMempool(ctx context.Context) (count, size uint64, err
 		return err
 	}
 	if p.pinned {
-		err = p.gate.run(ctx, read)
+		err = retryWhileBusy(ctx, func() error { return p.gate.run(ctx, read) })
 	} else {
 		err = read()
 	}
@@ -93,6 +93,9 @@ func (p *chronikProxy) openMempool(ctx context.Context) (io.ReadCloser, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
+		if resp.StatusCode == http.StatusServiceUnavailable {
+			return nil, errSourceBusy
+		}
 		return nil, errors.New("mempool unavailable (HTTP " + strconv.Itoa(resp.StatusCode) + ")")
 	}
 	return resp.Body, nil
