@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { Client } from '../dist/client.js';
 import { analyticsDetail, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
-import { priceValue, price, stats, block, envelope, history } from './analytics-fixtures.mjs';
+import { priceValue, price, stats, envelope, history } from './analytics-fixtures.mjs';
 
 const mount = () => {
   const window = new Window({url:'http://127.0.0.1:9090/#/network'});
@@ -75,7 +75,7 @@ test('route ranges are bounded, UTC-aligned and separate from current window',()
 test('dashboard links price and metrics without making claims for missing accounting',async()=>{
   const win=mount();const calls=[];const controller=new AbortController();
   try {
-    const view=networkAnalytics(clientFor(calls),controller.signal,envelope({}),[block]);
+    const view=networkAnalytics(clientFor(calls),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);
     assert.match(main.querySelector('.analytics-warning').textContent,/Not a market price/);
     assert.doesNotMatch(main.textContent,/Reference only/i,'the panel title already says reference');
@@ -209,7 +209,7 @@ test('partial genesis-known counts cannot establish cumulative native payout or 
   try {
     const partial=structuredClone(stats);
     partial.accounting.totals.burn_known_blocks='1000';
-    const view=networkAnalytics(clientFor([],{stats:partial}),controller.signal,envelope({}),[block]);
+    const view=networkAnalytics(clientFor([],{stats:partial}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]'));
     assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/Unavailable/);

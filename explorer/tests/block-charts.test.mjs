@@ -109,7 +109,7 @@ test('the latest-blocks table has age, size and reward columns and fills rewards
   assert.deepEqual([...table.querySelectorAll('th')].map(th => th.textContent), ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']);
   const first = table.querySelector('tbody tr');
   assert.equal(first.children[1].textContent, '23m ago');
-  assert.equal(first.children[3].textContent, '1.6 kB');
+  assert.equal(first.children[3].textContent, '1.7 kB');
   assert.equal(first.children[4].textContent, '—');
   setBlockReward(table, list[0].block_id, {reward_atoms: '11814330480702'});
   assert.equal(first.children[4].textContent, '11.81M XPI');

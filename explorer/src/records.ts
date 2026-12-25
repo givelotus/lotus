@@ -135,12 +135,13 @@ function writeBlockStripPref(enabled: boolean): void {
   } catch { /* Ignore unavailable storage. */ }
 }
 
-function formatBytes(raw: Json | undefined): string {
+/** "1.2 kB": decimal units, the same on every page. */
+export function formatBytes(raw: Json | undefined): string {
   const bytes = Number(raw);
   if (!Number.isFinite(bytes) || bytes < 0) return String(raw ?? '0') + ' B';
-  if (bytes < 1024) return Math.round(bytes) + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' kB';
-  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  if (bytes < 1000) return Math.round(bytes) + ' B';
+  if (bytes < 1_000_000) return (bytes / 1000).toFixed(1) + ' kB';
+  return (bytes / 1_000_000).toFixed(2) + ' MB';
 }
 
 export function formatRelativeAge(seconds: Json | undefined, now = Date.now()): string {
@@ -552,7 +553,7 @@ function buildTransactionRowPair(transaction: ObjectValue, colCount: number, opt
   const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
     ? transaction.accounting as ObjectValue
     : undefined;
-  let feeText = isCoinbase ? 'Coinbase' : '—';
+  let feeText = '—';
   if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
     feeText = nativeAmount(acct.fee_atoms);
   }
@@ -957,8 +958,11 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   return card;
 }
 
-/** Spend state and kind badges of an output. */
-export function outputBadges(record: ObjectValue): HTMLElement[] {
+/**
+ * Spend state and kind badges of an output. `inTransaction` leaves out what every
+ * row of a transaction's table would repeat: that it is a coinbase, and the ordinary kind.
+ */
+export function outputBadges(record: ObjectValue, inTransaction = false): HTMLElement[] {
   const spend = record.spend === null || record.spend === undefined ? undefined : object(record.spend);
   const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
@@ -988,11 +992,11 @@ export function outputBadges(record: ObjectValue): HTMLElement[] {
   } else if (creation) {
     badges.push(txBadge('Unspent', 'unspent'));
   }
-  if (creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
+  if (!inTransaction && creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
   if (record.has_token) badges.push(txBadge('Token', 'token'));
   if (branches.length > 1) {
     badges.push(txBadge('MAST covenant (' + branches.length + ' branches)', 'covenant'));
-  } else if (!record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
+  } else if (!inTransaction && !record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
     badges.push(txBadge('Standard pay', 'standard'));
   }
   if (record.has_state === true || paths.some(path => path.length > 1)) {

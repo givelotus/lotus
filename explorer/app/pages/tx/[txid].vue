@@ -337,7 +337,7 @@ async function inspectWire(offset = '0') {
         <LotusTable class="record-table" :columns="outputColumns" :rows="outputs" row-key="out_idx" empty-text="No outputs.">
           <template #cell-out_idx="{ row }"><NuxtLink :to="'/output/' + tx.txid + '/' + row.out_idx">{{ row.out_idx }}</NuxtLink></template>
           <template #cell-value="{ row }">{{ amount(row) }}</template>
-          <template #cell-state="{ row }"><RecordMount :nodes="outputBadges(row)" /></template>
+          <template #cell-state="{ row }"><RecordMount :nodes="outputBadges(row, true)" /></template>
           <template #cell-branch="{ row }">
             <template v-if="branchOf(row)">
               <NuxtLink class="mono" :to="'/branches?root=' + branchOf(row)!.root" :title="branchOf(row)!.root">{{ shortHash(branchOf(row)!.root, 8, 6) }}</NuxtLink>

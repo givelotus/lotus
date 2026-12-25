@@ -71,7 +71,7 @@ test('recentBlockActivity prepends dashed Next block (Mempool) card when present
   assert.equal(firstChild.querySelector('a.mempool-title')?.getAttribute('href'), '#/live');
   assert.match(firstChild.textContent, /Mempool/);
   assert.match(firstChild.textContent, /14 txs/);
-  assert.match(firstChild.textContent, /250\.0 kB/);
+  assert.match(firstChild.textContent, /256\.0 kB/);
   assert.match(firstChild.textContent, /Min 1,200 drops\/kB/);
   const bar = firstChild.querySelector('[role="progressbar"]');
   assert.ok(bar);
@@ -119,8 +119,6 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const view1 = networkAnalytics(
     makeClient({ ...stats, mempool: liveMempool }),
     ctrl1.signal,
-    envelope({}),
-    [block],
     (m) => { observedMempool = m; },
   );
   const main = win.document.querySelector('main');
@@ -130,7 +128,7 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const card = main.querySelector('[data-mempool-overview="true"]');
   assert.equal(card.querySelector('a.analytics-card-title')?.getAttribute('href'), '#/live');
   assert.match(card.textContent, /Next block \(Mempool\)/);
-  assert.match(card.textContent, /27 txs · 410\.2 kB/);
+  assert.match(card.textContent, /27 txs · 420\.0 kB/);
   assert.match(card.textContent, /Min fee 1,000 drops\/kB/);
   assert.equal(card.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), '42');
   assert.deepEqual(observedMempool, liveMempool);
@@ -142,8 +140,6 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const view2 = networkAnalytics(
     makeClient({ ...stats, mempool: null }),
     ctrl2.signal,
-    envelope({}),
-    [block],
     (m) => { observedNull = m; },
   );
   main.replaceChildren(...view2.elements);

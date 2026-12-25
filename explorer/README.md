@@ -79,7 +79,10 @@ in USD. One AVU is one kWh. Payout and network hashrate should use the same
 period and the same Lotus chain. Include only the miner's share of subsidy
 and fees. If fees are unavailable, use the miner's subsidy and disclose the
 basis when reporting the result. The calculator takes user inputs and
-publishes no live price or testnet valuation.
+publishes no live price or testnet valuation. Its default payout is the latest
+block's reward times the miner's 75% share before an Avalanche quorum
+([monetary rules](../docs/lotus/monetary.md#coinbase-payouts)); lower
+`MINER_SHARE` to 50% when staking payouts begin.
 
 A future observed series should use block work and actual miner receipts
 over the same pinned window, dated Lotus hardware efficiency, and a named
