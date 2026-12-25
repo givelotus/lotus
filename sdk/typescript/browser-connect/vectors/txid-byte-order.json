@@ -1,0 +1,19 @@
+{
+  "schema": "lotus-browser-connect-txid-byte-order-vectors/1",
+  "rule": "browser-connect/1 prevTxid and txid use Lotus node JSON-RPC (display) byte order, which is the exact 32-byte reversal of the consensus wire/digest txid.",
+  "source": "Real regtest block 1 coinbase transaction mined by lotusd v20.0.0",
+  "vectors": [
+    {
+      "name": "regtest_block1_mined_tx",
+      "network": "lotus-regtest",
+      "caip2": "bip122:7a29018f54e9df5b65934c189879199c",
+      "height": 1,
+      "blockHash": "26dd6af59271c30303cac90424480fc027b4094d816d1baa0bca3d160452e4bf",
+      "rawTxHex": "07000000000000000000000001000100a5333ff94c5e5c1d82649917d3f6ed5def793feebd91a9afbf4ec7e349d5c44001000000ffffffff020102510000d9a50b434a0b0000011111111111111111111111111111111111111111111111111111111111111111010100",
+      "rpcTxid": "dbf7535b924100d58d6a0813ef5ba2811c13ece212dbffbd446e9772ebafc57e",
+      "wireTxid": "7ec5afeb72976e44bdffdb12e2ec131c81a25bef13086a8dd50041925b53f7db",
+      "rpcTxhash": "948dfed7d0e1cd84b04fce6b5085fca36204d603dcd4e968e8f078496e70e037",
+      "wireTxhash": "37e0706e4978f0e868e9d4dc03d60462a3fc85506bce4fb084cde1d0d7fe8d94"
+    }
+  ]
+}

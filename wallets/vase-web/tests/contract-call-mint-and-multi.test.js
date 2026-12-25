@@ -41,10 +41,11 @@ async function withViteModules(fn) {
   }
 }
 
-function makeMockIndexer(utxosByRoot) {
+function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map()) {
   const broadcasted = [];
   return {
     broadcasted,
+    txOutputsByTxid,
     async tipHeight() {
       return 200;
     },
@@ -63,11 +64,11 @@ function makeMockIndexer(utxosByRoot) {
     async listOutputs(root) {
       return utxosByRoot.get(root) ?? [];
     },
-    async listTransactionOutputs() {
-      return [];
+    async listTransactionOutputs(txid) {
+      return txOutputsByTxid.get(txid) ?? [];
     },
-    async transactionState() {
-      return 'unknown';
+    async transactionState(txid) {
+      return txOutputsByTxid.has(txid) ? 'confirmed' : 'unknown';
     },
     async broadcast(rawHex) {
       broadcasted.push(rawHex);
@@ -77,12 +78,12 @@ function makeMockIndexer(utxosByRoot) {
 
 async function createFundedTestWallet(
   { walletMod, networkMod },
-  { nativeCoins = [5_000_000n, 3_000_000n], seedByte = 19 } = {},
+  { nativeCoins = [5_000_000n, 3_000_000n], seedByte = 19, txOutputsByTxid = new Map() } = {},
 ) {
   const seed = new Uint8Array(64).fill(seedByte);
   const checkpoint = { height: 1, hash: '11'.repeat(32) };
   const utxosByRoot = new Map();
-  const indexer = makeMockIndexer(utxosByRoot);
+  const indexer = makeMockIndexer(utxosByRoot, txOutputsByTxid);
   const store = walletMod.memoryLotusWalletStore();
 
   const wallet = await walletMod.LotusWallet.create({
@@ -322,9 +323,11 @@ token SingletonMint<genesis_txid: TxId, genesis_vout: Int> {
 
 test('Path B2 multi-contract: 2 contractInputs with per-input spend + wallet co-funding evaluates cleanly in P03 VM', async () => {
   await withViteModules(async (mods) => {
+    const txOutputsByTxid = new Map();
     const { wallet } = await createFundedTestWallet(mods, {
       nativeCoins: [20_000_000n],
       seedByte: 31,
+      txOutputsByTxid,
     });
 
     const source = `
@@ -393,6 +396,24 @@ contract ThreadVault<game_root: BranchRoot> {
       branches: [threadRootHex],
       paths: [[0]],
     };
+    txOutputsByTxid.set(prevTxid, [
+      {
+        outIdx: 0,
+        value: 5_000_000n,
+        branches: [gameRootHex],
+        paths: [[0]],
+        spent: false,
+      },
+      {
+        outIdx: 1,
+        value: 1n,
+        tokenId: tokenIdHex,
+        stateRoot: '11'.repeat(32),
+        branches: [threadRootHex],
+        paths: [[0]],
+        spent: false,
+      },
+    ]);
 
     const validatedIntent = validateContractCallIntent(
       {
@@ -431,7 +452,6 @@ contract ThreadVault<game_root: BranchRoot> {
           {
             value: 1n,
             asset: tokenIdHex,
-            stateRoot: '22'.repeat(32),
             branches: [threadRootHex],
             paths: [[0]],
           },

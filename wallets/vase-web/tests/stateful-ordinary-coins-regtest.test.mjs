@@ -1,0 +1,421 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { createServer } from 'vite';
+import { schnorr } from '@noble/curves/secp256k1';
+import {
+  LOTUS_NO_LOCK,
+  LOTUS_REGTEST,
+  decodeLotusTransaction,
+  encodeLotusAddress,
+  encodeLotusTransaction,
+  lotusBranchLeaf,
+  lotusSignatureMessage,
+  lotusTransactionIdentities,
+} from '@givelotus/nakamoto/lotus';
+import {
+  LOTUS_REGTEST_CAIP2,
+  wireTxidToRpcHex,
+} from '@givelotus/browser-connect';
+import {
+  UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+  lotusHolderWalletProgram,
+} from '../src/lotus-wallet/transfer-rules.js';
+
+const hexToUint8 = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
+const uint8ToHex = (bytes) => Buffer.from(bytes).toString('hex');
+
+const STAMP_CONTRACT_SRC = `pragma edition "2026.2";
+pragma optimizer "v2";
+contract StateStamper<owner: PublicKey> {
+  function stamp(signature: Signature, root: Bytes32) {
+    require(checksig(signature, owner));
+    let a: Bytes(8192) = cat(num2bin(0, 1), num2bin(0, 5));
+    let t: Bytes(8192) = cat(cat(a, num2bin(1, 2)), root);
+    require(enforce_output(t, 0));
+  }
+}`;
+
+const OPEN_MINT_TOKEN_SRC = `pragma edition "2026.5";
+pragma optimizer "v2";
+token TestA5Token {
+  function mint(amount: Amount) {
+    require(amount > 0);
+  }
+}`;
+
+function findLotusdBin() {
+  const candidates = [
+    process.env.LOTUS_BIN,
+    process.env.LOTUS_REGTEST_BIN,
+    path.join(os.homedir(), 'lotus-mainnet-reward-node/bin/lotusd'),
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  throw new Error(
+    'lotusd binary not found (checked LOTUS_BIN, LOTUS_REGTEST_BIN, ~/lotus-mainnet-reward-node/bin/lotusd).',
+  );
+}
+
+async function startRegtestNodeWithChronik() {
+  const lotusd = findLotusdBin();
+  const datadir = fs.mkdtempSync(path.join(os.tmpdir(), 'lotus-a5-regtest-'));
+  const basePort = 22443 + Math.floor(Math.random() * 2000);
+  const rpcPort = basePort;
+  const p2pPort = basePort + 2000;
+  const chronikPort = basePort + 4000;
+
+  const proc = spawn(
+    lotusd,
+    [
+      '-regtest',
+      `-datadir=${datadir}`,
+      `-rpcport=${rpcPort}`,
+      `-port=${p2pPort}`,
+      '-rpcuser=a5',
+      '-rpcpassword=a5',
+      '-server=1',
+      '-listen=0',
+      '-txindex=1',
+      '-chronik=1',
+      `-chronikbind=127.0.0.1:${chronikPort}`,
+    ],
+    { stdio: 'ignore' },
+  );
+
+  async function rpc(method, params = []) {
+    const res = await fetch(`http://127.0.0.1:${rpcPort}/`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: 'Basic ' + Buffer.from('a5:a5').toString('base64'),
+      },
+      body: JSON.stringify({ jsonrpc: '1.0', id: 1, method, params }),
+    });
+    const json = await res.json();
+    if (json.error) throw new Error(`RPC ${method}: ${JSON.stringify(json.error)}`);
+    return json.result;
+  }
+
+  const chronikUrl = `http://127.0.0.1:${chronikPort}`;
+
+  for (let i = 0; i < 100; i++) {
+    try {
+      await rpc('getblockcount');
+      const r = await fetch(`${chronikUrl}/status`);
+      if (r.ok) break;
+    } catch {
+      // waiting for lotusd + chronik startup
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+
+  return {
+    rpc,
+    chronikUrl,
+    async stop() {
+      proc.kill('SIGTERM');
+      await new Promise((r) => setTimeout(r, 500));
+      fs.rmSync(datadir, { recursive: true, force: true });
+    },
+  };
+}
+
+function signAndEncode({ chain, inputs, resolvedCoins, outputs, signers }) {
+  const tx = {
+    lock: LOTUS_NO_LOCK,
+    inputs: inputs.map((inp) => ({
+      ...inp,
+      ...(inp.kind === 'spend'
+        ? {
+            witnesses: inp.witnesses.map((w) => ({
+              script: w.script,
+              siblings: w.siblings,
+              arguments: w.arguments.map((a) => (a === null ? new Uint8Array(64) : a)),
+            })),
+          }
+        : inp.kind === 'mint'
+          ? {
+              witness: {
+                script: inp.witness.script,
+                siblings: inp.witness.siblings,
+                arguments: inp.witness.arguments.map((a) => (a === null ? new Uint8Array(64) : a)),
+              },
+            }
+          : {}),
+    })),
+    outputs,
+  };
+
+  for (let i = 0; i < inputs.length; i++) {
+    const inp = inputs[i];
+    if (inp.kind === 'spend') {
+      for (let w = 0; w < inp.witnesses.length; w++) {
+        const origArgs = inp.witnesses[w].arguments;
+        const sigIdx = origArgs.indexOf(null);
+        if (sigIdx !== -1) {
+          const digest = lotusSignatureMessage(chain, tx, resolvedCoins, {
+            inputIndex: i,
+            witnessIndex: w,
+            mode: 0,
+          });
+          const secret = signers[i][w];
+          tx.inputs[i].witnesses[w].arguments[sigIdx] = schnorr.sign(digest, secret);
+        }
+      }
+    } else if (inp.kind === 'mint') {
+      const origArgs = inp.witness.arguments;
+      const sigIdx = origArgs.indexOf(null);
+      if (sigIdx !== -1) {
+        const digest = lotusSignatureMessage(chain, tx, resolvedCoins, {
+          inputIndex: i,
+          witnessIndex: 0,
+          mode: 0,
+        });
+        const secret = signers[i][0];
+        tx.inputs[i].witness.arguments[sigIdx] = schnorr.sign(digest, secret);
+      }
+    }
+  }
+
+  const raw = encodeLotusTransaction(chain, tx);
+  const ids = lotusTransactionIdentities(chain, tx);
+  return { raw, rawHex: uint8ToHex(raw), wireTxid: uint8ToHex(ids.txid), rpcTxid: wireTxidToRpcHex(uint8ToHex(ids.txid)) };
+}
+
+test('A5 regtest: stamped ordinary XPI (flags=4) and ruled-token (flags=5) coins show in Vase balance and spend cleanly on lotusd v20.0.0', async () => {
+  const node = await startRegtestNodeWithChronik();
+  const vite = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+
+  try {
+    const { LotusWallet, memoryLotusWalletStore } = await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts');
+    const { chronikLotusIndexer } = await vite.ssrLoadModule('/src/lotus-wallet/chronik.ts');
+    const net = await vite.ssrLoadModule('/src/lotus-wallet/network.ts');
+    const { prepareVerifiedContractCall } = await vite.ssrLoadModule('/src/contract-call.js');
+    const { compileContract } = await vite.ssrLoadModule('@givelotus/compiler/generic');
+    const stdMod = await vite.ssrLoadModule('@givelotus/compiler/std');
+    const { compileStandardContract } = stdMod;
+
+    const rpc = node.rpc;
+    const chainConfig = await rpc('getchainconfig');
+    const chainId = chainConfig.chain.chainid;
+    const genesisHash = await rpc('getblockhash', [0]);
+    const chain = { ...LOTUS_REGTEST, chainId, genesisHash };
+
+    // Attacker / funder keypair (HolderWallet-style contract for easy spending)
+    const funderSecret = new Uint8Array(32).fill(5);
+    const funderPub = schnorr.getPublicKey(funderSecret);
+    const funderProg = lotusHolderWalletProgram(funderPub);
+    const funderRoot = uint8ToHex(lotusBranchLeaf(chain, funderProg));
+    const funderAddr = encodeLotusAddress(chain, 0, hexToUint8(funderRoot));
+
+    // Compile stamper contract and LRC-20 token
+    const stampArtifact = compileContract(STAMP_CONTRACT_SRC, {
+      contract: 'StateStamper',
+      bindings: { StateStamper: { owner: uint8ToHex(funderPub) } },
+    });
+    const stampMethod = stampArtifact.methods.find((m) => m.name === 'stamp');
+    const stampRoot = stampArtifact.policy.root;
+
+    const rulesArtifact = compileStandardContract('std/tokens/standard-transfer-rules').artifact;
+    assert.equal(rulesArtifact.policy.root, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
+
+    const tokenArtifact = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} });
+    const tokenId = tokenArtifact.policy.root;
+    const tokenMintMethod = tokenArtifact.methods.find((m) => m.name === 'mint');
+
+    // Mine 105 blocks to funder so coinbase is mature
+    const minedHashes = await rpc('generatetoaddress', [105, funderAddr]);
+    await rpc('syncwithvalidationinterfacequeue');
+
+    const checkpoint = { height: 1, hash: await rpc('getblockhash', [1]) };
+    const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
+
+    // Create real Vase wallet
+    const vaseSeed = new Uint8Array(32).fill(17);
+    const vaseWallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: vaseSeed,
+      checkpoint,
+      indexer,
+      storeFor: () => memoryLotusWalletStore(),
+    });
+
+    try {
+      const vaseReceiveAddr = (await vaseWallet.getReceiveAddress()).raw;
+      const vaseReceiveRoot = net.lotusAddressRoot('regtest', vaseReceiveAddr);
+
+      // Extract coinbase #1 from block 1
+      const block1 = await rpc('getblock', [minedHashes[0], 2]);
+      const cbTxDecoded = decodeLotusTransaction(chain, hexToUint8(block1.tx[0].hex));
+      const cbIds = lotusTransactionIdentities(chain, cbTxDecoded);
+      const cbCoin = cbTxDecoded.outputs[0];
+
+      // Tx 1: Fund the stamper contract coin (50_000_000 atoms) + funder change
+      const stampFundingAmount = 50_000_000n;
+      const funderChangeAmount = cbCoin.value - stampFundingAmount - 500_000n;
+      const tx1 = signAndEncode({
+        chain,
+        inputs: [
+          {
+            kind: 'spend',
+            prevTxid: cbIds.txid,
+            prevIndex: 0,
+            sequence: 0xffffffff,
+            pathIndex: 0,
+            witnesses: [{ script: funderProg, siblings: [], arguments: [null] }],
+          },
+        ],
+        resolvedCoins: [cbCoin],
+        outputs: [
+          { value: stampFundingAmount, branches: [hexToUint8(stampRoot)], paths: [[0]] },
+          { value: funderChangeAmount, branches: [hexToUint8(funderRoot)], paths: [[0]] },
+        ],
+        signers: [[funderSecret]],
+      });
+      await rpc('sendrawtransaction', [tx1.rawHex]);
+      await rpc('generatetoaddress', [1, funderAddr]);
+      await rpc('syncwithvalidationinterfacequeue');
+
+      // Tx 2: Spend stamper coin + mint LRC-20 token -> send Vase:
+      //   out 0: Stamped ordinary native XPI (2_000_000 atoms, flags=4, stateRoot=0x11..11) to vaseReceiveRoot
+      //   out 1: Stamped ordinary ruled token (1_000 units, flags=5, stateRoot=0x11..11, [R, vaseReceiveRoot])
+      //   out 2: Funder change
+      const attackerStateRoot = hexToUint8('11'.repeat(32));
+      const stampedXpiAmount = 2_000_000n;
+      const stampedTokenAmount = 1_000n;
+      const stampCoin = { value: stampFundingAmount, branches: [hexToUint8(stampRoot)], paths: [[0]] };
+
+      const tx2 = signAndEncode({
+        chain,
+        inputs: [
+          {
+            kind: 'spend',
+            prevTxid: hexToUint8(tx1.wireTxid),
+            prevIndex: 0,
+            sequence: 0xffffffff,
+            pathIndex: 0,
+            witnesses: [
+              {
+                script: hexToUint8(stampMethod.scriptHex),
+                siblings: stampMethod.proof.map(hexToUint8),
+                arguments: [null, attackerStateRoot],
+              },
+            ],
+          },
+          {
+            kind: 'mint',
+            tokenId: hexToUint8(tokenId),
+            witness: {
+              script: hexToUint8(tokenMintMethod.scriptHex),
+              siblings: tokenMintMethod.proof.map(hexToUint8),
+              arguments: [],
+            },
+          },
+        ],
+        resolvedCoins: [stampCoin, null],
+        outputs: [
+          {
+            value: stampedXpiAmount,
+            stateRoot: attackerStateRoot,
+            branches: [hexToUint8(vaseReceiveRoot)],
+            paths: [[0]],
+          },
+          {
+            value: stampedTokenAmount,
+            tokenId: hexToUint8(tokenId),
+            stateRoot: attackerStateRoot,
+            branches: [hexToUint8(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT), hexToUint8(vaseReceiveRoot)],
+            paths: [[0, 1]],
+          },
+          {
+            value: stampFundingAmount - stampedXpiAmount - 500_000n,
+            branches: [hexToUint8(funderRoot)],
+            paths: [[0]],
+          },
+        ],
+        signers: [[funderSecret], [funderSecret]],
+      });
+      await rpc('sendrawtransaction', [tx2.rawHex]);
+      await rpc('generatetoaddress', [1, funderAddr]);
+      await rpc('syncwithvalidationinterfacequeue');
+
+      // 1. Assert Vase sees the stamped native XPI coin AND stamped ruled token coin in balance!
+      const bal = await vaseWallet.getBalance();
+      assert.equal(
+        bal,
+        stampedXpiAmount,
+        'Vase confirmed XPI balance must include the flags=4 stamped ordinary coin',
+      );
+      const tokenBals = await vaseWallet.getTokenBalances();
+      assert.equal(
+        tokenBals.get(tokenId),
+        stampedTokenAmount,
+        'Vase token balances must include the flags=5 stamped ruled token coin',
+      );
+
+      // 2. Assert Vase spends the stamped native XPI coin cleanly in a mined transaction!
+      const spendXpiAmount = 500_000n;
+      const sendResult = await vaseWallet.send({
+        to: funderAddr,
+        amount: spendXpiAmount,
+      });
+      assert.ok(sendResult.txid, 'Vase must broadcast spend of flags=4 stamped native XPI coin');
+      await rpc('generatetoaddress', [1, funderAddr]);
+      await rpc('syncwithvalidationinterfacequeue');
+
+      const minedSpend = await rpc('getrawtransaction', [wireTxidToRpcHex(sendResult.txid), true]);
+      assert.ok(minedSpend.confirmations >= 1, 'Spend of stamped native XPI coin must be mined on regtest');
+
+      // 3. Assert Vase spends the stamped ruled-token coin cleanly via prepareVerifiedContractCall in a mined tx!
+      const bobAddr = encodeLotusAddress(chain, 0, hexToUint8(funderRoot));
+      const prepared = await prepareVerifiedContractCall({
+        intent: {
+          artifact: rulesArtifact,
+          method: 'transfer',
+          contractInputs: [],
+          outputs: [
+            {
+              value: 400n,
+              tokenId,
+              branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, funderRoot],
+              paths: [[0, 1]],
+            },
+          ],
+          tradePreview: {
+            summary: 'Transfer 400 stamped tokens',
+            spent: [{ asset: `${LOTUS_REGTEST_CAIP2}/lrc20:${tokenId}`, amountAtoms: '400' }],
+            received: [],
+          },
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: vaseWallet,
+        originSigner: null,
+        requestingOrigin: 'https://padmaswap.test',
+      });
+      const tokenSpendRes = await prepared.execute({ broadcast: true });
+      assert.ok(tokenSpendRes.txid, 'Vase must broadcast spend of flags=5 stamped ruled token coin');
+      await rpc('generatetoaddress', [1, funderAddr]);
+      await rpc('syncwithvalidationinterfacequeue');
+
+      const minedTokenSpend = await rpc('getrawtransaction', [wireTxidToRpcHex(tokenSpendRes.txid), true]);
+      assert.ok(
+        minedTokenSpend.confirmations >= 1,
+        `Spend of stamped ruled token coin (to ${bobAddr}) must be mined on regtest`,
+      );
+    } finally {
+      vaseWallet.dispose?.();
+    }
+  } finally {
+    await vite.close();
+    await node.stop();
+  }
+});

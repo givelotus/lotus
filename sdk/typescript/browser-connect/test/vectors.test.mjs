@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import test from 'node:test'
+import {
+  collectContinuationBackingContractRoots,
+  collectExecutedSpentContractRoots,
+  drawContinuationBudget,
+  inferTokenTransferRulesRoot,
+  isContractContinuationOutput,
+  reverseTxidHex,
+  rpcTxidToWireHex,
+  wireTxidToRpcHex,
+} from '../dist/index.js'
+
+const continuationVectors = JSON.parse(
+  fs.readFileSync(new URL('../vectors/contract-continuation.json', import.meta.url), 'utf8'),
+)
+const txidByteOrderVectors = JSON.parse(
+  fs.readFileSync(new URL('../vectors/txid-byte-order.json', import.meta.url), 'utf8'),
+)
+
+test('shared contract-continuation vectors (F1/F5/A1)', () => {
+  assert.ok(Array.isArray(continuationVectors.cases) && continuationVectors.cases.length > 0)
+  for (const tc of continuationVectors.cases) {
+    const actual = isContractContinuationOutput(
+      tc.output,
+      tc.spentContractRoots,
+      tc.excludedRoots,
+    )
+    assert.equal(
+      actual,
+      tc.expectedContinuation,
+      `continuation vector "${tc.name}" failed: ${tc.description}`,
+    )
+    if (Array.isArray(tc.expectedBackingRoots)) {
+      const actualBacking = [
+        ...collectContinuationBackingContractRoots(
+          tc.output,
+          tc.spentContractRoots,
+          tc.excludedRoots,
+        ),
+      ].sort()
+      const expectedBacking = tc.expectedBackingRoots.map((r) => r.toLowerCase()).sort()
+      assert.deepEqual(
+        actualBacking,
+        expectedBacking,
+        `backing roots vector "${tc.name}" failed: ${tc.description}`,
+      )
+    }
+  }
+})
+
+test('inferTokenTransferRulesRoot trusts only wallet-owned or universal rules (B9)', () => {
+  const universal = '77'.repeat(32)
+  const owned = '11'.repeat(32)
+  const customRules = '22'.repeat(32)
+  const baitA = 'aa'.repeat(32)
+  const baitB = 'bb'.repeat(32)
+  const ownsRoot = (r) => r.toLowerCase() === owned
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [customRules, owned], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    customRules,
+  )
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [owned, customRules], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    customRules,
+  )
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [universal, baitA], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    universal,
+  )
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [baitA, baitB], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    undefined,
+  )
+})
+
+test('shared executed-branch spent-contract-roots vectors (F5)', () => {
+  assert.ok(
+    Array.isArray(continuationVectors.spentRootCases) &&
+      continuationVectors.spentRootCases.length > 0,
+  )
+  for (const tc of continuationVectors.spentRootCases) {
+    const actual = [...collectExecutedSpentContractRoots(tc.spentInputs, tc.excludedRoots)].sort()
+    const expected = [...tc.expectedSpentContractRoots].map((r) => r.toLowerCase()).sort()
+    assert.deepEqual(
+      actual,
+      expected,
+      `spent-root vector "${tc.name}" failed: ${tc.description}`,
+    )
+  }
+})
+
+test('shared co-presence continuation budget vectors (A1 Variant H-Ransom)', () => {
+  assert.ok(
+    Array.isArray(continuationVectors.budgetCases) && continuationVectors.budgetCases.length > 0,
+  )
+  for (const tc of continuationVectors.budgetCases) {
+    const spentContractRoots = collectExecutedSpentContractRoots(tc.spentInputs, tc.excludedRoots)
+    const budgetEntries = []
+    for (const input of tc.spentInputs) {
+      const executedRoots = collectExecutedSpentContractRoots([input], tc.excludedRoots)
+      const val = BigInt(input.value)
+      if (executedRoots.size > 0 && val > 0n) {
+        budgetEntries.push({ executedRoots, remainingAtoms: val })
+      }
+    }
+    for (let i = 0; i < tc.outputs.length; i++) {
+      const out = tc.outputs[i]
+      const backingRoots = collectContinuationBackingContractRoots(
+        out,
+        spentContractRoots,
+        tc.excludedRoots,
+      )
+      const unbacked = drawContinuationBudget(backingRoots, BigInt(out.value), budgetEntries)
+      assert.equal(
+        unbacked,
+        BigInt(out.expectedUnbackedAtoms),
+        `budget vector "${tc.name}" output[${i}] failed: ${tc.description}`,
+      )
+    }
+  }
+})
+
+test('shared real regtest txid byte-order vectors (S3)', () => {
+  assert.ok(Array.isArray(txidByteOrderVectors.vectors) && txidByteOrderVectors.vectors.length > 0)
+  for (const v of txidByteOrderVectors.vectors) {
+    assert.notEqual(v.rpcTxid, v.wireTxid, `${v.name}: real txid must not be a palindrome`)
+    assert.equal(rpcTxidToWireHex(v.rpcTxid), v.wireTxid, `${v.name}: rpcTxidToWireHex`)
+    assert.equal(wireTxidToRpcHex(v.wireTxid), v.rpcTxid, `${v.name}: wireTxidToRpcHex`)
+    assert.equal(reverseTxidHex(v.rpcTxid.toUpperCase()), v.wireTxid, `${v.name}: uppercase input`)
+    assert.equal(rpcTxidToWireHex(v.rpcTxhash), v.wireTxhash, `${v.name}: rpcTxhash -> wireTxhash`)
+    assert.equal(wireTxidToRpcHex(v.wireTxhash), v.rpcTxhash, `${v.name}: wireTxhash -> rpcTxhash`)
+  }
+  assert.throws(() => reverseTxidHex('not-a-txid'))
+  assert.throws(() => reverseTxidHex('00'.repeat(31)))
+})

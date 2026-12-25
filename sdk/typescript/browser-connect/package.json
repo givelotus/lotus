@@ -70,7 +70,9 @@
         "default": "./dist/cjs/verify.js"
       }
     },
-    "./vectors/htlc.json": "./vectors/htlc.json"
+    "./vectors/htlc.json": "./vectors/htlc.json",
+    "./vectors/contract-continuation.json": "./vectors/contract-continuation.json",
+    "./vectors/txid-byte-order.json": "./vectors/txid-byte-order.json"
   },
   "files": [
     "dist",
