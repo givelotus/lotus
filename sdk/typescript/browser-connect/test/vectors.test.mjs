@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import {
+  collectExecutedSpentContractRoots,
   isContractContinuationOutput,
   reverseTxidHex,
   rpcTxidToWireHex,
@@ -15,7 +16,7 @@ const txidByteOrderVectors = JSON.parse(
   fs.readFileSync(new URL('../vectors/txid-byte-order.json', import.meta.url), 'utf8'),
 )
 
-test('shared contract-continuation vectors (F1)', () => {
+test('shared contract-continuation vectors (F1/F5)', () => {
   assert.ok(Array.isArray(continuationVectors.cases) && continuationVectors.cases.length > 0)
   for (const tc of continuationVectors.cases) {
     const actual = isContractContinuationOutput(
@@ -27,6 +28,22 @@ test('shared contract-continuation vectors (F1)', () => {
       actual,
       tc.expectedContinuation,
       `continuation vector "${tc.name}" failed: ${tc.description}`,
+    )
+  }
+})
+
+test('shared executed-branch spent-contract-roots vectors (F5)', () => {
+  assert.ok(
+    Array.isArray(continuationVectors.spentRootCases) &&
+      continuationVectors.spentRootCases.length > 0,
+  )
+  for (const tc of continuationVectors.spentRootCases) {
+    const actual = [...collectExecutedSpentContractRoots(tc.spentInputs, tc.excludedRoots)].sort()
+    const expected = [...tc.expectedSpentContractRoots].map((r) => r.toLowerCase()).sort()
+    assert.deepEqual(
+      actual,
+      expected,
+      `spent-root vector "${tc.name}" failed: ${tc.description}`,
     )
   }
 })

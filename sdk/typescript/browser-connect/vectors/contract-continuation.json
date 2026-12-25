@@ -1,13 +1,99 @@
 {
   "schema": "lotus-browser-connect-contract-continuation-vectors/1",
-  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, and EVERY spend path executes at least one branch whose root is in spentContractRoots and not in excludedRoots (such as token transfer-rules roots).",
+  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, and EVERY spend path executes at least one branch in spentContractRoots (excluding excludedRoots) and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots). spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
   "roots": {
     "orderRoot": "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
     "ammRoot": "a222222222222222222222222222222222222222222222222222222222222222",
+    "baitRoot": "b444444444444444444444444444444444444444444444444444444444444444",
     "attackerRoot": "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
     "userRoot": "1111111111111111111111111111111111111111111111111111111111111111",
     "transferRulesRoot": "7777777777777777777777777777777777777777777777777777777777777777"
   },
+  "spentRootCases": [
+    {
+      "name": "single_branch_order_spend",
+      "description": "Single-branch order input executes orderRoot",
+      "spentInputs": [
+        {
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        }
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "expectedSpentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
+    },
+    {
+      "name": "ruled_token_order_spend_excludes_transfer_rules",
+      "description": "Ruled token order [transferRulesRoot, orderRoot] spent on [0, 1] yields only orderRoot",
+      "spentInputs": [
+        {
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          ],
+          "spendPath": [0, 1]
+        }
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "expectedSpentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
+    },
+    {
+      "name": "f5_variant_b_unexecuted_bait_branch_excluded",
+      "description": "Variant B bait coin [attackerRoot, baitRoot] spent on path [1] must NOT add unexecuted attackerRoot",
+      "spentInputs": [
+        {
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        },
+        {
+          "branches": [
+            "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+            "b444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "spendPath": [1]
+        }
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "expectedSpentContractRoots": [
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ]
+    },
+    {
+      "name": "wallet_owned_branch_excluded",
+      "description": "Wallet-owned branch listed in excludedRoots never enters spentContractRoots",
+      "spentInputs": [
+        {
+          "branches": ["1111111111111111111111111111111111111111111111111111111111111111"],
+          "spendPath": [0]
+        }
+      ],
+      "excludedRoots": [
+        "7777777777777777777777777777777777777777777777777777777777777777",
+        "1111111111111111111111111111111111111111111111111111111111111111"
+      ],
+      "expectedSpentContractRoots": []
+    },
+    {
+      "name": "no_spent_inputs_empty_set",
+      "description": "No spent contract inputs yields an empty set (top-level artifact root is never included unless spent)",
+      "spentInputs": [],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "expectedSpentContractRoots": []
+    },
+    {
+      "name": "uppercase_root_normalized_and_invalid_indices_ignored",
+      "description": "Executed roots are lowercased and out-of-range indices are ignored",
+      "spentInputs": [
+        {
+          "branches": ["F017E9BB2D09A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1A1"],
+          "spendPath": [0, 99, -1]
+        }
+      ],
+      "excludedRoots": [],
+      "expectedSpentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
+    }
+  ],
   "cases": [
     {
       "name": "single_branch_order_continuation",
@@ -126,13 +212,44 @@
     },
     {
       "name": "conjunction_with_order_root_required",
-      "description": "Conjunction path [[0, 1]] on [attacker, orderRoot]: orderRoot must execute on the only spend path",
+      "description": "F5 Case C fund lock: conjunction path [[0, 1]] on [attacker, orderRoot] requires attacker co-signature, locking funds; MUST be third-party (false)",
       "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
       "excludedRoots": [],
       "output": {
         "burn": false,
         "branches": [
           "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0, 1]]
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "f5_ruled_token_conjunction_with_attacker_locks_funds",
+      "description": "F5 ruled token fund lock: [transferRulesRoot, attacker, orderRoot] paths [[0, 1, 2]] requires attacker co-signature; MUST be false",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "7777777777777777777777777777777777777777777777777777777777777777",
+          "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0, 1, 2]]
+      },
+      "expectedContinuation": false
+    },
+    {
+      "name": "conjunction_with_wallet_owned_root_allowed",
+      "description": "Conjunction [userRoot, orderRoot] paths [[0, 1]] where userRoot is wallet-owned (in excludedRoots) is a valid continuation",
+      "spentContractRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+      "excludedRoots": ["1111111111111111111111111111111111111111111111111111111111111111"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "1111111111111111111111111111111111111111111111111111111111111111",
           "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
         ],
         "paths": [[0, 1]]

@@ -341,6 +341,63 @@ test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill 
     assert.ok(badCancel.error, 'F1 malicious cancel against mined order MUST be refused');
     assert.match(badCancel.error.message, /outputs pay a third party 950000 XPI atoms/i);
 
+    // F5 mined-theft PoC (Variant A2): page sets top-level artifact to an attacker-bound
+    // IndexedLimitOrder.cancel (never spent), cancels the user's real order via
+    // contractInputs[0].spend.witnesses, and pays 950,000 atoms to [grabArt.policy.root].
+    // MUST be refused before signing/broadcasting!
+    const disguisedGrabSrc = `pragma edition "2026.2";
+contract IndexedLimitOrder<maker: PublicKey> {
+  function cancel(maker_sig: Signature) {
+    require(checksig(maker_sig, maker));
+  }
+}`;
+    const takerPubX =
+      takerWallet.primaryPublicKeyHex.length === 66
+        ? takerWallet.primaryPublicKeyHex.slice(2)
+        : takerWallet.primaryPublicKeyHex;
+    const grabArt = compileContract(disguisedGrabSrc, {
+      contract: 'IndexedLimitOrder',
+      bindings: { IndexedLimitOrder: { maker: takerPubX } },
+    });
+    const f5TopLevelSteal = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'regtest-f5-top-level-steal',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: true,
+        intent: {
+          kind: 'contractCall',
+          artifact: grabArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs: [
+            {
+              prevTxid: fundXpiRes.result.txid,
+              prevIndex: 0,
+              spend: {
+                path: [0],
+                witnesses: [{ artifact: orderArt, method: 'cancel', args: { maker_sig: null } }],
+              },
+            },
+          ],
+          outputs: [{ value: '950000', branches: [grabArt.policy.root], paths: [[0]] }],
+        },
+      },
+      { verifiedOrigin: origin },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => makerWallet,
+        getOriginSigner: async () => originSigner,
+        approve: async () => ({ approved: true }),
+      },
+    );
+    assert.ok(
+      f5TopLevelSteal.error,
+      'F5 top-level unspent artifact theft against mined order MUST be refused',
+    );
+    assert.match(f5TopLevelSteal.error.message, /outputs pay a third party 950000 XPI atoms/i);
+
     // Honest cancel returning funds to maker's own HolderWallet payoutRoot MUST mine cleanly!
     const honestCancel = await handleFulfillIntentRequest(
       {

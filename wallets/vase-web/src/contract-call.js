@@ -28,6 +28,7 @@ import {
   evaluateScript,
 } from '@givelotus/compiler/vm';
 import {
+  collectExecutedSpentContractRoots,
   isContractContinuationOutput,
   parseLotusTokenAsset,
   rpcTxidToWireHex,
@@ -797,7 +798,7 @@ function isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) {
 }
 
 function computeTransactionAccounting({
-  contractCoins,
+  preparedInputs,
   walletCoins,
   allOutputs,
   spentContractRoots,
@@ -811,8 +812,11 @@ function computeTransactionAccounting({
   let thirdPartyNativeOut = 0n;
   const tokenDeltaMap = new Map();
   const thirdPartyTokenOut = new Map();
+  const remainingNativeByRoot = new Map();
+  const remainingTokenByRoot = new Map();
 
-  for (const coin of contractCoins) {
+  for (const pi of preparedInputs) {
+    const coin = pi.coin;
     if (!coin.tokenId) {
       contractSpendAtoms += coin.value;
     }
@@ -821,6 +825,31 @@ function computeTransactionAccounting({
         tokenDeltaMap.set(coin.tokenId, (tokenDeltaMap.get(coin.tokenId) ?? 0n) - coin.value);
       } else {
         walletInNative += coin.value;
+      }
+    }
+    const inputExclusions = [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT];
+    if (coin.tokenId) {
+      const rules = tokenRulesByTokenId?.get(coin.tokenId);
+      if (rules) inputExclusions.push(rules);
+    }
+    for (const idx of pi.path ?? []) {
+      const b = coin.branches?.[idx];
+      if (typeof b === 'string' && ownsRoot(b)) inputExclusions.push(b);
+    }
+    const executedInputRoots = collectExecutedSpentContractRoots(
+      [{ branches: coin.branches, spendPath: pi.path }],
+      inputExclusions,
+    );
+    for (const r of executedInputRoots) {
+      if (coin.tokenId) {
+        let tokenMap = remainingTokenByRoot.get(coin.tokenId);
+        if (!tokenMap) {
+          tokenMap = new Map();
+          remainingTokenByRoot.set(coin.tokenId, tokenMap);
+        }
+        tokenMap.set(r, (tokenMap.get(r) ?? 0n) + coin.value);
+      } else {
+        remainingNativeByRoot.set(r, (remainingNativeByRoot.get(r) ?? 0n) + coin.value);
       }
     }
   }
@@ -840,21 +869,62 @@ function computeTransactionAccounting({
       const tokenRules = tokenRulesByTokenId?.get(out.tokenId);
       if (tokenRules) excludedContractRoots.push(tokenRules);
     }
+    for (const b of out.branches ?? []) {
+      if (typeof b === 'string' && ownsRoot(b)) {
+        excludedContractRoots.push(b);
+      }
+    }
     const toContract =
       !out.burn &&
       !toWallet &&
       isContractContinuationOutput(out, spentContractRoots, excludedContractRoots);
+    let unbackedContinuation = 0n;
+    if (toContract) {
+      const outContractRoots = new Set();
+      for (const p of out.paths ?? []) {
+        for (const idx of p) {
+          const b = out.branches?.[idx];
+          if (typeof b === 'string') {
+            const lower = b.toLowerCase();
+            if (spentContractRoots.has(lower)) outContractRoots.add(lower);
+          }
+        }
+      }
+      const budgetMap = out.tokenId
+        ? remainingTokenByRoot.get(out.tokenId)
+        : remainingNativeByRoot;
+      let needed = out.value;
+      if (budgetMap) {
+        for (const r of outContractRoots) {
+          const avail = budgetMap.get(r) ?? 0n;
+          if (avail <= 0n) continue;
+          const take = avail < needed ? avail : needed;
+          budgetMap.set(r, avail - take);
+          needed -= take;
+          if (needed === 0n) break;
+        }
+      }
+      unbackedContinuation = needed;
+    }
     if (out.tokenId) {
       if (toWallet) {
         tokenDeltaMap.set(out.tokenId, (tokenDeltaMap.get(out.tokenId) ?? 0n) + out.value);
       } else if (!toContract) {
         thirdPartyTokenOut.set(out.tokenId, (thirdPartyTokenOut.get(out.tokenId) ?? 0n) + out.value);
+      } else if (unbackedContinuation > 0n) {
+        thirdPartyTokenOut.set(
+          out.tokenId,
+          (thirdPartyTokenOut.get(out.tokenId) ?? 0n) + unbackedContinuation,
+        );
       }
     } else {
       if (toWallet) {
         walletOutNative += out.value;
       } else if (toContract) {
         contractContinuationAtoms += out.value;
+        if (unbackedContinuation > 0n) {
+          thirdPartyNativeOut += unbackedContinuation;
+        }
       } else {
         thirdPartyNativeOut += out.value;
       }
@@ -1298,8 +1368,7 @@ export async function prepareVerifiedContractCall({
 
   // Step 1: Validate & authenticate every contract input's witnesses, and fetch every coin from chain.
   const preparedInputs = [];
-  const allSpentContractRoots = new Set([contractRoot]);
-  const allMethodNames = new Set([methodName]);
+  const allMethodNames = new Set();
   const tokenRulesByTokenId = new Map();
 
   for (let i = 0; i < contractInputs.length; i++) {
@@ -1353,7 +1422,6 @@ export async function prepareVerifiedContractCall({
     }
 
     for (const w of witnesses) {
-      allSpentContractRoots.add(w.root);
       allMethodNames.add(w.methodName);
       if (w.methodSpec.args.length === 0 && !transferRulesByRoot.has(w.root)) {
         transferRulesByRoot.set(w.root, {
@@ -1438,10 +1506,6 @@ export async function prepareVerifiedContractCall({
       }
     }
 
-    for (const b of resolvedCoin.branches) {
-      allSpentContractRoots.add(b);
-    }
-
     // Track token transfer rules root for token-output rule: [R, X] with single path [0, 1].
     if (
       resolvedCoin.tokenId &&
@@ -1469,6 +1533,31 @@ export async function prepareVerifiedContractCall({
     preparedInputs.map((p) => ({ prevTxid: p.prevTxid, prevIndex: p.prevIndex })),
     normalizedReads,
   );
+
+  // Build spentContractRoots ONLY from branches whose code actually executes on each
+  // chain-verified spent input's chosen spendPath (excluding transfer-rules and wallet-owned roots).
+  const spentRootExclusions = new Set([
+    UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    ...tokenRulesByTokenId.values(),
+  ]);
+  for (const pi of preparedInputs) {
+    for (const idx of pi.path) {
+      const b = pi.coin.branches[idx];
+      if (typeof b === 'string' && ownsRoot(b)) {
+        spentRootExclusions.add(b.toLowerCase());
+      }
+    }
+  }
+  const allSpentContractRoots = collectExecutedSpentContractRoots(
+    preparedInputs.map((pi) => ({
+      branches: pi.coin.branches,
+      spendPath: pi.path,
+    })),
+    spentRootExclusions,
+  );
+  if (allMethodNames.size === 0) {
+    allMethodNames.add(methodName);
+  }
 
   // Also check wallet's known token coins for transferRulesRoot so outputs with `{ recipient, asset }`
   // obey the token-output rule even when the token comes solely from wallet funding coins.
@@ -2105,7 +2194,7 @@ export async function prepareVerifiedContractCall({
   // Step 11: Compute exact net XPI & token changes from the built transaction and enforce
   // third-party output & tradePreview bounds BEFORE showing the approval sheet!
   const accounting = computeTransactionAccounting({
-    contractCoins: preparedInputs.map((pi) => pi.coin),
+    preparedInputs,
     walletCoins: selectedCoins,
     allOutputs: allResolvedOutputs,
     spentContractRoots: allSpentContractRoots,
@@ -2134,6 +2223,17 @@ export async function prepareVerifiedContractCall({
     tokenDeltaMap: accounting.tokenDeltaMap,
   });
 
+  const summaryContractContinuationAtoms =
+    preparedInputs.length === 0
+      ? allResolvedOutputs
+          .filter(
+            (o) =>
+              !o.tokenId &&
+              isContractContinuationOutput(o, [contractRoot], [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]),
+          )
+          .reduce((sum, o) => sum + o.value, 0n)
+      : accounting.contractContinuationAtoms;
+
   const summary = {
     contractName: artifact.contract,
     methodName,
@@ -2146,7 +2246,7 @@ export async function prepareVerifiedContractCall({
     maxFeeAtoms,
     xpiDeltaAtoms: accounting.xpiDeltaAtoms,
     contractSpendAtoms: accounting.contractSpendAtoms,
-    contractContinuationAtoms: accounting.contractContinuationAtoms,
+    contractContinuationAtoms: summaryContractContinuationAtoms,
     thirdPartyNativeOutAtoms: accounting.thirdPartyNativeOut,
     thirdPartyTokenOut: Object.fromEntries(accounting.thirdPartyTokenOut),
     readCount: normalizedReads.length,

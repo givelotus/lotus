@@ -3130,15 +3130,72 @@ export interface ContractContinuationOutputLike {
   readonly paths?: readonly (readonly number[])[]
 }
 
+export interface ExecutedContractSpendInputLike {
+  /** On-chain coin branch roots (32-byte hex strings). */
+  readonly branches?: readonly string[]
+  /** Chosen spend path indices into `branches` that actually execute in this transaction. */
+  readonly spendPath?: readonly number[]
+}
+
+/**
+ * Collect the canonical set of spent contract branch roots whose code ACTUALLY
+ * EXECUTES in this transaction.
+ *
+ * Security invariant (F5):
+ * - Only roots indexed by each spent input's verified `spendPath` on its on-chain
+ *   coin are included.
+ * - Unexecuted branches on spent coins, top-level intent artifact roots not spent
+ *   by any input, and roots in `excludedRoots` (token transfer-rules roots and
+ *   wallet-owned roots) are NEVER included.
+ */
+export function collectExecutedSpentContractRoots(
+  spentInputs: Iterable<ExecutedContractSpendInputLike | null | undefined>,
+  excludedRoots?: Iterable<string>,
+): Set<string> {
+  const excluded = new Set<string>()
+  if (excludedRoots) {
+    for (const r of excludedRoots) {
+      if (typeof r === 'string' && r.length > 0) excluded.add(r.toLowerCase())
+    }
+  }
+
+  const executed = new Set<string>()
+  for (const input of spentInputs) {
+    if (!input || !Array.isArray(input.branches) || !Array.isArray(input.spendPath)) continue
+    if (input.spendPath.length === 0) continue
+    for (const branchIdx of input.spendPath) {
+      if (
+        typeof branchIdx !== 'number' ||
+        !Number.isInteger(branchIdx) ||
+        branchIdx < 0 ||
+        branchIdx >= input.branches.length
+      ) {
+        continue
+      }
+      const root = input.branches[branchIdx]
+      if (typeof root === 'string' && root.length > 0) {
+        const lower = root.toLowerCase()
+        if (!excluded.has(lower)) executed.add(lower)
+      }
+    }
+  }
+  return executed
+}
+
 /**
  * Return true iff `output` is a genuine contract continuation:
  * - it is not a burn output,
  * - it has non-empty `branches` and `paths`, and
- * - EVERY spend path in `output.paths` executes at least one branch whose root is in
- *   `spentContractRoots` and not in `excludedRoots` (such as token transfer-rules roots).
+ * - EVERY spend path in `output.paths`:
+ *   1. executes at least one branch whose root is in `spentContractRoots` and not
+ *      in `excludedRoots` (such as token transfer-rules or wallet-owned roots), AND
+ *   2. contains NO unknown/third-party branch (every branch on the spend path must
+ *      be either a spent contract root or in `excludedRoots`).
  *
- * An output such as `branches: [attacker, orderRoot], paths: [[0]]` is spendable by
- * `attacker` alone (path `[0]` never runs `orderRoot`) and MUST return `false`.
+ * Examples that MUST return `false`:
+ * - `branches: [attacker, orderRoot], paths: [[0]]` (attacker spends alone)
+ * - `branches: [attacker, orderRoot], paths: [[0], [1]]` (attacker escape path)
+ * - `branches: [attacker, orderRoot], paths: [[0, 1]]` (requires attacker co-signature, locking funds)
  */
 export function isContractContinuationOutput(
   output: ContractContinuationOutputLike | null | undefined,
@@ -3177,8 +3234,14 @@ export function isContractContinuationOutput(
         return false
       }
       const root = output.branches[branchIdx]
-      if (typeof root === 'string' && contractRoots.has(root.toLowerCase())) {
+      if (typeof root !== 'string' || root.length === 0) return false
+      const lower = root.toLowerCase()
+      if (contractRoots.has(lower)) {
         runsContractBranch = true
+      } else if (!excluded.has(lower)) {
+        // Unknown / third-party branch on spend path (e.g. [attacker, orderRoot] [[0,1]]):
+        // either attacker can spend or attacker co-signature is required, locking funds.
+        return false
       }
     }
     if (!runsContractBranch) return false

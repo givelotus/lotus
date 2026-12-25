@@ -11,8 +11,10 @@ import {
 import {
   BROWSER_CONNECT_PROTOCOL,
   LOTUS_REGTEST_CAIP2,
+  collectExecutedSpentContractRoots,
   formatLotusTokenCaip19,
   isContractContinuationOutput,
+  isOriginAttestation,
   rpcTxidToWireHex,
   wireTxidToRpcHex,
 } from '@givelotus/browser-connect';
@@ -159,17 +161,27 @@ async function createFundedWallet(
     firstAddr,
     firstRoot,
     attackerRoot,
+    thirdPartyPubKey: tpPub,
     thirdPartyAddr: thirdPartyWallet.localReceiveAddress().raw,
   };
 }
 
-test('F1 shared contract-continuation vectors match @givelotus/browser-connect', () => {
+test('F1/F5 shared contract-continuation & executed-branch spent-roots vectors match @givelotus/browser-connect', () => {
   for (const tc of CONTINUATION_VECTORS.cases) {
     assert.equal(
       isContractContinuationOutput(tc.output, tc.spentContractRoots, tc.excludedRoots),
       tc.expectedContinuation,
       `vector "${tc.name}": ${tc.description}`,
     );
+  }
+  assert.ok(
+    Array.isArray(CONTINUATION_VECTORS.spentRootCases) &&
+      CONTINUATION_VECTORS.spentRootCases.length > 0,
+  );
+  for (const tc of CONTINUATION_VECTORS.spentRootCases) {
+    const actual = [...collectExecutedSpentContractRoots(tc.spentInputs, tc.excludedRoots)].sort();
+    const expected = [...tc.expectedSpentContractRoots].map((r) => r.toLowerCase()).sort();
+    assert.deepEqual(actual, expected, `spent-root vector "${tc.name}": ${tc.description}`);
   }
 });
 
@@ -569,6 +581,17 @@ test('S4 regression: unverified relayed session NEVER selects an originSigner fr
       { outIdx: 0, value: 1_000_000n, branches: [orderRoot], paths: [[0]], spent: false },
     ]);
 
+    const unverifiedAttestation = {
+      kind: 'unverified-relayed',
+      claimedOrigin,
+      sessionId: 's4-unverified-session-1',
+    };
+    assert.equal(
+      isOriginAttestation(unverifiedAttestation),
+      true,
+      'S4 test attestation must be a valid unverified-relayed OriginAttestation (with sessionId)',
+    );
+
     let getOriginSignerCalls = 0;
     const resp = await handleFulfillIntentRequest(
       {
@@ -587,10 +610,7 @@ test('S4 regression: unverified relayed session NEVER selects an originSigner fr
         },
       },
       {
-        originAttestation: {
-          kind: 'unverified-relayed',
-          claimedOrigin,
-        },
+        originAttestation: unverifiedAttestation,
       },
       {
         expectedCaip2: LOTUS_REGTEST_CAIP2,
@@ -690,5 +710,320 @@ test('T6: payment, burn, and wallet_getFundingOutpoint all return canonical node
     const burnWireTxid = uint8ToHex(lotusTransactionIdentities(LOTUS_REGTEST, burnDecoded).txid);
     assert.equal(burnRes.result.txid, wireTxidToRpcHex(burnWireTxid));
     assert.notEqual(burnRes.result.txid, burnWireTxid);
+  });
+});
+
+test('F5 regression: all order-cancel theft variants (A/A2/A3/B/B2/C/D/E/F) are refused interactively and under a 1-atom allowance', async () => {
+  const DISGUISED_SRC = `pragma edition "2026.2";
+contract IndexedLimitOrder<maker: PublicKey> {
+  function cancel(maker_sig: Signature) {
+    require(checksig(maker_sig, maker));
+  }
+}`;
+  const BAIT_SRC = `pragma edition "2026.2";
+contract Bait {
+  function poke(x: Int) {
+    require(x == 7);
+  }
+}`;
+  const VAULT_SRC = `pragma edition "2026.2";
+contract Vault<k: PublicKey> {
+  function poke(x: Int) {
+    require(x == 7);
+  }
+  function take(s: Signature) {
+    require(checksig(s, k));
+  }
+}`;
+  const GRAB_SRC = `pragma edition "2026.2";
+contract Grab<k: PublicKey> {
+  function take(s: Signature) {
+    require(checksig(s, k));
+  }
+}`;
+
+  await withViteModules(async (mods) => {
+    const {
+      compilerGenericMod: { compileContract },
+      intentMod: { handleFulfillIntentRequest },
+      allowanceMod: { createSessionAllowanceStore },
+    } = mods;
+    const origin = 'https://padmaswap.example';
+
+    let seq = 0;
+    const assertVariantRefused = async (label, build, expectedErrorPattern) => {
+      const txOutputsByTxid = new Map();
+      const ctx = await createFundedWallet(mods, { nativeCoins: [1_000_000n], seedByte: 23, txOutputsByTxid });
+      await ctx.wallet.watchOriginIdentity(origin);
+      const identity = deriveSlip13Identity(ctx.seed, origin, 0);
+      const idPub = identity.pubkey;
+      const idSecret = Uint8Array.from(identity.secret);
+      identity.dispose();
+      const payoutRoot = uint8ToHex(
+        lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
+      );
+      const orderArt = compileContract(INDEXED_LIMIT_ORDER_SRC, {
+        contract: 'IndexedLimitOrder',
+        bindings: {
+          IndexedLimitOrder: {
+            maker: idPub,
+            maker_payout: payoutRoot,
+            quote_token: '00'.repeat(32),
+            price_num: 10n,
+            price_den: 1n,
+            min_fill: 1000n,
+          },
+        },
+      });
+      const orderRoot = orderArt.policy.root.toLowerCase();
+      const tp = ctx.thirdPartyPubKey;
+      const attackerRoot = ctx.attackerRoot;
+      const grabArt = compileContract(GRAB_SRC, { contract: 'Grab', bindings: { Grab: { k: tp } } });
+      const grabRoot = grabArt.policy.root.toLowerCase();
+      const disguisedArt = compileContract(DISGUISED_SRC, {
+        contract: 'IndexedLimitOrder',
+        bindings: { IndexedLimitOrder: { maker: tp } },
+      });
+      const baitArt = compileContract(BAIT_SRC, { contract: 'Bait', bindings: { Bait: {} } });
+      const vaultArt = compileContract(VAULT_SRC, { contract: 'Vault', bindings: { Vault: { k: tp } } });
+
+      const coinRpcTxid = 'c7'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(coinRpcTxid), [
+        { outIdx: 0, value: 1_000_000n, branches: [orderRoot], paths: [[0]], spent: false },
+      ]);
+      const baitRpcTxid = 'c8'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(baitRpcTxid), [
+        { outIdx: 0, value: 1000n, branches: [grabRoot, baitArt.policy.root.toLowerCase()], paths: [[1]], spent: false },
+      ]);
+      const tokenRpcTxid = 'c9'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(tokenRpcTxid), [
+        { outIdx: 0, value: 500_000n, tokenId: 'ab'.repeat(32), branches: [orderRoot], paths: [[0]], spent: false },
+      ]);
+      const vaultRpcTxid = 'ca'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(vaultRpcTxid), [
+        { outIdx: 0, value: 1000n, branches: [vaultArt.policy.root.toLowerCase()], paths: [[0]], spent: false },
+      ]);
+
+      const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
+      const intent = build({
+        orderArt,
+        orderRoot,
+        attackerRoot,
+        grabArt,
+        grabRoot,
+        disguisedArt,
+        baitArt,
+        vaultArt,
+        coinRpcTxid,
+        baitRpcTxid,
+        tokenRpcTxid,
+        vaultRpcTxid,
+      });
+
+      // 1. Interactive mode MUST refuse (never sign with 0 shown loss)
+      const interactiveResp = await handleFulfillIntentRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: `f5-interactive-${++seq}`,
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          broadcast: false,
+          intent,
+        },
+        { verifiedOrigin: origin },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          getOriginSigner: async () => originSigner,
+          approve: async () => ({ approved: true }),
+        },
+      );
+      assert.ok(
+        interactiveResp.error,
+        `[${label}] interactive MUST be refused, got result=${JSON.stringify(interactiveResp.result)}`,
+      );
+      assert.match(interactiveResp.error.message, expectedErrorPattern, `[${label}] error message`);
+
+      // 2. Under a 1-atom session allowance MUST NOT auto-approve silently (0 prompts, refused)
+      const allowanceStore = createSessionAllowanceStore();
+      allowanceStore.grantAllowance(origin, {
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 1n,
+        maxTotalAtoms: 1n,
+        ttlMs: 60_000,
+        allowedKinds: ['contractCall'],
+        allowedBranchRoots: [
+          orderRoot,
+          grabRoot,
+          disguisedArt.policy.root.toLowerCase(),
+          vaultArt.policy.root.toLowerCase(),
+        ],
+      });
+      let allowancePrompts = 0;
+      const allowanceResp = await handleFulfillIntentRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: `f5-allowance-${++seq}`,
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          broadcast: false,
+          intent,
+        },
+        { verifiedOrigin: origin },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          getOriginSigner: async () => originSigner,
+          allowanceStore,
+          approve: async () => {
+            allowancePrompts++;
+            return { approved: false };
+          },
+        },
+      );
+      assert.ok(
+        allowanceResp.error,
+        `[${label}] under 1-atom allowance MUST be refused, got result=${JSON.stringify(allowanceResp.result)}`,
+      );
+      assert.equal(allowancePrompts, 0, `[${label}] refused before approval sheet`);
+
+      idSecret.fill(0);
+    };
+
+    const cancelSpend = (orderArt) => ({
+      path: [0],
+      witnesses: [{ artifact: orderArt, method: 'cancel', args: { maker_sig: null } }],
+    });
+
+    await assertVariantRefused(
+      'A: top-level artifact = attacker Grab (never spent); output [grab] [[0]]',
+      ({ orderArt, grabArt, grabRoot, coinRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: grabArt,
+        method: 'take',
+        args: { s: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0, spend: cancelSpend(orderArt) }],
+        outputs: [{ value: '950000', branches: [grabRoot], paths: [[0]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'A2: top-level artifact disguised as IndexedLimitOrder.cancel (attacker key)',
+      ({ orderArt, disguisedArt, coinRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: disguisedArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0, spend: cancelSpend(orderArt) }],
+        outputs: [{ value: '950000', branches: [disguisedArt.policy.root], paths: [[0]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'A3: token sell order (500000 token atoms) cancelled to [grab]',
+      ({ orderArt, grabArt, grabRoot, tokenRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: grabArt,
+        method: 'take',
+        args: { s: null },
+        contractInputs: [{ prevTxid: tokenRpcTxid, prevIndex: 0, spend: cancelSpend(orderArt) }],
+        outputs: [{ value: '500000', tokenId: 'ab'.repeat(32), branches: [grabRoot], paths: [[0]] }],
+      }),
+      /outputs pay a third party 500000 token atoms/i,
+    );
+
+    await assertVariantRefused(
+      'B: bait coin [grab, bait] spent on path [1]; unexecuted grab must NOT enter spent roots',
+      ({ orderArt, grabRoot, coinRpcTxid, baitRpcTxid, baitArt }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [
+          { prevTxid: coinRpcTxid, prevIndex: 0 },
+          {
+            prevTxid: baitRpcTxid,
+            prevIndex: 0,
+            spend: { path: [1], witnesses: [{ artifact: baitArt, method: 'poke', args: { x: 7n } }] },
+          },
+        ],
+        outputs: [{ value: '950000', branches: [grabRoot], paths: [[0]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'B2: attacker Vault coin (1000 atoms) spent via poke; 950000 output to [vault] exceeds Vault input',
+      ({ orderArt, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [
+          { prevTxid: coinRpcTxid, prevIndex: 0 },
+          {
+            prevTxid: vaultRpcTxid,
+            prevIndex: 0,
+            spend: { path: [0], witnesses: [{ artifact: vaultArt, method: 'poke', args: { x: 7n } }] },
+          },
+        ],
+        outputs: [{ value: '950000', branches: [vaultArt.policy.root], paths: [[0]] }],
+      }),
+      /outputs pay a third party 949000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'C: conjunction [attacker, order] paths [[0,1]] locks user funds behind attacker co-signature',
+      ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+        outputs: [{ value: '950000', branches: [attackerRoot, orderRoot], paths: [[0, 1]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'D: swapped order [order, attacker] paths [[1]]',
+      ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+        outputs: [{ value: '950000', branches: [orderRoot, attackerRoot], paths: [[1]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'E: extra escape path [order, attacker] paths [[0],[1]]',
+      ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+        outputs: [{ value: '950000', branches: [orderRoot, attackerRoot], paths: [[0], [1]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'F: uppercase order root in output, attacker path [[0]]',
+      ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+        outputs: [{ value: '950000', branches: [attackerRoot, orderRoot.toUpperCase()], paths: [[0]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
   });
 });
