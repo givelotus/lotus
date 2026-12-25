@@ -323,6 +323,7 @@ export interface AuthChallengeFields {
   readonly issuedAt: string
   readonly expiresAt: string
   readonly action?: AuthAction
+  readonly chainAddresses?: Readonly<Record<string, string>>
 }
 
 export interface WalletAuthenticateRequest {
@@ -356,8 +357,8 @@ export interface WalletAuthenticateResult {
   readonly expiresAt: string
   readonly action: AuthAction
   /**
-   * Optional UNAUTHENTICATED, wallet-supplied chain addresses (`caip2 -> address`).
-   * Not covered by the 5-field BIP-340 challenge signature.
+   * Optional wallet-supplied chain addresses (`caip2 -> address`).
+   * Covered canonically by the BIP-340 challenge signature when present.
    */
   readonly chainAddresses?: Readonly<Record<string, string>>
   /**
@@ -387,6 +388,15 @@ export function taggedHash(tag: string, message: string | Uint8Array): Uint8Arra
   return sha256(input)
 }
 
+export function formatChainAddressLines(
+  chainAddresses?: Readonly<Record<string, string>>,
+): string[] {
+  const validated = validateChainAddresses(chainAddresses)
+  if (validated === undefined) return []
+  const sortedKeys = Object.keys(validated).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+  return sortedKeys.map(chainId => `chainAddress:${chainId}=${validated[chainId]}`)
+}
+
 export function formatAuthChallenge(fields: AuthChallengeFields): string {
   const origin = normalizeOrigin(fields.origin)
   const nonce = validateNonce(fields.nonce)
@@ -407,6 +417,7 @@ export function formatAuthChallenge(fields: AuthChallengeFields): string {
     `issuedAt:${fields.issuedAt}`,
     `expiresAt:${fields.expiresAt}`,
     `action:${action}`,
+    ...formatChainAddressLines(fields.chainAddresses),
   ].join('\n')
 }
 
@@ -427,8 +438,8 @@ function validateTextField(value: unknown, maxLen: number, label: string): strin
 }
 
 /**
- * Validate optional unauthenticated `chainAddresses` (`caip2 -> address`).
- * Rejects deprecated shorthands (e.g. `bip122:lotus`) and non-plain records.
+ * Validate optional `chainAddresses` (`caip2 -> address`).
+ * Rejects deprecated shorthands (e.g. `bip122:lotus`), untrimmed addresses, and non-plain records.
  */
 export function validateChainAddresses(
   input: unknown,
@@ -447,7 +458,11 @@ export function validateChainAddresses(
   const out: Record<string, string> = Object.create(null)
   for (const chainId of keys) {
     validateCaip2ChainId(chainId)
-    out[chainId] = validateTextField(record[chainId], 256, `chainAddresses[${chainId}]`)
+    const address = validateTextField(record[chainId], 256, `chainAddresses[${chainId}]`)
+    if (address.trim() !== address) {
+      throw invalid(`Invalid chainAddresses[${chainId}].`)
+    }
+    out[chainId] = address
   }
   return Object.freeze(out)
 }

@@ -205,7 +205,7 @@ export interface SignAuthChallengeInput {
   readonly index?: number
   /** Optional 32-byte BIP-340 auxiliary randomness (deterministic tests use 32 zero bytes). */
   readonly aux?: Uint8Array
-  /** Optional unauthenticated wallet-supplied chain addresses (outside the BIP-340 signature). */
+  /** Optional wallet-supplied chain addresses (covered canonically by the BIP-340 signature). */
   readonly chainAddresses?: Readonly<Record<string, string>>
   /** Optional unauthenticated wallet-supplied customer info (outside the BIP-340 signature). */
   readonly customerInfo?: Readonly<CustomerInfoPayload>
@@ -227,6 +227,7 @@ export function signAuthChallenge(input: SignAuthChallengeInput): WalletAuthenti
       issuedAt: input.issuedAt,
       expiresAt: input.expiresAt,
       action,
+      ...(chainAddresses === undefined ? {} : { chainAddresses }),
     })
     const aux = input.aux ?? crypto.getRandomValues(new Uint8Array(32))
     const sig = schnorr.sign(digest, key.secret, aux)
@@ -256,16 +257,19 @@ export function verifyAuthSignature(result: {
   readonly issuedAt: string
   readonly expiresAt: string
   readonly action?: AuthAction
+  readonly chainAddresses?: Readonly<Record<string, string>>
 }): boolean {
   if (typeof result.pubkey !== 'string' || !/^[0-9a-f]{64}$/.test(result.pubkey)) return false
   if (typeof result.signature !== 'string' || !/^[0-9a-f]{128}$/.test(result.signature)) return false
   try {
+    const chainAddresses = validateChainAddresses(result.chainAddresses)
     const digest = authChallengeDigest({
       origin: result.origin,
       nonce: result.nonce,
       issuedAt: result.issuedAt,
       expiresAt: result.expiresAt,
       action: result.action ?? 'login',
+      ...(chainAddresses === undefined ? {} : { chainAddresses }),
     })
     return schnorr.verify(fromHex(result.signature), digest, fromHex(result.pubkey))
   } catch {

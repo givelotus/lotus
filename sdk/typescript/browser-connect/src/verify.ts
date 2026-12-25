@@ -74,7 +74,7 @@ export type VerifyAuthResult =
       expiresAt: string
       action: WalletAuthenticateAction
       digestHex: string
-      /** Optional UNAUTHENTICATED, wallet-supplied chain addresses outside the BIP-340 signature. */
+      /** Optional wallet-supplied chain addresses covered by the BIP-340 signature. */
       chainAddresses?: Readonly<Record<string, string>>
       /** Optional UNAUTHENTICATED, wallet-supplied customer info outside the BIP-340 signature. */
       customerInfo?: Readonly<CustomerInfoPayload>
@@ -205,16 +205,17 @@ export function verifyAuthResponse(
   let chainAddresses: Readonly<Record<string, string>> | undefined
   let customerInfo: Readonly<CustomerInfoPayload> | undefined
   try {
+    expiresAtMs = parseTimestamp(result.expiresAt)
+    chainAddresses = validateChainAddresses(result.chainAddresses)
+    customerInfo = validateCustomerInfo(result.customerInfo)
     digest = hashAuthChallenge({
       origin: responseOrigin,
       nonce: result.nonce,
       issuedAt: result.issuedAt,
       expiresAt: result.expiresAt,
       action: result.action,
+      ...(chainAddresses === undefined ? {} : { chainAddresses }),
     })
-    expiresAtMs = parseTimestamp(result.expiresAt)
-    chainAddresses = validateChainAddresses(result.chainAddresses)
-    customerInfo = validateCustomerInfo(result.customerInfo)
   } catch (err) {
     return {
       ok: false,
