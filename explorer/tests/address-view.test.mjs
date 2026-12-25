@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
-import { nativeAddress } from '../dist/address-codec.js';
-import { AddressWatches, addressHistory } from '../dist/address-watches.js';
+import { nativeAddress, rootAddress } from '../dist/address-codec.js';
+import { AddressWatches, addressHistory, outputAddress } from '../dist/address-watches.js';
 import { decodeAddressForView, renderAddressView, renderQrSvg } from '../dist/address-view.js';
 import { PinnedView } from '../dist/client.js';
 
@@ -71,6 +71,28 @@ test('decodeAddressForView decodes xpi1, txpi1, and rxpi1 addresses and rejects 
   }
   assert.throws(() => decodeAddressForView('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'));
   assert.throws(() => decodeAddressForView(txpiAddr.slice(0, -1)));
+});
+
+test('an address and the branch-root form of its outputs decode to the same root', () => {
+  // docs/lotus/addresses.md, type 1 reference vector (public scalar 1).
+  const wallet = 'rxpi1pl8e2pv6n7jp0g9fgrk36qzff6z98mxnynqz57hhkvga4tq8xqlmsq2859j5u';
+  const native = 'ca8f5799ed929f3228759c15646b8bf67e407ebf477261f4021093dce28f4f48';
+  const shown = native.match(/../g).reverse().join('');
+  assert.equal(nativeAddress(wallet, 'rxpi', true, 'native').root, native);
+  assert.equal(nativeAddress(wallet, 'rxpi', true).root, shown);
+  const form = encodeTyped('rxpi', Uint8Array.from(Buffer.from(native, 'hex')), 0);
+  assert.equal(rootAddress(native, 'rxpi', 'native'), form);
+  assert.equal(rootAddress(shown, 'rxpi'), form);
+  assert.equal(nativeAddress(form, 'rxpi', true, 'native').root, native);
+  assert.equal(nativeAddress(form, 'rxpi', true).root, shown);
+  assert.equal(decodeAddressForView(form.toUpperCase()).address, form);
+  assert.throws(() => nativeAddress(form, 'xpi'));
+
+  const output = makeOutput({ branches: [shown] });
+  assert.equal(outputAddress(output, 'rxpi'), form);
+  for (const other of [{ branches: [shown, h] }, { paths: [['0', '1']] }, { flags: '1', has_token: true }, { flags: '2', is_burn: true, paths: [] }, { flags: '4', has_state: true }, { branches: [] }]) {
+    assert.equal(outputAddress({ ...output, ...other }, 'rxpi'), null);
+  }
 });
 
 test('renderQrSvg builds a crisp inline SVG with quiet zone and dark path', async t => {

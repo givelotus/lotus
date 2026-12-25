@@ -4,7 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 import { test } from 'node:test';
 import { Window } from 'happy-dom';
 import { encodeTyped } from '../../wallets/node-pwa/src/lib/xpiaddr.js';
-import { nativeAddress } from '../dist/address-codec.js';
+import { nativeAddress, rootAddress } from '../dist/address-codec.js';
 import { AddressWatches, addressWatchPanel, observeAddress } from '../dist/address-watches.js';
 
 const keyhash = Uint8Array.from({ length: 32 }, (_, i) => i);
@@ -62,18 +62,22 @@ test('mainnet addresses are watched on mainnet and nowhere else', () => {
   assert.throws(() => new AddressWatches(scope, '', storage), /pinned network/);
 });
 
-test('canonical testnet address checks checksum, network and wallet type before storing', () => {
+test('canonical testnet address checks checksum and network before storing', () => {
   const map = new Map();
   const storage = { getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, value) };
   const watches = new AddressWatches(scope, 'txpi', storage);
   assert.throws(() => watches.add(encodeTyped('rxpi', keyhash, 1)));
-  assert.throws(() => watches.add(encodeTyped('txpi', keyhash, 0)));
   assert.throws(() => watches.add(address.slice(0, -1)));
   watches.add(address.toUpperCase());
   watches.add(address);
   assert.deepEqual(new AddressWatches(scope, 'txpi', storage).list(), [address]);
   watches.remove(address);
   assert.deepEqual(watches.list(), []);
+  // The form outputs show watches the same branch root as the wallet's own address.
+  const form = rootAddress(watches.decode(address).root, 'txpi');
+  watches.add(form);
+  assert.deepEqual(watches.list(), [form]);
+  assert.equal(watches.decode(form).root, watches.decode(address).root);
 });
 
 test('address history follows a pinned cursor and filters out tokens and expanded paths', async () => {
