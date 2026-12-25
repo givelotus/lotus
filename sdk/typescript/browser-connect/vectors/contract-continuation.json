@@ -1,13 +1,14 @@
 {
   "schema": "lotus-browser-connect-contract-continuation-vectors/1",
-  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, every spend path is non-empty and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots), and the INTERSECTION S_out of executed spentContractRoots (excluding excludedRoots) across EVERY spend path is non-empty. Backing budget for S_out may be drawn ONLY from spent contract inputs whose own executed contract roots ALREADY contain EVERY root in S_out (co-presence rule, A1 Variant H-Ransom), preventing a 1-atom RansomLock input from adding a new conjunction onto another contract's funds. spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
+  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, every spend path is non-empty and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots), and the intersection of non-excluded spentContractRoots across every spend path is non-empty. Backing budget for the output requires the UNION U_out of non-excluded spentContractRoots across ALL spend paths to be a subset of the backing input's own executed contract roots (A1-Union co-presence rule), closing Variant H ([[0],[1]]), Variant H-Ransom ([[0,1]]), and Variant H-Ransom-Disjunction ([[0,1],[0,2]]). spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
   "roots": {
     "orderRoot": "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
     "ammRoot": "a222222222222222222222222222222222222222222222222222222222222222",
     "baitRoot": "b444444444444444444444444444444444444444444444444444444444444444",
     "attackerRoot": "3e47b34e8496b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2",
     "userRoot": "1111111111111111111111111111111111111111111111111111111111111111",
-    "transferRulesRoot": "7777777777777777777777777777777777777777777777777777777777777777"
+    "transferRulesRoot": "7777777777777777777777777777777777777777777777777777777777777777",
+    "ransom2Root": "c555555555555555555555555555555555555555555555555555555555555555"
   },
   "spentRootCases": [
     {
@@ -274,7 +275,7 @@
     },
     {
       "name": "a1_variant_h5_ix1_bait_on_every_path_backs_only_bait",
-      "description": "A1 Variant H5/IX1: [baitRoot, orderRoot] paths [[0], [0, 1]] has intersection {baitRoot} ONLY, never orderRoot, so orderRoot budget cannot back it",
+      "description": "A1 Variant H5/IX1: [baitRoot, orderRoot] paths [[0], [0, 1]] has union {baitRoot, orderRoot}, so neither orderRoot-only nor baitRoot-only budget can back it",
       "spentContractRoots": [
         "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
         "b444444444444444444444444444444444444444444444444444444444444444"
@@ -289,7 +290,10 @@
         "paths": [[0], [0, 1]]
       },
       "expectedContinuation": true,
-      "expectedBackingRoots": ["b444444444444444444444444444444444444444444444444444444444444444"]
+      "expectedBackingRoots": [
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ]
     },
     {
       "name": "a1_multi_path_shared_contract_on_every_path",
@@ -411,6 +415,58 @@
       "expectedContinuation": true,
       "expectedBackingRoots": [
         "b444444444444444444444444444444444444444444444444444444444444444",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ]
+    },
+    {
+      "name": "a1_variant_h_ransom_disjunction_backing_roots",
+      "description": "Variant H-Ransom-Disjunction [orderRoot, baitRoot, ransom2Root] paths [[0, 1], [0, 2]] has UNION backing roots {orderRoot, baitRoot, ransom2Root}",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "c555555555555555555555555555555555555555555555555555555555555555"
+      ],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "b444444444444444444444444444444444444444444444444444444444444444",
+          "c555555555555555555555555555555555555555555555555555555555555555"
+        ],
+        "paths": [[0, 1], [0, 2]]
+      },
+      "expectedContinuation": true,
+      "expectedBackingRoots": [
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "c555555555555555555555555555555555555555555555555555555555555555",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ]
+    },
+    {
+      "name": "a1_variant_h_ransom_disjunction_token_backing_roots",
+      "description": "Variant H-Ransom-Disjunction (ruled token) [transferRulesRoot, orderRoot, baitRoot, ransom2Root] paths [[0, 1, 2], [0, 1, 3]] excludes transferRulesRoot and yields UNION backing roots {orderRoot, baitRoot, ransom2Root}",
+      "spentContractRoots": [
+        "7777777777777777777777777777777777777777777777777777777777777777",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "c555555555555555555555555555555555555555555555555555555555555555"
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "7777777777777777777777777777777777777777777777777777777777777777",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "b444444444444444444444444444444444444444444444444444444444444444",
+          "c555555555555555555555555555555555555555555555555555555555555555"
+        ],
+        "paths": [[0, 1, 2], [0, 1, 3]]
+      },
+      "expectedContinuation": true,
+      "expectedBackingRoots": [
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "c555555555555555555555555555555555555555555555555555555555555555",
         "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
       ]
     }
@@ -637,6 +693,86 @@
           ],
           "paths": [[0, 1]],
           "expectedUnbackedAtoms": "0"
+        }
+      ]
+    },
+    {
+      "name": "a1_variant_h_ransom_disjunction_xpi_unbacked",
+      "description": "Variant H-Ransom-Disjunction (XPI): 1M orderRoot + 1-atom ransom1 + 1-atom ransom2 cannot back [orderRoot, ransom1, ransom2] [[0,1],[0,2]] 950k because union {orderRoot, ransom1, ransom2} is not a subset of any spent input",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "1000000",
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        },
+        {
+          "value": "1",
+          "branches": ["b444444444444444444444444444444444444444444444444444444444444444"],
+          "spendPath": [0]
+        },
+        {
+          "value": "1",
+          "branches": ["c555555555555555555555555555555555555555555555555555555555555555"],
+          "spendPath": [0]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "950000",
+          "burn": false,
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b444444444444444444444444444444444444444444444444444444444444444",
+            "c555555555555555555555555555555555555555555555555555555555555555"
+          ],
+          "paths": [[0, 1], [0, 2]],
+          "expectedUnbackedAtoms": "950000"
+        }
+      ]
+    },
+    {
+      "name": "a1_variant_h_ransom_disjunction_token_unbacked",
+      "description": "Variant H-Ransom-Disjunction (ruled token): 500k [rules, order] + 1-atom [rules, ransom1] + 1-atom [rules, ransom2] cannot back [rules, order, ransom1, ransom2] [[0,1,2],[0,1,3]] 500k",
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "spentInputs": [
+        {
+          "value": "500000",
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          ],
+          "spendPath": [0, 1]
+        },
+        {
+          "value": "1",
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "b444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "spendPath": [0, 1]
+        },
+        {
+          "value": "1",
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "c555555555555555555555555555555555555555555555555555555555555555"
+          ],
+          "spendPath": [0, 1]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "500000",
+          "burn": false,
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b444444444444444444444444444444444444444444444444444444444444444",
+            "c555555555555555555555555555555555555555555555555555555555555555"
+          ],
+          "paths": [[0, 1, 2], [0, 1, 3]],
+          "expectedUnbackedAtoms": "500000"
         }
       ]
     }
