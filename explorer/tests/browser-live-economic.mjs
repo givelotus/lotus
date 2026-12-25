@@ -63,7 +63,11 @@ try{
       });
       page.setDefaultTimeout(40000);
       await page.setViewportSize({width:1440,height:900});
-      await page.goto(base+network);
+      // Every network counts its node's mempool; a dash means the read failed.
+      for(const at of new Set(['/',network||'/'])){
+        await page.goto(base+at);
+        await page.locator('.stat-tile a[href$="/live"]',{hasText:/^\s*[0-9]+ txs/}).waitFor();
+      }
       const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
       await card.waitFor();
       // Hashrate is an at-a-glance tile linking to its chart.
