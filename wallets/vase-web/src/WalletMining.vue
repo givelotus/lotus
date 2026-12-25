@@ -7,6 +7,7 @@ import CompactAddress from './CompactAddress.vue';
 import { formatAtomsInput as formatAmount } from './live-amount.js';
 import {
   buildMiningPayoutRows,
+  estimatePendingPayoutAtoms,
   estimateSecondsToBlock,
   formatDurationEstimate,
   formatExpectedHashesFromWeight,
@@ -44,6 +45,8 @@ const acceptedShares = ref(null);
 const estimateAtoms = ref(null);
 const paidNextBlock = ref(null);
 const unpaidWeight = ref(null);
+const poolUnpaid = ref(null);
+const workerRewardAtoms = ref(null);
 const poolJobPayout = ref(null);
 const poolBlockHeld = ref(false);
 const poolHashRate = ref(null);
@@ -99,6 +102,12 @@ const statusLabel = computed(() => ({
 const displayAddress = computed(() => activePayoutAddress.value || props.address);
 const formattedHashRate = computed(() => formatHashRate(hashRate.value));
 const formattedUnpaidHashes = computed(() => formatExpectedHashesFromWeight(unpaidWeight.value));
+const formattedPendingPayout = computed(() => {
+  const atoms = estimatePendingPayoutAtoms(unpaidWeight.value, poolUnpaid.value, workerRewardAtoms.value);
+  if (atoms === null) return null;
+  // Whole XPI from 1 XPI up: the digits after that are noise in an estimate.
+  return `${formatAmount(atoms < 1_000_000n ? atoms : atoms - atoms % 1_000_000n)} XPI`;
+});
 const formattedPoolHashRate = computed(() =>
   Number.isFinite(poolHashRate.value) && poolHashRate.value > 0
     ? formatHashRate(poolHashRate.value)
@@ -123,9 +132,10 @@ function setIntensity(event) {
   miner?.setIntensity(value);
 }
 
-function readWorkerStats(stats) {
+function readWorkerStats(stats, info = null) {
   const estimate = poolWorkerPayout(stats);
   unpaidWeight.value = poolUnpaidWeight(stats);
+  poolUnpaid.value = poolUnpaidWeight(info);
   paidNextBlock.value = estimate?.eligible ?? null;
   estimateAtoms.value = estimate?.atoms ?? null;
   acceptedShares.value = Number.isSafeInteger(stats?.accepted_shares) ? stats.accepted_shares : null;
@@ -160,8 +170,9 @@ async function loadPoolTerms() {
     reviewed.value = terms;
     readWorkerStats(worker);
     try {
-      const info = await direct.call('getpoolinfo');
+      const info = await direct.call('getpoolinfo', [], { signal: controller.signal });
       if (!controller.signal.aborted && info) {
+        readWorkerStats(worker, info);
         if (Number.isFinite(Number(info.pool_hashrate)) && Number(info.pool_hashrate) > 0) {
           poolHashRate.value = Number(info.pool_hashrate);
         }
@@ -230,11 +241,12 @@ async function startMining(event) {
         gpuAdapterUnavailable.value = false;
       }
       if (Number.isFinite(state.hashRate)) hashRate.value = state.hashRate;
-      if (state.workerStats) readWorkerStats(state.workerStats);
+      if (state.workerStats) readWorkerStats(state.workerStats, state.poolInfo);
       if (state.shareResult && Number.isSafeInteger(state.acceptedShares)) acceptedShares.value = state.acceptedShares;
       if (state.poolJobPayout) {
         starting.value = false;
         poolJobPayout.value = state.poolJobPayout;
+        workerRewardAtoms.value = state.poolJobPayout.worker_reward_sats;
       }
       if (state.poolInfo) {
         poolBlockHeld.value = state.poolInfo.block_held === true;
@@ -564,6 +576,10 @@ onBeforeUnmount(() => {
               {{ formattedUnpaidHashes ?? '—' }}
             </dd>
             <span class="mining-stat-note">Each pool block pays the oldest 1/8 (12.5%) of unpaid work.</span>
+          </div>
+          <div class="mining-stat" data-testid="mining-pending-payout">
+            <dt>Pending payout (estimate)</dt>
+            <dd>{{ formattedPendingPayout ?? '—' }}</dd>
           </div>
           <div class="mining-stat">
             <dt>Expected payment in the next pool block</dt>
