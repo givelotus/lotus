@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
 import { sharedAccountBuildMarker } from './scripts/shared-account-proxy.mjs';
+import { lotusStdSourcesPlugin } from './scripts/vite-std-sources-plugin.mjs';
 import { selectWalletAccountRealm } from './src/account-realm.js';
 import { paymentReturnOrigins } from './src/payment-intent.js';
 import { hostedPaymentBuildMarker, selectVaseTestnetProfile } from './src/testnet-review-profile.js';
@@ -44,7 +45,7 @@ export default defineConfig({
   worker: {
     format: 'es',
   },
-  plugins: [vue(), ...(!(extensionBuild || desktopBuild) ? [{
+  plugins: [vue(), lotusStdSourcesPlugin(), ...(!(extensionBuild || desktopBuild) ? [{
     name: 'vase-root-relative-shell-links',
     transformIndexHtml(html) {
       return html

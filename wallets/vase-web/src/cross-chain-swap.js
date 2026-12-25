@@ -9,11 +9,23 @@
 import { hmac } from '@noble/hashes/hmac';
 import { ripemd160 } from '@noble/hashes/ripemd160';
 import { sha256 } from '@noble/hashes/sha256';
+import { randomBytes } from '@noble/hashes/utils';
+import {
+  MIN_SWAP_TIMELOCK_MARGIN_SECONDS,
+  assertSafeSwapTimelocks as sdkAssertSafeSwapTimelocks,
+} from '@givelotus/browser-connect/wallet';
 import {
   BCH_MAINNET,
+  BCH_REGTEST,
+  BCH_TESTNET,
   BTC_MAINNET,
+  BTC_REGTEST,
+  BTC_TESTNET,
   DOGE_MAINNET,
+  DOGE_TESTNET,
   XEC_MAINNET,
+  XEC_REGTEST,
+  XEC_TESTNET,
   XPI_MAINNET,
   encodeAddress,
   privateKeyFromSecretBytes,
@@ -21,7 +33,7 @@ import {
 } from '@givelotus/nakamoto';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
 
-export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = 14_400;
+export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
 export const SWAP_STATES = Object.freeze([
   'created',
@@ -33,15 +45,36 @@ export const SWAP_STATES = Object.freeze([
 ]);
 
 export const SWAP_CHAINS = Object.freeze({
-  lotus: Object.freeze({ descriptor: XPI_MAINNET, encoding: null }),
-  bitcoincash: Object.freeze({ descriptor: BCH_MAINNET, encoding: 'cashaddr' }),
-  bitcoin: Object.freeze({ descriptor: BTC_MAINNET, encoding: 'base58check' }),
-  ecash: Object.freeze({ descriptor: XEC_MAINNET, encoding: 'cashaddr' }),
-  dogecoin: Object.freeze({ descriptor: DOGE_MAINNET, encoding: 'base58check' }),
+  lotus: Object.freeze({
+    descriptor: XPI_MAINNET,
+    descriptors: Object.freeze({ mainnet: XPI_MAINNET, testnet: XPI_MAINNET, regtest: XPI_MAINNET }),
+    encoding: null,
+  }),
+  bitcoincash: Object.freeze({
+    descriptor: BCH_MAINNET,
+    descriptors: Object.freeze({ mainnet: BCH_MAINNET, testnet: BCH_TESTNET, regtest: BCH_REGTEST }),
+    encoding: 'cashaddr',
+  }),
+  bitcoin: Object.freeze({
+    descriptor: BTC_MAINNET,
+    descriptors: Object.freeze({ mainnet: BTC_MAINNET, testnet: BTC_TESTNET, regtest: BTC_REGTEST }),
+    encoding: 'base58check',
+  }),
+  ecash: Object.freeze({
+    descriptor: XEC_MAINNET,
+    descriptors: Object.freeze({ mainnet: XEC_MAINNET, testnet: XEC_TESTNET, regtest: XEC_REGTEST }),
+    encoding: 'cashaddr',
+  }),
+  dogecoin: Object.freeze({
+    descriptor: DOGE_MAINNET,
+    descriptors: Object.freeze({ mainnet: DOGE_MAINNET, testnet: DOGE_TESTNET, regtest: DOGE_TESTNET }),
+    encoding: 'base58check',
+  }),
 });
 
 const enc = new TextEncoder();
-const SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+export const SWAP_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const LEGACY_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 // secp256k1 group order
 const CURVE_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
@@ -53,9 +86,9 @@ function assertSeed(seed) {
   }
 }
 
-function assertSwapId(swapId) {
+export function assertSwapId(swapId) {
   if (typeof swapId !== 'string' || !SWAP_ID_RE.test(swapId)) {
-    throw new TypeError('swapId must be 1-128 characters of [A-Za-z0-9_.:-].');
+    throw new TypeError('swapId must be 1-128 characters of [A-Za-z0-9_-].');
   }
 }
 
@@ -65,8 +98,21 @@ function assertChain(chain) {
   }
 }
 
+function normalizeNetwork(network = 'mainnet') {
+  const net = typeof network === 'string' ? network.trim().toLowerCase() : 'mainnet';
+  if (net === 'main' || net === 'mainnet') return 'mainnet';
+  if (net === 'test' || net === 'testnet') return 'testnet';
+  if (net === 'regtest') return 'regtest';
+  throw new TypeError(`Unsupported swap network: ${String(network)}`);
+}
+
 function derive(seed, label) {
   return hmac(sha256, seed, enc.encode(`lotus/vase/cross-chain-swap/v1/${label}`));
+}
+
+/** Generate a fresh wallet-chosen random swap ID matching the SDK grammar. */
+export function generateSwapId() {
+  return `swap_${toHex(randomBytes(16))}`;
 }
 
 /** SHA-256 hash-lock secret for a swap; the same (seed, swapId) always yields the same secret. */
@@ -78,14 +124,16 @@ export function deriveSwapSecret(seed, swapId) {
 }
 
 /**
- * Deterministic foreign-chain HTLC key for (chain, swapId). Returns the secret
- * key bytes for claim/refund signing, the compressed pubkey, its hash160 and,
- * where the chain has a P2PKH form, the refund/claim address.
+ * Deterministic foreign-chain HTLC key for (chain, swapId, network). Returns the
+ * secret key bytes for claim/refund signing, the compressed pubkey, its 32-byte
+ * x-only pubkey (for Lotus BIP-340), its hash160 and, where the chain has a
+ * P2PKH form, the refund/claim address encoded for `network`.
  */
-export function deriveForeignSwapKey(seed, chain, swapId) {
+export function deriveForeignSwapKey(seed, chain, swapId, network = 'mainnet') {
   assertSeed(seed);
   assertChain(chain);
   assertSwapId(swapId);
+  const net = normalizeNetwork(network);
   let secretBytes;
   for (let counter = 0; counter < 256; counter += 1) {
     const candidate = derive(seed, `key/${chain}/${swapId}/${counter}`);
@@ -103,33 +151,34 @@ export function deriveForeignSwapKey(seed, chain, swapId) {
   if (!pub.ok) throw new Error('Swap key derivation failed.');
   const publicKey = new Uint8Array(pub.value.compressed);
   const pubkeyHash = ripemd160(sha256(publicKey));
-  const { descriptor, encoding } = SWAP_CHAINS[chain];
+  const { descriptors, encoding } = SWAP_CHAINS[chain];
+  const descriptor = descriptors[net];
   let address = null;
-  if (encoding) {
+  if (encoding && descriptor) {
     const encoded = encodeAddress({ kind: 'p2pkh', hash: pubkeyHash }, descriptor, encoding);
     if (encoded.ok) address = encoded.value;
   }
+  const publicKeyHex = toHex(publicKey);
   return {
     chain,
+    network: net,
     swapId,
     secretKey: secretBytes,
     publicKey,
-    publicKeyHex: toHex(publicKey),
+    publicKeyHex,
+    xOnlyPubkeyHex: publicKeyHex.slice(2),
     pubkeyHashHex: toHex(pubkeyHash),
     address,
   };
 }
 
-/** Refund timelocks must leave the initiator (T_A) at least 4h after the responder (T_B). */
-export function assertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix) {
-  if (!Number.isSafeInteger(initiatorRefundUnix) || !Number.isSafeInteger(responderRefundUnix)) {
-    throw new TypeError('Swap timelocks must be integer unix timestamps.');
-  }
-  if (initiatorRefundUnix < responderRefundUnix + SWAP_MIN_TIMELOCK_MARGIN_SECONDS) {
-    throw new RangeError(
-      `Unsafe swap timelocks: initiator refund must be at least ${SWAP_MIN_TIMELOCK_MARGIN_SECONDS}s after responder refund.`,
-    );
-  }
+/**
+ * Refund timelocks must be Unix timestamps (>= 500_000_000) leaving the
+ * initiator (T_A) at least 4h (or `options.minMarginSeconds`) after the
+ * responder (T_B). Delegates directly to the SDK rule.
+ */
+export function assertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix, options = {}) {
+  sdkAssertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix, options);
   return true;
 }
 
@@ -178,6 +227,30 @@ function stripSecretSwapFields(swap) {
     clean[k] = v;
   }
   return clean;
+}
+
+/** Allocate a fresh random swap ID guaranteed not to collide with any recorded swap. */
+export function allocateSwapId({ storage = defaultStorage() } = {}) {
+  const ledger = readLedger(storage);
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    const candidate = generateSwapId();
+    if (!Object.hasOwn(ledger, candidate)) {
+      return candidate;
+    }
+  }
+  throw new Error('Failed to allocate a unique swap ID.');
+}
+
+/** Return the stored ledger record for `swapId`, or `null` if unknown. */
+export function getSwapRecord(swapId, { storage = defaultStorage() } = {}) {
+  if (typeof swapId !== 'string' || !swapId) return null;
+  const ledger = readLedger(storage);
+  return Object.hasOwn(ledger, swapId) ? { ...ledger[swapId] } : null;
+}
+
+/** Whether `swapId` has already been recorded in the swap ledger (in any state). */
+export function hasSwapRecord(swapId, { storage = defaultStorage() } = {}) {
+  return getSwapRecord(swapId, { storage }) !== null;
 }
 
 /** Persist a pending swap (non-secret metadata only) and mark wallet state dirty for cloud sync. */
@@ -244,7 +317,7 @@ export function mergeSwapRecords(records, { storage = defaultStorage(), replaceW
   let imported = 0;
   for (const raw of records) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    if (typeof raw.swapId !== 'string' || !SWAP_ID_RE.test(raw.swapId)) continue;
+    if (typeof raw.swapId !== 'string' || !LEGACY_SWAP_ID_RE.test(raw.swapId)) continue;
     if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
     const state = typeof raw.state === 'string' && SWAP_STATES.includes(raw.state) ? raw.state : 'created';
     const incomingUpdated =

@@ -59,6 +59,11 @@
     "./ecash": "./dist/ecash.js",
     "./target-compiler": "./dist/target-compiler.js",
     "./std": "./dist/std.js",
+    "./std-sources": {
+      "types": "./dist/std-sources.d.ts",
+      "import": "./dist/std-sources.js",
+      "default": "./dist/std-sources.js"
+    },
     "./token-metadata": "./dist/token-metadata.js",
     "./diff": "./dist/diff.js",
     "./attestation": "./dist/attestation.js",
@@ -88,7 +93,7 @@
     "lotus-token": "dist/token-cli.js"
   },
   "scripts": {
-    "build": "tsc -p .",
+    "build": "tsc -p . && node scripts/gen-std-sources.mjs",
     "lint": "eslint .",
     "typecheck": "tsc -p . --noEmit",
     "test": "npm run build && node --test test/*.test.mjs",
