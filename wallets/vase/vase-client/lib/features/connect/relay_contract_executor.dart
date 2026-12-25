@@ -190,10 +190,7 @@ class RelayContractCallExecutor {
     };
     if (raw == null || raw.trim().isEmpty) return null;
     try {
-      return normalizeAuthOrigin(
-        raw.trim(),
-        allowLoopbackHttp: allowLocalhost,
-      );
+      return normalizeAuthOrigin(raw.trim(), allowLoopbackHttp: allowLocalhost);
     } on BrowserConnectAuthException {
       return null;
     }
@@ -628,8 +625,10 @@ class RelayContractCallExecutor {
       final pathIndex = resolvedCoin.paths.indexWhere(
         (p) =>
             p.length == selectedPath.length &&
-            List.generate(p.length, (k) => p[k] == selectedPath[k])
-                .every((eq) => eq),
+            List.generate(
+              p.length,
+              (k) => p[k] == selectedPath[k],
+            ).every((eq) => eq),
       );
       if (pathIndex < 0) {
         throw _ContractCallRejection(
@@ -672,16 +671,13 @@ class RelayContractCallExecutor {
       ...walletOwnedRoots,
       ...tokenRulesByTokenId.values,
     };
-    final allSpentContractRoots = collectExecutedSpentContractRoots(
-      [
-        for (final pi in preparedSpendInputs)
-          ExecutedContractSpendInput(
-            branches: [for (final b in pi.coin.branches) HEX.encode(b)],
-            spendPath: pi.coin.paths[pi.pathIndex],
-          ),
-      ],
-      excludedRoots: spentRootExclusions,
-    );
+    final allSpentContractRoots = collectExecutedSpentContractRoots([
+      for (final pi in preparedSpendInputs)
+        ExecutedContractSpendInput(
+          branches: [for (final b in pi.coin.branches) HEX.encode(b)],
+          spendPath: pi.coin.paths[pi.pathIndex],
+        ),
+    ], excludedRoots: spentRootExclusions);
     if (allMethodNames.isEmpty) {
       allMethodNames.add(topMethodName);
     }
@@ -835,9 +831,7 @@ class RelayContractCallExecutor {
                       branches: [for (final b in o.branches) HEX.encode(b)],
                       paths: o.paths,
                       spentContractRoots: <String>[contractRoot],
-                      excludedRoots: const <String>[
-                        universalStandardTransferRulesRootHex,
-                      ],
+                      excludedRoots: const <String>[],
                     ),
               )
               .fold<BigInt>(BigInt.zero, (sum, o) => sum + o.value)
@@ -1243,7 +1237,9 @@ class RelayContractCallExecutor {
         final parsed = BigInt.tryParse(val.trim());
         if (parsed != null) return parsed;
       }
-      throw _ContractCallRejection('$label must be an integer (${param.type}).');
+      throw _ContractCallRejection(
+        '$label must be an integer (${param.type}).',
+      );
     }
     if (param.type == 'Bool') {
       if (val is bool) return val;
@@ -1277,10 +1273,7 @@ class RelayContractCallExecutor {
           }
           final map = _stringKeyMap(entry);
           return LotusReadInput(
-            txid: _decodeRpcTxid(
-              map['prevTxid'],
-              'reads[$i].prevTxid',
-            ),
+            txid: _decodeRpcTxid(map['prevTxid'], 'reads[$i].prevTxid'),
             index: _parseUint32(map['prevIndex'], 'reads[$i].prevIndex'),
           );
         }(),
@@ -1314,11 +1307,7 @@ class RelayContractCallExecutor {
     if (rawBranches is List && rawBranches.isNotEmpty) {
       branches = [
         for (var j = 0; j < rawBranches.length; j++)
-          _decodeHexExact(
-            rawBranches[j],
-            32,
-            'outputs[$index].branches[$j]',
-          ),
+          _decodeHexExact(rawBranches[j], 32, 'outputs[$index].branches[$j]'),
       ];
       final rawPaths = out['paths'];
       if (rawPaths is List) {
@@ -1501,7 +1490,7 @@ class RelayContractCallExecutor {
           ),
         ],
         excludedRoots: <String>{
-          universalStandardTransferRulesRootHex,
+          if (coin.hasToken) universalStandardTransferRulesRootHex,
           ...walletOwnedRoots,
           ?coinRules,
         },
@@ -1554,7 +1543,7 @@ class RelayContractCallExecutor {
           ? tokenRulesByTokenId[HEX.encode(out.tokenId!).toLowerCase()]
           : null;
       final excludedContractRoots = <String>{
-        universalStandardTransferRulesRootHex,
+        if (out.hasToken) universalStandardTransferRulesRootHex,
         ...walletOwnedRoots,
         ?tokenRules,
       };
@@ -1953,8 +1942,10 @@ String _parseLotusTokenIdHex(Object raw, String caip2, String label) {
 ) {
   if (raw is! String) return (isNative: false, tokenId: null);
   final trimmed = raw.trim();
-  if (RegExp(r'^(?:xpi|lotus|native)$', caseSensitive: false)
-          .hasMatch(trimmed) ||
+  if (RegExp(
+        r'^(?:xpi|lotus|native)$',
+        caseSensitive: false,
+      ).hasMatch(trimmed) ||
       trimmed == '$caip2/slip44:10605') {
     return (isNative: true, tokenId: null);
   }

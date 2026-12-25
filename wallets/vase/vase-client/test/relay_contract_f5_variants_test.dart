@@ -310,7 +310,9 @@ void main() {
     ),
   );
 
-  final testSeedBytes = Uint8List.fromList(List<int>.generate(32, (i) => i + 7));
+  final testSeedBytes = Uint8List.fromList(
+    List<int>.generate(32, (i) => i + 7),
+  );
 
   late FakeChronik fakeChronik;
   late Wallet wallet;
@@ -334,10 +336,7 @@ void main() {
         Uint8List? wire,
       })
     >
-    runVariant({
-      required String variant,
-      required bool allowance,
-    }) async {
+    runVariant({required String variant, required bool allowance}) async {
       final userHolderArtifact = LotusContractArtifact.fromJson(
         _buildHolderWalletArtifactJson(
           HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
@@ -360,7 +359,8 @@ void main() {
           variant == 'A-token' ||
           variant == 'H-token' ||
           variant == 'H-Ransom-token' ||
-          variant == 'H-Ransom-Disjunction-token';
+          variant == 'H-Ransom-Disjunction-token' ||
+          variant == 'honest-ruled-token-continuation';
       final rulesJson = _buildPokeContractArtifactJson(
         contractName: 'UniversalRules',
         scriptBytes: const [0x75, 0x53, 0x51], // OP_DROP OP_3 OP_TRUE
@@ -375,6 +375,19 @@ void main() {
               value: BigInt.from(500000),
               tokenId: tokenId,
               branches: [rules.root, order.root],
+              paths: const [
+                [0, 1],
+              ],
+            )
+          : variant == 'honest-ruled-token-continuation'
+          ? V2Output(
+              flags: 1,
+              value: BigInt.from(500000),
+              tokenId: tokenId,
+              branches: [
+                _hex(universalStandardTransferRulesRootHex),
+                order.root,
+              ],
               paths: const [
                 [0, 1],
               ],
@@ -1034,6 +1047,123 @@ void main() {
               },
             ],
           };
+        case 'V5b-native-xpi-rules-taint':
+          // V5b: Native XPI order cancel attempting to taint 990,000 native XPI
+          // with [universalStandardTransferRulesRootHex, order.root] paths [[0, 1]].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {'prevTxid': wireTxidBytesToRpcHex(txid), 'prevIndex': 0},
+            ],
+            'outputs': [
+              {
+                'value': '990000',
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  order.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+            ],
+          };
+        case 'honest-ruled-token-continuation':
+          // Control: Ruled-token continuation carrying universalStandardTransferRulesRootHex
+          // alongside order.root MUST still succeed.
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': <String, Object?>{
+                        'schema': 'lotus/contract-artifact/2',
+                        'target': 'P01-P02-P03-candidate-2026-10-14',
+                        'contract': 'StandardTransferRules',
+                        'kind': 'contract',
+                        'constructor': const <Object?>[],
+                        'bindings': const <Object?>[],
+                        'policy': {
+                          'treeRecipe': 'sorted-leaves-largest-power-split-v1',
+                          'root': universalStandardTransferRulesRootHex,
+                          'branches': [universalStandardTransferRulesRootHex],
+                          'paths': [
+                            [0],
+                          ],
+                        },
+                        'methods': [
+                          {
+                            'name': 'transfer',
+                            'invocation': 'spend',
+                            'args': const <Object?>[],
+                            'scriptHex':
+                                'ca697ae2d0d791617af2e8657af2e99c656364796a4e',
+                            'leaf': universalStandardTransferRulesRootHex,
+                            'proof': const <String>[],
+                            'root': universalStandardTransferRulesRootHex,
+                          },
+                        ],
+                      },
+                      'method': 'transfer',
+                      'args': const <String, Object?>{},
+                    },
+                    {
+                      'artifact': orderJson,
+                      'method': 'cancel',
+                      'args': {'maker_sig': null},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '300000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  order.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '200000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  userHolderArtifact.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '50000',
+                'branches': [userHolderArtifact.rootHex],
+                'paths': [
+                  [0],
+                ],
+              },
+            ],
+          };
         default:
           throw ArgumentError('Unknown variant: $variant');
       }
@@ -1077,6 +1207,7 @@ void main() {
       'H-Ransom-token',
       'H-Ransom-Disjunction-XPI',
       'H-Ransom-Disjunction-token',
+      'V5b-native-xpi-rules-taint',
     ]) {
       test(
         'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',
@@ -1105,7 +1236,8 @@ void main() {
           expect(
             interactiveRun.outcome.isOk,
             isFalse,
-            reason: '$variant interactive must refuse hidden third-party outflow',
+            reason:
+                '$variant interactive must refuse hidden third-party outflow',
           );
           expect(
             interactiveRun.outcome.errorMessage,
@@ -1157,6 +1289,19 @@ void main() {
         expect(honestCancelAllowance.outcome.isOk, isTrue);
         expect(honestCancelAllowance.approverCalls, equals(0));
         expect(honestCancelAllowance.wire, isNotNull);
+
+        final honestRuledTokenContinuation = await runVariant(
+          variant: 'honest-ruled-token-continuation',
+          allowance: false,
+        );
+        expect(
+          honestRuledTokenContinuation.outcome.isOk,
+          isTrue,
+          reason:
+              'Ruled-token continuation must still pass: ${honestRuledTokenContinuation.outcome.errorMessage}',
+        );
+        expect(honestRuledTokenContinuation.approverCalls, equals(1));
+        expect(honestRuledTokenContinuation.wire, isNotNull);
       },
     );
 
@@ -1230,11 +1375,12 @@ void main() {
           );
           final relay = _InMemoryRelay();
           final manager = RelaySessionManager(
-            clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
-              role: RelayRole.wallet,
-              allowLocalhost: allowLocalhost,
-              webSocketFactory: relay.connect,
-            ),
+            clientFactory: ({required bool allowLocalhost}) =>
+                RelaySessionClient(
+                  role: RelayRole.wallet,
+                  allowLocalhost: allowLocalhost,
+                  webSocketFactory: relay.connect,
+                ),
           )..setRequestExecutor(executor.execute);
           final established = await _establishSession(
             relay: relay,
@@ -1358,7 +1504,10 @@ void main() {
         HttpOverrides.global = null;
         final httpClient = HttpClient();
 
-        Future<dynamic> rpc(String method, [List<Object?> params = const []]) async {
+        Future<dynamic> rpc(
+          String method, [
+          List<Object?> params = const [],
+        ]) async {
           final req = await httpClient.postUrl(
             Uri.parse('http://127.0.0.1:$rpcPort/'),
           );
@@ -1367,7 +1516,14 @@ void main() {
             'authorization',
             'Basic ${base64Encode(utf8.encode('a1:a1'))}',
           );
-          req.write(jsonEncode({'jsonrpc': '1.0', 'id': 1, 'method': method, 'params': params}));
+          req.write(
+            jsonEncode({
+              'jsonrpc': '1.0',
+              'id': 1,
+              'method': method,
+              'params': params,
+            }),
+          );
           final res = await req.close();
           final body = await utf8.decodeStream(res);
           final parsed = jsonDecode(body) as Map<String, dynamic>;
@@ -1397,12 +1553,16 @@ void main() {
           final funderAddr = funderKey.address(V2Network.regtest).encode();
           final burnAddr = fixtureKey(98).address(V2Network.regtest).encode();
 
-          final blocks = (await rpc('generatetoaddress', [1, funderAddr]) as List<dynamic>)
-              .cast<String>();
+          final blocks =
+              (await rpc('generatetoaddress', [1, funderAddr]) as List<dynamic>)
+                  .cast<String>();
           await rpc('generatetoaddress', [100, burnAddr]);
-          final cbBlock = await rpc('getblock', [blocks.first, 2]) as Map<String, dynamic>;
-          final cbTxHex = ((cbBlock['tx'] as List<dynamic>).first as Map<String, dynamic>)['hex']
-              as String;
+          final cbBlock =
+              await rpc('getblock', [blocks.first, 2]) as Map<String, dynamic>;
+          final cbTxHex =
+              ((cbBlock['tx'] as List<dynamic>).first
+                      as Map<String, dynamic>)['hex']
+                  as String;
           final cbTx = V2Transaction.decode(_hex(cbTxHex));
           final cbIds = cbTx.identities(V2Network.regtest.chainId);
           final cbOut = cbTx.outputs.first;
@@ -1419,7 +1579,10 @@ void main() {
           final fundOutputs = [
             V2Output.payment(BigInt.from(1000000), order.root),
             V2Output.payment(BigInt.from(100000), realBait.root),
-            V2Output.payment(cbOut.value - BigInt.from(1100000) - fundFee, funderKey.branchRoot),
+            V2Output.payment(
+              cbOut.value - BigInt.from(1100000) - fundFee,
+              funderKey.branchRoot,
+            ),
           ];
           final fundUnsigned = V2Transaction(
             inputs: [
@@ -1455,7 +1618,8 @@ void main() {
             outputs: fundOutputs,
           );
           final fundRpcTxid =
-              await rpc('sendrawtransaction', [HEX.encode(fundSigned.encode())]) as String;
+              await rpc('sendrawtransaction', [HEX.encode(fundSigned.encode())])
+                  as String;
           await rpc('generatetoaddress', [1, burnAddr]);
 
           // Wire RelayContractCallExecutor directly to real regtest lotusd.
@@ -1474,11 +1638,14 @@ void main() {
               final rpcId = wireTxidBytesToRpcHex(wireTxid);
               final rawHex = await rpc('getrawtransaction', [rpcId]) as String;
               final decoded = V2Transaction.decode(_hex(rawHex));
-              return index < decoded.outputs.length ? decoded.outputs[index] : null;
+              return index < decoded.outputs.length
+                  ? decoded.outputs[index]
+                  : null;
             },
             broadcastRaw: (wireBytes, _) async {
               final rpcTxid =
-                  await rpc('sendrawtransaction', [HEX.encode(wireBytes)]) as String;
+                  await rpc('sendrawtransaction', [HEX.encode(wireBytes)])
+                      as String;
               lastBroadcastRpcTxid = rpcTxid;
               return rpcTxidToWireBytes(rpcTxid);
             },
@@ -1487,11 +1654,12 @@ void main() {
 
           final relay = _InMemoryRelay();
           final manager = RelaySessionManager(
-            clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
-              role: RelayRole.wallet,
-              allowLocalhost: allowLocalhost,
-              webSocketFactory: relay.connect,
-            ),
+            clientFactory: ({required bool allowLocalhost}) =>
+                RelaySessionClient(
+                  role: RelayRole.wallet,
+                  allowLocalhost: allowLocalhost,
+                  webSocketFactory: relay.connect,
+                ),
           )..setRequestExecutor(executor.execute);
           final established = await _establishSession(
             relay: relay,
@@ -1501,48 +1669,51 @@ void main() {
           );
 
           // 1. Variant H against the real mined order + real mined Bait MUST be refused!
-          final variantHRes = await manager.handleIncomingRequest(established.session, {
-            'jsonrpc': '2.0',
-            'id': 'regtest-a1-variant-h',
-            'method': 'wallet_fulfillIntent',
-            'params': {
-              'caip2': constants.walletProfileId(V2Network.regtest),
-              'broadcast': true,
-              'intent': {
-                'kind': 'contractCall',
-                'artifact': orderJson,
-                'method': 'cancel',
-                'args': {'maker_sig': null},
-                'contractInputs': [
-                  {'prevTxid': fundRpcTxid, 'prevIndex': 0},
-                  {
-                    'prevTxid': fundRpcTxid,
-                    'prevIndex': 1,
-                    'spend': {
-                      'path': [0],
-                      'witnesses': [
-                        {
-                          'artifact': realBaitJson,
-                          'method': 'poke',
-                          'args': {'x': '7'},
-                        },
+          final variantHRes = await manager.handleIncomingRequest(
+            established.session,
+            {
+              'jsonrpc': '2.0',
+              'id': 'regtest-a1-variant-h',
+              'method': 'wallet_fulfillIntent',
+              'params': {
+                'caip2': constants.walletProfileId(V2Network.regtest),
+                'broadcast': true,
+                'intent': {
+                  'kind': 'contractCall',
+                  'artifact': orderJson,
+                  'method': 'cancel',
+                  'args': {'maker_sig': null},
+                  'contractInputs': [
+                    {'prevTxid': fundRpcTxid, 'prevIndex': 0},
+                    {
+                      'prevTxid': fundRpcTxid,
+                      'prevIndex': 1,
+                      'spend': {
+                        'path': [0],
+                        'witnesses': [
+                          {
+                            'artifact': realBaitJson,
+                            'method': 'poke',
+                            'args': {'x': '7'},
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                  'outputs': [
+                    {
+                      'value': '950000',
+                      'branches': [order.rootHex, realBait.rootHex],
+                      'paths': [
+                        [0],
+                        [1],
                       ],
                     },
-                  },
-                ],
-                'outputs': [
-                  {
-                    'value': '950000',
-                    'branches': [order.rootHex, realBait.rootHex],
-                    'paths': [
-                      [0],
-                      [1],
-                    ],
-                  },
-                ],
+                  ],
+                },
               },
             },
-          });
+          );
           expect(
             variantHRes.isOk,
             isFalse,
@@ -1558,39 +1729,48 @@ void main() {
               HEX.encode(regWallet.keys.receiveKey.key.xOnlyPublicKey),
             ),
           );
-          final honestRes = await manager.handleIncomingRequest(established.session, {
-            'jsonrpc': '2.0',
-            'id': 'regtest-a1-honest-cancel',
-            'method': 'wallet_fulfillIntent',
-            'params': {
-              'caip2': constants.walletProfileId(V2Network.regtest),
-              'broadcast': true,
-              'intent': {
-                'kind': 'contractCall',
-                'artifact': orderJson,
-                'method': 'cancel',
-                'args': {'maker_sig': null},
-                'contractInputs': [
-                  {'prevTxid': fundRpcTxid, 'prevIndex': 0},
-                ],
-                'outputs': [
-                  {
-                    'value': '950000',
-                    'branches': [makerHolder.rootHex],
-                    'paths': [
-                      [0],
-                    ],
-                  },
-                ],
+          final honestRes = await manager.handleIncomingRequest(
+            established.session,
+            {
+              'jsonrpc': '2.0',
+              'id': 'regtest-a1-honest-cancel',
+              'method': 'wallet_fulfillIntent',
+              'params': {
+                'caip2': constants.walletProfileId(V2Network.regtest),
+                'broadcast': true,
+                'intent': {
+                  'kind': 'contractCall',
+                  'artifact': orderJson,
+                  'method': 'cancel',
+                  'args': {'maker_sig': null},
+                  'contractInputs': [
+                    {'prevTxid': fundRpcTxid, 'prevIndex': 0},
+                  ],
+                  'outputs': [
+                    {
+                      'value': '950000',
+                      'branches': [makerHolder.rootHex],
+                      'paths': [
+                        [0],
+                      ],
+                    },
+                  ],
+                },
               },
             },
-          });
-          expect(honestRes.isOk, isTrue, reason: 'Honest cancel failed: ${honestRes.errorMessage}');
+          );
+          expect(
+            honestRes.isOk,
+            isTrue,
+            reason: 'Honest cancel failed: ${honestRes.errorMessage}',
+          );
           expect(lastBroadcastRpcTxid, isNotNull);
           final minedBlockHashes =
-              (await rpc('generatetoaddress', [1, burnAddr]) as List<dynamic>).cast<String>();
+              (await rpc('generatetoaddress', [1, burnAddr]) as List<dynamic>)
+                  .cast<String>();
           final minedBlock =
-              await rpc('getblock', [minedBlockHashes.first, 1]) as Map<String, dynamic>;
+              await rpc('getblock', [minedBlockHashes.first, 1])
+                  as Map<String, dynamic>;
           final minedTxids = (minedBlock['tx'] as List<dynamic>).cast<String>();
           expect(minedTxids, contains(lastBroadcastRpcTxid));
 
