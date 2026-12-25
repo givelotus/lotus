@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -536,6 +538,55 @@ func TestOracleCoinbasePayoutAmountRange(t *testing.T) {
 	}
 	for _, amount := range fixture.Invalid {
 		t.Run("malformed="+amount, func(t *testing.T) { check(t, []string{amount}, "") })
+	}
+}
+
+// The node binds an output cursor to the page size that issued it and answers
+// stale_cursor to any other, so every page must ask for the same size.
+func TestOracleCoinbasePayoutKeepsPageSizeAcrossPages(t *testing.T) {
+	id, _, txID := testBindingAndHeader(t)
+	txPath := "/transactions/by-id/" + txID
+	for _, count := range []int{outputPageSize, outputPageSize + 1, 2 * outputPageSize, 2*outputPageSize + 3} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			firstSize := ""
+			pinnedGet := func(path string, q url.Values) (json.RawMessage, error) {
+				switch path {
+				case "/blocks/" + id.BlockOne + "/transactions":
+					return mustJSON(t, jsonObject{"items": []jsonObject{{
+						"txid": txID, "input_count": "1", "output_count": strconv.Itoa(count),
+						"location": jsonObject{"block_id": id.BlockOne, "tx_index": "0"},
+					}}}), nil
+				case txPath + "/inputs":
+					return mustJSON(t, jsonObject{"items": []jsonObject{{"kind": "coinbase", "flags": "2", "input_index": "0"}}}), nil
+				case txPath + "/outputs":
+					start := 0
+					if q.Get("cursor") == "" {
+						firstSize = q.Get("page_size")
+					} else if q.Get("page_size") != firstSize {
+						return nil, errors.New("stale_cursor")
+					} else {
+						start, _ = strconv.Atoi(q.Get("cursor"))
+					}
+					size, _ := strconv.Atoi(q.Get("page_size"))
+					end := min(start+size, count)
+					items := make([]jsonObject, 0, size)
+					for i := start; i < end; i++ {
+						items = append(items, jsonObject{"txid": txID, "out_idx": strconv.Itoa(i), "flags": "0", "value": "2"})
+					}
+					page := jsonObject{"items": items, "exhausted": end == count}
+					if end < count {
+						page["next_cursor"] = strconv.Itoa(end)
+					}
+					return mustJSON(t, page), nil
+				}
+				t.Fatalf("unexpected payout lookup %q", path)
+				return nil, nil
+			}
+			payout, _, err := collectOracleCoinbase(pinnedGet, id.BlockOne, id.Binding.Genesis, 1)
+			if err != nil || payout == nil || payout.Int64() != int64(2*count) {
+				t.Fatalf("payout=%v err=%v, want %d", payout, err, 2*count)
+			}
+		})
 	}
 }
 
