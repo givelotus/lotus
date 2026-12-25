@@ -1449,8 +1449,8 @@ class RelayContractCallExecutor {
     var thirdPartyNativeOut = BigInt.zero;
     final tokenDeltaMap = <String, BigInt>{};
     final thirdPartyTokenOut = <String, BigInt>{};
-    final remainingNativeByRoot = <String, BigInt>{};
-    final remainingTokenByRoot = <String, Map<String, BigInt>>{};
+    final remainingNativeBudget = <ContinuationBudgetEntry>[];
+    final remainingTokenBudget = <String, List<ContinuationBudgetEntry>>{};
 
     for (final pi in preparedSpendInputs) {
       final coin = pi.coin;
@@ -1481,17 +1481,18 @@ class RelayContractCallExecutor {
           ?coinRules,
         },
       );
-      for (final r in executedInputRoots) {
+      if (executedInputRoots.isNotEmpty && coin.value > BigInt.zero) {
+        final entry = ContinuationBudgetEntry(
+          executedRoots: executedInputRoots,
+          remainingAtoms: coin.value,
+        );
         if (coin.hasToken) {
           final tid = HEX.encode(coin.tokenId!);
-          final tokenMap = remainingTokenByRoot.putIfAbsent(
-            tid,
-            () => <String, BigInt>{},
-          );
-          tokenMap[r] = (tokenMap[r] ?? BigInt.zero) + coin.value;
+          remainingTokenBudget
+              .putIfAbsent(tid, () => <ContinuationBudgetEntry>[])
+              .add(entry);
         } else {
-          remainingNativeByRoot[r] =
-              (remainingNativeByRoot[r] ?? BigInt.zero) + coin.value;
+          remainingNativeBudget.add(entry);
         }
       }
     }
@@ -1528,21 +1529,15 @@ class RelayContractCallExecutor {
       final toContract = outContractRoots.isNotEmpty;
       var unbackedContinuation = BigInt.zero;
       if (toContract) {
-        final budgetMap = out.hasToken
-            ? remainingTokenByRoot[HEX.encode(out.tokenId!)]
-            : remainingNativeByRoot;
-        var needed = out.value;
-        if (budgetMap != null) {
-          for (final r in outContractRoots) {
-            final avail = budgetMap[r] ?? BigInt.zero;
-            if (avail <= BigInt.zero) continue;
-            final take = avail < needed ? avail : needed;
-            budgetMap[r] = avail - take;
-            needed -= take;
-            if (needed == BigInt.zero) break;
-          }
-        }
-        unbackedContinuation = needed;
+        final budgetEntries = out.hasToken
+            ? (remainingTokenBudget[HEX.encode(out.tokenId!)] ??
+                  const <ContinuationBudgetEntry>[])
+            : remainingNativeBudget;
+        unbackedContinuation = drawContinuationBudget(
+          backingRoots: outContractRoots,
+          outputValue: out.value,
+          budgetEntries: budgetEntries,
+        );
       }
       if (out.hasToken) {
         final tid = HEX.encode(out.tokenId!);

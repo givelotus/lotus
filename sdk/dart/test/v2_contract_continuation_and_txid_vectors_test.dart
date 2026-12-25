@@ -19,6 +19,8 @@ void main() {
     final cases = (data['cases'] as List<dynamic>).cast<Map<String, dynamic>>();
     final spentRootCases = (data['spentRootCases'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
+    final budgetCases = (data['budgetCases'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
 
     test('vector file is present and non-empty', () {
       expect(
@@ -27,6 +29,7 @@ void main() {
       );
       expect(cases, isNotEmpty);
       expect(spentRootCases, hasLength(6));
+      expect(budgetCases, isNotEmpty);
     });
 
     for (final testCase in cases) {
@@ -160,6 +163,68 @@ void main() {
         ).toList()
           ..sort();
         expect(actual, equals(expected), reason: testCase['description'] as String?);
+      });
+    }
+
+    for (final testCase in budgetCases) {
+      final name = testCase['name'] as String;
+      test('budgetCase: $name', () {
+        final excludedRoots = (testCase['excludedRoots'] as List<dynamic>)
+            .cast<String>();
+        final rawInputs = (testCase['spentInputs'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final spentInputs = [
+          for (final input in rawInputs)
+            ExecutedContractSpendInput(
+              branches: (input['branches'] as List<dynamic>).cast<String>(),
+              spendPath: (input['spendPath'] as List<dynamic>).cast<int>(),
+            ),
+        ];
+        final spentContractRoots = collectExecutedSpentContractRoots(
+          spentInputs,
+          excludedRoots: excludedRoots,
+        );
+        final budgetEntries = <ContinuationBudgetEntry>[];
+        for (var i = 0; i < rawInputs.length; i++) {
+          final executedRoots = collectExecutedSpentContractRoots(
+            [spentInputs[i]],
+            excludedRoots: excludedRoots,
+          );
+          final value = BigInt.parse(rawInputs[i]['value'] as String);
+          if (executedRoots.isNotEmpty && value > BigInt.zero) {
+            budgetEntries.add(
+              ContinuationBudgetEntry(
+                executedRoots: executedRoots,
+                remainingAtoms: value,
+              ),
+            );
+          }
+        }
+        final rawOutputs = (testCase['outputs'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        for (var i = 0; i < rawOutputs.length; i++) {
+          final out = rawOutputs[i];
+          final backingRoots = collectContinuationBackingContractRoots(
+            burn: out['burn'] as bool? ?? false,
+            branches: (out['branches'] as List<dynamic>).cast<String>(),
+            paths: (out['paths'] as List<dynamic>)
+                .map((p) => (p as List<dynamic>).cast<int>())
+                .toList(),
+            spentContractRoots: spentContractRoots,
+            excludedRoots: excludedRoots,
+          );
+          final unbacked = drawContinuationBudget(
+            backingRoots: backingRoots,
+            outputValue: BigInt.parse(out['value'] as String),
+            budgetEntries: budgetEntries,
+          );
+          expect(
+            unbacked,
+            equals(BigInt.parse(out['expectedUnbackedAtoms'] as String)),
+            reason:
+                'budget vector "$name" output[$i]: ${testCase['description']}',
+          );
+        }
       });
     }
   });

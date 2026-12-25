@@ -346,10 +346,29 @@ void main() {
       final feeTxid = _hex('52' * 32);
       final baitTxid = _hex('53' * 32);
       final vaultTxid = _hex('54' * 32);
+      final ransomTokenTxid = _hex('55' * 32);
       final tokenId = _hex('ab' * 32);
-      final isToken = variant == 'A-token' || variant == 'H-token';
+      final isToken =
+          variant == 'A-token' ||
+          variant == 'H-token' ||
+          variant == 'H-Ransom-token';
+      final rulesJson = _buildPokeContractArtifactJson(
+        contractName: 'UniversalRules',
+        scriptBytes: const [0x75, 0x53, 0x51], // OP_DROP OP_3 OP_TRUE
+      );
+      final rules = LotusContractArtifact.fromJson(rulesJson);
 
-      final V2Output coin = isToken
+      final V2Output coin = variant == 'H-Ransom-token'
+          ? V2Output(
+              flags: 1,
+              value: BigInt.from(500000),
+              tokenId: tokenId,
+              branches: [rules.root, order.root],
+              paths: const [
+                [0, 1],
+              ],
+            )
+          : isToken
           ? V2Output(
               flags: 1,
               value: BigInt.from(500000),
@@ -370,8 +389,21 @@ void main() {
         ],
       );
       final vaultCoin = V2Output.payment(
-        BigInt.from(variant == 'H-token' ? 100000 : 1000),
+        BigInt.from(
+          variant == 'H-token'
+              ? 100000
+              : (variant == 'H-Ransom-XPI' ? 1 : 1000),
+        ),
         vault.root,
+      );
+      final ransomTokenCoin = V2Output(
+        flags: 1,
+        value: BigInt.one,
+        tokenId: tokenId,
+        branches: [rules.root, vault.root],
+        paths: const [
+          [0, 1],
+        ],
       );
 
       final chain = <String, V2Output>{
@@ -379,6 +411,7 @@ void main() {
         '${HEX.encode(feeTxid)}:0': feeCoin,
         '${HEX.encode(baitTxid)}:0': baitCoin,
         '${HEX.encode(vaultTxid)}:0': vaultCoin,
+        '${HEX.encode(ransomTokenTxid)}:0': ransomTokenCoin,
       };
 
       var approverCalls = 0;
@@ -735,6 +768,107 @@ void main() {
             ],
             'outputs': outs,
           };
+        case 'H-Ransom-XPI':
+          // Variant H-Ransom (XPI): 1-atom attacker RansomLock spent via poke(7)
+          // alongside user's 1,000,000-atom order, re-locking 950,000 atoms under
+          // conjunction [order, vault] paths [[0, 1]].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {'prevTxid': wireTxidBytesToRpcHex(txid), 'prevIndex': 0},
+              {
+                'prevTxid': wireTxidBytesToRpcHex(vaultTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0],
+                  'witnesses': [
+                    {
+                      'artifact': vaultJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                  ],
+                },
+              },
+            ],
+            'outputs': [
+              {
+                'value': '950000',
+                'branches': [order.rootHex, vault.rootHex],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+            ],
+          };
+        case 'H-Ransom-token':
+          // Variant H-Ransom (token): 1-atom attacker RansomLock token spent alongside
+          // user's 500,000-token ruled order, re-locking 500,000 tokens under
+          // conjunction [rules, order, vault] paths [[0, 1, 2]].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': rulesJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                    {
+                      'artifact': orderJson,
+                      'method': 'cancel',
+                      'args': {'maker_sig': null},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(ransomTokenTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': rulesJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                    {
+                      'artifact': vaultJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '500000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [rules.rootHex, order.rootHex, vault.rootHex],
+                'paths': [
+                  [0, 1, 2],
+                ],
+              },
+            ],
+          };
         default:
           throw ArgumentError('Unknown variant: $variant');
       }
@@ -774,6 +908,8 @@ void main() {
       'H5',
       'IX1',
       'IX2',
+      'H-Ransom-XPI',
+      'H-Ransom-token',
     ]) {
       test(
         'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',

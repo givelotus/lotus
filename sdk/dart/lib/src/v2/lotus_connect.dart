@@ -904,6 +904,79 @@ bool isContractContinuationOutput({
   ).isNotEmpty;
 }
 
+/// Per-input remaining continuation budget entry for [drawContinuationBudget].
+class ContinuationBudgetEntry {
+  ContinuationBudgetEntry({
+    required this.executedRoots,
+    required this.remainingAtoms,
+  });
+
+  /// Lowercased non-excluded contract roots executed on this spent input
+  /// (from [collectExecutedSpentContractRoots] for that single input).
+  final Set<String> executedRoots;
+
+  /// Remaining unallocated value (in atoms) from this spent contract input.
+  BigInt remainingAtoms;
+}
+
+/// Draw up to [outputValue] atoms of continuation backing budget for an output
+/// whose required spent contract roots are [backingRoots] (from
+/// [collectContinuationBackingContractRoots]).
+///
+/// Security invariant (A1 / Variant H-Ransom):
+/// A continuation output with required roots `S_out` may draw budget ONLY from
+/// spent contract inputs whose own [ContinuationBudgetEntry.executedRoots]
+/// ALREADY contain EVERY root in `S_out`. An attacker cannot attach a 1-atom
+/// `RansomLock` input and re-lock a victim's `orderRoot` funds under a new
+/// conjunction `[orderRoot, ransomRoot]` (`paths: [[0, 1]]`) that was not
+/// already co-present on the victim's spent input.
+///
+/// Eligible inputs are consumed in ascending order of `executedRoots.length`
+/// (most-specific match first) and mutated in place so a single input's value
+/// can never be double-counted across multiple outputs or multiple roots.
+///
+/// Returns the unbacked remainder (`BigInt.zero` when fully backed).
+BigInt drawContinuationBudget({
+  required Iterable<String> backingRoots,
+  required BigInt outputValue,
+  required List<ContinuationBudgetEntry> budgetEntries,
+}) {
+  if (outputValue <= BigInt.zero) return BigInt.zero;
+  final requiredSet = <String>{
+    for (final r in backingRoots)
+      if (r.isNotEmpty) r.toLowerCase(),
+  };
+  if (requiredSet.isEmpty) return outputValue;
+
+  final eligible = <ContinuationBudgetEntry>[];
+  for (final entry in budgetEntries) {
+    if (entry.remainingAtoms <= BigInt.zero) continue;
+    var coversAll = true;
+    for (final r in requiredSet) {
+      if (!entry.executedRoots.contains(r)) {
+        coversAll = false;
+        break;
+      }
+    }
+    if (coversAll) eligible.add(entry);
+  }
+  if (eligible.isEmpty) return outputValue;
+
+  eligible.sort(
+    (a, b) => a.executedRoots.length.compareTo(b.executedRoots.length),
+  );
+
+  var needed = outputValue;
+  for (final entry in eligible) {
+    if (entry.remainingAtoms <= BigInt.zero) continue;
+    final take = entry.remainingAtoms < needed ? entry.remainingAtoms : needed;
+    entry.remainingAtoms -= take;
+    needed -= take;
+    if (needed == BigInt.zero) break;
+  }
+  return needed;
+}
+
 /// Infer a token's transfer-rules branch root from a 2-branch single-path
 /// `[0, 1]` token coin ONLY when the wallet owns the other branch or one
 /// branch matches [universalStandardTransferRulesRootHex].
