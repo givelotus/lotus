@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import {
+  collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
+  inferTokenTransferRulesRoot,
   isContractContinuationOutput,
   reverseTxidHex,
   rpcTxidToWireHex,
@@ -16,7 +18,7 @@ const txidByteOrderVectors = JSON.parse(
   fs.readFileSync(new URL('../vectors/txid-byte-order.json', import.meta.url), 'utf8'),
 )
 
-test('shared contract-continuation vectors (F1/F5)', () => {
+test('shared contract-continuation vectors (F1/F5/A1)', () => {
   assert.ok(Array.isArray(continuationVectors.cases) && continuationVectors.cases.length > 0)
   for (const tc of continuationVectors.cases) {
     const actual = isContractContinuationOutput(
@@ -29,7 +31,63 @@ test('shared contract-continuation vectors (F1/F5)', () => {
       tc.expectedContinuation,
       `continuation vector "${tc.name}" failed: ${tc.description}`,
     )
+    if (Array.isArray(tc.expectedBackingRoots)) {
+      const actualBacking = [
+        ...collectContinuationBackingContractRoots(
+          tc.output,
+          tc.spentContractRoots,
+          tc.excludedRoots,
+        ),
+      ].sort()
+      const expectedBacking = tc.expectedBackingRoots.map((r) => r.toLowerCase()).sort()
+      assert.deepEqual(
+        actualBacking,
+        expectedBacking,
+        `backing roots vector "${tc.name}" failed: ${tc.description}`,
+      )
+    }
   }
+})
+
+test('inferTokenTransferRulesRoot trusts only wallet-owned or universal rules (B9)', () => {
+  const universal = '77'.repeat(32)
+  const owned = '11'.repeat(32)
+  const customRules = '22'.repeat(32)
+  const baitA = 'aa'.repeat(32)
+  const baitB = 'bb'.repeat(32)
+  const ownsRoot = (r) => r.toLowerCase() === owned
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [customRules, owned], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    customRules,
+  )
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [owned, customRules], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    customRules,
+  )
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [universal, baitA], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    universal,
+  )
+  assert.equal(
+    inferTokenTransferRulesRoot(
+      { tokenId: 'cc'.repeat(32), branches: [baitA, baitB], paths: [[0, 1]] },
+      ownsRoot,
+      universal,
+    ),
+    undefined,
+  )
 })
 
 test('shared executed-branch spent-contract-roots vectors (F5)', () => {

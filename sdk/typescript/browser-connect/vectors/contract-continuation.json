@@ -1,6 +1,6 @@
 {
   "schema": "lotus-browser-connect-contract-continuation-vectors/1",
-  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, and EVERY spend path executes at least one branch in spentContractRoots (excluding excludedRoots) and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots). spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
+  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, every spend path is non-empty and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots), and the INTERSECTION of executed spentContractRoots (excluding excludedRoots) across EVERY spend path is non-empty. Backing budget may be drawn ONLY from that intersection (roots that execute on every spend path). spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
   "roots": {
     "orderRoot": "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
     "ammRoot": "a222222222222222222222222222222222222222222222222222222222222222",
@@ -105,7 +105,8 @@
         "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
         "paths": [[0]]
       },
-      "expectedContinuation": true
+      "expectedContinuation": true,
+      "expectedBackingRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
     },
     {
       "name": "ruled_token_order_continuation",
@@ -123,7 +124,8 @@
         ],
         "paths": [[0, 1]]
       },
-      "expectedContinuation": true
+      "expectedContinuation": true,
+      "expectedBackingRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
     },
     {
       "name": "f1_poc_unexecuted_order_branch_attacker_only_path",
@@ -194,7 +196,7 @@
     },
     {
       "name": "multi_path_every_path_runs_contract",
-      "description": "Multiple spend paths where EVERY path runs a spent contract root (e.g. [orderRoot, ammRoot] paths [[0], [1]])",
+      "description": "A1 intersection rule: disjoint multi-path [orderRoot, ammRoot] paths [[0], [1]] has empty intersection across paths and MUST NOT be a continuation (side effect: an output spendable by either of two spent contracts alone shows as third-party)",
       "spentContractRoots": [
         "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
         "a222222222222222222222222222222222222222222222222222222222222222"
@@ -208,7 +210,104 @@
         ],
         "paths": [[0], [1]]
       },
-      "expectedContinuation": true
+      "expectedContinuation": false,
+      "expectedBackingRoots": []
+    },
+    {
+      "name": "a1_variant_h_disjoint_bait_escape",
+      "description": "A1 Variant H: [orderRoot, baitRoot] paths [[0], [1]] has empty intersection across spend paths; MUST be false",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444"
+      ],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "b444444444444444444444444444444444444444444444444444444444444444"
+        ],
+        "paths": [[0], [1]]
+      },
+      "expectedContinuation": false,
+      "expectedBackingRoots": []
+    },
+    {
+      "name": "a1_variant_h2_swapped_bait_order",
+      "description": "A1 Variant H2: swapped branches [baitRoot, orderRoot] paths [[0], [1]] has empty intersection; MUST be false",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444"
+      ],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "b444444444444444444444444444444444444444444444444444444444444444",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0], [1]]
+      },
+      "expectedContinuation": false,
+      "expectedBackingRoots": []
+    },
+    {
+      "name": "a1_variant_h_token_ruled_disjoint_bait_escape",
+      "description": "A1 Variant H-token: ruled token [transferRulesRoot, orderRoot, baitRoot] paths [[0, 1], [0, 2]] excludes transferRulesRoot, leaving empty intersection; MUST be false",
+      "spentContractRoots": [
+        "7777777777777777777777777777777777777777777777777777777777777777",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444"
+      ],
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "7777777777777777777777777777777777777777777777777777777777777777",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "b444444444444444444444444444444444444444444444444444444444444444"
+        ],
+        "paths": [[0, 1], [0, 2]]
+      },
+      "expectedContinuation": false,
+      "expectedBackingRoots": []
+    },
+    {
+      "name": "a1_variant_h5_ix1_bait_on_every_path_backs_only_bait",
+      "description": "A1 Variant H5/IX1: [baitRoot, orderRoot] paths [[0], [0, 1]] has intersection {baitRoot} ONLY, never orderRoot, so orderRoot budget cannot back it",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444"
+      ],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "b444444444444444444444444444444444444444444444444444444444444444",
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+        ],
+        "paths": [[0], [0, 1]]
+      },
+      "expectedContinuation": true,
+      "expectedBackingRoots": ["b444444444444444444444444444444444444444444444444444444444444444"]
+    },
+    {
+      "name": "a1_multi_path_shared_contract_on_every_path",
+      "description": "Multi-path [orderRoot, userRoot] paths [[0], [0, 1]] where orderRoot runs on EVERY path and userRoot is excluded is a valid continuation backed by orderRoot",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ],
+      "excludedRoots": ["1111111111111111111111111111111111111111111111111111111111111111"],
+      "output": {
+        "burn": false,
+        "branches": [
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "paths": [[0], [0, 1]]
+      },
+      "expectedContinuation": true,
+      "expectedBackingRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
     },
     {
       "name": "conjunction_with_order_root_required",
@@ -254,7 +353,8 @@
         ],
         "paths": [[0, 1]]
       },
-      "expectedContinuation": true
+      "expectedContinuation": true,
+      "expectedBackingRoots": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"]
     },
     {
       "name": "burn_output_never_continuation",

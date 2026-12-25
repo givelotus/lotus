@@ -398,6 +398,84 @@ contract IndexedLimitOrder<maker: PublicKey> {
     );
     assert.match(f5TopLevelSteal.error.message, /outputs pay a third party 950000 XPI atoms/i);
 
+    // A1 Variant H mined-theft PoC: attacker funds a real keyless Bait coin on regtest, then
+    // adds it as a second contract input while cancelling the maker's mined order, routing
+    // 950,000 atoms to [orderRoot, baitRoot] with paths [[0], [1]]. MUST be refused before signing!
+    const baitSrc = `pragma edition "2026.2";
+contract Bait {
+  function poke(x: Int) {
+    require(x == 7);
+  }
+}`;
+    const baitArt = compileContract(baitSrc, { contract: 'Bait', bindings: { Bait: {} } });
+    const baitRoot = baitArt.policy.root.toLowerCase();
+    const baitFundRes = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'regtest-a1-fund-bait',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: true,
+        intent: {
+          kind: 'contractCall',
+          artifact: baitArt,
+          method: 'poke',
+          outputs: [{ value: '100000', branches: [baitRoot], paths: [[0]] }],
+        },
+      },
+      { verifiedOrigin: origin },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => takerWallet,
+        getOriginSigner: async () => originSigner,
+        approve: async () => ({ approved: true }),
+      },
+    );
+    assert.ok(baitFundRes.result?.txid, `baitFundRes failed: ${JSON.stringify(baitFundRes)}`);
+    const [bBait] = await node.rpc('generatetoaddress', [1, burnAddr]);
+    await indexer.indexBlock(bBait);
+    await makerWallet.sync();
+
+    const variantHSteal = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'regtest-a1-variant-h-steal',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: true,
+        intent: {
+          kind: 'contractCall',
+          artifact: orderArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs: [
+            { prevTxid: fundXpiRes.result.txid, prevIndex: 0 },
+            {
+              prevTxid: baitFundRes.result.txid,
+              prevIndex: 0,
+              spend: {
+                path: [0],
+                witnesses: [{ artifact: baitArt, method: 'poke', args: { x: 7n } }],
+              },
+            },
+          ],
+          outputs: [{ value: '950000', branches: [orderRoot, baitRoot], paths: [[0], [1]] }],
+        },
+      },
+      { verifiedOrigin: origin },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => makerWallet,
+        getOriginSigner: async () => originSigner,
+        approve: async () => ({ approved: true }),
+      },
+    );
+    assert.ok(
+      variantHSteal.error,
+      'A1 Variant H theft against mined order + mined Bait coin MUST be refused',
+    );
+    assert.match(variantHSteal.error.message, /outputs pay a third party 950000 XPI atoms/i);
+
     // Honest cancel returning funds to maker's own HolderWallet payoutRoot MUST mine cleanly!
     const honestCancel = await handleFulfillIntentRequest(
       {

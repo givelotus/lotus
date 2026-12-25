@@ -28,7 +28,9 @@ import {
   evaluateScript,
 } from '@givelotus/compiler/vm';
 import {
+  collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
+  inferTokenTransferRulesRoot,
   isContractContinuationOutput,
   parseLotusTokenAsset,
   rpcTxidToWireHex,
@@ -874,22 +876,17 @@ function computeTransactionAccounting({
         excludedContractRoots.push(b);
       }
     }
-    const toContract =
-      !out.burn &&
-      !toWallet &&
-      isContractContinuationOutput(out, spentContractRoots, excludedContractRoots);
+    const outContractRoots =
+      !out.burn && !toWallet
+        ? collectContinuationBackingContractRoots(
+            out,
+            spentContractRoots,
+            excludedContractRoots,
+          )
+        : new Set();
+    const toContract = outContractRoots.size > 0;
     let unbackedContinuation = 0n;
     if (toContract) {
-      const outContractRoots = new Set();
-      for (const p of out.paths ?? []) {
-        for (const idx of p) {
-          const b = out.branches?.[idx];
-          if (typeof b === 'string') {
-            const lower = b.toLowerCase();
-            if (spentContractRoots.has(lower)) outContractRoots.add(lower);
-          }
-        }
-      }
       const budgetMap = out.tokenId
         ? remainingTokenByRoot.get(out.tokenId)
         : remainingNativeByRoot;
@@ -1506,16 +1503,15 @@ export async function prepareVerifiedContractCall({
       }
     }
 
-    // Track token transfer rules root for token-output rule: [R, X] with single path [0, 1].
-    if (
-      resolvedCoin.tokenId &&
-      resolvedCoin.branches.length === 2 &&
-      resolvedCoin.paths.length === 1 &&
-      resolvedCoin.paths[0].length === 2 &&
-      resolvedCoin.paths[0][0] === 0 &&
-      resolvedCoin.paths[0][1] === 1
-    ) {
-      tokenRulesByTokenId.set(resolvedCoin.tokenId, resolvedCoin.branches[0]);
+    // Track token transfer rules root only when wallet owns the other branch or one
+    // branch is UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT (shared B9 rule).
+    const inferredTokenRules = inferTokenTransferRulesRoot(
+      resolvedCoin,
+      ownsRoot,
+      UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    );
+    if (inferredTokenRules) {
+      tokenRulesByTokenId.set(resolvedCoin.tokenId, inferredTokenRules);
     }
 
     preparedInputs.push({

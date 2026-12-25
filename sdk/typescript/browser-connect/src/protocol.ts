@@ -3183,28 +3183,30 @@ export function collectExecutedSpentContractRoots(
 }
 
 /**
- * Return true iff `output` is a genuine contract continuation:
+ * Return the set of spent contract roots (excluding `excludedRoots`) that
+ * execute on EVERY spend path of `output`, iff `output` is a valid contract
+ * continuation:
  * - it is not a burn output,
  * - it has non-empty `branches` and `paths`, and
- * - EVERY spend path in `output.paths`:
- *   1. executes at least one branch whose root is in `spentContractRoots` and not
- *      in `excludedRoots` (such as token transfer-rules or wallet-owned roots), AND
- *   2. contains NO unknown/third-party branch (every branch on the spend path must
- *      be either a spent contract root or in `excludedRoots`).
+ * - EVERY spend path in `output.paths` is non-empty, has valid branch indices,
+ *   and contains NO unknown/third-party branch (every branch on every path must
+ *   be either in `spentContractRoots` or in `excludedRoots`).
  *
- * Examples that MUST return `false`:
- * - `branches: [attacker, orderRoot], paths: [[0]]` (attacker spends alone)
- * - `branches: [attacker, orderRoot], paths: [[0], [1]]` (attacker escape path)
- * - `branches: [attacker, orderRoot], paths: [[0, 1]]` (requires attacker co-signature, locking funds)
+ * Security invariant (A1 / Variant H):
+ * Backing budget for a continuation output may ONLY be drawn from spent
+ * contract roots present in the INTERSECTION across every spend path. If two
+ * disjoint paths run different spent contracts (e.g. `[orderRoot, baitRoot]`
+ * with `paths: [[0], [1]]`), the intersection is empty, so neither contract's
+ * budget can back the output.
  */
-export function isContractContinuationOutput(
+export function collectContinuationBackingContractRoots(
   output: ContractContinuationOutputLike | null | undefined,
   spentContractRoots: Iterable<string>,
   excludedRoots?: Iterable<string>,
-): boolean {
-  if (!output || output.burn === true) return false
-  if (!Array.isArray(output.branches) || output.branches.length === 0) return false
-  if (!Array.isArray(output.paths) || output.paths.length === 0) return false
+): Set<string> {
+  if (!output || output.burn === true) return new Set<string>()
+  if (!Array.isArray(output.branches) || output.branches.length === 0) return new Set<string>()
+  if (!Array.isArray(output.paths) || output.paths.length === 0) return new Set<string>()
 
   const excluded = new Set<string>()
   if (excludedRoots) {
@@ -3219,11 +3221,12 @@ export function isContractContinuationOutput(
       if (!excluded.has(lower)) contractRoots.add(lower)
     }
   }
-  if (contractRoots.size === 0) return false
+  if (contractRoots.size === 0) return new Set<string>()
 
+  let common: Set<string> | null = null
   for (const path of output.paths) {
-    if (!Array.isArray(path) || path.length === 0) return false
-    let runsContractBranch = false
+    if (!Array.isArray(path) || path.length === 0) return new Set<string>()
+    const onPath = new Set<string>()
     for (const branchIdx of path) {
       if (
         typeof branchIdx !== 'number' ||
@@ -3231,20 +3234,89 @@ export function isContractContinuationOutput(
         branchIdx < 0 ||
         branchIdx >= output.branches.length
       ) {
-        return false
+        return new Set<string>()
       }
       const root = output.branches[branchIdx]
-      if (typeof root !== 'string' || root.length === 0) return false
+      if (typeof root !== 'string' || root.length === 0) return new Set<string>()
       const lower = root.toLowerCase()
       if (contractRoots.has(lower)) {
-        runsContractBranch = true
+        onPath.add(lower)
       } else if (!excluded.has(lower)) {
         // Unknown / third-party branch on spend path (e.g. [attacker, orderRoot] [[0,1]]):
         // either attacker can spend or attacker co-signature is required, locking funds.
-        return false
+        return new Set<string>()
       }
     }
-    if (!runsContractBranch) return false
+    if (onPath.size === 0) return new Set<string>()
+    if (common === null) {
+      common = onPath
+    } else {
+      const next = new Set<string>()
+      for (const r of common) {
+        if (onPath.has(r)) next.add(r)
+      }
+      common = next
+      if (common.size === 0) return common
+    }
   }
-  return true
+  return common ?? new Set<string>()
+}
+
+/**
+ * Return true iff `output` is a genuine contract continuation backed by at
+ * least one spent contract root that executes on EVERY spend path.
+ */
+export function isContractContinuationOutput(
+  output: ContractContinuationOutputLike | null | undefined,
+  spentContractRoots: Iterable<string>,
+  excludedRoots?: Iterable<string>,
+): boolean {
+  return (
+    collectContinuationBackingContractRoots(output, spentContractRoots, excludedRoots)
+      .size > 0
+  )
+}
+
+export interface TokenRulesCoinLike {
+  readonly tokenId?: string | null
+  readonly branches?: ReadonlyArray<string> | null
+  readonly paths?: ReadonlyArray<ReadonlyArray<number>> | null
+}
+
+/**
+ * Infer a token's transfer-rules branch root from a 2-branch single-path
+ * `[0, 1]` token coin ONLY when the wallet owns the other branch or one branch
+ * matches `universalStandardTransferRulesRoot`.
+ *
+ * Security invariant (B9): NEVER blindly trust `branches[0]` of an arbitrary
+ * unowned page-supplied input coin as the token's transfer rules.
+ */
+export function inferTokenTransferRulesRoot(
+  coin: TokenRulesCoinLike | null | undefined,
+  ownsRoot: (rootHex: string) => boolean,
+  universalStandardTransferRulesRoot: string,
+): string | undefined {
+  if (!coin || !coin.tokenId) return undefined
+  if (!Array.isArray(coin.branches) || coin.branches.length !== 2) return undefined
+  if (
+    !Array.isArray(coin.paths) ||
+    coin.paths.length !== 1 ||
+    !Array.isArray(coin.paths[0]) ||
+    coin.paths[0].length !== 2 ||
+    coin.paths[0][0] !== 0 ||
+    coin.paths[0][1] !== 1
+  ) {
+    return undefined
+  }
+  const raw0 = coin.branches[0]
+  const raw1 = coin.branches[1]
+  if (typeof raw0 !== 'string' || typeof raw1 !== 'string') return undefined
+  const b0 = raw0.toLowerCase()
+  const b1 = raw1.toLowerCase()
+  const universal = universalStandardTransferRulesRoot.toLowerCase()
+  if (ownsRoot(b0) && !ownsRoot(b1)) return b1
+  if (ownsRoot(b1) && !ownsRoot(b0)) return b0
+  if (b0 === universal) return b0
+  if (b1 === universal) return b1
+  return undefined
 }
