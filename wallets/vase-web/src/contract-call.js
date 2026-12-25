@@ -30,6 +30,7 @@ import {
 import {
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
+  drawContinuationBudget,
   inferTokenTransferRulesRoot,
   isContractContinuationOutput,
   parseLotusTokenAsset,
@@ -814,8 +815,8 @@ function computeTransactionAccounting({
   let thirdPartyNativeOut = 0n;
   const tokenDeltaMap = new Map();
   const thirdPartyTokenOut = new Map();
-  const remainingNativeByRoot = new Map();
-  const remainingTokenByRoot = new Map();
+  const remainingNativeBudget = [];
+  const remainingTokenBudget = new Map();
 
   for (const pi of preparedInputs) {
     const coin = pi.coin;
@@ -842,16 +843,17 @@ function computeTransactionAccounting({
       [{ branches: coin.branches, spendPath: pi.path }],
       inputExclusions,
     );
-    for (const r of executedInputRoots) {
+    if (executedInputRoots.size > 0 && coin.value > 0n) {
+      const entry = { executedRoots: executedInputRoots, remainingAtoms: coin.value };
       if (coin.tokenId) {
-        let tokenMap = remainingTokenByRoot.get(coin.tokenId);
-        if (!tokenMap) {
-          tokenMap = new Map();
-          remainingTokenByRoot.set(coin.tokenId, tokenMap);
+        let tokenEntries = remainingTokenBudget.get(coin.tokenId);
+        if (!tokenEntries) {
+          tokenEntries = [];
+          remainingTokenBudget.set(coin.tokenId, tokenEntries);
         }
-        tokenMap.set(r, (tokenMap.get(r) ?? 0n) + coin.value);
+        tokenEntries.push(entry);
       } else {
-        remainingNativeByRoot.set(r, (remainingNativeByRoot.get(r) ?? 0n) + coin.value);
+        remainingNativeBudget.push(entry);
       }
     }
   }
@@ -887,21 +889,10 @@ function computeTransactionAccounting({
     const toContract = outContractRoots.size > 0;
     let unbackedContinuation = 0n;
     if (toContract) {
-      const budgetMap = out.tokenId
-        ? remainingTokenByRoot.get(out.tokenId)
-        : remainingNativeByRoot;
-      let needed = out.value;
-      if (budgetMap) {
-        for (const r of outContractRoots) {
-          const avail = budgetMap.get(r) ?? 0n;
-          if (avail <= 0n) continue;
-          const take = avail < needed ? avail : needed;
-          budgetMap.set(r, avail - take);
-          needed -= take;
-          if (needed === 0n) break;
-        }
-      }
-      unbackedContinuation = needed;
+      const budgetEntries = out.tokenId
+        ? (remainingTokenBudget.get(out.tokenId) ?? [])
+        : remainingNativeBudget;
+      unbackedContinuation = drawContinuationBudget(outContractRoots, out.value, budgetEntries);
     }
     if (out.tokenId) {
       if (toWallet) {

@@ -4,6 +4,7 @@ import test from 'node:test'
 import {
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
+  drawContinuationBudget,
   inferTokenTransferRulesRoot,
   isContractContinuationOutput,
   reverseTxidHex,
@@ -103,6 +104,37 @@ test('shared executed-branch spent-contract-roots vectors (F5)', () => {
       expected,
       `spent-root vector "${tc.name}" failed: ${tc.description}`,
     )
+  }
+})
+
+test('shared co-presence continuation budget vectors (A1 Variant H-Ransom)', () => {
+  assert.ok(
+    Array.isArray(continuationVectors.budgetCases) && continuationVectors.budgetCases.length > 0,
+  )
+  for (const tc of continuationVectors.budgetCases) {
+    const spentContractRoots = collectExecutedSpentContractRoots(tc.spentInputs, tc.excludedRoots)
+    const budgetEntries = []
+    for (const input of tc.spentInputs) {
+      const executedRoots = collectExecutedSpentContractRoots([input], tc.excludedRoots)
+      const val = BigInt(input.value)
+      if (executedRoots.size > 0 && val > 0n) {
+        budgetEntries.push({ executedRoots, remainingAtoms: val })
+      }
+    }
+    for (let i = 0; i < tc.outputs.length; i++) {
+      const out = tc.outputs[i]
+      const backingRoots = collectContinuationBackingContractRoots(
+        out,
+        spentContractRoots,
+        tc.excludedRoots,
+      )
+      const unbacked = drawContinuationBudget(backingRoots, BigInt(out.value), budgetEntries)
+      assert.equal(
+        unbacked,
+        BigInt(out.expectedUnbackedAtoms),
+        `budget vector "${tc.name}" output[${i}] failed: ${tc.description}`,
+      )
+    }
   }
 })
 

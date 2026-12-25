@@ -1,6 +1,6 @@
 {
   "schema": "lotus-browser-connect-contract-continuation-vectors/1",
-  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, every spend path is non-empty and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots), and the INTERSECTION of executed spentContractRoots (excluding excludedRoots) across EVERY spend path is non-empty. Backing budget may be drawn ONLY from that intersection (roots that execute on every spend path). spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
+  "rule": "An output is a contract continuation iff it is not a burn, has non-empty branches and paths, every spend path is non-empty and contains NO unknown/third-party branch (every branch on the path must be in spentContractRoots or excludedRoots, such as token transfer-rules or wallet-owned roots), and the INTERSECTION S_out of executed spentContractRoots (excluding excludedRoots) across EVERY spend path is non-empty. Backing budget for S_out may be drawn ONLY from spent contract inputs whose own executed contract roots ALREADY contain EVERY root in S_out (co-presence rule, A1 Variant H-Ransom), preventing a 1-atom RansomLock input from adding a new conjunction onto another contract's funds. spentContractRoots contains ONLY branches whose code actually executes on each spent input's verified spendPath, excluding transfer-rules and wallet-owned roots.",
   "roots": {
     "orderRoot": "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
     "ammRoot": "a222222222222222222222222222222222222222222222222222222222222222",
@@ -391,6 +391,254 @@
         "paths": [[0]]
       },
       "expectedContinuation": false
+    },
+    {
+      "name": "a1_variant_h_ransom_conjunction_backing_roots",
+      "description": "Variant H-Ransom / IX3 conjunction [orderRoot, baitRoot] paths [[0, 1]] requires BOTH roots on every path; budget drawing then refuses any input that did not already execute both roots",
+      "spentContractRoots": [
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "b444444444444444444444444444444444444444444444444444444444444444"
+      ],
+      "excludedRoots": [],
+      "output": {
+        "burn": false,
+        "branches": [
+          "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+          "b444444444444444444444444444444444444444444444444444444444444444"
+        ],
+        "paths": [[0, 1]]
+      },
+      "expectedContinuation": true,
+      "expectedBackingRoots": [
+        "b444444444444444444444444444444444444444444444444444444444444444",
+        "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      ]
+    }
+  ],
+  "budgetCases": [
+    {
+      "name": "a1_variant_h_ransom_xpi_conjunction_unbacked",
+      "description": "Variant H-Ransom (XPI): 1M orderRoot + 1-atom ransomRoot cannot back [orderRoot, ransomRoot] [[0,1]] 950k because neither spent input had both roots",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "1000000",
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        },
+        {
+          "value": "1",
+          "branches": ["b444444444444444444444444444444444444444444444444444444444444444"],
+          "spendPath": [0]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "950000",
+          "burn": false,
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "paths": [[0, 1]],
+          "expectedUnbackedAtoms": "950000"
+        }
+      ]
+    },
+    {
+      "name": "a1_variant_h_ransom_token_conjunction_unbacked",
+      "description": "Variant H-Ransom (ruled token): 500k [rules, order] + 1-atom [rules, ransom] cannot back [rules, order, ransom] [[0,1,2]] 500k",
+      "excludedRoots": ["7777777777777777777777777777777777777777777777777777777777777777"],
+      "spentInputs": [
+        {
+          "value": "500000",
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+          ],
+          "spendPath": [0, 1]
+        },
+        {
+          "value": "1",
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "b444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "spendPath": [0, 1]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "500000",
+          "burn": false,
+          "branches": [
+            "7777777777777777777777777777777777777777777777777777777777777777",
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "paths": [[0, 1, 2]],
+          "expectedUnbackedAtoms": "500000"
+        }
+      ]
+    },
+    {
+      "name": "a1_ix3_vault_conjunction_unbacked",
+      "description": "IX3: 1M orderRoot + 1000 vaultRoot cannot back [orderRoot, vaultRoot] [[0,1]] 950k (newly added conjunction is unbacked third-party outflow)",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "1000000",
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        },
+        {
+          "value": "1000",
+          "branches": ["b444444444444444444444444444444444444444444444444444444444444444"],
+          "spendPath": [0]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "950000",
+          "burn": false,
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "b444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "paths": [[0, 1]],
+          "expectedUnbackedAtoms": "950000"
+        }
+      ]
+    },
+    {
+      "name": "a1_existing_conjunction_input_can_continue",
+      "description": "Legitimate conjunction input [orderRoot, ammRoot] spent on [0,1] MAY continue to [orderRoot, ammRoot] [[0,1]]",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "1000000",
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "a222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "spendPath": [0, 1]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "950000",
+          "burn": false,
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "a222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "paths": [[0, 1]],
+          "expectedUnbackedAtoms": "0"
+        }
+      ]
+    },
+    {
+      "name": "a1_ix6_separate_inputs_separate_continuations",
+      "description": "IX6: 1M orderRoot + 1000 baitRoot cleanly back separate [orderRoot] 949k and [baitRoot] 1000 outputs",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "1000000",
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        },
+        {
+          "value": "1000",
+          "branches": ["b444444444444444444444444444444444444444444444444444444444444444"],
+          "spendPath": [0]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "949000",
+          "burn": false,
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "paths": [[0]],
+          "expectedUnbackedAtoms": "0"
+        },
+        {
+          "value": "1000",
+          "burn": false,
+          "branches": ["b444444444444444444444444444444444444444444444444444444444444444"],
+          "paths": [[0]],
+          "expectedUnbackedAtoms": "0"
+        }
+      ]
+    },
+    {
+      "name": "a1_single_conjunction_input_not_double_counted",
+      "description": "Single 1000-atom [orderRoot, ammRoot] input cannot back 1000 to [orderRoot] AND 1000 to [ammRoot]",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "1000",
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "a222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "spendPath": [0, 1]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "1000",
+          "burn": false,
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "paths": [[0]],
+          "expectedUnbackedAtoms": "0"
+        },
+        {
+          "value": "1000",
+          "burn": false,
+          "branches": ["a222222222222222222222222222222222222222222222222222222222222222"],
+          "paths": [[0]],
+          "expectedUnbackedAtoms": "1000"
+        }
+      ]
+    },
+    {
+      "name": "a1_specificity_order_exact_match_drawn_first",
+      "description": "Most-specific input [orderRoot] is drawn before superset [orderRoot, ammRoot] so both outputs remain backed",
+      "excludedRoots": [],
+      "spentInputs": [
+        {
+          "value": "100",
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "a222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "spendPath": [0, 1]
+        },
+        {
+          "value": "100",
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "spendPath": [0]
+        }
+      ],
+      "outputs": [
+        {
+          "value": "100",
+          "burn": false,
+          "branches": ["f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"],
+          "paths": [[0]],
+          "expectedUnbackedAtoms": "0"
+        },
+        {
+          "value": "100",
+          "burn": false,
+          "branches": [
+            "f017e9bb2d09a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+            "a222222222222222222222222222222222222222222222222222222222222222"
+          ],
+          "paths": [[0, 1]],
+          "expectedUnbackedAtoms": "0"
+        }
+      ]
     }
   ]
 }
