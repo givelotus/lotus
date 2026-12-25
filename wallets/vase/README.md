@@ -56,17 +56,13 @@ The keypad preserves all six fractional digits, trailing decimal/zero editing st
 
 Validation: the initial unchanged-code regression run failed 10 of 11 tests. The corrected wallet passes 59 Flutter tests, including 15 amount/keypad regressions; 12 amount/model tests also pass in headless Chrome to cover JavaScript precision. The production web build passes. Tests use mock wallet/haptics and do not access a real wallet, camera, storage, or broadcast a transaction.
 
-## Server development
+## Server
 
-From `wallets/vase/vase-server`:
-
-```sh
-go test -race ./...
-go vet ./...
-go build -o /tmp/vase-server .
-```
-
-Use `.env.example` to configure a local `.env` before starting the server. Startup requires PostgreSQL with PostGIS. The server uses Go standard-library HTTP routing and pgx; its schema and registration API remain compatible with the previous GORM tables. Handler tests use injected persistence; isolated PostgreSQL/PostGIS tests cover fresh and existing schemas. See [server setup and compatibility checks](vase-server/README.md). Existing databases and services were not modified during validation.
+Vase has no server of its own. Both wallets talk to the unified Lotus backend in
+[`web/lotus-net/hosting/members/go`](../../web/lotus-net/hosting/members/go/README.md):
+encrypted backups, device pairing, push, the encrypted inbox, transaction
+alerts and the signed `@handle` directory. The standalone Go server that used to
+live in this directory was removed on 2026-12-21; what it still did moved there.
 
 ## Licensing
 
@@ -235,34 +231,6 @@ tool/with_xcode.sh flutter build ios --simulator --debug --no-pub \
 
 The ordinary app remains `lib/main.dart`; build it with the mainnet Chronik URL
 when updating Lotus Preview again. Do not distribute a fixture build.
-
-### Backend lab
-
-`tool/backend-lab.compose.yaml` runs isolated PostGIS and a registration server,
-with loopback HTTP 28080 and database 25432. It never mounts an existing database.
-Its password/token values are disposable test fixtures, not deployment secrets.
-Set `VASE_LAB_BIN` to an absolute directory containing Linux `server` and
-`migrate` binaries, then run Compose with a unique `-p` project name:
-
-```sh
-VASE_LAB_BIN=/absolute/lab/bin docker compose -p vase-my-lab \
-  -f tool/backend-lab.compose.yaml up -d --wait database
-VASE_LAB_BIN=/absolute/lab/bin docker compose -p vase-my-lab \
-  -f tool/backend-lab.compose.yaml run --rm migrate
-VASE_LAB_BIN=/absolute/lab/bin docker compose -p vase-my-lab \
-  -f tool/backend-lab.compose.yaml up -d server
-```
-
-For the 2026-10-14 lab, server sources were extracted from the existing reviewed
-notifications candidate `30da8ced` into a private temporary directory using
-`git archive`, without changing its worktree or merging it into this branch.
-Build both binaries from that extracted `wallets/vase/vase-server` directory
-with `CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build` (use `.` for server and
-`./migrate` for migrate). The tested Docker host is arm64; select the matching
-Go architecture on another host. PostGIS uses the repository's pinned amd64
-image through Docker emulation. Notifications stay disabled without provider
-credentials. Flutter currently has no backend registration/push setup; a running
-lab server alone does not establish native push delivery.
 
 ### Native contacts fixture check
 

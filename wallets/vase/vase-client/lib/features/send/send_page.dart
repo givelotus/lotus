@@ -7,7 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'package:vase/config/colors.dart';
 import 'package:vase/config/constants.dart'
-    show activeNetwork, walletNetworkLabel;
+    show activeNetwork, unifiedWalletOrigin, walletNetworkLabel;
 import 'package:vase/config/lotus_tokens.dart';
 
 import 'package:vase/config/theme.dart';
@@ -37,7 +37,12 @@ import 'package:vase/utils/currency.dart';
 import 'package:vase/utils/payment.dart';
 import 'package:vase/wallet/wallet.dart' show PendingPaymentException;
 
-const vaseHandleApi = String.fromEnvironment('VASE_HANDLE_API');
+/// Where `@handle` lookups go: the unified Lotus backend, which serves the
+/// signed handle directory at `/v1/handles/{handle}`.
+const vaseHandleApi = String.fromEnvironment(
+  'VASE_HANDLE_API',
+  defaultValue: unifiedWalletOrigin,
+);
 
 LotusPaymentCode? _decodePaymentCode(
   String value,

@@ -17,6 +17,8 @@ import (
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/oracle"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/payreq"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/push"
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/txalerts"
+	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/vasehandles"
 	"github.com/givelotus/lotus/web/lotus-net/hosting/members/go/internal/relay"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -176,6 +178,8 @@ func runMigrations(ctx context.Context) error {
 		{"handle binding", handleBindingMigration},
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
+		{"transaction alerts", txalerts.SchemaSQL},
+		{"Vase handles", vasehandles.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},
 		{"claim envelopes", claims.SchemaSQL},
 		{"wallet relay", relay.RelayMessagesSchemaSQL},
@@ -202,6 +206,9 @@ func runMigrations(ctx context.Context) error {
 			{"public", "push_subscriptions"},
 			{"public", "push_device_locations"},
 			{"public", "payreq_inbox"},
+			{"public", "tx_alert_addresses"},
+			{"public", "tx_alert_outbox"},
+			{"public", "vase_handles"},
 			{"public", "oracle_samples"},
 			{"public", "claim_envelopes"},
 			{"public", "relay_messages"},
@@ -223,6 +230,7 @@ func runMigrations(ctx context.Context) error {
 			{"citizens", "genesis_assignments_id_seq"},
 			{"citizens", "genesis_shares_id_seq"},
 			{"public", "relay_messages_seq_seq"},
+			{"public", "tx_alert_outbox_id_seq"},
 		} {
 			var exists bool
 			regName := seq[0] + "." + seq[1]
@@ -277,6 +285,7 @@ func buildPublicRoutes(ctx context.Context, trustEdgeHeader bool, vaseStaticDir 
 	pushHandler.StartPruner(ctx)
 	payreqHandler.Register(routes)
 	payreqHandler.StartPruner(ctx)
+	registerVaseHandles(routes, nil, trustEdgeHeader)
 
 	oracleHandler := oracleHandlerFromEnvironment(ctx, nil)
 	oracleHandler.Register(routes)
@@ -518,6 +527,7 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 	pushHandler.StartPruner(ctx)
 	payreqHandler.Register(routes)
 	payreqHandler.StartPruner(ctx)
+	registerVaseHandles(routes, pool, hosted != nil)
 	oracleHandler := oracleHandlerFromEnvironment(ctx, pool)
 	oracleHandler.Register(routes)
 	claimsHandler := claimsHandlerFromEnvironment(pool, hosted != nil)

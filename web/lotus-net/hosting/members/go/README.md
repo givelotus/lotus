@@ -311,7 +311,85 @@ and account services:
   rendezvous at `/api/v1/pair/sessions` and `/api/v1/pair/{sessionId}`.
 - **Encrypted Backups (`vase_backup_service.go`)**: `/api/v1/backups`,
   `/api/v1/backup-profiles`, and `/api/v1/backups/{profile}/{wallet}`.
-- **Handles, Push, Payreq, Oracle, Claims & Universal Links**:
-  `/api/v1/handles`, `/api/v1/push/*`, `/api/v1/payreq/*`, `/api/v1/oracle/*`,
+- **Push, Payreq, Oracle, Claims & Universal Links**:
+  `/api/v1/push/*`, `/api/v1/payreq/*`, `/api/v1/oracle/*`,
   `/api/v1/claims/*`, and `xpi.cash` short links (`/{s,a,p,c,w}`).
+- **Transaction alerts (`internal/txalerts/`, `tx_alerts_wire.go`)** and the
+  **Vase signed `@handle` directory (`internal/vasehandles/`)**: see the next
+  two sections. Both came from the standalone Vase server, which was removed on
+  2026-12-21 so that there is one backend.
 
+## Transaction alerts
+
+A closed wallet cannot keep a connection to Chronik open, so it cannot see a
+payment arrive. This backend watches for it and tells the wallet.
+
+1. The wallet registers each of its addresses against its encrypted inbox:
+   `PUT /api/v1/payreq/inbox/{topicHash}/addresses/{address}`, and
+   `DELETE` on the same path to stop. Both carry the signed headers an inbox
+   read carries (`X-Lotus-Pubkey`, `X-Lotus-Timestamp`, `X-Lotus-Signature`), so
+   only the inbox owner can change them. Answers: 204 done, 400 not a Lotus
+   address on a watched network, 401 not signed by the inbox key, 503 the
+   10,000 registration limit is reached.
+2. `txalerts.Watcher` subscribes to those addresses on Chronik (`sdk/go/chronik`)
+   and queues one alert per wallet and transaction, whether the wallet paid or
+   was paid, and whether the transaction was first seen in the mempool or in a
+   block.
+3. `txalerts.Deliverer` encrypts the alert to the wallet, puts the ciphertext
+   in the wallet's inbox (`payreq_inbox`), and sends the inbox's ordinary
+   contentless wake-up through `internal/push` (kind `payreq`), in process.
+4. The wallet wakes, pulls its inbox, decrypts and shows the alert.
+
+**What is encrypted, and to whom.** The key is the wallet's inbox key: the
+x-only secp256k1 scan key from its payment code, the same key other wallets
+already encrypt payment requests and receipts to. Only the wallet holds the
+secret half. The envelope and cipher are the inbox's existing ones (the Rapture
+CBOR envelope, then ECDH with a fresh key, HKDF-SHA256 and AES-256-GCM; see
+`internal/txalerts/envelope.go` and the clients' `payreq_crypto.dart` /
+`rapture-cbor.js`). The alert is envelope type 4, "wallet activity"; its body
+holds the text (key 1), the transaction id (key 4) and the title (key 5).
+
+**What this server stores.** `tx_alert_addresses`: address and public inbox key.
+`tx_alert_outbox`: public inbox key, transaction id, attempt count and times.
+`payreq_inbox`: the ciphertext. The alert text exists unencrypted only in memory
+while it is being encrypted; nothing readable is stored. The server does know
+which addresses a wallet registered, and that is what a wallet gives up by
+leaving alerts on.
+
+**What a push provider sees.** A wake-up with no text, amount, address or
+transaction id (`{"v":1,"event":"new_activity","kind":"payreq"}`), the same
+message a wallet-to-wallet payment request causes.
+
+**Retries.** An attempt that fails (inbox full, push provider error, or the
+per-wallet push limit) is tried again after 2s, 4s, 8s and so on up to 4096s,
+until seven days after the transaction was seen; the ciphertext is stored once
+and stays in the inbox for those seven days. The queue is the `tx_alert_outbox`
+table, claimed with `FOR UPDATE SKIP LOCKED`, so several replicas share it. A
+wallet with no registered device, or whose device uses a transport with no
+credential here, is not retried: the alert waits in the inbox until the wallet
+next opens.
+
+**Configuration.** `LOTUS_TX_ALERTS_CHRONIK_URL` (mainnet) and
+`LOTUS_TX_ALERTS_TESTNET_CHRONIK_URL` (testnet) turn the feature on for that
+network. With neither set the feature is off and its routes are absent; the
+server logs that once and runs normally. With no push credential it also runs
+normally: alerts are stored and the wallet reads them when it opens. The network
+is taken from the address prefix; no chain identity is configured here.
+
+**Limits and gaps.** Chronik has no replay, so activity while the Chronik
+connection is down is not alerted. One wording is used for every alert
+(`txalerts.Title`, `txalerts.Body`). Neither Vase client registers addresses or
+shows envelope type 4 yet.
+
+Alerts are on by default for a wallet that registers (owner decision,
+2026-12-21: opt-out). There is no server flag that turns the default off.
+
+## Vase signed handle directory
+
+`GET /v1/handles/{handle}` and `PUT /v1/handles/{handle}` serve
+self-authenticating `@handle` records: the record is signed by the wallet key it
+names, anyone can verify it, and only that key can replace it (higher sequence
+number, recent timestamp). It is the directory `resolveVaseHandle` in `sdk/dart`
+reads and the mobile send page uses. The code is `internal/vasehandles/`, the
+table `vase_handles`. It is separate from Citizens handles
+(`/api/v1/citizens/handles/{handle}`), which are account names.

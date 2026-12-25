@@ -166,6 +166,11 @@ func (s *Subscription) SubscribeBranch(ctx context.Context, branchRoot [32]byte)
 	return s.SubscribeScript(ctx, ScriptTypeBranch, branchRoot[:])
 }
 
+// UnsubscribeBranch stops notifications for a 32-byte Lotus branch root.
+func (s *Subscription) UnsubscribeBranch(ctx context.Context, branchRoot [32]byte) error {
+	return s.removeSub(ctx, wsSubEntry{kind: wsSubScript, scriptType: ScriptTypeBranch, payload: branchRoot[:]})
+}
+
 // SubscribeAddress subscribes to transactions touching a Lotus address.
 func (s *Subscription) SubscribeAddress(ctx context.Context, addr address.Address) error {
 	return s.SubscribeBranch(ctx, addr.BranchRoot())

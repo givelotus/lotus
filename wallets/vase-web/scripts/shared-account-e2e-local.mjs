@@ -18,7 +18,6 @@ const repo = fileURLToPath(new URL('../../../', import.meta.url));
 const web = join(repo, 'web/lotus-net');
 const wallet = join(repo, 'wallets/vase-web');
 const citizensServer = join(web, 'hosting/members/go');
-const vaseServer = join(repo, 'wallets/vase/vase-server');
 if (process.env.DATABASE_URL || process.env.DB_STRING || process.env.VASE_BACKUP_DB_STRING) {
   throw Error('Unset inherited database credentials before running the disposable integration fixture.');
 }
@@ -166,11 +165,9 @@ async function main() {
   const site = `https://localhost:${sitePort}`, walletOrigin = `https://localhost:${walletPort}`;
   const serviceSecret = randomBytes(32).toString('base64url');
   const rotationSecret = randomBytes(32).toString('base64url');
-  const citizensBinary = join(workspace, 'citizens'), backupBinary = join(workspace, 'vase'), migrateBinary = join(workspace, 'vase-migrate');
+  const citizensBinary = join(workspace, 'citizens');
 
   run('go', ['build', '-o', citizensBinary, '.'], { cwd: citizensServer });
-  run('go', ['build', '-o', backupBinary, '.'], { cwd: vaseServer });
-  run('go', ['build', '-o', migrateBinary, './migrate'], { cwd: vaseServer });
   // Local setup generation is an explicit account authority command, never a shared live secret.
   const setupFile = join(workspace, 'opaque-setup');
   run(citizensBinary, ['generate-opaque-setup', setupFile], { cwd: citizensServer });
@@ -205,9 +202,10 @@ async function main() {
       { ProfileID: id, ChainID: profile.signing_chain_id_hex, Genesis: profile.genesis_rpc_hex, Checkpoint: checkpoint },
     ]),
   };
-  run(migrateBinary, [], { cwd: vaseServer, env: { ...env, ...backupEnv, VASE_MIGRATE_BACKUPS_ONLY: 'true' } });
+  // The backup API is the same binary in its backup-only mode.
+  run(citizensBinary, ['migrate-backups'], { cwd: citizensServer, env: { ...env, ...backupEnv } });
   console.log('Fixture phase: starting local Vase encrypted backup API.');
-  const backups = launch('Vase backups', backupBinary, [], vaseServer, backupEnv);
+  const backups = launch('Vase backups', citizensBinary, [], citizensServer, backupEnv);
   await ready('Vase backups', backupPort, backups);
   await readyHTTPS('Vase backups', backupPort, tlsOptions.cert);
 

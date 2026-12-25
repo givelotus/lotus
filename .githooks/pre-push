@@ -136,7 +136,7 @@ if [[ -d "wallets/vase/vase-client" ]] && pkg_touched "wallets/vase/vase-client"
 fi
 
 # 5. Go modules
-for mod in explorer/stats sdk/go sdk/go/browserconnect wallets/vase/vase-server web/lotus-net/hosting/members/go; do
+for mod in explorer/stats sdk/go sdk/go/browserconnect web/lotus-net/hosting/members/go; do
   if [[ -d "$mod" ]] && pkg_touched "$mod"; then
     RAN_ANY=1
     echo "[pre-push] $mod: go vet ./..."
