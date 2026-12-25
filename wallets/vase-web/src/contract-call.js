@@ -842,8 +842,9 @@ function computeTransactionAccounting({
       signedContractInputCount += 1;
     }
     const isUnsignedContractInput = !hasWalletSig;
-    const inputExclusions = [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT];
+    const inputExclusions = [];
     if (coin.tokenId) {
+      inputExclusions.push(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
       const rules = tokenRulesByTokenId?.get(coin.tokenId);
       if (rules) inputExclusions.push(rules);
     }
@@ -900,8 +901,9 @@ function computeTransactionAccounting({
 
   for (const out of allOutputs) {
     const toWallet = isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId);
-    const excludedContractRoots = [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT];
+    const excludedContractRoots = [];
     if (out.tokenId) {
+      excludedContractRoots.push(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
       const tokenRules = tokenRulesByTokenId?.get(out.tokenId);
       if (tokenRules) excludedContractRoots.push(tokenRules);
     }
@@ -1385,7 +1387,7 @@ export async function prepareVerifiedContractCall({
           .filter(
             (o) =>
               !o.tokenId &&
-              isContractContinuationOutput(o, [contractRoot], [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]),
+              isContractContinuationOutput(o, [contractRoot], []),
           )
           .reduce((sum, o) => sum + o.value, 0n),
         readCount: 0,
@@ -2301,7 +2303,7 @@ export async function prepareVerifiedContractCall({
           .filter(
             (o) =>
               !o.tokenId &&
-              isContractContinuationOutput(o, [contractRoot], [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]),
+              isContractContinuationOutput(o, [contractRoot], []),
           )
           .reduce((sum, o) => sum + o.value, 0n)
       : accounting.contractContinuationAtoms;
