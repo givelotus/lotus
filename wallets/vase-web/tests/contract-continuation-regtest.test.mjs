@@ -26,10 +26,14 @@ import { lotusHolderWalletProgram } from '../src/lotus-wallet/transfer-rules.js'
 const hexToUint8 = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
 const uint8ToHex = (bytes) => Buffer.from(bytes).toString('hex');
 
-const INDEXED_LIMIT_ORDER_SRC = fs.readFileSync(
-  new URL('../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus', import.meta.url),
-  'utf8',
-);
+const INDEXED_LIMIT_ORDER_SRC = [
+  '../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus',
+  '../../../tools/lotus-compiler/std/tokens/token-output.lotus',
+]
+  .map((rel) => new URL(rel, import.meta.url))
+  .filter((url) => fs.existsSync(url))
+  .map((url) => fs.readFileSync(url, 'utf8'))
+  .join('');
 const INDEXED_LIMIT_ORDER_HAS_QUOTE_RULES = /\bquote_rules\s*:/.test(INDEXED_LIMIT_ORDER_SRC);
 
 function compileIndexedLimitOrder(compileContract, bindings) {
