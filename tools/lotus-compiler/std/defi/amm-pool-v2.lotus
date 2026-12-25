@@ -1,21 +1,30 @@
 pragma edition "2026.2";
 pragma optimizer "v2";
 
-// Constant-Product AMM Controller with acyclic one-way bindings and 100% on-chain enforcement:
+// Constant-Product AMM Controller with acyclic one-way bindings:
 //   AmmReserve/AmmLpToken templates -> AmmPoolV2 (controller_root) -> AuthorityToken (authority_token)
 //
-// `AuthorityToken<seed_txid, seed_vout, controller_root>` enforces on-chain at genesis that the
-// singleton authority coin (value == 1) is placed exclusively under `[controller_root]` / `[[0]]`
-// with `flags == 1` and zero initial state (closing F3/V10).
+// Enforced ON CHAIN:
+// - `AuthorityToken<seed_txid, seed_vout, controller_root>` enforces at genesis that a genuine
+//   singleton authority coin (value == 1) is placed exclusively under `[controller_root]` / `[[0]]`
+//   with `flags == 1` and zero initial state (closing F3/V10).
+// - `AmmPoolV2` commits to the canonical `AmmReserve` and `AmmLpToken` bytecode template slices
+//   (`reserve_hash_prefix`, `reserve_suffix`, `lp_hash_prefix`, `lp_suffix` from
+//   `ammPoolTemplateBindings(lpTransferRules)`) as compile-time constructor parameters, and derives
+//   BOTH `reserve_branch = BranchRoot(blake3(reserve_hash_prefix || this.coin.token_id || reserve_suffix))`
+//   and `lp_token = TokenId(blake3(lp_hash_prefix || this.coin.token_id || lp_suffix))` ON CHAIN
+//   from `this.coin.token_id` on every transition — so neither `first_deposit` nor any subsequent
+//   method accepts free `reserve_branch` or `lp_token` arguments (closing F4/V13/V14 without
+//   restricting who may make the first deposit).
+// - `AmmReserve` and `AmmLpToken` require the spent `authority_token` coin to have `value == 1`
+//   (closing A6/V16 0-value authority coin drains).
 //
-// `AmmPoolV2` commits to the canonical `AmmReserve` and `AmmLpToken` bytecode template slices
-// (`reserve_hash_prefix`, `reserve_suffix`, `lp_hash_prefix`, `lp_suffix` from
-// `ammPoolTemplateBindings(lpTransferRules)`) as compile-time constructor parameters, and derives
-// BOTH `reserve_branch = BranchRoot(blake3(reserve_hash_prefix || this.coin.token_id || reserve_suffix))`
-// and `lp_token = TokenId(blake3(lp_hash_prefix || this.coin.token_id || lp_suffix))` ON CHAIN
-// from `this.coin.token_id` on every transition — so neither `first_deposit` nor any subsequent
-// method accepts free `reserve_branch` or `lp_token` arguments (closing F4/V13/V14 without
-// restricting who may make the first deposit).
+// Verified OFF CHAIN (required by wallets, indexers, and counterparties before trusting a pool):
+// - `verifyAuthorityGenesis` recomputes `AuthorityToken<seed_txid, seed_vout, controller_root>`
+//   to reject pools backed by a re-mintable custom token instead of `AuthorityToken` (A7/V15).
+// - `verifyCanonicalControllerRoot` / `deriveCanonicalControllerRoot` recomputes the canonical
+//   `AmmPoolV2` root from `ammPoolTemplateBindings` to reject pools with tampered template slices
+//   (A7/V17).
 //
 // `AmmPoolV2` carries `this.coin.token_id` via ENFORCEOUTPUT (state_mode 1, value EXACT,
 // token EXACT, paths INHERIT), committing `(reserve0, reserve1, total_lp)` in `state_root`.

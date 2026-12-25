@@ -9,6 +9,7 @@ contract AmmReserve<authority_token: TokenId> {
     auth = 0;
     for inp in tx.inputs {
       if inp.is_spend && inp.coin.token_id == authority_token {
+        require(inp.coin.value >= 1 && inp.coin.value <= 1);
         auth += 1;
       }
     }

@@ -132,7 +132,8 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
 
     // =========================================================================
     // 1. ACYCLIC AMM: templates -> controller -> authority -> reserve & LP
-    //    (100% on-chain genesis placement + on-chain reserve_branch & lp_token derivation)
+    //    (on-chain genesis placement + on-chain reserve_branch & lp_token derivation;
+    //     off-chain verifyAuthorityGenesis & verifyCanonicalControllerRoot)
     // =========================================================================
     const ammSeed = fees.shift();
     const ammCtrl = std('std/defi/amm-pool-v2', {
@@ -488,7 +489,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     await mine(remTx);
 
     // =========================================================================
-    // 2. ACYCLIC CAPPED-SUPPLY TOKEN: controller -> authority -> token (100% on-chain cap)
+    // 2. ACYCLIC CAPPED-SUPPLY TOKEN: controller -> authority -> token (on-chain cap + genesis check)
     // =========================================================================
     const capSeed = fees.shift();
     const capCtrl = std('std/tokens/supply-controller', {
@@ -651,7 +652,7 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     )));
 
     // =========================================================================
-    // 3. ACYCLIC NFT COLLECTION: authority_ctrl -> authority -> collection_mint (100% on-chain cap)
+    // 3. ACYCLIC NFT COLLECTION: authority_ctrl -> authority -> collection_mint (on-chain cap + genesis check)
     // =========================================================================
     const nftSeed = fees.shift();
     const nftCtrl = std('std/nft/collection-authority', {
@@ -1217,5 +1218,164 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       ],
     );
     await mine(sign(honestThirdPartyFdPlan));
+
+    // =========================================================================
+    // 7. A6 / V16 REGRESSION: 0-value authority coin cannot drain reserves or mint LP
+    // =========================================================================
+    const v16SplitPlan = await plan(
+      [own(user, fees.shift())],
+      Array.from({ length: 12 }, () => native(user, unit / 20n)),
+    );
+    const v16Split = sign(v16SplitPlan);
+    await mine(v16Split);
+    const v16Fees = Array.from({ length: 12 }, (_, i) => coinAt(v16Split, v16SplitPlan, i));
+    const v16Fee = () => v16Fees.shift();
+    const v16TokPlan = await plan(
+      [own(user, v16Fee()), { kind: 'mint', ...call(tok1, 'issue', { commitment: unhex(meta1), signature: null }) }],
+      [held(tok1Id, user, 1_000_000n), held(tok1Id, user, r1Init)],
+    );
+    const v16TokTx = sign(v16TokPlan);
+    await mine(v16TokTx);
+    const v16TokA = coinAt(v16TokTx, v16TokPlan, 0);
+    const v16TokB = coinAt(v16TokTx, v16TokPlan, 1);
+
+    // 7a. V16 (via first_deposit): emit a 0-value authority coin during first_deposit, then try to
+    //     spend it to drain both reserves (1,000,000 XPI + 400,000 token1) and to mint LP.
+    const zSeed = v16Fee();
+    const zAuth = std('std/tokens/authority-token', {
+      seed_txid: zSeed.txid,
+      seed_vout: BigInt(zSeed.index),
+      controller_root: ammCtrl.policy.root,
+    });
+    const zAuthId = zAuth.policy.root;
+    const zRes = std('std/defi/amm-reserve', { authority_token: zAuthId });
+    const zLp = std('std/defi/amm-lp-token', { authority_token: zAuthId, transfer_rules: R });
+
+    // V16b: extra 0-value authority output during genesis is refused on chain.
+    await refused(sign(await plan(
+      [own(user, zSeed), { kind: 'mint', ...call(zAuth, 'genesis') }],
+      [authCoin(zAuthId, ammCtrl), { flags: 1, value: 0n, tokenId: zAuthId, branches: [attacker.policy.root], paths: [[0]] }],
+    )));
+
+    const zGenPlan = await plan(
+      [own(user, zSeed), { kind: 'mint', ...call(zAuth, 'genesis') }],
+      [authCoin(zAuthId, ammCtrl)],
+    );
+    const zGenTx = sign(zGenPlan);
+    await mine(zGenTx);
+    const zCoin = coinAt(zGenTx, zGenPlan, 0);
+
+    const zfdPlan = await plan(
+      [
+        spend(zCoin, call(ammCtrl, 'first_deposit', { x: 1_000_000n, y: 400_000n })),
+        own(user, v16TokA),
+        own(user, v16Fee()),
+        { kind: 'mint', ...call(zLp, 'issue') },
+      ],
+      [
+        authCoin(zAuthId, ammCtrl, f4State),
+        native(zRes, 1_000_000n),
+        held(tok1Id, zRes, 400_000n),
+        held(zLp.policy.root, user, 631_455n),
+        held(tok1Id, user, 600_000n),
+        { flags: 1, value: 0n, tokenId: zAuthId, branches: [attacker.policy.root], paths: [[0]] },
+      ],
+    );
+    const zfdTx = sign(zfdPlan);
+    await mine(zfdTx);
+    const zZeroAuth = coinAt(zfdTx, zfdPlan, 5);
+    const zPoolR0 = coinAt(zfdTx, zfdPlan, 1);
+    const zPoolR1 = coinAt(zfdTx, zfdPlan, 2);
+
+    // V16 drain MUST be REFUSED on chain (AmmReserve requires authority coin value == 1).
+    await refused(sign(await plan(
+      [
+        spend(zZeroAuth, call(attacker, 'spend', { signature: null })),
+        spend(zPoolR0, call(zRes, 'authorize')),
+        spend(zPoolR1, call(rules, 'transfer'), call(zRes, 'authorize')),
+        own(user, v16Fees[0]),
+      ],
+      [native(attacker, 1_000_000n), held(tok1Id, attacker, 400_000n)],
+    )));
+
+    // 7b. V16c (via ordinary swap_0_for_1 on an honest pool): swapper emits a 0-value authority
+    //     coin, then tries both (i) draining the whole pool and (ii) minting 1,000,000 LP.
+    const cSeed = v16Fee();
+    const cAuth = std('std/tokens/authority-token', {
+      seed_txid: cSeed.txid,
+      seed_vout: BigInt(cSeed.index),
+      controller_root: ammCtrl.policy.root,
+    });
+    const cAuthId = cAuth.policy.root;
+    const cRes = std('std/defi/amm-reserve', { authority_token: cAuthId });
+    const cLp = std('std/defi/amm-lp-token', { authority_token: cAuthId, transfer_rules: R });
+    const cGenPlan = await plan(
+      [own(user, cSeed), { kind: 'mint', ...call(cAuth, 'genesis') }],
+      [authCoin(cAuthId, ammCtrl)],
+    );
+    const cGenTx = sign(cGenPlan);
+    await mine(cGenTx);
+
+    const cfdPlan = await plan(
+      [
+        spend(coinAt(cGenTx, cGenPlan, 0), call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init })),
+        own(user, v16TokB),
+        own(user, v16Fee()),
+        { kind: 'mint', ...call(cLp, 'issue') },
+      ],
+      [
+        authCoin(cAuthId, ammCtrl, state0),
+        native(cRes, r0Init),
+        held(tok1Id, cRes, r1Init),
+        held(cLp.policy.root, user, lpMinted0),
+      ],
+    );
+    const cfdTx = sign(cfdPlan);
+    await mine(cfdTx);
+
+    const cSwapPlan = await plan(
+      [
+        spend(coinAt(cfdTx, cfdPlan, 0), call(ammCtrl, 'swap_0_for_1', {
+          old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1,
+        })),
+        spend(coinAt(cfdTx, cfdPlan, 1), call(cRes, 'authorize')),
+        spend(coinAt(cfdTx, cfdPlan, 2), call(rules, 'transfer'), call(cRes, 'authorize')),
+        own(user, v16Fee()),
+      ],
+      [
+        authCoin(cAuthId, ammCtrl, state1),
+        native(cRes, x1),
+        held(tok1Id, cRes, y1),
+        held(tok1Id, attacker, dy1),
+        { flags: 1, value: 0n, tokenId: cAuthId, branches: [attacker.policy.root], paths: [[0]] },
+      ],
+    );
+    const cSwapTx = sign(cSwapPlan);
+    await mine(cSwapTx);
+    const cZeroAuth = coinAt(cSwapTx, cSwapPlan, 4);
+
+    // V16c drain MUST be REFUSED on chain.
+    await refused(sign(await plan(
+      [
+        spend(cZeroAuth, call(attacker, 'spend', { signature: null })),
+        spend(coinAt(cSwapTx, cSwapPlan, 1), call(cRes, 'authorize')),
+        spend(coinAt(cSwapTx, cSwapPlan, 2), call(rules, 'transfer'), call(cRes, 'authorize')),
+        own(user, v16Fees[0]),
+      ],
+      [native(attacker, x1), held(tok1Id, attacker, y1)],
+    )));
+
+    // V16c 0-value LP mint MUST be REFUSED on chain (AmmLpToken requires authority coin value == 1).
+    await refused(sign(await plan(
+      [
+        spend(cZeroAuth, call(attacker, 'spend', { signature: null })),
+        own(user, v16Fees[0]),
+        { kind: 'mint', ...call(cLp, 'issue') },
+      ],
+      [
+        { flags: 1, value: 0n, tokenId: cAuthId, branches: [attacker.policy.root], paths: [[0]] },
+        held(cLp.policy.root, attacker, 1_000_000n),
+      ],
+    )));
   }),
 );

@@ -2,7 +2,7 @@
   "description": "Canonical test vectors for verifyAuthorityGenesis (acyclic std AMM, capped-supply token, NFT collection).",
   "seedTxid": "1111111111111111111111111111111111111111111111111111111111111111",
   "seedVout": 0,
-  "authorityTokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+  "authorityTokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
   "controllerRoot": "3333333333333333333333333333333333333333333333333333333333333333",
   "attackerRoot": "4444444444444444444444444444444444444444444444444444444444444444",
   "cases": [
@@ -11,13 +11,13 @@
       "expectOk": true,
       "inputs": [
         { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
-        { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
       ],
       "outputs": [
         {
           "flags": 1,
           "value": "1",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
           "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
           "paths": [[0]]
         }
@@ -29,13 +29,13 @@
       "expectReasonMatch": "exactly 1 branch",
       "inputs": [
         { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
-        { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
       ],
       "outputs": [
         {
           "flags": 1,
           "value": "1",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
           "branches": [
             "3333333333333333333333333333333333333333333333333333333333333333",
             "4444444444444444444444444444444444444444444444444444444444444444"
@@ -50,13 +50,13 @@
       "expectReasonMatch": "HAS_STATE",
       "inputs": [
         { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
-        { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
       ],
       "outputs": [
         {
           "flags": 5,
           "value": "1",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
           "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
           "paths": [[0]],
           "stateRoot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -69,13 +69,13 @@
       "expectReasonMatch": "value must be 1",
       "inputs": [
         { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
-        { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
       ],
       "outputs": [
         {
           "flags": 1,
           "value": "2",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
           "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
           "paths": [[0]]
         }
@@ -86,13 +86,13 @@
       "expectOk": false,
       "expectReasonMatch": "seed outpoint",
       "inputs": [
-        { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
       ],
       "outputs": [
         {
           "flags": 1,
           "value": "1",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
           "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
           "paths": [[0]]
         }
@@ -109,7 +109,7 @@
         {
           "flags": 1,
           "value": "1",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
           "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
           "paths": [[0]]
         }
@@ -121,6 +121,32 @@
       "expectReasonMatch": "only in output 0",
       "inputs": [
         { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        },
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["4444444444444444444444444444444444444444444444444444444444444444"],
+          "paths": [[0]]
+        }
+      ]
+    },
+    {
+      "name": "reject_forged_authority_token_id",
+      "expectOk": false,
+      "expectReasonMatch": "AuthorityToken",
+      "authorityTokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
         { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
       ],
       "outputs": [
@@ -129,13 +155,6 @@
           "value": "1",
           "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
           "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
-          "paths": [[0]]
-        },
-        {
-          "flags": 1,
-          "value": "1",
-          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
-          "branches": ["4444444444444444444444444444444444444444444444444444444444444444"],
           "paths": [[0]]
         }
       ]

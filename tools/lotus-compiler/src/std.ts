@@ -41,11 +41,14 @@ export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
   '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
 export {
+  deriveCanonicalControllerRoot,
   verifyAuthorityGenesis,
+  verifyCanonicalControllerRoot,
   type AuthorityGenesisCheckParams,
   type AuthorityGenesisCheckResult,
   type AuthorityGenesisInput,
   type AuthorityGenesisOutput,
+  type CanonicalControllerSpec,
 } from './genesis-check.js';
 
 export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze<StandardContractSpec[]>([
