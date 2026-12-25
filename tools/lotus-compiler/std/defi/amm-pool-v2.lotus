@@ -1,19 +1,24 @@
 pragma edition "2026.2";
 pragma optimizer "v2";
 
-// Constant-Product AMM Controller with acyclic one-way bindings and 100% on-chain authority placement:
-//   AmmPoolV2 (controller_root) -> AuthorityToken (authority_token)
-//                               -> AmmReserve (reserve_branch)
-//                               -> AmmLpToken (lp_token)
+// Constant-Product AMM Controller with acyclic one-way bindings and 100% on-chain enforcement:
+//   AmmReserve/AmmLpToken templates -> AmmPoolV2 (controller_root) -> AuthorityToken (authority_token)
 //
 // `AuthorityToken<seed_txid, seed_vout, controller_root>` enforces on-chain at genesis that the
 // singleton authority coin (value == 1) is placed exclusively under `[controller_root]` / `[[0]]`
-// with `flags == 1` and zero initial state. `AmmPoolV2` carries `this.coin.token_id` via
-// ENFORCEOUTPUT (state_mode 1, value EXACT, token EXACT, paths INHERIT), committing
-// `(reserve0, reserve1, total_lp, reserve_branch, lp_token)` in `state_root`. `AmmLpToken.issue`
-// verifies on-chain that the singleton `authority_token` coin is spent and continues with
-// `state_root` committing to `(next_x, next_y, next_lp, reserve_branch, this.root)`.
+// with `flags == 1` and zero initial state (closing F3/V10).
 //
+// `AmmPoolV2` commits to the canonical `AmmReserve` and `AmmLpToken` bytecode template slices
+// (`reserve_hash_prefix`, `reserve_suffix`, `lp_hash_prefix`, `lp_suffix` from
+// `ammPoolTemplateBindings(lpTransferRules)`) as compile-time constructor parameters, and derives
+// BOTH `reserve_branch = BranchRoot(blake3(reserve_hash_prefix || this.coin.token_id || reserve_suffix))`
+// and `lp_token = TokenId(blake3(lp_hash_prefix || this.coin.token_id || lp_suffix))` ON CHAIN
+// from `this.coin.token_id` on every transition — so neither `first_deposit` nor any subsequent
+// method accepts free `reserve_branch` or `lp_token` arguments (closing F4/V13/V14 without
+// restricting who may make the first deposit).
+//
+// `AmmPoolV2` carries `this.coin.token_id` via ENFORCEOUTPUT (state_mode 1, value EXACT,
+// token EXACT, paths INHERIT), committing `(reserve0, reserve1, total_lp)` in `state_root`.
 // Uses MUL128_WIDE + SUBCARRY for full 256-bit constant-product invariant verification, SQRT/MIN
 // for LP accounting, and the shared token-output rule (`token_output_pays`) for both reserves.
 //
@@ -28,17 +33,23 @@ contract AmmPoolV2<
   token1: TokenId,
   token1_rules: BranchRoot,
   fee_bps: Int,
-  min_liquidity: Amount
+  min_liquidity: Amount,
+  reserve_hash_prefix: Bytes(1024),
+  reserve_suffix: Bytes(1024),
+  lp_hash_prefix: Bytes(1024),
+  lp_suffix: Bytes(1024)
 > {
-  function first_deposit(x: Amount, y: Amount, reserve_branch: ContractRootHash, lp_token: TokenId) {
+  function first_deposit(x: Amount, y: Amount) {
     require(token0 != token1);
     require(fee_bps >= 0 && fee_bps < 10000);
     require(min_liquidity > 0);
     require(x > 0 && y > 0);
-    require(cat(bytes32(reserve_branch), num2bin(0, 0)) != num2bin(0, 32));
-    require(cat(bytes32(lp_token), num2bin(0, 0)) != num2bin(0, 32));
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
     require(this.coin.flags == 1 && this.coin.value >= 1 && this.coin.value <= 1);
     require(is_zero_state_root(bytes32(this.coin.state_root)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
     lp_total = sqrt(x * y);
     require(lp_total > min_liquidity);
     lp_minted = lp_total - min_liquidity;
@@ -55,7 +66,7 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out - lp_in == lp_minted);
-    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp_total, 16), bytes32(reserve_branch), bytes32(lp_token))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp_total, 16))));
   }
 
   function swap_0_for_1(
@@ -64,16 +75,18 @@ contract AmmPoolV2<
     total_lp: Amount,
     dx: Amount,
     dy: Amount,
-    min_out: Amount,
-    reserve_branch: ContractRootHash,
-    lp_token: TokenId
+    min_out: Amount
   ) {
     require(token0 != token1);
     require(fee_bps >= 0 && fee_bps < 10000);
     require(old_x > 0 && old_y > 0 && total_lp >= min_liquidity);
     require(dx > 0 && dy > 0 && dy >= min_out && dy < old_y);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
     require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
-    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16), bytes32(reserve_branch), bytes32(lp_token)));
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
     next_x = old_x + dx;
     next_y = old_y - dy;
     let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
@@ -99,7 +112,7 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out == lp_in);
-    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16), bytes32(reserve_branch), bytes32(lp_token))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))));
   }
 
   function swap_1_for_0(
@@ -108,16 +121,18 @@ contract AmmPoolV2<
     total_lp: Amount,
     dy: Amount,
     dx: Amount,
-    min_out: Amount,
-    reserve_branch: ContractRootHash,
-    lp_token: TokenId
+    min_out: Amount
   ) {
     require(token0 != token1);
     require(fee_bps >= 0 && fee_bps < 10000);
     require(old_x > 0 && old_y > 0 && total_lp >= min_liquidity);
     require(dy > 0 && dx > 0 && dx >= min_out && dx < old_x);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
     require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
-    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16), bytes32(reserve_branch), bytes32(lp_token)));
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
     next_x = old_x - dx;
     next_y = old_y + dy;
     let (lhs_hi, lhs_lo) = mul128_wide(next_y * 10000 - dy * fee_bps, next_x * 10000);
@@ -143,7 +158,7 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out == lp_in);
-    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16), bytes32(reserve_branch), bytes32(lp_token))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))));
   }
 
   function add_liquidity(
@@ -152,15 +167,17 @@ contract AmmPoolV2<
     total_lp: Amount,
     add_x: Amount,
     add_y: Amount,
-    min_lp: Amount,
-    reserve_branch: ContractRootHash,
-    lp_token: TokenId
+    min_lp: Amount
   ) {
     require(token0 != token1);
     require(old_x > 0 && old_y > 0 && total_lp >= min_liquidity);
     require(add_x > 0 && add_y > 0 && min_lp >= 0);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
     require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
-    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16), bytes32(reserve_branch), bytes32(lp_token)));
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
     reserve_in = 0;
     r0_in = 0;
     r1_in = 0;
@@ -183,7 +200,7 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out - lp_in == mint_lp);
-    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16), bytes32(reserve_branch), bytes32(lp_token))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16))));
   }
 
   function remove_liquidity(
@@ -192,15 +209,17 @@ contract AmmPoolV2<
     total_lp: Amount,
     burn_lp: Amount,
     min_x: Amount,
-    min_y: Amount,
-    reserve_branch: ContractRootHash,
-    lp_token: TokenId
+    min_y: Amount
   ) {
     require(token0 != token1);
     require(old_x > 0 && old_y > 0 && total_lp > 0 && total_lp > min_liquidity);
     require(burn_lp > 0 && total_lp - burn_lp >= min_liquidity);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
     require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
-    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16), bytes32(reserve_branch), bytes32(lp_token)));
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
     reserve_in = 0;
     r0_in = 0;
     r1_in = 0;
@@ -225,6 +244,6 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_in - lp_out == burn_lp);
-    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16), bytes32(reserve_branch), bytes32(lp_token))));
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16))));
   }
 }

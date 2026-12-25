@@ -2,12 +2,13 @@ pragma edition "2026.2";
 pragma optimizer "v2";
 
 // AMM LP Token Mint: authorizes minting LP shares only when the pool's singleton `authority_token`
-// coin is spent and continues with state_root committing to `(next_x, next_y, next_lp,
-// reserve_branch, this.root)`, and enforces `transfer_rules` on minted outputs when non-zero.
-// Acyclic dependency order: AmmPoolV2 -> AuthorityToken -> AmmReserve -> AmmLpToken.
-token AmmLpToken<authority_token: TokenId, reserve_branch: ContractRootHash, transfer_rules: BranchRoot> {
-  function issue(amount: Amount, next_x: Amount, next_y: Amount, next_lp: Amount) {
-    require(amount > 0 && next_x > 0 && next_y > 0 && next_lp > 0);
+// coin is spent in the same transaction, and enforces `transfer_rules` on minted outputs when
+// non-zero. Depends only on `(authority_token, transfer_rules)` with a single `authority_token`
+// template slot so `AmmPoolV2` derives this exact `TokenId` on chain via `blake3` from
+// `this.coin.token_id` with zero cyclic bindings.
+token AmmLpToken<authority_token: TokenId, transfer_rules: BranchRoot> {
+  function issue(amount: Amount) {
+    require(amount > 0);
     auth_in = 0;
     for inp in tx.inputs {
       if inp.is_spend && inp.coin.token_id == authority_token {
@@ -16,15 +17,6 @@ token AmmLpToken<authority_token: TokenId, reserve_branch: ContractRootHash, tra
       }
     }
     require(auth_in == 1);
-    auth_out = 0;
-    for out in tx.outputs {
-      if out.token_id == authority_token {
-        require(out.value >= 1 && out.value <= 1);
-        require(out.state_root == state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16), bytes32(reserve_branch), bytes32(this.root)));
-        auth_out += 1;
-      }
-    }
-    require(auth_out == 1);
     if cat(bytes32(transfer_rules), num2bin(0, 0)) != num2bin(0, 32) {
       for out in tx.outputs {
         if out.token_id == this.root {

@@ -8,6 +8,7 @@ import { createSpendBundle, verifySpendBundleReproducibility } from '../dist/pac
 import {
   STANDARD_CONTRACTS,
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+  ammPoolTemplateBindings,
   compileStandardContract,
   identifyStandardTemplate,
   readStandardContractSource,
@@ -46,7 +47,7 @@ const SAMPLE_BINDINGS = {
   'std/custody/arbiter-escrow': { buyer: PK1, seller: PK2, arbiter: PK3, timeout_height: 75000n },
   'std/defi/indexed-limit-order': { maker: PK1, maker_payout: HASH32, quote_token: TOKEN32, quote_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, price_num: 3n, price_den: 2n, min_fill: 1000n },
   'std/defi/amm-reserve': { authority_token: AUTH32 },
-  'std/defi/amm-lp-token': { authority_token: AUTH32, reserve_branch: HASH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
+  'std/defi/amm-lp-token': { authority_token: AUTH32, transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT },
   'std/defi/amm-pool-v2': {
     token0: NONE32,
     token0_rules: NONE32,
@@ -54,6 +55,7 @@ const SAMPLE_BINDINGS = {
     token1_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
     fee_bps: 30n,
     min_liquidity: 1000n,
+    ...ammPoolTemplateBindings(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT),
   },
 };
 
@@ -91,12 +93,12 @@ test('acyclic bindings for AMM, capped-supply token, and NFT collection converge
       token1_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
       fee_bps: 30n,
       min_liquidity: 1000n,
+      ...ammPoolTemplateBindings(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT),
     }).artifact.policy.root;
     const auth = compileStandardContract('std/tokens/authority-token', { seed_txid: HASH32, seed_vout: 0n, controller_root: ctrl }).artifact.policy.root;
     const reserve = compileStandardContract('std/defi/amm-reserve', { authority_token: auth }).artifact.policy.root;
     const lp = compileStandardContract('std/defi/amm-lp-token', {
       authority_token: auth,
-      reserve_branch: reserve,
       transfer_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
     }).artifact.policy.root;
     return { ctrl, auth, reserve, lp };

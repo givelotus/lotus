@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { concat, cs, hex, unhex } from './compiler.js';
 import { compileContract, lintContract, type BoundValue, type ContractArtifact } from './generic.js';
 import type { Diagnostic } from './diagnostics.js';
 
@@ -385,4 +386,67 @@ export function compileStandardContract(
 export function identifyStandardTemplate(rootHex: string): StandardContractSpec | undefined {
   const normalized = rootHex.toLowerCase();
   return STANDARD_CONTRACTS.find(spec => spec.universalRoot === normalized);
+}
+
+export type AmmPoolTemplateBindings = {
+  readonly reserve_hash_prefix: string;
+  readonly reserve_suffix: string;
+  readonly lp_hash_prefix: string;
+  readonly lp_suffix: string;
+};
+
+const BRANCH_LEAF_DOMAIN = concat(new TextEncoder().encode('Lotus/branch\0'), Uint8Array.of(0));
+const PLACEHOLDER_TOKEN_ID = '00'.repeat(32);
+
+function extractSingleTokenIdLeafSlices(id: string, bindings: Record<string, BoundValue>): {
+  hashPrefix: string;
+  suffix: string;
+} {
+  const spec = getStandardContract(id);
+  if (!spec) throw new Error(`unknown standard contract ${id}`);
+  const source = readStandardContractSource(id);
+  const artifact = compileContract(
+    source,
+    { contract: spec.contract, bindings: { [spec.contract]: bindings }, includeTemplateSlots: true },
+    `std/${spec.file}`,
+  );
+  if (artifact.methods.length !== 1) {
+    throw new Error(`${id} must have exactly 1 method for single-leaf on-chain derivation`);
+  }
+  const method = artifact.methods[0]!;
+  const slots = (method.templateSlots ?? []).filter(s => s.name === 'authority_token');
+  if (slots.length !== 1) {
+    throw new Error(`${id} must have exactly 1 authority_token template slot (found ${slots.length})`);
+  }
+  const slot = slots[0]!;
+  const script = unhex(method.scriptHex);
+  if (slot.byteEnd - slot.byteStart !== 33 || script[slot.byteStart] !== 0x20) {
+    throw new Error(`${id} authority_token slot must be a 32-byte PUSH_32 instruction`);
+  }
+  const hashPrefix = concat(BRANCH_LEAF_DOMAIN, cs(script.length), script.subarray(0, slot.byteStart + 1));
+  const suffix = script.subarray(slot.byteEnd);
+  return { hashPrefix: hex(hashPrefix), suffix: hex(suffix) };
+}
+
+/**
+ * Derive the canonical `AmmReserve` and `AmmLpToken` leaf-hash template slices bound into
+ * `AmmPoolV2` so the pool derives `reserve_branch` and `lp_token` on chain from
+ * `this.coin.token_id` with zero cyclic contract bindings and zero free call arguments.
+ */
+export function ammPoolTemplateBindings(
+  lpTransferRules: string = UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+): AmmPoolTemplateBindings {
+  const reserve = extractSingleTokenIdLeafSlices('std/defi/amm-reserve', {
+    authority_token: PLACEHOLDER_TOKEN_ID,
+  });
+  const lp = extractSingleTokenIdLeafSlices('std/defi/amm-lp-token', {
+    authority_token: PLACEHOLDER_TOKEN_ID,
+    transfer_rules: lpTransferRules,
+  });
+  return {
+    reserve_hash_prefix: reserve.hashPrefix,
+    reserve_suffix: reserve.suffix,
+    lp_hash_prefix: lp.hashPrefix,
+    lp_suffix: lp.suffix,
+  };
 }
