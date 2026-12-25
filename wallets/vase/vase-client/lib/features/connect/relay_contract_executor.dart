@@ -1398,7 +1398,6 @@ class RelayContractCallExecutor {
   ) {
     if (coin.isBurn) return false;
     if (!coin.hasToken) {
-      if (coin.hasState) return false;
       return coin.branches.length == 1 &&
           coin.paths.length == 1 &&
           coin.paths.single.length == 1 &&
