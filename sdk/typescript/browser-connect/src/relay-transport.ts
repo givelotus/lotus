@@ -32,10 +32,12 @@ import {
   RATCHET_MAX_MESSAGES,
   ratchetDirectionalKey,
   RELAY_PROTOCOL_VERSION,
+  RelayChunkAssembler,
   RelayCryptoError,
   type RelayUrlValidationOptions,
   ReplayWindow,
   type SessionKeySchedule,
+  splitRelayPayloadIntoChunks,
   utf8Bytes,
   validateRelayUrl,
   zeroize,
@@ -260,6 +262,7 @@ export class RelayTransport implements ClientWalletTransport {
   private highestInboundEpoch = 0
   private relayAuthKey: Uint8Array | undefined
   private readonly replayWindow = new ReplayWindow()
+  private readonly chunkAssembler = new RelayChunkAssembler()
 
   private ws: RelayWebSocketLike | undefined
   private pingTimer: ReturnType<typeof setInterval> | undefined
@@ -1141,6 +1144,12 @@ export class RelayTransport implements ClientWalletTransport {
       return
     }
 
+    const chunked = this.chunkAssembler.feed(data, this.now())
+    if (chunked !== null) {
+      if (!chunked.complete) return
+      data = chunked.payload
+    }
+
     if (data.type === 'connection-closed') {
       this.closeInternal('Wallet closed the relay session.', { notifyPeer: false })
       return
@@ -1203,7 +1212,7 @@ export class RelayTransport implements ClientWalletTransport {
     }
   }
 
-  private async sendEncryptedSessionPayload(payload: Record<string, unknown>): Promise<void> {
+  private async sendSingleEncryptedSessionFrame(plaintext: Uint8Array): Promise<void> {
     if (this.isClosed || !this.handshakeComplete || !this.outboundKey || !this.sessionTopicBytes || !this.activeSessionTopic) {
       throw new BrowserConnectError('CONNECTION_CLOSED', 'Relay session is not connected.')
     }
@@ -1218,7 +1227,7 @@ export class RelayTransport implements ClientWalletTransport {
       direction: DIRECTION_D2W,
       epoch: this.outboundEpoch,
       seq,
-      plaintext: utf8Bytes(serializeRelayJson(payload)),
+      plaintext,
     })
 
     if (this.isClosed) {
@@ -1236,6 +1245,18 @@ export class RelayTransport implements ClientWalletTransport {
       this.sendFrame(frame)
     } else {
       this.outboundQueue.push(frame)
+    }
+  }
+
+  private async sendEncryptedSessionPayload(payload: Record<string, unknown>): Promise<void> {
+    const jsonText = serializeRelayJson(payload)
+    const chunks = splitRelayPayloadIntoChunks(jsonText, generateId('chk'))
+    if (!chunks) {
+      await this.sendSingleEncryptedSessionFrame(utf8Bytes(jsonText))
+      return
+    }
+    for (const chunk of chunks) {
+      await this.sendSingleEncryptedSessionFrame(utf8Bytes(JSON.stringify(chunk)))
     }
   }
 

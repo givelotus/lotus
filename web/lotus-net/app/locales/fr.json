@@ -126,8 +126,8 @@
     "ecosystem": "Écosystème",
     "faq": "FAQ",
     "support": "Soutenir",
+    "donate": "Faire un don",
     "socialLinks": "Réseaux et soutien",
-    "supportPatreon": "Soutenir sur Patreon",
     "tour": "Visite guidée",
     "useGroup": "Utiliser",
     "buildGroup": "Construire",
@@ -175,7 +175,7 @@
       "ctaWhy": "Pourquoi Lotus ?",
       "ctaDevelopers": "Pour les développeurs",
       "ctaTour": "Faire la visite économique →",
-      "launchBanner": "Lancement du mainnet le 21 déc. 2026 (20:50 UTC · Solstice d'hiver) · Essayez le testnet public aujourd'hui",
+      "launchBanner": "Le mainnet Lotus est en ligne · Lancé le 21 déc. 2026 à 20:50 UTC, au solstice d'hiver",
       "ctaMineVase": "Miner gratuitement dans Vase (~5 min) →",
       "countdownUnits": {
         "d": "j",
@@ -366,7 +366,7 @@
       },
       "card3": {
         "title": "Une sortie monétaire qui impose la discipline",
-        "body": "Lotus n’a pas besoin de remplacer toutes les monnaies nationales pour compter. Dès qu’assez de gens ordinaires détiennent une sortie dépensable sans banque au milieu ni interrupteur d’arrêt d’entreprise, les gouvernements ne peuvent plus vider votre fiche de paie en silence pour financer des déficits et des guerres sans fin."
+        "body": "Lotus n’a pas besoin de remplacer chaque monnaie nationale pour compter. Dès que suffisamment de gens ordinaires détiennent une porte de sortie dépensable sans banque intermédiaire ni bouton d’arrêt d’entreprise, les gouvernements ne peuvent plus ponctionner votre salaire pour financer des déficits et des guerres sans fin."
       },
       "card4": {
         "title": "Un horizon plus long pour les familles, les communautés et la planète",
@@ -472,14 +472,14 @@
       },
       "competition": {
         "eyebrow": "USD vs BTC vs XPI",
-        "title": "Quand la monnaie quotidienne bascule-t-elle ?",
-        "body": "Partez aujourd’hui à 0 % de XPI. Ajustez l’inflation, la ténacité des habitudes et le rythme d’arrivée des nouveaux venus pour voir quand le commerce quotidien bascule et quand la monnaie fiduciaire résiste.",
+        "title": "Quand la monnaie du quotidien change-t-elle vraiment ?",
+        "body": "Commencez aujourd’hui à 0 % de XPI. Ajustez l’inflation, l’attachement aux habitudes et le rythme d’arrivée des nouveaux venus pour voir quand le commerce quotidien passe au XPI et quand la monnaie fiduciaire tient bon.",
         "cta": "Lancer le labo concurrence →"
       }
     },
     "closing": {
       "line": "Sans paywall. Zéro préminage, zéro mise de départ. Vous minez, vous détenez les clés.",
-      "sub": "Le réseau principal se lance au solstice d’hiver, le 21 décembre 2026 à 20 h 50 UTC. Ouvrez Vase aujourd’hui et minez sur le testnet public en environ 5 minutes.",
+      "sub": "Le réseau principal est en ligne depuis le solstice d’hiver, le 21 décembre 2026 à 20 h 50 UTC. Ouvrez Vase et commencez à miner en environ 5 minutes. Le testnet public reste disponible si vous préférez vous exercer d’abord.",
       "ctaMine": "Commencer à miner gratuitement dans Vase (~5 min) →"
     }
   },
@@ -488,7 +488,7 @@
     "metaDescription": "Pourquoi Lotus (XPI) est un argent numérique Proof-of-Work que tout le monde peut vraiment utiliser : blocs de deux minutes, sorties de portefeuille vérifiées, offre ancrée sur le travail et 0 $ pour commencer.",
     "status": "Monnaie numérique Proof-of-Work pair à pair",
     "heading": "Pourquoi Lotus ?",
-    "lead1": "Aujourd’hui, la majeure partie de la monnaie entre en circulation sous forme de prêt bancaire à intérêts, taxant silencieusement les ménages qui travaillent jusqu’à ce qu’ils tiennent à peine jusqu’au vendredi. Bitcoin a prouvé que la monnaie sans permission fonctionne, mais des limites de blocs minuscules et des réductions brutales de halving en ont fait un actif qu’on conserve plutôt qu’on ne dépense.",
+    "lead1": "La majeure partie de la monnaie actuelle entre en circulation sous forme de prêt bancaire à intérêt, pressant les ménages actifs jusqu’à la fin de semaine. Bitcoin a prouvé qu’une monnaie sans permission fonctionne, mais ses blocs minuscules et ses halvings brutaux en ont fait un actif que l’on garde au lieu de le dépenser.",
     "lead2Strong": "Lotus (XPI) est un réseau monétaire ouvert et sans préminage que chacun peut rejoindre gratuitement",
     "lead2After": ", dès votre propre ordinateur. Il associe une émission Proof-of-Work ancrée sur le travail, l’accord Snowstorm entre les blocs et une vérification du portefeuille en amont, pour que le travail honnête et l’épargne patiente gardent leur valeur.",
     "cta": {
@@ -593,7 +593,7 @@
       "heading": "La pénurie rétrécit l’horizon humain",
       "body1": "Des recherches évaluées par les pairs publiées dans Science (Mani et al. 2013, Haushofer & Fehr 2014) et le Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) montrent que le stress financier chronique et l’inflation raccourcissent directement la préférence temporelle, forçant les familles à sacrifier demain juste pour tenir cette semaine.",
       "body2": "Lorsqu’un système monétaire maintient les ménages actifs au bord du gouffre, les dégâts dépassent largement les comptes bancaires. La confiance civique s’érode, les familles repoussent mariage et enfants, la pression délinquante monte, la survie infantile recule et l’extraction écologique à court terme s’accélère.",
-      "honest": "Une monnaie saine ne résoudra pas à elle seule tous les problèmes humains, et nous ne prétendrons pas le contraire. Ce qu’une règle monétaire ouverte et adossée au travail peut faire, c’est cesser d’agir en silence contre ceux qui gagnent leur vie par leur travail.",
+      "honest": "Une monnaie saine ne réglera pas à elle seule tous les problèmes humains, et nous ne prétendrons pas le contraire. Ce qu’une règle monétaire ouverte et adossée au travail peut faire, c’est cesser de jouer contre ceux qui vivent de leur travail.",
       "ctaCredit": "Explorer le labo crédit",
       "ctaBitcoin": "Explorer le labo Bitcoin",
       "ctaCompetition": "Explorer USD vs BTC vs XPI"
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Télécharger le nœud et les outils Lotus (XPI)",
-    "metaDescription": "Téléchargez les binaires vérifiés du nœud testnet Lotus (XPI), le Lotus Compiler, le portefeuille Vase Web et les vecteurs de test de conformité.",
+    "metaDescription": "Téléchargez les binaires vérifiés du nœud Lotus (XPI), le Lotus Compiler, le portefeuille Vase Web et les vecteurs de test de conformité.",
     "heading": "Téléchargements",
-    "lead": "Récupérez les binaires vérifiés du nœud testnet Lotus, installez le compilateur de contrats, ouvrez Vase dans votre navigateur ou testez votre propre client avec nos vecteurs de test publiés.",
+    "lead": "Récupérez les binaires vérifiés du nœud Lotus, installez le compilateur de contrats, ouvrez Vase dans votre navigateur ou testez votre propre client avec nos vecteurs de test publiés.",
     "node": {
       "tag": "Nœud",
       "titlePrefix": "Nœud Lotus (",
       "titleSuffix": ")",
-      "body": "Nœud testnet complet avec indexation Chronik intégrée et pairage WebSocket. Les archives précompilées ciblent Linux x86-64. Sur macOS ou ARM64, compilez directement depuis les sources ci-dessous.",
+      "body": "Nœud complet pour le mainnet et le testnet public, avec indexation Chronik intégrée et pairage WebSocket. Des archives précompilées sont publiées pour Linux x86-64, Linux ARM64 et macOS sur Apple Silicon ; tous les fichiers sont listés plus bas sur cette page. Sur les autres systèmes, compilez depuis les sources.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notes de version",
       "linuxSetup": "Installation Linux",
-      "sourceBuild": "Compilation macOS / ARM64"
+      "sourceBuild": "Compiler depuis les sources"
     },
     "miner": {
       "tag": "Mineur",
@@ -713,10 +713,10 @@
     "wallet": {
       "tag": "Portefeuille · Web",
       "title": "Vase Web Wallet",
-      "body": "Envoyez et recevez des XPI de testnet dans votre navigateur sans rien installer. Les portefeuilles natifs iOS et Android sont encore en cours de développement.",
+      "body": "Envoyez et recevez des XPI dans votre navigateur sans rien installer. Vase s’ouvre sur le mainnet, et vous pouvez passer au testnet public pour vous exercer. Les portefeuilles natifs iOS et Android sont encore en cours de développement.",
       "ctaOpen": "Ouvrir Vase Web",
       "ctaStatus": "État de Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Installer les apps Vase"
     },
     "vectors": {
       "tag": "Conformité · rev 00505898",
@@ -731,15 +731,15 @@
       "lead": "Voici chaque version publiée par notre chaîne de publication, accompagnée de ses sommes de contrôle. Vérifiez toujours un fichier avec SHA256SUMS avant de l’exécuter.",
       "node": {
         "title": "Nœud Lotus",
-        "body": "Versions actuelles du nœud Lotus. Attendez-vous à trouver ici des versions testnet jusqu’au lancement du mainnet."
+        "body": "Versions actuelles du nœud Lotus. Le même nœud fait tourner le mainnet et le testnet public."
       },
       "miner": {
         "title": "Mineur GPU Lotus",
         "body": "Paquets précompilés du mineur GPU OpenCL pour macOS, Linux et Windows, vérifiés avec SHA256SUMS."
       },
-      "legacy": {
-        "title": "Nœud Lotus Legacy (v1)",
-        "body": "Le nœud de la chaîne Lotus d’origine, avec l’indexeur Chronik intégré."
+      "vase": {
+        "title": "Portefeuille Vase",
+        "body": "Versions préliminaires de Vase pour ordinateur, Android et navigateurs, à installer directement en attendant leur arrivée dans les boutiques d’applications."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +763,19 @@
       "note": "Utilisez des clés de test dédiées : la chaîne testnet peut être réinitialisée. Pour interroger JSON-RPC et Chronik en local, consultez {apiGuide}.",
       "apiGuideLink": "le guide API développeur"
     },
+    "nodeWallet": {
+      "link": "Portefeuille du nœud",
+      "heading": "Ouvrir le portefeuille intégré à votre nœud",
+      "intro": "Le nœud Lotus est livré avec son propre portefeuille : une application web que le nœud affiche dans votre navigateur, sur le même ordinateur. Il n’y a rien d’autre à installer. Sous Linux ou macOS, laissez le nœud tourner, ouvrez un second terminal dans {dir} et demandez un lien au nœud.",
+      "mainnetLabel": "Si vous avez démarré le nœud sur le mainnet, le choix par défaut :",
+      "mainnetAria": "Obtenir un lien vers le portefeuille du nœud sur le mainnet",
+      "testnetLabel": "Si vous avez démarré le nœud testnet avec les étapes ci-dessus :",
+      "testnetAria": "Obtenir un lien vers le portefeuille du nœud sur le testnet",
+      "open": "La commande affiche un lien après le mot {field}. Il commence par {mainnetUrl} sur le mainnet et par {testnetUrl} sur le testnet. Ouvrez-le dans un navigateur sur le même ordinateur : le portefeuille s’ouvre, déjà connecté. Vous pouvez alors créer un portefeuille ou en ouvrir un que vous avez déjà.",
+      "expiry": "Le lien ne fonctionne qu’une fois et cesse d’être valable au bout de deux minutes. Relancez la commande chaque fois qu’il vous en faut un nouveau, et ne le partagez pas.",
+      "keys": "Les clés de votre portefeuille restent dans le nœud, sur votre propre ordinateur. Si vous préférez un portefeuille plus léger pour vos paiements de tous les jours, utilisez {vase}.",
+      "testnetNote": "Les XPI du testnet n’ont aucune valeur monétaire."
+    },
     "compilerInstall": {
       "heading": "Installer le compilateur Lotus ({pkg} {version})",
       "npmIntro": "Installez l’interface en ligne de commande {pkg} ({version}) depuis npm (Node.js 20+), qui fournit {compileCmd}, {shortCmd}, l’outil {tokenCmd} et le paquet intégré {stdPkg} de l’édition 2026.3. Parcourez des exemples complets dans la {gallery} :",
@@ -781,10 +794,11 @@
     },
     "moreResources": {
       "heading": "Ressources complémentaires",
-      "body": "Découvrez {sdks}, {wallets}, ou consultez les {legacy} pour les binaires de nœuds antérieurs.",
+      "body": "Découvrez {sdks} ou {wallets}.",
+      "legacyNote": "Les téléchargements du nœud Lotus Legacy sont retirés. {legacy}.",
       "sdksLink": "les SDK et la pile protocolaire",
       "walletsLink": "choisissez un portefeuille",
-      "legacyLink": "archives des versions Lotus Legacy (v1)",
+      "legacyLink": "Lisez pourquoi sur la page Lotus Legacy",
       "domainNoticeLink": "Vérifier les domaines officiels de Lotus (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -970,7 +984,7 @@
       "typical": "Typique",
       "late": "Tardif",
       "note": "Évalué en AVU (1 AVU = 1 kWh ≈ {rate} en USD de 2026). Inclut la destruction des frais ainsi que des destructions volontaires prudentes de 0 à 0,5 %/an, pour se stabiliser près de {avu} ({usd} en USD de 2026). À 1 à 2 %/an de destructions volontaires, l’émission nette approche zéro ou devient déflationniste. Chaque graduation multiplie par dix.",
-      "alt": "Graphique du pouvoir d’achat simulé du XPI en AVU sur une échelle logarithmique où chaque graduation multiplie par dix. Un XPI démarre bien en dessous de {start} et atteint environ {tip} lors du décollage typique. Il culmine ensuite près de {peak} avant de se stabiliser autour de {settle}."
+      "alt": "Graphique du pouvoir d’achat simulé du XPI en AVU sur une échelle logarithmique où chaque palier multiplie par dix. Un XPI démarre bien en dessous de {start} et atteint environ {tip} lors du basculement typique d’adoption. Il culmine ensuite près de {peak} avant de se stabiliser autour de {settle}."
     },
     "inflation": {
       "title": "Prix nominal en USD sous inflation et hyperinflation",
@@ -1058,7 +1072,7 @@
         "name": "Décollage",
         "when": "vers {year}",
         "point1": "{users} personnes actives lorsque la croissance décolle",
-        "point2": "Atteint {price} au décollage, puis grimpe jusqu’à un pic autour de {peak} environ {years} ans plus tard"
+        "point2": "Atteint {price} lors du passage à l’adoption, puis grimpe vers un pic autour de {peak} environ {years} ans plus tard"
       },
       "settle": {
         "name": "Stabilisation",
@@ -1099,8 +1113,8 @@
       "kpiTown": "Part du plafond de 1 Md",
       "townAria": "Grille d’adoption en direct de 150 agents de quartier simulés",
       "kpiGlobalShare": "Part des 7 Md mondiaux",
-      "noTipShort": "Pas de bascule",
-      "noTipBadge": "Pas de bascule globale en 60 ans",
+      "noTipShort": "Pas de passage",
+      "noTipBadge": "Aucun passage mondial en 60 ans",
       "regime_slow": "Lent",
       "regime_modest": "Modéré",
       "regime_fast": "Rapide",
@@ -1138,6 +1152,7 @@
       "badge": "En développement actif",
       "heading": "Vase Mobile (iOS et Android)",
       "body": "Nous construisons le portefeuille mobile natif en Dart et Flutter pour iOS et Android, en portant la même garde locale et les mêmes vérifications avant signature sur smartphone avant la sortie sur App Store et Google Play.",
+      "install": "Installer une version préliminaire →",
       "link": "Suivre l’avancement sur GitHub →"
     },
     "rapture": {
@@ -1428,7 +1443,7 @@
       "heading": "Pourquoi il surpasse à la fois Venmo et les cryptos de 1re génération",
       "venmo": {
         "title": "Face à Venmo et aux applications de paiement",
-        "body": "Les applications de paiement fonctionnent bien jusqu’au jour où un filtre automatique bloque votre compte ou prélève 2 % à 3 % sur chaque vente, tandis que le dollar sous-jacent perd discrètement son pouvoir d’achat. Lotus passe directement de votre portefeuille au leur, partout sur Terre, pour une fraction de centime."
+        "body": "Les applications de paiement fonctionnent très bien jusqu’au jour où un filtre automatique gèle votre compte ou prélève 2 % à 3 % sur chaque vente, pendant que le dollar en dessous perd son pouvoir d’achat. Lotus passe directement de votre portefeuille au leur, partout sur Terre, pour une fraction de centime."
       },
       "crypto": {
         "title": "Face aux cryptomonnaies de 1re génération",
@@ -1708,7 +1723,7 @@
     "wedges": {
       "eyebrow": "Où commence l’adoption",
       "heading": "Où l’adoption circulaire démarre le plus vite",
-      "intro": "Pas besoin d’attendre qu’une ville entière bascule du jour au lendemain. Les gens se tournent d’abord vers Lotus là où les banques et les processeurs de cartes les saignent déjà ou leur ferment la porte :",
+      "intro": "Nous n’avons pas à attendre qu’une ville entière change du jour au lendemain. Les gens se tournent d’abord vers Lotus partout où les banques et les réseaux de cartes les saignent déjà ou leur ferment la porte :",
       "cards": {
         "corridors": {
           "title": "Corridors d’inflation élevée et de transferts",
@@ -1739,7 +1754,7 @@
         "heavy": "Intensif (4/mois)"
       },
       "kpi": {
-        "tipping": "Bascule typique",
+        "tipping": "Passage typique",
         "saved": "Gain vs thésauriser",
         "yr10": "Valeur an 10 (AVU)"
       },
@@ -2027,22 +2042,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Intégration des plateformes d’échange Lotus",
-    "metaDescription": "Comment les plateformes d’échange et les dépositaires intègrent les dépôts, retraits et l’indexation Chronik de Lotus (XPI) sur le testnet public.",
+    "metaDescription": "Comment les plateformes d’échange et les dépositaires intègrent les dépôts, retraits et l’indexation Chronik de Lotus (XPI) sur le mainnet, après qualification sur le testnet public.",
     "backToDevelopers": "Développeurs",
     "heading": "Intégration des plateformes d’échange Lotus",
-    "leadBefore": "Testnet public uniquement : n’activez pas encore les dépôts mainnet. Ce guide couvre tout ce dont une équipe d’échange ou de garde a besoin pour brancher et vérifier les dépôts, retraits et la comptabilité Lotus (XPI). Le testnet utilise des adresses Bech32m txpi1 (xpi1 sur mainnet), qui ne se mélangent jamais aux adresses lotus_ de Lotus Legacy, et tout repose sur le même nœud",
+    "leadBefore": "Le mainnet Lotus est en ligne. Ce guide couvre tout ce dont une équipe d’échange ou de garde a besoin pour brancher et vérifier les dépôts, retraits et la comptabilité Lotus (XPI). Le mainnet utilise des adresses Bech32m xpi1 (txpi1 sur testnet), qui ne se mélangent jamais aux adresses lotus_ de Lotus Legacy, et tout repose sur le même nœud",
     "leadAfter": "et son indexeur Chronik intégré.",
     "parameters": {
       "heading": "Paramètres réseau et ancrages d’intégration",
-      "introBefore": "Qualifiez d’abord votre intégration sur le testnet Lotus (les XPI de test n’ont aucune valeur marchande), puis épinglez la version mainnet approuvée, le hachage de genèse, le point de contrôle du bloc 1 et le",
+      "introBefore": "Qualifiez d’abord votre intégration sur le testnet Lotus (les XPI de test n’ont aucune valeur marchande), puis épinglez la version mainnet approuvée, le hachage de genèse et le",
       "introAfter": "de signature avant d’ouvrir les marchés en production.",
       "colParam": "Paramètre",
       "colSpec": "Spécification",
       "colRequirement": "Exigence opérationnelle",
       "pins": {
         "addressPrefix": {
-          "param": "Préfixe d’adresse (testnet)",
+          "param": "Préfixe d’adresse (mainnet / testnet)",
           "note": "Validez par rapport au réseau épinglé avant d’attribuer des adresses de dépôt."
+        },
+        "genesis": {
+          "param": "Bloc de genèse du mainnet",
+          "note": "Vérifiez que votre nœud renvoie ce hachage pour le bloc 0 avant d’accepter des dépôts."
         },
         "baseUnit": {
           "param": "Unité comptable de base",
@@ -2076,7 +2095,7 @@
       "step1": {
         "title": "Épingler le nœud et Chronik au démarrage",
         "p1": "Exécutez une version validée de",
-        "p2": "avec son indexeur Chronik intégré. À chaque démarrage ou redémarrage, vérifiez le bloc de genèse, le point de contrôle du bloc 1, le",
+        "p2": "avec son indexeur Chronik intégré. À chaque démarrage ou redémarrage, vérifiez le bloc de genèse, le",
         "p3": "de signature, le préfixe d’adresse et le sélecteur réseau RPC. Suspendez automatiquement dépôts et retraits si l’un des ancrages diverge."
       },
       "step2": {
@@ -2175,7 +2194,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Archives des versions de nœud, sommes de contrôle SHA-256 et spécifications du protocole v1 pour Lotus Legacy (Lotus v1).",
+    "metaDescription": "Pourquoi les téléchargements du nœud Lotus Legacy sont retirés, et les spécifications archivées du protocole v1 de Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Avis d’archive",
       "strong": "Documentation d’archive :",
@@ -2184,17 +2203,13 @@
       "domainNoticeLink": "Consulter l’avis sur les domaines officiels et la filiation →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Binaires de nœud, sommes de contrôle et spécifications du protocole archivés pour Lotus Legacy (Lotus v1). Les anciens soldes de la chaîne lotus_ restent sur la v1 et ne sont pas transférés sur le réseau principal xpi1 reparti de zéro.",
-    "releases": {
-      "heading": "Version du nœud · v11.6.1",
-      "intro": "Publié par Give Lotus le 14 octobre 2026 pour quiconque fait encore tourner un nœud Lotus Legacy. Vérifiez toujours le hachage SHA-256 par rapport à la liste de l’éditeur avant de lancer un binaire.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS pour Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux pour x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · notes de version et archive des sources",
-      "checksumsLink": "Sommes de contrôle SHA-256",
-      "verifyHeading": "Vérifier un téléchargement",
-      "verifyBefore": "Vérifiez le hachage SHA-256 de votre archive téléchargée par rapport à la ligne correspondante dans",
-      "verifyAfter": ". Sur macOS, exécutez depuis le dossier de téléchargement :"
+    "lead": "Spécifications du protocole archivées pour Lotus Legacy (Lotus v1). Les anciens soldes de la chaîne lotus_ restent sur la v1 et ne sont pas transférés sur le réseau principal xpi1 reparti de zéro.",
+    "retired": {
+      "heading": "Les téléchargements du nœud Lotus Legacy sont retirés",
+      "body": "La chaîne Lotus Legacy est désormais maintenue par deux groupes distincts, et chacun en a modifié les règles. Le dernier nœud Legacy que nous avons publié, le 12.8, n'implémente aucun des deux ensembles de modifications ; il ne peut donc plus suivre aucune des deux chaînes. Nous ne le proposons plus ici.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, série 12.5) a fait de Legacy une chaîne à minage fusionné le 16 décembre 2026. Les blocs doivent désormais être ancrés à des blocs de Bitcoin, eCash, Bitcoin Cash ou Litecoin, avec des limites sur le nombre de blocs consécutifs que chaque chaîne parente peut miner.",
+      "lotusia": "Lotusia (LotusiaStewardship, série 12.2) exige, depuis le 21 décembre 2026, que chaque transaction se termine par une sortie marqueur fixe d'une valeur de −2 sats, et lie chaque signature à sa propre chaîne. Ces règles ont été ajoutées comme protection contre le rejeu, afin qu'une transaction créée pour sa chaîne ne puisse pas être répétée sur la chaîne de Lotus Root.",
+      "closing": "Nous ne maintenons aucune de ces deux chaînes. Notre travail, c'est Lotus, lancé à partir d'un nouveau bloc de genèse le 21 décembre 2026. Les pièces sur Lotus Legacy restent sur la chaîne Legacy que vous suivez ; pour le logiciel de nœud, adressez-vous aux mainteneurs de cette chaîne."
     },
     "specs": {
       "heading": "Spécifications du protocole (Lotus v1)",
@@ -2537,7 +2552,7 @@
       "householdsLabel": "Ménages simulés",
       "householdsHint": "Ajustez l’échelle d’un village de 50 ménages à une ville de 1 000 ménages.",
       "lotusMonopolyLabel": "Démarrer Lotus à 100 % monopole",
-      "lotusMonopolyHint": "Désactivé par défaut, afin que Lotus hérite exactement de la même répartition initiale de richesse que la monnaie fiduciaire. Activez-le pour donner à 1 détenteur 100 % de tous les XPI et voir si le minage et le commerce brisent le monopole."
+      "lotusMonopolyHint": "Désactivé par défaut, afin que Lotus hérite exactement de la même répartition initiale de richesse que la monnaie fiduciaire. Activez-le pour confier 100 % de tous les XPI à 1 seul détenteur et voir si le minage et les échanges brisent le monopole."
     },
     "presets": {
       "current_2026": "Situation actuelle 2026",
@@ -2649,7 +2664,7 @@
     "after": {
       "cyclesHeading": "Pourquoi les comités de taux et les révisions du CPI amplifient les secousses",
       "cyclesP1": "Les comités de banques centrales conduisent toujours en regardant dans le rétroviseur. Il faut d’abord qu’un ralentissement apparaisse dans des rapports rétrospectifs. Puis le comité se réunit et vote, et 9 à 18 mois s’écoulent encore avant que les nouveaux taux ne touchent vraiment crédits immobiliers et feuilles de paie. D’ici là, l’économie a déjà tourné. Comme Milton Friedman l’a prévenu il y a des décennies, la politique discrétionnaire à délais longs et variables stimule régulièrement une reprise et resserre en plein repli, aggravant les cycles plus que si personne ne touchait au bouton.",
-      "cyclesP2": "Le CPI global n’est pas non plus une constante physique. Un comité choisit ce qui entre dans le panier et glisse des substituts moins chers dès que la viande ou les loyers flambent. Comme l’inflation publiée sous-estime ce que les familles paient réellement en caisse, les salaires prennent du retard et la politique de taux reste plus souple que ne le pensent les épargnants. Les travailleurs perdent silencieusement du pouvoir d’achat pendant que le graphique officiel paraît sage.",
+      "cyclesP2": "L’IPC officiel n’est pas non plus une constante physique. Un comité choisit le contenu du panier et remplace les produits par des substituts moins chers quand le bœuf ou les loyers flambent. Comme l’inflation publiée sous-estime ce que les familles paient réellement à la caisse, les salaires prennent du retard et les taux restent plus souples que les épargnants ne le croient. Les travailleurs perdent du pouvoir d’achat pendant que la courbe officielle paraît sage.",
       "cyclesP3": "Lotus prend la voie inverse. Aucun comité monétaire ne fixe de taux et personne ne peut réécrire un panier officiel des prix. L’offre suit un calendrier Proof-of-Work ouvert et vérifiable mêlant une réserve de démarrage décroissante et une traîne ancrée au travail récent du réseau, sans aucun délai politique, pour que les familles puissent planifier sur des années.",
       "healthyHeading": "Ce dont une monnaie saine a besoin",
       "healthyLead": "Oubliez un instant les symboles boursiers et les logos de pièces. Une monnaie saine possède quelques traits structurels qui tiennent une ville hors du tapis roulant de la dette :",
@@ -2938,11 +2953,11 @@
   "currencyComp": {
     "meta": {
       "title": "Laboratoire de concurrence monétaire et loi de Thiers | Lotus (XPI)",
-      "description": "Mettez USD, Bitcoin (BTC) et Lotus (XPI) face à face dans une même ville. Voyez quand l’habitude quotidienne garde le dollar ancré et quand la loi de Thiers fait basculer le commerce local."
+      "description": "Mettez USD, Bitcoin (BTC) et Lotus (XPI) face à face dans une même ville. Voyez quand l’habitude quotidienne maintient le dollar en place et quand la loi de Thiers fait passer le commerce local au XPI."
     },
     "hero": {
       "eyebrow": "Laboratoire monétaire interactif · Loi de Thiers",
-      "title": "USD vs Bitcoin vs Lotus : quand la monnaie bascule-t-elle ?",
+      "title": "USD vs. Bitcoin vs. Lotus : quand la monnaie change-t-elle ?",
       "lead": "Démarrez {count} ménages et commerces locaux à 0 % Lotus (XPI), 95 % USD et 5 % BTC. Faites monter ou descendre l’inflation, les frictions bancaires, le minage sur matériel disponible et l’habitude fiduciaire pour voir quand le dollar tient la rue et quand les gens tournent la page."
     },
     "challenge": {
@@ -2989,8 +3004,8 @@
     },
     "kpis": {
       "xpiCheckoutLabel": "Accepte XPI",
-      "tippedDelta": "Basculement au mois {month}",
-      "notTippedDelta": "Pas encore basculé",
+      "tippedDelta": "Passé au mois {month}",
+      "notTippedDelta": "Pas encore passé",
       "usdCheckoutLabel": "Accepte USD",
       "debtTrappedDelta": "{pct} % piégés par la dette",
       "btcSavingsLabel": "Part du BTC en épargne",
@@ -3028,8 +3043,8 @@
       "legendBtc": "BTC",
       "legendXpi": "Lotus XPI",
       "tippingStart": "Situation de départ au mois 0 · 0,0 % XPI",
-      "tippingCrossed": "Basculement de la loi de Thiers · Mois {month} (Année {year})",
-      "tippingFailed": "Pas de bascule · XPI à {share}%",
+      "tippingCrossed": "Passage par la loi de Thiers · Mois {month} (Année {year})",
+      "tippingFailed": "Pas de passage · XPI à {share}%",
       "explainer": "Cliquez sur un carré (ou déplacez-vous aux flèches) pour voir le rôle de cette personne, sa monnaie en caisse, son indice de richesse réelle et son mois de bascule. Remarquez comment le XPI grandit dans des grappes de quartier denses avant de se répandre en ville, ou cale net tant que l’USD reste calme.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
       "legendDual": "Double : USD + XPI"
@@ -3039,7 +3054,7 @@
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "Bascule de la loi de Thiers (Mois {month})",
+      "tippingMarker": "Passage par la loi de Thiers (Mois {month})",
       "checkoutTitle": "Taux d’acceptation (peuvent dépasser 100% cumulés)",
       "checkoutAriaLabel": "Série chronologique des taux d’acceptation en caisse pour USD, BTC et Lotus XPI",
       "checkoutCaption": "Part de la ville acceptant chaque monnaie en caisse. Les utilisateurs bimonétaires acceptent USD et XPI, si bien que ces courbes peuvent dépasser 100 % au total.",
@@ -3048,7 +3063,7 @@
       "savingsCaption": "Là où les ménages placent leur épargne de long terme : USD, BTC ou Lotus XPI. Beaucoup d’épargnants tenaces conservent du BTC pendant des années sans jamais faire leurs courses avec.",
       "explainer": "Quand la monnaie fiduciaire s’érode, les épargnants courent vers le BTC comme réserve de valeur tout en l’évitant au café à cause des variations de prix et des frais L1. Dès que les grappes locales sont assez denses, Lotus XPI prend la caisse.",
       "bandLegend": "Bande p10 à p90 du XPI (11 graines)",
-      "bandSummary": "Bande multi-graines : {rate}% des 11 graines basculent · Mois {month} plage XPI de {p10}% à {p90}%",
+      "bandSummary": "Bande multi-graines : {rate}% des 11 graines passent · Mois {month} plage XPI de {p10}% à {p90}%",
       "empiricalBenchmark": "En Argentine, la monnaie fiduciaire a perdu {arsLoss}% de son pouvoir d’achat de 2015 à 2025 (INDEC/FMI). Sur cette même période, les paiements quotidiens de détail en BTC dans le monde ont plafonné près de {btcCheckout}% (Fed SHED / River 2024), malgré une large adoption pour l’épargne.",
       "xpiPriceTitle": "Prix du XPI dans le temps (AVU)",
       "xpiPriceAriaLabel": "Série temporelle du pouvoir d’achat de Lotus XPI mesuré en AVU",
@@ -3110,7 +3125,7 @@
       "thiersHeading": "Loi de Thiers contre verrouillage de la monnaie dominante",
       "thiersP1": "La loi de Gresham joue lorsque le cours légal force à accepter la mauvaise monnaie à sa valeur faciale : chacun dépense la mauvaise et cache la bonne. Supprimez le taux fixe et la loi de Thiers joue en sens inverse : dès que l’inflation ou les frictions bancaires dépassent ce qu’un quartier peut supporter, habitants et commerçants abandonnent la monnaie fiduciaire défaillante pour une monnaie plus saine.",
       "thiersP2": "Mais l’habitude joue dans l’autre sens tant que la monnaie fiduciaire reste calme. Avec le préréglage « USD calme » (2 % d’inflation, contrôles minimes), le XPI bouge à peine dans la plupart des graines. Salaires, loyers et friction de démarrage à froid gardent presque tout le monde en dollars. Tout modèle honnête doit montrer cet échec, car une monnaie saine ne gagne jamais par vœu pieux.",
-      "thiersP3": "Pourquoi certaines villes basculent-elles alors que d’autres calent ? Il faut deux ingrédients ensemble : une vraie douleur sur la monnaie dominante et une porte d’entrée sans capital (minage sur matériel disponible et dons entre pairs) qui forme des grappes denses de commerces locaux au lieu de disperser des détenteurs isolés sur la carte.",
+      "thiersP3": "Pourquoi certaines villes changent-elles tandis que d’autres stagnent ? Il faut deux éléments réunis : une vraie douleur dans la monnaie en place et une entrée sans capital (minage sur matériel disponible et dons entre pairs) qui crée des grappes denses de commerces locaux au lieu d’éparpiller des détenteurs isolés sur la carte.",
       "splitHeading": "Pourquoi Bitcoin et Lotus se partagent épargne et caisse",
       "splitLead": "Les vraies villes utilisent rarement une seule monnaie pour tout. Dès qu’on sépare la caisse enregistreuse de la tirelire, trois créneaux distincts apparaissent :",
       "pillarUsdTitle": "USD : rails établis et verrouillage par la dette",
@@ -3264,7 +3279,7 @@
         "skeptics": {
           "audience": "Aux sceptiques",
           "question": "« Une monnaie honnête créera-t-elle une utopie ? »",
-          "answer": "Non. De meilleures règles servent une communauté, elles ne fabriquent pas des cœurs fidèles. Le crédit privé, les mauvais choix et les écarts de compétence existeront toujours. Ils cesseront simplement d’être subventionnés en diluant en silence chaque épargnant sur Terre."
+          "answer": "Non. De meilleures règles servent une communauté, elles ne fabriquent pas des cœurs fidèles. Le crédit privé, les mauvais choix et les écarts de compétence existeront toujours. Ils cessent simplement d’être subventionnés en diluant chaque épargnant sur Terre."
         }
       }
     },
@@ -3377,7 +3392,7 @@
       "xpiAcceptSub": "Personnes pouvant payer ou être payées en XPI",
       "bilateralLabel": "Valeur de 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
-      "argLabel": "Bascule d’adoption",
+      "argLabel": "Passage à l’adoption",
       "argSub": "Lentement, puis d’un seul coup",
       "citation": "Jeu de données exact d’Economic Rapture (app/data/economic-rapture-presets.json · équilibre AVU à 32 mineurs).",
       "takeaway": "Inutile de convaincre tout le pays d’abord. Si assez de gens ordinaires échangent ensemble avec une monnaie honnête, le reste de l’économie devra venir à notre rencontre.",
@@ -3798,8 +3813,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "État en direct du testnet Lotus et spécifications du protocole",
-    "liveLabel": "Testnet en direct",
+    "ariaLabel": "État en direct du mainnet Lotus et spécifications du protocole",
+    "liveLabel": "Mainnet en direct",
     "fallbackLabel": "Protocole vérifié",
     "heightLabel": "Hauteur de bloc",
     "heightValue": "#{height}",
@@ -3832,11 +3847,11 @@
         "badge": "Vérification préalable",
         "summary": "Avant la signature, Vase vérifie chaque entrée ainsi que le montant de destination, l’adresse de rendu et le coût de calcul statique (cu). Vous inspectez la transaction exacte à l’avance, sans frais cachés.",
         "field1Label": "UTXO dépensé",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Destinataire et rendu",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI rendu",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI rendu",
         "field3Label": "Conservation et frais",
-        "field3Value": "0.000287 XPI frais · 50% brûlé · 0 risque d'annulation"
+        "field3Value": "{fee} XPI frais · 50% brûlé · 0 risque d'annulation"
       },
       "sign": {
         "short": "2. Signature Schnorr BIP-340",
@@ -3878,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Guides opérateur",
-    "metaDescription": "Guides pratiques pour le staking XPI sur Snowstorm, le vote de trésorerie, l’exploitation d’un pool de minage Lotus, le minage solo et un nœud complet avec Chronik.",
+    "metaDescription": "Guides pratiques pour le staking XPI dans Avalanche, le vote de trésorerie, l’exploitation d’un pool de minage Lotus, le minage solo et un nœud complet avec Chronik.",
     "heading": "Guides opérateur",
-    "lead": "Manuels pratiques pour exploiter l’infrastructure Lotus : staking XPI sur Snowstorm, vote sur la politique de trésorerie, pool PPLNS intégré, minage solo sur GPU ou CPU et nœud complet avec Chronik.",
+    "lead": "Manuels pratiques pour exploiter l’infrastructure Lotus : staking XPI dans Avalanche, vote sur la politique de trésorerie, pool de minage intégré, qui paie chaque share acceptée une seule fois dans le coinbase d’un bloc qu’il trouve ensuite, minage solo sur GPU ou CPU et nœud complet avec Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm et gouvernance",
+        "eyebrow": "Avalanche et gouvernance",
         "title": "Staking et vote de trésorerie",
         "description": "Mettez des UTXO confirmés ordinaires en jeu pour voter à la finalité Avalanche, déléguez des clés maîtresses hors ligne et configurez la politique de trésorerie."
       },
       "mining": {
         "eyebrow": "Preuve de travail",
         "title": "Minage et pools",
-        "description": "Exploitez le pool PPLNS intégré à lotusd ou minez en solo avec lotus-miner-cli sur GPU et CPU."
+        "description": "Exploitez le pool de minage intégré à lotusd, qui paie chaque share acceptée une seule fois dans le coinbase d’un bloc qu’il trouve ensuite, ou minez en solo avec lotus-miner-cli sur GPU et CPU."
       },
       "nodes": {
         "eyebrow": "Infrastructure",
@@ -4058,6 +4073,36 @@
     "privacyLink": "Politique de confidentialité",
     "securityHeading": "Rappel de sécurité",
     "securityBody": "L’assistance Lotus et Vase ne vous demandera jamais votre phrase de récupération, vos clés privées ou vos parts de récupération. Ne les partagez jamais avec qui que ce soit."
+  },
+  "donatePage": {
+    "metaTitle": "Faire un don",
+    "metaDescription": "Pourquoi Lotus a besoin de dollars américains dès maintenant, et les niveaux Patreon qui financent son développement.",
+    "eyebrow": "Faire un don",
+    "headingFirst": "Lotus est gratuit.",
+    "headingSecond": "Le construire coûte des dollars.",
+    "lead": "L’adhésion est gratuite et le restera. Utiliser Lotus est gratuit et le restera. Le travail derrière se paie en dollars, et ce sont nos soutiens sur Patreon qui le paient.",
+    "whyHeading": "Pourquoi des dollars, et pourquoi maintenant",
+    "reasons": {
+      "bills": {
+        "title": "Les factures arrivent en dollars.",
+        "body": "Serveurs, machines de build, domaines et frais des boutiques d’applications sont facturés chaque mois en dollars. XPI ne peut pas encore les payer."
+      },
+      "market": {
+        "title": "XPI n’a pas encore de marché.",
+        "body": "Le réseau principal a démarré le 21 décembre 2026. Il n’existe encore aucun endroit où échanger des XPI contre des dollars."
+      },
+      "treasury": {
+        "title": "Nous ne vendons pas la trésorerie.",
+        "body": "Nous préférons être financés par nos soutiens plutôt que vendre des pièces pour couvrir les frais."
+      },
+      "time": {
+        "title": "Les dollars achètent du temps de développement.",
+        "body": "De l’ingénierie à plein temps sur le nœud, Vase, l’Explorer et le compilateur."
+      }
+    },
+    "tiersHeading": "Choisissez un niveau",
+    "join": "Rejoindre sur Patreon ↗",
+    "closing": "Utilisez Lotus gratuitement. Soutenez-le si vous le pouvez."
   },
   "specPage": {
     "titleSuffix": "Spécification",
@@ -4329,5 +4374,16 @@
       "downloadsLink": "Aller aux Téléchargements et SHA256SUMS →",
       "faqLink": "Lire toute la FAQ →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Réseau Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Ouvrez Recevoir dans Vase sur le réseau {network}, puis collez votre adresse ici.",
+    "addressLabel": "Adresse de réception ({network})",
+    "newAddressLabel": "Nouvelle adresse de réception ({network})",
+    "invalidAddress": "Collez l’adresse de réception du réseau {network} affichée dans Vase. Elle commence par {prefix}.",
+    "openVase": "Ouvrir Vase (nouvel onglet)",
+    "unavailable": "Citizens ne peut pas joindre le réseau {network} pour le moment. Réessayez plus tard."
   }
 }

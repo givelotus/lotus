@@ -44,12 +44,27 @@ function caip2ForNetwork(net) {
   return LOTUS_TESTNET_CAIP2
 }
 
-function apply(res) {
-  handle.value = res?.handle || ''
-  network.value = res?.network || ''
-  addressHrp.value = res?.address_hrp || ''
-  binding.value = res?.binding || null
+// A new binding goes to the network the member chose for their account when
+// the account service serves it, and to the service's default otherwise.
+const { network: chosenNetwork } = useCitizensNetwork()
+let served = null
+
+function pickNetwork() {
+  const chosen = (served?.networks || []).find((entry) => entry.network === chosenNetwork.value)
+  network.value = chosen?.network || served?.network || ''
+  addressHrp.value = chosen?.address_hrp || served?.address_hrp || ''
 }
+
+function apply(res) {
+  served = res
+  handle.value = res?.handle || ''
+  binding.value = res?.binding || null
+  pickNetwork()
+}
+
+watch(chosenNetwork, () => {
+  if (!challenge.value) pickNetwork()
+})
 
 function resetFlow() {
   challenge.value = null

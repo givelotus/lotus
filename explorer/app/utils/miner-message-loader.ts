@@ -1,32 +1,23 @@
 import { decimal, hash, object, type Envelope, type Json, type PinnedView } from '~~/src/client';
-import { decodeMinerMessage, MAX_MINER_MESSAGE_BYTES, MIN_MINER_MESSAGE_BYTES } from '~~/src/miner-message';
-import { verifyWireDetails } from './legacy-render';
+import { coinbaseMessages } from '~~/src/miner-message';
+import { readWire } from './coinbase-data-loader';
 
 /**
- * Reads the coinbase miner message for a block's transaction page. Returns the
- * decoded text (untrusted: render with text interpolation only) or null.
+ * Reads the coinbase messages for a block's page, as its transaction page
+ * shows them (untrusted: render with CoinbaseMessage). None when there is no
+ * readable text.
  */
-export async function loadMinerMessage(transactions: Envelope, pinned: PinnedView): Promise<string | null> {
+export async function loadMinerMessage(transactions: Envelope, pinned: PinnedView): Promise<string[]> {
   const coinbase = (transactions.data.items as Json[]).map(object).find(tx => object(tx.location).tx_index === '0');
-  if (!coinbase) return null;
+  if (!coinbase) return [];
   const route = '/transactions/by-id/' + hash(coinbase.txid);
   const inputPage = await pinned.get(route + '/inputs?page_size=1');
   const first = (inputPage.data.items as Json[])[0];
-  if (!first) return null;
+  if (!first) return [];
   const input = object(first);
-  if (input.kind !== 'coinbase' || input.input_index !== '0') return null;
+  if (input.kind !== 'coinbase' || input.input_index !== '0') return [];
   const data = object(input.coinbase_data);
-  if (data.present !== true) return null;
+  if (data.present !== true) return [];
   const range = object(data.wire_ref);
-  const offset = BigInt(decimal(range.offset));
-  const length = BigInt(decimal(range.length));
-  const total = BigInt(decimal(coinbase.wire_size));
-  if (length < MIN_MINER_MESSAGE_BYTES || length > MAX_MINER_MESSAGE_BYTES) return null;
-  if (offset + length > total) throw new Error('Miner message range outside coinbase wire');
-  const wire = await pinned.get(route + '/wire?offset=' + offset + '&length=' + length);
-  pinned.signal.throwIfAborted();
-  verifyWireDetails(coinbase, wire.data);
-  const bytes = String(wire.data.bytes_hex);
-  if (BigInt(bytes.length / 2) !== length) throw new Error('Inconsistent coinbase wire for miner message');
-  return decodeMinerMessage(bytes);
+  return coinbaseMessages(await readWire(pinned, coinbase, BigInt(decimal(range.offset)), BigInt(decimal(range.length))));
 }

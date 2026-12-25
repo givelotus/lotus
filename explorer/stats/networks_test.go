@@ -56,12 +56,12 @@ func TestServedNetworksReadTheirOwnConfiguration(t *testing.T) {
 	if main.network != want[0] || test.network != want[1] || len(main.networks) != 2 || main.networks[1] != want[1] || test.networks[0] != want[0] {
 		t.Fatalf("networks = %+v / %+v", main.networks, test.networks)
 	}
-	if !main.canonicalHost || !main.indexProfileFromNode || main.testnetReference || main.checkpointWire != mainnet.GenesisChronikHex ||
+	if !main.canonicalHost || !main.indexProfileFromNode || main.testnetReference || main.rewardBasis != rewardShare || main.checkpointWire != mainnet.GenesisChronikHex ||
 		main.nativeHrp != "xpi" || !main.watchResetBranch || !test.watchResetBranch || main.managedSuffix != "mainnet_prod" || !strings.HasSuffix(main.statsDatabaseURL, "/lotus_stats_mainnet_prod") ||
 		main.chronikOrigin.Host != "127.0.0.1:2" {
 		t.Fatalf("mainnet = %+v", main)
 	}
-	if !test.canonicalHost || !test.testnetReference || test.statsIdentity.checkpointHeight() != 1 || test.nativeHrp != "txpi" ||
+	if !test.canonicalHost || !test.testnetReference || test.rewardBasis != rewardShare || test.statsIdentity.checkpointHeight() != 1 || test.nativeHrp != "txpi" ||
 		test.managedSuffix != "prod" || !strings.HasSuffix(test.statsDatabaseURL, "/lotus_stats_prod") || test.chronikOrigin.Host != "127.0.0.1:1" {
 		t.Fatalf("testnet = %+v", test)
 	}
@@ -195,7 +195,7 @@ func TestOneProcessServesBothNetworks(t *testing.T) {
 	for target, want := range map[string][]string{
 		"/":               {list, `data-network-base=""`, `<p class="network-label">LOTUS</p>`, `aria-label="Network" hidden`},
 		"/blocks":         {list, `data-network-base=""`},
-		"/testnet":        {list, `data-network-base="/testnet"`, "TESTNET · LOTUS · TEST FUNDS ONLY", `aria-label="Network">`},
+		"/testnet":        {list, `data-network-base="/testnet"`, "TESTNET · LOTUS", `aria-label="Network">`},
 		"/testnet/blocks": {list, `data-network-base="/testnet"`},
 	} {
 		code, body := get("explorer.example", target)

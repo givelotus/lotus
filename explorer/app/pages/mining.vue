@@ -16,7 +16,7 @@ usePageLoad(() => 'mining', async ({ pinned, signal }) => {
     if (latest && earliest && blocks.length > 1) {
       const tip = await pinned.get('/blocks/' + hash(latest.block_id));
       defaults = recentMiningDefaults(Number(object(tip.data.header).bits), blocks.length - 1,
-        Number(latest.time) - Number(earliest.time));
+        Number(latest.time) - Number(earliest.time), String(object(tip.data.totals).reward_atoms));
     }
   } catch (failure) {
     signal.throwIfAborted();

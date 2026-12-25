@@ -132,13 +132,34 @@ fn run_genesis(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>>
     Ok(())
 }
 
+/// The pool URL and worker name of a mining run, or why it cannot start.
+fn pool_target(config: &ConfigSettings) -> Result<(String, String), Box<dyn std::error::Error>> {
+    if config.v2.mode != "pool" {
+        return Err(format!(
+            "unsupported mining mode {:?}; Lotus mining uses the HTTP pool API (set --network testnet|mainnet or --pool-url to https://testnet.lotus.net, https://mainnet.lotus.net, or your node's pool address)",
+            config.v2.mode
+        )
+        .into());
+    }
+    let pool_url = v2_rpc::normalize_pool_url(config.effective_pool_url())?;
+    let worker_id =
+        v2_rpc::resolve_worker_id(&config.mine_to_address, &config.v2.worker_id, &pool_url)?;
+    Ok((pool_url, worker_id))
+}
+
 async fn run_lotus_pool(config: ConfigSettings) -> Result<(), Box<dyn std::error::Error>> {
     if config.chain != Chain::Lotus && config.v2.bench_seconds <= 0 {
         return Err("Lotus pool mining requires --chain lotus".into());
     }
+    // Settle where to mine and whom to pay before any device or network is touched.
+    let target = if config.v2.bench_seconds > 0 {
+        None
+    } else {
+        Some(pool_target(&config)?)
+    };
     let selected = select_v2_searcher(&config)?;
     let mut searcher = selected.searcher;
-    if config.v2.bench_seconds > 0 {
+    let Some((pool_url, worker_id)) = target else {
         let result = tokio::task::spawn_blocking(move || {
             v2_mine::bench(
                 searcher.as_mut(),
@@ -155,19 +176,11 @@ async fn run_lotus_pool(config: ConfigSettings) -> Result<(), Box<dyn std::error
             result.rate() / 1e6
         );
         return Ok(());
-    }
-    if config.v2.mode != "pool" {
-        return Err(format!(
-            "unsupported mining mode {:?}; Lotus mining uses the HTTP pool API (set --network testnet|mainnet or --pool-url to https://testnet.lotus.net, https://mainnet.lotus.net, or your node's pool address)",
-            config.v2.mode
-        )
-        .into());
-    }
-    let pool_url = v2_rpc::normalize_pool_url(config.effective_pool_url())?;
-    let worker_id = v2_rpc::resolve_worker_id(&config.mine_to_address, &config.v2.worker_id)?;
+    };
     let miner_config = V2MinerConfig {
         pool_url,
         worker_id,
+        message: config.v2.message.clone(),
         poll_interval: Duration::from_secs(config.rpc_poll_interval.max(1) as u64),
         max_blocks: (config.v2.max_blocks > 0).then_some(config.v2.max_blocks as u64),
         max_shares_per_batch: 8,

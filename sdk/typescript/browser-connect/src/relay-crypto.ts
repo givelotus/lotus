@@ -1129,3 +1129,179 @@ export function verifyDomainAttestationSignature(params: {
     return false
   }
 }
+
+// ---------------------------------------------------------------------------
+// Transparent application-layer chunking for session payloads > 32 KiB
+// Keeps every WebSocket frame strictly under the 65,536-byte relay frame limit.
+// ---------------------------------------------------------------------------
+
+export const RELAY_CHUNK_TYPE = 'lotus_relay_chunk_v1' as const
+/** Max raw UTF-8 bytes per chunk slice (24 KiB -> ~32 KiB base64url -> ~44 KiB wire frame, well under 64 KiB WS limit). */
+export const RELAY_CHUNK_MAX_SLICE_BYTES = 24_576 as const
+/** Payloads up to this raw UTF-8 byte length are sent as a single unchunked frame. */
+export const RELAY_SINGLE_FRAME_MAX_BYTES = 32_768 as const
+export const RELAY_CHUNK_MAX_TOTAL = 256 as const
+export const RELAY_CHUNK_MAX_ASSEMBLED_BYTES =
+  RELAY_CHUNK_MAX_SLICE_BYTES * RELAY_CHUNK_MAX_TOTAL
+const RELAY_CHUNK_ID_RE = /^[A-Za-z0-9_-]{1,80}$/
+const RELAY_CHUNK_TTL_MS = 60_000
+const RELAY_CHUNK_MAX_PENDING_GROUPS = 16
+const chunkTextDecoder = new TextDecoder('utf-8', { fatal: true })
+
+export interface RelayChunkFrame {
+  readonly type: typeof RELAY_CHUNK_TYPE
+  readonly chunkId: string
+  readonly index: number
+  readonly total: number
+  readonly data: string
+}
+
+/**
+ * Splits a serialized JSON payload into chunk frames when its UTF-8 byte length
+ * exceeds `RELAY_SINGLE_FRAME_MAX_BYTES`. Returns `null` when it fits in a
+ * single standard frame (100% backwards-compatible).
+ */
+export function splitRelayPayloadIntoChunks(
+  jsonText: string,
+  chunkId: string,
+): RelayChunkFrame[] | null {
+  const bytes = utf8Bytes(jsonText)
+  if (bytes.length <= RELAY_SINGLE_FRAME_MAX_BYTES) {
+    return null
+  }
+  if (bytes.length > RELAY_CHUNK_MAX_ASSEMBLED_BYTES) {
+    throw new RelayCryptoError(
+      'INVALID_PADDING',
+      `Relay payload (${bytes.length} bytes) exceeds max chunked size (${RELAY_CHUNK_MAX_ASSEMBLED_BYTES} bytes).`,
+    )
+  }
+  if (!RELAY_CHUNK_ID_RE.test(chunkId)) {
+    throw new RelayCryptoError('INVALID_ENVELOPE', 'Invalid relay chunkId.')
+  }
+  const total = Math.ceil(bytes.length / RELAY_CHUNK_MAX_SLICE_BYTES)
+  const frames: RelayChunkFrame[] = []
+  for (let index = 0; index < total; index += 1) {
+    const start = index * RELAY_CHUNK_MAX_SLICE_BYTES
+    const end = Math.min(start + RELAY_CHUNK_MAX_SLICE_BYTES, bytes.length)
+    frames.push({
+      type: RELAY_CHUNK_TYPE,
+      chunkId,
+      index,
+      total,
+      data: base64UrlEncode(bytes.subarray(start, end)),
+    })
+  }
+  return frames
+}
+
+interface PendingChunkGroup {
+  readonly total: number
+  readonly createdAt: number
+  readonly parts: Map<number, Uint8Array>
+  totalBytes: number
+}
+
+export type RelayChunkFeedResult =
+  | null
+  | { readonly complete: false }
+  | { readonly complete: true; readonly payload: Record<string, unknown> }
+
+/**
+ * Stateful reassembler for `lotus_relay_chunk_v1` session frames.
+ * Bounded by max concurrent groups, max total chunks, max assembled bytes, and TTL.
+ */
+export class RelayChunkAssembler {
+  private readonly groups = new Map<string, PendingChunkGroup>()
+
+  clear(): void {
+    this.groups.clear()
+  }
+
+  feed(data: Record<string, unknown>, nowMs: number = Date.now()): RelayChunkFeedResult {
+    if (data.type !== RELAY_CHUNK_TYPE) {
+      return null
+    }
+    for (const [id, group] of this.groups.entries()) {
+      if (nowMs - group.createdAt > RELAY_CHUNK_TTL_MS) {
+        this.groups.delete(id)
+      }
+    }
+
+    const chunkId = data.chunkId
+    const index = data.index
+    const total = data.total
+    const encoded = data.data
+    if (
+      typeof chunkId !== 'string' ||
+      !RELAY_CHUNK_ID_RE.test(chunkId) ||
+      typeof total !== 'number' ||
+      !Number.isInteger(total) ||
+      total < 2 ||
+      total > RELAY_CHUNK_MAX_TOTAL ||
+      typeof index !== 'number' ||
+      !Number.isInteger(index) ||
+      index < 0 ||
+      index >= total ||
+      typeof encoded !== 'string' ||
+      encoded.length === 0
+    ) {
+      return { complete: false }
+    }
+
+    let slice: Uint8Array
+    try {
+      slice = base64UrlDecode(encoded)
+    } catch {
+      return { complete: false }
+    }
+    if (slice.length === 0 || slice.length > RELAY_CHUNK_MAX_SLICE_BYTES) {
+      return { complete: false }
+    }
+
+    let group = this.groups.get(chunkId)
+    if (!group) {
+      if (this.groups.size >= RELAY_CHUNK_MAX_PENDING_GROUPS) {
+        const oldestKey = this.groups.keys().next().value
+        if (oldestKey !== undefined) this.groups.delete(oldestKey)
+      }
+      group = { total, createdAt: nowMs, parts: new Map(), totalBytes: 0 }
+      this.groups.set(chunkId, group)
+    } else if (group.total !== total) {
+      this.groups.delete(chunkId)
+      return { complete: false }
+    }
+
+    if (!group.parts.has(index)) {
+      if (group.totalBytes + slice.length > RELAY_CHUNK_MAX_ASSEMBLED_BYTES) {
+        this.groups.delete(chunkId)
+        return { complete: false }
+      }
+      group.parts.set(index, slice)
+      group.totalBytes += slice.length
+    }
+
+    if (group.parts.size < group.total) {
+      return { complete: false }
+    }
+
+    this.groups.delete(chunkId)
+    const assembled = new Uint8Array(group.totalBytes)
+    let offset = 0
+    for (let i = 0; i < group.total; i += 1) {
+      const part = group.parts.get(i)
+      if (!part) return { complete: false }
+      assembled.set(part, offset)
+      offset += part.length
+    }
+
+    try {
+      const parsed: unknown = JSON.parse(chunkTextDecoder.decode(assembled))
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { complete: false }
+      }
+      return { complete: true, payload: parsed as Record<string, unknown> }
+    } catch {
+      return { complete: false }
+    }
+  }
+}

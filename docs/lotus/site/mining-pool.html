@@ -332,7 +332,7 @@
 </tr></thead><tbody>
 <tr>
 <td><code>getminingjob</code></td>
-<td><code>worker_id</code> defaults to <code>&quot;default&quot;</code>. Optional <code>longpoll</code> is a boolean and defaults to false.</td>
+<td><code>worker_id</code> defaults to <code>&quot;default&quot;</code>. Optional <code>longpoll</code> is a boolean and defaults to false. Optional <code>message</code> is a string for the coinbase (see <a href="#coinbase-message">Coinbase message</a>).</td>
 <td>Job object. Long poll waits for a change of the active tip or shutdown, up to 15 seconds, before requesting a job.</td>
 </tr>
 <tr>
@@ -401,6 +401,10 @@
 <td><code>sse</code>, <code>format</code></td>
 <td><code>sse=1</code>, <code>sse=true</code> or <code>format=sse</code> selects SSE as <code>Accept: text/event-stream</code> does.</td>
 </tr>
+<tr>
+<td><code>message</code></td>
+<td>Optional bytes, at most 1,024, percent-encoded (<code>+</code> is a space), for the coinbase of a block found on the job. See <a href="#coinbase-message">Coinbase message</a>. Absent or empty asks for none.</td>
+</tr>
 </tbody></table></div>
 <h3 id="errors">Errors</h3>
 <ul>
@@ -467,8 +471,20 @@
 <td><code>operator_fee_bps</code>, <code>operator_address</code>, <code>operator_commission_sats</code>, <code>worker_reward_sats</code></td>
 <td>Commission basis points, operator address or empty string at zero basis points, commission atoms, and total atoms the coinbase pays to workers in this job.</td>
 </tr>
+<tr>
+<td><code>message_included</code>, <code>message_max_bytes</code></td>
+<td>Present only when the request carried a message: whether the job's coinbase carries it, and the most bytes a message may be (1,024).</td>
+</tr>
 </tbody></table></div>
 <p>A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps and skips 0. A worker's first share target is the network's proof-of-work limit (on regtest, a target that is 75% of the hash space). The target then follows the worker's last eight share intervals: it tightens by up to 75% on mainnet and testnet (15% on regtest) when the average interval is under 80% of <code>-pooltargetspacing</code>, and loosens by 15% to 100% when it is over 125%, never above its first value and never below the network limit shifted right by 32 bits (6 on regtest).</p>
+<h3 id="coinbase-message">Coinbase message</h3>
+<p>A worker may send a message with its job request: the <code>message</code> query parameter of <code>/pool/jobs</code>, or the third parameter of <code>getminingjob</code>. The pool pushes its bytes, unchanged, as the last data push of the job's coinbase data, after the block height, <code>OP_0</code> and the job's 16-byte tag. A block found on that job carries the message; the explorer shows a push that is readable text as the block's coinbase message.</p>
+<ul>
+<li>A message may be at most 1,024 bytes (<code>POOL_MAX_MESSAGE_BYTES</code>). This is a pool rule; the consensus limits (coinbase data of at most 8,192 bytes, a coinbase of at most 10,000 bytes) are unchanged.</li>
+<li>A message of up to 1,024 bytes always goes in. When the payouts leave too little room, the job pays fewer workers: the payout rule (see <a href="#payout-calculation">Who is paid</a>) runs with just enough fewer worker outputs, at most 23 fewer (each takes about 45 bytes). The rule itself picks who is paid with fewer outputs, the heaviest unpaid work first and the oldest after, so those left out are the ones it would have reached last; no new choice is made. The worker reward is the same, split among those paid; the workers left out keep their unpaid work, and later blocks pay it as usual.</li>
+<li>A longer message is left out, and the job is handed out without it (<code>message_included: false</code>, with <code>message_max_bytes</code>). The pool does not shorten it.</li>
+<li>A request without a message gets the job it got before, with no message fields.</li>
+</ul>
 <h2 id="work-and-submission">Work and submission</h2>
 <ul>
 <li>Check the chain and proof-of-work descriptor from <code>getchainconfig</code> before mining.</li>
@@ -587,7 +603,7 @@
 <ul>
 <li>Worker status (<code>getpoolworker</code>, <code>GET /pool/stats?worker=</code>) includes <code>worker_id</code>, <code>nonce_prefix</code>, <code>share_target</code>, <code>accepted_shares</code>, <code>rejected_shares</code>, <code>worker_blocks_found</code>, <code>cumulative_work</code>, <code>estimated_hashrate</code>, <code>is_newsletter_subscriber</code>, <code>newsletter_credits_usd_cents</code>, <code>subscription_unlocked</code>, plus the pool-wide observations <code>active_workers</code>, <code>pool_hashrate</code>, <code>blocks_found</code> and <code>unpaid_recipients</code>.</li>
 <li>Known workers also return <code>nonce_prefix_hex</code>.</li>
-<li>It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job.</li>
+<li>It also returns <code>unpaid_weight</code>, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, <code>paid_next_block</code>, whether a block found now would pay that address, and <code>expected_payment_sats</code>, how much, on the terms of the last job. When a job on the same tip pays fewer workers to make room for a message, <code>paid_next_block</code> is true only if that job would pay the address too, and <code>expected_payment_sats</code> is the smaller of the two payments.</li>
 <li>These change with every share the pool accepts.</li>
 <li>An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.</li>
 <li>Reading its stats leaves it unregistered.</li>

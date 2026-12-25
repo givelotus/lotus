@@ -126,8 +126,8 @@
     "ecosystem": "생태계",
     "faq": "자주 묻는 질문",
     "support": "후원하기",
+    "donate": "기부",
     "socialLinks": "소셜 및 후원",
-    "supportPatreon": "Patreon에서 후원",
     "tour": "투어",
     "useGroup": "사용하기",
     "buildGroup": "개발하기",
@@ -175,7 +175,7 @@
       "ctaWhy": "왜 Lotus인가요?",
       "ctaDevelopers": "개발자용",
       "ctaTour": "경제 투어 보기 →",
-      "launchBanner": "메인넷 2026년 12월 21일(20:50 UTC · 동지) 출시 · 오늘 공개 테스트넷 체험하기",
+      "launchBanner": "Lotus 메인넷 가동 중 · 2026년 12월 21일 20:50 UTC, 동지에 출시",
       "ctaMineVase": "Vase에서 무료 채굴 (~5분) →",
       "countdownUnits": {
         "d": "일",
@@ -366,7 +366,7 @@
       },
       "card3": {
         "title": "규율을 강제하는 화폐 출구",
-        "body": "Lotus가 의미를 갖기 위해 모든 국가 통화를 대체할 필요는 없습니다. 은행의 중개나 기업의 킬스위치 없이 실제로 쓸 수 있는 출구를 평범한 사람들이 충분히 쥐게 되면, 정부는 끝없는 적자와 전쟁 비용을 대려고 당신의 월급을 조용히 빼먹을 수 없게 됩니다."
+        "body": "Lotus가 의미를 갖기 위해 모든 국가 통화를 대체할 필요는 없습니다. 충분한 일반인이 은행 중개나 기업의 차단 스위치 없이 쓸 수 있는 출구를 쥐게 되면, 정부는 끝없는 적자와 전쟁을 위해 월급을 빼앗아 쓸 수 없게 됩니다."
       },
       "card4": {
         "title": "가족, 공동체, 지구를 위한 더 긴 지평",
@@ -472,14 +472,14 @@
       },
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
-        "title": "일상 화폐는 언제 실제로 뒤집히는가?",
-        "body": "오늘의 XPI 0%에서 출발합니다. 인플레이션, 사람들의 습관 고수 정도, 신규 참여자 유입 속도를 조절해 일상 거래가 언제 뒤집히고 언제 법정화폐가 버티는지 확인해 보세요.",
+        "title": "일상 화폐는 언제 실제로 전환될까?",
+        "body": "오늘 0% XPI에서 시작하세요. 인플레이션, 습관에 머무르는 정도, 신규 참여자 유입 속도를 조절해 일상 거래가 언제 XPI로 전환되고 언제 법정화폐가 버티는지 확인해 보세요.",
         "cta": "통화 경쟁 랩 실행 →"
       }
     },
     "closing": {
       "line": "페이월 없음. 사전 채굴 없음, 진입 비용 없음. 당신이 채굴하고, 당신이 키를 쥡니다.",
-      "sub": "메인넷은 2026년 12월 21일 동지 20:50 UTC에 출시됩니다. 오늘 Vase를 열면 약 5분 만에 공개 테스트넷에서 채굴을 시작할 수 있습니다.",
+      "sub": "메인넷은 2026년 12월 21일 동지 20:50 UTC에 가동을 시작했습니다. Vase를 열면 약 5분 만에 채굴을 시작할 수 있습니다. 먼저 연습해 보고 싶다면 공개 테스트넷도 계속 이용할 수 있습니다.",
       "ctaMine": "Vase에서 무료 채굴 시작 (~5분) →"
     }
   },
@@ -488,7 +488,7 @@
     "metaDescription": "Lotus(XPI)는 평범한 사람들이 실제로 쓸 수 있는 Proof-of-Work 디지털 현금입니다. 2분 블록, 검증된 지갑 출력, 작업량에 연동된 공급, 그리고 진입 비용 $0.",
     "status": "P2P Proof-of-Work 디지털 현금",
     "heading": "왜 Lotus인가요?",
-    "lead1": "오늘날 대부분의 돈은 이자가 붙는 은행 대출로 유통에 들어가, 일하는 가정에 조용히 세금을 매겨 월급날만 기다리며 버티게 만듭니다. Bitcoin은 허가 없는 화폐가 작동함을 증명했지만, 작은 블록 한도와 급격한 반감기 절벽 때문에 쓰는 돈이 아니라 쥐고만 있는 자산이 되고 말았습니다.",
+    "lead1": "오늘날 돈의 대부분은 이자가 붙는 은행 대출로 풀리며 일하는 가정을 월급날만 기다리게 만듭니다. Bitcoin은 허가 없는 화폐가 작동함을 증명했지만, 작은 블록 한도와 급격한 반감기 절벽 때문에 쓰는 돈이 아니라 쥐고 있는 자산이 되었습니다.",
     "lead2Strong": "Lotus (XPI)는 누구나 무료로 합류할 수 있는 개방형 프리마인 제로 화폐 네트워크입니다",
     "lead2After": ", 내 컴퓨터에서 곧바로 시작할 수 있습니다. 작업량에 연동된 Proof-of-Work 발행, 블록 사이의 Snowstorm 합의, 사전 지갑 검증을 결합해 정직한 노동과 꾸준한 저축이 가치를 지키게 합니다.",
     "cta": {
@@ -593,7 +593,7 @@
       "heading": "결핍은 인간의 시야를 좁힙니다",
       "body1": "『Science』(Mani et al. 2013, Haushofer & Fehr 2014)와 『Quarterly Journal of Economics』(Becker & Mulligan 1997, Falk et al. 2018)의 동료심사 연구는 만성적인 재정 스트레스와 인플레이션이 시간 선호를 직접적으로 단축시켜, 가정이 이번 주를 버티기 위해 내일을 포기하게 만든다는 사실을 보여 줍니다.",
       "body2": "화폐 시스템이 일하는 가정을 늘 벼랑 끝에 세워 두면 그 피해는 통장 잔고를 훨씬 넘어섭니다. 사회적 신뢰가 무너지고, 가정은 결혼과 출산을 미루며, 범죄 압력이 높아지고, 영아 생존율이 악화되며, 단기적인 생태계 약탈이 가속됩니다.",
-      "honest": "건전한 화폐만으로 인간의 모든 문제가 해결되지는 않으며, 그렇게 주장하지도 않겠습니다. 개방적이고 노동에 기반한 화폐 규칙이 할 수 있는 일은, 일해서 먹고사는 사람들에게 불리하게 돌아가는 조용한 장치를 멈추는 것입니다.",
+      "honest": "건전한 화폐만으로 인간의 모든 문제가 해결되지는 않으며, 그렇게 꾸미지도 않겠습니다. 열려 있고 작업으로 뒷받침되는 화폐 규칙이 할 수 있는 일은 일해서 먹고사는 사람들에게 불리하게 작동하는 구조를 멈추는 것입니다.",
       "ctaCredit": "신용화폐 랩 탐색",
       "ctaBitcoin": "Bitcoin 경제 랩 탐색",
       "ctaCompetition": "USD vs. BTC vs. XPI 탐색"
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Lotus (XPI) 노드 및 도구 다운로드",
-    "metaDescription": "검증된 Lotus (XPI) 테스트넷 노드 바이너리, Lotus Compiler, Vase Web 지갑, 적합성 테스트 벡터 다운로드.",
+    "metaDescription": "검증된 Lotus (XPI) 노드 바이너리, Lotus Compiler, Vase Web 지갑, 적합성 테스트 벡터 다운로드.",
     "heading": "다운로드",
-    "lead": "검증된 Lotus 테스트넷 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
+    "lead": "검증된 Lotus 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
     "node": {
       "tag": "노드",
       "titlePrefix": "Lotus 노드 (",
       "titleSuffix": ")",
-      "body": "내장 Chronik 인덱싱과 WebSocket 피어링을 갖춘 풀 테스트넷 노드. 사전 빌드된 tarball은 Linux x86-64 대상이며, macOS나 ARM64에서는 아래 안내에 따라 소스에서 직접 빌드하세요.",
+      "body": "메인넷과 공개 테스트넷을 모두 지원하는 풀 노드로, Chronik 인덱싱과 WebSocket 피어링이 내장되어 있습니다. 사전 빌드된 아카이브는 Linux x86-64, Linux ARM64, Apple Silicon macOS용으로 제공되며, 모든 파일은 이 페이지 아래쪽에 정리되어 있습니다. 그 밖의 시스템에서는 소스에서 빌드하세요.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "릴리스 노트",
       "linuxSetup": "Linux 설정 가이드",
-      "sourceBuild": "macOS / ARM64 빌드"
+      "sourceBuild": "소스에서 빌드"
     },
     "miner": {
       "tag": "채굴기",
@@ -713,10 +713,10 @@
     "wallet": {
       "tag": "지갑 · Web",
       "title": "Vase Web 지갑",
-      "body": "아무것도 설치하지 않고 브라우저에서 테스트넷 XPI를 주고받으세요. 네이티브 iOS·Android 지갑은 아직 개발 중입니다.",
+      "body": "아무것도 설치하지 않고 브라우저에서 XPI를 주고받으세요. Vase는 메인넷으로 열리며, 연습용으로 공개 테스트넷으로 전환할 수 있습니다. 네이티브 iOS·Android 지갑은 아직 개발 중입니다.",
       "ctaOpen": "Vase Web 열기",
       "ctaStatus": "Vase Web 상태",
-      "ctaNative": "Vase 네이티브"
+      "ctaInstall": "Vase 앱 설치"
     },
     "vectors": {
       "tag": "적합성 · rev 00505898",
@@ -731,15 +731,15 @@
       "lead": "릴리스 파이프라인이 배포한 모든 빌드와 체크섬을 모았습니다. 실행하기 전에 반드시 SHA256SUMS와 대조하세요.",
       "node": {
         "title": "Lotus 노드",
-        "body": "현재 Lotus 노드 릴리스. 메인넷 출시 전까지는 테스트넷 빌드가 제공됩니다."
+        "body": "현재 Lotus 노드 릴리스. 같은 노드로 메인넷과 공개 테스트넷을 모두 실행할 수 있습니다."
       },
       "miner": {
         "title": "Lotus GPU 채굴기",
         "body": "macOS, Linux, Windows용 사전 빌드된 OpenCL GPU 채굴기 패키지로 SHA256SUMS 검증을 제공합니다."
       },
-      "legacy": {
-        "title": "Lotus Legacy(v1) 노드",
-        "body": "원래 Lotus 체인의 노드로, Chronik 인덱서가 내장되어 있습니다."
+      "vase": {
+        "title": "Vase 지갑",
+        "body": "데스크톱, Android, 브라우저용 Vase 사전 출시 빌드입니다. 앱 스토어에 출시될 때까지 직접 설치하세요."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +763,19 @@
       "note": "테스트넷 체인은 초기화될 수 있으므로 새 테스트 키를 사용하세요. 로컬 JSON-RPC 및 Chronik 조회 방법은 {apiGuide}를 참고하세요.",
       "apiGuideLink": "개발자 API 가이드"
     },
+    "nodeWallet": {
+      "link": "노드 지갑",
+      "heading": "노드에 내장된 지갑 열기",
+      "intro": "Lotus 노드에는 지갑이 함께 들어 있습니다. 노드가 같은 컴퓨터의 브라우저에 보여 주는 웹 앱이며, 따로 설치할 것은 없습니다. Linux 또는 macOS에서 노드를 실행해 둔 채로 {dir} 내부에서 두 번째 터미널을 열고 노드에 링크를 요청하세요.",
+      "mainnetLabel": "노드를 메인넷(기본값)으로 시작한 경우:",
+      "mainnetAria": "메인넷 노드 지갑 링크 받기",
+      "testnetLabel": "위 단계에 따라 테스트넷 노드를 시작한 경우:",
+      "testnetAria": "테스트넷 노드 지갑 링크 받기",
+      "open": "명령을 실행하면 {field}라는 단어 뒤에 링크가 표시됩니다. 링크는 메인넷에서는 {mainnetUrl}, 테스트넷에서는 {testnetUrl}로 시작합니다. 같은 컴퓨터의 브라우저에서 링크를 열면 이미 로그인된 상태로 지갑이 열립니다. 거기에서 지갑을 새로 만들거나 기존 지갑을 열 수 있습니다.",
+      "expiry": "링크는 한 번만 쓸 수 있고 2분이 지나면 만료됩니다. 새 링크가 필요할 때마다 명령을 다시 실행하고, 링크를 다른 사람과 공유하지 마세요.",
+      "keys": "지갑 키는 내 컴퓨터의 노드 안에 그대로 남습니다. 일상 결제용으로 더 가벼운 지갑을 원한다면 {vase}를 사용하세요.",
+      "testnetNote": "테스트넷 XPI에는 금전적 가치가 없습니다."
+    },
     "compilerInstall": {
       "heading": "Lotus 컴파일러 설치 ({pkg} {version})",
       "npmIntro": "npm(Node.js 20+)에서 배포된 {pkg}({version}) CLI를 설치하면 {compileCmd}, {shortCmd}, {tokenCmd} CLI 및 내장 Edition 2026.3 {stdPkg} 패키지가 제공됩니다. 전체 예제는 {gallery}에서 살펴보세요:",
@@ -781,10 +794,11 @@
     },
     "moreResources": {
       "heading": "더 많은 리소스",
-      "body": "{sdks}를 살펴보거나, {wallets}, 이전 노드 바이너리는 {legacy}를 방문하세요.",
+      "body": "{sdks} 또는 {wallets}를 살펴보세요.",
+      "legacyNote": "Lotus Legacy 노드 다운로드 제공이 종료되었습니다. {legacy}.",
       "sdksLink": "SDK 및 프로토콜 스택",
       "walletsLink": "지갑을 선택하거나",
-      "legacyLink": "Lotus Legacy (v1) 릴리스 아카이브",
+      "legacyLink": "이유는 Lotus Legacy 페이지에서 확인하세요",
       "domainNoticeLink": "Lotus 공식 도메인 확인 (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -970,7 +984,7 @@
       "typical": "일반적인 경우",
       "late": "늦은 경우",
       "note": "AVU 기준 표시(1 AVU = 1 kWh ≈ 2026년 USD 기준 {rate}). 수수료 소각과 보수적인 연 0~0.5% 자발적 소각을 반영해 {avu} 부근(2026년 USD 기준 {usd})에 안착합니다. 자발적 소각이 연 1~2%에 이르면 순발행량이 0에 가까워지거나 디플레이션으로 전환됩니다. 눈금 한 칸마다 10배씩 커집니다.",
-      "alt": "한 칸마다 10배씩 커지는 로그 스케일로 나타낸 AVU 기준 XPI 구매력 시뮬레이션 차트. 1 XPI는 {start} 훨씬 아래에서 출발해 일반적 돌파 구간에서 약 {tip}에 도달한 뒤, {peak} 부근에서 정점을 찍고 {settle} 안팎에 안착합니다."
+      "alt": "한 칸마다 열 배씩 커지는 로그 축에서 AVU 기준 XPI 모의 구매력 그래프. 1 XPI는 {start}보다 훨씬 아래에서 시작해 전형적인 채택 전환기에 약 {tip}에 도달한 뒤 {peak} 부근에서 정점을 찍고 {settle} 근처로 안정됩니다."
     },
     "inflation": {
       "title": "달러 인플레이션 및 하이퍼인플레이션 시 명목 USD 가격",
@@ -1058,7 +1072,7 @@
         "name": "도약",
         "when": "{year}년 무렵",
         "point1": "성장이 돌파하는 시점에 {users}명이 활발히 이용",
-        "point2": "돌파 시점에 {price}에 도달한 뒤 약 {years}년 후 {peak} 부근 정점까지 상승"
+        "point2": "채택 전환기에 {price}에 도달한 뒤 약 {years}년 후 {peak} 부근 정점까지 상승"
       },
       "settle": {
         "name": "안착",
@@ -1100,7 +1114,7 @@
       "townAria": "150명의 시뮬레이션 이웃 에이전트로 구성된 실시간 채택 그리드",
       "kpiGlobalShare": "세계 인구 70억 대비 비율",
       "noTipShort": "전환 없음",
-      "noTipBadge": "60년 내 글로벌 전환 없음",
+      "noTipBadge": "60년간 글로벌 전환 없음",
       "regime_slow": "느림",
       "regime_modest": "보통",
       "regime_fast": "빠름",
@@ -1138,6 +1152,7 @@
       "badge": "활발히 개발 중",
       "heading": "Vase Mobile (iOS 및 Android)",
       "body": "App Store와 Google Play 출시에 앞서, 동일한 로컬 자체 보관과 서명 전 검증 기능을 모바일 하드웨어에 담기 위해 iOS와 Android용 네이티브 폰 지갑을 Dart와 Flutter로 개발하고 있습니다.",
+      "install": "사전 출시 빌드 설치 →",
       "link": "GitHub에서 진행 상황 보기 →"
     },
     "rapture": {
@@ -1428,7 +1443,7 @@
       "heading": "왜 Venmo와 1세대 암호화폐보다 나을까요?",
       "venmo": {
         "title": "Venmo 및 결제 앱과 비교하면",
-        "body": "결제 앱은 자동 필터가 계정을 동결하거나 매 판매마다 2%~3%를 떼어 가기 전까진 멀쩡해 보입니다. 그사이 밑바탕의 달러는 조용히 구매력을 잃어 가죠. Lotus는 내 지갑에서 상대 지갑으로, 전 세계 어디든 1센트 미만 수수료로 직행합니다."
+        "body": "결제 앱은 자동 필터가 계정을 동결하거나 매출의 2%~3%를 떼어가기 전까지는 멀쩡해 보이지만, 그 아래의 달러는 구매력을 잃어가고 있습니다. Lotus는 지구 어디서나 1센트도 안 되는 수수료로 내 지갑에서 상대 지갑으로 바로 이동합니다."
       },
       "crypto": {
         "title": "1세대 암호화폐와 비교하면",
@@ -1708,7 +1723,7 @@
     "wedges": {
       "eyebrow": "채택이 시작되는 곳",
       "heading": "순환 채택이 가장 빠르게 시작되는 곳",
-      "intro": "도시 전체가 하룻밤에 바뀌기를 기다릴 필요는 없습니다. 은행과 카드 결제사가 이미 과도한 수수료를 떼거나 문전박대하는 현장에서 사람들이 가장 먼저 Lotus를 찾습니다.",
+      "intro": "마을 전체가 하룻밤에 바뀔 때까지 기다릴 필요는 없습니다. 은행과 카드사가 이미 과도한 수수료를 떼어가거나 계정을 막는 곳에서 사람들이 먼저 Lotus를 찾습니다.",
       "cards": {
         "corridors": {
           "title": "고인플레이션 및 해외 송금 경로",
@@ -1739,7 +1754,7 @@
         "heavy": "고빈도 (4명/월)"
       },
       "kpi": {
-        "tipping": "일반적 임계점",
+        "tipping": "전형적 전환 시점",
         "saved": "전량 보유 대비",
         "yr10": "10년차 가치 (AVU)"
       },
@@ -2027,22 +2042,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Lotus 거래소 연동",
-    "metaDescription": "거래소와 수탁 기관이 공개 테스트넷에서 Lotus (XPI) 입출금과 Chronik 인덱싱을 연동하는 방법.",
+    "metaDescription": "거래소와 수탁 기관이 공개 테스트넷에서 검증한 뒤 메인넷에서 Lotus (XPI) 입출금과 Chronik 인덱싱을 연동하는 방법.",
     "backToDevelopers": "개발자",
     "heading": "Lotus 거래소 연동",
-    "leadBefore": "공개 테스트넷 전용: 아직 메인넷 입금을 활성화하지 마세요. 이 가이드는 거래소와 수탁 팀이 Lotus (XPI) 입출금과 회계를 연동·검증하는 데 필요한 모든 내용을 다룹니다. 테스트넷은 Bech32m txpi1 주소(메인넷은 xpi1)를 사용하며 Lotus Legacy의 lotus_ 주소와 절대 섞이지 않습니다. 모든 구성은 동일한",
+    "leadBefore": "Lotus 메인넷이 가동 중입니다. 이 가이드는 거래소와 수탁 팀이 Lotus (XPI) 입출금과 회계를 연동·검증하는 데 필요한 모든 내용을 다룹니다. 메인넷은 Bech32m xpi1 주소(테스트넷은 txpi1)를 사용하며 Lotus Legacy의 lotus_ 주소와 절대 섞이지 않습니다. 모든 구성은 동일한",
     "leadAfter": "노드와 내장 Chronik 인덱서 위에서 동작합니다.",
     "parameters": {
       "heading": "네트워크 매개변수 및 연동 고정값(pin)",
-      "introBefore": "먼저 Lotus 테스트넷(테스트 XPI는 현금 가치가 없음)에서 연동을 검증한 뒤, 실제 마켓을 열기 전에 승인된 메인넷 릴리스, 제네시스 해시, 블록 1 체크포인트, 서명용",
+      "introBefore": "먼저 Lotus 테스트넷(테스트 XPI는 현금 가치가 없음)에서 연동을 검증한 뒤, 실제 마켓을 열기 전에 승인된 메인넷 릴리스, 제네시스 해시, 서명용",
       "introAfter": "을(를) 고정(pin)하세요.",
       "colParam": "매개변수",
       "colSpec": "명세",
       "colRequirement": "운영 요구사항",
       "pins": {
         "addressPrefix": {
-          "param": "주소 접두사 (테스트넷)",
+          "param": "주소 접두사 (메인넷 / 테스트넷)",
           "note": "입금 주소를 할당하기 전에 고정된 네트워크와 대조해 검증하세요."
+        },
+        "genesis": {
+          "param": "메인넷 제네시스 블록",
+          "note": "입금을 받기 전에 노드가 블록 0의 해시로 이 값을 반환하는지 확인하세요."
         },
         "baseUnit": {
           "param": "기본 회계 단위",
@@ -2076,7 +2095,7 @@
       "step1": {
         "title": "시작 시 노드 및 Chronik 고정(pin) 검증",
         "p1": "검토된 단일",
-        "p2": "릴리스를 내장 Chronik 인덱서와 함께 실행하세요. 시작 또는 재시작할 때마다 제네시스 블록, 블록 1 체크포인트, 서명용",
+        "p2": "릴리스를 내장 Chronik 인덱서와 함께 실행하세요. 시작 또는 재시작할 때마다 제네시스 블록, 서명용",
         "p3": ", 주소 접두사, RPC 네트워크 선택자를 검증하세요. 고정 값이 하나라도 다르면 입출금을 자동으로 일시 중지해야 합니다."
       },
       "step2": {
@@ -2175,7 +2194,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Lotus Legacy (Lotus v1)의 노드 릴리스, SHA-256 체크섬, v1 프로토콜 사양 아카이브.",
+    "metaDescription": "Lotus Legacy 노드 다운로드 제공을 종료한 이유와 Lotus Legacy (Lotus v1)의 v1 프로토콜 사양 아카이브.",
     "banner": {
       "aria": "아카이브 안내",
       "strong": "아카이브 문서:",
@@ -2184,17 +2203,13 @@
       "domainNoticeLink": "공식 도메인 및 계보 안내 보기 →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Lotus Legacy (Lotus v1)용으로 보관된 노드 바이너리, 체크섬, 프로토콜 사양입니다. 기존 lotus_ 체인 잔액은 v1에 남으며 새로 출발한 xpi1 메인넷으로 이전되지 않습니다.",
-    "releases": {
-      "heading": "노드 릴리스 · v11.6.1",
-      "intro": "아직 Lotus Legacy 노드를 운영하는 분들을 위해 Give Lotus가 2026년 10월 14일에 배포했습니다. 바이너리를 실행하기 전에 반드시 배포자 목록과 SHA-256 해시를 대조하세요.",
-      "macosLink": "Lotus Legacy v11.6.1 · Apple Silicon용 macOS (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · x86-64용 Linux (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · 릴리스 노트 및 소스 아카이브",
-      "checksumsLink": "SHA-256 체크섬",
-      "verifyHeading": "다운로드 검증하기",
-      "verifyBefore": "다운로드한 아카이브의 SHA-256 해시를 다음 파일의 해당 줄과 대조하세요:",
-      "verifyAfter": "의 해당 항목과 비교하세요. macOS에서는 다운로드 디렉터리에서 다음을 실행하세요:"
+    "lead": "Lotus Legacy (Lotus v1)용으로 보관된 프로토콜 사양입니다. 기존 lotus_ 체인 잔액은 v1에 남으며 새로 출발한 xpi1 메인넷으로 이전되지 않습니다.",
+    "retired": {
+      "heading": "Lotus Legacy 노드 다운로드 제공이 종료되었습니다",
+      "body": "Lotus Legacy 체인은 이제 서로 다른 두 그룹이 유지하고 있으며, 각 그룹이 규칙을 변경했습니다. 저희가 마지막으로 배포한 Legacy 노드 12.8은 어느 쪽 변경도 구현하지 않아 더 이상 어느 체인도 따라갈 수 없습니다. 이곳에서는 더 이상 제공하지 않습니다.",
+      "lotusRoot": "Lotus Root(LotusDevOrg, 12.5 시리즈)는 2026년 12월 16일에 Legacy를 병합 채굴 체인으로 바꾸었습니다. 이제 블록은 Bitcoin, eCash, Bitcoin Cash 또는 Litecoin의 블록에 앵커되어야 하며, 각 부모 체인이 연속으로 채굴할 수 있는 블록 수에 제한이 있습니다.",
+      "lotusia": "Lotusia(LotusiaStewardship, 12.2 시리즈)는 2026년 12월 21일부터 모든 트랜잭션이 −2 sats 값의 고정 마커 출력으로 끝나도록 요구하며, 모든 서명을 자체 체인에 묶습니다. 이 규칙들은 리플레이 보호를 위해 추가된 것으로, 자체 체인용으로 만든 트랜잭션이 Lotus Root 체인에서 반복될 수 없게 합니다.",
+      "closing": "저희는 두 체인 중 어느 것도 유지하지 않습니다. 저희가 하는 일은 2026년 12월 21일 새로운 제네시스 블록에서 출범한 Lotus입니다. Lotus Legacy의 코인은 여러분이 따르는 Legacy 체인에 그대로 남습니다. 노드 소프트웨어는 해당 체인의 관리자에게 문의하세요."
     },
     "specs": {
       "heading": "프로토콜 명세 (Lotus v1)",
@@ -2537,7 +2552,7 @@
       "householdsLabel": "시뮬레이션 가구 수",
       "householdsHint": "50가구의 작은 마을부터 1,000가구 규모의 도시까지 조정할 수 있습니다.",
       "lotusMonopolyLabel": "Lotus를 100% 독점으로 시작",
-      "lotusMonopolyHint": "기본값은 꺼짐이므로 Lotus가 법정화폐와 완전히 같은 초기 자산 분포를 물려받습니다. 켜면 보유자 1명에게 전체 XPI의 100%를 몰아주고 채굴과 거래가 독점을 깰 수 있는지 확인합니다."
+      "lotusMonopolyHint": "기본값은 꺼짐으로, Lotus가 법정화폐와 똑같은 초기 자산 분포를 이어받습니다. 켜면 1명의 보유자에게 전체 XPI의 100%를 넘겨 채굴과 거래가 독점을 깨는지 확인할 수 있습니다."
     },
     "presets": {
       "current_2026": "2026년 현재",
@@ -2649,7 +2664,7 @@
     "after": {
       "cyclesHeading": "금리 위원회와 CPI 개편이 경기 진폭을 키우는 이유",
       "cyclesP1": "중앙은행 위원회는 늘 백미러만 보며 운전합니다. 먼저 경기 침체가 후행 지표 보고서에 나타나야 하고, 위원회가 모여 표결한 뒤 새 금리가 주택담보대출과 급여에 닿기까지 또 9~18개월이 걸립니다. 그때쯤이면 경기는 이미 방향을 틀었습니다. 밀턴 프리드먼이 수십 년 전에 경고했듯, 길고 가변적인 시차를 안은 재량 정책은 회복기에 불을 붙이고 침체 한복판에서 긴축을 때려, 아무도 다이얼을 건드리지 않았을 때보다 호황-불황 주기를 더 심하게 만듭니다.",
-      "cyclesP2": "헤드라인 CPI 역시 물리 상수가 아닙니다. 위원회가 바구니 품목을 고르고, 소고기나 임대료가 치솟으면 더 싼 대체품으로 갈아 끼웁니다. 공식 인플레이션이 계산대에서 가족들이 실제 내는 돈을 과소평가하기 때문에, 임금은 현실에 뒤처지고 금리 정책은 저축자가 아는 것보다 더 느슨하게 유지됩니다. 공식 차트가 얌전해 보이는 사이 일하는 사람들의 구매력은 조용히 새어 나갑니다.",
+      "cyclesP2": "공식 CPI도 물리 상수가 아닙니다. 위원회가 품목을 고르고 소고기나 월세가 뛰면 더 싼 대체품으로 바꿉니다. 발표되는 인플레이션이 가계가 계산대에서 실제로 내는 비용보다 낮게 잡히기 때문에 임금은 현실을 따라가지 못하고 금리 정책도 저축가가 생각하는 것보다 느슨하게 유지됩니다. 공식 차트가 잔잔해 보이는 사이 일하는 사람들의 구매력은 계속 빠져나갑니다.",
       "cyclesP3": "Lotus는 정반대 길을 택합니다. 금리를 정하는 통화 위원회도, 공식 물가 바구니를 고쳐 쓰는 권력도 없습니다. 공급은 공개되고 검증 가능한 작업증명 일정에 따라 점감하는 부트스트랩 준비금과 최근 네트워크 작업량에 묶인 테일을 결합하므로 정치적 지연이 전혀 없고, 가정이 수년 앞을 계획할 수 있습니다.",
       "healthyHeading": "건강한 화폐에 필요한 조건",
       "healthyLead": "티커와 코인 로고는 잠시 잊어 보세요. 마을을 부채 쳇바퀴에서 내려놓는 건강한 돈에는 몇 가지 구조적 특징이 있습니다.",
@@ -2938,11 +2953,11 @@
   "currencyComp": {
     "meta": {
       "title": "통화 경쟁 및 티어스의 법칙 실험실 | Lotus (XPI)",
-      "description": "한 마을에서 USD, 비트코인(BTC), Lotus(XPI)를 정면 대결시킵니다. 언제 일상 습관이 달러를 지키는지, 언제 티어스의 법칙이 지역 상거래를 뒤집는지 확인하세요."
+      "description": "한 마을에서 USD, Bitcoin(BTC), Lotus(XPI)를 맞붙여 보세요. 일상의 습관이 언제 달러를 지켜내고, 티에르의 법칙이 언제 지역 거래를 XPI로 전환하는지 확인할 수 있습니다."
     },
     "hero": {
       "eyebrow": "인터랙티브 통화 실험실 · 티어스의 법칙",
-      "title": "USD vs. 비트코인 vs. Lotus: 돈은 언제 갈아타게 될까?",
+      "title": "USD vs. Bitcoin vs. Lotus: 화폐는 언제 전환될까?",
       "lead": "{count}개 가구와 지역 상점을 Lotus (XPI) 0%, USD 95%, BTC 5%에서 출발시킵니다. 인플레이션, 은행 마찰, 유휴 연산 채굴, 법정화폐 습관을 올리고 내리며 언제 달러가 거리를 지키고 언제 사람들이 등을 돌리는지 살펴보세요."
     },
     "challenge": {
@@ -2989,8 +3004,8 @@
     },
     "kpis": {
       "xpiCheckoutLabel": "XPI 수락",
-      "tippedDelta": "{month}개월 차에 임계점 돌파",
-      "notTippedDelta": "전환점 미달",
+      "tippedDelta": "{month}개월 차에 전환",
+      "notTippedDelta": "아직 전환 없음",
       "usdCheckoutLabel": "USD 수락",
       "debtTrappedDelta": "{pct}% 부채 함정",
       "btcSavingsLabel": "BTC 저축 점유율",
@@ -3028,7 +3043,7 @@
       "legendBtc": "BTC",
       "legendXpi": "Lotus XPI",
       "tippingStart": "0개월 기준선 · 0.0% XPI",
-      "tippingCrossed": "티어스의 법칙 임계점 돌파 · {month}개월 차 ({year}년 차)",
+      "tippingCrossed": "티에르의 법칙 전환 · {month}개월 차 ({year}년 차)",
       "tippingFailed": "전환 없음 · XPI {share}%",
       "explainer": "아무 칸이나 클릭하거나 방향키로 이동해 그 사람의 역할, 계산대 통화, 실질 자산 지수, 전환 월을 확인하세요. XPI가 먼저 촘촘한 이웃 클러스터 안에서 자라다가 마을 전체로 퍼져 나가는 모습과, USD가 잠잠할 때 제자리에 멈추는 모습을 지켜보세요.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
@@ -3039,7 +3054,7 @@
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "티어스의 법칙 전환 ({month}개월 차)",
+      "tippingMarker": "티에르의 법칙 전환 ({month}개월 차)",
       "checkoutTitle": "통화 수락률 (합산 100% 초과 가능)",
       "checkoutAriaLabel": "USD, BTC, Lotus XPI의 일상 결제 수용률 시계열",
       "checkoutCaption": "계산대에서 각 통화를 받는 마을 비율입니다. 이중 통화 사용자는 USD와 XPI를 모두 받으므로 선들의 합이 100%를 넘을 수 있습니다.",
@@ -3048,7 +3063,7 @@
       "savingsCaption": "가구가 장기 저축을 두는 곳: USD, BTC, 또는 Lotus XPI. 많은 완고한 저축가들이 장 한 번 보지 않고도 수년간 BTC를 쥐고 있습니다.",
       "explainer": "법정화폐가 녹아내리면 저축가들은 가치 저장 수단으로 BTC에 피신하지만, 가격 변동과 L1 수수료 때문에 커피숍에서는 쓰지 않습니다. 지역 클러스터가 충분히 촘촘해지면 계산대는 Lotus XPI가 차지합니다.",
       "bandLegend": "XPI p10~p90 구간 (11개 시드)",
-      "bandSummary": "멀티 시드 구간: 11개 시드 중 {rate}% 전환 · {month}개월 차 XPI 범위 {p10}%~{p90}%",
+      "bandSummary": "다중 시드 구간: 11개 시드 중 {rate}% 전환 · {month}개월 차 XPI 범위 {p10}%~{p90}%",
       "empiricalBenchmark": "아르헨티나에서는 2015년부터 2025년 사이 법정화폐 구매력이 {arsLoss}% 증발했습니다(INDEC/IMF). 같은 기간 저축 채택이 널리 퍼졌는데도 전 세계 일상 소매 BTC 결제는 {btcCheckout}% 안팎에 머물렀습니다(Fed SHED / River 2024).",
       "xpiPriceTitle": "시간에 따른 XPI 가격 (AVU)",
       "xpiPriceAriaLabel": "AVU 기준으로 측정한 Lotus XPI 구매력 시계열",
@@ -3110,7 +3125,7 @@
       "thiersHeading": "티어스의 법칙 vs. 기존 통화 고착",
       "thiersP1": "법정화폐 강제법이 나쁜 돈을 액면가 그대로 받게 만들면 그레셤의 법칙이 작동해 모두가 나쁜 돈을 써 버리고 좋은 돈을 숨깁니다. 고정 비율을 풀면 티어스의 법칙이 반대로 작동합니다. 인플레이션이나 은행 마찰이 동네가 견딜 수 있는 선을 넘으면 주민과 상점이 무너지는 법정화폐를 버리고 더 건전한 돈으로 옮겨 갑니다.",
       "thiersP2": "하지만 법정화폐가 잠잠할 때는 습관이 정반대로 작용합니다. '안정적인 USD' 프리셋(인플레이션 2%, 최소 통제)에서는 대부분 시드에서 XPI가 거의 움직이지 않습니다. 급여, 임대료, 초기 진입 마찰이 거의 모두를 달러에 붙들어 둡니다. 정직한 모델이라면 이 실패 양상도 보여 주어야 합니다. 건전한 돈은 희망 사항만으로 이기지 못하기 때문입니다.",
-      "thiersP3": "왜 어떤 마을은 전환하고 어떤 마을은 멈출까요? 두 조각이 함께 맞물려야 합니다. 기존 통화의 실질적인 고통, 그리고 지도에 외로운 보유자만 흩뿌리는 대신 촘촘한 동네 상점 클러스터를 키워 내는 무자본 진입로(유휴 하드웨어 채굴과 이웃 선물하기)입니다.",
+      "thiersP3": "왜 어떤 마을은 전환되고 어떤 마을은 멈춰 설까요? 두 가지가 함께 필요합니다. 기존 화폐의 실질적인 고통, 그리고 외로운 보유자를 흩뿌리지 않고 촘촘한 지역 상점 클러스터를 만드는 무자본 진입로(유휴 하드웨어 채굴과 개인 간 선물)입니다.",
       "splitHeading": "비트코인과 Lotus가 저축과 계산대로 나뉘는 이유",
       "splitLead": "현실의 마을이 모든 역할을 화폐 하나로 해결하는 일은 드뭅니다. 계산대와 저금통을 떼어 놓고 보면 뚜렷한 세 자리가 드러납니다.",
       "pillarUsdTitle": "USD: 기존 결제망과 부채 고착",
@@ -3264,7 +3279,7 @@
         "skeptics": {
           "audience": "회의론자에게",
           "question": "“정직한 화폐가 유토피아를 만들어 줄까요?”",
-          "answer": "아닙니다. 더 나은 규칙은 공동체를 돕지만 선한 마음을 찍어내지는 못합니다. 민간 신용, 잘못된 판단, 실력의 차이는 여전히 존재할 것입니다. 다만 지구상의 모든 저축자를 조용히 희석시켜 그들에게 보조금을 대 주는 일만 멈출 뿐입니다."
+          "answer": "아닙니다. 더 나은 규칙은 공동체를 돕지만 성실한 마음까지 만들어 주지는 않습니다. 민간 신용, 잘못된 판단, 실력 차이는 여전히 존재합니다. 다만 지구상의 모든 저축가를 희석하며 보조금을 받는 일이 멈출 뿐입니다."
         }
       }
     },
@@ -3377,7 +3392,7 @@
       "xpiAcceptSub": "XPI로 결제하거나 대금을 받을 수 있는 사람들",
       "bilateralLabel": "1 XPI 가치",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (2026 USD)",
-      "argLabel": "채택 전환점",
+      "argLabel": "채택 전환",
       "argSub": "서서히, 그러다 한순간에",
       "citation": "Economic Rapture의 정확한 데이터셋(app/data/economic-rapture-presets.json · 32 채굴자 AVU 균형).",
       "takeaway": "나라 전체를 먼저 설득할 필요는 없습니다. 평범한 사람들이 충분히 모여 정직한 돈으로 함께 거래하면, 나머지 경제도 그곳으로 따라올 수밖에 없습니다.",
@@ -3798,8 +3813,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "실시간 Lotus 테스트넷 상태 및 프로토콜 사양",
-    "liveLabel": "실시간 테스트넷",
+    "ariaLabel": "실시간 Lotus 메인넷 상태 및 프로토콜 사양",
+    "liveLabel": "실시간 메인넷",
     "fallbackLabel": "검증된 프로토콜",
     "heightLabel": "블록 높이",
     "heightValue": "#{height}",
@@ -3832,11 +3847,11 @@
         "badge": "사전 검증",
         "summary": "서명하기 전에 Vase가 모든 입력과 송금액, 잔돈 주소, 정적 연산 비용(cu)을 대조합니다. 숨겨진 수수료 없이 정확한 거래 내역을 미리 확인합니다.",
         "field1Label": "사용 UTXO",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "수신자 및 잔돈",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 잔돈 0.249713 XPI",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · 잔돈 {change} XPI",
         "field3Label": "보존 및 수수료",
-        "field3Value": "0.000287 XPI 수수료 · 50% 소각 · 되돌림 위험 0"
+        "field3Value": "{fee} XPI 수수료 · 50% 소각 · 되돌림 위험 0"
       },
       "sign": {
         "short": "2. BIP-340 Schnorr 서명",
@@ -3878,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "운영자 가이드",
-    "metaDescription": "Snowstorm XPI 스테이킹, 트레저리 투표, Lotus 마이닝 풀 운영, 솔로 마이닝, Chronik 풀노드 운영을 위한 실전 가이드.",
+    "metaDescription": "Avalanche XPI 스테이킹, 트레저리 투표, Lotus 마이닝 풀 운영, 솔로 마이닝, Chronik 풀노드 운영을 위한 실전 가이드.",
     "heading": "운영자 가이드",
-    "lead": "Lotus 인프라 운영을 위한 실전 매뉴얼입니다. Snowstorm XPI 스테이킹, 트레저리 정책 투표, PPLNS 마이닝 풀 운영, GPU 및 CPU 솔로 마이닝, Chronik 풀노드 구성을 다룹니다.",
+    "lead": "Lotus 인프라 운영을 위한 실전 매뉴얼입니다. Avalanche XPI 스테이킹, 트레저리 정책 투표, 내장 마이닝 풀 운영(승인된 각 셰어는 풀이 이후에 찾은 블록의 coinbase에서 한 번만 지급됨), GPU 및 CPU 솔로 마이닝, Chronik 풀노드 구성을 다룹니다.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm 및 거버넌스",
+        "eyebrow": "Avalanche 및 거버넌스",
         "title": "스테이킹 및 트레저리 투표",
         "description": "일반 확정 UTXO를 스테이킹해 Avalanche 최종성 투표에 참여하고, 오프라인 마스터 키를 위임하고, 트레저리 정책을 설정하세요."
       },
       "mining": {
         "eyebrow": "작업 증명",
         "title": "채굴 및 풀",
-        "description": "lotusd 내장 PPLNS 마이닝 풀을 운영하거나 lotus-miner-cli로 GPU 및 CPU에서 솔로 채굴을 시작하세요."
+        "description": "lotusd 내장 마이닝 풀(승인된 각 셰어는 풀이 이후에 찾은 블록의 coinbase에서 한 번만 지급됨)을 운영하거나 lotus-miner-cli로 GPU 및 CPU에서 솔로 채굴을 시작하세요."
       },
       "nodes": {
         "eyebrow": "인프라",
@@ -4058,6 +4073,36 @@
     "privacyLink": "개인정보 처리방침",
     "securityHeading": "보안 안내",
     "securityBody": "Lotus 및 Vase 지원팀은 시드 문구, 개인 키 또는 복구 공유 조각을 절대 요구하지 않습니다. 누구에게도 공유하지 마세요."
+  },
+  "donatePage": {
+    "metaTitle": "기부",
+    "metaDescription": "Lotus에 지금 미국 달러가 필요한 이유와 개발비를 지원하는 Patreon 등급.",
+    "eyebrow": "기부",
+    "headingFirst": "Lotus는 무료입니다.",
+    "headingSecond": "만드는 데는 달러가 듭니다.",
+    "lead": "멤버십은 무료이며 앞으로도 무료입니다. Lotus 사용도 무료이며 앞으로도 무료입니다. 그 뒤의 작업은 달러로 지급되고, Patreon 후원자들이 그 비용을 냅니다.",
+    "whyHeading": "왜 달러인가, 왜 지금인가",
+    "reasons": {
+      "bills": {
+        "title": "청구서는 달러로 옵니다.",
+        "body": "서버, 빌드 머신, 도메인, 앱 스토어 수수료가 매달 달러로 청구됩니다. 아직 XPI로는 낼 수 없습니다."
+      },
+      "market": {
+        "title": "XPI에는 아직 시장이 없습니다.",
+        "body": "메인넷은 2026년 12월 21일에 시작했습니다. XPI를 달러로 바꿀 곳이 아직 없습니다."
+      },
+      "treasury": {
+        "title": "트레저리는 팔지 않습니다.",
+        "body": "비용을 대려고 코인을 파는 것보다 후원자의 지원을 받는 쪽을 택합니다."
+      },
+      "time": {
+        "title": "달러가 개발 시간을 삽니다.",
+        "body": "노드, Vase, Explorer, 컴파일러에 전념하는 풀타임 엔지니어링입니다."
+      }
+    },
+    "tiersHeading": "등급 선택",
+    "join": "Patreon에서 가입 ↗",
+    "closing": "Lotus는 무료로 쓰세요. 여유가 되면 후원해 주세요."
   },
   "specPage": {
     "titleSuffix": "명세",
@@ -4329,5 +4374,16 @@
       "downloadsLink": "다운로드 및 SHA256SUMS로 이동 →",
       "faqLink": "FAQ 전문 읽기 →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Lotus 네트워크",
+    "mainnet": "메인넷",
+    "testnet": "테스트넷",
+    "pasteHint": "Vase에서 {network}의 받기를 열고 주소를 여기에 붙여 넣으세요.",
+    "addressLabel": "{network} 받는 주소",
+    "newAddressLabel": "새 {network} 받는 주소",
+    "invalidAddress": "Vase에 표시된 {network} 받는 주소를 붙여 넣으세요. 주소는 {prefix}(으)로 시작합니다.",
+    "openVase": "Vase 열기(새 탭)",
+    "unavailable": "지금은 Citizens가 {network}에 연결할 수 없습니다. 잠시 후 다시 시도하세요."
   }
 }

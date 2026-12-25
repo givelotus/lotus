@@ -323,7 +323,10 @@ amount and asset, and shows the burn in its confirmation sheet.
 ### Contract-call intent (`kind: "contractCall"`)
 
 A page that drives a compiled Lotus contract sends the artifact, the method and
-its arguments. The wallet funds, plans, signs and verifies the call.
+its arguments. The wallet funds, plans, signs and verifies the call. A call
+that spends several contract coins (an AMM swap spends a controller and two
+reserves; a sweep spends several orders) names, for each of those inputs, the
+path it takes and one witness per branch on that path.
 
 ```ts
 export type ContractCallIntentPayload = {
@@ -332,9 +335,11 @@ export type ContractCallIntentPayload = {
   method: string;                   // method name declared by the artifact
   args?: Record<string, bigint | boolean | number | string | Uint8Array | null>; // null = wallet-filled Signature slot
   contractInputs?: ContractCallInputSpec[];   // at most 16 existing contract coins to spend
+  reads?: ContractCallReadSpec[];             // coins read without spending; with contractInputs at most 256
   outputs?: ContractCallOutputSpec[];         // at most 64 outputs the call requires
   lock?: bigint;                    // transaction lock, fits in uint64
   maxFeeAtoms?: bigint;             // wallet refuses to sign above this fee
+  tradePreview?: ContractCallTradePreview;    // what the wallet shows beside its own check
   memo?: string;                    // off-chain, at most 140 characters
   orderId?: string;                 // off-chain, 1..128 characters
   expiresAt?: number;               // optional unix ms deadline
@@ -345,6 +350,23 @@ export type ContractCallInputSpec = {
   prevIndex: number;                // u32
   sequence?: number;                // default 0xffffffff
   coin?: ContractCallOutputSpec;    // the coin; optional when the wallet resolves it from Chronik
+  spend?: ContractCallSpendSpec;    // absent: the top-level artifact, method and args alone
+};
+
+export type ContractCallSpendSpec = {
+  path: number[];                   // branch indices of one of the coin's paths, strictly increasing, 1..4 of 0..3
+  witnesses: ContractCallWitnessSpec[];  // exactly path.length; witness j invokes branch path[j]
+};
+
+export type ContractCallWitnessSpec = {
+  artifact: object;                 // `lotus/contract-artifact/2` JSON of that branch
+  method: string;                   // method name declared by that artifact
+  args?: Record<string, bigint | boolean | number | string | Uint8Array | null>;
+};
+
+export type ContractCallReadSpec = {
+  prevTxid: string;                 // 64 hex characters
+  prevIndex: number;                // u32; unique across contractInputs and reads
 };
 
 export type ContractCallOutputSpec = {
@@ -357,15 +379,49 @@ export type ContractCallOutputSpec = {
   stateRoot?: string;               // 64 hex characters
   burn?: boolean;                   // provable IS_BURN output
 };
+
+export type ContractCallTradePreview =
+  | {
+      kind: "swap";
+      payAsset: string; payAmountAtoms: bigint | string | number; payDisplay: string;
+      receiveAsset: string; receiveAmountAtoms: bigint | string | number;
+      receiveMinAtoms: bigint | string | number;   // at most receiveAmountAtoms
+      receiveDisplay: string;
+      slippageBps: number; poolFeeBps: number;     // 0..10000
+      routeLabel: "AMM" | "Limit Book" | "Cross-Chain";
+      verifiedToken?: boolean; safetySummary?: string;
+    }
+  | {
+      kind: "prediction";
+      marketTitle: string; side: "YES" | "NO"; action: "buy" | "sell" | "redeem";
+      priceCents: number;                          // 0..100
+      costAtoms: bigint | string | number; maxPayoutAtoms: bigint | string | number;
+      resolvesAtUnix: number; oracleName: string;
+      refundAfterUnix: number;                     // >= resolvesAtUnix
+    };
 ```
 
-- The artifact's `schema` is `lotus/contract-artifact/2`; it declares a contract
-  name, a `constructor` array and at least one method.
+- Every artifact (top-level and per witness) has `schema`
+  `lotus/contract-artifact/2`, a contract name, a `constructor` array, at least
+  one method and a 32-byte `policy.root`.
+- A `spend` follows the node's rule for spend inputs
+  ([transactions](transactions.md#spend-inputs-and-witnesses)): its witness count
+  equals its path length, and witness `j` proves and invokes branch `path[j]`.
+  A request whose witness count differs from its path length is refused before
+  it reaches the wallet. The wallet checks that the path is one of the coin's
+  paths.
+- An input without `spend` is the 0.2.0 shape: it runs the top-level artifact,
+  method and args on the coin's single-branch path. Such calls still validate.
+- `reads` are coins the call reads without spending; an outpoint appears at
+  most once across `contractInputs` and `reads`.
+- `tradePreview` is display metadata. The wallet shows it beside the net asset
+  changes it computes itself, and its amounts count toward a session allowance.
 - Output bounds follow the consensus output limits of
   [transactions](transactions.md#output-size-bounds): at most 4 branches and 6 paths.
-- The wallet selects its own funding inputs and change, pays the relay fee at the
-  node's published rate, signs with BIP-340, and checks every spent branch with
-  the VM before it broadcasts or returns the transaction.
+- The wallet fetches every input coin from its own node connection and ignores
+  the page's `coin`. It selects its own funding inputs and change, pays the
+  relay fee at the node's published rate, signs with BIP-340, and runs every
+  spent branch in the VM before it broadcasts or returns the transaction.
 
 ## Core primitive 2: session allowances (`wallet_requestSessionAllowance`)
 
@@ -404,8 +460,70 @@ export type WalletRequestSessionAllowanceRequest = {
 - `wallet_getSessionAllowanceStatus` returns whether a grant is active, the
   amount spent, the amount remaining, the transaction count and the expiry.
 - `wallet_revokeSessionAllowance` ends the grant.
+- A `contractCall` is inside the allowance only if every artifact it runs, the
+  top-level one and each witness of each `spend`, has an allowed root and an
+  allowed method.
 - An intent outside the allowance (another kind, a larger amount, another branch
   root, another contract method, after expiry) gets the ordinary approval prompt.
+
+## Cross-chain HTLC methods
+
+A page arranges a hash-locked swap between a Lotus wallet and a wallet on
+another chain with the `lotus_htlc*` methods of the SDK's cross-chain module
+(`@givelotus/browser-connect`, `src/cross-chain.ts`). Both locks are real HTLC
+transactions that the two wallets build, sign and broadcast.
+
+| Method | Params | Result |
+| --- | --- | --- |
+| `lotus_htlcPrepareSecret` | `{ chain? }` (the other leg's chain; nothing else) | `{ swapId, hashLockHex, algorithm: "sha256" }` |
+| `lotus_htlcCreateLock` | `{ terms, broadcast? }` | lock receipt (`txid`, `lockId`, ...) |
+| `lotus_htlcClaim` | `{ swapId, chain, caip2, lockId, hashLockHex, preimageHex?, recipientAddress?, broadcast? }` | claim receipt, without a preimage |
+| `lotus_htlcRefund` | `{ swapId, chain, caip2, lockId, refundAddress?, broadcast? }` | refund receipt |
+| `lotus_htlcGetStatus` | `{ swapId, chain, caip2, lockId }` | lock state, confirmations, the preimage once revealed on chain |
+
+- **The wallet chooses the swap id.** It is random and kept in the wallet's swap
+  ledger and backup. The page never supplies it; it passes the returned id back
+  in later calls, and the wallet refuses an id it did not issue or has used.
+- **The page never receives the preimage.** The wallet generates and keeps it.
+  There is no way to ask for it, and the SDK refuses a prepare result that
+  carries one. In a claim, the initiator omits `preimageHex`; the responder
+  passes the value it read from the initiator's claim on chain.
+- **One HTLC rule.** The hash is single SHA-256 over a preimage of exactly 32
+  bytes, enforced in script on every chain (`OP_SIZE 32 OP_EQUALVERIFY` on
+  Bitcoin-family chains, `buildBitcoinFamilyHtlcScript`). Refund is by Unix time
+  (at least `500000000`). `T_A - T_B` must be at least the margin, 14,400 seconds
+  or more for slow chain pairs.
+- **Confirmation depth.** Before it locks or claims, each wallet checks on its
+  own connection that the counterparty's lock is unspent, has the agreed
+  address and value, and has reached the depth of `HTLC_CHAIN_DEPTHS`. A lock
+  seen only in the mempool does not count. On Lotus a lock in a finalized block
+  also counts.
+
+  | Chain | Confirmations | Block interval (s) | Lock clock lag (s) |
+  | --- | --- | --- | --- |
+  | `lotus` | 6 (or finalized) | 120 | 720 |
+  | `bitcoin`, `bitcoincash`, `ecash` | 6 | 600 | 3,600 |
+  | `dogecoin` | 40 | 60 | 360 |
+  | `evm` | 64 | 12 | 12 |
+  | `solana` | 32 | 1 | 1 |
+
+- **One deadline per step.** `computeSwapDeadlines` turns `T_A`, `T_B` and the
+  depth table into a window for each step, compared with that chain's lock
+  clock (median time past on UTXO chains, which runs behind the wall clock).
+  With `w_claim` the time the initiator's claim needs to reach depth on the
+  responder's chain and `w_lock = w_claim` plus the time the responder's lock
+  needs: the responder locks only if the initiator's lock reached depth before
+  `T_B - w_lock`; the initiator claims only before `T_B - w_claim`; the
+  responder's wallet refunds as soon as `T_B` passes unclaimed; the responder
+  claims on the initiator's chain before `T_A` less that chain's depth time; the
+  initiator refunds after `T_A`. The responder must be online from `T_B` until
+  its refund or claim confirms.
+- **Vectors.** `@givelotus/browser-connect/vectors/htlc.json` holds the rule's
+  vectors: 31-, 32- and 33-byte preimages, margins, deadlines and the
+  Bitcoin-family script. The SDK's tests check them, and a regtest bitcoind
+  test claims the script with a 32-byte preimage (accepted) and a 33-byte one
+  whose hash matches (rejected). Other HTLC implementations test against the
+  same file.
 
 ## Core primitive 3: `wallet_authenticate` (`browser-connect-auth/1`)
 

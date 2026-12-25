@@ -117,6 +117,7 @@ export class BrowserMiner {
       if (generation !== this.generation || worker !== this.worker) return;
       try {
         if (data.type === 'error') throw new Error(data.message);
+        if (data.type === 'adapter') return;
         this.updateStats(data);
         if (data.type === 'progress') return;
         worker.terminate(); this.worker = null;

@@ -8,6 +8,7 @@ import {
   type NodeHashOrder,
 } from './address-watches.js';
 import type { PinnedView } from './client.js';
+import { nativeTickerForHrp, type NativeTicker } from './network-base.js';
 import { copyableWrap, link, node } from './records.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -285,13 +286,13 @@ export function decodeAddressForView(
   return { ...decoded, hrp };
 }
 
-function formatXpi(atoms: bigint, signed = false): string {
+function formatXpi(atoms: bigint, signed = false, ticker: NativeTicker = 'XPI'): string {
   const neg = atoms < 0n;
   const abs = neg ? -atoms : atoms;
   const whole = abs / 1_000_000n;
   const frac = (abs % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
   const prefix = neg ? '−' : signed ? '+' : '';
-  return prefix + whole.toString() + (frac ? '.' + frac : '') + ' XPI';
+  return prefix + whole.toString() + (frac ? '.' + frac : '') + ' ' + ticker;
 }
 
 function networkBadgeLabel(hrp: 'xpi' | 'txpi' | 'rxpi'): string {
@@ -350,11 +351,11 @@ function buildWatchButton(address: string, hrp: string, watches?: AddressWatches
   return wrap;
 }
 
-function renderActivityRow(ev: AddressEvent): HTMLLIElement {
+function renderActivityRow(ev: AddressEvent, ticker: NativeTicker): HTMLLIElement {
   const li = node('li') as HTMLLIElement;
   li.className = 'address-activity-row';
 
-  const amountEl = node('span', (ev.direction === 'in' ? '+ ' : '− ') + formatXpi(ev.amount));
+  const amountEl = node('span', (ev.direction === 'in' ? '+ ' : '− ') + formatXpi(ev.amount, false, ticker));
   amountEl.className = 'address-activity-amount ' + (ev.direction === 'in' ? 'is-in' : 'is-out');
 
   const meta = node('span');
@@ -424,15 +425,16 @@ export function renderAddressView(
     return card;
   };
 
+  const ticker = nativeTickerForHrp(hrp);
   const pendingNote = history.pendingDelta !== 0n
-    ? 'Pending: ' + formatXpi(history.pendingDelta, true)
+    ? 'Pending: ' + formatXpi(history.pendingDelta, true, ticker)
     : history.pendingCount > 0
       ? history.pendingCount + ' pending'
       : undefined;
 
   statsGrid.append(
-    statCard('Current balance', formatXpi(history.confirmedBalance), pendingNote),
-    statCard('Total received', formatXpi(history.totalReceived)),
+    statCard('Current balance', formatXpi(history.confirmedBalance, false, ticker), pendingNote),
+    statCard('Total received', formatXpi(history.totalReceived, false, ticker)),
     statCard('Unspent outputs', String(history.utxoCount) + (history.utxoCount === 1 ? ' UTXO' : ' UTXOs')),
   );
 
@@ -466,7 +468,7 @@ export function renderAddressView(
   } else {
     const list = node('ul');
     list.className = 'address-activity-list';
-    for (const ev of history.events) list.append(renderActivityRow(ev));
+    for (const ev of history.events) list.append(renderActivityRow(ev, ticker));
     activitySection.append(list);
   }
 

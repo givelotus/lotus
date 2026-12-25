@@ -2,7 +2,9 @@
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { addressHistory, type AddressEvent, type AddressHistoryResult } from '~~/src/address-watches';
+import { rootAddress } from '~~/src/address-codec';
 import { decodeAddressForView, renderQrSvg } from '~~/src/address-view';
+import { nativeTickerForHrp } from '~~/src/network-base';
 import { ApiError } from '~~/src/client';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
@@ -44,6 +46,12 @@ usePageLoad(() => raw.value, async ({ pinned, signal }) => {
   watchStatus.value = '';
 }, () => { decoded.value = null; history.value = null; qr.value = []; });
 
+/** The form outputs show, when the page is open at the other one. */
+const outputForm = computed(() => {
+  if (!decoded.value) return null;
+  const form = rootAddress(decoded.value.root, decoded.value.hrp, explorer.state.config.hashOrder);
+  return form === decoded.value.address ? null : form;
+});
 const networkLabel = computed(() => decoded.value?.hrp === 'txpi' ? 'Lotus Testnet' : decoded.value?.hrp === 'rxpi' ? 'Lotus Regtest' : 'Lotus Mainnet');
 const canWatch = computed(() => Boolean(decoded.value && explorer.addressWatches && explorer.addressWatches.hrp === decoded.value.hrp));
 const pendingNote = computed(() => {
@@ -56,7 +64,8 @@ const pendingNote = computed(() => {
 function formatAtoms(atoms: bigint): string {
   const whole = atoms / 1_000_000n;
   const frac = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  return whole.toString() + (frac ? '.' + frac : '') + ' XPI';
+  const ticker = nativeTickerForHrp(decoded.value?.hrp || explorer.state.config.watchHrp);
+  return whole.toString() + (frac ? '.' + frac : '') + ' ' + ticker;
 }
 
 function toggleWatch() {
@@ -100,8 +109,9 @@ const rows = computed(() => (history.value?.events ?? []).map((event, index) => 
     <template v-if="decoded && history">
       <UiCard class="explorer-panel address-hero" bordered flat data-testid="address-hero">
         <div class="address-hero__main">
-          <UiBadge :label="networkLabel" rounded outline />
+          <UiBadge class="address-hero__network" :label="networkLabel" rounded outline />
           <LotusAddressPill :value="decoded.address" kind="address" />
+          <LotusCopyField v-if="outputForm" label="Shown on outputs as" :value="outputForm" monospace data-testid="output-form" />
           <div class="stat-grid">
             <StatTile label="Current balance" :detail="pendingNote">
               <LotusAmount :atoms="history.confirmedBalance" :max-decimals="6" />

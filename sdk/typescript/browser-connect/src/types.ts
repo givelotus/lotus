@@ -3,6 +3,8 @@ import {
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
+  LOTUS_APP_SECRET_SCHEME,
+  LOTUS_DATA_SIG_SCHEME,
   LOTUS_MESSAGE_SIGNING_SCHEME,
   type CustomerInfoField,
   type CustomerInfoPayload,
@@ -11,6 +13,12 @@ import {
   type WalletAuthenticateAction,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
+  type WalletDeriveAppSecretParams,
+  type WalletDeriveAppSecretRequest,
+  type WalletDeriveAppSecretResult,
+  type WalletSignDataSigParams,
+  type WalletSignDataSigRequest,
+  type WalletSignDataSigResult,
   type WalletSignMessageNetwork,
   type WalletSignMessageParams,
   type WalletSignMessageRequest,
@@ -21,6 +29,8 @@ export {
   BROWSER_CONNECT_AUTH_TAG,
   BROWSER_CONNECT_PROTOCOL,
   CAIP2_CHAINS,
+  LOTUS_APP_SECRET_SCHEME,
+  LOTUS_DATA_SIG_SCHEME,
   LOTUS_MESSAGE_SIGNING_SCHEME,
   type CustomerInfoField,
   type CustomerInfoPayload,
@@ -29,6 +39,12 @@ export {
   type WalletAuthenticateAction,
   type WalletAuthenticateRequest,
   type WalletAuthenticateResult,
+  type WalletDeriveAppSecretParams,
+  type WalletDeriveAppSecretRequest,
+  type WalletDeriveAppSecretResult,
+  type WalletSignDataSigParams,
+  type WalletSignDataSigRequest,
+  type WalletSignDataSigResult,
   type WalletSignMessageNetwork,
   type WalletSignMessageParams,
   type WalletSignMessageRequest,
@@ -153,6 +169,24 @@ export interface WalletSignMessageOptions {
   timeoutMs?: number
 }
 
+export interface WalletDeriveAppSecretOptions {
+  /** Domain separation tag (1..128 UTF-8 bytes, e.g. `"parlor/ludo-dice/v1"`). */
+  domain: string
+  /** Per-action / per-table context string (1..512 UTF-8 bytes). */
+  context: string
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface WalletSignDataSigOptions {
+  /** 32-byte digest as a 64-character hex string. */
+  digestHex: string
+  /** Optional domain separation tag mixed into deterministic BIP-340 aux_rand. */
+  domain?: string
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
 export interface WalletSignMessageResponse {
   protocol: typeof BROWSER_CONNECT_PROTOCOL
   id: string
@@ -227,6 +261,29 @@ export interface ContractCallInputSpec {
   sequence?: number
   /** Resolved covenant UTXO being spent (optional when resolved by the wallet from Chronik). */
   coin?: ContractCallOutputSpec
+  /**
+   * How this input is spent. Absent, the input runs the intent's top-level
+   * `artifact`, `method` and `args` on its single-branch path.
+   */
+  spend?: ContractCallSpendSpec
+}
+
+/** One contract invocation inside a {@link ContractCallSpendSpec}. */
+export interface ContractCallWitnessSpec {
+  /** `lotus/contract-artifact/2` JSON of the branch this witness invokes. */
+  artifact: Record<string, unknown>
+  /** Method name declared by that artifact. */
+  method: string
+  /** Method arguments; `null` is a wallet-filled Signature slot. */
+  args?: Record<string, ContractCallArgValue>
+}
+
+/** The path a contract input takes and one witness per branch on it. */
+export interface ContractCallSpendSpec {
+  /** Branch indices of one of the spent coin's paths, strictly increasing (1..4 of 0..3). */
+  path: number[]
+  /** Exactly `path.length` witnesses; witness `j` invokes branch `path[j]`. */
+  witnesses: ContractCallWitnessSpec[]
 }
 
 export interface ContractCallReadSpec {
@@ -234,6 +291,31 @@ export interface ContractCallReadSpec {
   prevTxid: string
   /** Output index in the previous transaction (u32). */
   prevIndex: number
+}
+
+/** One token mint input (`kind: 'mint'`) invoking a `token` artifact's mint method. */
+export interface ContractCallMintInputSpec {
+  /** Compiled `lotus/contract-artifact/2` JSON of the `token` mint policy. */
+  artifact: Record<string, unknown>
+  /** Mint method name declared by that artifact. */
+  method: string
+  /** Method arguments (`null` for wallet-filled signature slots). */
+  args?: Record<string, ContractCallArgValue>
+}
+
+export interface WalletGetFundingOutpointOptions {
+  /** CAIP-2 chain identifier (e.g. `lotus:regtest`). */
+  caip2: string
+  /** Optional minimum native value in atoms to prefer when selecting a coin. */
+  minAtoms?: bigint | string | number
+  /** Per-request timeout in milliseconds. */
+  timeoutMs?: number
+}
+
+export interface WalletGetFundingOutpointResult {
+  readonly txid: string
+  readonly vout: number
+  readonly valueAtoms: string
 }
 
 export type TradeRouteLabel = 'AMM' | 'Limit Book' | 'Cross-Chain'
@@ -304,6 +386,10 @@ export interface ContractCallIntentPayload {
   args?: Record<string, ContractCallArgValue>
   /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
   contractInputs?: ContractCallInputSpec[]
+  /** Token mint inputs (`kind: 'mint'`) to attach to the transaction. */
+  mintInputs?: ContractCallMintInputSpec[]
+  /** Specific wallet UTXO outpoints that MUST be spent as funding inputs (e.g. singleton genesis). */
+  requiredWalletOutpoints?: ContractCallReadSpec[]
   /** Read-only inputs (input kind 05) inspected without spending. */
   reads?: ContractCallReadSpec[]
   /** Explicit outputs required by the contract call. */
@@ -338,6 +424,10 @@ export interface CallContractOptions {
   args?: Record<string, ContractCallArgValue>
   /** Existing covenant UTXO(s) to spend (optional for deploy/fund calls). */
   contractInputs?: ContractCallInputSpec[]
+  /** Token mint inputs (`kind: 'mint'`) to attach to the transaction. */
+  mintInputs?: ContractCallMintInputSpec[]
+  /** Specific wallet UTXO outpoints that MUST be spent as funding inputs (e.g. singleton genesis). */
+  requiredWalletOutpoints?: ContractCallReadSpec[]
   /** Read-only inputs (input kind 05) inspected without spending. */
   reads?: ContractCallReadSpec[]
   /** Explicit outputs required by the contract call. */
@@ -600,6 +690,8 @@ export interface BrowserConnectSession {
   ): Promise<TResult>
   authenticate(options: WalletAuthenticateOptions): Promise<WalletAuthenticateResult>
   signMessage(options: WalletSignMessageOptions): Promise<WalletSignMessageResult>
+  deriveAppSecret(options: WalletDeriveAppSecretOptions): Promise<WalletDeriveAppSecretResult>
+  signDataSig(options: WalletSignDataSigOptions): Promise<WalletSignDataSigResult>
   pay(options: PayOptions): Promise<WalletFulfillIntentResult>
   burn(options: BurnOptions): Promise<WalletFulfillIntentResult>
   callContract(options: CallContractOptions): Promise<WalletFulfillIntentResult>
@@ -607,6 +699,9 @@ export interface BrowserConnectSession {
   requestAllowance(options: SessionAllowanceOptions): Promise<SessionAllowanceStatus>
   revokeAllowance(options?: RequestOptions): Promise<SessionAllowanceRevokeResult>
   getAllowanceStatus(options?: RequestOptions): Promise<SessionAllowanceStatus>
+  getFundingOutpoint(
+    options: WalletGetFundingOutpointOptions,
+  ): Promise<WalletGetFundingOutpointResult>
   getOriginDropAddress(options?: OriginDropAddressOptions): Promise<OriginDropAddressResponse>
   announceCouponDrop(
     bundle: CouponTokenBundle,

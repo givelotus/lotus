@@ -79,7 +79,7 @@ function utcTimestamp(value: string): HTMLElement {
 
 function freshnessLabel(freshness: string): string {
   switch (freshness) {
-    case 'current': return 'Current at last verification.';
+    case 'current': return '';
     case 'catching_up': return 'Catching up. Counts cover only the blocks indexed so far.';
     case 'rebuilding': return 'Stale. Showing the previous revision while the index rebuilds.';
     default: return 'Stale. Showing the last published counts.';
@@ -114,11 +114,10 @@ function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTabl
 function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const content = node('div');
   content.className = 'history-series';
-  content.append(node('p', 'Counts through block ' + count(series.asOf.height)));
-  if (series.buckets.length) {
-    content.append(dailyTable(series.buckets),
-      node('p', 'Transaction counts include block rewards. Today’s counts can still change.'));
-  }
+  const through = node('p', 'Counts through block ' + count(series.asOf.height));
+  through.className = 'history-through';
+  content.append(through);
+  if (series.buckets.length) content.append(dailyTable(series.buckets));
   const details = document.createElement('details');
   const anchors = node('dl');
   for (const [label, value] of [
@@ -159,6 +158,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     [to, 'history-to', 'Last UTC day', utcDay(today.getTime())],
   ] as const) {
     const field = node('div');
+    field.className = 'history-field';
     const name = document.createElement('label');
     name.htmlFor = id;
     name.textContent = label;
@@ -166,18 +166,21 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     input.type = 'date';
     input.required = true;
     input.value = date;
-    input.setAttribute('aria-describedby', 'history-range-hint');
     field.append(name, input);
     dates.append(field);
   }
-  const hint = node('p', 'Choose up to 31 UTC days, including both dates.');
-  hint.id = 'history-range-hint';
   const submit = node('button', 'Show history');
   dates.append(submit);
-  form.append(hint, dates);
+  form.className = 'history-form';
+  form.append(dates);
   const status = node('p');
+  status.className = 'history-status';
   status.setAttribute('role', 'status');
   const data = node('div');
+  const panel = node('section');
+  panel.className = 'history-panel';
+  panel.setAttribute('aria-labelledby', 'history-title');
+  title.id = 'history-title';
   let active: AbortController | undefined;
   let lastVerified: { start: string; end: string; series: ReturnType<typeof readSeries> } | undefined;
 
@@ -224,8 +227,10 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
       const series = readSeries(body, start, end);
       data.replaceChildren(renderSeries(series));
       lastVerified = { start, end, series };
-      status.textContent = 'UTC dates ' + range + '. ' + freshnessLabel(series.freshness) +
-        (series.buckets.length ? '' : ' No blocks were recorded for these UTC days within the indexed range.');
+      // Say nothing when the counts are current and present; otherwise say why not.
+      const freshness = freshnessLabel(series.freshness);
+      status.textContent = [freshness ? 'UTC dates ' + range + '. ' + freshness : '',
+        series.buckets.length ? '' : 'No blocks were recorded for these UTC days within the indexed range.'].filter(Boolean).join(' ');
     } catch {
       if (!navigation.aborted && active === requestController) {
         lastVerified = undefined;
@@ -238,5 +243,6 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     void load();
   });
   void load();
-  return [title, form, status, data];
+  panel.append(form, status, data);
+  return [title, panel];
 }

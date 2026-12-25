@@ -100,7 +100,10 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   color: var(--ui-accent-text);
   box-shadow: inset 0 0 0 1px var(--ui-accent-border);
 }
+.explorer-nav__link--external { margin-inline-start: auto; }
 .explorer-subnav { padding-inline: 0; margin-block: .25rem .75rem; }
+/* Inside a page the grid gap already separates the tabs from what follows. */
+.explorer-page > .explorer-subnav { margin-block-end: 0; }
 @media (max-width: 54rem) {
   .explorer-nav {
     padding-inline-end: 2.5rem;
@@ -156,6 +159,8 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .stat-tile__label { color: var(--ui-ink-muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .stat-tile__value { font-size: 1.35rem; font-weight: 750; overflow-wrap: anywhere; }
 .stat-tile__detail { color: var(--ui-ink-secondary); font-size: .85rem; min-block-size: 1.25rem; }
+.stat-tile__link { color: inherit; text-decoration: underline dotted var(--ui-ink-muted); text-underline-offset: .2em; }
+.stat-tile__link:hover, .stat-tile__link:focus-visible { text-decoration: underline solid; }
 
 .explorer-hero { display: grid; gap: .75rem; }
 .explorer-hero__top { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .9rem; }
@@ -182,6 +187,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .json-view__list { padding-inline-start: 1.2rem; margin: .25rem 0; }
 
 .address-hero { display: flex; flex-wrap: wrap; gap: 1.25rem; align-items: flex-start; justify-content: space-between; }
+.address-hero__network { justify-self: start; align-self: start; }
 .address-hero__main { display: grid; gap: .8rem; flex: 1 1 26rem; min-inline-size: 0; }
 .address-hero__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .address-hero .lotus-payment-qr svg { inline-size: 100%; block-size: 100%; }
@@ -201,7 +207,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   font-size: .82rem;
 }
 .explorer-footer p { margin: 0; }
-.explorer-footer__links { display: flex; gap: 1rem; }
+.explorer-footer__links { display: flex; gap: 1rem; margin-inline-start: auto; }
 
 @media (max-width: 48rem) {
   .explorer-nav__link,
@@ -271,3 +277,37 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   .json-view__fields { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
   .explorer-hero__height { font-size: 1.35rem; }
 }
+.stat-grid--glance { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+.stat-grid--glance .stat-tile__label { letter-spacing: .02em; }
+@media (max-width: 34rem) {
+  .stat-grid--glance { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .stat-grid--glance .stat-tile { padding: .6rem .7rem; }
+  .stat-grid--glance .stat-tile__label { font-size: .7rem; }
+  .stat-grid--glance .stat-tile__value { font-size: 1.1rem; }
+  .stat-grid--glance .stat-tile__detail { font-size: .75rem; }
+}
+
+/* Record pages: facts at a glance, and one folded details section. */
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .6rem 1rem; margin: 0; }
+.fact-grid .fact { min-inline-size: 0; }
+.fact-grid dt { color: var(--ui-ink-muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.fact-grid dd { margin: .1rem 0 0; font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; display: grid; }
+.fact-rows { display: grid; grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr); gap: .4rem .9rem; margin: .6rem 0; }
+.fact-rows .fact { display: contents; }
+.fact-rows dt { color: var(--ui-ink-muted); font-size: .86rem; }
+.fact-rows dd { margin: 0; overflow-wrap: anywhere; min-inline-size: 0; }
+.fact__detail { color: var(--ui-ink-secondary); font-size: .82rem; font-weight: 500; }
+.record-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-inline-size: 0; }
+.record-details > *, .fact-rows dd > * { min-inline-size: 0; max-inline-size: 100%; }
+.record-details > summary { font-size: 1rem; }
+.record-details h4 { margin: .9rem 0 .2rem; font-size: .95rem; }
+.record-message { margin: 0; font-size: 1.08rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.record-table .mono, .record-table .id-pill { font-family: var(--lotus-font-mono, monospace); font-size: .84rem; }
+.record-table td { overflow-wrap: anywhere; }
+@media (max-width: 42rem) {
+  .fact-rows { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
+  .fact-rows dd { margin-block-end: .45rem; }
+}
+.record-table .id-pill, .record-details code { white-space: normal; overflow-wrap: anywhere; word-break: break-all; max-inline-size: 100%; }
+.record-details .flow-card, .record-details dl, .record-details dd { min-inline-size: 0; max-inline-size: 100%; }
+.record-table .tx-badge { white-space: nowrap; }

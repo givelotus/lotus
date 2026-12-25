@@ -87,12 +87,8 @@ async function trySample() {
 
 <template>
   <div class="explorer-page">
-    <h2 class="explorer-page__title">Public branch / path inspector</h2>
+    <h2 class="explorer-page__title">Branch inspector</h2>
     <UiCard class="explorer-panel" bordered flat>
-      <p class="explorer-muted">
-        Inspect UTXOs and outputs locked to a Lotus receiving address (<code>xpi1…</code> / <code>txpi1…</code>) or 64-hex MAST branch root.
-        OR within root sets; AND across positions on the same output. Roots do not prove ownership. Hidden scripts, hidden leaves and unknown proof positions remain unknown.
-      </p>
       <form class="branch-form" data-testid="branch-form" @submit.prevent="submit">
         <UiInput
           v-model="roots"

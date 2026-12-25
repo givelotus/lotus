@@ -4,6 +4,10 @@ import NetworkApprovalBadge from './NetworkApprovalBadge.vue';
 
 const props = defineProps({
   origin: { type: String, required: true },
+  unverifiedOrigin: { type: Boolean, default: false },
+  title: { type: String, default: 'Sign message with Vase' },
+  subjectLabel: { type: String, default: 'Signing address' },
+  notice: { type: String, default: '' },
   address: { type: String, required: true },
   network: { type: String, default: 'testnet' },
   networkBadge: { type: Object, default: null },
@@ -31,15 +35,29 @@ const transportBadge = computed(() => (
     <header class="msg-approval-header">
       <NetworkApprovalBadge :network="network" :badge="networkBadge" />
       <div class="msg-badge-row">
-        <span class="msg-origin-badge" title="Verified site origin">{{ origin }}</span>
+        <span
+          class="msg-origin-badge"
+          :class="{ 'is-unverified': unverifiedOrigin }"
+          :title="unverifiedOrigin ? 'Unverified claimed site origin' : 'Verified site origin'"
+        >{{ unverifiedOrigin ? `Unverified: ${origin}` : origin }}</span>
         <span class="msg-transport-badge">{{ transportBadge }}</span>
       </div>
-      <h2>Sign message with Vase</h2>
+      <h2>{{ title }}</h2>
     </header>
 
     <div class="msg-approval-body">
+      <div
+        v-if="unverifiedOrigin"
+        role="alert"
+        class="msg-unverified-warning"
+        data-testid="unverified-origin-warning"
+      >
+        <strong>Unverified site:</strong> Vase could not verify that this request really comes from
+        <strong>{{ origin }}</strong>. Do not approve unless you trust the link or QR code you opened.
+      </div>
+
       <div class="msg-card">
-        <h3>Signing address</h3>
+        <h3>{{ subjectLabel }}</h3>
         <code class="msg-address" data-testid="sign-message-address">{{ address }}</code>
       </div>
 
@@ -49,8 +67,10 @@ const transportBadge = computed(() => (
       </div>
 
       <p class="small muted msg-notice">
-        Signing this message proves you control this Lotus address on {{ networkLabel }}.
-        It does not move funds or authorize a transaction.
+        {{
+          notice ||
+          `Signing this message proves you control this Lotus address on ${networkLabel}. It does not move funds or authorize a transaction.`
+        }}
       </p>
     </div>
 
@@ -94,6 +114,19 @@ const transportBadge = computed(() => (
   gap: 0.4rem;
 }
 .msg-origin-badge,
+.msg-origin-badge.is-unverified {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+}
+.msg-unverified-warning {
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
 .msg-transport-badge,
 .msg-network-badge {
   display: inline-block;
@@ -103,6 +136,19 @@ const transportBadge = computed(() => (
   font-size: 0.78rem;
   font-weight: 600;
   background: var(--surface-subtle, rgba(127, 127, 127, 0.14));
+}
+.msg-origin-badge.is-unverified {
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  color: #fbbf24;
+}
+.msg-unverified-warning {
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.14);
+  font-size: 0.84rem;
+  line-height: 1.4;
 }
 .msg-transport-badge,
 .msg-network-badge {

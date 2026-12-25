@@ -7,9 +7,11 @@ import {
   isWalletConnectProtocolErrorCode,
   normalizeOrigin,
   validateAuthRequest,
+  validateDeriveAppSecretRequest,
   validateFulfillIntentRequest,
   validateSessionAllowanceControlRequest,
   validateSessionAllowanceRequest,
+  validateSignDataSigRequest,
   validateSignMessageRequest,
 } from '@givelotus/browser-connect/wallet';
 import { createApprovalWindow } from './approval-window.js';
@@ -47,6 +49,8 @@ export const SUPPORTED_METHODS = Object.freeze([
   'wallet_authenticate',
   'wallet_disconnect',
   'wallet_signMessage',
+  'wallet_deriveAppSecret',
+  'wallet_signDataSig',
 ]);
 export { CUSTOMER_INFO_FIELDS };
 export const SESSION_STORAGE_KEY = 'vase.browserConnect.pendingSessions.v1';
@@ -55,6 +59,7 @@ export const SWEEP_ALARM_NAME = 'vase-session-sweep';
 export const DEFAULT_LIFETIME_MS = 90_000;
 export const ACCOUNT_HANDOFF_CHANNEL = 'vase-extension-account-handoff/1';
 export const ACCOUNT_SESSION_STORAGE_KEY = 'vase.ext.accountSession';
+export const ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY = 'vase.ext.accountUnlockCredential';
 export const ACCOUNT_NONCE_STORAGE_KEY = 'vase.ext.pendingLoginNonce';
 export const ACCOUNT_NONCE_TTL_MS = 5 * 60 * 1000;
 export const VAULT_SESSION_STORAGE_KEY = 'vase.ext.unlockedVaultSession.v1';
@@ -349,6 +354,14 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
 
   if (request.method === 'wallet_signMessage') {
     return validateSignMessageRequest(request);
+  }
+
+  if (request.method === 'wallet_deriveAppSecret') {
+    return validateDeriveAppSecretRequest(request);
+  }
+
+  if (request.method === 'wallet_signDataSig') {
+    return validateSignDataSigRequest(request);
   }
 
   if (request.method === 'wallet_fulfillIntent') {
@@ -1197,6 +1210,23 @@ export function createBackgroundController(api, options = {}) {
     };
   }
 
+  function normalizeUnlockCredential(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const { kind, credentialId, keyEpoch, secretB64 } = raw;
+    if (
+      (kind !== 'opaque-export' && kind !== 'webauthn-prf') ||
+      typeof credentialId !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(credentialId) ||
+      !Number.isSafeInteger(keyEpoch) ||
+      keyEpoch < 1 ||
+      typeof secretB64 !== 'string' ||
+      !/^[A-Za-z0-9+/=]{40,120}$/.test(secretB64)
+    ) {
+      return null;
+    }
+    return { kind, credentialId, keyEpoch, secretB64 };
+  }
+
   function broadcastAccountSessionUpdated() {
     try {
       const result = api?.runtime?.sendMessage?.({
@@ -1337,7 +1367,14 @@ export function createBackgroundController(api, options = {}) {
               sendResponse?.({ ok: false, error: 'session_storage_unavailable' });
               return;
             }
-            await api.storage.session.set({ [ACCOUNT_SESSION_STORAGE_KEY]: assertion });
+            const unlockCredential = normalizeUnlockCredential(message.unlockCredential);
+            const updates = { [ACCOUNT_SESSION_STORAGE_KEY]: assertion };
+            if (unlockCredential) {
+              updates[ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY] = unlockCredential;
+            } else if (api?.storage?.session?.remove) {
+              await api.storage.session.remove(ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY).catch(() => {});
+            }
+            await api.storage.session.set(updates);
             broadcastAccountSessionUpdated();
             sendResponse?.({ ok: true });
           } catch {
@@ -1368,6 +1405,27 @@ export function createBackgroundController(api, options = {}) {
         return true;
       }
 
+      if (message.type === 'consume-unlock-credential') {
+        if (!isExtensionPageSender(sender)) {
+          sendResponse?.({ ok: false, error: 'unauthorized' });
+          return false;
+        }
+        (async () => {
+          try {
+            const stored = await api?.storage?.session?.get?.(ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY);
+            const raw = stored?.[ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY] ?? null;
+            if (api?.storage?.session?.remove) {
+              await api.storage.session.remove(ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY).catch(() => {});
+            }
+            const credential = normalizeUnlockCredential(raw);
+            sendResponse?.({ ok: true, credential });
+          } catch {
+            sendResponse?.({ ok: true, credential: null });
+          }
+        })();
+        return true;
+      }
+
       if (message.type === 'clear-session') {
         if (!isExtensionPageSender(sender)) {
           sendResponse?.({ ok: false, error: 'unauthorized' });
@@ -1377,7 +1435,11 @@ export function createBackgroundController(api, options = {}) {
           try {
             pendingLoginNonce = null;
             if (api?.storage?.session?.remove) {
-              await api.storage.session.remove([ACCOUNT_SESSION_STORAGE_KEY, ACCOUNT_NONCE_STORAGE_KEY]);
+              await api.storage.session.remove([
+                ACCOUNT_SESSION_STORAGE_KEY,
+                ACCOUNT_UNLOCK_CREDENTIAL_STORAGE_KEY,
+                ACCOUNT_NONCE_STORAGE_KEY,
+              ]);
             }
             broadcastAccountSessionUpdated();
             sendResponse?.({ ok: true });

@@ -224,6 +224,7 @@ type chronikProxy struct {
 	pinned           bool
 	canonicalHost    bool
 	testnetReference bool
+	rewardBasis      rewardBasis
 	binding          binding
 	checkpointWire   string
 	nodeHashOrder    string
@@ -259,6 +260,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		pinned:           cfg.pinned,
 		canonicalHost:    cfg.canonicalHost,
 		testnetReference: cfg.testnetReference,
+		rewardBasis:      cfg.rewardBasis,
 		binding:          cfg.binding,
 		checkpointWire:   cfg.checkpointWire,
 		nodeHashOrder:    order,
@@ -274,6 +276,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 			displayIdentity(cfg.statsIdentity, order),
 			order,
 			cfg.testnetReference,
+			cfg.rewardBasis,
 			func(ctx context.Context, route string) ([]byte, error) {
 				routePath, rawQuery, _ := strings.Cut(route, "?")
 				status, reply, err := p.readChronik(ctx, routePath, rawQuery, http.MethodGet, nil)
@@ -295,6 +298,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 					fresh.state.Indexed.Height == snap.Height
 			},
 		)
+		p.oracle.mempool = &mempoolReader{read: p.readMempool, now: time.Now}
 	}
 	return p
 }
@@ -366,11 +370,19 @@ func (p *chronikProxy) readUpstream(ctx context.Context, routePath, rawQuery, me
 		return readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
 	}
 	var out upstreamResponse
-	err := p.gate.run(ctx, func() error {
-		var readErr error
-		out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
-		return readErr
+	err := retryWhileBusy(ctx, func() error {
+		return p.gate.run(ctx, func() error {
+			var readErr error
+			out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
+			if readErr == nil && out.status == http.StatusServiceUnavailable {
+				return errSourceBusy
+			}
+			return readErr
+		})
 	})
+	if errors.Is(err, errSourceBusy) {
+		return out, nil // Still busy: the caller answers with the node's own reply.
+	}
 	return out, err
 }
 
@@ -606,7 +618,7 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 	}
 
 	if p.oracle != nil && reply.status != nil && status == http.StatusOK {
-		injectStatusCapabilities(reply.body, p.testnetReference)
+		injectStatusCapabilities(reply.body, p.rewardBasis)
 	}
 
 	out, err := json.Marshal(reply.body)
@@ -647,7 +659,17 @@ func (p *chronikProxy) addBlockTotals(ctx context.Context, data jsonObject) {
 			return
 		}
 	}
-	data["totals"] = totals
+	out := make(jsonObject, len(totals)+1)
+	for name, amount := range totals {
+		out[name] = amount
+	}
+	// Genesis outputs are not issuance and never enter the coin set, so the
+	// genesis block reports them under their own name and no reward.
+	if height == 0 {
+		out["genesis_output_atoms"] = out["reward_atoms"]
+		out["reward_atoms"] = nil
+	}
+	data["totals"] = out
 }
 
 // verifyPinnedResponse checks that a reply still describes the network and
@@ -683,7 +705,7 @@ func (p *chronikProxy) verifyPinnedResponse(reply chronikReply, verified sourceS
 
 // injectStatusCapabilities advertises the metrics this server derives from
 // the node's blocks, transactions and outputs.
-func injectStatusCapabilities(state jsonObject, testnetReference bool) {
+func injectStatusCapabilities(state jsonObject, basis rewardBasis) {
 	caps, _ := state["capabilities"].(jsonObject)
 	if caps == nil {
 		caps = jsonObject{}
@@ -693,6 +715,6 @@ func injectStatusCapabilities(state jsonObject, testnetReference bool) {
 	outputs, _ := caps["outputs"].(bool)
 	nativeMetrics := blocks && txs && outputs
 	caps["stats"] = nativeMetrics
-	caps["price_oracle"] = nativeMetrics && testnetReference
+	caps["price_oracle"] = nativeMetrics && basis.usesPayout()
 	state["capabilities"] = caps
 }

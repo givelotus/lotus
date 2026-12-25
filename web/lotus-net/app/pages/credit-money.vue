@@ -135,23 +135,37 @@ const activeEmpiricalDataset = computed<EmpiricalCreditMoneyDataset | null>(
   },
 );
 
+function seriesAverage(series: readonly number[]): number {
+  let sum = 0;
+  for (let i = 0; i < series.length; i += 1) {
+    sum += series[i] ?? 0;
+  }
+  return Math.round((sum / Math.max(1, series.length)) * 10) / 10;
+}
+
 const displayedInterestRate = computed(() => {
-  const series = activeEmpiricalDataset.value?.interestRateMonthly;
-  if (!series?.length) return params.value.interestRate;
+  const ds = activeEmpiricalDataset.value;
+  const series = ds?.interestRateMonthly;
+  if (!ds || !series?.length) return params.value.interestRate;
+  if (currentStep.value > ds.dataMonths) return seriesAverage(series);
   const idx = Math.min(currentStep.value, series.length - 1);
   return series[idx] ?? params.value.interestRate;
 });
 
 const displayedGrowthRate = computed(() => {
-  const series = activeEmpiricalDataset.value?.gdpGrowthQuarterly;
-  if (!series?.length) return params.value.growthRate;
+  const ds = activeEmpiricalDataset.value;
+  const series = ds?.gdpGrowthQuarterly;
+  if (!ds || !series?.length) return params.value.growthRate;
+  if (currentStep.value > ds.dataMonths) return seriesAverage(series);
   const qIdx = Math.min(Math.floor(currentStep.value / 3), series.length - 1);
   return series[qIdx] ?? params.value.growthRate;
 });
 
 const displayedDeficitRate = computed(() => {
-  const series = activeEmpiricalDataset.value?.deficitPctAnnual;
-  if (!series?.length) return params.value.govDeficitRate;
+  const ds = activeEmpiricalDataset.value;
+  const series = ds?.deficitPctAnnual;
+  if (!ds || !series?.length) return params.value.govDeficitRate;
+  if (currentStep.value > ds.dataMonths) return seriesAverage(series);
   const yIdx = Math.min(Math.floor(currentStep.value / 12), series.length - 1);
   return series[yIdx] ?? params.value.govDeficitRate;
 });

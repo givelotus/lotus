@@ -31,7 +31,10 @@ use tokio::sync::{mpsc, watch, Notify};
 
 use crate::{
     v2_header::meets_target,
-    v2_rpc::{LongPollUnsupportedError, NetworkJob, PoolClient, RateLimitedError, Submission},
+    v2_rpc::{
+        LongPollUnsupportedError, NetworkJob, PoolClient, RateLimitedError, Submission,
+        WorkerRefusedError,
+    },
     v2_search::{NonceSearcher, SearchJob},
     Log, LogSeverity,
 };
@@ -39,11 +42,15 @@ use crate::{
 const MAX_SUBMIT_429_RETRIES: usize = 3;
 const LONGPOLL_TIMEOUT_MS: u64 = 25_000;
 const LONGPOLL_FALLBACK_RETRY_INTERVAL: Duration = Duration::from_secs(60);
+/// A pool that refuses the worker name will refuse it again; ask rarely.
+const WORKER_REFUSED_RETRY_INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Debug, Clone)]
 pub struct V2MinerConfig {
     pub pool_url: String,
     pub worker_id: String,
+    /// Text for the coinbase of a block found on our jobs; empty for none.
+    pub message: String,
     pub poll_interval: Duration,
     /// Stop after this many accepted blocks (tests and demos).
     pub max_blocks: Option<u64>,
@@ -338,6 +345,28 @@ async fn wait_for_next_job(
     }
 }
 
+/// What to tell a user who set a message, by whether the pool says the job
+/// carries it. A pool older than messages says nothing about it.
+fn message_notice(included: Option<bool>, max_bytes: Option<u64>) -> (LogSeverity, String) {
+    match included {
+        Some(true) => (
+            LogSeverity::Info,
+            "A block found on these jobs carries your message".to_string(),
+        ),
+        Some(false) => {
+            let limit = max_bytes.map_or(String::new(), |max| format!(" (at most {max} bytes)"));
+            (
+                LogSeverity::Warn,
+                format!("The pool did not take your message{limit}; mining without it"),
+            )
+        }
+        None => (
+            LogSeverity::Warn,
+            "This pool does not support messages; mining without yours".to_string(),
+        ),
+    }
+}
+
 async fn job_watcher(
     pool: PoolClient,
     worker_id: String,
@@ -352,6 +381,8 @@ async fn job_watcher(
     let mut last_prev_id: Option<[u8; 32]> = None;
     let mut longpoll_disabled_until: Option<Instant> = None;
     let mut force_immediate_poll = true;
+    // What the user was last told about their message.
+    let mut message_told: Option<Option<bool>> = None;
 
     loop {
         if control.is_stopped() || job_tx.is_closed() {
@@ -399,6 +430,11 @@ async fn job_watcher(
                         LogSeverity::Info,
                         format!("Connected to ChainID {}", hex::encode(job.chain_id)),
                     ));
+                }
+                if pool.has_message() && message_told != Some(job.message_included) {
+                    message_told = Some(job.message_included);
+                    let _ =
+                        log_tx.send(message_notice(job.message_included, job.message_max_bytes));
                 }
                 let new_tip =
                     (!job.prev_block_hash.is_empty()).then(|| job.prev_block_hash.clone());
@@ -461,7 +497,8 @@ async fn job_watcher(
                         LogSeverity::Error,
                         format!("cannot get a mining job: {err:#}"),
                     ));
-                    match sleep_or_interrupt(poll_interval, &control, &refresh_notify).await {
+                    let wait = job_error_retry_wait(&err, poll_interval);
+                    match sleep_or_interrupt(wait, &control, &refresh_notify).await {
                         SleepOutcome::Stopped => break,
                         SleepOutcome::RefreshRequested => force_immediate_poll = true,
                         SleepOutcome::Elapsed => {}
@@ -469,6 +506,15 @@ async fn job_watcher(
                 }
             }
         }
+    }
+}
+
+/// How long to wait after a failed job request before asking again.
+fn job_error_retry_wait(err: &eyre::Report, poll_interval: Duration) -> Duration {
+    if err.downcast_ref::<WorkerRefusedError>().is_some() {
+        poll_interval.max(WORKER_REFUSED_RETRY_INTERVAL)
+    } else {
+        poll_interval
     }
 }
 
@@ -567,7 +613,10 @@ pub async fn run_cancellable(
     if control.is_stopped() {
         return Ok(V2Stats::default());
     }
-    let pool = PoolClient::new(&config.pool_url)?;
+    if let Some(warning) = crate::v2_rpc::shortened_warning(&config.message) {
+        log.warn(warning);
+    }
+    let pool = PoolClient::new(&config.pool_url)?.with_message(&config.message);
     log.info(format!(
         "Lotus pool {}, worker {}, {}",
         pool.base_url(),
@@ -796,6 +845,8 @@ mod tests {
             nonce_prefix: 1,
             chain_id: [0; 32],
             prev_block_hash: String::new(),
+            message_included: None,
+            message_max_bytes: None,
         }
     }
 
@@ -936,6 +987,80 @@ mod tests {
         (format!("http://{addr}"), requests)
     }
 
+    #[test]
+    fn a_user_with_a_message_is_told_what_became_of_it() {
+        let (severity, text) = message_notice(Some(true), Some(1024));
+        assert!(severity == LogSeverity::Info && text.contains("carries your message"));
+        let (severity, text) = message_notice(Some(false), Some(1024));
+        assert!(severity == LogSeverity::Warn && text.contains("(at most 1024 bytes)"));
+        let (severity, text) = message_notice(Some(false), None);
+        assert!(severity == LogSeverity::Warn && !text.contains("at most"));
+        let (severity, text) = message_notice(None, None);
+        assert!(severity == LogSeverity::Warn && text.contains("does not support messages"));
+    }
+
+    /// Everything the job watcher logs while it fetches a few jobs from a pool
+    /// that knows nothing of messages.
+    async fn logs_from_a_pool_without_messages(message: &str) -> Vec<String> {
+        let worker = "txpi1pqqqq.rig1".to_string();
+        let (pool_url, requests) = start_scripted_pool(false, worker.clone()).await;
+        let (job_tx, _job_rx) = watch::channel(None);
+        let (log_tx, mut log_rx) = mpsc::unbounded_channel();
+        let control = Arc::new(V2RunControl::new());
+        let watcher = tokio::spawn(job_watcher(
+            PoolClient::new(&pool_url).unwrap().with_message(message),
+            worker,
+            Duration::from_millis(10),
+            job_tx,
+            Arc::new(Notify::new()),
+            Arc::clone(&control),
+            log_tx,
+        ));
+        while requests.lock().unwrap().len() < 4 {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        control.request_stop();
+        watcher.await.unwrap();
+        let mut logs = Vec::new();
+        while let Ok((_, text)) = log_rx.try_recv() {
+            logs.push(text);
+        }
+        logs
+    }
+
+    #[tokio::test]
+    async fn a_pool_that_ignores_messages_is_reported_once() {
+        let about = |logs: Vec<String>| logs.iter().filter(|l| l.contains("messages")).count();
+        assert_eq!(about(logs_from_a_pool_without_messages("hello").await), 1);
+        assert_eq!(about(logs_from_a_pool_without_messages("").await), 0);
+    }
+
+    #[tokio::test]
+    async fn mining_goes_on_with_a_message_that_is_too_long() {
+        let worker = "txpi1pqqqq.rig1".to_string();
+        let (pool_url, requests) = start_scripted_pool(false, worker.clone()).await;
+        let config = V2MinerConfig {
+            pool_url,
+            worker_id: worker,
+            message: "x".repeat(1030),
+            poll_interval: Duration::from_secs(3),
+            max_blocks: Some(1),
+            max_shares_per_batch: 4,
+            report_interval: Duration::from_secs(10),
+        };
+        let stats = run(config, Box::new(CpuSearcher::new(2)), &Log::new())
+            .await
+            .unwrap();
+        assert_eq!(stats.blocks, 1);
+        let sent = format!("message={}", "x".repeat(1024));
+        assert!(requests
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, path, _)| path.starts_with("/pool/jobs"))
+            .all(|(_, path, _)| path.ends_with(&sent)));
+    }
+
     #[tokio::test]
     async fn lotus_mining_loop_uses_http_pool_and_never_calls_getrawunsolvedblock() {
         let worker = "txpi1pqqqq.rig1".to_string();
@@ -943,6 +1068,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url,
             worker_id: worker.clone(),
+            message: String::new(),
             poll_interval: Duration::from_secs(3),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -975,6 +1101,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url,
             worker_id: worker,
+            message: String::new(),
             poll_interval: Duration::from_secs(3),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1330,6 +1457,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker.clone(),
+            message: String::new(),
             // Very large poll_interval so standard polling cannot fire in this test.
             poll_interval: Duration::from_secs(60),
             max_blocks: Some(1),
@@ -1475,6 +1603,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker.clone(),
+            message: String::new(),
             poll_interval: Duration::from_millis(100),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1619,6 +1748,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker.clone(),
+            message: String::new(),
             poll_interval: Duration::from_secs(60),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1775,6 +1905,7 @@ mod tests {
         let config = V2MinerConfig {
             pool_url: format!("http://{addr}"),
             worker_id: worker,
+            message: String::new(),
             poll_interval: Duration::from_secs(60),
             max_blocks: Some(1),
             max_shares_per_batch: 4,
@@ -1813,6 +1944,29 @@ mod tests {
             job40_submits, 1,
             "stale job 40 share should not be retried after tip advanced; got {:?}",
             recorded
+        );
+    }
+
+    #[test]
+    fn a_refused_worker_is_retried_slowly() {
+        let poll = Duration::from_secs(3);
+        let refused: eyre::Report = WorkerRefusedError {
+            status: reqwest::StatusCode::NOT_FOUND,
+            worker: "xpi1zcode.miner".to_string(),
+            detail: None,
+        }
+        .into();
+        assert_eq!(
+            job_error_retry_wait(&refused, poll),
+            WORKER_REFUSED_RETRY_INTERVAL
+        );
+        assert_eq!(
+            job_error_retry_wait(&refused, Duration::from_secs(300)),
+            Duration::from_secs(300)
+        );
+        assert_eq!(
+            job_error_retry_wait(&eyre::eyre!("connection reset"), poll),
+            poll
         );
     }
 }

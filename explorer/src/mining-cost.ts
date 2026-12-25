@@ -1,4 +1,5 @@
 import { node } from './records.js';
+import { nativeTicker } from './network-base.js';
 
 interface MiningInputs {
   wallWatts: number;
@@ -28,12 +29,17 @@ export function estimateMiningCost(inputs: MiningInputs) {
   return {expectedXpiPerHour, kwhPerXpi, dollarsPerXpi};
 }
 
-export function recentMiningDefaults(bits: number, intervals: number, spanSeconds: number) {
+// Miners get three quarters of a block's reward until the chain has an Avalanche quorum
+// that pays stakers, then half (docs/lotus/monetary.md, "Coinbase payouts").
+const MINER_SHARE = 0.75;
+
+export function recentMiningDefaults(bits: number, intervals: number, spanSeconds: number, rewardAtoms: string) {
   const exponent = bits >>> 24;
   const mantissa = bits & 0x7fffff;
   if (!Number.isInteger(bits) || bits < 0 || bits > 0xffffffff || !mantissa
       || (bits & 0x800000) !== 0 || exponent < 3 || exponent > 32
-      || !Number.isInteger(intervals) || intervals < 1 || !Number.isFinite(spanSeconds) || spanSeconds <= 0) {
+      || !Number.isInteger(intervals) || intervals < 1 || !Number.isFinite(spanSeconds) || spanSeconds <= 0
+      || !/^[1-9][0-9]{0,38}$/.test(rewardAtoms)) {
     return undefined;
   }
   const target = BigInt(mantissa) << BigInt(8 * (exponent - 3));
@@ -44,7 +50,7 @@ export function recentMiningDefaults(bits: number, intervals: number, spanSecond
     wallWatts: 100,
     minerGigahashes,
     networkGigahashes: Number((minerGigahashes + observedNetworkGigahashes).toPrecision(9)),
-    networkPayoutPerHour: Number((5000 * intervals * 3600 / spanSeconds).toPrecision(6)),
+    networkPayoutPerHour: Number((Number(rewardAtoms) / 1e6 * MINER_SHARE * intervals * 3600 / spanSeconds).toPrecision(6)),
     electricityDollarsPerKwh: 0.1817,
   };
 }
@@ -52,16 +58,8 @@ export function recentMiningDefaults(bits: number, intervals: number, spanSecond
 export function miningCostCalculator(defaults?: MiningInputs) {
   const form = document.createElement('form');
   form.className = 'mining-cost-form';
-  const heading = node('h2', 'Mining electricity cost');
-  const description = node('p', 'Estimate the electricity needed to earn one XPI. Use Lotus mining hashrates and miner payouts from the same period. Figures entered here are a scenario.');
-  const assumptions = node('p', defaults
-    ? 'Defaults use recent block timing and the latest difficulty. The example adds a 2.2 GH/s miner at an assumed 100 W and assumes 5,000 XPI per block before pool fees. Replace these values with your own measurements.'
-    : 'Recent network figures are unavailable. Fill in your own hashrate and payout estimates.');
-  if (defaults) {
-    const source = node('a', 'U.S. residential electricity average (EIA, September 2026)');
-    source.setAttribute('href', 'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=table_5_06_a');
-    assumptions.append(' Electricity uses the ', source, '.');
-  }
+  const ticker = nativeTicker();
+  const heading = node('h3', 'Electricity cost per ' + ticker);
   const result = node('div');
   result.setAttribute('role', 'status');
   result.setAttribute('aria-atomic', 'true');
@@ -70,7 +68,7 @@ export function miningCostCalculator(defaults?: MiningInputs) {
     ['wallWatts', 'Miner power at the wall (W)'],
     ['minerGigahashes', 'Miner hashrate (GH/s)'],
     ['networkGigahashes', 'Network hashrate, including this miner (GH/s)'],
-    ['networkPayoutPerHour', 'Network payouts to miners (XPI per hour)'],
+    ['networkPayoutPerHour', `Network payouts to miners (${ticker} per hour)`],
     ['electricityDollarsPerKwh', 'Your electricity rate (USD per kWh)'],
   ];
   const controls = new Map(fields.map(([key, title]) => {
@@ -86,12 +84,14 @@ export function miningCostCalculator(defaults?: MiningInputs) {
     form.append(label);
     return [key, input] as const;
   }));
-  const payoutNote = node('p', 'Count the reward kept by miners, including their fee share if known. Use only their subsidy share when fee data is unavailable.');
-  payoutNote.id = 'mining-payout-note';
-  controls.get('networkPayoutPerHour')?.setAttribute('aria-describedby', payoutNote.id);
-  controls.get('networkPayoutPerHour')?.closest('label')?.after(payoutNote);
+  if (defaults) {
+    const line = node('p');
+    const source = node('a', 'U.S. residential average, EIA, September 2026');
+    source.setAttribute('href', 'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=table_5_06_a');
+    line.append(source);
+    controls.get('electricityDollarsPerKwh')?.closest('label')?.after(line);
+  }
   form.append(node('button', 'Estimate'));
-  const caveat = node('p', 'One AVU is one kWh. This is an electricity-only break-even estimate. Hardware, other operating costs and market price are outside the calculation.');
   form.addEventListener('input', () => result.replaceChildren());
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -110,9 +110,9 @@ export function miningCostCalculator(defaults?: MiningInputs) {
       });
       const details = node('dl');
       for (const [label, value] of [
-        ['Expected mining earnings', format.format(estimate.expectedXpiPerHour) + ' XPI per hour'],
-        ['Energy per XPI', format.format(estimate.kwhPerXpi) + ' kWh (AVU)'],
-        ['Electricity cost per XPI', dollars.format(estimate.dollarsPerXpi)],
+        ['Expected mining earnings', format.format(estimate.expectedXpiPerHour) + ` ${ticker} per hour`],
+        [`Energy per ${ticker}`, format.format(estimate.kwhPerXpi) + ' kWh (AVU)'],
+        [`Electricity cost per ${ticker}`, dollars.format(estimate.dollarsPerXpi)],
       ]) {
         details.append(node('dt', label), node('dd', value));
       }
@@ -124,5 +124,5 @@ export function miningCostCalculator(defaults?: MiningInputs) {
   });
 
   if (defaults) form.dispatchEvent(new Event('submit', { cancelable: true }));
-  return [heading, description, assumptions, form, result, caveat];
+  return [heading, form, result];
 }
