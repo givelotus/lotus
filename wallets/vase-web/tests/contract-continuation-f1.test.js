@@ -1885,3 +1885,244 @@ contract StandardTransferRules {
     idSecret.fill(0);
   });
 });
+
+test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT is refused (allowance & interactive), while ruled-token continuation still succeeds', async () => {
+  await withViteModules(async (mods) => {
+    const {
+      compilerGenericMod: { compileContract },
+      intentMod: { handleFulfillIntentRequest },
+      allowanceMod: { createSessionAllowanceStore },
+    } = mods;
+    const origin = 'https://padmaswap.example';
+
+    // --- 1. Native XPI IndexedLimitOrder.cancel tainted with UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ---
+    {
+      const txOutputsByTxid = new Map();
+      const ctx = await createFundedWallet(mods, {
+        nativeCoins: [1_000_000n],
+        seedByte: 71,
+        txOutputsByTxid,
+      });
+      await ctx.wallet.watchOriginIdentity(origin);
+      const identity = deriveSlip13Identity(ctx.seed, origin, 0);
+      const idPub = identity.pubkey;
+      const idSecret = Uint8Array.from(identity.secret);
+      identity.dispose();
+      const payoutRoot = uint8ToHex(
+        lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
+      );
+      const orderArt = compileIndexedLimitOrder(compileContract, {
+        maker: idPub,
+        maker_payout: payoutRoot,
+        quote_token: '00'.repeat(32),
+        price_num: 10n,
+        price_den: 1n,
+        min_fill: 1000n,
+      });
+      const orderRoot = orderArt.policy.root.toLowerCase();
+      const coinRpcTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].rpcTxid;
+      const coinWireTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].wireTxid;
+      txOutputsByTxid.set(coinWireTxid, [
+        { outIdx: 0, value: 1_000_000n, branches: [orderRoot], paths: [[0]], spent: false },
+      ]);
+      const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
+
+      const allowanceStore = createSessionAllowanceStore();
+      allowanceStore.grantAllowance(origin, {
+        caip2: LOTUS_REGTEST_CAIP2,
+        allowedKinds: ['contractCall'],
+        allowedContractRoots: [orderRoot],
+        allowedMethods: ['cancel'],
+        maxPerTxAtoms: 1n,
+        maxTotalAtoms: 1n,
+        ttlMs: 60_000,
+      });
+
+      const v5bIntent = {
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+        outputs: [
+          {
+            value: '990000',
+            branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot],
+            paths: [[0, 1]],
+          },
+        ],
+      };
+
+      let allowancePrompts = 0;
+      const allowanceAttack = await handleFulfillIntentRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: 'v5b-xpi-rules-taint-allowance',
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          broadcast: false,
+          intent: v5bIntent,
+        },
+        { verifiedOrigin: origin },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          allowanceStore,
+          getWallet: async () => ctx.wallet,
+          getOriginSigner: async () => originSigner,
+          approve: async () => {
+            allowancePrompts++;
+            return { approved: true };
+          },
+        },
+      );
+      assert.ok(
+        allowanceAttack.error,
+        `V5b native XPI UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT taint MUST be refused under allowance, got ${JSON.stringify(allowanceAttack.result)}`,
+      );
+      assert.match(allowanceAttack.error.message, /outputs pay a third party 990000 XPI atoms/i);
+      assert.equal(allowancePrompts, 0, 'Refused V5b allowance attack must never prompt or sign');
+
+      let interactivePrompts = 0;
+      const interactiveAttack = await handleFulfillIntentRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: 'v5b-xpi-rules-taint-interactive',
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          broadcast: false,
+          intent: v5bIntent,
+        },
+        { verifiedOrigin: origin },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          getOriginSigner: async () => originSigner,
+          approve: async () => {
+            interactivePrompts++;
+            return { approved: true };
+          },
+        },
+      );
+      assert.ok(
+        interactiveAttack.error,
+        `V5b native XPI UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT taint MUST be refused interactively, got ${JSON.stringify(interactiveAttack.result)}`,
+      );
+      assert.match(interactiveAttack.error.message, /outputs pay a third party 990000 XPI atoms/i);
+      assert.equal(interactivePrompts, 0, 'Refused V5b interactive attack must never prompt');
+      idSecret.fill(0);
+    }
+
+    // --- 2. Control: ruled-token continuation with [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot] still succeeds ---
+    {
+      const txOutputsByTxid = new Map();
+      const ctx = await createFundedWallet(mods, {
+        nativeCoins: [2_000_000n],
+        seedByte: 73,
+        txOutputsByTxid,
+      });
+      await ctx.wallet.watchOriginIdentity(origin);
+      const identity = deriveSlip13Identity(ctx.seed, origin, 0);
+      const idPub = identity.pubkey;
+      const idSecret = Uint8Array.from(identity.secret);
+      identity.dispose();
+      const payoutRoot = uint8ToHex(
+        lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
+      );
+      const tokenId = 'cd'.repeat(32);
+      const tokenCaip19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, tokenId);
+      const orderArt = compileIndexedLimitOrder(compileContract, {
+        maker: idPub,
+        maker_payout: payoutRoot,
+        quote_token: '00'.repeat(32),
+        price_num: 1n,
+        price_den: 1n,
+        min_fill: 1000n,
+      });
+      const orderRoot = orderArt.policy.root.toLowerCase();
+      const coinRpcTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].rpcTxid;
+      const coinWireTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].wireTxid;
+      txOutputsByTxid.set(coinWireTxid, [
+        {
+          outIdx: 0,
+          value: 500_000n,
+          tokenId,
+          branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot],
+          paths: [[0, 1]],
+          spent: false,
+        },
+      ]);
+      const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
+      const stdRulesSource = `pragma edition "2026.2";
+pragma optimizer "v1";
+contract StandardTransferRules {
+  function transfer() {
+    for output in tx.outputs {
+      if output.token_id == this.coin.token_id {
+        require(output.requires_branch(this.root));
+        require(!output.exclusive_branch(this.root));
+      }
+    }
+  }
+}`;
+      const stdRulesArt = compileContract(stdRulesSource, {
+        contract: 'StandardTransferRules',
+        bindings: {},
+      });
+
+      const tokenContinuation = await handleFulfillIntentRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: 'v5b-ruled-token-continuation-control',
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          broadcast: false,
+          intent: {
+            kind: 'contractCall',
+            artifact: orderArt,
+            method: 'cancel',
+            args: { maker_sig: null },
+            contractInputs: [
+              {
+                prevTxid: coinRpcTxid,
+                prevIndex: 0,
+                spend: {
+                  path: [0, 1],
+                  witnesses: [
+                    { artifact: stdRulesArt, method: 'transfer', args: {} },
+                    { artifact: orderArt, method: 'cancel', args: { maker_sig: null } },
+                  ],
+                },
+              },
+            ],
+            outputs: [
+              {
+                value: '300000',
+                asset: tokenCaip19,
+                branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot],
+                paths: [[0, 1]],
+              },
+              {
+                value: '200000',
+                asset: tokenCaip19,
+                branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, payoutRoot],
+                paths: [[0, 1]],
+              },
+            ],
+          },
+        },
+        { verifiedOrigin: origin },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          getOriginSigner: async () => originSigner,
+          approve: async () => ({ approved: true }),
+        },
+      );
+      assert.ok(
+        tokenContinuation.result?.txid,
+        `Ruled-token continuation MUST still succeed, got ${JSON.stringify(tokenContinuation.error)}`,
+      );
+      idSecret.fill(0);
+    }
+  });
+});
