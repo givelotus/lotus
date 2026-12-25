@@ -20,6 +20,12 @@ export const BROWSER_CONNECT_AUTH_SCHEME = 'browser-connect-auth/1' as const
 export const BROWSER_CONNECT_AUTH_TAG = BROWSER_CONNECT_AUTH_SCHEME
 export const LOTUS_MESSAGE_SIGNING_SCHEME = 'lotus-chain-bound-compact-ecdsa-v1' as const
 export const SIGN_MESSAGE_METHOD = 'wallet_signMessage' as const
+export const LOTUS_APP_SECRET_SCHEME = 'lotus-slip13-app-secret-v1' as const
+export const DERIVE_APP_SECRET_METHOD = 'wallet_deriveAppSecret' as const
+export const APP_SECRET_DOMAIN_MAX_BYTES = 128
+export const APP_SECRET_CONTEXT_MAX_BYTES = 512
+export const LOTUS_DATA_SIG_SCHEME = 'lotus-slip13-bip340-datasig-v1' as const
+export const SIGN_DATA_SIG_METHOD = 'wallet_signDataSig' as const
 export const LOTUS_MESSAGE_SIGNING_NETWORKS = Object.freeze([
   'mainnet',
   'testnet',
@@ -1054,12 +1060,22 @@ export interface ValidatedContractCallRead {
   readonly prevIndex: number
 }
 
+export interface ValidatedGetFundingOutpointRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: 'wallet_getFundingOutpoint'
+  readonly caip2: string
+  readonly minAtoms?: bigint
+}
+
 export interface ValidatedContractCallIntent {
   readonly kind: 'contractCall'
   readonly artifact: Record<string, unknown>
   readonly method: string
   readonly args: Record<string, bigint | boolean | number | string | Uint8Array | null>
   readonly contractInputs?: readonly ValidatedContractCallInput[]
+  readonly mintInputs?: readonly ValidatedContractCallWitness[]
+  readonly requiredWalletOutpoints?: readonly ValidatedContractCallRead[]
   readonly reads?: readonly ValidatedContractCallRead[]
   readonly outputs?: readonly ValidatedContractCallOutput[]
   readonly lock?: bigint
@@ -1787,14 +1803,49 @@ export function validateContractCallIntent(
     )
   }
 
+  let mintInputs: readonly ValidatedContractCallWitness[] | undefined
+  if (obj.mintInputs !== undefined) {
+    if (!Array.isArray(obj.mintInputs) || obj.mintInputs.length > MAX_CONTRACT_INPUTS) {
+      throw invalid(`mintInputs must be an array of at most ${MAX_CONTRACT_INPUTS} inputs.`)
+    }
+    if (obj.mintInputs.length > 0) {
+      mintInputs = Object.freeze(
+        obj.mintInputs.map((entry, idx) => validateContractCallWitness(entry, `mintInputs[${idx}]`)),
+      )
+    }
+  }
+
+  let requiredWalletOutpoints: readonly ValidatedContractCallRead[] | undefined
+  if (obj.requiredWalletOutpoints !== undefined) {
+    if (
+      !Array.isArray(obj.requiredWalletOutpoints) ||
+      obj.requiredWalletOutpoints.length > MAX_CONTRACT_INPUTS
+    ) {
+      throw invalid(
+        `requiredWalletOutpoints must be an array of at most ${MAX_CONTRACT_INPUTS} outpoints.`,
+      )
+    }
+    if (obj.requiredWalletOutpoints.length > 0) {
+      requiredWalletOutpoints = Object.freeze(
+        obj.requiredWalletOutpoints.map((entry, idx) => validateContractCallRead(entry, idx)),
+      )
+    }
+  }
+
   let reads: readonly ValidatedContractCallRead[] | undefined
   if (obj.reads !== undefined) {
     if (!Array.isArray(obj.reads)) {
       throw invalid('reads must be an array.')
     }
-    if ((contractInputs?.length ?? 0) + obj.reads.length > MAX_TOTAL_INPUTS) {
+    if (
+      (contractInputs?.length ?? 0) +
+        (mintInputs?.length ?? 0) +
+        (requiredWalletOutpoints?.length ?? 0) +
+        obj.reads.length >
+      MAX_TOTAL_INPUTS
+    ) {
       throw invalid(
-        `contractInputs plus reads cannot exceed ${MAX_TOTAL_INPUTS} total inputs.`,
+        `contractInputs, mintInputs, requiredWalletOutpoints, and reads cannot exceed ${MAX_TOTAL_INPUTS} total inputs.`,
       )
     }
     if (obj.reads.length > 0) {
@@ -1813,12 +1864,22 @@ export function validateContractCallIntent(
     }
     seenOutpoints.add(key)
   }
+  for (let idx = 0; idx < (requiredWalletOutpoints?.length ?? 0); idx++) {
+    const reqOut = requiredWalletOutpoints![idx]!
+    const key = `${reqOut.prevTxid}:${reqOut.prevIndex}`
+    if (seenOutpoints.has(key)) {
+      throw invalid(
+        `Duplicate outpoint ${key} in requiredWalletOutpoints[${idx}] (outpoints must be unique across inputs).`,
+      )
+    }
+    seenOutpoints.add(key)
+  }
   for (let idx = 0; idx < (reads?.length ?? 0); idx++) {
     const read = reads![idx]!
     const key = `${read.prevTxid}:${read.prevIndex}`
     if (seenOutpoints.has(key)) {
       throw invalid(
-        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs and reads).`,
+        `Duplicate outpoint ${key} in reads[${idx}] (outpoints must be unique across contractInputs, requiredWalletOutpoints, and reads).`,
       )
     }
     seenOutpoints.add(key)
@@ -1859,6 +1920,8 @@ export function validateContractCallIntent(
     method,
     args,
     ...(contractInputs !== undefined ? { contractInputs } : {}),
+    ...(mintInputs !== undefined ? { mintInputs } : {}),
+    ...(requiredWalletOutpoints !== undefined ? { requiredWalletOutpoints } : {}),
     ...(reads !== undefined ? { reads } : {}),
     ...(outputs !== undefined ? { outputs } : {}),
     ...(lock !== undefined ? { lock } : {}),
@@ -2267,10 +2330,38 @@ function computeIntentSpendAtoms(
   return null
 }
 
+/** Validate a `wallet_getFundingOutpoint` request. */
+export function validateGetFundingOutpointRequest(
+  request: unknown,
+): ValidatedGetFundingOutpointRequest {
+  const obj = assertPlainRecord(request, 'Invalid wallet_getFundingOutpoint request.')
+  if (obj.protocol !== BROWSER_CONNECT_PROTOCOL) {
+    throw invalid('Unsupported protocol.')
+  }
+  if (typeof obj.id !== 'string' || !REQUEST_ID_RE.test(obj.id)) {
+    throw invalid('Invalid request id.')
+  }
+  if (obj.method !== 'wallet_getFundingOutpoint') {
+    throw invalid('Unsupported method.')
+  }
+  const caip2 = validateCaip2ChainId(obj.caip2)
+  const minAtoms =
+    obj.minAtoms !== undefined
+      ? parseIntentAmountAtoms(obj.minAtoms, true, 'minAtoms')
+      : undefined
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: obj.id,
+    method: 'wallet_getFundingOutpoint',
+    caip2,
+    ...(minAtoms !== undefined ? { minAtoms } : {}),
+  })
+}
+
 /**
- * Every (artifact, method) pair a `contractCall` would run: the top-level one
- * and each witness of each `contractInputs[i].spend`. Returns `null` when the
- * inputs are not shaped as arrays of plain objects.
+ * Every (artifact, method) pair a `contractCall` would run: the top-level one,
+ * each witness of each `contractInputs[i].spend`, and each `mintInputs[i]`.
+ * Returns `null` when the inputs are not shaped as arrays of plain objects.
  */
 function collectContractCallInvocations(
   intentObj: Record<string, unknown>,
@@ -2279,19 +2370,29 @@ function collectContractCallInvocations(
     { artifact: intentObj.artifact, method: intentObj.method },
   ]
   const inputs = intentObj.contractInputs
-  if (inputs === undefined) return out
-  if (!Array.isArray(inputs)) return null
-  for (const input of inputs) {
-    if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
-    const spend = (input as Record<string, unknown>).spend
-    if (spend === undefined) continue
-    if (typeof spend !== 'object' || spend === null || Array.isArray(spend)) return null
-    const witnesses = (spend as Record<string, unknown>).witnesses
-    if (!Array.isArray(witnesses)) return null
-    for (const witness of witnesses) {
-      if (typeof witness !== 'object' || witness === null || Array.isArray(witness)) return null
-      const w = witness as Record<string, unknown>
-      out.push({ artifact: w.artifact, method: w.method })
+  if (inputs !== undefined) {
+    if (!Array.isArray(inputs)) return null
+    for (const input of inputs) {
+      if (typeof input !== 'object' || input === null || Array.isArray(input)) return null
+      const spend = (input as Record<string, unknown>).spend
+      if (spend === undefined) continue
+      if (typeof spend !== 'object' || spend === null || Array.isArray(spend)) return null
+      const witnesses = (spend as Record<string, unknown>).witnesses
+      if (!Array.isArray(witnesses)) return null
+      for (const witness of witnesses) {
+        if (typeof witness !== 'object' || witness === null || Array.isArray(witness)) return null
+        const w = witness as Record<string, unknown>
+        out.push({ artifact: w.artifact, method: w.method })
+      }
+    }
+  }
+  const mintInputs = intentObj.mintInputs
+  if (mintInputs !== undefined) {
+    if (!Array.isArray(mintInputs)) return null
+    for (const mint of mintInputs) {
+      if (typeof mint !== 'object' || mint === null || Array.isArray(mint)) return null
+      const m = mint as Record<string, unknown>
+      out.push({ artifact: m.artifact, method: m.method })
     }
   }
   return out
@@ -2718,5 +2819,277 @@ export function validateSignMessageResult(value: unknown): WalletSignMessageResu
     address: obj.address.trim().toLowerCase(),
     pubkey: obj.pubkey,
     scheme: LOTUS_MESSAGE_SIGNING_SCHEME,
+  })
+}
+
+// ---------------------------------------------------------------------------
+// Origin-scoped deterministic app secret derivation (`wallet_deriveAppSecret`)
+// and BIP-340 OP_CHECKDATASIG signing (`wallet_signDataSig`)
+// ---------------------------------------------------------------------------
+
+const HEX_32_BYTES_RE = /^[0-9a-f]{64}$/i
+const HEX_64_BYTES_RE = /^[0-9a-f]{128}$/i
+
+export interface WalletDeriveAppSecretParams {
+  readonly domain: string
+  readonly context: string
+}
+
+export interface WalletDeriveAppSecretRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof DERIVE_APP_SECRET_METHOD
+  readonly params: WalletDeriveAppSecretParams
+}
+
+export interface ValidatedDeriveAppSecretParams {
+  readonly domain: string
+  readonly context: string
+}
+
+export interface ValidatedDeriveAppSecretRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof DERIVE_APP_SECRET_METHOD
+  readonly params: ValidatedDeriveAppSecretParams
+}
+
+export interface WalletDeriveAppSecretResult {
+  readonly secretHex: string
+  readonly pubkey: string
+  readonly origin: string
+  readonly domain: string
+  readonly scheme: typeof LOTUS_APP_SECRET_SCHEME
+}
+
+export function validateDeriveAppSecretParams(value: unknown): ValidatedDeriveAppSecretParams {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['domain', 'context'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_deriveAppSecret params.')
+  }
+
+  if (typeof obj.domain !== 'string') {
+    throw invalid('wallet_deriveAppSecret params.domain must be a string.')
+  }
+  const domain = obj.domain.trim()
+  const domainBytes = new TextEncoder().encode(domain)
+  if (domainBytes.byteLength === 0 || domainBytes.byteLength > APP_SECRET_DOMAIN_MAX_BYTES) {
+    throw invalid(
+      `wallet_deriveAppSecret params.domain must be 1..${APP_SECRET_DOMAIN_MAX_BYTES} UTF-8 bytes.`,
+    )
+  }
+  if (domain.includes('\0')) {
+    throw invalid('wallet_deriveAppSecret params.domain must not contain NUL bytes.')
+  }
+
+  if (typeof obj.context !== 'string') {
+    throw invalid('wallet_deriveAppSecret params.context must be a string.')
+  }
+  const contextBytes = new TextEncoder().encode(obj.context)
+  if (contextBytes.byteLength === 0 || contextBytes.byteLength > APP_SECRET_CONTEXT_MAX_BYTES) {
+    throw invalid(
+      `wallet_deriveAppSecret params.context must be 1..${APP_SECRET_CONTEXT_MAX_BYTES} UTF-8 bytes.`,
+    )
+  }
+
+  return Object.freeze({
+    domain,
+    context: obj.context,
+  })
+}
+
+export function validateDeriveAppSecretRequest(request: unknown): ValidatedDeriveAppSecretRequest {
+  let envelope: Record<string, unknown>
+  try {
+    envelope = assertExactObject(request, {
+      required: ['protocol', 'id', 'method', 'params'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_deriveAppSecret request envelope.')
+  }
+  if (envelope.protocol !== BROWSER_CONNECT_PROTOCOL) {
+    throw invalid('Invalid protocol.')
+  }
+  if (typeof envelope.id !== 'string' || !REQUEST_ID_RE.test(envelope.id)) {
+    throw invalid('Invalid request id.')
+  }
+  if (envelope.method !== DERIVE_APP_SECRET_METHOD) {
+    throw new WalletConnectError('unsupported_method')
+  }
+  const params = validateDeriveAppSecretParams(envelope.params)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: envelope.id,
+    method: DERIVE_APP_SECRET_METHOD,
+    params,
+  })
+}
+
+export function validateDeriveAppSecretResult(value: unknown): WalletDeriveAppSecretResult {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['secretHex', 'pubkey', 'origin', 'domain', 'scheme'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_deriveAppSecret result.')
+  }
+  if (obj.scheme !== LOTUS_APP_SECRET_SCHEME) {
+    throw invalid('Unexpected app secret derivation scheme.')
+  }
+  if (typeof obj.secretHex !== 'string' || !HEX_32_BYTES_RE.test(obj.secretHex)) {
+    throw invalid('Invalid secretHex in result.')
+  }
+  if (typeof obj.pubkey !== 'string' || !SIGN_MESSAGE_PUBKEY_HEX_RE.test(obj.pubkey)) {
+    throw invalid('Invalid x-only pubkey in result.')
+  }
+  if (typeof obj.origin !== 'string' || !obj.origin.trim()) {
+    throw invalid('Invalid origin in result.')
+  }
+  if (typeof obj.domain !== 'string' || !obj.domain.trim()) {
+    throw invalid('Invalid domain in result.')
+  }
+  return Object.freeze({
+    secretHex: obj.secretHex.toLowerCase(),
+    pubkey: obj.pubkey,
+    origin: normalizeOrigin(obj.origin),
+    domain: obj.domain.trim(),
+    scheme: LOTUS_APP_SECRET_SCHEME,
+  })
+}
+
+export interface WalletSignDataSigParams {
+  readonly digestHex: string
+  readonly domain?: string
+}
+
+export interface WalletSignDataSigRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof SIGN_DATA_SIG_METHOD
+  readonly params: WalletSignDataSigParams
+}
+
+export interface ValidatedSignDataSigParams {
+  readonly digestHex: string
+  readonly domain?: string
+}
+
+export interface ValidatedSignDataSigRequest {
+  readonly protocol: typeof BROWSER_CONNECT_PROTOCOL
+  readonly id: string
+  readonly method: typeof SIGN_DATA_SIG_METHOD
+  readonly params: ValidatedSignDataSigParams
+}
+
+export interface WalletSignDataSigResult {
+  readonly signature: string
+  readonly pubkey: string
+  readonly digestHex: string
+  readonly origin: string
+  readonly scheme: typeof LOTUS_DATA_SIG_SCHEME
+}
+
+export function validateSignDataSigParams(value: unknown): ValidatedSignDataSigParams {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['digestHex'],
+      optional: ['domain'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signDataSig params.')
+  }
+
+  if (typeof obj.digestHex !== 'string' || !HEX_32_BYTES_RE.test(obj.digestHex.trim())) {
+    throw invalid('wallet_signDataSig params.digestHex must be a 64-character hex string.')
+  }
+  const digestHex = obj.digestHex.trim().toLowerCase()
+
+  let domain: string | undefined
+  if (obj.domain !== undefined) {
+    if (typeof obj.domain !== 'string') {
+      throw invalid('wallet_signDataSig params.domain must be a string.')
+    }
+    const trimmed = obj.domain.trim()
+    const domainBytes = new TextEncoder().encode(trimmed)
+    if (domainBytes.byteLength === 0 || domainBytes.byteLength > APP_SECRET_DOMAIN_MAX_BYTES) {
+      throw invalid(
+        `wallet_signDataSig params.domain must be 1..${APP_SECRET_DOMAIN_MAX_BYTES} UTF-8 bytes.`,
+      )
+    }
+    if (trimmed.includes('\0')) {
+      throw invalid('wallet_signDataSig params.domain must not contain NUL bytes.')
+    }
+    domain = trimmed
+  }
+
+  return Object.freeze({
+    digestHex,
+    ...(domain !== undefined ? { domain } : {}),
+  })
+}
+
+export function validateSignDataSigRequest(request: unknown): ValidatedSignDataSigRequest {
+  let envelope: Record<string, unknown>
+  try {
+    envelope = assertExactObject(request, {
+      required: ['protocol', 'id', 'method', 'params'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signDataSig request envelope.')
+  }
+  if (envelope.protocol !== BROWSER_CONNECT_PROTOCOL) {
+    throw invalid('Invalid protocol.')
+  }
+  if (typeof envelope.id !== 'string' || !REQUEST_ID_RE.test(envelope.id)) {
+    throw invalid('Invalid request id.')
+  }
+  if (envelope.method !== SIGN_DATA_SIG_METHOD) {
+    throw new WalletConnectError('unsupported_method')
+  }
+  const params = validateSignDataSigParams(envelope.params)
+  return Object.freeze({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: envelope.id,
+    method: SIGN_DATA_SIG_METHOD,
+    params,
+  })
+}
+
+export function validateSignDataSigResult(value: unknown): WalletSignDataSigResult {
+  let obj: Record<string, unknown>
+  try {
+    obj = assertExactObject(value, {
+      required: ['signature', 'pubkey', 'digestHex', 'origin', 'scheme'],
+    })
+  } catch {
+    throw invalid('Invalid wallet_signDataSig result.')
+  }
+  if (obj.scheme !== LOTUS_DATA_SIG_SCHEME) {
+    throw invalid('Unexpected data signature scheme.')
+  }
+  if (typeof obj.signature !== 'string' || !HEX_64_BYTES_RE.test(obj.signature)) {
+    throw invalid('Invalid 64-byte BIP-340 signature hex in result.')
+  }
+  if (typeof obj.pubkey !== 'string' || !SIGN_MESSAGE_PUBKEY_HEX_RE.test(obj.pubkey)) {
+    throw invalid('Invalid x-only pubkey in result.')
+  }
+  if (typeof obj.digestHex !== 'string' || !HEX_32_BYTES_RE.test(obj.digestHex)) {
+    throw invalid('Invalid digestHex in result.')
+  }
+  if (typeof obj.origin !== 'string' || !obj.origin.trim()) {
+    throw invalid('Invalid origin in result.')
+  }
+  return Object.freeze({
+    signature: obj.signature.toLowerCase(),
+    pubkey: obj.pubkey,
+    digestHex: obj.digestHex.toLowerCase(),
+    origin: normalizeOrigin(obj.origin),
+    scheme: LOTUS_DATA_SIG_SCHEME,
   })
 }

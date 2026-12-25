@@ -45,7 +45,7 @@ import RainSheet from './RainSheet.vue';
 import GiftClaimView from './GiftClaimView.vue';
 import PassesDrawer from './PassesDrawer.vue';
 import { defaultCouponDropStore } from './coupon-drops.js';
-import { UiDialog, UiDrawer, UiSelect } from '@givelotus/ui';
+import { UiBanner, UiButton, UiDialog, UiDrawer, UiSelect } from '@givelotus/ui';
 import { WALLET_STATE_SYNCED_EVENT } from './state-sync-bus.js';
 import { GIFT_CLAIM_UNAVAILABLE, listPendingGifts, supportsGiftClaim, updatePendingGiftStatus } from './gift-claim.js';
 import { PAYREQ_KIND_GIFT_CLAIMED } from './rapture-cbor.js';
@@ -90,7 +90,13 @@ import {
   sendPaymentReceipt,
 } from './payreq-inbox.js';
 import { openVaseWallet, paymentChain } from './live-wallet.js';
-import { cachedBalance, cacheConfirmedCoins } from './coin-cache.js';
+import {
+  cacheBalanceSnapshot,
+  cachedBalance,
+  cachedBalanceSnapshot,
+  cachedCheckpointBalanceSnapshot,
+  cacheConfirmedCoins,
+} from './coin-cache.js';
 import { listPendingSwaps } from './cross-chain-swap.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
@@ -128,13 +134,81 @@ const props = defineProps({
   // Something is in progress that choosing another network would interrupt.
   networkLocked: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
+  accountWallets: { type: Array, default: () => [] },
+  activeWalletId: { type: String, default: '' },
+  activeWalletName: { type: String, default: 'Default' },
+  canQuickSwitch: { type: Boolean, default: false },
+  currentWalletUnbacked: { type: Boolean, default: false },
+  walletSwitching: { type: Boolean, default: false },
+  walletSwitchError: { type: String, default: '' },
   networkChoices: { type: Array, default: () => [] },
   // Offered networks whose node has not shown its first block yet.
   waitingNetworks: { type: Array, default: () => [] },
   activeNetworkId: { type: String, default: '' },
   activeNetworkLabel: { type: String, default: '' },
 });
-const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'working-change', 'connect-intent']);
+const emit = defineEmits(['busy-change', 'leave-settings', 'consume-payment-request', 'consume-pair-entry', 'consume-claim-entry', 'lock-wallet', 'mining-active', 'switch-network', 'switch-wallet', 'working-change', 'connect-intent']);
+
+const walletMenuOpen = ref(false);
+const walletMenuWrapRef = ref(null);
+const pendingUnbackedSwitch = ref(null);
+const visibleAccountWallets = computed(() =>
+  (props.accountWallets ?? []).filter((item) => item && !item.deleted && item.scope?.WalletID),
+);
+function walletLabel(item) {
+  const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
+  return name || 'Default';
+}
+function toggleWalletMenu() {
+  walletMenuOpen.value = !walletMenuOpen.value;
+  if (!walletMenuOpen.value) pendingUnbackedSwitch.value = null;
+}
+function closeWalletMenu() {
+  walletMenuOpen.value = false;
+  pendingUnbackedSwitch.value = null;
+}
+function selectWalletFromMenu(item) {
+  if (!item?.scope?.WalletID || item.scope.WalletID === props.activeWalletId) {
+    closeWalletMenu();
+    return;
+  }
+  if (!props.canQuickSwitch) {
+    closeWalletMenu();
+    void show('more-account');
+    return;
+  }
+  if (props.currentWalletUnbacked && pendingUnbackedSwitch.value?.scope?.WalletID !== item.scope.WalletID) {
+    pendingUnbackedSwitch.value = item;
+    return;
+  }
+  closeWalletMenu();
+  emit('switch-wallet', item);
+}
+function openAccountFromWalletMenu() {
+  closeWalletMenu();
+  void show('more-account');
+}
+function onWalletMenuDocClick(event) {
+  if (!walletMenuOpen.value) return;
+  if (walletMenuWrapRef.value && !walletMenuWrapRef.value.contains(event.target)) {
+    closeWalletMenu();
+  }
+}
+function onWalletMenuKeydown(event) {
+  if (walletMenuOpen.value && event.key === 'Escape') {
+    closeWalletMenu();
+  }
+}
+watch(walletMenuOpen, (open) => {
+  if (typeof document === 'undefined') return;
+  if (open) {
+    document.addEventListener('pointerdown', onWalletMenuDocClick);
+    document.addEventListener('keydown', onWalletMenuKeydown);
+  } else {
+    document.removeEventListener('pointerdown', onWalletMenuDocClick);
+    document.removeEventListener('keydown', onWalletMenuKeydown);
+  }
+});
 // Mining is built in or not, and a network can turn it off. This component is
 // created again when the network changes.
 const miningEnabled = typeof __VASE_MINING_ENABLED__ !== 'undefined' && __VASE_MINING_ENABLED__
@@ -603,6 +677,11 @@ const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
 const crossChainRefundError = ref('');
+const indexerOffline = computed(() => Boolean(syncError.value) && (
+  !walletReady.value ||
+  !balanceFresh.value ||
+  /could not verify|unavailable|fetch|network|timed out|offline|chronik|indexer/i.test(syncError.value)
+));
 // What the wallet did, or could not do, about funds that expire. Kept until the next result
 // that has something to say, so a line shown after a refresh does not vanish on the next block.
 const fundsExpiryNotices = ref([]);
@@ -1196,7 +1275,14 @@ async function sync({ background = false } = {}) {
       if (!mounted) return;
       if (identity.checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
       cacheIdentity = identity;
-      balance.value = cachedBalance(identity);
+      const snap = cachedBalanceSnapshot(identity);
+      if (snap) {
+        balance.value = snap.spendable;
+        immatureBalance.value = snap.immature;
+        if (snap.tipHeight !== null) tipHeight.value = snap.tipHeight;
+      } else {
+        balance.value = cachedBalance(identity);
+      }
     }));
     if (!mounted) return;
     wallet = client;
@@ -1215,7 +1301,14 @@ async function sync({ background = false } = {}) {
       tipHeight.value = immatureTracker ? immatureTracker.getTipHeight() : null;
       miningPayouts.value = immatureTracker ? immatureTracker.getCoinbasePayouts() : [];
       balanceFresh.value = true;
-      if (cacheIdentity) cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance.confirmed);
+      if (cacheIdentity) {
+        cacheConfirmedCoins(cacheIdentity, client.coins(), nextBalance.confirmed);
+        cacheBalanceSnapshot(cacheIdentity, {
+          spendable: nextBalance.spendable,
+          immature: immatureBalance.value,
+          tipHeight: tipHeight.value,
+        });
+      }
     });
     if (!mounted) return;
     await runWithSnapshotRetry(async () => {
@@ -2346,6 +2439,14 @@ function onRemoteWalletStateSynced() {
 
 onMounted(() => {
   didMount=true;
+  if (props.checkpoint) {
+    const cachedSnap = cachedCheckpointBalanceSnapshot(props.checkpoint);
+    if (cachedSnap) {
+      balance.value = cachedSnap.spendable;
+      immatureBalance.value = cachedSnap.immature;
+      if (cachedSnap.tipHeight !== null) tipHeight.value = cachedSnap.tipHeight;
+    }
+  }
   try { window.scrollTo(0, 0); } catch { /* ignore */ }
   refreshContacts();
   refreshPasswordRecipesVault();
@@ -2391,6 +2492,10 @@ onBeforeUnmount(() => {
   clearTimeout(contactCopyTimer);
   receiptAutoPoller.stop();
   stopBlockSubscription();
+  if (typeof document !== 'undefined') {
+    document.removeEventListener('pointerdown', onWalletMenuDocClick);
+    document.removeEventListener('keydown', onWalletMenuKeydown);
+  }
   cancelHandleLookup();
   wallet = undefined;
   immatureTracker = undefined;
@@ -2442,6 +2547,79 @@ onBeforeUnmount(() => {
         </button>
       </nav>
       <div class="vase-rail-footer">
+        <div
+          v-if="hasAccountPanel && activeWalletId"
+          ref="walletMenuWrapRef"
+          class="rail-wallets-wrap"
+        >
+          <button
+            type="button"
+            class="nav-item rail-install-btn rail-wallets-btn"
+            :class="{ active: walletMenuOpen }"
+            data-testid="rail-wallets-btn"
+            :disabled="busy || externalBusy || walletSwitching"
+            :aria-expanded="walletMenuOpen"
+            aria-haspopup="menu"
+            :title="`Switch wallet (${activeWalletName})`"
+            @click="toggleWalletMenu"
+          >
+            <span class="nav-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            </span>
+            <span class="nav-label">Wallets</span>
+          </button>
+
+          <div
+            v-if="walletMenuOpen"
+            class="rail-wallets-menu"
+            role="menu"
+            aria-label="Switch wallet"
+            data-testid="rail-wallets-menu"
+          >
+            <div class="wallet-menu-header">
+              <span class="wallet-menu-eyebrow">Active wallet</span>
+              <strong class="wallet-menu-active-name">{{ activeWalletName }}</strong>
+            </div>
+            <p v-if="walletSwitchError" class="error small wallet-menu-error" role="alert">{{ walletSwitchError }}</p>
+            <p v-if="!canQuickSwitch" class="small muted wallet-menu-note">
+              Sign in under Account &amp; Security to view and switch cloud wallets.
+            </p>
+            <ul v-else-if="visibleAccountWallets.length" class="wallet-menu-list">
+              <li v-for="item in visibleAccountWallets" :key="item.scope.WalletID">
+                <button
+                  type="button"
+                  role="menuitem"
+                  class="wallet-menu-item"
+                  :class="{ 'is-current': item.scope.WalletID === activeWalletId }"
+                  :data-testid="item.scope.WalletID === activeWalletId ? 'rail-wallet-active' : 'rail-wallet-option'"
+                  :disabled="walletSwitching"
+                  @click="selectWalletFromMenu(item)"
+                >
+                  <span class="wallet-menu-item-text">
+                    <span class="wallet-menu-item-name">{{ walletLabel(item) }}</span>
+                    <span class="wallet-menu-item-sub">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
+                  </span>
+                  <span v-if="item.scope.WalletID === activeWalletId" class="wallet-menu-badge">Active</span>
+                </button>
+              </li>
+            </ul>
+            <p v-else class="small muted wallet-menu-note">
+              No cloud backups on this network yet. Back up this wallet in Account &amp; Security to switch across devices.
+            </p>
+            <div v-if="pendingUnbackedSwitch" class="wallet-menu-confirm">
+              <p class="small wallet-menu-warn">Current wallet isn’t backed up yet (it will be archived locally). Switch to <strong>{{ walletLabel(pendingUnbackedSwitch) }}</strong>?</p>
+              <div class="wallet-menu-confirm-actions">
+                <button type="button" class="secondary" @click="pendingUnbackedSwitch = null">Cancel</button>
+                <button type="button" data-testid="rail-wallet-confirm-unbacked" @click="selectWalletFromMenu(pendingUnbackedSwitch)">Switch anyway</button>
+              </div>
+            </div>
+            <div class="wallet-menu-footer">
+              <button type="button" class="wallet-menu-manage-btn" data-testid="rail-wallets-manage" @click="openAccountFromWalletMenu">
+                Manage or create wallets…
+              </button>
+            </div>
+          </div>
+        </div>
         <button
           v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value"
           type="button"
@@ -2546,6 +2724,19 @@ onBeforeUnmount(() => {
       />
       <p v-else class="wallet-network network-pill" :class="{ 'network-pill--offline': disconnected }">{{ props.activeNetworkLabel || networkLabel }}</p>
     </header>
+    <UiBanner
+      v-if="indexerOffline"
+      class="indexer-offline-banner"
+      tone="warning"
+      dense
+      inline-actions
+      data-testid="indexer-offline-banner"
+    >
+      Unable to connect to indexer. Showing cached balances — Recovery Code and settings remain available.
+      <template #action>
+        <UiButton label="Retry" size="sm" no-caps :disabled="chainBusy" @click="sync()" />
+      </template>
+    </UiBanner>
     <div class="vase-body" @touchstart.passive="onBodyTouchStart" @touchend.passive="onBodyTouchEnd">
     <section
       v-if="screen === 'home'"
@@ -2582,7 +2773,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <p v-if="error || syncError" role="alert" class="error">{{ error || syncError }}</p>
+        <p v-if="error || (syncError && !indexerOffline)" role="alert" class="error">{{ error || syncError }}</p>
         <p v-if="crossChainRefundError" role="alert" class="error" data-testid="cross-chain-refund-error">{{ crossChainRefundError }}</p>
         <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
           class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
@@ -3097,6 +3288,40 @@ onBeforeUnmount(() => {
       </section>
 
       <section v-else-if="screen === 'more'" class="more-menu" aria-label="More options">
+        <template v-if="hasAccountPanel && activeWalletId">
+          <p class="more-section-heading">Wallets</p>
+          <div class="more-group more-wallets-card" data-testid="more-wallets-section">
+            <div class="more-wallets-header">
+              <span class="more-row-title">{{ activeWalletName }}</span>
+              <span class="wallet-menu-badge">Active</span>
+            </div>
+            <p v-if="walletSwitchError" class="error small" role="alert">{{ walletSwitchError }}</p>
+            <div v-if="canQuickSwitch && visibleAccountWallets.length > 1" class="more-wallets-list">
+              <button
+                v-for="item in visibleAccountWallets.filter((row) => row.scope.WalletID !== activeWalletId)"
+                :key="item.scope.WalletID"
+                type="button"
+                class="more-wallet-switch-row"
+                data-testid="more-wallet-switch-btn"
+                :disabled="walletSwitching || busy || externalBusy"
+                @click="selectWalletFromMenu(item)"
+              >
+                <span class="more-row-text">
+                  <span class="more-row-title">{{ walletLabel(item) }}</span>
+                  <span class="more-row-subtitle">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
+                </span>
+                <span class="more-status-pill">Switch</span>
+              </button>
+            </div>
+            <div v-if="pendingUnbackedSwitch" class="wallet-menu-confirm">
+              <p class="small wallet-menu-warn">Current wallet isn’t backed up yet (it will be archived locally). Switch to <strong>{{ walletLabel(pendingUnbackedSwitch) }}</strong>?</p>
+              <div class="wallet-menu-confirm-actions">
+                <button type="button" class="secondary" @click="pendingUnbackedSwitch = null">Cancel</button>
+                <button type="button" data-testid="more-wallet-confirm-unbacked" @click="selectWalletFromMenu(pendingUnbackedSwitch)">Switch anyway</button>
+              </div>
+            </div>
+          </div>
+        </template>
         <p class="more-section-heading">Wallet &amp; Security</p>
         <div class="more-group">
           <button v-if="hasAccountPanel" type="button" class="more-row" @click="show('more-account')">
@@ -6226,5 +6451,181 @@ onBeforeUnmount(() => {
   border-color: var(--border-strong);
   box-shadow: none;
   transform: none;
+}
+.rail-wallets-wrap {
+  position: relative;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.rail-wallets-menu {
+  position: absolute;
+  left: calc(100% + 10px);
+  bottom: 0;
+  z-index: 60;
+  width: 268px;
+  padding: .75rem;
+  border-radius: 14px;
+  border: 1px solid var(--border-strong, rgba(255, 255, 255, 0.16));
+  background: var(--bg-elevated, #121722);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.48);
+  display: grid;
+  gap: .55rem;
+}
+.wallet-menu-header {
+  display: grid;
+  gap: .1rem;
+  padding-bottom: .45rem;
+  border-bottom: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+}
+.wallet-menu-eyebrow {
+  font-size: .72rem;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--text-secondary);
+}
+.wallet-menu-active-name {
+  font-size: .95rem;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.wallet-menu-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: .3rem;
+  max-height: 240px;
+  overflow-y: auto;
+}
+.wallet-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem .6rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.wallet-menu-item:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: var(--border-subtle, rgba(255, 255, 255, 0.14));
+  transform: none;
+  box-shadow: none;
+}
+.wallet-menu-item.is-current {
+  border-color: rgba(52, 211, 153, 0.4);
+  background: rgba(52, 211, 153, 0.09);
+}
+.wallet-menu-item-text {
+  display: grid;
+  gap: .1rem;
+  min-width: 0;
+}
+.wallet-menu-item-name {
+  font-size: .88rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.wallet-menu-item-sub {
+  font-size: .74rem;
+  color: var(--text-secondary);
+}
+.wallet-menu-badge {
+  font-size: .72rem;
+  font-weight: 600;
+  padding: .15rem .5rem;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.18);
+  color: var(--status-ok, #34d399);
+  flex: none;
+}
+.wallet-menu-note,
+.wallet-menu-error {
+  margin: 0;
+  line-height: 1.35;
+}
+.wallet-menu-confirm {
+  display: grid;
+  gap: .45rem;
+  padding: .55rem;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+.wallet-menu-warn {
+  margin: 0;
+  color: #fca5a5;
+  line-height: 1.35;
+}
+.wallet-menu-confirm-actions {
+  display: flex;
+  gap: .4rem;
+}
+.wallet-menu-confirm-actions button {
+  flex: 1;
+  padding: .4rem .55rem;
+  font-size: .8rem;
+}
+.wallet-menu-footer {
+  padding-top: .4rem;
+  border-top: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+}
+.wallet-menu-manage-btn {
+  width: 100%;
+  padding: .45rem .6rem;
+  font-size: .82rem;
+  font-weight: 600;
+  border-radius: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+}
+.wallet-menu-manage-btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  transform: none;
+  box-shadow: none;
+}
+.more-wallets-card {
+  padding: .65rem .8rem;
+  display: grid;
+  gap: .5rem;
+}
+.more-wallets-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.more-wallets-list {
+  display: grid;
+  gap: .35rem;
+}
+.more-wallet-switch-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .5rem .6rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle, rgba(255, 255, 255, 0.1));
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+.more-wallet-switch-row:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  transform: none;
+  box-shadow: none;
 }
 </style>

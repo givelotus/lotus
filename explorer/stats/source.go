@@ -195,11 +195,15 @@ func pbSnapshot(sn *chronikpb.LotusSnapshot) (snapshot, bool) {
 }
 
 func (s source) get(ctx context.Context, route string, query url.Values, out proto.Message) error {
-	// Native pinned reads are serialized by the index across clients. Brief
-	// contention with the Explorer is retriable within the polling deadline;
-	// never retry a stale pin or convert failed reads into qualified facts.
+	return retryWhileBusy(ctx, func() error { return s.getOnce(ctx, route, query, out) })
+}
+
+// retryWhileBusy repeats a read the node refused with errSourceBusy. The node
+// serves pinned reads one client at a time, so a collision with another reader
+// is brief; every other answer, a stale pin included, is returned as it is.
+func retryWhileBusy(ctx context.Context, read func() error) error {
 	for retry := 0; ; retry++ {
-		err := s.getOnce(ctx, route, query, out)
+		err := read()
 		if !errors.Is(err, errSourceBusy) || retry == 3 {
 			return err
 		}

@@ -308,7 +308,7 @@
 <h2 id="what-exists-today">What exists today</h2>
 <ul>
 <li>No Stratum server or client exists anywhere. The miner has none, and in <code>phase6-legacy</code> the word appears only in vendored eCash files.</li>
-<li>The daemon has a built-in PPLNS pool. It serves work over JSON-RPC (<code>getminingjob</code>, <code>submitminingshare</code>) and over local HTTP (<code>/pool/jobs</code>, <code>/pool/submit</code>, <code>/pool/stats</code>). The GPU miner on branch <code>miner/v2-network</code> uses the RPC pair. See <a href="mining.html">mining.md</a>.</li>
+<li>The daemon has a built-in mining pool. It pays each accepted share once, in the coinbase of a later block the pool finds. It serves work over JSON-RPC (<code>getminingjob</code>, <code>submitminingshare</code>) and over local HTTP (<code>/pool/jobs</code>, <code>/pool/submit</code>, <code>/pool/stats</code>). The GPU miner on branch <code>miner/v2-network</code> uses the RPC pair. See <a href="mining.html">mining.md</a>.</li>
 </ul>
 <h2 id="why-the-bitcoin-extranonce-does-not-carry-over">Why the Bitcoin extranonce does not carry over</h2>
 <p>Bitcoin Stratum sends the coinbase in two halves. The miner puts <code>extranonce1 || extranonce2</code> between them, hashes the coinbase, and folds it up a Merkle branch to rebuild the header. In V2 this does not work:</p>

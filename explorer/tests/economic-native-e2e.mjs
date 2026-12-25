@@ -71,7 +71,7 @@ assert.match(price.data.assumptions.electricity_observations[0].id,/^[a-f0-9]{64
 assert.match(price.data.assumptions.efficiency_observations[0].id,/^[a-f0-9]{64}$/);
 assert.equal(price.data.assumptions.efficiency_observations[0].status,'scenario');
 if(testnet){
-  assert.equal(price.data.assumptions.reward_basis,'native_coinbase_payout');
+  assert.equal(price.data.assumptions.reward_basis,'native_coinbase_payout_share');
   assert.equal(price.data.avg_coinbase_payout_atoms,'5000000000');
   assert.equal(price.data.expected_hashes_per_block,'131072');
   assert.ok(Number(price.data.avu_per_xpi)>0);

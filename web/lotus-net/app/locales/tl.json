@@ -126,8 +126,8 @@
     "ecosystem": "Ecosystem",
     "faq": "FAQ",
     "support": "Suportahan",
+    "donate": "Mag-donate",
     "socialLinks": "Sosyal at Suporta",
-    "supportPatreon": "Suportahan sa Patreon",
     "tour": "Tour",
     "useGroup": "Gamitin",
     "buildGroup": "Buuin",
@@ -3847,11 +3847,11 @@
         "badge": "Pre-flight check",
         "summary": "Bago pumirma, sinusuri ng Vase ang bawat input kasama ang halagang padadalhan, address ng sukli, at static compute cost (cu). Nakikita mo agad ang eksaktong transaksyon nang walang nakatagong bayarin.",
         "field1Label": "Ginastos na UTXO",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Tatanggap at sukli",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI sukli",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI sukli",
         "field3Label": "Konserbasyon at bayarin",
-        "field3Value": "0.000287 XPI bayarin · 50% sinunog · 0 panganib ng revert"
+        "field3Value": "{fee} XPI bayarin · 50% sinunog · 0 panganib ng revert"
       },
       "sign": {
         "short": "2. BIP-340 Schnorr na lagda",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Mga Gabay ng Operator",
-    "metaDescription": "Praktikal na gabay sa pag-stake ng XPI sa Snowstorm, pagboto sa treasury, pagpapatakbo ng Lotus mining pool, solo mining, at full node na may Chronik.",
+    "metaDescription": "Praktikal na gabay sa pag-stake ng XPI sa Avalanche, pagboto sa treasury, pagpapatakbo ng Lotus mining pool, solo mining, at full node na may Chronik.",
     "heading": "Mga Gabay ng Operator",
-    "lead": "Mga praktikal na manwal sa pagpapatakbo ng imprastraktura ng Lotus: staking ng XPI sa Snowstorm, pagboto sa patakaran ng treasury, pagpapatakbo ng PPLNS mining pool, solo mining gamit ang GPU o CPU, at full node na may Chronik.",
+    "lead": "Mga praktikal na manwal sa pagpapatakbo ng imprastraktura ng Lotus: staking ng XPI sa Avalanche, pagboto sa patakaran ng treasury, pagpapatakbo ng built-in na mining pool, na nagbabayad sa bawat tinanggap na share nang isang beses lang sa coinbase ng isang block na mahahanap nito sa ibang pagkakataon, solo mining gamit ang GPU o CPU, at full node na may Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm at Pamamahala",
+        "eyebrow": "Avalanche at Pamamahala",
         "title": "Staking at Pagboto sa Treasury",
         "description": "I-stake ang karaniwang kumpirmadong UTXO para bumoto sa finality ng Avalanche, mag-delegate ng offline master key, at i-configure ang patakaran sa treasury."
       },
       "mining": {
         "eyebrow": "Proof of Work",
         "title": "Pagmimina at mga Pool",
-        "description": "Patakbuhin ang built-in na PPLNS mining pool sa lotusd o mag-solo mine gamit ang lotus-miner-cli sa GPU at CPU."
+        "description": "Patakbuhin ang built-in na mining pool sa lotusd, na nagbabayad sa bawat tinanggap na share nang isang beses lang sa coinbase ng isang block na mahahanap nito sa ibang pagkakataon, o mag-solo mine gamit ang lotus-miner-cli sa GPU at CPU."
       },
       "nodes": {
         "eyebrow": "Imprastraktura",
@@ -4073,6 +4073,36 @@
     "privacyLink": "Patakaran sa Privacy",
     "securityHeading": "Paalala sa seguridad",
     "securityBody": "Hindi kailanman hihingin ng suporta ng Lotus at Vase ang iyong seed phrase, mga private key, o mga recovery share. Huwag kailanman ibahagi ang mga ito kaninuman."
+  },
+  "donatePage": {
+    "metaTitle": "Mag-donate",
+    "metaDescription": "Kung bakit kailangan ng Lotus ng US dollar ngayon, at ang mga tier sa Patreon na nagbabayad sa pagbuo nito.",
+    "eyebrow": "Mag-donate",
+    "headingFirst": "Libre ang Lotus.",
+    "headingSecond": "Dolyar ang gastos sa pagbuo nito.",
+    "lead": "Libre ang membership at mananatiling libre. Libre ang paggamit ng Lotus at mananatiling libre. Dolyar ang bayad sa trabaho sa likod nito, at ang mga sumusuporta sa Patreon ang nagbabayad.",
+    "whyHeading": "Bakit dolyar, at bakit ngayon",
+    "reasons": {
+      "bills": {
+        "title": "Dolyar ang singil ng mga bayarin.",
+        "body": "Sinisingil buwan-buwan sa dolyar ang mga server, build machine, domain at bayad sa app store. Hindi pa ito kayang bayaran ng XPI."
+      },
+      "market": {
+        "title": "Wala pang market ang XPI.",
+        "body": "Nagsimula ang mainnet noong Disyembre 21, 2026. Wala pang mapagpapalitan ng XPI sa dolyar."
+      },
+      "treasury": {
+        "title": "Hindi namin ibinebenta ang treasury.",
+        "body": "Mas gusto naming pondohan ng mga sumusuporta kaysa magbenta ng coin para sa gastos."
+      },
+      "time": {
+        "title": "Dolyar ang bumibili ng oras sa pagbuo.",
+        "body": "Full-time na engineering sa node, Vase, Explorer at compiler."
+      }
+    },
+    "tiersHeading": "Pumili ng tier",
+    "join": "Sumali sa Patreon ↗",
+    "closing": "Gamitin ang Lotus nang libre. Suportahan kung kaya mo."
   },
   "specPage": {
     "titleSuffix": "Espesipikasyon",

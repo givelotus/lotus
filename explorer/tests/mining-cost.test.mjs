@@ -29,10 +29,11 @@ test('mining cost rejects impossible hashrates, empty payouts and unbounded arit
 });
 
 test('mining defaults use the compact target, measured block pace, and an explicit example miner', () => {
-  const defaults = recentMiningDefaults(0x1e7fffff, 11, 512);
+  const defaults = recentMiningDefaults(0x1e7fffff, 11, 512, '11270000000000');
   assert.ok(defaults.networkGigahashes > defaults.minerGigahashes);
-  assert.equal(defaults.networkPayoutPerHour, 386719);
+  assert.equal(defaults.networkPayoutPerHour, 653748000);
   assert.ok(estimateMiningCost(defaults).dollarsPerXpi > 0);
-  assert.equal(recentMiningDefaults(0x1e7fffff, 11, 0), undefined);
-  assert.equal(recentMiningDefaults(0x1effffff, 11, 512), undefined);
+  assert.equal(recentMiningDefaults(0x1e7fffff, 11, 0, '1'), undefined);
+  assert.equal(recentMiningDefaults(0x1e7fffff, 11, 512, 'null'), undefined);
+  assert.equal(recentMiningDefaults(0x1effffff, 11, 512, '1'), undefined);
 });

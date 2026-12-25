@@ -13,7 +13,6 @@ import {
   recentBlockActivity,
   setStripMempool,
   transactionFinalityBadge,
-  transactionSummary,
 } from '../dist/records.js';
 import { block, envelope, price, stats } from './analytics-fixtures.mjs';
 
@@ -69,9 +68,10 @@ test('recentBlockActivity prepends dashed Next block (Mempool) card when present
   const firstChild = stripWithMempool.firstElementChild;
   assert.ok(firstChild?.classList.contains('block-strip-mempool'));
   assert.match(firstChild.textContent, /Next block/);
+  assert.equal(firstChild.querySelector('a.mempool-title')?.getAttribute('href'), '#/live');
   assert.match(firstChild.textContent, /Mempool/);
   assert.match(firstChild.textContent, /14 txs/);
-  assert.match(firstChild.textContent, /250\.0 kB/);
+  assert.match(firstChild.textContent, /256\.0 kB/);
   assert.match(firstChild.textContent, /Min 1,200 drops\/kB/);
   const bar = firstChild.querySelector('[role="progressbar"]');
   assert.ok(bar);
@@ -119,8 +119,6 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const view1 = networkAnalytics(
     makeClient({ ...stats, mempool: liveMempool }),
     ctrl1.signal,
-    envelope({}),
-    [block],
     (m) => { observedMempool = m; },
   );
   const main = win.document.querySelector('main');
@@ -128,8 +126,9 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   view1.start();
   await wait(() => main.querySelector('[data-mempool-overview="true"]'));
   const card = main.querySelector('[data-mempool-overview="true"]');
+  assert.equal(card.querySelector('a.analytics-card-title')?.getAttribute('href'), '#/live');
   assert.match(card.textContent, /Next block \(Mempool\)/);
-  assert.match(card.textContent, /27 txs · 410\.2 kB/);
+  assert.match(card.textContent, /27 txs · 420\.0 kB/);
   assert.match(card.textContent, /Min fee 1,000 drops\/kB/);
   assert.equal(card.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), '42');
   assert.deepEqual(observedMempool, liveMempool);
@@ -141,13 +140,11 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const view2 = networkAnalytics(
     makeClient({ ...stats, mempool: null }),
     ctrl2.signal,
-    envelope({}),
-    [block],
     (m) => { observedNull = m; },
   );
   main.replaceChildren(...view2.elements);
   view2.start();
-  await wait(() => main.querySelector('a[href="#/stats?metric=hashrate&range=7d"]'));
+  await wait(() => main.querySelector('a[href="#/stats?metric=supply&range=7d"]'));
   assert.equal(main.querySelector('[data-mempool-overview="true"]'), null);
   assert.equal(observedNull, null);
   ctrl2.abort();
@@ -253,7 +250,7 @@ test('outputCard renders Unspent/Spent badges and deterministic structural label
   assert.equal(burnTokenOut.querySelector('.tx-badge-standard'), null);
 });
 
-test('transactionSummary surfaces live finality and confirmation badges cleanly', async (t) => {
+test('transactionFinalityBadge surfaces live finality and confirmation badges cleanly', async (t) => {
   const win = setupDom();
   t.after(() => win.happyDOM.close());
 
@@ -270,15 +267,14 @@ test('transactionSummary surfaces live finality and confirmation badges cleanly'
     finality: 'unknown',
   };
 
-  const confirmedSummary = transactionSummary(baseTx, node('pre'));
-  const confirmedBadge = confirmedSummary[0].querySelector('.tx-badge-confirmed');
-  assert.equal(confirmedBadge?.textContent, 'Confirmed · 12 blocks');
+  const confirmedBadge = transactionFinalityBadge(baseTx);
+  assert.equal(confirmedBadge.className, 'tx-badge tx-badge-confirmed');
+  assert.equal(confirmedBadge.textContent, 'Confirmed · 12 blocks');
 
   const singleBlockBadge = transactionFinalityBadge({ ...baseTx, confirmations: '1' });
   assert.equal(singleBlockBadge.textContent, 'Confirmed · 1 block');
 
-  const finalizedSummary = transactionSummary({ ...baseTx, finality: 'finalized' }, node('pre'));
-  assert.equal(finalizedSummary[0].querySelector('.tx-badge-finalized')?.textContent, 'Finalized');
+  assert.equal(transactionFinalityBadge({ ...baseTx, finality: 'finalized' }).textContent, 'Finalized');
 
   const frozenBadge = transactionFinalityBadge({ ...baseTx, tx_status: 'frozen' });
   assert.equal(frozenBadge.className, 'tx-badge tx-badge-frozen');
@@ -287,4 +283,16 @@ test('transactionSummary surfaces live finality and confirmation badges cleanly'
   const unconfirmedBadge = transactionFinalityBadge({ ...baseTx, tx_status: 'unconfirmed' });
   assert.equal(unconfirmedBadge.className, 'tx-badge tx-badge-unconfirmed');
   assert.equal(unconfirmedBadge.textContent, 'Unconfirmed');
+});
+
+test('a mempool figure without a minimum fee rate shows count and size only', () => {
+  setupDom();
+  const mempool = parseMempool({ tx_count: '2', bytes: '500', min_fee_per_kb_atoms: null });
+  assert.deepEqual(mempool, { tx_count: '2', bytes: '500', min_fee_per_kb_atoms: null });
+  const overview = mempoolOverviewCard(mempool);
+  assert.match(overview.querySelector('.analytics-card-value').textContent, /^2 txs · 500 B$/);
+  assert.equal(overview.querySelector('.analytics-card-detail'), null);
+  const strip = mempoolStripCard(mempool);
+  assert.equal(strip.querySelector('.mempool-fee'), null);
+  assert.equal(parseMempool({ tx_count: '2', bytes: '500', min_fee_per_kb_atoms: 7 }), null);
 });

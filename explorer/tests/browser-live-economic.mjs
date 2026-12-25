@@ -66,13 +66,15 @@ try{
       await page.goto(base+network);
       const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
       await card.waitFor();
-      await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();
+      // Hashrate is an at-a-glance tile linking to its chart.
+      const hashrate=page.locator('.stat-tile a[href$="/stats?metric=hashrate&range=7d"]');
+      await hashrate.waitFor();
       const exact=await card.locator('.analytics-card-value').getAttribute('title');
       assert.match(exact??'',/^(0|[1-9][0-9]*)(\.[0-9]+)?$/,'Price card must retain the exact decimal');
       assert.ok(Number(exact)>0,'Price card must show a positive qualified reference');
       assert.match(await card.locator('.analytics-card-value').textContent(),/USD\/(t|r)?XPI/);
       assert.doesNotMatch(await card.textContent(),/Unknown|Unavailable/i);
-      await page.getByText(/Lotus testnet.*Reference only.*No real-money use/).waitFor();
+      await page.getByText(/Lotus testnet.*No real-money use/).waitFor();
       async function checkWidths(label){
         for(const [width,height] of viewports){
           await page.setViewportSize({width,height});
@@ -85,29 +87,47 @@ try{
       // exact text alternative. A missing-history panel is not a pass.
       await page.setViewportSize({width:1440,height:900});
       await card.click();
-      await page.locator('.analytics-chart').waitFor();
+      await page.waitForURL(/\/economics\?metric=usd&range=7d$/);
+      // The overview has per-block charts too; wait for the history chart itself.
+      const historyChart=page.locator('section[aria-label$=" history"] .analytics-chart');
+      await historyChart.waitFor();
+      // The plot is the slider: focus and End select the latest point and show its popup.
       const slider=page.getByRole('slider',{name:'Inspect chart point'});
       await slider.waitFor();
       await slider.focus();
       await page.keyboard.press('End');
+      await page.locator('.analytics-popup').first().waitFor();
       await page.getByText(/View exact data table/).click();
       await page.getByRole('table',{name:/USD energy-spend reference/}).waitFor();
       await checkWidths('price chart');
       await page.setViewportSize({width:1440,height:900});
       await page.getByRole('link',{name:'Network',exact:true}).click();
-      const stat=page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]');
-      await stat.waitFor();
-      await stat.click();
-      await page.locator('.analytics-chart').waitFor();
+      await hashrate.waitFor();
+      await hashrate.click();
+      await page.waitForURL(/\/stats\?metric=hashrate&range=7d$/);
+      await historyChart.waitFor();
       await page.getByRole('slider',{name:'Inspect chart point'}).waitFor();
       await page.getByText(/View exact data table/).click();
       await page.getByRole('table').waitFor();
       await checkWidths('network chart');
+      // Genesis: its outputs are not reward, and its coinbase data is readable.
+      await page.goto(base+network+'/block/0');
+      await page.locator('dt',{hasText:'Genesis outputs'}).waitFor();
+      assert.equal(await page.locator('dt',{hasText:'Block reward'}).count(),0);
+      await page.getByRole('link',{name:'Genesis transaction'}).click();
+      await page.waitForURL(/\/tx\/[0-9a-f]{64}$/);
+      await page.locator('[data-testid="tx-hero"] .fact',{hasText:'Fee'}).getByText('Coinbase').waitFor();
+      await page.locator('[data-testid="tx-details"] > summary').click();
+      const coinbaseHex=page.locator('[data-testid="tx-details"] .coinbase-data-hex');
+      await coinbaseHex.waitFor();
+      assert.match(await coinbaseHex.textContent(),/^[0-9a-f]+$/);
+      await checkWidths('genesis coinbase');
+      await page.setViewportSize({width:1440,height:900});
       assert.ok(requests.some(url=>url.includes('/price/history?')));
       assert.ok(requests.some(url=>url.includes('/stats/history?')));
       assert.deepEqual(errors,[]);
       assert.deepEqual(bad,[]);
-      console.log(engine.name(),origin.origin,'overview and both history charts pass at all four viewports');
+      console.log(engine.name(),origin.origin,'overview, both history charts and the genesis pages pass at all four viewports');
       await context.close();
     }finally{await browser.close();}
   }

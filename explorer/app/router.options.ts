@@ -7,8 +7,11 @@ export default {
   // default live under that network's path prefix (`/testnet/blocks`).
   history: base => createWebHistory(networkBase() || base),
   // Legacy `#/route` fragments are not element IDs; never try to scroll to them.
-  scrollBehavior(to, _from, savedPosition) {
+  scrollBehavior(to, from, savedPosition) {
     if (savedPosition) return savedPosition;
+    // Pages that redraw in place for a new query (a chart's range) keep the
+    // reader where they are.
+    if (to.meta.keepScrollOnQuery && to.path === from.path) return false;
     if (to.hash && !to.hash.startsWith('#/') && /^#[A-Za-z][\w-]*$/.test(to.hash)) return { el: to.hash };
     return { top: 0 };
   },

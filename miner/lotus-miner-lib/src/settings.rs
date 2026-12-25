@@ -61,6 +61,8 @@ pub struct V2Settings {
     pub mode: String,
     /// Optional worker label (appended to `mine_to_address`) or full `<address>.<label>`.
     pub worker_id: String,
+    /// Optional text for the coinbase of a block the pool finds on our jobs.
+    pub message: String,
     /// `auto`, `opencl`/`gpu`, `wgpu`, or `cpu`.
     pub device: String,
     pub cpu_threads: i64,
@@ -78,6 +80,7 @@ impl Default for V2Settings {
         Self {
             mode: "pool".to_string(),
             worker_id: String::new(),
+            message: String::new(),
             device: "auto".to_string(),
             cpu_threads: 0,
             global_size: 1 << 20,
@@ -243,6 +246,7 @@ impl ConfigSettings {
         for (arg, key) in [
             ("v2_mode", "v2.mode"),
             ("worker_id", "v2.worker_id"),
+            ("message", "v2.message"),
             ("v2_device", "v2.device"),
             ("device", "v2.device"),
         ] {

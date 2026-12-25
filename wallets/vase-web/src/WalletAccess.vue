@@ -6,6 +6,8 @@ import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
+import { buildAppSecretApprovalPrompt } from './app-secret-derivation.js';
+import { createPendingApprovalController } from './pending-approvals.js';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
   clearSignInGrants,
@@ -160,8 +162,39 @@ let connectSession = null;
 let relayLeader = null;
 let startScannedRelayPairing = null;
 let lastConnectDecision = 'complete';
-let pendingApprovalResolve = null;
-let pendingRelayProposeResolve = null;
+const pendingApprovals = createPendingApprovalController({
+  onSlotChange(slot, payload) {
+    if (slot === 'auth') {
+      connectApproval.value = payload;
+      if (payload) {
+        connectRemember.value = false;
+        connectBusy.value = false;
+      }
+    } else if (slot === 'intent') {
+      connectIntentApproval.value = payload;
+      if (payload) connectBusy.value = false;
+    } else if (slot === 'signMessage') {
+      connectSignMessageApproval.value = payload;
+      if (payload) connectBusy.value = false;
+    } else if (slot === 'crossChain') {
+      connectCrossChainApproval.value = payload;
+      if (payload) connectBusy.value = false;
+    } else if (slot === 'relayPairing') {
+      relayPairingApproval.value = payload;
+      connectBusy.value = false;
+    }
+  },
+  onCancelAll() {
+    connectBusy.value = false;
+  },
+});
+function cancelPendingApprovals(reason = 'wallet_switched') {
+  pendingApprovals.cancelAll(reason);
+  pendingAuthEntry.value = null;
+  connectBusy.value = false;
+  void defaultRelaySessionManager.revokeAll(reason);
+  defaultSessionAllowanceStore.revokeAllRelayedSessions();
+}
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -619,10 +652,18 @@ function inspectMode() {
   }
   refreshLocalPasskeys();
   if (sharedAccountWallet) {
-    accountChain.value=qualifiedAccountWalletChain(checkpoint.value,accountRecord.value);
-    if (accountRecord.value && !matchWalletChain(accountRecord.value.scope, accountChain.value)) {
-      throw new Error(belongsToPreviousTestnet(accountRecord.value.scope, accountChain.value)
-        ? resetTestnetBackupMessage : 'Account wallet network binding differs from this release.');
+    try {
+      accountChain.value = qualifiedAccountWalletChain(checkpoint.value, accountRecord.value);
+      if (accountRecord.value && !matchWalletChain(accountRecord.value.scope, accountChain.value)) {
+        throw new Error(belongsToPreviousTestnet(accountRecord.value.scope, accountChain.value)
+          ? resetTestnetBackupMessage : 'Account wallet network binding differs from this release.');
+      }
+    } catch (chainError) {
+      if (!offlineNotice.value) throw chainError;
+      const scope = accountRecord.value?.scope;
+      accountChain.value = scope
+        ? { ProfileID: scope.ProfileID, ChainID: scope.ChainID, Genesis: scope.Genesis, Checkpoint: scope.Checkpoint }
+        : null;
     }
   }
 }
@@ -638,26 +679,12 @@ async function refreshSignedInSites() {
     .sort((a, b) => a.origin.localeCompare(b.origin));
 }
 function requestAuthApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectApproval.value = approval;
-    connectRemember.value = false;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal.removeEventListener('abort', onAbort);
-      if (pendingApprovalResolve === finish) pendingApprovalResolve = null;
-      connectApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingApprovalResolve = finish;
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('auth', approval, signal);
 }
 async function decideSignIn(approved, extra = {}) {
-  if (!pendingApprovalResolve) return;
+  if (!pendingApprovals.hasPending('auth')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingApprovalResolve;
   let chainAddresses;
   const requestedChains = connectApproval.value?.requestedChains;
   if (approved && Array.isArray(requestedChains) && requestedChains.length > 0 && seed.value) {
@@ -678,35 +705,21 @@ async function decideSignIn(approved, extra = {}) {
       // Best-effort chain address lookup; sign-in still proceeds without chainAddresses if unavailable.
     }
   }
-  finish({
+  pendingApprovals.decide('auth', {
     approved,
     rememberOrigin: approved && canRememberApproval.value && connectRemember.value,
     ...(chainAddresses ? { chainAddresses } : {}),
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
   });
 }
-let pendingIntentResolve = null;
 function requestIntentApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectIntentApproval.value = approval;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal?.removeEventListener('abort', onAbort);
-      if (pendingIntentResolve === finish) pendingIntentResolve = null;
-      connectIntentApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingIntentResolve = finish;
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('intent', approval, signal);
 }
 function decideIntent(approved, extra = {}) {
-  if (!pendingIntentResolve) return;
+  if (!pendingApprovals.hasPending('intent')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingIntentResolve;
-  finish({
+  pendingApprovals.decide('intent', {
     approved,
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
     ...(extra?.sessionAllowance ? { sessionAllowance: extra.sessionAllowance } : {}),
@@ -721,69 +734,31 @@ function decideIntent(approved, extra = {}) {
       : {}),
   });
 }
-let pendingSignMessageResolve = null;
 function requestSignMessageApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectSignMessageApproval.value = approval;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal?.removeEventListener('abort', onAbort);
-      if (pendingSignMessageResolve === finish) pendingSignMessageResolve = null;
-      connectSignMessageApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingSignMessageResolve = finish;
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('signMessage', approval, signal);
 }
 function decideSignMessage(approved) {
-  if (!pendingSignMessageResolve) return;
+  if (!pendingApprovals.hasPending('signMessage')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingSignMessageResolve;
-  finish({ approved });
+  pendingApprovals.decide('signMessage', { approved });
 }
-let pendingCrossChainResolve = null;
 function requestCrossChainApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectCrossChainApproval.value = approval;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal?.removeEventListener('abort', onAbort);
-      if (pendingCrossChainResolve === finish) pendingCrossChainResolve = null;
-      connectCrossChainApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingCrossChainResolve = finish;
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('crossChain', approval, signal);
 }
 function decideCrossChain(approved) {
-  if (!pendingCrossChainResolve) return;
+  if (!pendingApprovals.hasPending('crossChain')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingCrossChainResolve;
-  finish({ approved });
+  pendingApprovals.decide('crossChain', { approved });
 }
 function requestRelayPairingApproval(proposal) {
-  return new Promise((resolve) => {
-    relayPairingApproval.value = proposal;
-    connectBusy.value = false;
-    pendingRelayProposeResolve = (decision) => {
-      pendingRelayProposeResolve = null;
-      relayPairingApproval.value = null;
-      connectBusy.value = false;
-      resolve(decision);
-    };
-  });
+  return pendingApprovals.request('relayPairing', proposal);
 }
 function decideRelayPairing(approved) {
-  if (!pendingRelayProposeResolve) return;
+  if (!pendingApprovals.hasPending('relayPairing')) return;
   connectBusy.value = true;
-  const finish = pendingRelayProposeResolve;
-  finish({ approved });
+  pendingApprovals.decide('relayPairing', { approved });
 }
 function closeConnectWindow() {
   connectSession?.close();
@@ -811,6 +786,7 @@ async function decideDirectAuth(approved) {
         status: outcome.status,
         domain: outcome.domain,
         returnUrl: outcome.returnUrl,
+        verificationCode: outcome.verificationCode || '',
       };
     }
   } catch (failure) {
@@ -874,6 +850,15 @@ function startAuthBridge() {
           return (await loadLiveWallet()).openVaseWallet(current);
         },
         approve: requestSignMessageApproval,
+      },
+      appSecret: {
+        getSeed: () => activeSeed(),
+        approve: (approval, signal) => requestSignMessageApproval(
+          buildAppSecretApprovalPrompt(approval, {
+            network: activeNetworkObj.value?.id ?? network?.id ?? 'testnet',
+          }),
+          signal,
+        ),
       },
       crossChain: {
         getSeed: () => activeSeed(),
@@ -1050,15 +1035,15 @@ async function init() {
       // Allow unlocking any existing wallet in this browser (local or account-backed)
       // using its last verified checkpoint when the network/node is unreachable,
       // so users can always access their Recovery Code or download a backup.
-      const known = lastVerifiedCheckpoint();
+      const known = lastVerifiedCheckpoint() ?? (network?.genesis?.from === 'constant' ? network.genesis.hash : null);
       if (!known) throw failure;
       const hasLocalWallet = ['unlock', 'migrate'].includes(vaultStatus(known, { chainId: network?.value?.chainId ?? activeChainId() }));
       const hasAccountWallet = Boolean(
-        sharedAccountWallet && (inspectAccountWallet(known) || inspectPreviousAccountWallet(known)),
+        (sharedAccountWallet || extensionAccountEnabled) && (inspectAccountWallet(known) || inspectPreviousAccountWallet(known)),
       );
       if (!hasLocalWallet && !hasAccountWallet) throw failure;
       checkpoint.value = known;
-      offlineNotice.value = 'Network unreachable — you can still unlock your wallet to view your Recovery Code or download a backup.';
+      offlineNotice.value = 'Unable to connect to indexer — you can still unlock your wallet to view cached balances, Recovery Code, or backups.';
     }
     walletIdentifier.value = vaultIdentifier(checkpoint.value);
     inspectMode();
@@ -1101,8 +1086,157 @@ let sessionAccountSync = null;
 let stateSyncTimer = null;
 let stateSyncInFlight = false;
 let stateSyncQueued = false;
+const unlockedAccountSession = shallowRef(null);
+const cloudWallets = shallowRef([]);
+const walletSwitching = ref(false);
+const walletSwitchError = ref('');
+const walletNameVersion = ref(0);
 
-function clearSessionAccountSync() {
+const activeWalletName = computed(() => {
+  void walletNameVersion.value;
+  const cp = checkpoint.value;
+  if (cp) {
+    try {
+      const stored = localStorage.getItem(`vase-wallet-name:1:${cp}`);
+      if (stored && stored.trim()) return stored.trim();
+    } catch { /* ignore storage errors */ }
+  }
+  const activeId = accountRecord.value?.scope?.WalletID;
+  if (activeId) {
+    const match = cloudWallets.value.find(row => !row.deleted && row.scope?.WalletID === activeId);
+    if (match?.walletName) return match.walletName;
+  }
+  return 'Default';
+});
+
+function clearUnlockedAccountSession() {
+  const prev = unlockedAccountSession.value;
+  if (prev) {
+    prev.auth?.exportKey?.fill?.(0);
+    prev.auth?.prfKey?.fill?.(0);
+    prev.credential?.secret?.fill?.(0);
+  }
+  unlockedAccountSession.value = null;
+  cloudWallets.value = [];
+  walletSwitchError.value = '';
+}
+
+function captureUnlockedAccountSession(auth, authority, credential) {
+  clearUnlockedAccountSession();
+  if (!auth || !authority || !credential?.secret || !(credential.secret instanceof Uint8Array)) return;
+  const clonedAuth = {
+    ...auth,
+    ...(auth.exportKey instanceof Uint8Array ? { exportKey: new Uint8Array(auth.exportKey) } : {}),
+    ...(auth.prfKey instanceof Uint8Array ? { prfKey: new Uint8Array(auth.prfKey) } : {}),
+  };
+  const clonedCredential = {
+    ...credential,
+    secret: new Uint8Array(credential.secret),
+  };
+  unlockedAccountSession.value = {
+    auth: clonedAuth,
+    authority,
+    credential: clonedCredential,
+    freshPassword: clonedCredential.kind !== 'webauthn-prf',
+  };
+}
+
+async function refreshCloudWallets() {
+  const sess = unlockedAccountSession.value;
+  const chain = accountChain.value;
+  if (!sess || !chain || !seed.value) return;
+  try {
+    const { inspectCloudWallets } = await loadAccountWalletFlow();
+    const found = await inspectCloudWallets(sess.authority, sess.auth, chain, { credential: sess.credential });
+    if (unlockedAccountSession.value !== sess || !seed.value) return;
+    cloudWallets.value = found.backups.filter(row => !row.deleted);
+    walletNameVersion.value += 1;
+  } catch (failure) {
+    if (failure?.status === 401 || failure?.statusCode === 401 || failure?.status === 403 || failure?.statusCode === 403) {
+      clearUnlockedAccountSession();
+    }
+  }
+}
+
+async function quickSwitchWallet(targetBackup) {
+  if (!targetBackup || walletSwitching.value || busy.value || walletBusy.value || accountBusy.value || accountTask) return;
+  const sess = unlockedAccountSession.value;
+  const chain = accountChain.value;
+  const original = seed.value;
+  if (!sess || !chain || !original) {
+    walletSwitchError.value = 'Sign in under Account & Security to switch wallets.';
+    return;
+  }
+  walletSwitching.value = true;
+  walletSwitchError.value = '';
+  cancelPendingApprovals('wallet_switched');
+  const opening = generation;
+  const check = () => {
+    if (opening !== generation || seed.value !== original) {
+      throw new Error('Wallet was locked during switch.');
+    }
+  };
+  let switched;
+  try {
+    const { clearUnlocked, openAccountWallet } = await loadAccountWalletFlow();
+    try {
+      switched = await openAccountWallet({
+        action: 'switch-wallet',
+        auth: sess.auth,
+        authority: sess.authority,
+        credential: sess.credential,
+        chain,
+        checkpoint: checkpoint.value,
+        selected: targetBackup,
+        confirm: true,
+        ensureCurrent: check,
+      });
+      check();
+      if (switched.stateBundle instanceof Uint8Array && switched.stateBundle.byteLength > 0) {
+        try {
+          const { applyEncryptedStateBundle } = await loadAccountStateSync();
+          await applyEncryptedStateBundle(checkpoint.value, switched.seed, switched.stateBundle, { replaceWallet: true });
+        } catch {
+          // Non-fatal: wallet still switches even if optional StateCiphertext fails to parse.
+        }
+      }
+      clearSessionAccountSync({ keepAccountSession: true });
+      if (switched.dek instanceof Uint8Array) {
+        sessionAccountSync = {
+          auth: sess.auth,
+          authority: sess.authority,
+          chain,
+          checkpoint: checkpoint.value,
+          dek: new Uint8Array(switched.dek),
+        };
+      }
+      inspectMode();
+      walletNameVersion.value += 1;
+      cancelPendingApprovals('wallet_switched');
+      generation++;
+      seed.value = switched.seed;
+      persistExtensionVaultSession(switched.seed);
+      original.fill(0);
+      switched.dek?.fill(0);
+      switched = undefined;
+      resetTimer();
+      void refreshCloudWallets();
+    } finally {
+      clearUnlocked(switched);
+    }
+  } catch (failure) {
+    if (failure?.status === 401 || failure?.statusCode === 401 || failure?.status === 403 || failure?.statusCode === 403) {
+      clearUnlockedAccountSession();
+      walletSwitchError.value = 'Session expired. Sign in under Account & Security to switch wallets.';
+    } else {
+      walletSwitchError.value = failure instanceof Error ? failure.message : 'Could not switch wallets.';
+    }
+  } finally {
+    walletSwitching.value = false;
+  }
+}
+
+function clearSessionAccountSync({ keepAccountSession = false } = {}) {
   if (stateSyncTimer !== null) {
     clearTimeout(stateSyncTimer);
     stateSyncTimer = null;
@@ -1110,6 +1244,9 @@ function clearSessionAccountSync() {
   stateSyncQueued = false;
   sessionAccountSync?.dek?.fill(0);
   sessionAccountSync = null;
+  if (!keepAccountSession) {
+    clearUnlockedAccountSession();
+  }
 }
 
 function scheduleAccountStateSync() {
@@ -1205,30 +1342,8 @@ function lock(options) {
   if (clearExtensionSession) {
     void clearExtensionVaultSession();
   }
-  const pendingApproval = pendingApprovalResolve;
-  pendingApprovalResolve = null;
-  pendingApproval?.({ approved: false });
-  connectApproval.value = null;
-  const pendingIntent = pendingIntentResolve;
-  pendingIntentResolve = null;
-  pendingIntent?.({ approved: false });
-  connectIntentApproval.value = null;
-  const pendingSignMessage = pendingSignMessageResolve;
-  pendingSignMessageResolve = null;
-  pendingSignMessage?.({ approved: false });
-  connectSignMessageApproval.value = null;
-  const pendingCrossChain = pendingCrossChainResolve;
-  pendingCrossChainResolve = null;
-  pendingCrossChain?.({ approved: false });
-  connectCrossChainApproval.value = null;
-  const pendingRelay = pendingRelayProposeResolve;
-  pendingRelayProposeResolve = null;
-  pendingRelay?.({ approved: false });
-  relayPairingApproval.value = null;
-  void defaultRelaySessionManager.revokeAll('wallet_locked');
-  defaultSessionAllowanceStore.revokeAllRelayedSessions();
+  cancelPendingApprovals('wallet_locked');
   relayLeader?.broadcastWalletLocked();
-  connectBusy.value = false;
   accountNotice.value='';
   generation++;
   accountBusyOwner.value=null;
@@ -1410,9 +1525,64 @@ async function performAccount(action,args) {
         inspectMode();
         return 'This wallet is now connected to your Lotus account.';
       }
+      if(action==='switch-wallet' || action==='create-named') {
+        cancelPendingApprovals('wallet_switched');
+        let switched;
+        try {
+          switched=await openAccountWallet({...base,action});
+          check();
+          if (switched.stateBundle instanceof Uint8Array && switched.stateBundle.byteLength > 0) {
+            try {
+              const { applyEncryptedStateBundle } = await loadAccountStateSync();
+              await applyEncryptedStateBundle(checkpoint.value, switched.seed, switched.stateBundle, { replaceWallet: true });
+            } catch {
+              // Non-fatal: wallet still switches even if optional StateCiphertext fails to parse.
+            }
+          }
+          clearSessionAccountSync({ keepAccountSession: true });
+          if (args.auth && args.authority && args.credential) {
+            captureUnlockedAccountSession(args.auth, args.authority, args.credential);
+          }
+          if (args.auth && args.authority && accountChain.value && switched.dek instanceof Uint8Array) {
+            const retained = unlockedAccountSession.value;
+            sessionAccountSync = {
+              auth: retained?.auth ?? args.auth,
+              authority: retained?.authority ?? args.authority,
+              chain: accountChain.value,
+              checkpoint: checkpoint.value,
+              dek: new Uint8Array(switched.dek),
+            };
+          }
+          inspectMode();
+          walletNameVersion.value += 1;
+          cancelPendingApprovals('wallet_switched');
+          generation++;
+          seed.value=switched.seed;
+          persistExtensionVaultSession(switched.seed);
+          original.fill(0);
+          switched.dek?.fill(0);
+          switched=undefined;
+          resetTimer();
+          void refreshCloudWallets();
+          return action === 'create-named'
+            ? 'Created and opened your new wallet.'
+            : 'Switched to the selected encrypted wallet.';
+        } finally {
+          clearUnlocked(switched);
+        }
+      }
       const result=await manageAccountWallet({...base,action,seed:original});
       check();
       inspectMode();
+      if (action === 'backup') {
+        walletNameVersion.value += 1;
+        if (args.auth && args.authority && args.credential && !unlockedAccountSession.value) {
+          captureUnlockedAccountSession(args.auth, args.authority, args.credential);
+        }
+        void refreshCloudWallets();
+      } else if (action === 'change-password' || action === 'delete-backup') {
+        clearUnlockedAccountSession();
+      }
       return result;
     })();
     accountTask=task;
@@ -1429,6 +1599,13 @@ async function performAccount(action,args) {
       opened=await openLocalPasskeyWallet(args.authority,current,args.mapping,checkpoint.value);
     }else opened=await openAccountWallet({...base,action});
     check();
+    // Capture a private copy of the unlocked Lotus session BEFORE inspectMode()
+    // or any await can unmount the locked AccountWalletPanel (whose unmount
+    // disposes and zeroes its own auth/credential buffers).
+    clearSessionAccountSync();
+    if (args.auth && args.authority && args.credential) {
+      captureUnlockedAccountSession(args.auth, args.authority, args.credential);
+    }
     inspectMode();
     accountNotice.value=opened.notice||'';
     // Transfer ownership before publishing the seed/mounting the live wallet.
@@ -1442,19 +1619,19 @@ async function performAccount(action,args) {
         // Non-fatal: wallet still opens even if optional StateCiphertext fails to parse.
       }
     }
-    clearSessionAccountSync();
     if (args.auth && args.authority && accountChain.value && opened.dek instanceof Uint8Array) {
+      const retained = unlockedAccountSession.value;
       sessionAccountSync = {
-        auth: args.auth,
-        authority: args.authority,
+        auth: retained?.auth ?? args.auth,
+        authority: retained?.authority ?? args.authority,
         chain: accountChain.value,
         checkpoint: checkpoint.value,
         dek: new Uint8Array(opened.dek),
       };
-      if (action === 'unlock' && args.credential) {
+      if (action === 'unlock' && retained?.credential) {
         const pullSnap = sessionAccountSync;
         const pullSeed = opened.seed;
-        const pullCred = args.credential;
+        const pullCred = retained.credential;
         void loadAccountStateSync()
           .then(({ pullAccountStateFromCloud }) => pullAccountStateFromCloud({
             auth: pullSnap.auth,
@@ -1464,15 +1641,18 @@ async function performAccount(action,args) {
             seed: pullSeed,
             credential: pullCred,
           }))
+          .then(() => { walletNameVersion.value += 1; })
           .catch(() => {});
       }
     }
+    walletNameVersion.value += 1;
     seed.value=opened.seed;
     persistExtensionVaultSession(opened.seed);
     opened.dek?.fill(0);
     opened=undefined;
     resetTimer();
     connectSession?.notifyUnlocked();
+    void refreshCloudWallets();
   }catch(failure){
     // A failed server CAS may occur after verified local recovery. Refresh
     // the active mode from storage so that local wallet remains available
@@ -1546,7 +1726,7 @@ function verifySettingsRecoveryBackup() {
     input: settingsRestoreInput.value,
     checkpoint: checkpoint.value,
     expectedSeed: seed.value,
-    chainId: network.chainId,
+    chainId: activeChainId(),
   });
   if (result.matched) {
     settingsVerifyStatus.value = result.message;
@@ -1834,6 +2014,10 @@ onBeforeUnmount(() => {
   <main v-else-if="seed && connectSignMessageApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <MessageSignApproval
       :origin="connectSignMessageApproval.origin"
+      :unverified-origin="Boolean(connectSignMessageApproval.unverifiedOrigin)"
+      :title="connectSignMessageApproval.title || 'Sign message with Vase'"
+      :subject-label="connectSignMessageApproval.subjectLabel || 'Signing address'"
+      :notice="connectSignMessageApproval.notice || ''"
       :address="connectSignMessageApproval.address"
       :network="connectSignMessageApproval.network"
       :network-badge="connectSignMessageApproval.networkBadge || null"
@@ -1884,8 +2068,28 @@ onBeforeUnmount(() => {
     <p role="status" class="muted">
       {{ connectCompleted.status === 'rejected'
         ? `You cancelled the request${connectCompleted.domain ? ` from ${connectCompleted.domain}` : ''}. You can return to the site now.`
-        : `Your approval was sent${connectCompleted.domain ? ` to ${connectCompleted.domain}` : ''}. Return to ${connectCompleted.domain || 'the requesting site'} to continue.` }}
+        : connectCompleted.verificationCode
+          ? `Enter this 6-digit code in the browser you opened at ${connectCompleted.domain || 'the requesting site'} to finish signing in.`
+          : `Your approval was sent${connectCompleted.domain ? ` to ${connectCompleted.domain}` : ''}. Return to ${connectCompleted.domain || 'the requesting site'} to continue.` }}
     </p>
+    <div
+      v-if="connectCompleted.status === 'approved' && connectCompleted.verificationCode"
+      class="connect-verification-card"
+      data-testid="connect-verification-code-card"
+    >
+      <p
+        class="connect-verification-code"
+        data-testid="connect-verification-code"
+        style="font-size: 2rem; font-weight: 700; letter-spacing: 0.25em; font-variant-numeric: tabular-nums; margin: 0.75rem 0;"
+      >
+        {{ connectCompleted.verificationCode.slice(0, 3) }} {{ connectCompleted.verificationCode.slice(3) }}
+      </p>
+      <p class="small muted">
+        Only enter this code in a browser you opened directly at
+        <strong>{{ connectCompleted.domain || 'the requesting site' }}</strong>.
+        Never share it with anyone else.
+      </p>
+    </div>
     <div class="actions">
       <button
         v-if="connectCompleted.returnUrl"
@@ -1918,8 +2122,15 @@ onBeforeUnmount(() => {
     <RelaySessionBanner @revoke="(id) => relayLeader?.broadcastRevoke(id)" />
     <SessionAllowanceBanner />
     <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
-    <LiveWallet :key="`${activeNetId}:${checkpoint}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy"
+    <LiveWallet :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy || walletSwitching"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
+      :account-wallets="cloudWallets"
+      :active-wallet-id="accountRecord?.scope?.WalletID || ''"
+      :active-wallet-name="activeWalletName"
+      :can-quick-switch="Boolean(unlockedAccountSession && accountRecord)"
+      :current-wallet-unbacked="Boolean(accountRecord && accountRecord.revision === 0)"
+      :wallet-switching="walletSwitching"
+      :wallet-switch-error="walletSwitchError"
       :network-choices="usableNetworks"
       :waiting-networks="notOpenNetworks"
       :active-network-id="activeNetId"
@@ -1927,6 +2138,7 @@ onBeforeUnmount(() => {
       @busy-change="walletBusy = $event"
       @mining-active="onMiningActive"
       @switch-network="pickNetwork"
+      @switch-wallet="quickSwitchWallet"
       :network-locked="inProgress"
       @working-change="walletWorking = $event"
       @connect-intent="handleScannedConnectIntent"
@@ -2104,7 +2316,7 @@ onBeforeUnmount(() => {
           ref="recoveryVerifyCardRef"
           :checkpoint="checkpoint"
           :expected-seed="seed"
-          :chain-id="network.chainId"
+          :chain-id="activeChainId()"
           :disabled="walletBusy || accountBusy"
         />
 
@@ -2188,7 +2400,10 @@ onBeforeUnmount(() => {
 
       <template #settings-account>
         <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
-          :busy="walletBusy" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock" @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)" />
+          :session="unlockedAccountSession" :initial-backups="cloudWallets"
+          :busy="walletBusy || walletSwitching" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock"
+          @backups-updated="cloudWallets = $event"
+          @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)" />
       </template>
     </LiveWallet>
   </div>

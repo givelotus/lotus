@@ -8,6 +8,7 @@ import {
   successResponse,
   validateCustomerInfo,
   validateFulfillIntentRequest,
+  validateGetFundingOutpointRequest,
   validateSessionAllowanceControlRequest,
   validateSessionAllowancePayload,
   validateSessionAllowanceRequest,
@@ -225,9 +226,11 @@ export async function handleFulfillIntentRequest(
         ...(intent.commitmentHex ? { commitmentHex: intent.commitmentHex } : {}),
       });
     } else {
+      const signerOrigin =
+        effectiveOrigin || (isUnverifiedRelayed ? validAttestation?.claimedOrigin : undefined);
       const originSigner =
-        verifiedOrigin && typeof getOriginSigner === 'function'
-          ? await getOriginSigner(verifiedOrigin)
+        signerOrigin && typeof getOriginSigner === 'function'
+          ? await getOriginSigner(signerOrigin)
           : undefined;
       preparedContractCall = await prepareVerifiedContractCall({
         intent,
@@ -701,6 +704,77 @@ export async function handleSessionAllowanceRequest(
     });
     await allowanceStore.flush?.();
     return successResponse(validated.id, status);
+  } catch (error) {
+    return errorResponse(id, toProtocolError(error), walletName);
+  }
+}
+
+/**
+ * Handle `wallet_getFundingOutpoint`: returns one spendable native UTXO outpoint
+ * (`txid`, `vout`, `valueAtoms`) for singleton token genesis minting (no signing).
+ */
+export async function handleGetFundingOutpointRequest(
+  request,
+  { signal } = {},
+  {
+    walletName = 'Vase',
+    expectedCaip2,
+    networkProfiles,
+    resolveNetwork,
+    getWallet,
+    assertLive,
+  } = {},
+) {
+  const id = extractRequestId(request);
+  try {
+    if (signal?.aborted) {
+      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+    }
+    const validated = validateGetFundingOutpointRequest(request);
+    let resolvedNetwork = null;
+    if (typeof resolveNetwork === 'function') {
+      resolvedNetwork = await resolveNetwork({ caip2: validated.caip2 });
+      if (!resolvedNetwork) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError('invalid_request', `Unsupported network: ${validated.caip2}.`),
+          walletName,
+        );
+      }
+    } else if (networkProfiles) {
+      resolvedNetwork = resolveRequestedNetwork({ caip2: validated.caip2 }, networkProfiles);
+      if (!resolvedNetwork) {
+        return errorResponse(
+          validated.id,
+          new WalletConnectError('invalid_request', `Unsupported network: ${validated.caip2}.`),
+          walletName,
+        );
+      }
+    } else if (expectedCaip2 && validated.caip2 !== expectedCaip2) {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError(
+          'invalid_request',
+          `Unsupported network ${validated.caip2}; active wallet network is ${expectedCaip2}.`,
+        ),
+        walletName,
+      );
+    }
+    await assertLive?.();
+    const wallet = await getWallet(resolvedNetwork ? { network: resolvedNetwork } : undefined);
+    if (!wallet || typeof wallet.selectFundingOutpoint !== 'function') {
+      return errorResponse(
+        validated.id,
+        new WalletConnectError('internal_error', 'Active wallet cannot select funding outpoints.'),
+        walletName,
+      );
+    }
+    const selected = await wallet.selectFundingOutpoint(validated.minAtoms ?? 0n);
+    return successResponse(validated.id, {
+      txid: selected.txid,
+      vout: selected.vout,
+      valueAtoms: String(selected.valueAtoms),
+    });
   } catch (error) {
     return errorResponse(id, toProtocolError(error), walletName);
   }

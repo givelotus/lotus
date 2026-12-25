@@ -75,8 +75,8 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await paymentLookup.getAttribute('aria-invalid'), 'true');
     await paymentLookup.fill(txid);
     await paymentLookup.press('Enter');
-    await page.getByRole('heading', {name: 'Amounts in this transaction'}).waitFor();
-    await page.getByText(/Included in block/).waitFor();
+    await page.getByRole('heading', {name: 'Outputs', exact: true}).waitFor();
+    await page.locator('[data-testid="tx-hero"] .fact', {hasText: 'Block'}).first().waitFor();
     assert.equal(new URL(page.url()).hash, '#/transactions/by-id/' + txid);
     await noOverflow();
 
@@ -85,7 +85,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await page.locator('#query').getAttribute('aria-describedby'), 'query-format');
     await page.getByRole('searchbox', {name: 'Find a transaction output'}).fill(txid + ':0');
     await page.getByRole('button', {name: 'Search', exact: true}).click();
-    await page.getByRole('heading', {name: 'Historical output'}).waitFor();
+    await page.getByRole('heading', {name: 'Output', exact: true}).waitFor();
     await page.locator('#results .flow-card').waitFor();
     assert.equal(new URL(page.url()).hash, '#/outputs/' + txid + '/0');
     await noOverflow();

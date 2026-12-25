@@ -126,8 +126,8 @@
     "ecosystem": "エコシステム",
     "faq": "よくある質問",
     "support": "支援する",
+    "donate": "寄付",
     "socialLinks": "SNS・支援",
-    "supportPatreon": "Patreon で支援",
     "tour": "ツアー",
     "useGroup": "使う",
     "buildGroup": "作る",
@@ -3847,11 +3847,11 @@
         "badge": "署名前チェック",
         "summary": "署名する前に、Vase はすべての入力と送金額、お釣りアドレス、静的計算コスト（cu）を照合します。隠れた手数料ゼロで、正確な取引内容を事前に確認できます。",
         "field1Label": "使用 UTXO",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "受取人とお釣り",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · お釣り 0.249713 XPI",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · お釣り {change} XPI",
         "field3Label": "保存則と手数料",
-        "field3Value": "0.000287 XPI 手数料 · 50% 焼却 · リバートリスク 0"
+        "field3Value": "{fee} XPI 手数料 · 50% 焼却 · リバートリスク 0"
       },
       "sign": {
         "short": "2. BIP-340 Schnorr 署名",
@@ -3893,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "運用ガイド",
-    "metaDescription": "Snowstorm での XPI ステーキング、トレジャリー投票、Lotus マイニングプール運営、ソロマイニング、Chronik 付きフルノード運用の実践ガイド。",
+    "metaDescription": "Avalanche での XPI ステーキング、トレジャリー投票、Lotus マイニングプール運営、ソロマイニング、Chronik 付きフルノード運用の実践ガイド。",
     "heading": "運用ガイド",
-    "lead": "Lotus インフラを運用するための実践マニュアルです。Snowstorm での XPI ステーキング、トレジャリー方針の投票、PPLNS プール運営、GPU/CPU ソロマイニング、Chronik 統合フルノード構築を解説します。",
+    "lead": "Lotus インフラを運用するための実践マニュアルです。Avalanche での XPI ステーキング、トレジャリー方針の投票、内蔵マイニングプールの運営（受理された各シェアは、プールが後で見つけたブロックの coinbase で一度だけ支払われます）、GPU/CPU ソロマイニング、Chronik 統合フルノード構築を解説します。",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm とガバナンス",
+        "eyebrow": "Avalanche とガバナンス",
         "title": "ステーキングとトレジャリー投票",
         "description": "通常の承認済み UTXO をステークして Avalanche のファイナリティ投票に参加し、オフラインのマスター鍵を委任し、トレジャリー方針を設定します。"
       },
       "mining": {
         "eyebrow": "プルーフ・オブ・ワーク",
         "title": "マイニングとプール",
-        "description": "lotusd 内蔵の PPLNS プールを運営するか、lotus-miner-cli を使って GPU や CPU でソロマイニングを行います。"
+        "description": "lotusd 内蔵のマイニングプール（受理された各シェアは、プールが後で見つけたブロックの coinbase で一度だけ支払われます）を運営するか、lotus-miner-cli を使って GPU や CPU でソロマイニングを行います。"
       },
       "nodes": {
         "eyebrow": "インフラストラクチャ",
@@ -4073,6 +4073,36 @@
     "privacyLink": "プライバシーポリシー",
     "securityHeading": "セキュリティに関するご注意",
     "securityBody": "Lotus および Vase のサポートが、シードフレーズ、秘密鍵、リカバリーシェアをお尋ねすることは決してありません。誰にも共有しないでください。"
+  },
+  "donatePage": {
+    "metaTitle": "寄付",
+    "metaDescription": "Lotus がいま米ドルを必要とする理由と、開発費をまかなう Patreon のプラン。",
+    "eyebrow": "寄付",
+    "headingFirst": "Lotus は無料。",
+    "headingSecond": "でも、つくるにはドルがかかる。",
+    "lead": "メンバーシップは無料で、これからも無料です。Lotus の利用も無料で、これからも無料です。その裏の仕事はドルで支払われ、Patreon の支援者がそれを支えています。",
+    "whyHeading": "なぜドルなのか、なぜいまなのか",
+    "reasons": {
+      "bills": {
+        "title": "請求はドルで来る。",
+        "body": "サーバー、ビルドマシン、ドメイン、アプリストアの手数料は毎月ドルで請求されます。XPI ではまだ払えません。"
+      },
+      "market": {
+        "title": "XPI にはまだ市場がない。",
+        "body": "メインネットは 2026年12月21日に始まりました。XPI をドルに換えられる場所はまだありません。"
+      },
+      "treasury": {
+        "title": "トレジャリーは売らない。",
+        "body": "費用のためにコインを売るより、支援者に支えてもらうことを選びます。"
+      },
+      "time": {
+        "title": "ドルが開発時間を生む。",
+        "body": "ノード、Vase、Explorer、コンパイラーのフルタイム開発です。"
+      }
+    },
+    "tiersHeading": "プランを選ぶ",
+    "join": "Patreon で参加 ↗",
+    "closing": "Lotus は無料で使える。できれば支えてほしい。"
   },
   "specPage": {
     "titleSuffix": "仕様",

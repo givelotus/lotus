@@ -2344,6 +2344,33 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
+   * Select a spendable native UTXO outpoint suitable as a singleton token genesis
+   * input (e.g. `MatchThreadMint`), preferring the largest native coin `>= minAtoms`
+   * or falling back to the largest native coin available.
+   */
+  async selectFundingOutpoint(minAtoms = 0n): Promise<{
+    readonly txid: string;
+    readonly vout: number;
+    readonly valueAtoms: bigint;
+  }> {
+    const { coins } = await this.readPaymentView();
+    const nativeCoins = coins
+      .filter((coin) => !coin.tokenId && coin.value > 0n)
+      .sort((a, b) => (b.value > a.value ? 1 : b.value < a.value ? -1 : 0));
+    if (nativeCoins.length === 0) {
+      throw new LotusInsufficientFundsError(
+        "Wallet has no spendable native XPI coins available for funding."
+      );
+    }
+    const preferred = nativeCoins.find((coin) => coin.value >= minAtoms) ?? nativeCoins[0];
+    return {
+      txid: preferred.txid.toLowerCase(),
+      vout: preferred.outIdx,
+      valueAtoms: preferred.value,
+    };
+  }
+
+  /**
    * Select native wallet UTXOs to co-fund a multi-input contractCall where the
    * contract outputs + relay fee exceed the spent covenant UTXO value.
    */
@@ -2356,6 +2383,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     ) => bigint;
     readonly maxInputs?: number;
     readonly excludedOutpoints?: ReadonlySet<string>;
+    readonly requiredOutpoints?: readonly { readonly txid: string; readonly outIdx: number }[];
   }): Promise<{
     readonly selectedCoins: readonly (LotusCoin & { readonly root: string; readonly script?: Uint8Array })[];
     readonly walletInTotal: bigint;
@@ -2389,8 +2417,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const selected: (LotusCoin & { readonly root: string; readonly script?: Uint8Array })[] = [];
     let walletInTotal = 0n;
 
-    for (const coin of nativeCoins) {
-      if (selected.length >= maxWalletInputs) break;
+    const enrichCoin = (
+      coin: LotusCoin
+    ): (LotusCoin & { readonly root: string; readonly script?: Uint8Array }) | undefined => {
       let root: string | undefined;
       let script: Uint8Array | undefined;
       if (coin.origin === "payment-code") {
@@ -2400,10 +2429,40 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         root = this.paymentCodec.keyhashDestination(pub).root;
         script = lotusKeyhashProgram(lotusKeyhash(pub));
       }
-      if (!root) continue;
-      selected.push({ ...coin, root, ...(script ? { script } : {}) });
-      walletInTotal += coin.value;
+      if (!root) return undefined;
+      return { ...coin, root, ...(script ? { script } : {}) };
+    };
 
+    const requiredKeys = new Set<string>();
+    if (params.requiredOutpoints && params.requiredOutpoints.length > 0) {
+      const byKey = new Map<string, LotusCoin>();
+      for (const coin of nativeCoins) {
+        byKey.set(outpointKey(coin), coin);
+      }
+      for (const req of params.requiredOutpoints) {
+        const key = `${req.txid.toLowerCase()}:${req.outIdx}`;
+        if (requiredKeys.has(key)) continue;
+        if (selected.length >= maxWalletInputs) {
+          throw new Error("Too many required wallet outpoints for C06 input cap.");
+        }
+        const match = byKey.get(key);
+        if (!match) {
+          throw new LotusInsufficientFundsError(
+            `Required wallet funding outpoint ${key} was not found or is already spent.`
+          );
+        }
+        const enriched = enrichCoin(match);
+        if (!enriched) {
+          throw new Error(`Required wallet funding outpoint ${key} cannot be signed by this wallet.`);
+        }
+        requiredKeys.add(key);
+        selected.push(enriched);
+        walletInTotal += enriched.value;
+      }
+    }
+
+    const tryFinalize = () => {
+      if (selected.length === 0) return null;
       const feeWithChange = params.feeForShape(selected.length, true, rate);
       if (walletInTotal >= params.deficitAtoms + feeWithChange + rate.dustLimitAtoms) {
         const changeAtoms = walletInTotal - params.deficitAtoms - feeWithChange;
@@ -2417,7 +2476,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           chain: this.chain,
         };
       }
-
       const feeNoChange = params.feeForShape(selected.length, false, rate);
       if (walletInTotal >= params.deficitAtoms + feeNoChange) {
         return {
@@ -2430,6 +2488,22 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           chain: this.chain,
         };
       }
+      return null;
+    };
+
+    const initialPlan = tryFinalize();
+    if (initialPlan) return initialPlan;
+
+    for (const coin of nativeCoins) {
+      if (requiredKeys.has(outpointKey(coin))) continue;
+      if (selected.length >= maxWalletInputs) break;
+      const enriched = enrichCoin(coin);
+      if (!enriched) continue;
+      selected.push(enriched);
+      walletInTotal += enriched.value;
+
+      const plan = tryFinalize();
+      if (plan) return plan;
     }
 
     throw new LotusInsufficientFundsError(

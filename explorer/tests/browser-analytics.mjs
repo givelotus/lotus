@@ -1,35 +1,66 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { chromium, webkit } from '../../wallets/vase-web/node_modules/playwright/index.mjs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { block, envelope, history, page, price, stats, priceValue } from './analytics-fixtures.mjs';
 
-// Deterministic, read-only fixture server, bound to localhost for browser QA.
-// It serves only known Explorer resources and synthetic contract responses.
-const staticTypes=new Map([
-  ['/','text/html'],['/style.css','text/css'],['/favicon.png','image/png'],['/icon-512.png','image/png'],
-  ['/manifest.webmanifest','application/manifest+json'],
-  ...['app','analytics','client','history','records','mempool-cloud','address-codec','address-watches','address-view','watches','mining-cost','miner-message','oracle','shared-xpiaddr'].map(name=>['/dist/'+name+'.js','text/javascript']),
-]);
+// Fixture-driven browser QA of the built SPA (`npm run build` writes webui/):
+// the overview, the price and network charts, ranges, metrics and custom
+// dates, at four widths in Chromium and WebKit plus a throttled phone.
+// Run with `npm run test:browser`. PLAYWRIGHT_ENTRY may name playwright's
+// index.mjs; by default the copy installed for Vase Web is used.
+const entry=process.env.PLAYWRIGHT_ENTRY;
+const {chromium,webkit}=await import(entry?pathToFileURL(entry).href:new URL('../../wallets/vase-web/node_modules/playwright/index.mjs',import.meta.url));
+const webui=fileURLToPath(new URL('../webui/',import.meta.url));
+const staticTypes={'.js':'text/javascript','.css':'text/css','.png':'image/png','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.woff2':'font/woff2','.json':'application/json'};
+const pool={host:'testnet.lotus.net',enabled:true,observed_at:'2026-12-23T12:00:00Z',active_workers:'110',pool_hashrate:'550000000000',
+  blocks_found:'9',accepted_shares:'1265034',rejected_shares:'3485',fee_bps:'500',unpaid_recipients:'28',pool_address:'txpi1py0jq8ngnvq3qldrel7475eetpkatnx6w5rxz6yy5pg3m4v68vmqswxdjtnn6'};
+const detail={...block,header_wire:'00'.repeat(134),body_availability:'complete',finality:'unknown',
+  header:{prev_id:block.prev_id,tx_root:'11'.repeat(32),state_root:'22'.repeat(32),bits:'440870661',time:block.time,nonce:'1',version:'2',size:block.size,height:block.height},
+  totals:{spent_atoms:'0',reward_atoms:'5000000012',sent_atoms:'0',burned_atoms:'0'}};
+// The block's coinbase, with a message of several lines and a link.
+const message='Lotus hoodies are back!\n\tBlack\t45 XPI\r\n\tGold\t60 XPI\n\nOrder at https://shop.example.com/hoodies?ref=block#new.\nNot a link: http://example.com';
+const messageHex='6c6f7475733a76616e6974793a763100'+Buffer.from(message).toString('hex');
+const coinbase={txid:'33'.repeat(32),txhash:'44'.repeat(32),location:{block_id:block.block_id,height:block.height,tx_index:'0'},status:'confirmed',confirmations:'1',
+  input_count:'1',output_count:'0',wire_size:String(59+messageHex.length/2),lock:'0',finality:'unknown',accounting:{availability:'unknown'},core_available:true,wire_available:true,witness_available:true};
+const coinbaseRoute='/api/v1/explorer/transactions/by-id/'+coinbase.txid;
+const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:block.height,sequence:'0',path_index:null,witness_count:'0',
+  coinbase_data:{present:true,wire_ref:{offset:'59',length:String(messageHex.length/2)}},resolved_coin:{availability:'not_applicable'}};
+// The pinned testnet boot markers the server writes into index.html.
+const index=(await readFile(path.join(webui,'index.html'),'utf8'))
+  .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>');
+// Deterministic, read-only fixture server, bound to localhost.
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   const send=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(envelope(data)));};
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
+  if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
+  if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
+  if(url.pathname===coinbaseRoute)return send(coinbase);
+  if(url.pathname===coinbaseRoute+'/inputs')return send(page([coinbaseInput]));
+  if(url.pathname===coinbaseRoute+'/outputs')return send(page([]));
+  if(url.pathname===coinbaseRoute+'/wire')return send({txid:coinbase.txid,txhash:coinbase.txhash,total_bytes:coinbase.wire_size,offset:'59',bytes_hex:messageHex,next_offset:null});
   if(url.pathname==='/api/v1/explorer/price')return send(price);
-  if(url.pathname==='/api/v1/explorer/stats')return send(stats);
+  if(url.pathname==='/api/v1/explorer/stats')return send({...stats,mempool:{tx_count:'3',bytes:'1200',min_fee_per_kb_atoms:null}});
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
-  const type=staticTypes.get(url.pathname) ?? (/^\/dist\/[a-z0-9-]+\.js$/.test(url.pathname) ? 'text/javascript' : undefined);
-  if(!type){res.writeHead(404);res.end();return;}
-  try{
-    let body=await readFile(new URL('../'+(url.pathname==='/'?'index.html':url.pathname.slice(1)),import.meta.url));
-    if(url.pathname==='/')body=body.toString().replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('<form id="connect">','<form id="connect" hidden>');
-    res.writeHead(200,{'Content-Type':type});res.end(body);
-  }catch{res.writeHead(404);res.end();}
+  if(url.pathname==='/api/v1/explorer/pool'){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',data:pool}));return;}
+  if(url.pathname.startsWith('/api/')){res.writeHead(404);res.end();return;}
+  const type=staticTypes[path.extname(url.pathname)];
+  if(type){
+    try{res.writeHead(200,{'Content-Type':type});res.end(await readFile(path.join(webui,path.normalize(url.pathname))));}
+    catch{res.writeHead(404);res.end();}
+    return;
+  }
+  res.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});res.end(index);
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const origin='http://127.0.0.1:'+server.address().port;
+const route=()=>{const u=new URL(page_.url());return u.pathname+u.search;};
+let page_;
 
 async function verify(page, width, height, slow=false) {
+  page_=page;
   await page.setViewportSize({width,height});
   const errors=[],bad=[],api=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -38,35 +69,46 @@ async function verify(page, width, height, slow=false) {
   page.on('request',request=>{if(request.url().includes('/api/v1/explorer/'))api.push(new URL(request.url()));});
   const noOverflow=async()=>{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Document overflow at '+width);
-    assert.equal(await page.locator('.workspace-content').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Workspace overflow at '+width);
+    assert.equal(await page.locator('.explorer-main').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Workspace overflow at '+width);
   };
   const start=Date.now();
   await page.goto(origin);
   const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
   await card.waitFor();
-  await page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]').waitFor();
+  // Hashrate is an at-a-glance tile linking to its chart.
+  const hashrate=page.locator('.stat-tile a[href="/stats?metric=hashrate&range=7d"]');
+  await hashrate.waitFor();
   assert.match(await card.textContent(),/2.78e-14 USD\/XPI/);
-  assert.equal(await page.getByText(/Lotus testnet .* Reference only .* No real-money use/).isVisible(),true);
+  await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('3 txs').waitFor();
+  assert.equal(await page.getByText(/Lotus testnet .* No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-overview.png'});
+  // The mempool card is a record link (`#/live`); it must open the Live page.
+  await page.locator('a[href="#/live"]').first().click();
+  await page.waitForURL(/\/live$/);
+  await page.goBack();
+  await page.locator('.stat-tile',{hasText:'Mempool'}).waitFor();
   const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});
   assert.equal(await methodLink.getAttribute('href'),'#/price');
   await card.click();
-  assert.equal(new URL(page.url()).hash,'#/price?metric=usd&range=7d');
-  await page.locator('.primary-nav a[href="#/price"][aria-current="page"]').waitFor();
-  assert.equal(await page.locator('.primary-nav [aria-current="page"]').getAttribute('href'),'#/price');
-  await page.locator('.analytics-table-details').waitFor();
+  // Legacy hash links land on their path route.
+  await page.waitForURL(/\/economics\?metric=usd&range=7d$/);
+  await page.locator('.explorer-nav a[href="/economics"][aria-current="page"]').waitFor();
+  assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/economics');
+  const historyPanel=page.locator('section[aria-label$=" history"]');
+  await historyPanel.locator('.analytics-table-details').waitFor();
   await page.getByRole('slider',{name:'Inspect chart point'}).waitFor();
   const slider=page.getByRole('slider',{name:'Inspect chart point'});
   await slider.focus();
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
-  assert.match(await slider.getAttribute('aria-valuetext'),/Unavailable/);
+  assert.match(await slider.getAttribute('aria-valuetext'),/Provisional/,'arrow keys step over the empty second bucket');
+  assert.ok(await page.locator('.analytics-popup').isVisible(),'focus shows the point popup');
   assert.ok((await slider.boundingBox()).height>=44);
-  await page.getByText(/View exact data table/).click();
+  await historyPanel.getByText(/View exact data table/).click();
   assert.ok(await page.getByRole('table',{name:/USD energy-spend reference/}).isVisible());
   assert.ok(await page.getByRole('cell',{name:priceValue,exact:true}).first().isVisible());
   assert.ok(await page.getByText('No observation returned',{exact:true}).first().isVisible());
@@ -76,29 +118,49 @@ async function verify(page, width, height, slow=false) {
   assert.ok((await range.boundingBox()).height>=44);
   if(width<=390)await range.tap();else await range.click();
   await page.getByRole('navigation',{name:'Chart time range'}).locator('[aria-current]').filter({hasText:'24 hours'}).waitFor();
-  await page.locator('.analytics-table-details').waitFor();
-  assert.equal(new URL(page.url()).hash,'#/price?metric=usd&range=24h');
+  await historyPanel.locator('.analytics-table-details').waitFor();
+  assert.equal(route(),'/economics?metric=usd&range=24h');
   assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.get('interval'),'1h');
   assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.has('metric'),false);
   await page.getByRole('link',{name:'Network',exact:true}).click();
-  const hashrate=page.locator('.analytics-card[href="#/stats?metric=hashrate&range=7d"]');
   await hashrate.waitFor();
   await hashrate.click();
-  await page.locator('.primary-nav a[href="#/network"][aria-current="page"]').waitFor();
-  assert.equal(await page.locator('.primary-nav [aria-current="page"]').getAttribute('href'),'#/network');
-  await page.locator('.analytics-table-details').waitFor();
+  await page.waitForURL(/\/stats\?metric=hashrate&range=7d$/);
+  await page.locator('.explorer-nav a[href="/"][aria-current="page"]').waitFor();
+  assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/');
+  await historyPanel.locator('.analytics-table-details').waitFor();
   const metric=page.getByLabel('Metric',{exact:true});
   await metric.selectOption('burned');
   await page.getByText(/No available cumulative protocol burns observations/).waitFor();
   await page.getByLabel('From (UTC)',{exact:true}).fill('2026-11-01');
   await page.getByLabel('To (UTC, exclusive)',{exact:true}).fill('2026-11-08');
   await page.getByRole('button',{name:'Apply dates'}).click();
-  await page.getByText(/UTC range: 2026-11-01T00:00:00Z to 2026-11-08T00:00:00Z/).waitFor();
-  assert.match(new URL(page.url()).hash,/range=custom&from=2026-11-01&to=2026-11-08/);
+  await page.getByText(/UTC range: 2026-11-01 to 2026-11-08/).waitFor();
+  assert.match(route(),/^\/stats\?metric=burned&range=custom&from=2026-11-01&to=2026-11-08$/);
   await noOverflow();
   if(width===320){
     await page.evaluate(()=>{document.documentElement.style.fontSize='200%'});
     await noOverflow();
+  }
+  // The Pool tab beside Overview and Statistics.
+  await page.locator('.explorer-subnav').getByRole('link',{name:'Pool',exact:true}).click();
+  await page.waitForURL(/\/pool$/);
+  await page.getByText('Pool · testnet.lotus.net').waitFor();
+  await page.locator('.stat-tile',{hasText:'Pool hashrate'}).getByText('550 GH/s').waitFor();
+  await noOverflow();
+  // A coinbase message keeps its lines and tabs, and links its https address only.
+  // The throttled run times the first load alone; these are two loads more.
+  for(const [path,selector] of slow?[]:[['/block/'+block.block_id,'.miner-message-text'],['/tx/'+coinbase.txid,'.coinbase-data-text']]){
+    await page.goto(origin+path);
+    const text=page.locator(selector);
+    await text.waitFor();
+    assert.equal(await text.evaluate(el=>el.textContent),message);
+    assert.equal(await text.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
+    assert.ok((await text.innerText()).split('\n').length>=6,'Lines of the message at '+width);
+    assert.deepEqual(await text.locator('a').evaluateAll(all=>all.map(a=>[a.textContent,a.href,a.rel,a.target])),
+      [['https://shop.example.com/hoodies?ref=block#new','https://shop.example.com/hoodies?ref=block#new','noopener noreferrer nofollow ugc','_blank']]);
+    await noOverflow();
+    if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,390].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-message-'+path.split('/')[1]+'.png'});
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(bad,[]);

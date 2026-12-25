@@ -100,3 +100,29 @@ test('WalletAccess surfaces specific startup failure reason and wallet-profile p
   assert.match(access, /function describeInitFailure\(failure\)/);
   assert.match(access, /data-testid="init-error-detail"/);
 });
+
+test('Offline unlock does not crash inspectMode and LiveWallet shows indexer-offline banner with cached balances', () => {
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
+  assert.match(access, /try\s*\{\s*accountChain\.value = qualifiedAccountWalletChain/);
+  assert.match(access, /lastVerifiedCheckpoint\(\) \?\? \(network\?\.genesis\?\.from === 'constant'/);
+  assert.match(live, /data-testid="indexer-offline-banner"/);
+  assert.match(live, /Unable to connect to indexer\./);
+  assert.match(live, /cacheBalanceSnapshot\(cacheIdentity/);
+  assert.match(live, /cachedCheckpointBalanceSnapshot\(props\.checkpoint\)/);
+});
+
+test('AccountWalletPanel displays signed-in Lotus email and stays signed in after backup', () => {
+  const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
+  assert.match(panel, /data-testid="lotus-signed-in-email"/);
+  assert.match(panel, /async function loadSignedInAccount\(\)/);
+  assert.match(panel, /if \(name === 'backup'\)\s*\{[\s\S]*?confirmBackup\.value = false;/);
+});
+
+test('AccountWalletPanel defaults existing unnamed wallets to Default for backwards compatibility', () => {
+  const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
+  assert.match(panel, /const DEFAULT_WALLET_NAME\s*=\s*'Default'/);
+  assert.match(panel, /function walletTitle\(item\)/);
+  assert.match(panel, /return name \|\| DEFAULT_WALLET_NAME/);
+  assert.match(panel, /activeMatch\?\.walletName \|\| DEFAULT_WALLET_NAME/);
+});

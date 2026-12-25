@@ -313,7 +313,7 @@ BlockID  = BLAKE3(&quot;Lotus/blockid&quot;     00 || header[0..32]  || WorkHash
 valid when BlockID, read as a little-endian 256-bit integer, &lt;= target</code></pre>
 <p>The miner computes <code>BodyHash</code> once per job. On the GPU it then tries billions of nonces, each costing a <code>WorkHash</code> and a <code>BlockID</code>. It re-checks every hit on the CPU before submitting it. It never changes anything in the template except the nonce. The coinbase, transaction root, state root and size all come from the node.</p>
 <h2 id="how-to-get-work">How to get work</h2>
-<p>The miner requests a job from <code>GET /pool/jobs</code> and returns shares to <code>POST /pool/submit</code>. The node assigns the high 24 bits of the nonce. The miner searches the remaining 40 bits. A worker can add a rig label to its payout address. The pool divides rewards among contributors.</p>
+<p>The miner requests a job from <code>GET /pool/jobs</code> and returns shares to <code>POST /pool/submit</code>. The node assigns the high 24 bits of the nonce. The miner searches the remaining 40 bits. A worker can add a rig label to its payout address. The pool divides rewards among contributors. A miner may also send a <code>message</code> for the coinbase of a block found on its job (<a href="../mining-pool.html#coinbase-message">Coinbase message</a>).</p>
 <h2 id="byte-order">Byte order</h2>
 <ul>
 <li>Header, ChainID and <code>body_hash</code> hex are raw bytes in header order.</li>

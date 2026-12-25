@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
-import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
+import { CoreProto, LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
 import { chromium } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 
@@ -91,6 +91,7 @@ const server = createServer(async (request, response) => {
           hasState: false,
           isBurn: false,
           isLegacy: false,
+          txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
           stateRoot: new Uint8Array(32),
           legacyScript: new Uint8Array(0),
           branches: [fromHex(root)],
@@ -149,7 +150,7 @@ try {
     { row: /Browser extensions/, heading: 'Browser extensions' },
     { row: /Shipping & Contact/, heading: 'Shipping & Contact' },
     { row: /Recovery & Backup/, heading: 'Recovery & Backup' },
-    { row: /Network & Status/, heading: 'Network & Status' },
+    { row: /Network & Server/, heading: 'Network & Server' },
   ];
   for (const { row, heading } of subChecks) {
     await page.locator('.more-row', { hasText: row }).click();
@@ -198,10 +199,10 @@ try {
   await page.getByRole('heading', { name: 'Send', exact: true }).waitFor();
   const amountBorder = await page.locator('#live-amount').evaluate((el) => getComputedStyle(el).borderTopWidth);
   assert.equal(amountBorder, '0px', 'Send amount input must be borderless');
-  const payBtn = page.getByRole('button', { name: 'Review payment', exact: true });
+  const payBtn = page.getByTestId('send-primary-btn');
   await payBtn.scrollIntoViewIfNeeded();
   const payBox = await payBtn.boundingBox();
-  assert.ok(payBox.y + payBox.height <= railBox.y, 'Review payment button must clear the bottom tab bar');
+  assert.ok(payBox.y + payBox.height <= railBox.y, 'The Send screen action must clear the bottom tab bar');
 
   assert.deepEqual(errors, []);
   console.log('chromium: Pinned header, 5-tab compact bottom bar, grouped More menu & sub-screens, upfront install instructions, persistent mining mount, Receive QR above fold, and Send layout verified.');

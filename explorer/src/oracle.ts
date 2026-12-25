@@ -104,7 +104,20 @@ export interface SupplyReconciliationInput {
   grossIssuanceAtoms: bigint | null;
 }
 
-export type RewardBasis = 'verified_miner_reward' | 'native_coinbase_payout';
+export type RewardBasis = 'verified_miner_reward' | 'native_coinbase_payout_share';
+
+/**
+ * The owner's chosen basis for every priced network: half of each priced
+ * native coinbase payout. Mirrors rewardShare in stats/oracle_web.go.
+ */
+export const REWARD_SHARE = { numerator: 1n, denominator: 2n } as const;
+
+/** The response fields that name a basis: reward_basis, and reward_share for the payout share. */
+export function rewardBasisFields(basis: RewardBasis) {
+  return basis === 'native_coinbase_payout_share'
+    ? { reward_basis: basis, reward_share: { numerator: REWARD_SHARE.numerator.toString(), denominator: REWARD_SHARE.denominator.toString() } }
+    : { reward_basis: basis };
+}
 
 export interface OracleScheduleOptions {
   rewardBasis?: RewardBasis;
@@ -261,6 +274,9 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
     usd = usd && groupEnergy && r && r.n > 0n ? add(usd, multiply(groupEnergy, r)) : null;
     payout = payout !== null && group.payoutAtoms !== null ? payout + group.payoutAtoms : null;
   }
+  const share = (atoms: bigint | null) => atoms !== null && options.rewardBasis === 'native_coinbase_payout_share' ? atoms * REWARD_SHARE.numerator / REWARD_SHARE.denominator : atoms;
+  payout = share(payout);
+  for (const contribution of contributions.values()) contribution.payout = share(contribution.payout);
   const denominator = payout !== null && payout > 0n && groups.length ? rational(payout, ATOMS_PER_XPI) : null;
   return {
     energy, payout, hardwareKnown,electricityKnown,
@@ -275,12 +291,13 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
 function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: OracleScheduleOptions) {
   const tip = windowSlice[windowSlice.length - 1]!;
   const basis = options.rewardBasis ?? 'verified_miner_reward';
+  const payoutBasis = basis !== 'verified_miner_reward';
   // Genesis is not a mining reward observation. Exclude its work and payout
   // together, never mix denominators from different height scopes.
-  const priceBlocks = basis === 'native_coinbase_payout' ? windowSlice.filter(b => b.height > 0n) : windowSlice;
+  const priceBlocks = payoutBasis ? windowSlice.filter(b => b.height > 0n) : windowSlice;
   const groups = priceBlocks.map(b => ({
     time: b.time, work: expectedHashesPerBlock(b.bits),
-    payoutAtoms: basis === 'native_coinbase_payout' ? b.coinbasePayoutAtoms ?? null : b.minerRewardAtoms,
+    payoutAtoms: payoutBasis ? b.coinbasePayoutAtoms ?? null : b.minerRewardAtoms,
   }));
   const reference = computeReference(groups, options);
   const totalExpectedHashes = windowSlice.reduce((sum,b) => sum + expectedHashesPerBlock(b.bits), 0n);
@@ -289,6 +306,7 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
   const pricedWork=groups.reduce((sum,g)=>sum+(g.work??0n),0n);
   const avgExpectedHashes = priceCount>0n?pricedWork/priceCount:0n;
   const minerReward = sumKnown(windowSlice.map(b => b.minerRewardAtoms));
+  const grossPayout = sumKnown(groups.map(g => g.payoutAtoms));
   const hashrate = estimatedHashrate(windowSlice,totalExpectedHashes);
   const eff = reference.efficiencies.length === 1 ? reference.efficiencies[0]! : null;
   const rate = reference.rates.length === 1 ? reference.rates[0]! : null;
@@ -315,11 +333,11 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
     expected_hashes_per_block: avgExpectedHashes.toString(),
     hashrate_hs: hashrate,
     avg_miner_reward_atoms: minerReward === null ? null : (minerReward / count).toString(),
-    ...(basis === 'native_coinbase_payout' ? {
-      avg_coinbase_payout_atoms: reference.payout === null || priceCount === 0n ? null : (reference.payout / priceCount).toString(),
+    ...(payoutBasis ? {
+      avg_coinbase_payout_atoms: grossPayout === null || priceCount === 0n ? null : (grossPayout / priceCount).toString(),
     } : {}),
     assumptions: {
-      reward_basis: basis,
+      ...rewardBasisFields(basis),
       algorithm: 'BLAKE3',
       hardware_profile: eff?.hardwareProfile ?? (reference.efficiencies.length > 1 ? 'multiple' : 'unavailable'),
       efficiency_j_per_gh: eff ? String(eff.efficiencyJPerGh) : null,
@@ -397,9 +415,9 @@ export function computeEnergyPriceHistory(
       avg_difficulty: avgDiff,
       hashrate_hs: snap.hashrate_hs,
       avg_miner_reward_atoms: snap.avg_miner_reward_atoms,
-      ...(options.rewardBasis === 'native_coinbase_payout' ? {
+      ...(options.rewardBasis && options.rewardBasis !== 'verified_miner_reward' ? {
         avg_coinbase_payout_atoms: snap.avg_coinbase_payout_atoms,
-        reward_basis: options.rewardBasis,
+        ...rewardBasisFields(options.rewardBasis),
       } : {}),
       efficiency_j_per_gh: snap.assumptions.efficiency_j_per_gh,
       usd_per_kwh: snap.assumptions.usd_per_kwh,

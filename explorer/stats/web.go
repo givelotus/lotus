@@ -115,6 +115,7 @@ type webConfig struct {
 	chronikOrigin    *url.URL
 	chronikAPIPrefix string
 	statsOrigin      *url.URL
+	poolOrigin       *url.URL
 	staticDir        string
 	profileRegistry  string
 	statsDatabaseURL string
@@ -127,7 +128,9 @@ type webConfig struct {
 	watchResetBranch bool
 	networkLabel     string
 	testnetReference bool
-	liveTraffic      bool
+	// rewardBasis is what this network's energy-spend reference divides by.
+	rewardBasis rewardBasis
+	liveTraffic bool
 	// network and networks are set when one process serves several networks
 	// (EXPLORER_NETWORKS); nativeHrp and networkName come from the profile.
 	network     networkInfo
@@ -279,6 +282,14 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 			return cfg, err
 		}
 		cfg.statsOrigin = u
+	}
+
+	if raw := getenv("POOL_ORIGIN"); raw != "" {
+		u, err := validateOriginBase(raw)
+		if err != nil {
+			return cfg, errors.New("POOL_ORIGIN must be an HTTP(S) origin without credentials, a path, or a query")
+		}
+		cfg.poolOrigin = u
 	}
 
 	cfg.statsDatabaseURL = getenv("STATS_DATABASE_URL")
@@ -630,6 +641,10 @@ func loadPinnedProfile(cfg *webConfig, getenv func(string) string, staticFS fs.F
 	}
 
 	cfg.testnetReference = qualifiedPublicTestnet && matchesRegistry && checkpoint == profile.Block1RPCHex
+	cfg.rewardBasis = unobservedReward
+	if cfg.testnetReference || mainnet {
+		cfg.rewardBasis = rewardShare
+	}
 	switch {
 	case profile.RPCNetwork == "regtest":
 		cfg.networkLabel = "PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY"
@@ -711,6 +726,7 @@ type explorerServer struct {
 	proxy     *chronikProxy
 	statsRead statsReadFunc
 	hasStats  bool
+	pool      *poolReader
 	csp       string
 }
 
@@ -758,6 +774,9 @@ func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handl
 	}
 	if cfg.chronikOrigin != nil {
 		srv.proxy = newChronikProxy(cfg, statsRead)
+	}
+	if cfg.poolOrigin != nil {
+		srv.pool = newPoolReader(cfg.poolOrigin)
 	}
 	return srv
 }
@@ -810,6 +829,13 @@ func (s *explorerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if reqPath == dailyHistoryPath && s.hasStats {
 		s.handleDailyStats(w, r)
 		return
+	}
+
+	for _, prefix := range explorerAPIPrefixes {
+		if reqPath == prefix+poolRoute {
+			s.handlePool(w, r)
+			return
+		}
 	}
 
 	if s.proxy != nil {
@@ -995,7 +1021,7 @@ func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, req
 // sync with explorer/app/utils/routes.ts (SPA_ROUTE_PREFIXES) and server.mjs.
 var spaRoutePrefixes = []string{
 	"/stats", "/economics", "/history", "/blocks", "/block/", "/transactions", "/tx/", "/output/",
-	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/branches", "/live",
+	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/pool", "/branches", "/live",
 }
 
 func isSPARoute(clean string) bool {

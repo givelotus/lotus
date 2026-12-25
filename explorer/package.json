@@ -11,6 +11,7 @@
     "build:public-testnet": "npm run build:modules && node package-registry.mjs && nuxt generate && node scripts/finalize-webui.mjs",
     "test": "npm run build && node --test tests/*.test.mjs && vitest run",
     "test:unit": "vitest run",
+    "test:browser": "npm run build && node tests/browser-analytics.mjs",
     "dev": "npm run build && node server.mjs",
     "dev:ui": "nuxt dev --host 127.0.0.1"
   },

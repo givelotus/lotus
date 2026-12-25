@@ -17,6 +17,7 @@ import {
 } from '../extension/runtime-adapter.js';
 import {
   handleFulfillIntentRequest,
+  handleGetFundingOutpointRequest,
   handleSessionAllowanceRequest,
 } from './intent-fulfillment.js';
 import {
@@ -30,6 +31,10 @@ import {
   isCouponDropRpcMethod,
 } from './coupon-drops.js';
 import { handleSignMessageRequest } from './lotus-message-signing.js';
+import {
+  handleDeriveAppSecretRequest,
+  handleSignDataSigRequest,
+} from './app-secret-derivation.js';
 import { defaultSessionAllowanceStore } from './session-allowance.js';
 
 const SESSION_ALLOWANCE_METHODS = new Set([
@@ -122,6 +127,9 @@ export function startOpenerAuthSession({
           'wallet_authenticate',
           'wallet_disconnect',
           'wallet_signMessage',
+          'wallet_deriveAppSecret',
+          'wallet_signDataSig',
+          'wallet_getFundingOutpoint',
           ...CROSS_CHAIN_RPC_METHODS,
           ...COUPON_DROP_RPC_METHODS,
         ],
@@ -175,7 +183,13 @@ export function startOpenerAuthSession({
                 ...options.fulfillIntent,
               },
             )
-          : request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
+          : request?.method === 'wallet_getFundingOutpoint' && options.fulfillIntent
+            ? await handleGetFundingOutpointRequest(
+                request,
+                { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                { walletName: 'Vase', assertLive: options.assertLive, ...options.fulfillIntent },
+              )
+            : request?.method === 'wallet_fulfillIntent' && options.fulfillIntent
             ? await handleFulfillIntentRequest(
                 request,
                 { verifiedOrigin: pendingOrigin, signal: controller.signal },
@@ -187,7 +201,19 @@ export function startOpenerAuthSession({
                   { verifiedOrigin: pendingOrigin, signal: controller.signal },
                   { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
                 )
-              : isCrossChainRpcMethod(request?.method) && options.crossChain
+              : request?.method === 'wallet_deriveAppSecret' && options.appSecret
+                ? await handleDeriveAppSecretRequest(
+                    request,
+                    { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                    { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+                  )
+                : request?.method === 'wallet_signDataSig' && options.appSecret
+                  ? await handleSignDataSigRequest(
+                      request,
+                      { verifiedOrigin: pendingOrigin, signal: controller.signal },
+                      { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+                    )
+                  : isCrossChainRpcMethod(request?.method) && options.crossChain
                 ? await handleCrossChainRpcRequest(
                     request,
                     { verifiedOrigin: pendingOrigin, signal: controller.signal },
@@ -333,6 +359,7 @@ export function startExtensionApprovalSession({
               { walletName: 'Vase', assertLive: options.assertLive, ...(options.couponDrops ?? {}) },
             )
           : silentOnly &&
+            item.request?.method !== 'wallet_getFundingOutpoint' &&
             (item.request?.method !== 'wallet_fulfillIntent' ||
               item.request?.sessionAllowance !== undefined ||
               !fulfillOptions)
@@ -348,7 +375,13 @@ export function startExtensionApprovalSession({
                   ...fulfillOptions,
                 },
               )
-            : item.request?.method === 'wallet_fulfillIntent' && fulfillOptions
+            : item.request?.method === 'wallet_getFundingOutpoint' && fulfillOptions
+              ? await handleGetFundingOutpointRequest(
+                  item.request,
+                  { verifiedOrigin: item.origin, signal: controller.signal },
+                  { walletName: 'Vase', assertLive: options.assertLive, ...fulfillOptions },
+                )
+              : item.request?.method === 'wallet_fulfillIntent' && fulfillOptions
               ? await handleFulfillIntentRequest(
                   item.request,
                   { verifiedOrigin: item.origin, signal: controller.signal },
@@ -360,7 +393,19 @@ export function startExtensionApprovalSession({
                     { verifiedOrigin: item.origin, signal: controller.signal },
                     { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
                   )
-                : isCrossChainRpcMethod(item.request?.method) && options.crossChain
+                : item.request?.method === 'wallet_deriveAppSecret' && options.appSecret
+                  ? await handleDeriveAppSecretRequest(
+                      item.request,
+                      { verifiedOrigin: item.origin, signal: controller.signal },
+                      { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+                    )
+                  : item.request?.method === 'wallet_signDataSig' && options.appSecret
+                    ? await handleSignDataSigRequest(
+                        item.request,
+                        { verifiedOrigin: item.origin, signal: controller.signal },
+                        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+                      )
+                    : isCrossChainRpcMethod(item.request?.method) && options.crossChain
                   ? await handleCrossChainRpcRequest(
                       item.request,
                       { verifiedOrigin: item.origin, signal: controller.signal },
@@ -449,7 +494,10 @@ export function startExtensionApprovalSession({
         req?.request?.method === 'wallet_authenticate' ||
         req?.request?.method === 'wallet_disconnect' ||
         req?.request?.method === 'wallet_signMessage' ||
+        req?.request?.method === 'wallet_deriveAppSecret' ||
+        req?.request?.method === 'wallet_signDataSig' ||
         req?.request?.method === 'wallet_fulfillIntent' ||
+        req?.request?.method === 'wallet_getFundingOutpoint' ||
         isCrossChainRpcMethod(req?.request?.method) ||
         isCouponDropRpcMethod(req?.request?.method) ||
         SESSION_ALLOWANCE_METHODS.has(req?.request?.method),
@@ -496,6 +544,8 @@ export function startExtensionApprovalSession({
     if (silentOnly) {
       if (
         isCouponDropRpcMethod(next.request?.method) ||
+        (next.request?.method === 'wallet_getFundingOutpoint' &&
+          (await options.keys.isUnlocked())) ||
         (next.request?.method === 'wallet_fulfillIntent' &&
           next.request?.sessionAllowance === undefined &&
           (await options.keys.isUnlocked()))

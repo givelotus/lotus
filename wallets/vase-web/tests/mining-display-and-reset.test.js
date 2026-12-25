@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildMiningPayoutRows,
+  estimatePendingPayoutAtoms,
   estimateSecondsToBlock,
   formatDurationEstimate,
   formatExpectedHashesFromWeight,
@@ -36,6 +37,21 @@ test('estimateSecondsToBlock and formatDurationEstimate produce readable ETAs', 
   assert.equal(formatDurationEstimate(45), '~45s');
   assert.equal(formatDurationEstimate(600), '~10 min');
   assert.equal(formatDurationEstimate(5400), '~1h 30m');
+});
+
+test('estimatePendingPayoutAtoms values unpaid work at one pool block for an eighth of the pool', () => {
+  // A block pays 1,000 atoms for 800 / 8 = 100 weight: 10 atoms per weight.
+  assert.equal(estimatePendingPayoutAtoms('50', '800', '1000'), 500n);
+  assert.equal(estimatePendingPayoutAtoms('800', '800', '1000'), 8000n);
+  // 801 / 8 rounds up to 101, and 50 * 1,000 / 101 = 495.04 rounds down.
+  assert.equal(estimatePendingPayoutAtoms('50', '801', '1000'), 495n);
+  // Past 2^53: 10^18 * 9,000,000,000,000 / (4 * 10^18 / 8) = 18,000,000,000,000.
+  assert.equal(estimatePendingPayoutAtoms(String(10n ** 18n), String(4n * 10n ** 18n), '9000000000000'), 18_000_000_000_000n);
+  assert.equal(estimatePendingPayoutAtoms('0', null, null), 0n);
+  assert.equal(estimatePendingPayoutAtoms('50', '0', '1000'), null);
+  assert.equal(estimatePendingPayoutAtoms(null, '800', '1000'), null);
+  assert.equal(estimatePendingPayoutAtoms('50', null, '1000'), null);
+  assert.equal(estimatePendingPayoutAtoms('50', '800', null), null);
 });
 
 test('buildMiningPayoutRows computes exact spendable height (height + 100) and remaining blocks', () => {
