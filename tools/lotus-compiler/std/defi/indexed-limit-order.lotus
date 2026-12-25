@@ -30,6 +30,7 @@ contract IndexedLimitOrder<
     if rem > 0 {
       require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
       require(tx.outputs[remainder_idx].value == rem);
+      require((tx.outputs[remainder_idx].flags / 4) % 2 == 0);
       require(tx.outputs[remainder_idx].continues_branch(this.root));
     }
   }

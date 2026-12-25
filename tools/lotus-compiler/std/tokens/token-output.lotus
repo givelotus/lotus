@@ -10,6 +10,9 @@
 // - Without rules: output k is guarded by `payee` alone (`exclusive_branch`).
 function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
   require(tx.outputs[k].token_id == token);
+  // Refuse HAS_STATE (flag bit 2, value 4): a counterparty must not stamp a state commitment
+  // onto a payment or refund output.
+  require((tx.outputs[k].flags / 4) % 2 == 0);
   // "rules is 32 zero bytes". The language has no byte literals and num2bin yields Bytes, so the
   // empty cat widens the Bytes32 to Bytes for the comparison.
   if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
