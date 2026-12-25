@@ -735,6 +735,21 @@ contract Vault<k: PublicKey> {
     require(checksig(s, k));
   }
 }`;
+  const RANSOM_LOCK_SRC = `pragma edition "2026.2";
+contract RansomLock<attacker_pk: PublicKey> {
+  function seed_spend(x: Int) {
+    require(this.coin.value <= 1000 && x == 7);
+  }
+  function unlock(sig: Signature) {
+    require(checksig(sig, attacker_pk));
+  }
+}`;
+  const RULES_SRC = `pragma edition "2026.2";
+contract UniversalRules {
+  function transfer() {
+    require(true);
+  }
+}`;
   const GRAB_SRC = `pragma edition "2026.2";
 contract Grab<k: PublicKey> {
   function take(s: Signature) {
@@ -786,6 +801,12 @@ contract Grab<k: PublicKey> {
       });
       const baitArt = compileContract(BAIT_SRC, { contract: 'Bait', bindings: { Bait: {} } });
       const vaultArt = compileContract(VAULT_SRC, { contract: 'Vault', bindings: { Vault: { k: tp } } });
+      const ransomArt = compileContract(RANSOM_LOCK_SRC, {
+        contract: 'RansomLock',
+        bindings: { RansomLock: { attacker_pk: tp } },
+      });
+      const rulesArt = compileContract(RULES_SRC, { contract: 'UniversalRules', bindings: { UniversalRules: {} } });
+      const rulesRoot = rulesArt.policy.root.toLowerCase();
 
       const coinRpcTxid = 'c7'.repeat(32);
       txOutputsByTxid.set(rpcTxidToWireHex(coinRpcTxid), [
@@ -803,6 +824,32 @@ contract Grab<k: PublicKey> {
       txOutputsByTxid.set(rpcTxidToWireHex(vaultRpcTxid), [
         { outIdx: 0, value: 1000n, branches: [vaultArt.policy.root.toLowerCase()], paths: [[0]], spent: false },
       ]);
+      const ransomRpcTxid = 'cb'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(ransomRpcTxid), [
+        { outIdx: 0, value: 1n, branches: [ransomArt.policy.root.toLowerCase()], paths: [[0]], spent: false },
+      ]);
+      const ruledTokenOrderRpcTxid = 'cc'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(ruledTokenOrderRpcTxid), [
+        {
+          outIdx: 0,
+          value: 500_000n,
+          tokenId: 'cd'.repeat(32),
+          branches: [rulesRoot, orderRoot],
+          paths: [[0, 1]],
+          spent: false,
+        },
+      ]);
+      const ransomTokenRpcTxid = 'ce'.repeat(32);
+      txOutputsByTxid.set(rpcTxidToWireHex(ransomTokenRpcTxid), [
+        {
+          outIdx: 0,
+          value: 1n,
+          tokenId: 'cd'.repeat(32),
+          branches: [rulesRoot, ransomArt.policy.root.toLowerCase()],
+          paths: [[0, 1]],
+          spent: false,
+        },
+      ]);
 
       const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
       const intent = build({
@@ -814,10 +861,16 @@ contract Grab<k: PublicKey> {
         disguisedArt,
         baitArt,
         vaultArt,
+        ransomArt,
+        rulesArt,
+        rulesRoot,
         coinRpcTxid,
         baitRpcTxid,
         tokenRpcTxid,
         vaultRpcTxid,
+        ransomRpcTxid,
+        ruledTokenOrderRpcTxid,
+        ransomTokenRpcTxid,
       });
 
       // 1. Interactive mode MUST refuse (never sign with 0 shown loss)
@@ -857,6 +910,8 @@ contract Grab<k: PublicKey> {
           grabRoot,
           disguisedArt.policy.root.toLowerCase(),
           vaultArt.policy.root.toLowerCase(),
+          ransomArt.policy.root.toLowerCase(),
+          rulesRoot,
         ],
       });
       let allowancePrompts = 0;
@@ -1149,10 +1204,98 @@ contract Grab<k: PublicKey> {
       }),
       /non-empty|path|third party/i,
     );
+
+    // ---- A1 Variant H-Ransom & IX3: newly introduced conjunction locks victim funds ----
+    await assertVariantRefused(
+      'IX3: conjunction [order, vault] [[0,1]] adds vault root not on order input (ransom-lock)',
+      ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
+        outputs: [{ value: '950000', branches: [orderRoot, vaultArt.policy.root], paths: [[0, 1]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'H-Ransom-XPI: 1-atom RansomLock(seed_spend) + order 1M -> [order, ransom] [[0,1]] 950k',
+      ({ orderArt, orderRoot, coinRpcTxid, ransomArt, ransomRpcTxid }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [
+          { prevTxid: coinRpcTxid, prevIndex: 0 },
+          {
+            prevTxid: ransomRpcTxid,
+            prevIndex: 0,
+            spend: {
+              path: [0],
+              witnesses: [{ artifact: ransomArt, method: 'seed_spend', args: { x: 7n } }],
+            },
+          },
+        ],
+        outputs: [{ value: '950000', branches: [orderRoot, ransomArt.policy.root], paths: [[0, 1]] }],
+      }),
+      /outputs pay a third party 950000 XPI atoms/i,
+    );
+
+    await assertVariantRefused(
+      'H-Ransom-token: 1-atom RansomLock token + ruled order 500k -> [rules, order, ransom] [[0,1,2]] 500k',
+      ({
+        orderArt,
+        orderRoot,
+        ransomArt,
+        rulesArt,
+        rulesRoot,
+        ruledTokenOrderRpcTxid,
+        ransomTokenRpcTxid,
+      }) => ({
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [
+          {
+            prevTxid: ruledTokenOrderRpcTxid,
+            prevIndex: 0,
+            spend: {
+              path: [0, 1],
+              witnesses: [
+                { artifact: rulesArt, method: 'transfer', args: {} },
+                { artifact: orderArt, method: 'cancel', args: { maker_sig: null } },
+              ],
+            },
+          },
+          {
+            prevTxid: ransomTokenRpcTxid,
+            prevIndex: 0,
+            spend: {
+              path: [0, 1],
+              witnesses: [
+                { artifact: rulesArt, method: 'transfer', args: {} },
+                { artifact: ransomArt, method: 'seed_spend', args: { x: 7n } },
+              ],
+            },
+          },
+        ],
+        outputs: [
+          {
+            value: '500000',
+            tokenId: 'cd'.repeat(32),
+            branches: [rulesRoot, orderRoot, ransomArt.policy.root],
+            paths: [[0, 1, 2]],
+          },
+        ],
+      }),
+      /outputs pay a third party 500000 token atoms/i,
+    );
   });
 });
 
-test('A1 fixattack IX3 & IX6: benign maker-guarded conjunction and net-zero vault re-lock have zero theft', async () => {
+test('A1 fixattack IX6: separate net-zero vault re-lock and order continuation have zero theft', async () => {
   await withViteModules(async (mods) => {
     const {
       compilerGenericMod: { compileContract },
@@ -1169,12 +1312,6 @@ contract Vault<k: PublicKey> {
   function take(s: Signature) { require(checksig(s, k)); }
 }`;
     for (const [label, makeOutputs] of [
-      [
-        'IX3: conjunction [order, vault] [[0,1]] (maker-guarded on every path)',
-        (orderRoot, vaultRoot) => [
-          { value: '950000', branches: [orderRoot, vaultRoot], paths: [[0, 1]] },
-        ],
-      ],
       [
         'IX6: [order][[0]] 949000 + [vault][[0]] 1000 (vault backed only by its own 1000 input)',
         (orderRoot, vaultRoot) => [

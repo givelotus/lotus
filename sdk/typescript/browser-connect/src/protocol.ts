@@ -3277,6 +3277,76 @@ export function isContractContinuationOutput(
   )
 }
 
+export interface ContinuationBudgetEntry {
+  /**
+   * Lowercased non-excluded contract roots executed on this spent contract input
+   * (from `collectExecutedSpentContractRoots` for that single input).
+   */
+  executedRoots: Set<string>
+  /** Remaining unallocated value (in atoms) from this spent contract input. */
+  remainingAtoms: bigint
+}
+
+/**
+ * Draw up to `outputValue` atoms of continuation backing budget for an output
+ * whose required spent contract roots are `backingRoots` (from
+ * `collectContinuationBackingContractRoots`).
+ *
+ * Security invariant (A1 / Variant H-Ransom):
+ * A continuation output with required roots `S_out` may draw budget ONLY from
+ * spent contract inputs whose own `executedRoots` ALREADY contain EVERY root
+ * in `S_out`. An attacker cannot attach a 1-atom `RansomLock` input and
+ * re-lock a victim's `orderRoot` funds under a new conjunction
+ * `[orderRoot, ransomRoot]` (`paths: [[0, 1]]`) that was not already co-present
+ * on the victim's spent input.
+ *
+ * Eligible inputs are consumed in ascending order of `executedRoots.size`
+ * (most-specific match first) and mutated in place so a single input's value
+ * can never be double-counted across multiple outputs or multiple roots.
+ *
+ * Returns the unbacked remainder (`0n` when fully backed).
+ */
+export function drawContinuationBudget(
+  backingRoots: Iterable<string>,
+  outputValue: bigint,
+  budgetEntries: readonly ContinuationBudgetEntry[],
+): bigint {
+  if (outputValue <= 0n) return 0n
+  const requiredSet = new Set<string>()
+  for (const r of backingRoots) {
+    if (typeof r === 'string' && r.length > 0) {
+      requiredSet.add(r.toLowerCase())
+    }
+  }
+  if (requiredSet.size === 0) return outputValue
+
+  const eligible: ContinuationBudgetEntry[] = []
+  for (const entry of budgetEntries) {
+    if (entry.remainingAtoms <= 0n) continue
+    let coversAll = true
+    for (const r of requiredSet) {
+      if (!entry.executedRoots.has(r)) {
+        coversAll = false
+        break
+      }
+    }
+    if (coversAll) eligible.push(entry)
+  }
+  if (eligible.length === 0) return outputValue
+
+  eligible.sort((a, b) => a.executedRoots.size - b.executedRoots.size)
+
+  let needed = outputValue
+  for (const entry of eligible) {
+    if (entry.remainingAtoms <= 0n) continue
+    const take = entry.remainingAtoms < needed ? entry.remainingAtoms : needed
+    entry.remainingAtoms -= take
+    needed -= take
+    if (needed === 0n) break
+  }
+  return needed
+}
+
 export interface TokenRulesCoinLike {
   readonly tokenId?: string | null
   readonly branches?: ReadonlyArray<string> | null
