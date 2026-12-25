@@ -32,6 +32,19 @@ const INDEXED_LIMIT_ORDER_SRC = fs.readFileSync(
   new URL('../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus', import.meta.url),
   'utf8',
 );
+const INDEXED_LIMIT_ORDER_HAS_QUOTE_RULES = /\bquote_rules\s*:/.test(INDEXED_LIMIT_ORDER_SRC);
+
+function compileIndexedLimitOrder(compileContract, bindings) {
+  return compileContract(INDEXED_LIMIT_ORDER_SRC, {
+    contract: 'IndexedLimitOrder',
+    bindings: {
+      IndexedLimitOrder: {
+        ...(INDEXED_LIMIT_ORDER_HAS_QUOTE_RULES ? { quote_rules: '00'.repeat(32) } : {}),
+        ...bindings,
+      },
+    },
+  });
+}
 
 const CONTINUATION_VECTORS = JSON.parse(
   fs.readFileSync(
@@ -219,18 +232,13 @@ test('F1 regression: open XPI & ruled token limit-order cancel paying attacker v
       const payoutRoot = uint8ToHex(
         lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
       );
-      const orderArt = compileContract(INDEXED_LIMIT_ORDER_SRC, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: idPub,
-            maker_payout: payoutRoot,
-            quote_token: '00'.repeat(32),
-            price_num: 10n,
-            price_den: 1n,
-            min_fill: 1000n,
-          },
-        },
+      const orderArt = compileIndexedLimitOrder(compileContract, {
+        maker: idPub,
+        maker_payout: payoutRoot,
+        quote_token: '00'.repeat(32),
+        price_num: 10n,
+        price_den: 1n,
+        min_fill: 1000n,
       });
       const orderRoot = orderArt.policy.root.toLowerCase();
       const coinRpcTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].rpcTxid;
@@ -357,18 +365,13 @@ test('F1 regression: open XPI & ruled token limit-order cancel paying attacker v
       );
       const tokenId = 'ab'.repeat(32);
       const tokenCaip19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, tokenId);
-      const orderArt = compileContract(INDEXED_LIMIT_ORDER_SRC, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: idPub,
-            maker_payout: payoutRoot,
-            quote_token: '00'.repeat(32),
-            price_num: 1n,
-            price_den: 1n,
-            min_fill: 1000n,
-          },
-        },
+      const orderArt = compileIndexedLimitOrder(compileContract, {
+        maker: idPub,
+        maker_payout: payoutRoot,
+        quote_token: '00'.repeat(32),
+        price_num: 1n,
+        price_den: 1n,
+        min_fill: 1000n,
       });
       const orderRoot = orderArt.policy.root.toLowerCase();
       const coinRpcTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].rpcTxid;
@@ -561,18 +564,13 @@ test('S4 regression: unverified relayed session NEVER selects an originSigner fr
     const payoutRoot = uint8ToHex(
       lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
     );
-    const orderArt = compileContract(INDEXED_LIMIT_ORDER_SRC, {
-      contract: 'IndexedLimitOrder',
-      bindings: {
-        IndexedLimitOrder: {
-          maker: idPub,
-          maker_payout: payoutRoot,
-          quote_token: '00'.repeat(32),
-          price_num: 10n,
-          price_den: 1n,
-          min_fill: 1000n,
-        },
-      },
+    const orderArt = compileIndexedLimitOrder(compileContract, {
+      maker: idPub,
+      maker_payout: payoutRoot,
+      quote_token: '00'.repeat(32),
+      price_num: 10n,
+      price_den: 1n,
+      min_fill: 1000n,
     });
     const orderRoot = orderArt.policy.root.toLowerCase();
     const coinRpcTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].rpcTxid;
@@ -777,18 +775,13 @@ contract Grab<k: PublicKey> {
       const payoutRoot = uint8ToHex(
         lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
       );
-      const orderArt = compileContract(INDEXED_LIMIT_ORDER_SRC, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: idPub,
-            maker_payout: payoutRoot,
-            quote_token: '00'.repeat(32),
-            price_num: 10n,
-            price_den: 1n,
-            min_fill: 1000n,
-          },
-        },
+      const orderArt = compileIndexedLimitOrder(compileContract, {
+        maker: idPub,
+        maker_payout: payoutRoot,
+        quote_token: '00'.repeat(32),
+        price_num: 10n,
+        price_den: 1n,
+        min_fill: 1000n,
       });
       const orderRoot = orderArt.policy.root.toLowerCase();
       const tp = ctx.thirdPartyPubKey;
@@ -1302,10 +1295,6 @@ test('A1 fixattack IX6: separate net-zero vault re-lock and order continuation h
       intentMod: { handleFulfillIntentRequest },
     } = mods;
     const origin = 'https://padmaswap.example';
-    const orderSrc = fs.readFileSync(
-      new URL('../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus', import.meta.url),
-      'utf8',
-    );
     const vaultSrc = `pragma edition "2026.2";
 contract Vault<k: PublicKey> {
   function poke(x: Int) { require(x == 7); }
@@ -1330,18 +1319,13 @@ contract Vault<k: PublicKey> {
       const payoutRoot = uint8ToHex(
         lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
       );
-      const orderArt = compileContract(orderSrc, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: idPub,
-            maker_payout: payoutRoot,
-            quote_token: '00'.repeat(32),
-            price_num: 10n,
-            price_den: 1n,
-            min_fill: 1000n,
-          },
-        },
+      const orderArt = compileIndexedLimitOrder(compileContract, {
+        maker: idPub,
+        maker_payout: payoutRoot,
+        quote_token: '00'.repeat(32),
+        price_num: 10n,
+        price_den: 1n,
+        min_fill: 1000n,
       });
       const tp = ctx.thirdPartyPubKey.length === 66 ? ctx.thirdPartyPubKey.slice(2) : ctx.thirdPartyPubKey;
       const vaultArt = compileContract(vaultSrc, { contract: 'Vault', bindings: { Vault: { k: tp } } });
@@ -1419,22 +1403,13 @@ test('B9: page-supplied [bait, vault] token input cannot poison tokenRulesByToke
     const payoutRoot = uint8ToHex(
       lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
     );
-    const orderSrc = fs.readFileSync(
-      new URL('../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus', import.meta.url),
-      'utf8',
-    );
-    const orderArt = compileContract(orderSrc, {
-      contract: 'IndexedLimitOrder',
-      bindings: {
-        IndexedLimitOrder: {
-          maker: idPub,
-          maker_payout: payoutRoot,
-          quote_token: '00'.repeat(32),
-          price_num: 10n,
-          price_den: 1n,
-          min_fill: 1000n,
-        },
-      },
+    const orderArt = compileIndexedLimitOrder(compileContract, {
+      maker: idPub,
+      maker_payout: payoutRoot,
+      quote_token: '00'.repeat(32),
+      price_num: 10n,
+      price_den: 1n,
+      min_fill: 1000n,
     });
     const orderRoot = orderArt.policy.root.toLowerCase();
     const baitArt = compileContract(

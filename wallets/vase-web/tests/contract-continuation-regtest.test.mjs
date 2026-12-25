@@ -30,6 +30,19 @@ const INDEXED_LIMIT_ORDER_SRC = fs.readFileSync(
   new URL('../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus', import.meta.url),
   'utf8',
 );
+const INDEXED_LIMIT_ORDER_HAS_QUOTE_RULES = /\bquote_rules\s*:/.test(INDEXED_LIMIT_ORDER_SRC);
+
+function compileIndexedLimitOrder(compileContract, bindings) {
+  return compileContract(INDEXED_LIMIT_ORDER_SRC, {
+    contract: 'IndexedLimitOrder',
+    bindings: {
+      IndexedLimitOrder: {
+        ...(INDEXED_LIMIT_ORDER_HAS_QUOTE_RULES ? { quote_rules: '00'.repeat(32) } : {}),
+        ...bindings,
+      },
+    },
+  });
+}
 
 const OPEN_MINT_TOKEN_SRC = `pragma edition "2026.5";
 pragma optimizer "v2";
@@ -254,18 +267,13 @@ test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill 
     );
     const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
 
-    const orderArt = compileContract(INDEXED_LIMIT_ORDER_SRC, {
-      contract: 'IndexedLimitOrder',
-      bindings: {
-        IndexedLimitOrder: {
-          maker: idPub,
-          maker_payout: payoutRoot,
-          quote_token: '00'.repeat(32),
-          price_num: 1n,
-          price_den: 1n,
-          min_fill: 1000n,
-        },
-      },
+    const orderArt = compileIndexedLimitOrder(compileContract, {
+      maker: idPub,
+      maker_payout: payoutRoot,
+      quote_token: '00'.repeat(32),
+      price_num: 1n,
+      price_den: 1n,
+      min_fill: 1000n,
     });
     const orderRoot = orderArt.policy.root.toLowerCase();
 
