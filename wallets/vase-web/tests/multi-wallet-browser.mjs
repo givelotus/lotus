@@ -479,13 +479,13 @@ try {
   const defaultWalletAddr = await readReceiveAddress(pageA);
   console.log('  ✓ Session A restored legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
 
-  console.log('QA Step 2: Session A opens Account & Security, verifies "Default", renames to "Main Wallet" & backs up');
+  console.log('QA Step 2: Session A opens Account & Security (NO re-login!), verifies "Default", renames to "Main Wallet" & backs up');
   await openAccountAndSecurity(pageA);
   await pageA.getByTestId('lotus-signed-in-email').filter({ hasText: EMAIL }).waitFor({ timeout: 10000 });
   const recordTextA = await pageA.getByTestId('lotus-wallet-record').textContent();
   assert.match(recordTextA || '', /Wallet “Default”/, `Expected Wallet “Default” in status line, got: ${recordTextA}`);
 
-  await signInAccountForm(pageA);
+  // Must ALREADY be signed in without re-entering the Lotus account password!
   const nameInputA = pageA.getByTestId('lotus-wallet-name-input');
   await nameInputA.waitFor({ timeout: 15000 });
   assert.equal(await nameInputA.inputValue(), 'Default', 'Name input should pre-fill "Default" for unnamed legacy wallet');
@@ -543,21 +543,22 @@ try {
   assert.equal(sessionBMainAddr, defaultWalletAddr, 'Session B restored Main Wallet address must match Session A');
   console.log('  ✓ Session B saw both named wallets and restored "Main Wallet" with matching address');
 
-  console.log('QA Step 5: Session B switches live in Account & Security from "Main Wallet" to "Mining Rig"');
-  await openAccountAndSecurity(pageB);
-  await signInAccountForm(pageB);
-  await pageB.getByTestId('lotus-cloud-wallets').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
-  await pageB.getByTestId('lotus-wallet-switch-btn').click();
-  await pageB.getByLabel(/Switch this browser to Mining Rig/).check();
-  await pageB.getByTestId('lotus-wallet-switch-confirm').click();
+  console.log('QA Step 5: Session B uses 1-click sidebar Wallets menu (NO re-login!) to switch from "Main Wallet" to "Mining Rig"');
+  const railWalletsBtn = pageB.getByTestId('rail-wallets-btn');
+  await railWalletsBtn.waitFor({ timeout: 15000 });
+  await railWalletsBtn.click();
+  const railMenu = pageB.getByTestId('rail-wallets-menu');
+  await railMenu.waitFor({ timeout: 10000 });
+  await railMenu.getByTestId('rail-wallet-option').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
+  await railMenu.getByTestId('rail-wallet-option').filter({ hasText: 'Mining Rig' }).click();
   await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
   const sessionBMiningAddr = await readReceiveAddress(pageB);
-  assert.equal(sessionBMiningAddr, miningWalletAddr, 'Session B switched Mining Rig address must match Session A');
+  assert.equal(sessionBMiningAddr, miningWalletAddr, 'Session B 1-click sidebar switched Mining Rig address must match Session A');
   await openAccountAndSecurity(pageB);
   await pageB.getByTestId('lotus-signed-in-email').filter({ hasText: EMAIL }).waitFor({ timeout: 10000 });
   const switchedRecordText = await pageB.getByTestId('lotus-wallet-record').textContent();
   assert.match(switchedRecordText || '', /Wallet “Mining Rig”/, `Expected Wallet “Mining Rig” after switch, got: ${switchedRecordText}`);
-  console.log('  ✓ Session B switched live to "Mining Rig" with matching address, name, and signed-in email');
+  console.log('  ✓ Session B switched live via 1-click sidebar Wallets menu with matching address, name, and signed-in email');
 
   console.log('QA Step 6: Session B reloads browser and unlocks directly back into "Mining Rig"');
   await pageB.reload({ waitUntil: 'domcontentloaded' });
