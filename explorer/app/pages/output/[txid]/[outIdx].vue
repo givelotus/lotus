@@ -25,7 +25,7 @@ usePageLoad(() => txid.value + ':' + outIdx.value, async ({ pinned }) => {
 
 <template>
   <div class="explorer-page">
-    <h2 class="explorer-page__title">Historical output</h2>
+    <h2 class="explorer-page__title">Output</h2>
     <UiButton v-if="validTxid" :to="'/tx/' + txid" flat no-caps label="← Transaction" />
     <RecordMount :nodes="nodes" />
   </div>

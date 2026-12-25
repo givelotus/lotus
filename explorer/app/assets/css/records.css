@@ -514,7 +514,6 @@
 .explorer-records .mining-cost-form { max-inline-size: 36rem; }
 .explorer-records .mining-cost-form label { margin-block: .75rem; }
 .explorer-records .mining-cost-form input { display: block; inline-size: 100%; margin-block-start: .2rem; }
-.explorer-records #mining-payout-note { font-size: .88rem; margin-block-start: -.35rem; }
 .explorer-records .watch-actions { display: flex; flex-wrap: wrap; gap: .5rem .85rem; align-items: center; margin-block-start: .75rem; padding-block-start: .7rem; border-top: 1px solid rgba(148, 163, 184, 0.14); }
 .explorer-records .watch-actions button {
   min-block-size: 36px;
@@ -746,9 +745,9 @@
   background: rgba(232, 93, 153, 0.08);
 }
 .explorer-records .analytics-panel [aria-busy="true"] { min-block-size: 6rem; }
-.explorer-records .analytics-panel[aria-label="Current energy-spend reference"] { min-block-size: 26.5rem; }
+.explorer-records .analytics-panel[aria-label="Current energy-spend reference"]:has([aria-busy="true"]) { min-block-size: 26.5rem; }
 @media (max-width: 42rem) {
-  .explorer-records .analytics-panel[aria-label="Current energy-spend reference"] { min-block-size: 27.5rem; }
+  .explorer-records .analytics-panel[aria-label="Current energy-spend reference"]:has([aria-busy="true"]) { min-block-size: 27.5rem; }
 }
 .explorer-records .analytics-custom-dates { flex: 1 1 100%; min-inline-size: 0; margin: .15rem 0; background: transparent; }
 .explorer-records .analytics-dates-inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem .65rem; }

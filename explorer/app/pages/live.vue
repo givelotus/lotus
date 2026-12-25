@@ -170,10 +170,6 @@ onBeforeUnmount(() => {
     />
 
     <template v-else>
-      <UiBanner tone="neutral" rounded dense class="live-page__notice">
-        Live view shows ephemeral mempool and Snowstorm pre-consensus activity (not finality). PoW blocks confirm inclusion every ~2 minutes; finality is unknown.
-      </UiBanner>
-
       <UiCard v-if="showLegend" class="explorer-panel live-legend" bordered flat data-testid="live-legend-card">
         <h3 class="explorer-panel__title">How to read the scene</h3>
         <ul class="live-legend__list">
@@ -308,10 +304,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-}
-
-.live-page__notice {
-  margin-bottom: 12px;
 }
 
 .live-legend__list {

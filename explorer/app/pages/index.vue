@@ -36,7 +36,7 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
   const listed = items.slice(0, LIST_BLOCKS);
   const activity = recentBlockActivity(listed);
   const strip = activity.find(el => el.classList.contains('block-strip'));
-  const analytics = networkAnalytics(client, signal, env, listed, snapshot => {
+  const analytics = networkAnalytics(client, signal, snapshot => {
     mempool.value = snapshot;
     if (strip) setStripMempool(strip, snapshot);
   }, (statsEnv: Envelope) => { stats.value = statsEnv.data; });

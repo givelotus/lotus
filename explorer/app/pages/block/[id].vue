@@ -114,6 +114,7 @@ const detailFacts = computed<Fact[]>(() => {
 });
 const nextHeight = computed(() => {
   const height = block.value?.height;
+  if (block.value?.confirmations === '1') return null; // the tip
   return typeof height === 'string' && /^[0-9]+$/.test(height) ? (BigInt(height) + 1n).toString() : null;
 });
 </script>
@@ -137,7 +138,6 @@ const nextHeight = computed(() => {
       <section v-if="minerMessage.length" class="explorer-panel miner-message" data-testid="miner-message">
         <h3 class="explorer-panel__title">Coinbase message</h3>
         <p v-for="(text, i) in minerMessage" :key="i"><CoinbaseMessage class="miner-message-text" :text="text" /></p>
-        <p class="explorer-muted">Public block data. The author is unverified.</p>
       </section>
       <RecordMount :nodes="transactionNodes" />
       <details class="explorer-panel explorer-technical record-details" data-testid="block-details">

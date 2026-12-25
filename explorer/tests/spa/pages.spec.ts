@@ -219,7 +219,7 @@ describe('network overview', () => {
     ]);
     const cardTitles = wrapper.findAll('.analytics-card-title').map(t => t.text());
     for (const title of ['Indexed height', 'Latest block', 'Estimated hashrate', 'Difficulty', 'Average block interval']) expect(cardTitles).not.toContain(title);
-    expect(cardTitles).toContain('Transactions in latest 7 blocks');
+    expect(cardTitles).not.toContain('Transactions in latest 7 blocks');
     expect(wrapper.findAll('.block-charts section').map(s => s.attributes('aria-label'))).toEqual(['Block time', 'Transactions per block']);
     expect(wrapper.findAll('.block-charts rect.analytics-bar')).toHaveLength(6 + 7);
     expect(routes.filter(r => r === '/blocks')).toHaveLength(1);
@@ -374,7 +374,7 @@ describe('transaction page', () => {
     expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: detail.wire_size + ' B' });
     expect(facts.Time).toContain('1970-01-01 00:00:01 UTC');
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('50 XPI');
-    expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('Standard pay');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).not.toContain('Standard pay');
     expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain('Genesis');
     expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
     expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
