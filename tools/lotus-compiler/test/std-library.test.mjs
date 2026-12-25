@@ -34,9 +34,9 @@ const SAMPLE_BINDINGS = {
   'std/custody/single-owner-wallet': { owner: PK1 },
   'std/custody/multisig-2of3': { pk1: PK1, pk2: PK2, pk3: PK3 },
   'std/custody/vault-with-recovery': { owner: PK1, guardian: PK2, recovery_height: 100000n },
-  'std/custody/htlc': { recipient: PK1, refund_key: PK2, secret_hash: HASH32, refund_height: 50000n },
+  'std/custody/htlc': { recipient: PK1, refund_key: PK2, secret_hash: HASH32, refund_time: 1800000000n },
   'std/custody/arbiter-escrow': { buyer: PK1, seller: PK2, arbiter: PK3, timeout_height: 75000n },
-  'std/defi/indexed-limit-order': { maker: PK1, maker_payout: HASH32, quote_token: TOKEN32, price_num: 3n, price_den: 2n, min_fill: 1000n },
+  'std/defi/indexed-limit-order': { maker: PK1, maker_payout: HASH32, quote_token: TOKEN32, quote_rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, price_num: 3n, price_den: 2n, min_fill: 1000n },
   'std/defi/amm-pool-v2': { token0: TOKEN32, token1: HASH32, reserve_branch: HASH32, fee_bps: 30n, min_liquidity: 1000n },
 };
 
