@@ -773,7 +773,7 @@ function resolveMintInputs(rawMintInputs, supportedSchemes) {
 }
 
 function isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) {
-  if (coin.burn || coin.stateRoot) return false;
+  if (coin.burn) return false;
   if (
     coin.branches.length === 1 &&
     coin.paths.length === 1 &&
@@ -1155,6 +1155,7 @@ function walletCoinToResolvedCoin(coin) {
     branches,
     paths,
     ...(coin.tokenId ? { tokenId: coin.tokenId.toLowerCase() } : {}),
+    ...(coin.stateRoot ? { stateRoot: coin.stateRoot.toLowerCase() } : {}),
   };
 }
 

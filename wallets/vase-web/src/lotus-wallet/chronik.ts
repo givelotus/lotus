@@ -47,10 +47,12 @@ interface LotusUnconfirmedSpend {
 }
 
 export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
-  /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags === 1`). */
+  /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags & 1 != 0`). */
   readonly tokenId?: string;
   /** Present (64 lowercase hex) when a token UTXO follows the token-output rule `[R, owner]` / `[[0, 1]]`. */
   readonly transferRulesRoot?: string;
+  /** Present (64 lowercase hex) when an ordinary wallet coin carries a state root (`flags & 4 != 0`). */
+  readonly stateRoot?: string;
   readonly txStatus?: "confirmed";
   readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
@@ -61,6 +63,7 @@ export interface LotusPendingCoin {
   readonly value: bigint;
   readonly tokenId?: string;
   readonly transferRulesRoot?: string;
+  readonly stateRoot?: string;
   readonly txStatus: LotusPendingStatus;
   readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
@@ -297,10 +300,19 @@ export function chronikLotusIndexer(params: {
     outpoints: Set<string>,
     pending: boolean
   ): LotusBranchCoin | null => {
+    const hasState = (record.flags & 4) !== 0;
+    const stateValid = hasState
+      ? record.hasState === true &&
+        typeof record.stateRoot === "string" &&
+        hash.test(record.stateRoot) &&
+        record.stateRoot !== ZERO_TOKEN
+      : record.hasState === false;
     const isNativeXpi =
-      record.flags === 0 && record.tokenId === ZERO_TOKEN && record.hasToken === false;
+      (record.flags === 0 || record.flags === 4) &&
+      record.tokenId === ZERO_TOKEN &&
+      record.hasToken === false;
     const isNativeToken =
-      record.flags === 1 &&
+      (record.flags === 1 || record.flags === 5) &&
       record.hasToken === true &&
       record.tokenId !== ZERO_TOKEN &&
       hash.test(record.tokenId);
@@ -323,7 +335,7 @@ export function chronikLotusIndexer(params: {
     if (
       (unspentOnly && record.spend !== undefined) ||
       (!isNativeXpi && !isNativeToken) ||
-      record.hasState !== false ||
+      !stateValid ||
       record.isBurn !== false ||
       (!isSingleKeyhash && !isRuledToken)
     ) {
@@ -357,6 +369,7 @@ export function chronikLotusIndexer(params: {
       value: record.value,
       ...(isNativeToken ? { tokenId: record.tokenId } : {}),
       ...(isRuledToken ? { transferRulesRoot: record.branches[0] } : {}),
+      ...(hasState && record.stateRoot ? { stateRoot: record.stateRoot } : {}),
       ...(unconfirmedSpend && { unconfirmedSpend }),
     };
     const creation = record.creation;

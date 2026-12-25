@@ -192,6 +192,8 @@ export interface KeyhashSpend {
   readonly value: bigint;
   /** Optional 32-byte lowercase hex native tokenId when spending a token UTXO. */
   readonly tokenId?: string;
+  /** Optional 32-byte lowercase hex state root when spending a state-stamped ordinary UTXO (`flags & 4 != 0`). */
+  readonly stateRoot?: string;
   /** Spend template for this coin (`"keyhash"` default, or `"holder-wallet"` for `HolderWallet<owner>`). */
   readonly spendTemplate?: "keyhash" | "holder-wallet";
   /** 32-byte secp256k1 secret. */
@@ -222,9 +224,15 @@ function parseTokenIdHex(tokenId: string): Uint8Array {
   return bytes;
 }
 
-const oneBranch = (value: bigint, root: string, tokenId?: string): LotusOutput => ({
+const oneBranch = (
+  value: bigint,
+  root: string,
+  tokenId?: string,
+  stateRoot?: string
+): LotusOutput => ({
   value,
   ...(tokenId ? { tokenId: parseTokenIdHex(tokenId) } : {}),
+  ...(stateRoot ? { stateRoot: fromHex(stateRoot, 32) } : {}),
   branches: [fromHex(root, 32)],
   paths: [[0]],
 });
@@ -346,7 +354,7 @@ function signTransaction(
       return {
         prevTxid: fromHex(spend.txid, 32),
         prevIndex: spend.outIdx,
-        coin: oneBranch(spend.value, destination.root, spend.tokenId),
+        coin: oneBranch(spend.value, destination.root, spend.tokenId, spend.stateRoot),
         template: destination.template,
         signer: signer.value,
       };
