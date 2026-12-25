@@ -468,6 +468,8 @@ export interface LotusCoin {
   readonly tokenId?: string;
   /** Present (64 lowercase hex) when a token coin follows the token-output rule `[R, owner]` / `[[0, 1]]`. */
   readonly transferRulesRoot?: string;
+  /** Present (64 lowercase hex) when an ordinary wallet coin carries a state root (`flags & 4 != 0`). */
+  readonly stateRoot?: string;
   /** Omitted for confirmed coins from older readers. */
   readonly txStatus?: LotusCoinStatus;
   /**
@@ -3129,6 +3131,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         readonly value: bigint;
         readonly tokenId?: string;
         readonly transferRulesRoot?: string;
+        readonly stateRoot?: string;
         readonly spendTemplate?: "keyhash" | "holder-wallet";
         readonly secret: Uint8Array;
       }[]
@@ -3151,6 +3154,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             value: coin.value,
             ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
             ...(coin.transferRulesRoot ? { transferRulesRoot: coin.transferRulesRoot } : {}),
+            ...(coin.stateRoot ? { stateRoot: coin.stateRoot } : {}),
             spendTemplate: coin.spendTemplate ?? "keyhash",
             secret,
           };
@@ -3180,6 +3184,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             value: coin.value,
             ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
             ...(coin.transferRulesRoot ? { transferRulesRoot: coin.transferRulesRoot } : {}),
+            ...(coin.stateRoot ? { stateRoot: coin.stateRoot } : {}),
             secret: recovered.bytes,
           };
         }
@@ -3192,6 +3197,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           value: coin.value,
           ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
           ...(coin.transferRulesRoot ? { transferRulesRoot: coin.transferRulesRoot } : {}),
+          ...(coin.stateRoot ? { stateRoot: coin.stateRoot } : {}),
           secret: coin.secret,
         };
       });
@@ -3293,6 +3299,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             token_id?: unknown;
             has_token?: unknown;
             has_state?: unknown;
+            state_root?: unknown;
             is_burn?: unknown;
             branches?: unknown;
             paths?: unknown;
@@ -3318,6 +3325,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       const txStatus = normalizeLotusCoinStatus(record?.tx_status, "confirmed");
       const confirmed = txStatus === "confirmed";
       const isPlainFlags = record?.flags === 0 || record?.flags === "0";
+      const isStatefulNativeFlags = record?.flags === 4 || record?.flags === "4";
+      const hasState = isStatefulNativeFlags;
+      const stateRoot =
+        hasState &&
+        typeof record?.state_root === "string" &&
+        /^[0-9a-f]{64}$/.test(record.state_root) &&
+        record.state_root !== "00".repeat(32)
+          ? record.state_root
+          : undefined;
+      const stateValid = hasState ? record?.has_state === true && stateRoot !== undefined : record?.has_state !== true;
       const isSingleKeyhashPath =
         Array.isArray(record?.paths) &&
         record.paths.length === 1 &&
@@ -3334,10 +3351,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         typeof record.value !== "string" ||
         record.value.length > 20 ||
         !/^(0|[1-9]\d*)$/.test(record.value) ||
-        !isPlainFlags ||
+        (!isPlainFlags && !isStatefulNativeFlags) ||
         record.token_id !== "00".repeat(32) ||
         record.has_token === true ||
-        record.has_state === true ||
+        !stateValid ||
         record.is_burn === true ||
         record.spend !== null ||
         !Array.isArray(record.branches) ||
@@ -3360,6 +3377,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         txid: record.txid,
         outIdx,
         value,
+        ...(stateRoot ? { stateRoot } : {}),
         ...(confirmed && expiryHeight >= height ? { expiryHeight } : {}),
         txStatus,
         origin: "payment-code",
@@ -3685,6 +3703,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           ...("height" in coin && coin.expiryHeight !== undefined ? { expiryHeight: coin.expiryHeight } : {}),
           ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
           ...(coin.transferRulesRoot ? { transferRulesRoot: coin.transferRulesRoot } : {}),
+          ...(coin.stateRoot ? { stateRoot: coin.stateRoot } : {}),
           txStatus: coin.txStatus ?? "confirmed",
           origin: chain === 0 ? "receive" : "change",
           state: "unspent",
@@ -3726,6 +3745,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             ...("height" in coin && coin.expiryHeight !== undefined ? { expiryHeight: coin.expiryHeight } : {}),
             ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
             ...(coin.transferRulesRoot ? { transferRulesRoot: coin.transferRulesRoot } : {}),
+            ...(coin.stateRoot ? { stateRoot: coin.stateRoot } : {}),
             txStatus: coin.txStatus ?? "confirmed",
             origin: "origin-identity",
             identityOrigin: entry.origin,
