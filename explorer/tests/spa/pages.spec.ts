@@ -12,6 +12,8 @@ import OutputPage from '~/pages/output/[txid]/[outIdx].vue';
 import TxPage from '~/pages/tx/[txid].vue';
 import StatusPage from '~/pages/status.vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
+import { rootAddress } from '~~/src/address-codec';
+import { nativeHrp } from '~~/src/network-base';
 
 const h = '12'.repeat(32);
 const coinbaseId = '90'.repeat(32);
@@ -375,6 +377,9 @@ describe('transaction page', () => {
     expect(facts.Time).toContain('1970-01-01 00:00:01 UTC');
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('50 XPI');
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).not.toContain('Standard pay');
+    const paid = rootAddress('ab'.repeat(32), nativeHrp());
+    expect(paid).toMatch(/^t?xpi1q/);
+    expect(wrapper.find('[data-testid="tx-outputs"] a[href="/address/' + paid + '"]').attributes('title')).toBe(paid);
     expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain('Genesis');
     expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
     expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');

@@ -1,4 +1,4 @@
-import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from './address-codec.js';
+import { DEFAULT_NODE_HASH_ORDER, nativeAddress, rootAddress, type NodeHashOrder } from './address-codec.js';
 import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
 import { copyableWrap, link, node } from './records.js';
 import { nativeTickerForHrp } from './network-base.js';
@@ -33,6 +33,12 @@ function isDirectAddressOutput(output: ObjectValue, root: string): boolean {
   return output.flags === '0' && output.has_token === false && output.is_burn === false &&
     branches.length === 1 && branches[0] === root && paths.length === 1 &&
     paths[0]?.length === 1 && paths[0][0] === '0';
+}
+
+/** The address of an ordinary payment output, or null for any other output. */
+export function outputAddress(output: ObjectValue, hrp: string, hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER): string | null {
+  const root = (output.branches as Json[])[0];
+  return typeof root === 'string' && isDirectAddressOutput(output, root) ? rootAddress(root, hrp, hashOrder) : null;
 }
 
 export async function addressHistory(view: PinnedView, root: string, maxPages = 12): Promise<AddressHistoryResult> {

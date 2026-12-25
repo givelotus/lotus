@@ -396,6 +396,12 @@ EXPLORER_NETWORKS=mainnet,testnet
   configuration. A page that shows one block, transaction, output, token or
   address switches to the list of those records instead, because the record
   does not exist on the other network.
+- An output shows the address of its branch root (`xpi1q…`, type 0), because an
+  output does not hold the key hash of the wallet's own address (`xpi1p…`,
+  type 1). Search, address pages and watches take both forms and find the same
+  payments; the page of an `xpi1p…` address names its `xpi1q…` form
+  ([src/address-codec.ts](src/address-codec.ts), [addresses](../docs/lotus/addresses.md)).
+  An output with several branches, a token, state or a burn shows its branch root.
 - Address watches are offered on every pinned network. The address prefix
   (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
   (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
