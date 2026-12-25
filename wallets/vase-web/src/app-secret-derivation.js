@@ -17,6 +17,34 @@ import {
 
 export { LOTUS_APP_SECRET_SCHEME, LOTUS_DATA_SIG_SCHEME };
 
+/**
+ * Format an interactive `MessageSignApproval` payload when an unattested
+ * relay session requests `wallet_deriveAppSecret` or `wallet_signDataSig`.
+ */
+export function buildAppSecretApprovalPrompt(approval, { network = 'testnet' } = {}) {
+  const origin = String(approval?.origin || '').trim();
+  const domain = String(approval?.domain || '').trim();
+  const isDataSig = approval?.method === 'wallet_signDataSig';
+  const lines = isDataSig
+    ? [
+        `Approve data signature for unverified site ${origin}`,
+        `Purpose: ${domain || 'Site data signature'}`,
+        `Request ID: ${String(approval?.digestHex || '').trim()}`,
+      ]
+    : [
+        `Approve site secret request for unverified site ${origin}`,
+        `Purpose: ${domain || 'Site secret'}`,
+        `Context: ${String(approval?.context || '').trim()}`,
+      ];
+  return {
+    origin,
+    unverifiedOrigin: Boolean(approval?.unverifiedOrigin),
+    address: domain || origin,
+    network: String(network || 'testnet'),
+    message: lines.join('\n'),
+  };
+}
+
 const textEncoder = new TextEncoder();
 
 function extractRequestId(request) {

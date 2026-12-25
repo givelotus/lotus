@@ -10,6 +10,7 @@ import {
 import {
   LOTUS_APP_SECRET_SCHEME,
   LOTUS_DATA_SIG_SCHEME,
+  buildAppSecretApprovalPrompt,
   deriveOriginAppSecret,
   handleDeriveAppSecretRequest,
   handleSignDataSigRequest,
@@ -332,4 +333,40 @@ test('unverified-relayed sessions cannot silently derive app secrets or sign dat
   );
   assert.equal(attestedSig.result.signature, approvedSig.result.signature);
   assert.equal(promptedForAttested, false, 'domain-attested sessions must not require an extra prompt');
+});
+
+test('buildAppSecretApprovalPrompt formats interactive unverified-origin prompts for both methods', () => {
+  const sigPrompt = buildAppSecretApprovalPrompt(
+    {
+      method: 'wallet_signDataSig',
+      origin: 'http://127.0.0.1:41234',
+      domain: 'parlor/ludo/dice',
+      digestHex: DIGEST_1,
+      unverifiedOrigin: true,
+    },
+    { network: 'regtest' },
+  );
+  assert.equal(sigPrompt.origin, 'http://127.0.0.1:41234');
+  assert.equal(sigPrompt.unverifiedOrigin, true);
+  assert.equal(sigPrompt.address, 'parlor/ludo/dice');
+  assert.equal(sigPrompt.network, 'regtest');
+  assert.match(sigPrompt.message, /unverified site http:\/\/127\.0\.0\.1:41234/);
+  assert.match(sigPrompt.message, new RegExp(DIGEST_1));
+
+  const secretPrompt = buildAppSecretApprovalPrompt(
+    {
+      method: 'wallet_deriveAppSecret',
+      origin: 'https://spoofed.example',
+      domain: 'parlor/sra',
+      context: 'table-1',
+      unverifiedOrigin: true,
+    },
+    { network: 'mainnet' },
+  );
+  assert.equal(secretPrompt.origin, 'https://spoofed.example');
+  assert.equal(secretPrompt.unverifiedOrigin, true);
+  assert.equal(secretPrompt.address, 'parlor/sra');
+  assert.equal(secretPrompt.network, 'mainnet');
+  assert.match(secretPrompt.message, /unverified site https:\/\/spoofed\.example/);
+  assert.match(secretPrompt.message, /table-1/);
 });
