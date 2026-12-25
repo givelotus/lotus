@@ -6,6 +6,7 @@ import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
+import { buildAppSecretApprovalPrompt } from './app-secret-derivation.js';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
   clearSignInGrants,
@@ -861,6 +862,12 @@ function startAuthBridge() {
       },
       appSecret: {
         getSeed: () => activeSeed(),
+        approve: (approval, signal) => requestSignMessageApproval(
+          buildAppSecretApprovalPrompt(approval, {
+            network: activeNetworkObj.value?.id ?? network?.id ?? 'testnet',
+          }),
+          signal,
+        ),
       },
       crossChain: {
         getSeed: () => activeSeed(),
