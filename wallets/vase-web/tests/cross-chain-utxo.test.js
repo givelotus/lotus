@@ -1412,6 +1412,7 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     { storage },
   );
 
+  const spentOutpoints = new Map();
   const fetchImpl = async (url, init = {}) => {
     const u = String(url);
     requestedUrls.push(u);
@@ -1425,19 +1426,24 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     }
     if (u.endsWith('/fee-estimates')) return new Response(JSON.stringify({ 2: 2 }), { status: 200 });
     if (u.includes(`/address/${initHtlc.address}/utxo`)) {
-      return new Response(
-        JSON.stringify([{ txid: 'a1'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }]),
-        { status: 200 },
-      );
+      const utxos = spentOutpoints.has(`${'a1'.repeat(32)}:0`)
+        ? []
+        : [{ txid: 'a1'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }];
+      return new Response(JSON.stringify(utxos), { status: 200 });
     }
     if (u.includes(`/address/${respHtlc.address}/utxo`)) {
-      return new Response(
-        JSON.stringify([{ txid: 'b2'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }]),
-        { status: 200 },
-      );
+      const utxos = spentOutpoints.has(`${'b2'.repeat(32)}:0`)
+        ? []
+        : [{ txid: 'b2'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }];
+      return new Response(JSON.stringify(utxos), { status: 200 });
     }
     if (u.includes(`/address/${failHtlc.address}/utxo`)) {
       return new Response('upstream esplora unavailable', { status: 503 });
+    }
+    const outspendMatch = /\/tx\/([0-9a-f]{64})\/outspend\/(\d+)$/.exec(u);
+    if (outspendMatch) {
+      const spendTxid = spentOutpoints.get(`${outspendMatch[1]}:${outspendMatch[2]}`);
+      return new Response(JSON.stringify(spendTxid ? { spent: true, txid: spendTxid } : { spent: false }), { status: 200 });
     }
     if (u.endsWith('/tx') && init.method === 'POST') {
       const rawHex = String(init.body);
@@ -1445,6 +1451,10 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
       assert.equal(parsed.ok, true);
       const txid = bytesToHex(sha256(hexToBytes(rawHex)));
       broadcasts.set(txid, rawHex);
+      for (const inp of parsed.value.inputs) {
+        const prevTxid = bytesToHex(Uint8Array.from(inp.prevout.txid).reverse());
+        spentOutpoints.set(`${prevTxid}:${inp.prevout.vout}`, txid);
+      }
       return new Response(txid, { status: 200 });
     }
     return new Response('not found', { status: 404 });
@@ -1664,4 +1674,12 @@ test('B3: responder claim uses stored responder timelock and refuses page-suppli
     },
   );
   assert.ok('error' in corruptRes, 'Must refuse page-supplied responderRefundTimeUnix when stored responder record lacks timelock');
+});
+
+test('A4-Vase: CrossChainApproval.vue displays refund date in plain English before locking', () => {
+  const approvalSrc = readFileSync(new URL('../src/CrossChainApproval.vue', import.meta.url), 'utf8');
+  assert.match(approvalSrc, /data-testid="cross-chain-refund-date-plain"/);
+  assert.match(approvalSrc, /formatPlainEnglishDate/);
+  assert.match(approvalSrc, /formatPlainEnglishDurationFromNow/);
+  assert.match(approvalSrc, /stays locked until/);
 });

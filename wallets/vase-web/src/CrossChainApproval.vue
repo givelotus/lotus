@@ -59,6 +59,42 @@ function formatUnixTime(unixSeconds) {
   return `${new Date(unixSeconds * 1000).toISOString().replace('T', ' ').slice(0, 19)} UTC (${unixSeconds})`;
 }
 
+function formatPlainEnglishDate(unixSeconds) {
+  if (!Number.isSafeInteger(unixSeconds) || unixSeconds <= 0) return '';
+  try {
+    return new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'UTC',
+      timeZoneName: 'short',
+    }).format(new Date(unixSeconds * 1000));
+  } catch {
+    return formatUnixTime(unixSeconds);
+  }
+}
+
+function formatPlainEnglishDurationFromNow(unixSeconds) {
+  if (!Number.isSafeInteger(unixSeconds) || unixSeconds <= 0) return '';
+  const diffSec = unixSeconds - Math.floor(Date.now() / 1000);
+  if (diffSec <= 0) return 'already refundable';
+  const minutes = Math.round(diffSec / 60);
+  if (minutes < 60) return `in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  const hours = Math.round(diffSec / 3600);
+  if (hours < 48) return `in about ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  const days = Math.round(diffSec / 86400);
+  if (days < 60) return `in about ${days} ${days === 1 ? 'day' : 'days'}`;
+  const months = Math.round(days / 30.4375);
+  if (months < 24) return `in about ${months} ${months === 1 ? 'month' : 'months'}`;
+  const years = (days / 365.25).toFixed(1).replace(/\.0$/, '');
+  return `in about ${years} ${years === '1' ? 'year' : 'years'}`;
+}
+
+const plainRefundDate = computed(() => formatPlainEnglishDate(props.refundTimeUnix));
+const plainRefundDuration = computed(() => formatPlainEnglishDurationFromNow(props.refundTimeUnix));
+
 const timelockMarginText = computed(() => {
   if (
     Number.isSafeInteger(props.initiatorRefundTimeUnix) &&
@@ -100,6 +136,15 @@ const timelockMarginText = computed(() => {
         <div class="cc-meta-row">
           <span class="muted">Wallet fee (capped)</span>
           <span data-testid="cross-chain-fee">{{ feeFormatted || (feeAtoms ? `${feeAtoms} units` : 'Wallet-computed') }}</span>
+        </div>
+        <div v-if="kind === 'lock' && plainRefundDate" class="cc-refund-callout" data-testid="cross-chain-refund-date-plain">
+          <div class="cc-meta-row">
+            <span class="muted">Refundable date</span>
+            <strong>{{ plainRefundDate }}</strong>
+          </div>
+          <p class="small cc-notice">
+            If this swap does not finish, your {{ amountFormatted }} stays locked until <strong>{{ plainRefundDate }}</strong> ({{ plainRefundDuration }}).
+          </p>
         </div>
       </div>
 
@@ -293,6 +338,15 @@ const timelockMarginText = computed(() => {
 }
 .cc-notice {
   margin: 0;
+}
+.cc-refund-callout {
+  display: grid;
+  gap: 0.3rem;
+  margin-top: 0.25rem;
+  padding: 0.55rem 0.65rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.08);
 }
 .cc-approval-footer {
   flex-shrink: 0;

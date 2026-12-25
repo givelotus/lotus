@@ -97,7 +97,7 @@ import {
   cachedCheckpointBalanceSnapshot,
   cacheConfirmedCoins,
 } from './coin-cache.js';
-import { listPendingSwaps } from './cross-chain-swap.js';
+import { listAllSwaps } from './cross-chain-swap.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
@@ -1347,8 +1347,12 @@ async function sync({ background = false } = {}) {
 let crossChainRefundInFlight = false;
 async function checkExpiredCrossChainSwaps(client) {
   if (crossChainRefundInFlight || !mounted || !(props.seed instanceof Uint8Array)) return;
-  const hasLockedSwaps = listPendingSwaps().some(
-    (swap) => swap.state === 'initiator_locked' || swap.state === 'responder_locked',
+  const hasLockedSwaps = listAllSwaps().some(
+    (swap) =>
+      swap.state === 'initiator_locked' ||
+      swap.state === 'responder_locked' ||
+      ((swap.state === 'refunded' || swap.state === 'claimed') &&
+        Boolean(swap.lockTxid || swap.lotusHtlcRoot || swap.htlcAddress)),
   );
   if (!hasLockedSwaps) {
     crossChainRefundError.value = '';
