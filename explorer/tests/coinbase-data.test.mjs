@@ -24,6 +24,22 @@ test('the legacy genesis spend input script is found in its wire and reads as te
   assert.equal(legacyInputScript('zz', 0), null);
 });
 
+// A pool's coinbase data with a miner's message, as lotusd writes it
+// (daemon/lotusd src/test/mining_pool_tests.cpp has the same vectors): the
+// height, OP_0, the job's 16-byte tag, then the message as a data push.
+test('a pool miner message reads as text at any height', () => {
+  const tail = '0010' + '11'.repeat(16) + '13' + Buffer.from('Let there be light.').toString('hex');
+  assert.deepEqual(coinbaseText('02e803' + tail), ['Let there be light.']);
+  // A height up to 16 is OP_1..OP_16.
+  assert.deepEqual(coinbaseText('53' + tail), ['Let there be light.']);
+  // Heights whose own bytes are text, 33 ("!") and 16706 ("BA").
+  assert.deepEqual(coinbaseText('0121' + tail), ['Let there be light.']);
+  assert.deepEqual(coinbaseText('024241' + tail), ['Let there be light.']);
+  // The longest message the pool takes, 1,024 bytes, in a two-byte-length push.
+  const long = 'x'.repeat(1024);
+  assert.deepEqual(coinbaseText('02e803' + '0010' + '11'.repeat(16) + '4d0004' + Buffer.from(long).toString('hex')), [long]);
+});
+
 // lotusd writes the height as a minimal number, then OP_0; its pool adds a
 // 16-byte tag (an 8-byte salt and an 8-byte job number, both little-endian).
 const heightPush = height => {
