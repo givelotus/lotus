@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
 import { LOTUS_REGTEST, decodeLotusAddress } from '@givelotus/nakamoto/lotus';
-import { LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
+import { CoreProto, LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
 import { chromium, webkit } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 
@@ -95,6 +95,7 @@ const server = createServer(async (request, response) => {
       record: {
         txid: txidBytes, outIdx: 0, value: BigInt(fixture.coinValue ?? '3000000'), flags: 0,
         tokenId: new Uint8Array(32), hasToken: false, hasState: false, isBurn: false, isLegacy: false,
+        txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
         stateRoot: new Uint8Array(32), legacyScript: new Uint8Array(0),
         branches: [fromHex(root)], paths: [{ indices: [0] }],
         creation: { height: 1n, blockId: fromHex(blockOne), txIndex: 1, txid: txidBytes, txhash: txidBytes },

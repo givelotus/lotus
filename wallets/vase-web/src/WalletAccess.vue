@@ -1746,7 +1746,7 @@ function verifySettingsRecoveryBackup() {
     input: settingsRestoreInput.value,
     checkpoint: checkpoint.value,
     expectedSeed: seed.value,
-    chainId: network.chainId,
+    chainId: activeChainId(),
   });
   if (result.matched) {
     settingsVerifyStatus.value = result.message;
@@ -2304,7 +2304,7 @@ onBeforeUnmount(() => {
           ref="recoveryVerifyCardRef"
           :checkpoint="checkpoint"
           :expected-seed="seed"
-          :chain-id="network.chainId"
+          :chain-id="activeChainId()"
           :disabled="walletBusy || accountBusy"
         />
 
