@@ -3,6 +3,18 @@
 Pre-built standalone binaries for the Lotus (XPI) GPU miner with automatic
 **OpenCL → wgpu (Vulkan / DirectX 12 / Metal) → CPU** backend fallback.
 
+## What's new in 0.4.4
+
+- **A message in the blocks you find.** `--message "Let there be light."`, a
+  `message` line under `[v2]` in `config.toml`, or the Block Message field of
+  the desktop miner asks the pool to write that text into the coinbase of a
+  block found on your jobs, where the explorer shows it. A message is at most
+  1,024 bytes of UTF-8. The miner shortens a longer one between characters and
+  says so, and it says when the pool does not support messages. The testnet
+  pool supports them from node release 20.0.2. The mainnet pool does not yet:
+  on mainnet the miner mines as before and reports that the message was not
+  written.
+
 ## What's new in 0.4.3
 
 - **Mainnet is the default network** (since 0.4.2). With no `--network`, no `--pool-url` and
