@@ -370,11 +370,19 @@ func (p *chronikProxy) readUpstream(ctx context.Context, routePath, rawQuery, me
 		return readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
 	}
 	var out upstreamResponse
-	err := p.gate.run(ctx, func() error {
-		var readErr error
-		out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
-		return readErr
+	err := retryWhileBusy(ctx, func() error {
+		return p.gate.run(ctx, func() error {
+			var readErr error
+			out, readErr = readBoundedURL(ctx, p.client, &u, method, body, proxyMaxResponseBytes, header)
+			if readErr == nil && out.status == http.StatusServiceUnavailable {
+				return errSourceBusy
+			}
+			return readErr
+		})
 	})
+	if errors.Is(err, errSourceBusy) {
+		return out, nil // Still busy: the caller answers with the node's own reply.
+	}
 	return out, err
 }
 

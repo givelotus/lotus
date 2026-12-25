@@ -108,3 +108,38 @@ func TestGenesisBlockTotalsAreNotReward(t *testing.T) {
 		t.Fatalf("block totals %v", block["totals"])
 	}
 }
+
+// The node serves pinned reads one client at a time and answers 503 to the
+// rest, so a page read that collides with another reader is asked again.
+func TestPinnedReadRetriesWhileTheNodeIsBusy(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		busy, after   int
+		status, calls int
+	}{
+		{"brief collision", 2, http.StatusOK, http.StatusOK, 3},
+		{"still busy", 9, http.StatusOK, http.StatusServiceUnavailable, 4},
+		{"stale pin", 0, http.StatusConflict, http.StatusConflict, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			calls := 0
+			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls++; calls <= c.busy {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.WriteHeader(c.after)
+			}))
+			defer node.Close()
+			origin, err := url.Parse(node.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := &chronikProxy{origin: origin, client: node.Client(), gate: newNativeReadGate(1), pinned: true}
+			got, err := p.readUpstream(context.Background(), "/blocks", "", http.MethodGet, nil)
+			if err != nil || got.status != c.status || calls != c.calls {
+				t.Fatalf("status %d after %d calls (%v), want %d after %d", got.status, calls, err, c.status, c.calls)
+			}
+		})
+	}
+}
