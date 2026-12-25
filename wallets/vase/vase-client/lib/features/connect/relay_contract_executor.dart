@@ -501,8 +501,7 @@ class RelayContractCallExecutor {
     final preparedSpendInputs = <ContractSpendInput>[];
     final contractCoins = <V2Output>[];
     final seenOutpoints = <String>{};
-    final allSpentContractRoots = <String>{contractRoot.toLowerCase()};
-    final allMethodNames = <String>{topMethodName};
+    final allMethodNames = <String>{};
     final tokenRulesByTokenId = <String, String>{};
 
     for (var i = 0; i < contractInputsList.length; i++) {
@@ -592,7 +591,6 @@ class RelayContractCallExecutor {
             label: 'contractInputs[$i].spend.witnesses[$j]',
             originIdentityPubHex: originIdentityPubHex,
           );
-          allSpentContractRoots.add(wSpec.artifact.rootHex);
           allMethodNames.add(wSpec.methodName);
           witnessSpecs.add(wSpec);
         }
@@ -610,7 +608,6 @@ class RelayContractCallExecutor {
           originIdentityPubHex: originIdentityPubHex,
           preparsedArtifact: topArtifact,
         );
-        allSpentContractRoots.add(wSpec.artifact.rootHex);
         allMethodNames.add(wSpec.methodName);
         witnessSpecs = <LotusWitnessSpec>[wSpec];
 
@@ -641,9 +638,6 @@ class RelayContractCallExecutor {
         );
       }
 
-      for (final b in resolvedCoin.branches) {
-        allSpentContractRoots.add(HEX.encode(b).toLowerCase());
-      }
       if (resolvedCoin.hasToken &&
           resolvedCoin.branches.length == 2 &&
           resolvedCoin.paths.length == 1 &&
@@ -677,6 +671,28 @@ class RelayContractCallExecutor {
         ),
       );
       contractCoins.add(resolvedCoin);
+    }
+
+    // Build spentContractRoots ONLY from branches whose code actually executes
+    // on each chain-verified spent input's chosen spendPath (excluding
+    // transfer-rules and wallet-owned roots).
+    final spentRootExclusions = <String>{
+      universalStandardTransferRulesRootHex,
+      ...walletOwnedRoots,
+      ...tokenRulesByTokenId.values,
+    };
+    final allSpentContractRoots = collectExecutedSpentContractRoots(
+      [
+        for (final pi in preparedSpendInputs)
+          ExecutedContractSpendInput(
+            branches: [for (final b in pi.coin.branches) HEX.encode(b)],
+            spendPath: pi.coin.paths[pi.pathIndex],
+          ),
+      ],
+      excludedRoots: spentRootExclusions,
+    );
+    if (allMethodNames.isEmpty) {
+      allMethodNames.add(topMethodName);
     }
 
     for (var i = 0; i < reads.length; i++) {
@@ -796,7 +812,7 @@ class RelayContractCallExecutor {
 
     // 8. Compute exact net XPI & token changes.
     final accounting = _computeAccounting(
-      contractCoins: contractCoins,
+      preparedSpendInputs: preparedSpendInputs,
       walletCoins: selectedWalletCoins,
       allOutputs: allOutputs,
       spentContractRoots: allSpentContractRoots,
@@ -818,6 +834,24 @@ class RelayContractCallExecutor {
       tokenDeltaMap: accounting.tokenDeltaMap,
     );
 
+    final summaryContractContinuationAtoms = preparedSpendInputs.isEmpty
+        ? allOutputs
+              .where(
+                (o) =>
+                    !o.hasToken &&
+                    isContractContinuationOutput(
+                      burn: o.isBurn,
+                      branches: [for (final b in o.branches) HEX.encode(b)],
+                      paths: o.paths,
+                      spentContractRoots: <String>[contractRoot],
+                      excludedRoots: const <String>[
+                        universalStandardTransferRulesRootHex,
+                      ],
+                    ),
+              )
+              .fold<BigInt>(BigInt.zero, (sum, o) => sum + o.value)
+        : accounting.contractContinuationAtoms;
+
     final summary = RelayContractCallSummary(
       contractName: topArtifact.contract,
       methodName: topMethodName,
@@ -832,7 +866,7 @@ class RelayContractCallExecutor {
       estimatedCu: feeReq.transactionCostCu,
       xpiDeltaAtoms: accounting.xpiDeltaAtoms,
       contractSpendAtoms: accounting.contractSpendAtoms,
-      contractContinuationAtoms: accounting.contractContinuationAtoms,
+      contractContinuationAtoms: summaryContractContinuationAtoms,
       tokenDeltas: accounting.tokenDeltas,
       // Mobile Vase does not execute a local script VM; report honestly so the
       // approval sheet never displays a false "verified on device" badge.
@@ -1410,7 +1444,7 @@ class RelayContractCallExecutor {
   }
 
   _ContractAccounting _computeAccounting({
-    required List<V2Output> contractCoins,
+    required List<ContractSpendInput> preparedSpendInputs,
     required List<V2SpendableCoin> walletCoins,
     required List<V2Output> allOutputs,
     required Set<String> spentContractRoots,
@@ -1425,8 +1459,11 @@ class RelayContractCallExecutor {
     var thirdPartyNativeOut = BigInt.zero;
     final tokenDeltaMap = <String, BigInt>{};
     final thirdPartyTokenOut = <String, BigInt>{};
+    final remainingNativeByRoot = <String, BigInt>{};
+    final remainingTokenByRoot = <String, Map<String, BigInt>>{};
 
-    for (final coin in contractCoins) {
+    for (final pi in preparedSpendInputs) {
+      final coin = pi.coin;
       if (!coin.hasToken) {
         contractSpendAtoms += coin.value;
       }
@@ -1436,6 +1473,35 @@ class RelayContractCallExecutor {
           tokenDeltaMap[tid] = (tokenDeltaMap[tid] ?? BigInt.zero) - coin.value;
         } else {
           walletInNative += coin.value;
+        }
+      }
+      final coinRules = coin.hasToken
+          ? tokenRulesByTokenId[HEX.encode(coin.tokenId!).toLowerCase()]
+          : null;
+      final executedInputRoots = collectExecutedSpentContractRoots(
+        [
+          ExecutedContractSpendInput(
+            branches: [for (final b in coin.branches) HEX.encode(b)],
+            spendPath: coin.paths[pi.pathIndex],
+          ),
+        ],
+        excludedRoots: <String>{
+          universalStandardTransferRulesRootHex,
+          ...walletOwnedRoots,
+          ?coinRules,
+        },
+      );
+      for (final r in executedInputRoots) {
+        if (coin.hasToken) {
+          final tid = HEX.encode(coin.tokenId!);
+          final tokenMap = remainingTokenByRoot.putIfAbsent(
+            tid,
+            () => <String, BigInt>{},
+          );
+          tokenMap[r] = (tokenMap[r] ?? BigInt.zero) + coin.value;
+        } else {
+          remainingNativeByRoot[r] =
+              (remainingNativeByRoot[r] ?? BigInt.zero) + coin.value;
         }
       }
     }
@@ -1470,6 +1536,35 @@ class RelayContractCallExecutor {
             spentContractRoots: spentContractRoots,
             excludedRoots: excludedContractRoots,
           );
+      var unbackedContinuation = BigInt.zero;
+      if (toContract) {
+        final outContractRoots = <String>{};
+        for (final p in out.paths) {
+          for (final idx in p) {
+            if (idx >= 0 && idx < out.branches.length) {
+              final lower = HEX.encode(out.branches[idx]).toLowerCase();
+              if (spentContractRoots.contains(lower)) {
+                outContractRoots.add(lower);
+              }
+            }
+          }
+        }
+        final budgetMap = out.hasToken
+            ? remainingTokenByRoot[HEX.encode(out.tokenId!)]
+            : remainingNativeByRoot;
+        var needed = out.value;
+        if (budgetMap != null) {
+          for (final r in outContractRoots) {
+            final avail = budgetMap[r] ?? BigInt.zero;
+            if (avail <= BigInt.zero) continue;
+            final take = avail < needed ? avail : needed;
+            budgetMap[r] = avail - take;
+            needed -= take;
+            if (needed == BigInt.zero) break;
+          }
+        }
+        unbackedContinuation = needed;
+      }
       if (out.hasToken) {
         final tid = HEX.encode(out.tokenId!);
         if (toWallet) {
@@ -1477,12 +1572,18 @@ class RelayContractCallExecutor {
         } else if (!toContract) {
           thirdPartyTokenOut[tid] =
               (thirdPartyTokenOut[tid] ?? BigInt.zero) + out.value;
+        } else if (unbackedContinuation > BigInt.zero) {
+          thirdPartyTokenOut[tid] =
+              (thirdPartyTokenOut[tid] ?? BigInt.zero) + unbackedContinuation;
         }
       } else {
         if (toWallet) {
           walletOutNative += out.value;
         } else if (toContract) {
           contractContinuationAtoms += out.value;
+          if (unbackedContinuation > BigInt.zero) {
+            thirdPartyNativeOut += unbackedContinuation;
+          }
         } else {
           thirdPartyNativeOut += out.value;
         }

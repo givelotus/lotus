@@ -776,16 +776,70 @@ LotusAuthRequest parseLotusAuthUri(
 const String universalStandardTransferRulesRootHex =
     '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
+/// A spent contract input's on-chain branches and chosen executed spend path.
+class ExecutedContractSpendInput {
+  /// On-chain coin branch roots (32-byte hex strings).
+  final List<String> branches;
+
+  /// Chosen spend path indices into [branches] that actually execute in this
+  /// transaction.
+  final List<int> spendPath;
+
+  const ExecutedContractSpendInput({
+    required this.branches,
+    required this.spendPath,
+  });
+}
+
+/// Collect the canonical set of spent contract branch roots whose code ACTUALLY
+/// EXECUTES in this transaction.
+///
+/// Security invariant (F5):
+/// - Only roots indexed by each spent input's verified [spendPath] on its
+///   on-chain coin are included.
+/// - Unexecuted branches on spent coins, top-level intent artifact roots not
+///   spent by any input, and roots in [excludedRoots] (token transfer-rules
+///   roots and wallet-owned roots) are NEVER included.
+Set<String> collectExecutedSpentContractRoots(
+  Iterable<ExecutedContractSpendInput> spentInputs, {
+  Iterable<String> excludedRoots = const <String>[],
+}) {
+  final excluded = <String>{
+    for (final r in excludedRoots)
+      if (r.isNotEmpty) r.toLowerCase(),
+  };
+  final executed = <String>{};
+  for (final input in spentInputs) {
+    if (input.branches.isEmpty || input.spendPath.isEmpty) continue;
+    for (final branchIdx in input.spendPath) {
+      if (branchIdx < 0 || branchIdx >= input.branches.length) continue;
+      final root = input.branches[branchIdx];
+      if (root.isNotEmpty) {
+        final lower = root.toLowerCase();
+        if (!excluded.contains(lower)) {
+          executed.add(lower);
+        }
+      }
+    }
+  }
+  return executed;
+}
+
 /// Return true iff an output is a genuine contract continuation:
 /// - it is not a burn output,
 /// - it has non-empty [branches] and [paths], and
-/// - EVERY spend path in [paths] executes at least one branch whose root is in
-///   [spentContractRoots] and not in [excludedRoots] (such as token
-///   transfer-rules roots or wallet-owned roots).
+/// - EVERY spend path in [paths]:
+///   1. executes at least one branch whose root is in [spentContractRoots] and
+///      not in [excludedRoots] (such as token transfer-rules or wallet-owned
+///      roots), AND
+///   2. contains NO unknown/third-party branch (every branch on the spend path
+///      must be either a spent contract root or in [excludedRoots]).
 ///
-/// An output such as `branches: [attacker, orderRoot], paths: [[0]]` is
-/// spendable by `attacker` alone (path `[0]` never runs `orderRoot`) and MUST
-/// return `false`.
+/// Examples that MUST return `false`:
+/// - `branches: [attacker, orderRoot], paths: [[0]]` (attacker spends alone)
+/// - `branches: [attacker, orderRoot], paths: [[0], [1]]` (attacker escape path)
+/// - `branches: [attacker, orderRoot], paths: [[0, 1]]` (requires attacker
+///   co-signature, locking funds)
 bool isContractContinuationOutput({
   required bool burn,
   required List<String> branches,
@@ -813,8 +867,15 @@ bool isContractContinuationOutput({
       if (branchIdx < 0 || branchIdx >= branches.length) {
         return false;
       }
-      if (contractRoots.contains(branches[branchIdx].toLowerCase())) {
+      final root = branches[branchIdx];
+      if (root.isEmpty) return false;
+      final lower = root.toLowerCase();
+      if (contractRoots.contains(lower)) {
         runsContractBranch = true;
+      } else if (!excluded.contains(lower)) {
+        // Unknown / third-party branch on spend path (e.g. [attacker, orderRoot] [[0,1]]):
+        // either attacker can spend or attacker co-signature is required, locking funds.
+        return false;
       }
     }
     if (!runsContractBranch) return false;

@@ -10,13 +10,15 @@ import 'package:lotus_dart/v2.dart';
 import 'package:test/test.dart';
 
 void main() {
-  group('shared contract-continuation vectors (F1)', () {
+  group('shared contract-continuation vectors (F1/F5)', () {
     final vectorFile = File(
       '../typescript/browser-connect/vectors/contract-continuation.json',
     );
     final data =
         jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
     final cases = (data['cases'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final spentRootCases = (data['spentRootCases'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
 
     test('vector file is present and non-empty', () {
       expect(
@@ -24,6 +26,7 @@ void main() {
         equals('lotus-browser-connect-contract-continuation-vectors/1'),
       );
       expect(cases, isNotEmpty);
+      expect(spentRootCases, hasLength(6));
     });
 
     for (final testCase in cases) {
@@ -47,6 +50,35 @@ void main() {
           spentContractRoots: spentRoots,
           excludedRoots: excludedRoots,
         );
+        expect(actual, equals(expected), reason: testCase['description'] as String?);
+      });
+    }
+
+    for (final testCase in spentRootCases) {
+      final name = testCase['name'] as String;
+      test('spentRootCase: $name', () {
+        final rawInputs = (testCase['spentInputs'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        final spentInputs = [
+          for (final input in rawInputs)
+            ExecutedContractSpendInput(
+              branches: (input['branches'] as List<dynamic>).cast<String>(),
+              spendPath: (input['spendPath'] as List<dynamic>).cast<int>(),
+            ),
+        ];
+        final excludedRoots = (testCase['excludedRoots'] as List<dynamic>)
+            .cast<String>();
+        final expected = (testCase['expectedSpentContractRoots'] as List<dynamic>)
+            .cast<String>()
+            .map((r) => r.toLowerCase())
+            .toList()
+          ..sort();
+
+        final actual = collectExecutedSpentContractRoots(
+          spentInputs,
+          excludedRoots: excludedRoots,
+        ).toList()
+          ..sort();
         expect(actual, equals(expected), reason: testCase['description'] as String?);
       });
     }
