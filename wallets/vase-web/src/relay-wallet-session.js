@@ -879,7 +879,14 @@ export function createRelayWalletSession({
       response = await handleSignDataSigRequest(
         request,
         requestContext,
-        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+        {
+          walletName: 'Vase',
+          assertLive: options.assertLive,
+          sessionAuthorized:
+            attestation?.kind === 'domain-attested' &&
+            approvedMethods.includes('wallet_signDataSig'),
+          ...options.appSecret,
+        },
       );
     } else {
       response = await handleAuthRequest(request, requestContext, {

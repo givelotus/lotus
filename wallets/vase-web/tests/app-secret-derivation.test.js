@@ -1,13 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
+  browserAttestedOrigin,
   deriveSlip13Identity,
   domainAttestedOrigin,
   unverifiedRelayedOrigin,
 } from '@givelotus/browser-connect/wallet';
 import {
+  APP_SECRET_SLIP13_INDEX,
+  DATA_SIG_SLIP13_INDEX,
   LOTUS_APP_SECRET_SCHEME,
   LOTUS_DATA_SIG_SCHEME,
   buildAppSecretApprovalPrompt,
@@ -16,6 +20,7 @@ import {
   handleSignDataSigRequest,
   signOriginDataSig,
 } from '../src/app-secret-derivation.js';
+import { createPendingApprovalController } from '../src/pending-approvals.js';
 import {
   SUPPORTED_METHODS,
   validateBrowserConnectRequest,
@@ -26,7 +31,7 @@ const SEED_B = Uint8Array.from({ length: 64 }, (_, i) => (i * 29 + 7) & 0xff);
 const DIGEST_1 = '11'.repeat(32);
 const DIGEST_2 = '22'.repeat(32);
 
-test('deriveOriginAppSecret is deterministic and strictly domain/origin/context separated', () => {
+test('deriveOriginAppSecret is deterministic, domain/origin/context separated, and isolated from index-0 spend/login key', () => {
   const first = deriveOriginAppSecret({
     seed: SEED_A,
     origin: 'https://xpi.win',
@@ -44,16 +49,20 @@ test('deriveOriginAppSecret is deterministic and strictly domain/origin/context 
   assert.match(first.secretHex, /^[0-9a-f]{64}$/);
   assert.match(first.pubkey, /^[0-9a-f]{64}$/);
 
-  // Never leaks the underlying SLIP-13 identity secret key.
-  const identity = deriveSlip13Identity(SEED_A, 'https://xpi.win');
+  // Domain-separated from index=0 spend/login key AND never leaks its own SLIP-13 secret.
+  const spendIdentity = deriveSlip13Identity(SEED_A, 'https://xpi.win', 0);
+  const appIdentity = deriveSlip13Identity(SEED_A, 'https://xpi.win', APP_SECRET_SLIP13_INDEX);
   try {
-    assert.notEqual(first.secretHex, bytesToHex(identity.secret));
-    assert.equal(first.pubkey, identity.pubkey);
+    assert.notEqual(first.pubkey, spendIdentity.pubkey, 'app secret key must not share index=0 spend/login key');
+    assert.notEqual(first.secretHex, bytesToHex(spendIdentity.secret));
+    assert.notEqual(first.secretHex, bytesToHex(appIdentity.secret));
+    assert.equal(first.pubkey, appIdentity.pubkey);
   } finally {
-    identity.dispose();
+    spendIdentity.dispose();
+    appIdentity.dispose();
   }
 
-  // Different domain -> different secret, same origin pubkey.
+  // Different domain -> different secret, same app-secret pubkey.
   const diffDomain = deriveOriginAppSecret({
     seed: SEED_A,
     origin: 'https://xpi.win',
@@ -87,7 +96,7 @@ test('deriveOriginAppSecret is deterministic and strictly domain/origin/context 
   });
   assert.notEqual(frameA.secretHex, frameB.secretHex);
 
-  // Different origin -> different SLIP-13 identity pubkey and different secret.
+  // Different origin -> different pubkey and different secret.
   const diffOrigin = deriveOriginAppSecret({
     seed: SEED_A,
     origin: 'https://evil.example',
@@ -108,7 +117,7 @@ test('deriveOriginAppSecret is deterministic and strictly domain/origin/context 
   assert.notEqual(diffSeed.secretHex, first.secretHex);
 });
 
-test('signOriginDataSig is deterministic, origin-bound, and passes BIP-340 OP_CHECKDATASIG verification', () => {
+test('P1c: signOriginDataSig is domain-separated from index-0 spend/player key so data-sigs can NEVER spend game coins', () => {
   const first = signOriginDataSig({
     seed: SEED_A,
     origin: 'https://xpi.win',
@@ -126,11 +135,30 @@ test('signOriginDataSig is deterministic, origin-bound, and passes BIP-340 OP_CH
   assert.match(first.signature, /^[0-9a-f]{128}$/);
   assert.match(first.pubkey, /^[0-9a-f]{64}$/);
 
-  // Verifies under standard BIP-340 Schnorr (Lotus OP_CHECKDATASIG alg 0).
-  assert.equal(
-    schnorr.verify(hexToBytes(first.signature), hexToBytes(DIGEST_1), hexToBytes(first.pubkey)),
-    true,
-  );
+  // Verifies under its own domain-separated DATA_SIG_SLIP13_INDEX pubkey.
+  const dataSigId = deriveSlip13Identity(SEED_A, 'https://xpi.win', DATA_SIG_SLIP13_INDEX);
+  const spendId = deriveSlip13Identity(SEED_A, 'https://xpi.win', 0);
+  const appSecretId = deriveSlip13Identity(SEED_A, 'https://xpi.win', APP_SECRET_SLIP13_INDEX);
+  try {
+    assert.equal(first.pubkey, dataSigId.pubkey);
+    assert.notEqual(first.pubkey, spendId.pubkey, 'data-sig pubkey MUST differ from index=0 spend/player key');
+    assert.notEqual(first.pubkey, appSecretId.pubkey, 'data-sig pubkey MUST differ from app-secret key');
+    assert.equal(
+      schnorr.verify(hexToBytes(first.signature), hexToBytes(DIGEST_1), hexToBytes(first.pubkey)),
+      true,
+    );
+    // Attack: attempting to verify a wallet_signDataSig signature against the contract spend/player key MUST FAIL.
+    assert.equal(
+      schnorr.verify(hexToBytes(first.signature), hexToBytes(DIGEST_1), hexToBytes(spendId.pubkey)),
+      false,
+      'wallet_signDataSig signature must NEVER verify under index=0 game-coin spending key',
+    );
+  } finally {
+    dataSigId.dispose();
+    spendId.dispose();
+    appSecretId.dispose();
+  }
+
   // Tampered digest fails verification.
   assert.equal(
     schnorr.verify(hexToBytes(first.signature), hexToBytes(DIGEST_2), hexToBytes(first.pubkey)),
@@ -150,7 +178,7 @@ test('signOriginDataSig is deterministic, origin-bound, and passes BIP-340 OP_CH
     true,
   );
 
-  // Different origin uses a different SLIP-13 keypair.
+  // Different origin uses a different keypair.
   const diffOrigin = signOriginDataSig({
     seed: SEED_A,
     origin: 'https://staging.xpi.win',
@@ -193,9 +221,31 @@ test('RPC handlers enforce locked wallet, origin binding, and extension validati
   const noOriginRes = await handleSignDataSigRequest(
     sigReq,
     { verifiedOrigin: '' },
-    { getSeed: () => SEED_A },
+    { getSeed: () => SEED_A, approve: async () => ({ approved: true }) },
   );
   assert.equal(noOriginRes.error.code, 'origin_mismatch');
+
+  // Mismatched verifiedOrigin vs originAttestation -> fails closed with origin_mismatch.
+  const mismatchDerive = await handleDeriveAppSecretRequest(
+    deriveReq,
+    {
+      verifiedOrigin: 'https://evil.example',
+      originAttestation: domainAttestedOrigin('https://xpi.win', 'k1'),
+    },
+    { getSeed: () => SEED_A },
+  );
+  assert.equal(mismatchDerive.error.code, 'origin_mismatch');
+
+  // Malformed originAttestation -> fails closed (never falls through to verifiedOrigin).
+  const malformedAttest = await handleDeriveAppSecretRequest(
+    deriveReq,
+    {
+      verifiedOrigin: 'https://xpi.win',
+      originAttestation: { kind: 'forged-kind', origin: 'https://xpi.win' },
+    },
+    { getSeed: () => SEED_A },
+  );
+  assert.equal(malformedAttest.error.code, 'origin_mismatch');
 
   // Happy path RPC responses.
   const okDerive = await handleDeriveAppSecretRequest(
@@ -206,11 +256,21 @@ test('RPC handlers enforce locked wallet, origin binding, and extension validati
   assert.equal(okDerive.id, 'derive-1');
   assert.match(okDerive.result.secretHex, /^[0-9a-f]{64}$/);
 
+  let signPromptCount = 0;
   const okSig = await handleSignDataSigRequest(
     sigReq,
     { verifiedOrigin: 'https://xpi.win' },
-    { getSeed: () => SEED_A },
+    {
+      getSeed: () => SEED_A,
+      approve: async (info) => {
+        signPromptCount += 1;
+        assert.equal(info.origin, 'https://xpi.win');
+        assert.equal(info.unverifiedOrigin, false);
+        return { approved: true };
+      },
+    },
   );
+  assert.equal(signPromptCount, 1);
   assert.equal(okSig.id, 'datasig-1');
   assert.equal(
     schnorr.verify(hexToBytes(okSig.result.signature), hexToBytes(DIGEST_1), hexToBytes(okSig.result.pubkey)),
@@ -218,7 +278,7 @@ test('RPC handlers enforce locked wallet, origin binding, and extension validati
   );
 });
 
-test('unverified-relayed sessions cannot silently derive app secrets or sign data digests under a claimed origin', async () => {
+test('P1a: approved unverified-relayed site claiming xpi.win CANNOT derive real xpi.win secret or signature', async () => {
   const deriveReq = {
     protocol: 'browser-connect/1',
     id: 'derive-unverified',
@@ -231,9 +291,10 @@ test('unverified-relayed sessions cannot silently derive app secrets or sign dat
     method: 'wallet_signDataSig',
     params: { digestHex: DIGEST_1, domain: 'parlor/sra/v1' },
   };
-  const unverifiedAttestation = unverifiedRelayedOrigin('sess-spoof-1', 'https://xpi.win');
+  const spoofSessionA = unverifiedRelayedOrigin('sess-spoof-1', 'https://xpi.win');
+  const spoofSessionB = unverifiedRelayedOrigin('sess-spoof-2', 'https://xpi.win');
 
-  // 1. No approve callback -> fails closed with origin_mismatch even if verifiedOrigin was mistakenly supplied.
+  // 1. No approve callback -> fails closed with origin_mismatch even if verifiedOrigin or sessionAuthorized is supplied.
   let seedReadCount = 0;
   const getSeed = () => {
     seedReadCount += 1;
@@ -241,14 +302,14 @@ test('unverified-relayed sessions cannot silently derive app secrets or sign dat
   };
   const silentDerive = await handleDeriveAppSecretRequest(
     deriveReq,
-    { verifiedOrigin: 'https://xpi.win', originAttestation: unverifiedAttestation },
+    { verifiedOrigin: 'https://xpi.win', originAttestation: spoofSessionA },
     { getSeed },
   );
   assert.equal(silentDerive.error.code, 'origin_mismatch');
   const silentSig = await handleSignDataSigRequest(
     sigReq,
-    { verifiedOrigin: 'https://xpi.win', originAttestation: unverifiedAttestation },
-    { getSeed },
+    { verifiedOrigin: 'https://xpi.win', originAttestation: spoofSessionA },
+    { getSeed, sessionAuthorized: true },
   );
   assert.equal(silentSig.error.code, 'origin_mismatch');
   assert.equal(seedReadCount, 0, 'seed must never be read when unattested request is rejected');
@@ -257,7 +318,7 @@ test('unverified-relayed sessions cannot silently derive app secrets or sign dat
   const seenApprovals = [];
   const declinedDerive = await handleDeriveAppSecretRequest(
     deriveReq,
-    { originAttestation: unverifiedAttestation },
+    { originAttestation: spoofSessionA },
     {
       getSeed,
       approve: async (info) => {
@@ -272,101 +333,222 @@ test('unverified-relayed sessions cannot silently derive app secrets or sign dat
   assert.equal(seenApprovals[0].unverifiedOrigin, true);
   assert.equal(seenApprovals[0].originAttestation.kind, 'unverified-relayed');
 
-  // 3. With explicit user approval, derivation and signing succeed.
-  const approvedDerive = await handleDeriveAppSecretRequest(
+  // 3. Even AFTER explicit user approval, spoofed unverified relay derives an isolated session key
+  //    that NEVER matches the real attested https://xpi.win secret, pubkey, or signature!
+  const domainAttestation = domainAttestedOrigin('https://xpi.win', 'k1');
+  const realDerive = await handleDeriveAppSecretRequest(
     deriveReq,
-    { originAttestation: unverifiedAttestation },
-    {
-      getSeed,
-      approve: async (info) => {
-        assert.equal(info.unverifiedOrigin, true);
-        assert.equal(info.origin, 'https://xpi.win');
-        return { approved: true };
-      },
-    },
+    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAttestation },
+    { getSeed },
   );
-  assert.match(approvedDerive.result.secretHex, /^[0-9a-f]{64}$/);
-  assert.equal(approvedDerive.result.origin, 'https://xpi.win');
-
-  const approvedSig = await handleSignDataSigRequest(
+  const realSig = await handleSignDataSigRequest(
     sigReq,
-    { originAttestation: unverifiedAttestation },
-    {
-      getSeed,
-      approve: async (info) => {
-        assert.equal(info.unverifiedOrigin, true);
-        assert.equal(info.origin, 'https://xpi.win');
-        return { approved: true };
-      },
-    },
+    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAttestation },
+    { getSeed, approve: async () => ({ approved: true }) },
+  );
+
+  const spoofDeriveA = await handleDeriveAppSecretRequest(
+    deriveReq,
+    { originAttestation: spoofSessionA },
+    { getSeed, approve: async () => ({ approved: true }) },
+  );
+  const spoofDeriveB = await handleDeriveAppSecretRequest(
+    deriveReq,
+    { originAttestation: spoofSessionB },
+    { getSeed, approve: async () => ({ approved: true }) },
+  );
+  assert.notEqual(spoofDeriveA.result.secretHex, realDerive.result.secretHex, 'unverified relay must NEVER derive real xpi.win secret');
+  assert.notEqual(spoofDeriveA.result.pubkey, realDerive.result.pubkey, 'unverified relay must NEVER share real xpi.win pubkey');
+  assert.notEqual(spoofDeriveA.result.secretHex, spoofDeriveB.result.secretHex, 'different unverified sessions must be isolated');
+  assert.equal(spoofDeriveA.result.unverifiedOrigin, true);
+
+  const spoofSigA = await handleSignDataSigRequest(
+    sigReq,
+    { originAttestation: spoofSessionA },
+    { getSeed, approve: async () => ({ approved: true }) },
+  );
+  const spoofSigB = await handleSignDataSigRequest(
+    sigReq,
+    { originAttestation: spoofSessionB },
+    { getSeed, approve: async () => ({ approved: true }) },
+  );
+  assert.notEqual(spoofSigA.result.signature, realSig.result.signature, 'unverified relay must NEVER forge real xpi.win dataSig');
+  assert.notEqual(spoofSigA.result.pubkey, realSig.result.pubkey);
+  assert.notEqual(spoofSigA.result.signature, spoofSigB.result.signature);
+  assert.equal(
+    schnorr.verify(hexToBytes(spoofSigA.result.signature), hexToBytes(DIGEST_1), hexToBytes(realSig.result.pubkey)),
+    false,
+    'spoofed unverified signature must NOT verify under real xpi.win dataSig pubkey',
   );
   assert.equal(
-    schnorr.verify(hexToBytes(approvedSig.result.signature), hexToBytes(DIGEST_1), hexToBytes(approvedSig.result.pubkey)),
+    schnorr.verify(hexToBytes(spoofSigA.result.signature), hexToBytes(DIGEST_1), hexToBytes(spoofSigA.result.pubkey)),
     true,
+    'spoofed session signature remains self-consistent under its own isolated session pubkey',
   );
-
-  // 4. Domain-attested sessions work silently without prompting.
-  let promptedForAttested = false;
-  const domainAttestation = domainAttestedOrigin('https://xpi.win', 'k1');
-  const attestedDerive = await handleDeriveAppSecretRequest(
-    deriveReq,
-    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAttestation },
-    {
-      getSeed,
-      approve: async () => {
-        promptedForAttested = true;
-        return { approved: true };
-      },
-    },
-  );
-  assert.equal(attestedDerive.result.secretHex, approvedDerive.result.secretHex);
-  const attestedSig = await handleSignDataSigRequest(
-    sigReq,
-    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAttestation },
-    {
-      getSeed,
-      approve: async () => {
-        promptedForAttested = true;
-        return { approved: true };
-      },
-    },
-  );
-  assert.equal(attestedSig.result.signature, approvedSig.result.signature);
-  assert.equal(promptedForAttested, false, 'domain-attested sessions must not require an extra prompt');
 });
 
-test('buildAppSecretApprovalPrompt formats interactive unverified-origin prompts for both methods', () => {
-  const sigPrompt = buildAppSecretApprovalPrompt(
+test('P2: wallet_signDataSig on a verified origin NEVER acts as a silent signing oracle', async () => {
+  const arbitraryDigestReq = {
+    protocol: 'browser-connect/1',
+    id: 'oracle-1',
+    method: 'wallet_signDataSig',
+    params: { digestHex: '12'.repeat(32) },
+  };
+  let seedReads = 0;
+  const getSeed = () => {
+    seedReads += 1;
+    return SEED_A;
+  };
+
+  // 1. Without an approve callback on a verified origin (popup/extension), MUST fail closed.
+  const noPromptVerified = await handleSignDataSigRequest(
+    arbitraryDigestReq,
+    { verifiedOrigin: 'https://xpi.win' },
+    { getSeed },
+  );
+  assert.equal(noPromptVerified.error.code, 'origin_mismatch');
+  const noPromptBrowser = await handleSignDataSigRequest(
+    arbitraryDigestReq,
+    { originAttestation: browserAttestedOrigin('https://xpi.win') },
+    { getSeed, sessionAuthorized: true },
+  );
+  assert.equal(noPromptBrowser.error.code, 'origin_mismatch');
+  assert.equal(seedReads, 0);
+
+  // 2. With an approve callback on a verified origin, approve MUST be called (no silent oracle).
+  let approveCalls = 0;
+  const rejected = await handleSignDataSigRequest(
+    arbitraryDigestReq,
+    { verifiedOrigin: 'https://xpi.win' },
+    {
+      getSeed,
+      approve: async (info) => {
+        approveCalls += 1;
+        assert.equal(info.origin, 'https://xpi.win');
+        assert.equal(info.unverifiedOrigin, false);
+        return { approved: false };
+      },
+    },
+  );
+  assert.equal(approveCalls, 1);
+  assert.equal(rejected.error.code, 'user_rejected');
+  assert.equal(seedReads, 0);
+
+  // 3. Domain-attested relay session with explicit pairing sessionAuthorized=true and no interactive
+  //    override succeeds cleanly for legitimate attested gameplay, while STILL prompting if approve is passed.
+  const domainAtt = domainAttestedOrigin('https://xpi.win', 'k1');
+  let domainPromptCalls = 0;
+  const domainPrompted = await handleSignDataSigRequest(
+    arbitraryDigestReq,
+    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAtt },
+    {
+      getSeed,
+      sessionAuthorized: true,
+      approve: async () => {
+        domainPromptCalls += 1;
+        return { approved: true };
+      },
+    },
+  );
+  assert.equal(domainPromptCalls, 1);
+  assert.ok(domainPrompted.result?.signature);
+
+  const domainSessionAuthorized = await handleSignDataSigRequest(
+    arbitraryDigestReq,
+    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAtt },
+    { getSeed, sessionAuthorized: true },
+  );
+  assert.ok(domainSessionAuthorized.result?.signature);
+});
+
+test('P1b: buildAppSecretApprovalPrompt and MessageSignApproval.vue show human-readable origin and clear plain-English warning', async () => {
+  const unverifiedPrompt = buildAppSecretApprovalPrompt(
     {
       method: 'wallet_signDataSig',
-      origin: 'http://127.0.0.1:41234',
+      origin: 'https://xpi.win',
       domain: 'parlor/ludo/dice',
       digestHex: DIGEST_1,
       unverifiedOrigin: true,
     },
-    { network: 'regtest' },
+    { network: 'mainnet' },
   );
-  assert.equal(sigPrompt.origin, 'http://127.0.0.1:41234');
-  assert.equal(sigPrompt.unverifiedOrigin, true);
-  assert.equal(sigPrompt.address, 'parlor/ludo/dice');
-  assert.equal(sigPrompt.network, 'regtest');
-  assert.match(sigPrompt.message, /unverified site http:\/\/127\.0\.0\.1:41234/);
-  assert.match(sigPrompt.message, new RegExp(DIGEST_1));
+  assert.equal(unverifiedPrompt.origin, 'https://xpi.win');
+  assert.equal(unverifiedPrompt.unverifiedOrigin, true);
+  assert.equal(unverifiedPrompt.address, 'https://xpi.win — parlor/ludo/dice');
+  assert.equal(unverifiedPrompt.subjectLabel, 'Claimed site & purpose');
+  assert.match(unverifiedPrompt.message, /WARNING: Unverified site/);
+  assert.match(unverifiedPrompt.message, /https:\/\/xpi\.win/);
+  assert.match(unverifiedPrompt.message, /pretending to be xpi\.win/);
+  assert.match(unverifiedPrompt.message, /separate temporary key/);
+  assert.match(unverifiedPrompt.message, /cannot.*spend your coins/i);
 
-  const secretPrompt = buildAppSecretApprovalPrompt(
+  const verifiedPrompt = buildAppSecretApprovalPrompt(
     {
-      method: 'wallet_deriveAppSecret',
-      origin: 'https://spoofed.example',
-      domain: 'parlor/sra',
-      context: 'table-1',
-      unverifiedOrigin: true,
+      method: 'wallet_signDataSig',
+      origin: 'https://xpi.win',
+      domain: 'parlor/sra/v1',
+      digestHex: DIGEST_1,
+      unverifiedOrigin: false,
     },
     { network: 'mainnet' },
   );
-  assert.equal(secretPrompt.origin, 'https://spoofed.example');
-  assert.equal(secretPrompt.unverifiedOrigin, true);
-  assert.equal(secretPrompt.address, 'parlor/sra');
-  assert.equal(secretPrompt.network, 'mainnet');
-  assert.match(secretPrompt.message, /unverified site https:\/\/spoofed\.example/);
-  assert.match(secretPrompt.message, /table-1/);
+  assert.equal(verifiedPrompt.unverifiedOrigin, false);
+  assert.equal(verifiedPrompt.subjectLabel, 'Verified site & purpose');
+  assert.match(verifiedPrompt.message, /Verified site: https:\/\/xpi\.win/);
+  assert.match(verifiedPrompt.message, /cannot move funds or spend your coins/i);
+  assert.doesNotMatch(verifiedPrompt.message, /WARNING: Unverified site/);
+
+  const msgVue = await fs.readFile(new URL('../src/MessageSignApproval.vue', import.meta.url), 'utf8');
+  assert.match(msgVue, /data-testid="unverified-origin-warning"/);
+  assert.match(msgVue, /Vase could not verify that this request really comes from/);
+});
+
+test('P3: switching wallets immediately cancels all pending approval promises and clears approval UI', async () => {
+  const uiState = { auth: null, intent: null, signMessage: null, relayPairing: null };
+  let cancelAllCount = 0;
+  const controller = createPendingApprovalController({
+    onSlotChange(slot, payload) {
+      uiState[slot] = payload;
+    },
+    onCancelAll() {
+      cancelAllCount += 1;
+    },
+  });
+
+  const authPromise = controller.request('auth', { origin: 'https://xpi.win' });
+  const intentPromise = controller.request('intent', { origin: 'https://xpi.win', kind: 'payment' });
+  const signPromise = controller.request('signMessage', { origin: 'https://xpi.win', message: 'hi' });
+  const relayPromise = controller.request('relayPairing', { origin: 'https://xpi.win' });
+
+  assert.equal(controller.hasPending(), true);
+  assert.ok(uiState.auth && uiState.intent && uiState.signMessage && uiState.relayPairing);
+
+  // Switching wallets cancels every pending approval immediately.
+  const cancelledCount = controller.cancelAll('wallet_switched');
+  assert.equal(cancelledCount, 4);
+  assert.equal(cancelAllCount, 1);
+  assert.equal(controller.hasPending(), false);
+  assert.equal(uiState.auth, null);
+  assert.equal(uiState.intent, null);
+  assert.equal(uiState.signMessage, null);
+  assert.equal(uiState.relayPairing, null);
+
+  const [authDec, intentDec, signDec, relayDec] = await Promise.all([
+    authPromise,
+    intentPromise,
+    signPromise,
+    relayPromise,
+  ]);
+  for (const dec of [authDec, intentDec, signDec, relayDec]) {
+    assert.equal(dec.approved, false);
+    assert.equal(dec.reason, 'wallet_switched');
+  }
+
+  // Late approval clicks after wallet switch are rejected/ignored.
+  assert.equal(controller.decide('signMessage', { approved: true }), false);
+
+  // Verify WalletAccess.vue cancels pending approvals and bumps generation on wallet switch.
+  const walletAccessSrc = await fs.readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  assert.match(walletAccessSrc, /cancelPendingApprovals\('wallet_switched'\)/);
+  assert.match(walletAccessSrc, /cancelPendingApprovals\('wallet_locked'\)/);
 });

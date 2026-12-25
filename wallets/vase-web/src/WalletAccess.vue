@@ -7,6 +7,7 @@ import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { buildAppSecretApprovalPrompt } from './app-secret-derivation.js';
+import { createPendingApprovalController } from './pending-approvals.js';
 import { startExtensionApprovalSession, startOpenerAuthSession } from './connect-session.js';
 import {
   clearSignInGrants,
@@ -159,8 +160,36 @@ let connectSession = null;
 let relayLeader = null;
 let startScannedRelayPairing = null;
 let lastConnectDecision = 'complete';
-let pendingApprovalResolve = null;
-let pendingRelayProposeResolve = null;
+const pendingApprovals = createPendingApprovalController({
+  onSlotChange(slot, payload) {
+    if (slot === 'auth') {
+      connectApproval.value = payload;
+      if (payload) {
+        connectRemember.value = false;
+        connectBusy.value = false;
+      }
+    } else if (slot === 'intent') {
+      connectIntentApproval.value = payload;
+      if (payload) connectBusy.value = false;
+    } else if (slot === 'signMessage') {
+      connectSignMessageApproval.value = payload;
+      if (payload) connectBusy.value = false;
+    } else if (slot === 'relayPairing') {
+      relayPairingApproval.value = payload;
+      connectBusy.value = false;
+    }
+  },
+  onCancelAll() {
+    connectBusy.value = false;
+  },
+});
+function cancelPendingApprovals(reason = 'wallet_switched') {
+  pendingApprovals.cancelAll(reason);
+  pendingAuthEntry.value = null;
+  connectBusy.value = false;
+  void defaultRelaySessionManager.revokeAll(reason);
+  defaultSessionAllowanceStore.revokeAllRelayedSessions();
+}
 
 const checkpoint = ref('');
 const walletIdentifier = ref('');
@@ -645,26 +674,12 @@ async function refreshSignedInSites() {
     .sort((a, b) => a.origin.localeCompare(b.origin));
 }
 function requestAuthApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectApproval.value = approval;
-    connectRemember.value = false;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal.removeEventListener('abort', onAbort);
-      if (pendingApprovalResolve === finish) pendingApprovalResolve = null;
-      connectApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingApprovalResolve = finish;
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('auth', approval, signal);
 }
 async function decideSignIn(approved, extra = {}) {
-  if (!pendingApprovalResolve) return;
+  if (!pendingApprovals.hasPending('auth')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingApprovalResolve;
   let chainAddresses;
   const requestedChains = connectApproval.value?.requestedChains;
   if (approved && Array.isArray(requestedChains) && requestedChains.length > 0 && seed.value) {
@@ -685,35 +700,21 @@ async function decideSignIn(approved, extra = {}) {
       // Best-effort chain address lookup; sign-in still proceeds without chainAddresses if unavailable.
     }
   }
-  finish({
+  pendingApprovals.decide('auth', {
     approved,
     rememberOrigin: approved && canRememberApproval.value && connectRemember.value,
     ...(chainAddresses ? { chainAddresses } : {}),
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
   });
 }
-let pendingIntentResolve = null;
 function requestIntentApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectIntentApproval.value = approval;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal?.removeEventListener('abort', onAbort);
-      if (pendingIntentResolve === finish) pendingIntentResolve = null;
-      connectIntentApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingIntentResolve = finish;
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('intent', approval, signal);
 }
 function decideIntent(approved, extra = {}) {
-  if (!pendingIntentResolve) return;
+  if (!pendingApprovals.hasPending('intent')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingIntentResolve;
-  finish({
+  pendingApprovals.decide('intent', {
     approved,
     ...(extra?.customerInfo ? { customerInfo: extra.customerInfo } : {}),
     ...(extra?.sessionAllowance ? { sessionAllowance: extra.sessionAllowance } : {}),
@@ -728,46 +729,22 @@ function decideIntent(approved, extra = {}) {
       : {}),
   });
 }
-let pendingSignMessageResolve = null;
 function requestSignMessageApproval(approval, signal) {
-  return new Promise((resolve) => {
-    connectSignMessageApproval.value = approval;
-    connectBusy.value = false;
-    const finish = (decision) => {
-      signal?.removeEventListener('abort', onAbort);
-      if (pendingSignMessageResolve === finish) pendingSignMessageResolve = null;
-      connectSignMessageApproval.value = null;
-      resolve(decision);
-    };
-    const onAbort = () => finish({ approved: false });
-    pendingSignMessageResolve = finish;
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
+  return pendingApprovals.request('signMessage', approval, signal);
 }
 function decideSignMessage(approved) {
-  if (!pendingSignMessageResolve) return;
+  if (!pendingApprovals.hasPending('signMessage')) return;
   lastConnectDecision = approved ? 'approved' : 'rejected';
   connectBusy.value = true;
-  const finish = pendingSignMessageResolve;
-  finish({ approved });
+  pendingApprovals.decide('signMessage', { approved });
 }
 function requestRelayPairingApproval(proposal) {
-  return new Promise((resolve) => {
-    relayPairingApproval.value = proposal;
-    connectBusy.value = false;
-    pendingRelayProposeResolve = (decision) => {
-      pendingRelayProposeResolve = null;
-      relayPairingApproval.value = null;
-      connectBusy.value = false;
-      resolve(decision);
-    };
-  });
+  return pendingApprovals.request('relayPairing', proposal);
 }
 function decideRelayPairing(approved) {
-  if (!pendingRelayProposeResolve) return;
+  if (!pendingApprovals.hasPending('relayPairing')) return;
   connectBusy.value = true;
-  const finish = pendingRelayProposeResolve;
-  finish({ approved });
+  pendingApprovals.decide('relayPairing', { approved });
 }
 function closeConnectWindow() {
   connectSession?.close();
@@ -1177,6 +1154,7 @@ async function quickSwitchWallet(targetBackup) {
   }
   walletSwitching.value = true;
   walletSwitchError.value = '';
+  cancelPendingApprovals('wallet_switched');
   const opening = generation;
   const check = () => {
     if (opening !== generation || seed.value !== original) {
@@ -1219,6 +1197,8 @@ async function quickSwitchWallet(targetBackup) {
       }
       inspectMode();
       walletNameVersion.value += 1;
+      cancelPendingApprovals('wallet_switched');
+      generation++;
       seed.value = switched.seed;
       persistExtensionVaultSession(switched.seed);
       original.fill(0);
@@ -1347,26 +1327,8 @@ function lock(options) {
   if (clearExtensionSession) {
     void clearExtensionVaultSession();
   }
-  const pendingApproval = pendingApprovalResolve;
-  pendingApprovalResolve = null;
-  pendingApproval?.({ approved: false });
-  connectApproval.value = null;
-  const pendingIntent = pendingIntentResolve;
-  pendingIntentResolve = null;
-  pendingIntent?.({ approved: false });
-  connectIntentApproval.value = null;
-  const pendingSignMessage = pendingSignMessageResolve;
-  pendingSignMessageResolve = null;
-  pendingSignMessage?.({ approved: false });
-  connectSignMessageApproval.value = null;
-  const pendingRelay = pendingRelayProposeResolve;
-  pendingRelayProposeResolve = null;
-  pendingRelay?.({ approved: false });
-  relayPairingApproval.value = null;
-  void defaultRelaySessionManager.revokeAll('wallet_locked');
-  defaultSessionAllowanceStore.revokeAllRelayedSessions();
+  cancelPendingApprovals('wallet_locked');
   relayLeader?.broadcastWalletLocked();
-  connectBusy.value = false;
   accountNotice.value='';
   generation++;
   accountBusyOwner.value=null;
@@ -1549,6 +1511,7 @@ async function performAccount(action,args) {
         return 'This wallet is now connected to your Lotus account.';
       }
       if(action==='switch-wallet' || action==='create-named') {
+        cancelPendingApprovals('wallet_switched');
         let switched;
         try {
           switched=await openAccountWallet({...base,action});
@@ -1577,6 +1540,8 @@ async function performAccount(action,args) {
           }
           inspectMode();
           walletNameVersion.value += 1;
+          cancelPendingApprovals('wallet_switched');
+          generation++;
           seed.value=switched.seed;
           persistExtensionVaultSession(switched.seed);
           original.fill(0);
@@ -2035,6 +2000,9 @@ onBeforeUnmount(() => {
     <MessageSignApproval
       :origin="connectSignMessageApproval.origin"
       :unverified-origin="Boolean(connectSignMessageApproval.unverifiedOrigin)"
+      :title="connectSignMessageApproval.title || 'Sign message with Vase'"
+      :subject-label="connectSignMessageApproval.subjectLabel || 'Signing address'"
+      :notice="connectSignMessageApproval.notice || ''"
       :address="connectSignMessageApproval.address"
       :network="connectSignMessageApproval.network"
       :network-badge="connectSignMessageApproval.networkBadge || null"
