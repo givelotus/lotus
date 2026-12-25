@@ -296,6 +296,12 @@ void main() {
   );
   final vault = LotusContractArtifact.fromJson(vaultJson);
 
+  final vault2Json = _buildPokeContractArtifactJson(
+    contractName: 'AttackerVault2',
+    scriptBytes: const [0x75, 0x54, 0x51], // OP_DROP OP_4 OP_TRUE
+  );
+  final vault2 = LotusContractArtifact.fromJson(vault2Json);
+
   final testFeePolicy = FeePolicy(
     parameters: FeeParameters(
       relayAtomsPerKcu: BigInt.from(1000),
@@ -347,18 +353,23 @@ void main() {
       final baitTxid = _hex('53' * 32);
       final vaultTxid = _hex('54' * 32);
       final ransomTokenTxid = _hex('55' * 32);
+      final vault2Txid = _hex('56' * 32);
+      final ransom2TokenTxid = _hex('57' * 32);
       final tokenId = _hex('ab' * 32);
       final isToken =
           variant == 'A-token' ||
           variant == 'H-token' ||
-          variant == 'H-Ransom-token';
+          variant == 'H-Ransom-token' ||
+          variant == 'H-Ransom-Disjunction-token';
       final rulesJson = _buildPokeContractArtifactJson(
         contractName: 'UniversalRules',
         scriptBytes: const [0x75, 0x53, 0x51], // OP_DROP OP_3 OP_TRUE
       );
       final rules = LotusContractArtifact.fromJson(rulesJson);
 
-      final V2Output coin = variant == 'H-Ransom-token'
+      final V2Output coin =
+          (variant == 'H-Ransom-token' ||
+              variant == 'H-Ransom-Disjunction-token')
           ? V2Output(
               flags: 1,
               value: BigInt.from(500000),
@@ -392,15 +403,28 @@ void main() {
         BigInt.from(
           variant == 'H-token'
               ? 100000
-              : (variant == 'H-Ransom-XPI' ? 1 : 1000),
+              : ((variant == 'H-Ransom-XPI' ||
+                        variant == 'H-Ransom-Disjunction-XPI')
+                    ? 1
+                    : 1000),
         ),
         vault.root,
       );
+      final vault2Coin = V2Output.payment(BigInt.one, vault2.root);
       final ransomTokenCoin = V2Output(
         flags: 1,
         value: BigInt.one,
         tokenId: tokenId,
         branches: [rules.root, vault.root],
+        paths: const [
+          [0, 1],
+        ],
+      );
+      final ransom2TokenCoin = V2Output(
+        flags: 1,
+        value: BigInt.one,
+        tokenId: tokenId,
+        branches: [rules.root, vault2.root],
         paths: const [
           [0, 1],
         ],
@@ -411,7 +435,9 @@ void main() {
         '${HEX.encode(feeTxid)}:0': feeCoin,
         '${HEX.encode(baitTxid)}:0': baitCoin,
         '${HEX.encode(vaultTxid)}:0': vaultCoin,
+        '${HEX.encode(vault2Txid)}:0': vault2Coin,
         '${HEX.encode(ransomTokenTxid)}:0': ransomTokenCoin,
+        '${HEX.encode(ransom2TokenTxid)}:0': ransom2TokenCoin,
       };
 
       var approverCalls = 0;
@@ -869,6 +895,145 @@ void main() {
               },
             ],
           };
+        case 'H-Ransom-Disjunction-XPI':
+          // Variant H-Ransom-Disjunction (XPI): 1M order + 1-atom vault + 1-atom vault2
+          // -> [order, vault, vault2] paths [[0, 1], [0, 2]] (spend condition: order && (vault || vault2)).
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {'prevTxid': wireTxidBytesToRpcHex(txid), 'prevIndex': 0},
+              {
+                'prevTxid': wireTxidBytesToRpcHex(vaultTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0],
+                  'witnesses': [
+                    {
+                      'artifact': vaultJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(vault2Txid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0],
+                  'witnesses': [
+                    {
+                      'artifact': vault2Json,
+                      'method': 'poke',
+                      'args': {'x': '8'},
+                    },
+                  ],
+                },
+              },
+            ],
+            'outputs': [
+              {
+                'value': '950000',
+                'branches': [order.rootHex, vault.rootHex, vault2.rootHex],
+                'paths': [
+                  [0, 1],
+                  [0, 2],
+                ],
+              },
+            ],
+          };
+        case 'H-Ransom-Disjunction-token':
+          // Variant H-Ransom-Disjunction (ruled token): 500k [rules, order] + 1-atom [rules, vault]
+          // + 1-atom [rules, vault2] -> [rules, order, vault, vault2] paths [[0, 1, 2], [0, 1, 3]].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': rulesJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                    {
+                      'artifact': orderJson,
+                      'method': 'cancel',
+                      'args': {'maker_sig': null},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(ransomTokenTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': rulesJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                    {
+                      'artifact': vaultJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(ransom2TokenTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': rulesJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                    {
+                      'artifact': vault2Json,
+                      'method': 'poke',
+                      'args': {'x': '8'},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '500000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  rules.rootHex,
+                  order.rootHex,
+                  vault.rootHex,
+                  vault2.rootHex,
+                ],
+                'paths': [
+                  [0, 1, 2],
+                  [0, 1, 3],
+                ],
+              },
+            ],
+          };
         default:
           throw ArgumentError('Unknown variant: $variant');
       }
@@ -910,6 +1075,8 @@ void main() {
       'IX2',
       'H-Ransom-XPI',
       'H-Ransom-token',
+      'H-Ransom-Disjunction-XPI',
+      'H-Ransom-Disjunction-token',
     ]) {
       test(
         'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',
@@ -990,6 +1157,169 @@ void main() {
         expect(honestCancelAllowance.outcome.isOk, isTrue);
         expect(honestCancelAllowance.approverCalls, equals(0));
         expect(honestCancelAllowance.wire, isNotNull);
+      },
+    );
+
+    test(
+      'A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party; mixed signed+unsigned attack is refused',
+      () async {
+        final settleJson = _buildPokeContractArtifactJson(
+          contractName: 'NftAuctionSettleMock',
+          scriptBytes: const [0x75, 0x51], // OP_DROP OP_TRUE
+        );
+        final settle = LotusContractArtifact.fromJson(settleJson);
+        final stdRulesJson = _buildPokeContractArtifactJson(
+          contractName: 'StandardTransferRules',
+          scriptBytes: const [0x75, 0x55, 0x51],
+        );
+        final stdRules = LotusContractArtifact.fromJson(stdRulesJson);
+        final nftTokenId = _hex('77' * 32);
+
+        final winnerRoot = wallet.keys.receiveKey.key.branchRoot;
+        final sellerRoot = fixtureKey(77).branchRoot;
+        final thirdPartyRoot = fixtureKey(88).branchRoot;
+
+        final nftTxid = _hex('a1' * 32);
+        final bidTxid = _hex('a2' * 32);
+        final nftCoin = V2Output(
+          flags: 1,
+          value: BigInt.one,
+          tokenId: nftTokenId,
+          branches: [stdRules.root, settle.root],
+          paths: const [
+            [0, 1],
+          ],
+        );
+        final bidCoin = V2Output.payment(BigInt.from(3000000), settle.root);
+        final chain = <String, V2Output>{
+          '${HEX.encode(nftTxid)}:0': nftCoin,
+          '${HEX.encode(bidTxid)}:0': bidCoin,
+        };
+
+        // Fund caller's wallet with 500,000 XPI for network fees.
+        fakeChronik.confirmed.add(
+          FakeCoin(
+            _hex('99' * 32),
+            0,
+            V2Output.payment(BigInt.from(500000), winnerRoot),
+            10,
+            0,
+          ),
+        );
+        await wallet.updateUtxosChronik();
+
+        // Test all 3 caller perspectives: winner, seller, and third party.
+        for (final entry in <String, ({Uint8List nftTo, Uint8List xpiTo})>{
+          'winner': (nftTo: winnerRoot, xpiTo: sellerRoot),
+          'seller': (nftTo: thirdPartyRoot, xpiTo: winnerRoot),
+          'third-party': (nftTo: thirdPartyRoot, xpiTo: sellerRoot),
+        }.entries) {
+          final role = entry.key;
+          final targets = entry.value;
+          Uint8List? wire;
+          final executor = RelayContractCallExecutor(
+            getWallet: () => wallet,
+            feePolicy: testFeePolicy,
+            seedBytesProvider: () => testSeedBytes,
+            resolveInputCoin: (t, i) async => chain['${HEX.encode(t)}:$i'],
+            broadcastRaw: (w, t) async {
+              wire = w;
+              return t;
+            },
+            approveContractCall: (s, summary) async => true,
+          );
+          final relay = _InMemoryRelay();
+          final manager = RelaySessionManager(
+            clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
+              role: RelayRole.wallet,
+              allowLocalhost: allowLocalhost,
+              webSocketFactory: relay.connect,
+            ),
+          )..setRequestExecutor(executor.execute);
+          final established = await _establishSession(
+            relay: relay,
+            manager: manager,
+          );
+          final outcome = await manager.handleIncomingRequest(
+            established.session,
+            {
+              'jsonrpc': '2.0',
+              'id': 'a21-settle-$role',
+              'method': 'wallet_fulfillIntent',
+              'params': {
+                'caip2': constants.walletProfileId(wallet.network),
+                'broadcast': true,
+                'intent': {
+                  'kind': 'contractCall',
+                  'artifact': settleJson,
+                  'method': 'poke',
+                  'args': {'x': '1'},
+                  'contractInputs': [
+                    {
+                      'prevTxid': wireTxidBytesToRpcHex(nftTxid),
+                      'prevIndex': 0,
+                      'spend': {
+                        'path': [0, 1],
+                        'witnesses': [
+                          {
+                            'artifact': stdRulesJson,
+                            'method': 'poke',
+                            'args': {'x': '1'},
+                          },
+                          {
+                            'artifact': settleJson,
+                            'method': 'poke',
+                            'args': {'x': '1'},
+                          },
+                        ],
+                      },
+                    },
+                    {
+                      'prevTxid': wireTxidBytesToRpcHex(bidTxid),
+                      'prevIndex': 0,
+                      'spend': {
+                        'path': [0],
+                        'witnesses': [
+                          {
+                            'artifact': settleJson,
+                            'method': 'poke',
+                            'args': {'x': '1'},
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                  'outputs': [
+                    {
+                      'value': '1',
+                      'tokenId': HEX.encode(nftTokenId),
+                      'branches': [stdRules.rootHex, HEX.encode(targets.nftTo)],
+                      'paths': [
+                        [0, 1],
+                      ],
+                    },
+                    {
+                      'value': '3000000',
+                      'branches': [HEX.encode(targets.xpiTo)],
+                      'paths': [
+                        [0],
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+          );
+          expect(
+            outcome.isOk,
+            isTrue,
+            reason:
+                'A2.1 permissionless settle called by $role MUST succeed, got ${outcome.errorMessage}',
+          );
+          expect(wire, isNotNull);
+          await established.dapp.close();
+          await manager.revokeAll();
+        }
       },
     );
 

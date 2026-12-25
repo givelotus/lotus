@@ -825,21 +825,25 @@ Set<String> collectExecutedSpentContractRoots(
   return executed;
 }
 
-/// Return the set of spent contract roots (excluding [excludedRoots]) that
-/// execute on EVERY spend path of an output, iff the output is a valid
+/// Return the set of spent contract roots (excluding [excludedRoots]) that MUST
+/// be co-present on a spent contract input for it to back the output as a valid
 /// contract continuation:
 /// - it is not a burn output,
-/// - it has non-empty [branches] and [paths], and
-/// - EVERY spend path in [paths] is non-empty, has valid branch indices, and
-///   contains NO unknown/third-party branch (every branch on every path must
-///   be either in [spentContractRoots] or in [excludedRoots]).
+/// - it has non-empty [branches] and [paths],
+/// - EVERY spend path in [paths] is non-empty, has valid branch indices,
+///   contains at least one non-excluded spent contract root, and contains NO
+///   unknown/third-party branch (every branch on every path must be either in
+///   [spentContractRoots] or in [excludedRoots]), and
+/// - the intersection of non-excluded spent contract roots across all spend
+///   paths is non-empty (closing Variant H `[[0], [1]]`).
 ///
-/// Security invariant (A1 / Variant H):
-/// Backing budget for a continuation output may ONLY be drawn from spent
-/// contract roots present in the INTERSECTION across every spend path. If two
-/// disjoint paths run different spent contracts (e.g. `[orderRoot, baitRoot]`
-/// with `paths: [[0], [1]]`), the intersection is empty, so neither contract's
-/// budget can back the output.
+/// Security invariant (A1-Union — closes Variant H, H-Ransom, and
+/// H-Ransom-Disjunction):
+/// Returns the **UNION** of non-excluded spent contract roots across ALL spend
+/// paths (`⋃_{p ∈ P} nonExcludedRoots(p)`). [drawContinuationBudget] then
+/// requires `union ⊆ executedRoots(input)` for any backing input, preventing a
+/// 1-atom attacker input (or split-ransom pair `[[0, 1], [0, 2]]`) from adding
+/// new attacker branches onto a victim's contract funds.
 Set<String> collectContinuationBackingContractRoots({
   required bool burn,
   required List<String> branches,
@@ -861,6 +865,7 @@ Set<String> collectContinuationBackingContractRoots({
   if (contractRoots.isEmpty) return <String>{};
 
   Set<String>? common;
+  final union = <String>{};
   for (final path in paths) {
     if (path.isEmpty) return <String>{};
     final onPath = <String>{};
@@ -873,6 +878,7 @@ Set<String> collectContinuationBackingContractRoots({
       final lower = root.toLowerCase();
       if (contractRoots.contains(lower)) {
         onPath.add(lower);
+        union.add(lower);
       } else if (!excluded.contains(lower)) {
         // Unknown / third-party branch on spend path (e.g. [attacker, orderRoot] [[0,1]]):
         // either attacker can spend or attacker co-signature is required, locking funds.
@@ -883,7 +889,7 @@ Set<String> collectContinuationBackingContractRoots({
     common = common == null ? onPath : common.intersection(onPath);
     if (common.isEmpty) return <String>{};
   }
-  return common ?? <String>{};
+  return (common != null && common.isNotEmpty) ? union : <String>{};
 }
 
 /// Return true iff an output is a genuine contract continuation backed by at

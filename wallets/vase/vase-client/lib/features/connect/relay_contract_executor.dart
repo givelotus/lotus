@@ -869,12 +869,16 @@ class RelayContractCallExecutor {
     );
 
     // 10. Verify allowance (when autoApproved) or request interactive user approval.
+    final effectiveThirdParty = _effectiveThirdPartyOutputs(
+      accounting: accounting,
+      feeAtoms: feeAtoms,
+    );
     final actualOutflow =
-        accounting.thirdPartyNativeOut > summary.netXpiOutflowAtoms
-        ? accounting.thirdPartyNativeOut
+        effectiveThirdParty.effectiveNativeOut > summary.netXpiOutflowAtoms
+        ? effectiveThirdParty.effectiveNativeOut
         : summary.netXpiOutflowAtoms;
     final actualTokenOutflows = <String, BigInt>{...summary.netTokenOutflows};
-    for (final entry in accounting.thirdPartyTokenOut.entries) {
+    for (final entry in effectiveThirdParty.effectiveTokenOut.entries) {
       final tid = entry.key.toLowerCase();
       final existing = actualTokenOutflows[tid] ?? BigInt.zero;
       if (entry.value > existing) {
@@ -1449,15 +1453,25 @@ class RelayContractCallExecutor {
     var thirdPartyNativeOut = BigInt.zero;
     final tokenDeltaMap = <String, BigInt>{};
     final thirdPartyTokenOut = <String, BigInt>{};
+    var signedContractInputCount = 0;
     final remainingNativeBudget = <ContinuationBudgetEntry>[];
     final remainingTokenBudget = <String, List<ContinuationBudgetEntry>>{};
+    final unsignedNativeEntries = <ContinuationBudgetEntry>[];
+    final unsignedTokenEntries = <String, List<ContinuationBudgetEntry>>{};
+    var unsignedUnbudgetedNative = BigInt.zero;
+    final unsignedUnbudgetedToken = <String, BigInt>{};
 
     for (final pi in preparedSpendInputs) {
       final coin = pi.coin;
       if (!coin.hasToken) {
         contractSpendAtoms += coin.value;
       }
-      if (_isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId)) {
+      final walletOwned = _isWalletOwnedCoin(
+        coin,
+        ownsRoot,
+        tokenRulesByTokenId,
+      );
+      if (walletOwned) {
         if (coin.hasToken) {
           final tid = HEX.encode(coin.tokenId!);
           tokenDeltaMap[tid] = (tokenDeltaMap[tid] ?? BigInt.zero) - coin.value;
@@ -1465,6 +1479,17 @@ class RelayContractCallExecutor {
           walletInNative += coin.value;
         }
       }
+      final hasWalletSig =
+          walletOwned ||
+          pi.witnesses.any(
+            (w) =>
+                w is! ContractWitnessSpec ||
+                w.args.values.any((v) => v is LotusSignatureSlot),
+          );
+      if (hasWalletSig) {
+        signedContractInputCount += 1;
+      }
+      final isUnsignedContractInput = !hasWalletSig;
       final coinRules = coin.hasToken
           ? tokenRulesByTokenId[HEX.encode(coin.tokenId!).toLowerCase()]
           : null;
@@ -1491,8 +1516,24 @@ class RelayContractCallExecutor {
           remainingTokenBudget
               .putIfAbsent(tid, () => <ContinuationBudgetEntry>[])
               .add(entry);
+          if (isUnsignedContractInput) {
+            unsignedTokenEntries
+                .putIfAbsent(tid, () => <ContinuationBudgetEntry>[])
+                .add(entry);
+          }
         } else {
           remainingNativeBudget.add(entry);
+          if (isUnsignedContractInput) {
+            unsignedNativeEntries.add(entry);
+          }
+        }
+      } else if (isUnsignedContractInput && coin.value > BigInt.zero) {
+        if (coin.hasToken) {
+          final tid = HEX.encode(coin.tokenId!);
+          unsignedUnbudgetedToken[tid] =
+              (unsignedUnbudgetedToken[tid] ?? BigInt.zero) + coin.value;
+        } else {
+          unsignedUnbudgetedNative += coin.value;
         }
       }
     }
@@ -1564,6 +1605,30 @@ class RelayContractCallExecutor {
       }
     }
 
+    // Compute remaining unallocated value from permissionless (unsigned)
+    // contract inputs AFTER continuation budgets have been drawn so an unsigned
+    // input can never be double-counted for both a continuation and a third-party output.
+    var unsignedContractNativeIn = unsignedUnbudgetedNative;
+    for (final entry in unsignedNativeEntries) {
+      if (entry.remainingAtoms > BigInt.zero) {
+        unsignedContractNativeIn += entry.remainingAtoms;
+      }
+    }
+    final unsignedContractTokenIn = <String, BigInt>{
+      ...unsignedUnbudgetedToken,
+    };
+    for (final mapEntry in unsignedTokenEntries.entries) {
+      var rem = unsignedContractTokenIn[mapEntry.key] ?? BigInt.zero;
+      for (final entry in mapEntry.value) {
+        if (entry.remainingAtoms > BigInt.zero) {
+          rem += entry.remainingAtoms;
+        }
+      }
+      if (rem > BigInt.zero) {
+        unsignedContractTokenIn[mapEntry.key] = rem;
+      }
+    }
+
     final xpiDeltaAtoms = walletOutNative - walletInNative;
     final sortedKeys = tokenDeltaMap.keys.toList()..sort();
     final tokenDeltas = <RelayTokenDelta>[
@@ -1580,10 +1645,18 @@ class RelayContractCallExecutor {
       contractContinuationAtoms: contractContinuationAtoms,
       thirdPartyNativeOut: thirdPartyNativeOut,
       thirdPartyTokenOut: thirdPartyTokenOut,
+      signedContractInputCount: signedContractInputCount,
+      unsignedContractNativeIn: unsignedContractNativeIn,
+      unsignedContractTokenIn: unsignedContractTokenIn,
     );
   }
 
-  void _assertThirdPartyOutputsWithinShownChange({
+  ({
+    BigInt shownXpiNonFeeOutflow,
+    BigInt effectiveNativeOut,
+    Map<String, BigInt> effectiveTokenOut,
+  })
+  _effectiveThirdPartyOutputs({
     required _ContractAccounting accounting,
     required BigInt feeAtoms,
   }) {
@@ -1592,14 +1665,60 @@ class RelayContractCallExecutor {
               ? (-accounting.xpiDeltaAtoms) - feeAtoms
               : BigInt.zero)
         : BigInt.zero;
-    if (accounting.thirdPartyNativeOut > shownXpiNonFeeOutflow) {
+    final hasWalletTokenOutflow = accounting.tokenDeltaMap.values.any(
+      (d) => d.isNegative,
+    );
+    // Only a pure permissionless call (ZERO wallet signatures on contract inputs
+    // AND ZERO non-fee wallet outflows — caller only pays network fee, e.g.
+    // NftAuctionLc2.settle) may offset third-party outputs by remaining
+    // unallocated unsigned contract inputs. Any wallet-signed contract input
+    // (e.g. IndexedLimitOrder.cancel) or wallet-funded trade retains 100% strict
+    // third-party output accounting.
+    final isPurePermissionless =
+        accounting.signedContractInputCount == 0 &&
+        shownXpiNonFeeOutflow == BigInt.zero &&
+        !hasWalletTokenOutflow;
+
+    final effectiveNativeOut = isPurePermissionless
+        ? (accounting.thirdPartyNativeOut > accounting.unsignedContractNativeIn
+              ? accounting.thirdPartyNativeOut -
+                    accounting.unsignedContractNativeIn
+              : BigInt.zero)
+        : accounting.thirdPartyNativeOut;
+
+    final effectiveTokenOut = <String, BigInt>{};
+    for (final entry in accounting.thirdPartyTokenOut.entries) {
+      final unsignedAtoms = isPurePermissionless
+          ? (accounting.unsignedContractTokenIn[entry.key] ?? BigInt.zero)
+          : BigInt.zero;
+      if (entry.value > unsignedAtoms) {
+        effectiveTokenOut[entry.key] = entry.value - unsignedAtoms;
+      }
+    }
+
+    return (
+      shownXpiNonFeeOutflow: shownXpiNonFeeOutflow,
+      effectiveNativeOut: effectiveNativeOut,
+      effectiveTokenOut: effectiveTokenOut,
+    );
+  }
+
+  void _assertThirdPartyOutputsWithinShownChange({
+    required _ContractAccounting accounting,
+    required BigInt feeAtoms,
+  }) {
+    final effective = _effectiveThirdPartyOutputs(
+      accounting: accounting,
+      feeAtoms: feeAtoms,
+    );
+    if (effective.effectiveNativeOut > effective.shownXpiNonFeeOutflow) {
       throw _ContractCallRejection(
         'Refusing contract call: outputs pay a third party '
-        '${accounting.thirdPartyNativeOut} XPI atoms, which exceeds the '
-        'shown net XPI outflow ($shownXpiNonFeeOutflow atoms).',
+        '${effective.effectiveNativeOut} XPI atoms, which exceeds the '
+        'shown net XPI outflow (${effective.shownXpiNonFeeOutflow} atoms).',
       );
     }
-    for (final entry in accounting.thirdPartyTokenOut.entries) {
+    for (final entry in effective.effectiveTokenOut.entries) {
       final delta = accounting.tokenDeltaMap[entry.key] ?? BigInt.zero;
       final shownTokenOutflow = delta.isNegative ? -delta : BigInt.zero;
       if (entry.value > shownTokenOutflow) {
@@ -1716,6 +1835,9 @@ class _ContractAccounting {
   final BigInt contractContinuationAtoms;
   final BigInt thirdPartyNativeOut;
   final Map<String, BigInt> thirdPartyTokenOut;
+  final int signedContractInputCount;
+  final BigInt unsignedContractNativeIn;
+  final Map<String, BigInt> unsignedContractTokenIn;
 
   const _ContractAccounting({
     required this.xpiDeltaAtoms,
@@ -1725,6 +1847,9 @@ class _ContractAccounting {
     required this.contractContinuationAtoms,
     required this.thirdPartyNativeOut,
     required this.thirdPartyTokenOut,
+    required this.signedContractInputCount,
+    required this.unsignedContractNativeIn,
+    required this.unsignedContractTokenIn,
   });
 }
 
