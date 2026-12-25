@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -526,11 +527,9 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 	qualified := true
 	var index uint64
 	cursor := ""
+	// The node binds a cursor to the page size that issued it.
+	ps := min(uint64(outputPageSize), outCount)
 	for index < outCount {
-		ps := uint64(outputPageSize)
-		if rem := outCount - index; rem < ps {
-			ps = rem
-		}
 		q := url.Values{"page_size": {strconv.FormatUint(ps, 10)}}
 		if cursor != "" {
 			q.Set("cursor", cursor)
@@ -552,7 +551,7 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 			Exhausted  bool    `json:"exhausted"`
 			NextCursor *string `json:"next_cursor"`
 		}
-		if json.Unmarshal(rawOuts, &outPage) != nil || uint64(len(outPage.Items)) != ps {
+		if json.Unmarshal(rawOuts, &outPage) != nil || uint64(len(outPage.Items)) != min(ps, outCount-index) {
 			return nil, false, errors.New("invalid coinbase output page")
 		}
 		for _, out := range outPage.Items {
@@ -1218,6 +1217,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 
 	obs, err := o.collect(ctx, windowBlocks)
 	if err != nil {
+		log.Printf("collect %d blocks for %s: %v", windowBlocks, route, err)
 		return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Qualified economic source or chain history is temporarily unavailable.", nil)
 	}
 	if obs.snapshot.Epoch != verified.Epoch || obs.snapshot.Generation != verified.Generation ||
