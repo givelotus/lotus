@@ -24,6 +24,7 @@ describe('legacy hash routes map onto Nuxt paths', () => {
     ['/address/txpi1qqqq', '/address/txpi1qqqq'],
     ['/watches?address=txpi1x', '/watches?address=txpi1x'],
     ['/status', '/status'],
+    ['/live', '/live'],
     ['/mining-cost', '/mining'],
     ['/branches/outputs?root=' + h, '/branches?root=' + h],
     ['/branches/utxos?root=' + h, '/branches?root=' + h + '&unspent=1'],
