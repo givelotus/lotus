@@ -16,8 +16,14 @@ const networkPins = computed(() => [
   {
     key: 'addressPrefix',
     param: t('exchangesPage.parameters.pins.addressPrefix.param'),
-    value: 'txpi',
+    value: 'xpi / txpi',
     note: t('exchangesPage.parameters.pins.addressPrefix.note'),
+  },
+  {
+    key: 'genesis',
+    param: t('exchangesPage.parameters.pins.genesis.param'),
+    value: '00000000000079514549e150a0954d6345c16f71b8ce6989332eec5e3601d324',
+    note: t('exchangesPage.parameters.pins.genesis.note'),
   },
   {
     key: 'baseUnit',
@@ -181,6 +187,10 @@ const networkPins = computed(() => [
 .pins-table tbody th {
   font-weight: 700;
   white-space: nowrap;
+}
+
+.pins-table td code {
+  overflow-wrap: anywhere;
 }
 
 .flow-steps {

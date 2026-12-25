@@ -25,6 +25,7 @@ import {
   chainNetworkName,
   checkGiftUtxoStatus,
   claimGift,
+  clearPendingClaimFragment,
   createAndFundGift,
   decryptTwoLayerClaimInner,
   decryptTwoLayerClaimOuter,
@@ -548,6 +549,7 @@ async function handleClaim() {
       pin: activeClaimLink.pinProtected ? claimPinInput.value : '',
       checkpoint: props.checkpoint,
     });
+    clearPendingClaimFragment();
     if (pairContacts.value && activeClaimLink.senderPaymentCode) {
       if (props.checkpoint) {
         saveContact(

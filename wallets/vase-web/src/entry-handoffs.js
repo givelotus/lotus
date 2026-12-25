@@ -267,7 +267,25 @@ export async function completeDirectAuthRequest(
     if (!res.ok) {
       throw new Error(`The site rejected the sign-in response (HTTP ${res.status}).`);
     }
-    return { status: 'approved', domain, result, returnUrl: authRequest.origin };
+    let verificationCode = '';
+    try {
+      const payload = await res.json();
+      if (
+        typeof payload?.verificationCode === 'string' &&
+        /^[0-9]{6}$/.test(payload.verificationCode.trim())
+      ) {
+        verificationCode = payload.verificationCode.trim();
+      }
+    } catch {
+      // Legacy relying parties may return an empty or non-JSON 200 body.
+    }
+    return {
+      status: 'approved',
+      domain,
+      result,
+      returnUrl: authRequest.origin,
+      ...(verificationCode ? { verificationCode } : {}),
+    };
   }
 
   const redirectUrl = buildDirectAuthCallbackUrl(authRequest, { status: 'ok', result });

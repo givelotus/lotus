@@ -19,7 +19,16 @@ import { notifyWalletStateSynced, runWithRemoteStateApply } from './state-sync-b
  * Decodes and merges a decrypted `StateCiphertext` protobuf bundle into local
  * storage without overwriting newer local entries, then notifies mounted views.
  */
-export async function applyEncryptedStateBundle(checkpoint, seed, stateBytes, { storage } = {}) {
+export function extractWalletNameFromStateBundle(stateBytes) {
+  if (!(stateBytes instanceof Uint8Array) || stateBytes.byteLength === 0) return '';
+  try {
+    return parseVaseStateBundleBytes(stateBytes).walletName || '';
+  } catch {
+    return '';
+  }
+}
+
+export async function applyEncryptedStateBundle(checkpoint, seed, stateBytes, { storage, replaceWallet = false } = {}) {
   if (!checkpoint || !(seed instanceof Uint8Array) || !(stateBytes instanceof Uint8Array) || stateBytes.byteLength === 0) {
     return null;
   }
@@ -27,7 +36,7 @@ export async function applyEncryptedStateBundle(checkpoint, seed, stateBytes, { 
   const applied = await runWithRemoteStateApply(() =>
     applyVasePairingBundleData(checkpoint, seed, {
       ...parsed,
-      replaceWallet: false,
+      replaceWallet,
     }, storage),
   );
   notifyWalletStateSynced();
@@ -58,6 +67,7 @@ export async function syncAccountStateToCloud({
   const localState = collectLocalWalletState(checkpoint, storage);
   const stateBytes = buildVaseStateBundleBytes({
     checkpoint,
+    walletName: localState.walletName,
     contactRecords: localState.contactRecords,
     txNotes: localState.txNotes,
     shippingProfile: localState.shippingProfile,

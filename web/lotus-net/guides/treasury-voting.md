@@ -8,11 +8,15 @@ Before we cover the override flags, let us be direct about our recommendation: *
 
 The core team has spent years building Lotus from the ground up, writing the node, the Snowstorm engine, the Chronik indexer, the compiler, the SDKs, and the wallets. Funding that work through the protocol treasury is how Lotus stays independent of venture capital and corporate sponsors. Unless you have a concrete reason to redirect your vote, leave `-avalanchedefaulttreasury=1` enabled.
 
-## Default treasury template for core development
+## Default treasury address for core development
 
-`lotusd` includes a built-in treasury template for core development using a **70% / 30% split** across its configured treasury outputs.
+`lotusd` includes a built-in default treasury destination for core development. On mainnet it is a single address, held by the fund that pays for core development:
 
-On pre-mainnet networks, those outputs are currently placeholder deterministic scripts defined in `chainparams.cpp`. Before mainnet launch, those placeholders will be replaced with the finalized **Lotus Foundation mainnet multisig** scripts in the genesis configuration.
+```
+xpi1pmuv6d58e3n6hn3yursftdpsm0x4aml9nakzy5vntrvqu82f849vqacwkmxke
+```
+
+Testnet pays the same key under its `txpi1` address. The default is defined in `chainparams.cpp`, so you can check it against the node you run.
 
 ## Why treasury voting exists at all
 

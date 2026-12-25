@@ -6,7 +6,7 @@ use serde::Deserialize;
 
 pub const TESTNET_POOL_URL: &str = "https://testnet.lotus.net";
 pub const MAINNET_POOL_URL: &str = "https://mainnet.lotus.net";
-pub const DEFAULT_POOL_URL: &str = TESTNET_POOL_URL;
+pub const DEFAULT_POOL_URL: &str = MAINNET_POOL_URL;
 pub const DEFAULT_URL: &str = DEFAULT_POOL_URL;
 pub const DEFAULT_USER: &str = "lotus";
 pub const DEFAULT_PASSWORD: &str = "lotus";
@@ -61,6 +61,8 @@ pub struct V2Settings {
     pub mode: String,
     /// Optional worker label (appended to `mine_to_address`) or full `<address>.<label>`.
     pub worker_id: String,
+    /// Optional text for the coinbase of a block the pool finds on our jobs.
+    pub message: String,
     /// `auto`, `opencl`/`gpu`, `wgpu`, or `cpu`.
     pub device: String,
     pub cpu_threads: i64,
@@ -78,6 +80,7 @@ impl Default for V2Settings {
         Self {
             mode: "pool".to_string(),
             worker_id: String::new(),
+            message: String::new(),
             device: "auto".to_string(),
             cpu_threads: 0,
             global_size: 1 << 20,
@@ -99,8 +102,8 @@ pub enum Protocol {
 #[derive(Debug, Clone, Copy, Default, Deserialize, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Network {
-    #[default]
     Testnet,
+    #[default]
     Mainnet,
 }
 
@@ -114,8 +117,8 @@ impl Network {
 }
 
 const DEFAULT_CONFIG_FILE_CONTENT: &str = r#"mine_to_address = ""
-network = "testnet"
-# pool_url = "https://testnet.lotus.net" # or "https://mainnet.lotus.net", or any node URL/DNS/IP
+network = "mainnet" # or "testnet"
+# pool_url = "https://mainnet.lotus.net" # or "https://testnet.lotus.net", or any node URL/DNS/IP
 rpc_poll_interval = 3
 gpu_index = 0
 "#;
@@ -136,7 +139,7 @@ impl ConfigSettings {
             None => return Err(ConfigError::Message("no home directory".to_string())),
         };
         s.set_default("chain", "lotus")?;
-        s.set_default("network", "testnet")?;
+        s.set_default("network", "mainnet")?;
         s.set_default("scrypt_work_size", 1024)?;
         s.set_default("pool_url", "")?;
         s.set_default("rpc_url", "")?;
@@ -243,6 +246,7 @@ impl ConfigSettings {
         for (arg, key) in [
             ("v2_mode", "v2.mode"),
             ("worker_id", "v2.worker_id"),
+            ("message", "v2.message"),
             ("v2_device", "v2.device"),
             ("device", "v2.device"),
         ] {
@@ -345,9 +349,9 @@ mod tests {
     fn defaults_to_public_pool_and_current_protocol() {
         assert_eq!(TESTNET_POOL_URL, "https://testnet.lotus.net");
         assert_eq!(MAINNET_POOL_URL, "https://mainnet.lotus.net");
-        assert_eq!(DEFAULT_POOL_URL, "https://testnet.lotus.net");
-        assert_eq!(DEFAULT_URL, "https://testnet.lotus.net");
-        assert_eq!(Network::default(), Network::Testnet);
+        assert_eq!(DEFAULT_POOL_URL, "https://mainnet.lotus.net");
+        assert_eq!(DEFAULT_URL, "https://mainnet.lotus.net");
+        assert_eq!(Network::default(), Network::Mainnet);
         assert_eq!(Network::Testnet.pool_url(), "https://testnet.lotus.net");
         assert_eq!(Network::Mainnet.pool_url(), "https://mainnet.lotus.net");
         assert_eq!(Protocol::default(), Protocol::V2);

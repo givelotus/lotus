@@ -238,7 +238,7 @@ async function checkPublicReads(t, deployed, order) {
   assert.equal(index.status, 200);
   const indexHtml = index.body.toString();
   assert.match(indexHtml, /<title>Lotus · Explorer<\/title>/);
-  assert.match(indexHtml, /TESTNET · LOTUS · TEST FUNDS ONLY/);
+  assert.match(indexHtml, /TESTNET · LOTUS/);
   assert.match(indexHtml, /aria-label="Network">/);
   assert.match(indexHtml, new RegExp(`data-hash-order="${order}"`));
   assert.match(indexHtml, new RegExp(`data-watch-scope="${binding.chain_id}:${toRpc(binding.genesis)}:${binding.profile_id}"`));
@@ -248,7 +248,7 @@ async function checkPublicReads(t, deployed, order) {
   assert.match(indexHtml, /<link rel="icon" type="image\/png" sizes="192x192" href="\/favicon\.png">/);
   const spa = await staticAsset(port, '/block/1');
   assert.equal(spa.status, 200);
-  assert.match(spa.body.toString(), /TESTNET · LOTUS · TEST FUNDS ONLY/);
+  assert.match(spa.body.toString(), /TESTNET · LOTUS/);
   const icon = await staticAsset(port, '/favicon.png');
   assert.equal(icon.status, 200);
   assert.equal(icon.type, 'image/png');

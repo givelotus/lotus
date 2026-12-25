@@ -177,7 +177,7 @@ function publishedFinality(value: unknown) {
     throw new Error('Unknown published finality');
   }
 }
-function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:MAX_BLOCK_TRANSACTIONS,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');publishedFinality(o.finality);const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');if('totals' in o){const totals=object(o.totals);for(const key of ['spent_atoms','reward_atoms','sent_atoms','burned_atoms'])decimal(totals[key]);}}}
+function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:MAX_BLOCK_TRANSACTIONS,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');publishedFinality(o.finality);const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');if('totals' in o){const totals=object(o.totals);for(const key of ['spent_atoms','sent_atoms','burned_atoms'])decimal(totals[key]);if(o.height==='0'&&totals.reward_atoms===null)decimal(totals.genesis_output_atoms);else decimal(totals.reward_atoms);}}}
 function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);publishedFinality(o.finality);literal(object(o.accounting).availability,'unknown');}}
 export function pendingStatus(value:unknown):PendingTransaction['tx_status']{
  if(value!=='unconfirmed'&&value!=='frozen')throw new Error('Invalid pending transaction status');
@@ -249,7 +249,7 @@ function statsData(o:ObjectValue){
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
  const act=object(o.activity); requireFields(act,['non_coinbase_tx_count']); if(act.non_coinbase_tx_count!==null)decimal(act.non_coinbase_tx_count);
  requireFields(o,['mempool','mining_pool']);
- if(o.mempool!==null){const m=object(o.mempool);for(const k of ['tx_count','bytes','min_fee_per_kb_atoms'])decimal(m[k]);}
+ if(o.mempool!==null){const m=object(o.mempool);for(const k of ['tx_count','bytes'])decimal(m[k]);if(m.min_fee_per_kb_atoms!==null)decimal(m.min_fee_per_kb_atoms);}
  if(o.mining_pool!==null){const p=object(o.mining_pool);for(const k of ['fee_bps','active_workers','share_window_secs','blocks_found','payout_count'])decimal(p[k]);text(p.observed_at,64);}
 }
 function statsHistoryItem(o:ObjectValue){

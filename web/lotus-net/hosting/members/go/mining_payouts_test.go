@@ -55,6 +55,38 @@ func TestPayoutSigningProfilesMatchCanonicalRegistry(t *testing.T) {
 	if activeTestnetProfileID != registry.ActiveProfiles["testnet"] || walletNetworks["testnet"].ID != activeTestnetProfileID {
 		t.Fatal("wallet links, the wallet gateway and the mining worker must name the registry's active testnet profile")
 	}
+	mainnet := registry.Profiles[registry.SigningProfiles["mainnet"]]
+	derived = blake3.Sum256([]byte("Lotus/chain\x00" + mainnet.Name))
+	if mainnetChainID != mainnet.ID || hex.EncodeToString(derived[:]) != mainnet.ID ||
+		mainnetProfileID != registry.SigningProfiles["mainnet"] || walletNetworks["mainnet"].ID != mainnetProfileID {
+		t.Fatal("the mainnet profile or chain ID differs from the registry or the network name")
+	}
+	for name, id := range map[string]string{"mainnet": mainnetChainID, "testnet": resetPayoutChainID, "regtest": regtestChainID} {
+		if hex.EncodeToString(func() []byte { raw := lotusNetworks[name].ChainID; return raw[:] }()) != id ||
+			id != registry.Profiles[registry.SigningProfiles[name]].ID {
+			t.Fatalf("signed messages on %s use a chain ID other than the registry's", name)
+		}
+	}
+}
+
+// Mainnet payouts use the current branch tag, and only on the mainnet chain.
+func TestMiningRewardBranchOnMainnet(t *testing.T) {
+	mainnet, testnet := walletNetworks["mainnet"], walletNetworks["testnet"]
+	root, valid := miningRewardBranch(typedMainnetAddress, mainnet, mustDecodeHex(t, mainnetChainID))
+	if !valid || hex.EncodeToString(root[:]) != typedMainnetBranch {
+		t.Fatalf("mainnet branch = %x, valid = %v", root, valid)
+	}
+	for name, chainID := range map[string]string{"testnet": resetPayoutChainID, "earlier testnet": historicalPayoutChainID, "regtest": regtestChainID, "none": ""} {
+		if _, valid := miningRewardBranch(typedMainnetAddress, mainnet, mustDecodeHex(t, chainID)); valid {
+			t.Errorf("mainnet payouts were read from a node on %s", name)
+		}
+	}
+	if _, valid := miningRewardBranch(minedTestAddress, mainnet, mustDecodeHex(t, mainnetChainID)); valid {
+		t.Error("a testnet address was looked up on mainnet")
+	}
+	if _, valid := miningRewardBranch(typedMainnetAddress, testnet, mustDecodeHex(t, resetPayoutChainID)); valid {
+		t.Error("a mainnet address was looked up on the testnet")
+	}
 }
 
 func mustDecodeHex(t *testing.T, s string) []byte {
@@ -338,19 +370,27 @@ func TestMiningPayoutRouteUsesSessionChainDomain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Admitting mainnet addresses is a migration that may run again.
+	for range 2 {
+		if _, err := pool.Exec(t.Context(), walletLinkNetworksMigration); err != nil {
+			t.Fatal(err)
+		}
+	}
 	service := &signup{pool: pool, origin: origin}
 	stagedAddress, stagedBranch := stagedRewardVector(t)
 	for _, example := range []struct {
-		name, chainID, address string
-		branch                 []byte
+		name, network, chainID, address string
+		branch                          []byte
 	}{
-		{"historical", historicalPayoutChainID, minedTestAddress, mustDecodeHex(t, minedTestBranch)},
-		{"renamed", resetPayoutChainID, stagedAddress, stagedBranch},
-		{"foreign", "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a", stagedAddress, nil},
+		{"historical", "testnet", historicalPayoutChainID, minedTestAddress, mustDecodeHex(t, minedTestBranch)},
+		{"renamed", "testnet", resetPayoutChainID, stagedAddress, stagedBranch},
+		{"foreign", "testnet", "244898178ea06f0573852df89bc01ad80a65953abe6450d9bdf860ec5b2a5d7a", stagedAddress, nil},
+		{"mainnet", "mainnet", mainnetChainID, typedMainnetAddress, mustDecodeHex(t, typedMainnetBranch)},
+		{"mainnet-node-on-testnet", "mainnet", resetPayoutChainID, typedMainnetAddress, nil},
 	} {
 		t.Run(example.name, func(t *testing.T) {
 			ctx := t.Context()
-			profile := walletNetworks["testnet"]
+			profile := walletNetworks[example.network]
 			profile.Checkpoint = "01" + strings.Repeat("ac", 31)
 			var account string
 			err := pool.QueryRow(ctx, `INSERT INTO citizens.accounts (id,email,name,password_hash,created_at,email_verified_at)
@@ -420,8 +460,15 @@ func TestMiningPayoutRouteUsesSessionChainDomain(t *testing.T) {
 				t.Fatal(err)
 			}
 			mux := http.NewServeMux()
-			index.register(mux, service)
-			request := httptest.NewRequest(http.MethodGet, origin.String()+miningPayoutPath, nil)
+			// The testnet is the default here; the mainnet examples name theirs.
+			query := ""
+			if example.network != "testnet" {
+				query = "?network=" + example.network
+			}
+			service.registerMiningPayouts(mux, &walletChains{fallback: "testnet",
+				chains:  map[string]*walletChain{example.network: index.chain},
+				payouts: map[string]*miningPayoutIndex{example.network: index}})
+			request := httptest.NewRequest(http.MethodGet, origin.String()+miningPayoutPath+query, nil)
 			reply := httptest.NewRecorder()
 			mux.ServeHTTP(reply, request)
 			if reply.Code != http.StatusUnauthorized || branchReads.Load() != 0 {

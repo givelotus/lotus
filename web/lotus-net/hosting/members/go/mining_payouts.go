@@ -33,16 +33,19 @@ type miningPayoutIndex struct {
 	chain  *walletChain
 }
 
-// newMiningPayoutIndex reads the node's Chronik index at origin. It is also
-// where Citizens learns which chain the node is on.
+// newMiningPayoutIndex reads one network's Chronik index at origin. It is
+// also where Citizens learns which chain that network's node is on. The
+// origin is HTTPS, or plain HTTP to an address that is loopback or private:
+// the seeds' read relays are private endpoints inside the cluster's network.
 func newMiningPayoutIndex(origin string, network *walletLinkProfile) (*miningPayoutIndex, error) {
 	if origin == "" {
 		return nil, nil
 	}
 	u, err := url.Parse(origin)
+	private := func(host net.IP) bool { return host.IsLoopback() || host.IsPrivate() }
 	if err != nil || network == nil || u.Hostname() == "" || origin != u.Scheme+"://"+u.Host ||
-		(u.Scheme != "https" && !(u.Scheme == "http" && net.ParseIP(u.Hostname()).IsLoopback())) {
-		return nil, errors.New("Citizens mining payouts require LOTUS_CITIZENS_NETWORK and a Chronik HTTPS origin")
+		(u.Scheme != "https" && !(u.Scheme == "http" && private(net.ParseIP(u.Hostname())))) {
+		return nil, errors.New("Citizens mining payouts require LOTUS_CITIZENS_NETWORK and a Chronik origin that is HTTPS or a private address")
 	}
 	transport, err := miningTransport(u)
 	if err != nil {
@@ -67,8 +70,9 @@ func newMiningPayoutIndex(origin string, network *walletLinkProfile) (*miningPay
 }
 
 // blockOne reads block one from the node's index, with the snapshot the read
-// was made at. Only its shape is checked: which chain the node is on is the
-// node's to say.
+// was made at. Its shape is checked, and on a network that is one chain
+// (mainnet) the node's chain ID as well: which testnet chain the node is on is
+// the node's to say.
 func (index *miningPayoutIndex) blockOne(ctx context.Context) (*chronikpb.LotusBlockResponse, error) {
 	var anchor chronikpb.LotusBlockResponse
 	if err := index.readProto(ctx, "/explorer/blocks/by-height/1", "", nil, &anchor); err != nil {
@@ -81,6 +85,9 @@ func (index *miningPayoutIndex) blockOne(ctx context.Context) (*chronikpb.LotusB
 		(snap.Height == 1 && !bytes.Equal(snap.Tip, summary.BlockId)) {
 		return nil, errMiningInvalidResponse
 	}
+	if only := index.chain.network.chainID; only != "" && hex.EncodeToString(snap.ChainId) != only {
+		return nil, errMiningInvalidResponse
+	}
 	return &anchor, nil
 }
 
@@ -88,17 +95,20 @@ func (index *miningPayoutIndex) blockOne(ctx context.Context) (*chronikpb.LotusB
 // DUP BLAKE3 PUSH32(keyhash) EQUALVERIFY CHECKSIG program.
 func miningRewardBranch(address string, profile walletLinkProfile, chainID []byte) ([32]byte, bool) {
 	canonical, valid := canonicalWalletLinkAddress(address, profile)
-	if !valid || profile.Network != "test" {
+	if !valid || (profile.Network != mainnetRpcNetwork && profile.Network != testnetRpcNetwork) {
 		return [32]byte{}, false
 	}
 
 	// The node changed the signing ChainID and branch tag together. The
-	// chain ID in the bound snapshot chooses the corresponding tag.
+	// chain ID in the bound snapshot chooses the corresponding tag. Mainnet
+	// is one chain and has only the current tag.
 	var branchTag string
-	switch hex.EncodeToString(chainID) {
-	case historicalPayoutChainID:
+	switch id := hex.EncodeToString(chainID); {
+	case profile.chainID != "" && id != profile.chainID:
+		return [32]byte{}, false
+	case id == historicalPayoutChainID:
 		branchTag = "Lotus/v2/branch"
-	case resetPayoutChainID:
+	case id == resetPayoutChainID, id == mainnetChainID:
 		branchTag = "Lotus/branch"
 	default:
 		return [32]byte{}, false
@@ -292,7 +302,9 @@ func currentMiningLink(ctx context.Context, pool *pgxpool.Pool, profile walletLi
 	return link, err
 }
 
-func (index *miningPayoutIndex) register(mux *http.ServeMux, service *signup) {
+// registerMiningPayouts serves payout history for each network that has an
+// index. The request names the network as it does for the wallet link.
+func (service *signup) registerMiningPayouts(mux *http.ServeMux, chains *walletChains) {
 	mux.HandleFunc("GET "+miningPayoutPath, service.protect(http.MethodGet, func(w http.ResponseWriter, r *http.Request) {
 		digest, ok := service.sessionDigest(r)
 		if !ok {
@@ -301,12 +313,22 @@ func (index *miningPayoutIndex) register(mux *http.ServeMux, service *signup) {
 		}
 		values, err := url.ParseQuery(r.URL.RawQuery)
 		cursor := values.Get("cursor")
-		if err != nil || (r.URL.RawQuery != "" && (len(values) != 1 || len(values["cursor"]) != 1 || cursor == "" || len(cursor) > 2048)) {
+		valid := err == nil
+		for key, given := range values {
+			valid = valid && len(given) == 1 &&
+				(key == "network" || (key == "cursor" && cursor != "" && len(cursor) <= 2048))
+		}
+		if !valid {
 			authError(w, http.StatusBadRequest, "The mining payout page is invalid.")
 			return
 		}
-		profile, ok := index.chain.forRequest(w, r)
+		profile, ok := chains.forRequest(w, r)
 		if !ok {
+			return
+		}
+		index := chains.payouts[profile.name]
+		if index == nil {
+			authError(w, http.StatusNotFound, "This account service does not serve that Lotus network.")
 			return
 		}
 		link, err := currentMiningLink(r.Context(), service.pool, profile, digest)

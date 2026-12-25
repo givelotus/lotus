@@ -543,7 +543,9 @@ export function mountMempoolCloud(
 
   const ensureResizeObserver = (): void => {
     if (resizeObserver || destroyed || typeof ResizeObserver !== 'function') return;
-    resizeObserver = new ResizeObserver(() => {
+    // Act on the next frame: starting or resizing the canvas inside the
+    // observer's own callback makes the browser report a resize loop.
+    const onResize = (): void => {
       if (destroyed) return;
       if (!canvas.isConnected) {
         if (listenersBound) destroy();
@@ -554,6 +556,10 @@ export function mountMempoolCloud(
         return;
       }
       renderFrame(typeof performance !== 'undefined' ? performance.now() : 0);
+    };
+    resizeObserver = new ResizeObserver(() => {
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(onResize);
+      else onResize();
     });
     resizeObserver.observe(canvas);
   };

@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {
   DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS, METHODOLOGY_VERSION, computeEnergyPriceSnapshot,
-  computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory,
+  computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory, REWARD_SHARE, rewardBasisFields,
 } from './dist/oracle.js';
 import {bundledDatasets,datasets,schedules,qualify,validDate} from './economic-data.mjs';
 import {durableSeries,durableItems} from './durable-history.mjs';
@@ -84,8 +84,15 @@ async function loadDatasets(context, signal, asKnownAt, sourceRange=null, allRev
   ]);
   return datasets(electricity,efficiency);
 }
-function methodology(testnet,identity){
-  return {methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
+/** What the energy-spend reference divides by: the payout share on priced networks. */
+export function rewardBasisFor(priced){
+  return {rewardBasis:priced?'native_coinbase_payout_share':'verified_miner_reward'};
+}
+function methodology(testnet,identity,basis=rewardBasisFor(testnet)){
+  const priced=basis.rewardBasis!=='verified_miner_reward';
+  return {...rewardBasisFields(basis.rewardBasis),
+    ...(priced?{reward_basis_rule:`matching_reward_atoms = floor(sum of priced native coinbase payout atoms × ${REWARD_SHARE.numerator}/${REWARD_SHARE.denominator}); genesis excluded.`}:{}),
+    methodology_version:METHODOLOGY_VERSION,kind:'energy_spend_reference',market_price:false,
     sources:{electricity:{series_id:'EIA-EPM-5.3-US-industrial-monthly',provider:'U.S. Energy Information Administration',unit:'USD/kWh',
       source_url:'https://www.eia.gov/electricity/monthly/xls/table_5_03.xlsx',provenance_url:'https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=epmt_5_03',kind:'industrial retail, not wholesale'},
       efficiency:{series_id:'lotus-blake3-nonce-trial-efficiency',unit:'J/GH',method:'Curated measured complete Lotus nonce trials and same-boundary energy, or separately labeled versioned testnet scenario; generic BLAKE3 and SHA-256 benchmarks are not comparable.'}},
@@ -98,7 +105,7 @@ function methodology(testnet,identity){
     precision:'Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.',
     historical_selection:'UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.',
     source_freshness:'Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Measured complete-trial efficiency requires curated source health and an effective date at most 365 days old. Model assumptions are not measured benchmarks.',
-    limits:'Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
+    limits:'Native coinbase payout share excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.',
     merchant_policy:'No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.'};
 }
 function metricsFrom(blocksAsc){
@@ -156,10 +163,10 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const observation=await source.collect({windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
   if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
-  if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity),observation);
+  const basis=rewardBasisFor(testnetReference||context.mainnet===true);
+  if(route==='/oracle/methodology')return result(200,methodology(testnetReference,context.identity,basis),observation);
   let dataset, data, items, historyCoverage, historyRevision;
   const observedAt=new Date(context.now?.()??Date.now()).toISOString();
-  const rewardBasis=testnetReference?'native_coinbase_payout':'verified_miner_reward';
   try{
     if(durable){
       const query=new URLSearchParams({from:range.from,to:range.to,interval});
@@ -168,7 +175,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
       const validated=durableSeries(raw,context.identity,observation.snapshot,range);
       dataset=validated.sourceData;
       historyRevision=raw.revision;
-      items=durableItems(raw,dataset,route,testnetReference,asKnownAt);
+      items=durableItems(raw,dataset,route,basis,asKnownAt);
       const step=interval==='1h'?3600000:day;
       const earliest=Math.floor(Number(raw.timestamp_from)*1000/step)*step;
       const latest=Math.floor(Number(raw.timestamp_through)*1000/step)*step;
@@ -202,10 +209,10 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
           (!asKnownAt||Date.parse(r.first_verified_at)<=Date.parse(asKnownAt)))
           .sort((a,b)=>a.effective_from.localeCompare(b.effective_from)||a.first_verified_at.localeCompare(b.first_verified_at)||a.id.localeCompare(b.id));
       }else{
-        const metrics=metricsFrom(observation.blocksAsc),options={...schedules(dataset,asKnownAt),rewardBasis};
+        const metrics=metricsFrom(observation.blocksAsc),options={...schedules(dataset,asKnownAt),...basis};
         if(route==='/price') {
           data=computeEnergyPriceSnapshot(metrics,{...options,windowBlocks,observedAt});
-          data.qualification=qualify(data,testnetReference,dataset,context.now?.()??Date.now());
+          data.qualification=qualify(data,testnetReference,dataset,context.now?.()??Date.now(),basis.rewardBasis!=='verified_miner_reward');
           data.qualification.profile=context.identity?.profile??null;
           data.qualification.block_one=context.identity?.block_one??null;
           data.dataset_revision=dataset.revision;

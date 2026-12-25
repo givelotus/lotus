@@ -16,11 +16,13 @@ func miningTransport(origin *url.URL) (*http.Transport, error) {
 	caFile := os.Getenv("LOTUS_CITIZENS_MINING_TLS_CA")
 	certFile := os.Getenv("LOTUS_CITIZENS_MINING_TLS_CERT")
 	keyFile := os.Getenv("LOTUS_CITIZENS_MINING_TLS_KEY")
-	if caFile == "" && certFile == "" && keyFile == "" {
+	// The client certificate is for the HTTPS origin. A network read over
+	// plain HTTP from a private relay has no TLS to present it to.
+	if origin.Scheme != "https" || (caFile == "" && certFile == "" && keyFile == "") {
 		return transport, nil
 	}
-	if origin.Scheme != "https" || !filepath.IsAbs(caFile) || !filepath.IsAbs(certFile) || !filepath.IsAbs(keyFile) {
-		return nil, errors.New("Citizens mining mTLS requires HTTPS and absolute paths for the CA, certificate and key")
+	if !filepath.IsAbs(caFile) || !filepath.IsAbs(certFile) || !filepath.IsAbs(keyFile) {
+		return nil, errors.New("Citizens mining mTLS requires absolute paths for the CA, certificate and key")
 	}
 	ca, err := os.ReadFile(caFile)
 	if err != nil {

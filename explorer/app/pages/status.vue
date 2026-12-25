@@ -6,7 +6,7 @@ import { usePageLoad } from '~/composables/usePageLoad';
 useHead({ title: 'Index status · Lotus Explorer' });
 const nodes = shallowRef<Node[]>([]);
 
-usePageLoad(() => 'status', async ({ client, signal }) => {
+const { loading } = usePageLoad(() => 'status', async ({ client, signal }) => {
   const status = await client.status(signal);
   nodes.value = indexStatusView(status);
 }, () => { nodes.value = []; });
@@ -15,8 +15,7 @@ usePageLoad(() => 'status', async ({ client, signal }) => {
 <template>
   <div class="explorer-page">
     <h2 class="explorer-page__title">Index status</h2>
-    <UiCard class="explorer-panel" bordered flat>
-      <RecordMount :nodes="nodes" />
-    </UiCard>
+    <p v-if="!nodes.length && loading" class="explorer-muted" data-testid="status-loading">Loading…</p>
+    <RecordMount v-if="nodes.length" class="index-status" :nodes="nodes" />
   </div>
 </template>

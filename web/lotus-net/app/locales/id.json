@@ -126,8 +126,8 @@
     "ecosystem": "Ekosistem",
     "faq": "FAQ",
     "support": "Dukung",
+    "donate": "Donasi",
     "socialLinks": "Sosial & Dukungan",
-    "supportPatreon": "Dukung di Patreon",
     "tour": "Tur",
     "useGroup": "Pakai",
     "buildGroup": "Bangun",
@@ -175,7 +175,7 @@
       "ctaWhy": "Mengapa Lotus?",
       "ctaDevelopers": "Untuk Pengembang",
       "ctaTour": "Ikuti Tur Ekonomi →",
-      "launchBanner": "Mainnet meluncur 21 Des 2026 (20:50 UTC · Titik Balik Musim Dingin) · Coba testnet publik hari ini",
+      "launchBanner": "Mainnet Lotus sudah aktif · Diluncurkan 21 Des 2026 pukul 20:50 UTC, saat Titik Balik Musim Dingin",
       "ctaMineVase": "Tambang Gratis di Vase (~5 mnt) →",
       "countdownUnits": {
         "d": "hr",
@@ -366,7 +366,7 @@
       },
       "card3": {
         "title": "Jalan keluar moneter yang memaksa kedisiplinan",
-        "body": "Lotus tidak perlu menggantikan semua mata uang nasional agar berarti. Begitu cukup banyak orang biasa memegang jalan keluar yang siap dibelanjakan tanpa bank di tengah atau tombol matikan milik korporasi, pemerintah tak lagi bisa diam-diam menggerogoti gaji Anda untuk membiayai defisit dan perang tanpa ujung."
+        "body": "Lotus tidak perlu menggantikan setiap mata uang nasional agar berarti. Begitu cukup banyak orang biasa memegang jalan keluar yang bisa dibelanjakan tanpa perantara bank atau tombol pemblokiran korporasi, pemerintah tak lagi bisa menguras gaji Anda untuk mendanai defisit dan perang tanpa akhir."
       },
       "card4": {
         "title": "Cakrawala lebih panjang bagi keluarga, komunitas, dan bumi",
@@ -472,14 +472,14 @@
       },
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
-        "title": "Kapan Uang Sehari-hari Benar-Benar Berubah?",
-        "body": "Mulai hari ini di 0% XPI. Atur inflasi, seberapa kuat orang bertahan pada kebiasaan lama, dan seberapa cepat pendatang baru bergabung untuk melihat kapan transaksi harian berbalik dan kapan fiat tetap bertahan.",
+        "title": "Kapan Uang Sehari-hari Benar-benar Beralih?",
+        "body": "Mulai hari ini di 0% XPI. Atur inflasi, seberapa kuat orang bertahan pada kebiasaan, dan seberapa cepat pendatang baru bergabung untuk melihat kapan perdagangan harian beralih ke XPI dan kapan fiat bertahan.",
         "cta": "Jalankan Lab Kompetisi Mata Uang →"
       }
     },
     "closing": {
       "line": "Tanpa paywall. Tanpa pre‑mine, tanpa modal awal. Anda yang menambang, Anda yang memegang kuncinya.",
-      "sub": "Mainnet diluncurkan pada Titik Balik Matahari Musim Dingin, 21 Desember 2026 pukul 20:50 UTC. Buka Vase hari ini dan tambang di testnet publik dalam waktu sekitar 5 menit.",
+      "sub": "Mainnet aktif sejak Titik Balik Matahari Musim Dingin, 21 Desember 2026 pukul 20:50 UTC. Buka Vase dan mulai menambang dalam waktu sekitar 5 menit. Testnet publik tetap tersedia jika Anda ingin berlatih dulu.",
       "ctaMine": "Mulai Tambang Gratis di Vase (~5 mnt) →"
     }
   },
@@ -488,7 +488,7 @@
     "metaDescription": "Mengapa Lotus (XPI) adalah uang digital Proof-of-Work yang benar-benar bisa dipakai orang biasa: blok dua menit, keluaran dompet yang terverifikasi, pasokan yang terikat pada kerja penambangan, dan modal awal $0.",
     "status": "Uang tunai digital Proof-of-Work peer-to-peer",
     "heading": "Mengapa Lotus?",
-    "lead1": "Sebagian besar uang hari ini masuk ke peredaran sebagai pinjaman bank berbunga, diam-diam memajaki rumah tangga pekerja hingga hanya bisa bertahan sampai hari Jumat. Bitcoin membuktikan bahwa uang tanpa izin bisa bekerja, tetapi batas blok yang sangat kecil dan pemotongan halving yang mendadak mengubahnya menjadi sesuatu yang ditimbun alih-alih dibelanjakan.",
+    "lead1": "Sebagian besar uang hari ini masuk ke peredaran sebagai pinjaman bank berbunga, memeras rumah tangga pekerja hingga sekadar bertahan sampai hari gajian. Bitcoin membuktikan uang tanpa izin bisa berjalan, tetapi batas blok yang kecil dan pemotongan imbalan yang mendadak membuatnya disimpan alih-alih dibelanjakan.",
     "lead2Strong": "Lotus (XPI) adalah jaringan moneter terbuka tanpa pre-mine yang dapat diikuti siapa saja secara gratis",
     "lead2After": ", mulai dari komputer Anda sendiri. Sistem ini memadukan penerbitan Proof-of-Work yang terikat pada kerja penambangan, kesepakatan Snowstorm di antara blok, dan verifikasi dompet sejak awal, supaya kerja yang jujur dan menabung dengan sabar tetap menjaga nilainya.",
     "cta": {
@@ -593,7 +593,7 @@
       "heading": "Kelangkaan mempersempit cakrawala manusia",
       "body1": "Penelitian tinjauan sejawat di Science (Mani et al. 2013, Haushofer & Fehr 2014) dan Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) menunjukkan bahwa tekanan finansial kronis dan inflasi secara langsung memperpendek horizon waktu, memaksa keluarga mengorbankan hari esok sekadar untuk bertahan minggu ini.",
       "body2": "Ketika sistem moneter terus menjepit rumah tangga pekerja di ujung tanduk, kerusakannya meluber jauh melampaui saldo bank. Kepercayaan sosial terkikis, keluarga menunda pernikahan dan memiliki anak, tekanan kriminalitas meningkat, kelangsungan hidup bayi memburuk, dan eksploitasi ekologis jangka pendek makin cepat.",
-      "honest": "Uang yang sehat tidak akan menyelesaikan setiap persoalan manusia sendirian, dan kami tidak akan berpura-pura demikian. Yang dapat dilakukan aturan moneter terbuka berbasis kerja adalah berhenti bekerja diam-diam melawan orang-orang yang mencari nafkah dengan kerja keras.",
+      "honest": "Uang yang sehat tidak akan menyelesaikan semua masalah manusia dengan sendirinya, dan kami tidak akan berpura-pura demikian. Yang bisa dilakukan aturan moneter terbuka berbasis kerja adalah berhenti merugikan orang-orang yang mencari nafkah dari bekerja.",
       "ctaCredit": "Jelajahi Lab Uang Kredit",
       "ctaBitcoin": "Jelajahi Lab Ekonomi Bitcoin",
       "ctaCompetition": "Jelajahi USD vs. BTC vs. XPI"
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Unduh Node & Alat Lotus (XPI)",
-    "metaDescription": "Unduh biner node testnet Lotus (XPI) terverifikasi, Lotus Compiler, Dompet Vase Web, dan vektor uji kesesuaian.",
+    "metaDescription": "Unduh biner node Lotus (XPI) terverifikasi, Lotus Compiler, Dompet Vase Web, dan vektor uji kesesuaian.",
     "heading": "Unduhan",
-    "lead": "Ambil biner terverifikasi untuk node testnet Lotus, pasang kompilator kontrak, buka Vase di peramban Anda, atau uji klien Anda sendiri terhadap vektor uji yang kami terbitkan.",
+    "lead": "Ambil biner terverifikasi untuk node Lotus, pasang kompilator kontrak, buka Vase di peramban Anda, atau uji klien Anda sendiri terhadap vektor uji yang kami terbitkan.",
     "node": {
       "tag": "Node",
       "titlePrefix": "Node Lotus (",
       "titleSuffix": ")",
-      "body": "Node testnet penuh dengan pengindeksan Chronik tertanam dan peering WebSocket. Tarball siap pakai ditujukan untuk Linux x86-64. Di macOS atau ARM64, kompilasi langsung dari kode sumber di bawah.",
+      "body": "Node penuh untuk mainnet dan testnet publik, dengan pengindeksan Chronik tertanam dan peering WebSocket. Arsip siap pakai tersedia untuk Linux x86-64, Linux ARM64, dan macOS di Apple Silicon; semua berkas tercantum di bagian bawah halaman ini. Di sistem lain, kompilasi dari kode sumber.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Catatan rilis",
       "linuxSetup": "Panduan Linux",
-      "sourceBuild": "Build macOS / ARM64"
+      "sourceBuild": "Kompilasi dari kode sumber"
     },
     "miner": {
       "tag": "Penambang",
@@ -713,10 +713,10 @@
     "wallet": {
       "tag": "Dompet · Web",
       "title": "Dompet Vase Web",
-      "body": "Kirim dan terima XPI testnet di peramban Anda tanpa memasang apa pun. Dompet native iOS dan Android masih dalam pengembangan.",
+      "body": "Kirim dan terima XPI di peramban Anda tanpa memasang apa pun. Vase terbuka di mainnet, dan Anda dapat beralih ke testnet publik untuk berlatih. Dompet native iOS dan Android masih dalam pengembangan.",
       "ctaOpen": "Buka Vase Web",
       "ctaStatus": "Status Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Pasang aplikasi Vase"
     },
     "vectors": {
       "tag": "Kesesuaian · rev 00505898",
@@ -731,15 +731,15 @@
       "lead": "Inilah setiap build yang telah diterbitkan jalur rilis kami, lengkap dengan checksum-nya. Selalu cocokkan berkas dengan SHA256SUMS sebelum menjalankannya.",
       "node": {
         "title": "Node Lotus",
-        "body": "Rilis node Lotus saat ini. Harapkan build testnet di sini hingga mainnet diluncurkan."
+        "body": "Rilis node Lotus saat ini. Node yang sama menjalankan mainnet dan testnet publik."
       },
       "miner": {
         "title": "Penambang GPU Lotus",
         "body": "Paket penambang GPU OpenCL siap pakai untuk macOS, Linux, dan Windows, terverifikasi dengan SHA256SUMS."
       },
-      "legacy": {
-        "title": "Node Lotus Legacy (v1)",
-        "body": "Node untuk rantai Lotus asli, dengan pengindeks Chronik bawaan."
+      "vase": {
+        "title": "Dompet Vase",
+        "body": "Build pra-rilis Vase untuk desktop, Android, dan browser, untuk dipasang langsung sampai tersedia di toko aplikasi."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +763,19 @@
       "note": "Gunakan kunci uji baru—rantai testnet dapat direset sewaktu-waktu. Untuk melakukan kueri JSON-RPC lokal dan Chronik, lihat {apiGuide}.",
       "apiGuideLink": "panduan API pengembang"
     },
+    "nodeWallet": {
+      "link": "Dompet node",
+      "heading": "Buka dompet bawaan node Anda",
+      "intro": "Node Lotus sudah dilengkapi dompet sendiri: sebuah aplikasi web yang ditampilkan node di peramban Anda, di komputer yang sama. Tidak ada lagi yang perlu dipasang. Di Linux atau macOS, biarkan node tetap berjalan, buka terminal kedua di dalam {dir}, lalu minta tautan dari node.",
+      "mainnetLabel": "Jika Anda menjalankan node di mainnet, yaitu pilihan bawaan:",
+      "mainnetAria": "Dapatkan tautan ke dompet node di mainnet",
+      "testnetLabel": "Jika Anda menjalankan node testnet dengan langkah-langkah di atas:",
+      "testnetAria": "Dapatkan tautan ke dompet node di testnet",
+      "open": "Perintah itu menampilkan sebuah tautan setelah kata {field}. Tautan diawali {mainnetUrl} di mainnet dan {testnetUrl} di testnet. Buka tautan itu di peramban pada komputer yang sama, dan dompet akan terbuka dalam keadaan sudah masuk. Di sana Anda dapat membuat dompet baru atau membuka dompet yang sudah ada.",
+      "expiry": "Tautan hanya bisa dipakai satu kali dan tidak berlaku lagi setelah dua menit. Jalankan lagi perintahnya setiap kali Anda butuh tautan baru, dan jangan bagikan tautan itu.",
+      "keys": "Kunci dompet Anda tetap berada di node, di komputer Anda sendiri. Jika Anda lebih suka dompet yang lebih ringan untuk pembayaran sehari-hari, gunakan {vase}.",
+      "testnetNote": "XPI testnet tidak memiliki nilai uang."
+    },
     "compilerInstall": {
       "heading": "Instal Kompiler Lotus ({pkg} {version})",
       "npmIntro": "Instal CLI {pkg} ({version}) dari npm (Node.js 20+), yang menyediakan {compileCmd}, {shortCmd}, CLI {tokenCmd}, serta paket bawaan Edition 2026.3 {stdPkg}. Telusuri contoh lengkap di {gallery}:",
@@ -781,10 +794,11 @@
     },
     "moreResources": {
       "heading": "Sumber daya lainnya",
-      "body": "Jelajahi {sdks}, {wallets}, atau kunjungi {legacy} untuk biner node terdahulu.",
+      "body": "Jelajahi {sdks} atau {wallets}.",
+      "legacyNote": "Unduhan node Lotus Legacy telah dihentikan. {legacy}.",
       "sdksLink": "SDK dan tumpukan protokol",
       "walletsLink": "pilih dompet",
-      "legacyLink": "arsip rilis Lotus Legacy (v1)",
+      "legacyLink": "Baca alasannya di halaman Lotus Legacy",
       "domainNoticeLink": "Verifikasi domain resmi Lotus (lotus.net vs. givelotus.org / lotusia.org) →"
     }
   },
@@ -970,7 +984,7 @@
       "typical": "Tipikal",
       "late": "Lambat",
       "note": "Dihitung dalam AVU (1 AVU = 1 kWh ≈ {rate} dalam USD 2026). Mencakup pembakaran biaya plus pembakaran sukarela konservatif 0 hingga 0,5%/tahun, stabil di dekat {avu} ({usd} dalam USD 2026). Pada pembakaran sukarela 1 hingga 2%/tahun, penerbitan bersih mendekati nol atau menjadi deflasi. Setiap langkah kisi dikali sepuluh.",
-      "alt": "Grafik daya beli simulasi XPI dalam AVU pada skala logaritmik di mana setiap langkah dikali sepuluh. Satu XPI dimulai jauh di bawah {start} dan mencapai sekitar {tip} saat lonjakan tipikal. Dari sana ia memuncak dekat {peak} sebelum stabil di sekitar {settle}."
+      "alt": "Grafik simulasi daya beli XPI dalam AVU pada skala logaritmik di mana setiap langkah dikalikan sepuluh. Satu XPI mulai jauh di bawah {start} dan mencapai sekitar {tip} selama peralihan adopsi tipikal. Dari sana ia memuncak dekat {peak} sebelum stabil di sekitar {settle}."
     },
     "inflation": {
       "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",
@@ -1058,7 +1072,7 @@
         "name": "Lepas landas",
         "when": "sekitar {year}",
         "point1": "{users} orang aktif saat pertumbuhan melesat",
-        "point2": "Menyentuh {price} saat melesat, lalu naik menuju puncak sekitar {peak} kira-kira {years} tahun kemudian"
+        "point2": "Mencapai {price} saat peralihan adopsi, lalu naik ke puncak sekitar {peak} kira-kira {years} tahun kemudian"
       },
       "settle": {
         "name": "Stabil",
@@ -1099,8 +1113,8 @@
       "kpiTown": "Porsi Target 1 Miliar",
       "townAria": "Kisi adopsi langsung dari 150 agen lingkungan simulasi",
       "kpiGlobalShare": "Porsi 7M Populasi Global",
-      "noTipShort": "Tidak berbalik",
-      "noTipBadge": "Tidak ada titik balik dalam 60 thn",
+      "noTipShort": "Tidak beralih",
+      "noTipBadge": "Tidak ada peralihan global dalam 60 thn",
       "regime_slow": "Lambat",
       "regime_modest": "Moderat",
       "regime_fast": "Cepat",
@@ -1138,6 +1152,7 @@
       "badge": "Dalam pengembangan aktif",
       "heading": "Vase Mobile (iOS & Android)",
       "body": "Kami sedang membangun dompet ponsel asli dengan Dart dan Flutter untuk iOS dan Android, menghadirkan penyimpanan kunci lokal dan pemeriksaan pra-tanda tangan yang sama ke perangkat seluler menjelang rilis di App Store dan Google Play.",
+      "install": "Pasang build pra-rilis →",
       "link": "Ikuti perkembangan di GitHub →"
     },
     "rapture": {
@@ -1428,7 +1443,7 @@
       "heading": "Mengapa mengungguli Venmo dan kripto generasi pertama",
       "venmo": {
         "title": "Dibandingkan Venmo & aplikasi pembayaran",
-        "body": "Aplikasi pembayaran bekerja baik sampai filter otomatis membekukan akun Anda atau memotong 2% hingga 3% dari setiap penjualan, sementara dolar di baliknya diam-diam kehilangan daya beli. Lotus bergerak langsung dari dompet Anda ke dompet mereka, di mana pun di bumi, dengan biaya sepersekian sen."
+        "body": "Aplikasi pembayaran berjalan lancar sampai filter otomatis membekukan akun Anda atau memotong 2% hingga 3% dari setiap penjualan, sementara dolar di baliknya kehilangan daya beli. Lotus bergerak langsung dari dompet Anda ke dompet mereka, di mana saja di bumi, dengan biaya sepersekian sen."
       },
       "crypto": {
         "title": "Dibandingkan kripto generasi pertama",
@@ -1708,7 +1723,7 @@
     "wedges": {
       "eyebrow": "Dari mana adopsi dimulai",
       "heading": "Di mana adopsi sirkular dimulai paling cepat",
-      "intro": "Kita tidak perlu menunggu seluruh kota beralih dalam semalam. Orang-orang memilih Lotus lebih dulu di tempat bank dan pemroses kartu sudah memeras atau menutup pintu bagi mereka:",
+      "intro": "Kita tidak harus menunggu seluruh kota beralih dalam semalam. Orang-orang beralih ke Lotus lebih dulu di mana pun bank dan pemroses kartu sudah memeras atau memblokir mereka:",
       "cards": {
         "corridors": {
           "title": "Koridor inflasi tinggi & remitansi",
@@ -1739,7 +1754,7 @@
         "heavy": "Intensif (4/bln)"
       },
       "kpi": {
-        "tipping": "Titik balik tipikal",
+        "tipping": "Peralihan tipikal",
         "saved": "Lebih cepat vs simpan",
         "yr10": "Nilai thn ke-10 (AVU)"
       },
@@ -2027,22 +2042,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Integrasi bursa Lotus",
-    "metaDescription": "Cara bursa dan kustodian menghubungkan setoran, penarikan, dan pengindeksan Chronik Lotus (XPI) di testnet publik.",
+    "metaDescription": "Cara bursa dan kustodian menghubungkan setoran, penarikan, dan pengindeksan Chronik Lotus (XPI) di mainnet, setelah lolos uji di testnet publik.",
     "backToDevelopers": "Pengembang",
     "heading": "Integrasi bursa Lotus",
-    "leadBefore": "Khusus Testnet Publik: jangan aktifkan setoran mainnet terlebih dahulu. Panduan ini mencakup semua yang dibutuhkan tim bursa atau kustodi untuk menghubungkan dan memverifikasi setoran, penarikan, serta akuntansi Lotus (XPI). Testnet menggunakan alamat Bech32m txpi1 (xpi1 di mainnet), yang tidak pernah bercampur dengan alamat lotus_ dari Lotus Legacy, dan semuanya berjalan dari node",
+    "leadBefore": "Mainnet Lotus sudah aktif. Panduan ini mencakup semua yang dibutuhkan tim bursa atau kustodi untuk menghubungkan dan memverifikasi setoran, penarikan, serta akuntansi Lotus (XPI). Mainnet menggunakan alamat Bech32m xpi1 (txpi1 di testnet), yang tidak pernah bercampur dengan alamat lotus_ dari Lotus Legacy, dan semuanya berjalan dari node",
     "leadAfter": "yang sama beserta pengindeks Chronik bawaannya.",
     "parameters": {
       "heading": "Parameter jaringan & pin integrasi",
-      "introBefore": "Uji kelayakan integrasi Anda terhadap testnet Lotus terlebih dahulu (XPI uji tidak memiliki nilai tunai), lalu sematkan rilis mainnet yang disetujui, hash genesis, titik pemeriksaan blok-satu, dan",
+      "introBefore": "Uji kelayakan integrasi Anda terhadap testnet Lotus terlebih dahulu (XPI uji tidak memiliki nilai tunai), lalu sematkan rilis mainnet yang disetujui, hash genesis, dan",
       "introAfter": "penandatanganan sebelum membuka pasar produksi.",
       "colParam": "Parameter",
       "colSpec": "Spesifikasi",
       "colRequirement": "Persyaratan operasional",
       "pins": {
         "addressPrefix": {
-          "param": "Awalan alamat (testnet)",
+          "param": "Awalan alamat (mainnet / testnet)",
           "note": "Validasikan terhadap jaringan yang disematkan sebelum menetapkan alamat setoran."
+        },
+        "genesis": {
+          "param": "Blok genesis mainnet",
+          "note": "Pastikan node Anda melaporkan hash ini untuk blok 0 sebelum menerima setoran."
         },
         "baseUnit": {
           "param": "Satuan akuntansi dasar",
@@ -2076,7 +2095,7 @@
       "step1": {
         "title": "Sematkan node & Chronik saat startup",
         "p1": "Jalankan satu rilis",
-        "p2": "yang telah ditinjau bersama pengindeks Chronik tersematnya. Pada setiap start atau restart, pastikan blok genesis, titik pemeriksaan blok-satu, penandatanganan",
+        "p2": "yang telah ditinjau bersama pengindeks Chronik tersematnya. Pada setiap start atau restart, pastikan blok genesis, penandatanganan",
         "p3": ", awalan alamat, dan pemilih jaringan RPC. Jeda setoran dan penarikan secara otomatis jika ada pin yang menyimpang."
       },
       "step2": {
@@ -2175,7 +2194,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Arsip rilis node, checksum SHA-256, dan spesifikasi protokol v1 untuk Lotus Legacy (Lotus v1).",
+    "metaDescription": "Alasan unduhan node Lotus Legacy dihentikan, serta spesifikasi protokol v1 yang diarsipkan untuk Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Pemberitahuan arsip",
       "strong": "Dokumentasi arsip:",
@@ -2184,17 +2203,13 @@
       "domainNoticeLink": "Lihat Pemberitahuan Domain Resmi & Silsilah →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Biner node, checksum, dan spesifikasi protokol yang diarsipkan untuk Lotus Legacy (Lotus v1). Saldo rantai lotus_ lama tetap berada di v1 dan tidak berpindah ke mainnet xpi1 yang dimulai dari awal.",
-    "releases": {
-      "heading": "Rilis node · v11.6.1",
-      "intro": "Diterbitkan oleh Give Lotus pada 14 Oktober 2026 bagi siapa pun yang masih menjalankan node Lotus Legacy. Selalu periksa hash SHA-256 terhadap daftar penerbit sebelum menjalankan biner.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS untuk Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux untuk x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · catatan rilis dan arsip sumber",
-      "checksumsLink": "Checksum SHA-256",
-      "verifyHeading": "Verifikasi unduhan",
-      "verifyBefore": "Periksa hash SHA-256 arsip yang Anda unduh terhadap baris yang sesuai di",
-      "verifyAfter": ". Di macOS, jalankan dari direktori unduhan:"
+    "lead": "Spesifikasi protokol yang diarsipkan untuk Lotus Legacy (Lotus v1). Saldo rantai lotus_ lama tetap berada di v1 dan tidak berpindah ke mainnet xpi1 yang dimulai dari awal.",
+    "retired": {
+      "heading": "Unduhan node Lotus Legacy telah dihentikan",
+      "body": "Rantai Lotus Legacy kini dipelihara oleh dua kelompok yang terpisah, dan masing-masing telah mengubah aturannya. Node Legacy terakhir yang kami terbitkan, 12.8, tidak menerapkan satu pun dari kedua rangkaian perubahan itu, sehingga tidak lagi dapat mengikuti rantai mana pun. Kami tidak lagi menyediakannya di sini.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, seri 12.5) menjadikan Legacy rantai merged mining pada 16 Desember 2026. Blok kini harus ditambatkan ke blok Bitcoin, eCash, Bitcoin Cash, atau Litecoin, dengan batas jumlah blok berturut-turut yang boleh ditambang tiap rantai induk.",
+      "lotusia": "Lotusia (LotusiaStewardship, seri 12.2) mewajibkan, sejak 21 Desember 2026, setiap transaksi diakhiri dengan output penanda tetap bernilai −2 sats, dan mengikat setiap tanda tangan ke rantainya sendiri. Aturan ini ditambahkan sebagai perlindungan replay, agar transaksi yang dibuat untuk rantainya tidak dapat diulang di rantai Lotus Root.",
+      "closing": "Kami tidak memelihara kedua rantai tersebut. Pekerjaan kami adalah Lotus, yang diluncurkan dari blok genesis baru pada 21 Desember 2026. Koin di Lotus Legacy tetap berada di rantai Legacy mana pun yang Anda ikuti; untuk perangkat lunak node, hubungi pemelihara rantai tersebut."
     },
     "specs": {
       "heading": "Spesifikasi protokol (Lotus v1)",
@@ -2537,7 +2552,7 @@
       "householdsLabel": "Jumlah rumah tangga disimulasikan",
       "householdsHint": "Atur skala ekonomi dari desa 50 rumah tangga hingga kota 1.000 rumah tangga.",
       "lotusMonopolyLabel": "Mulai Lotus dengan monopoli 100%",
-      "lotusMonopolyHint": "Nonaktif secara default agar Lotus mewarisi sebaran kekayaan awal yang persis sama dengan fiat. Aktifkan untuk menyerahkan 100% seluruh XPI kepada 1 pemegang dan lihat apakah penambangan serta perdagangan memecah monopoli."
+      "lotusMonopolyHint": "Nonaktif secara bawaan, sehingga Lotus mewarisi sebaran kekayaan awal yang persis sama dengan fiat. Aktifkan untuk menyerahkan 100% seluruh XPI kepada 1 pemegang dan lihat apakah penambangan dan perdagangan memecah monopoli."
     },
     "presets": {
       "current_2026": "Kondisi 2026 Saat Ini",
@@ -2649,7 +2664,7 @@
     "after": {
       "cyclesHeading": "Mengapa Komite Suku Bunga dan Revisi CPI Memperbesar Ayunan",
       "cyclesP1": "Komite bank sentral selalu menyetir sambil menatap kaca spion. Pertama, perlambatan harus muncul dulu di laporan masa lalu. Lalu komite rapat dan memungut suara, dan 9 hingga 18 bulan lagi berlalu sebelum suku bunga baru benar-benar menyentuh cicilan rumah dan penggajian. Saat itu ekonomi sudah berbalik arah. Seperti peringatan Milton Friedman puluhan tahun lalu, kebijakan diskresioner dengan jeda panjang dan tak menentu kerap menstimulasi pemulihan dan mengetatkan tepat ke dalam kemerosotan, membuat siklus boom-bust lebih parah dibanding jika tak ada yang menyentuh tombol.",
-      "cyclesP2": "CPI utama juga bukan konstanta fisika. Komite menentukan isi keranjang dan menukar barang pengganti yang lebih murah setiap kali daging sapi atau sewa rumah melonjak. Karena inflasi laporan lebih rendah dari yang benar-benar dibayar keluarga di kasir, upah tertinggal dari kenyataan dan kebijakan suku bunga lebih longgar dari dugaan penabung. Pekerja perlahan kehilangan daya beli sementara grafik resmi tampak tenang.",
+      "cyclesP2": "IHK resmi juga bukan konstanta fisika. Sebuah komite memilih isi keranjang dan menggantinya dengan barang lebih murah setiap kali daging sapi atau sewa melonjak. Karena inflasi yang dilaporkan lebih rendah dari yang benar-benar dibayar keluarga di kasir, upah tertinggal dari kenyataan dan kebijakan suku bunga tetap lebih longgar dari yang disadari penabung. Pekerja terus kehilangan daya beli sementara grafik resmi tampak tenang.",
       "cyclesP3": "Lotus menempuh jalan sebaliknya. Tidak ada komite moneter yang menetapkan suku bunga, dan tidak ada yang bisa menulis ulang keranjang harga resmi. Suplai mengikuti jadwal Proof-of-Work terbuka yang dapat diverifikasi, memadukan cadangan bootstrap yang meluruh dengan bagian ekor yang tertambat pada kerja jaringan terkini, tanpa jeda politik, sehingga keluarga bisa merencanakan bertahun-tahun ke depan.",
       "healthyHeading": "Apa yang Dibutuhkan Uang yang Sehat",
       "healthyLead": "Lupakan sejenak simbol ticker dan logo koin. Uang yang sehat punya beberapa sifat struktural yang menjauhkan sebuah kota dari pusaran utang:",
@@ -2938,11 +2953,11 @@
   "currencyComp": {
     "meta": {
       "title": "Lab Persaingan Mata Uang & Hukum Thiers | Lotus (XPI)",
-      "description": "Adu USD, Bitcoin (BTC), dan Lotus (XPI) di satu kota. Lihat kapan kebiasaan sehari-hari menjaga dolar tetap berkuasa, dan kapan Hukum Thiers membalik perdagangan lokal."
+      "description": "Adu USD, Bitcoin (BTC), dan Lotus (XPI) di satu kota. Lihat kapan kebiasaan harian menjaga dolar tetap dominan, dan kapan Hukum Thiers mengalihkan perdagangan lokal ke XPI."
     },
     "hero": {
       "eyebrow": "Lab Moneter Interaktif · Hukum Thiers",
-      "title": "USD vs. Bitcoin vs. Lotus: kapan uang berbalik arah?",
+      "title": "USD vs. Bitcoin vs. Lotus: kapan uang beralih?",
       "lead": "Mulai {count} rumah tangga dan toko lokal pada 0% Lotus (XPI), 95% USD, dan 5% BTC. Naikkan atau turunkan inflasi, hambatan bank, penambangan komputer nganggur, dan kebiasaan fiat untuk melihat kapan dolar bertahan di jalanan dan kapan warga berpaling."
     },
     "challenge": {
@@ -2989,8 +3004,8 @@
     },
     "kpis": {
       "xpiCheckoutLabel": "Menerima XPI",
-      "tippedDelta": "Berbalik pada Bulan {month}",
-      "notTippedDelta": "Belum berbalik",
+      "tippedDelta": "Beralih di Bulan {month}",
+      "notTippedDelta": "Belum beralih",
       "usdCheckoutLabel": "Menerima USD",
       "debtTrappedDelta": "{pct}% terjebak utang",
       "btcSavingsLabel": "Pangsa Tabungan BTC",
@@ -3028,8 +3043,8 @@
       "legendBtc": "BTC",
       "legendXpi": "Lotus XPI",
       "tippingStart": "Garis dasar Bulan 0 · 0.0% XPI",
-      "tippingCrossed": "Hukum Thiers Berbalik · Bulan {month} (Tahun {year})",
-      "tippingFailed": "Belum Berbalik · XPI di {share}%",
+      "tippingCrossed": "Peralihan Hukum Thiers · Bulan {month} (Tahun {year})",
+      "tippingFailed": "Tidak beralih · XPI di {share}%",
       "explainer": "Klik kotak mana saja (atau geser dengan tombol panah) untuk memeriksa peran orang itu, mata uang kasir, indeks kekayaan riil, dan bulan peralihan. Perhatikan bagaimana XPI tumbuh di dalam klaster lingkungan yang rapat sebelum menyebar ke seluruh kota, atau macet total setiap kali USD tetap tenang.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
       "legendDual": "Ganda: USD + XPI"
@@ -3039,7 +3054,7 @@
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "Pembalikan Hukum Thiers (Bulan {month})",
+      "tippingMarker": "Peralihan Hukum Thiers (Bulan {month})",
       "checkoutTitle": "Tingkat Penerimaan Mata Uang (bisa melebihi 100%)",
       "checkoutAriaLabel": "Deret waktu tingkat penerimaan pembayaran harian untuk USD, BTC, dan Lotus XPI",
       "checkoutCaption": "Porsi kota yang menerima tiap mata uang di kasir. Pengguna dua mata uang menerima USD sekaligus XPI, sehingga garis-garis ini bisa berjumlah lebih dari 100%.",
@@ -3048,7 +3063,7 @@
       "savingsCaption": "Tempat rumah tangga menyimpan tabungan jangka panjang: USD, BTC, atau Lotus XPI. Banyak penabung teguh menyimpan BTC bertahun-tahun tanpa pernah memakainya membeli sembako.",
       "explainer": "Saat fiat tergerus, penabung lari ke BTC sebagai penyimpan nilai namun melewatkannya di kedai kopi karena ayunan harga dan biaya L1. Begitu klaster lokal cukup padat, Lotus XPI mengambil alih kasir.",
       "bandLegend": "Rentang XPI p10 hingga p90 (11 benih)",
-      "bandSummary": "Rentang multibenih: {rate}% dari 11 benih berbalik · Bulan {month} rentang XPI {p10}% hingga {p90}%",
+      "bandSummary": "Rentang multi-seed: {rate}% dari 11 seed beralih · Bulan {month} rentang XPI {p10}% hingga {p90}%",
       "empiricalBenchmark": "Di Argentina, fiat kehilangan {arsLoss}% daya belinya dari 2015 hingga 2025 (INDEC/IMF). Pada periode yang sama, belanja ritel harian BTC di seluruh dunia berkisar di dekat {btcCheckout}% (Fed SHED / River 2024), meski adopsi tabungan meluas.",
       "xpiPriceTitle": "Harga XPI dari Waktu ke Waktu (AVU)",
       "xpiPriceAriaLabel": "Deret waktu daya beli Lotus XPI yang diukur dalam AVU",
@@ -3110,7 +3125,7 @@
       "thiersHeading": "Hukum Thiers vs. Kuncian Mata Uang Petahana",
       "thiersP1": "Hukum Gresham terjadi saat aturan alat bayar sah memaksa warga menerima uang buruk sesuai nilai nominal, sehingga semua orang membelanjakan uang buruk dan menyembunyikan uang baik. Lepaskan kurs tetapnya dan Hukum Thiers bekerja terbalik: begitu inflasi atau hambatan bank melampaui daya tahan warga, orang dan toko meninggalkan fiat yang gagal demi uang yang lebih sehat.",
       "thiersP2": "Namun, kebiasaan bekerja sebaliknya setiap kali fiat tetap tenang. Di bawah preset USD Tenang (inflasi 2%, kontrol minimal), XPI nyaris tidak bergerak pada sebagian besar benih. Gaji, sewa, dan hambatan awal menjaga hampir semua orang di dolar. Model yang jujur harus memperlihatkan kegagalan itu, karena uang sehat tidak pernah menang lewat angan-angan.",
-      "thiersP3": "Mengapa sebagian kota berbalik sementara lainnya mandek? Dibutuhkan dua hal sekaligus: derita nyata pada mata uang petahana, serta pintu masuk tanpa modal (penambangan perangkat keras nganggur dan saling memberi) yang membentuk klaster toko lokal rapat alih-alih menyebar pemegang kesepian di peta.",
+      "thiersP3": "Mengapa sebagian kota beralih sementara yang lain macet? Dibutuhkan dua hal sekaligus: tekanan nyata pada mata uang lama, dan jalur masuk tanpa modal (penambangan dengan perangkat menganggur serta pemberian antar-teman) yang membangun klaster toko lokal yang padat alih-alih menyebar pemegang tunggal di peta.",
       "splitHeading": "Mengapa Bitcoin dan Lotus Memisahkan Tabungan dan Kasir",
       "splitLead": "Kota di dunia nyata jarang memakai satu mata uang untuk segala hal. Begitu Anda memisahkan laci kasir dari celengan, tiga ceruk jelas muncul:",
       "pillarUsdTitle": "USD: rel petahana dan kuncian utang",
@@ -3264,7 +3279,7 @@
         "skeptics": {
           "audience": "Kepada para skeptis",
           "question": "“Apakah uang yang jujur akan menciptakan utopia?”",
-          "answer": "Tidak. Aturan yang lebih baik melayani komunitas, bukan menciptakan hati yang jujur. Kredit swasta, penilaian buruk, dan perbedaan keterampilan tetap akan ada. Semua itu hanya berhenti disubsidi dengan cara mengencerkan nilai setiap penabung di muka bumi secara diam-diam."
+          "answer": "Tidak. Aturan yang lebih baik melayani komunitas, bukan menciptakan hati yang setia. Kredit pribadi, keputusan keliru, dan perbedaan keterampilan akan tetap ada. Semuanya hanya berhenti disubsidi dengan menggerus tabungan setiap orang di bumi."
         }
       }
     },
@@ -3377,7 +3392,7 @@
       "xpiAcceptSub": "Orang yang dapat membayar atau dibayar dalam XPI",
       "bilateralLabel": "Nilai 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
-      "argLabel": "Titik Balik Adopsi",
+      "argLabel": "Peralihan Adopsi",
       "argSub": "Perlahan, lalu serentak",
       "citation": "Kumpulan data persis dari Economic Rapture (app/data/economic-rapture-presets.json · keseimbangan AVU 32 penambang).",
       "takeaway": "Kita tidak perlu meyakinkan seluruh negeri terlebih dahulu. Jika cukup banyak orang biasa bertransaksi bersama dengan uang yang jujur, sisa perekonomian akan datang menemui kita.",
@@ -3798,8 +3813,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Status langsung testnet Lotus dan spesifikasi protokol",
-    "liveLabel": "Testnet langsung",
+    "ariaLabel": "Status langsung mainnet Lotus dan spesifikasi protokol",
+    "liveLabel": "Mainnet langsung",
     "fallbackLabel": "Protokol terverifikasi",
     "heightLabel": "Tinggi blok",
     "heightValue": "#{height}",
@@ -3832,11 +3847,11 @@
         "badge": "Pemeriksaan awal",
         "summary": "Sebelum menandatangani, Vase memeriksa setiap input beserta jumlah tujuan, alamat kembalian, dan biaya komputasi statis (cu). Anda meninjau transaksi persis di muka tanpa biaya tersembunyi.",
         "field1Label": "UTXO dibelanjakan",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Penerima & kembalian",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI kembalian",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI kembalian",
         "field3Label": "Konservasi & biaya",
-        "field3Value": "Biaya 0.000287 XPI · 50% dibakar · 0 risiko revert"
+        "field3Value": "Biaya {fee} XPI · 50% dibakar · 0 risiko revert"
       },
       "sign": {
         "short": "2. Tanda tangan Schnorr BIP-340",
@@ -3878,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Panduan Operator",
-    "metaDescription": "Panduan praktis staking XPI di Snowstorm, pemungutan suara treasury, menjalankan pool mining Lotus, solo mining, dan mengoperasikan full node dengan Chronik.",
+    "metaDescription": "Panduan praktis staking XPI di Avalanche, pemungutan suara treasury, menjalankan pool mining Lotus, solo mining, dan mengoperasikan full node dengan Chronik.",
     "heading": "Panduan Operator",
-    "lead": "Manual praktis untuk mengoperasikan infrastruktur Lotus: staking XPI di Snowstorm, pemungutan suara kebijakan treasury, menjalankan pool PPLNS, solo mining dengan GPU atau CPU, dan mengoperasikan full node dengan Chronik.",
+    "lead": "Manual praktis untuk mengoperasikan infrastruktur Lotus: staking XPI di Avalanche, pemungutan suara kebijakan treasury, menjalankan pool mining bawaan, yang membayar setiap share yang diterima tepat sekali di coinbase blok yang ditemukannya kemudian, solo mining dengan GPU atau CPU, dan mengoperasikan full node dengan Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm & Tata Kelola",
+        "eyebrow": "Avalanche & Tata Kelola",
         "title": "Staking & Pemungutan Suara Treasury",
         "description": "Pertaruhkan UTXO terkonfirmasi biasa untuk ikut memberi suara dalam finalitas Avalanche, delegasikan kunci master offline, dan atur kebijakan treasury."
       },
       "mining": {
         "eyebrow": "Proof of Work",
         "title": "Mining & Pool",
-        "description": "Jalankan pool PPLNS bawaan di lotusd atau lakukan solo mining dengan lotus-miner-cli di GPU dan CPU."
+        "description": "Jalankan pool mining bawaan di lotusd, yang membayar setiap share yang diterima tepat sekali di coinbase blok yang ditemukannya kemudian, atau lakukan solo mining dengan lotus-miner-cli di GPU dan CPU."
       },
       "nodes": {
         "eyebrow": "Infrastruktur",
@@ -4058,6 +4073,36 @@
     "privacyLink": "Kebijakan Privasi",
     "securityHeading": "Pengingat keamanan",
     "securityBody": "Tim dukungan Lotus dan Vase tidak akan pernah meminta frasa seed, kunci privat, atau bagian pemulihan Anda. Jangan pernah membagikannya kepada siapa pun."
+  },
+  "donatePage": {
+    "metaTitle": "Donasi",
+    "metaDescription": "Mengapa Lotus butuh dolar AS sekarang, dan tingkatan Patreon yang membiayai pengembangannya.",
+    "eyebrow": "Donasi",
+    "headingFirst": "Lotus gratis.",
+    "headingSecond": "Membangunnya butuh dolar.",
+    "lead": "Keanggotaan gratis dan tetap gratis. Memakai Lotus gratis dan tetap gratis. Kerja di baliknya dibayar dengan dolar, dan para pendukung di Patreon yang membayarnya.",
+    "whyHeading": "Mengapa dolar, dan mengapa sekarang",
+    "reasons": {
+      "bills": {
+        "title": "Tagihannya dalam dolar.",
+        "body": "Server, mesin build, domain, dan biaya toko aplikasi ditagih setiap bulan dalam dolar. XPI belum bisa membayarnya."
+      },
+      "market": {
+        "title": "XPI belum punya pasar.",
+        "body": "Mainnet dimulai pada 21 Desember 2026. Belum ada tempat untuk menukar XPI ke dolar."
+      },
+      "treasury": {
+        "title": "Kami tidak menjual kas.",
+        "body": "Kami lebih memilih didanai para pendukung daripada menjual koin untuk menutup biaya."
+      },
+      "time": {
+        "title": "Dolar membeli waktu pengembangan.",
+        "body": "Rekayasa penuh waktu untuk node, Vase, Explorer, dan compiler."
+      }
+    },
+    "tiersHeading": "Pilih tingkatan",
+    "join": "Gabung di Patreon ↗",
+    "closing": "Pakai Lotus gratis. Dukung jika kamu bisa."
   },
   "specPage": {
     "titleSuffix": "Spesifikasi",
@@ -4329,5 +4374,16 @@
       "downloadsLink": "Buka Unduhan & SHA256SUMS →",
       "faqLink": "Baca FAQ selengkapnya →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Jaringan Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Buka Terima di Vase pada {network}, lalu tempel alamat Anda di sini.",
+    "addressLabel": "Alamat penerima {network}",
+    "newAddressLabel": "Alamat penerima {network} baru",
+    "invalidAddress": "Tempel alamat penerima {network} yang ditampilkan di Vase. Alamatnya diawali {prefix}.",
+    "openVase": "Buka Vase (tab baru)",
+    "unavailable": "Citizens tidak dapat menjangkau {network} saat ini. Coba lagi nanti."
   }
 }

@@ -65,12 +65,12 @@ test('difficulty and expected work remain canonical decimal strings at target ex
 test('testnet genesis is excluded from exact work and reward inputs even in a two-block window',()=>{
   const block={height:1n,time:start,bits:0x1e7fffffn,totalSubsidyAtoms:null,minerRewardAtoms:null,coinbasePayoutAtoms:5000000000n};
   const genesis={...block,height:0n,bits:0x207fffffn,coinbasePayoutAtoms:null};
-  const options={efficiencySchedule,electricitySchedule,rewardBasis:'native_coinbase_payout'};
+  const options={efficiencySchedule,electricitySchedule,rewardBasis:'native_coinbase_payout_share'};
   const withGenesis=computeEnergyPriceSnapshot([genesis,block],options);
   const without=computeEnergyPriceSnapshot([block],options);
   assert.equal(withGenesis.avu_per_xpi,without.avu_per_xpi);
   assert.equal(withGenesis.expected_hashes_per_block,without.expected_hashes_per_block);
   assert.equal(withGenesis.calculation_coverage.priced_blocks,'1');
-  assert.equal(withGenesis.calculation_coverage.matching_reward_atoms,'5000000000');
+  assert.equal(withGenesis.calculation_coverage.matching_reward_atoms,'2500000000');
   assert.deepEqual(withGenesis.calculation_inputs,without.calculation_inputs);
 });

@@ -8,6 +8,7 @@ import { hex, unhex } from '../dist/compiler.js';
 import { compileContract } from '../dist/generic.js';
 import { UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, compileStandardContract } from '../dist/std.js';
 import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
+import { stateHash } from '../dist/vm.js';
 import { coinbaseMaturity, openRegtestChain, skipWithoutNode, withRegtest } from './lotusd-regtest-harness.mjs';
 
 // Public test vectors, regtest only.
@@ -27,6 +28,20 @@ const wallet = owner => compileContract(
   'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
   { contract: 'Payment', bindings: { Payment: { owner } } },
 );
+// Co-spent attacker coin that authorizes `root` as the state commitment of any output in the tx.
+const stamper = owner => compileContract(
+  `pragma edition "2026.2";
+pragma optimizer "v2";
+contract Stamp<owner: PublicKey> {
+  function stamp(signature: Signature, root: Bytes32) {
+    require(checksig(signature, owner));
+    let a: Bytes(8192) = cat(num2bin(0, 1), num2bin(0, 5));
+    let t: Bytes(8192) = cat(cat(a, num2bin(1, 2)), root);
+    require(enforce_output(t, 0));
+  }
+}`,
+  { contract: 'Stamp', bindings: { Stamp: { owner } } },
+);
 
 test('std limit order and HTLC settle on regtest lotusd, and the node refuses each attack',
   { skip: skipWithoutNode, timeout: 300_000 },
@@ -34,6 +49,8 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     const { sdk, chain, quotedIntent, check, mine: mineTo } = await openRegtestChain(rpc, chronikUrl);
     const taker = wallet(takerKey);
     const maker = wallet(makerKey);
+    const stamp = stamper(takerKey);
+    const stampRoot = hex(stateHash([unhex('01'.repeat(16))]));
     const rules = std('std/tokens/standard-transfer-rules');
     assert.equal(rules.policy.root, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
     const R = rules.policy.root;
@@ -43,7 +60,12 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
 
     const address = sdk.encodeLotusAddress(chain, 0, unhex(taker.policy.root));
     const mine = final => mineTo(final, address);
-    const signerFor = new Map([[taker.policy.root, takerScalar], [maker.policy.root, makerScalar], [tokenId, makerScalar]]);
+    const signerFor = new Map([
+      [taker.policy.root, takerScalar],
+      [maker.policy.root, makerScalar],
+      [stamp.policy.root, takerScalar],
+      [tokenId, makerScalar],
+    ]);
     function sign(plan, scalarOf = w => signerFor.get(w.artifact.policy.root)) {
       return finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map(request => {
         const input = plan.intent.inputs[request.inputIndex];
@@ -73,12 +95,14 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     // Coins. A token coin under the standard rules has the branches [R, owner] and the single path [0, 1].
     const native = (owner, value) => ({ flags: 0, value, branches: [owner.policy.root], paths: [[0]] });
     const held = (owner, value) => ({ flags: 1, value, tokenId, branches: [R, owner.policy.root], paths: [[0, 1]] });
+    const withState = (output, stateRoot) => ({ ...output, flags: output.flags | 4, stateRoot });
     const coinAt = (final, prepared, index) => ({ txid: final.txid, index, coin: prepared.intent.outputs[index] });
     const call = (artifact, methodName, args = {}) => ({ artifact, methodName, args });
     const spend = ({ txid, index, coin }, ...witnesses) => ({
       kind: 'spend', prevTxid: txid, prevIndex: index, sequence: sdk.LOTUS_SEQUENCE_FINAL, coin, pathIndex: 0, witnesses,
     });
     const own = (owner, at) => spend(at, ...(at.coin.flags & 1 ? [call(rules, 'transfer')] : []), call(owner, 'spend', { signature: null }));
+    const stampSpend = at => spend(at, call(stamp, 'stamp', { signature: null, root: unhex(stampRoot) }));
 
     // Fund: a matured coinbase pays the maker and splits the taker's coins.
     const [firstBlock] = await rpc('generatetoaddress', coinbaseMaturity + 1, address);
@@ -88,12 +112,13 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     assert.ok(unit > 50_000_000n, `coinbase ${reward} is too small for this suite`);
     const coinbaseCoin = { txid: hex(sdk.lotusTransactionIdentities(chain, coinbase).txid), index: 0, coin: native(taker, reward) };
     const fundPlan = await plan([own(taker, coinbaseCoin)], [
-      native(maker, 4n * unit), ...Array.from({ length: 12 }, () => native(taker, unit)),
+      native(maker, 4n * unit), native(stamp, unit), ...Array.from({ length: 12 }, () => native(taker, unit)),
     ]);
     const fund = sign(fundPlan);
     await mine(fund);
     let makerXpi = coinAt(fund, fundPlan, 0);
-    const fees = Array.from({ length: 12 }, (_, i) => coinAt(fund, fundPlan, i + 1));
+    const stampCoin = coinAt(fund, fundPlan, 1);
+    const fees = Array.from({ length: 12 }, (_, i) => coinAt(fund, fundPlan, i + 2));
 
     // Mint a standard-rules token to the maker and the taker.
     const mintPlan = await plan([own(taker, fees.shift()), { kind: 'mint', ...call(token, 'issue', { commitment: unhex(metadata), signature: null }) }],
@@ -139,6 +164,11 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     const partialOutputs = paid => [native(maker, paid), order(sellA, 18_000n), held(taker, 12_000n)];
     // Attack: a fill below the price.
     await scriptRefused(sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], partialOutputs(1_199_999n))), '0:1');
+    // Attack O21: state-stamping the maker's XPI payout, the remaining order, or both.
+    const stampSellInputs = () => [fill(sellA, coinAt(listed, listPlan, 0), 12_000n), stampSpend(stampCoin), own(taker, fees[0])];
+    await scriptRefused(sign(await plan(stampSellInputs(), [withState(native(maker, 1_200_000n), stampRoot), order(sellA, 18_000n), held(taker, 12_000n)])), '0:1');
+    await scriptRefused(sign(await plan(stampSellInputs(), [native(maker, 1_200_000n), withState(order(sellA, 18_000n), stampRoot), held(taker, 12_000n)])), '0:1');
+    await scriptRefused(sign(await plan(stampSellInputs(), [withState(native(maker, 1_200_000n), stampRoot), withState(order(sellA, 18_000n), stampRoot), held(taker, 12_000n)])), '0:1');
     const partialPlan = await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees.shift())], partialOutputs(1_200_000n));
     const partial = sign(partialPlan);
     await mine(partial);
@@ -154,7 +184,22 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
       fillAt(sellB, coinAt(listed, listPlan, 2), 15_000n, 1),
       own(taker, fees.shift()),
     ], [native(maker, 2_000_000n), held(taker, 20_000n), native(maker, 1_800_000n), order(sellB, 5_000n), held(taker, 15_000n)]);
-    await mine(sign(sweepPlan));
+    const sweep = sign(sweepPlan);
+    await mine(sweep);
+
+    // Cancel: the maker cancels the remaining 5,000 tokens of sellB cleanly.
+    const cancelPlan = prepareTransactionCall({
+      ...await quotedIntent(taker.target),
+      inputs: [
+        spend(coinAt(sweep, sweepPlan, 3), call(rules, 'transfer'), call(sellB, 'cancel', { maker_sig: null })),
+        own(maker, makerXpi),
+      ],
+      outputs: [held(maker, 5_000n)],
+      change: { output: native(maker, 0n) },
+    });
+    const cancelled = sign(cancelPlan, w => (w.methodName === 'cancel' ? makerScalar : signerFor.get(w.artifact.policy.root)));
+    await mine(cancelled);
+    makerXpi = coinAt(cancelled, cancelPlan, 1);
 
     // Buy order: the order coin holds XPI under the order alone; the maker is paid the token as [R, maker].
     const buy = std('std/defi/indexed-limit-order', {
@@ -182,6 +227,10 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     // branches that every path must require, [[0, 1]] is the only layout the node will decode.
     // Attack: the old payout shape, the token under the maker's branch alone.
     await scriptRefused(sign(await plan(buyInputs(), buyOutputs({ flags: 1, value: 10_000n, tokenId, branches: [maker.policy.root], paths: [[0]] }))), '0:0', '1:0');
+    // Attack O22: state-stamping the maker's token payout or the remaining XPI buy order.
+    const stampBuyInputs = () => [buyFill(coinAt(bid, bidPlan, 0), 1_000_000n), own(taker, takerTokens), stampSpend(stampCoin), own(taker, fees[0])];
+    await scriptRefused(sign(await plan(stampBuyInputs(), buyOutputs(withState(held(maker, 10_000n), stampRoot)))), '0:0');
+    await scriptRefused(sign(await plan(stampBuyInputs(), [held(maker, 10_000n), withState(native(buy, 2_000_000n), stampRoot), held(taker, 90_000n)])), '0:0');
     const boughtPlan = await plan(buyInputs(), buyOutputs(held(maker, 10_000n)));
     fees.shift();
     const bought = sign(boughtPlan);

@@ -12,12 +12,12 @@ args:
                   takes_value: true
         - network:
                   long: network
-                  help: "Lotus network preset: testnet (https://testnet.lotus.net) or mainnet (https://mainnet.lotus.net)"
-                  possible_values: [testnet, mainnet]
+                  help: "Lotus network preset: mainnet (https://mainnet.lotus.net, the default) or testnet (https://testnet.lotus.net)"
+                  possible_values: [mainnet, testnet]
                   takes_value: true
         - pool_url:
                   long: pool-url
-                  help: "Lotus pool URL, DNS name, or IP:port (default: https://testnet.lotus.net, or https://mainnet.lotus.net with --network mainnet)"
+                  help: "Lotus pool URL, DNS name, or IP:port (default: https://mainnet.lotus.net, or https://testnet.lotus.net with --network testnet)"
                   takes_value: true
         - rpc_url:
                   long: rpc-url
@@ -67,6 +67,10 @@ args:
         - worker_id:
                   long: worker-id
                   help: "Worker label or full <address>.<label> (default: <mine-to-address>.miner)"
+                  takes_value: true
+        - message:
+                  long: message
+                  help: "Text for the coinbase of a block the pool finds on your job (optional); at most 1024 bytes of UTF-8, a longer one is shortened"
                   takes_value: true
         - device:
                   long: device

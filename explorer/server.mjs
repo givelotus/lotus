@@ -63,6 +63,7 @@ let nodeHashOrder = workbench && process.env.LOTUS_WORKBENCH_HASH_ORDER || DEFAU
 if (!['native', 'reverse-native'].includes(nodeHashOrder)) throw new Error('Invalid workbench hash order.');
 let watchResetBranch = false;
 let testnetReference = false;
+let mainnetReference = false;
 const isHash = value => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 function readRegtestCapture(capture, configuredProfile, configuredCheckpoint) {
   const {profile_pins: profile, genesis, block_one: blockOne} = capture;
@@ -161,9 +162,10 @@ if (pinned) {
     throw new Error('Select a generated Lotus profile and, except on mainnet, a trusted instance block-1 RPC hash.');
   }
   testnetReference = qualifiedPublicTestnet && checkpoint === profile.block_1_rpc_hex;
+  mainnetReference = mainnet;
   networkLabel = profile.rpc_network === 'regtest' ? 'PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY'
-    : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS · TEST FUNDS ONLY'
-    : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS · TEST FUNDS ONLY' : 'LOTUS';
+    : profile.rpc_network === 'test' && (canonicalHost || deployed) ? 'TESTNET · LOTUS'
+    : profile.rpc_network === 'test' ? 'PRIVATE TESTNET · LOTUS' : 'LOTUS';
   watchHrp = profile.native_address_hrp;
   nodeHashOrder = profile.rpc_genesis_byte_order;
   const genesisDisplay = convertNodeHash(profile.genesis_chronik_hex, nodeHashOrder);
@@ -205,7 +207,7 @@ const assetTypes = {
 };
 // Nuxt client routes served by index.html. Keep in sync with app/utils/routes.ts and stats/web.go.
 const spaRoutePrefixes = ['/stats', '/economics', '/history', '/blocks', '/block/', '/transactions', '/tx/', '/output/',
-  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/branches', '/live'];
+  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/pool', '/branches', '/live'];
 function isSpaRoute(pathname) {
   return spaRoutePrefixes.some(prefix => prefix.endsWith('/')
     ? pathname.startsWith(prefix) && pathname.length > prefix.length
@@ -310,7 +312,8 @@ async function addBlockTotals(data, signal) {
     const {blockId, height, totals} = decodeBlockTotals(response.bytes, nodeHashOrder);
     if (blockId !== data.block_id || height !== blockHeight) return;
     for (const name of ['spent_atoms', 'reward_atoms', 'sent_atoms', 'burned_atoms']) decimal(totals[name]);
-    data.totals = totals;
+    // As addBlockTotals in stats/chronik_proxy.go: genesis outputs are not reward.
+    data.totals = height === '0' ? {...totals, reward_atoms: null, genesis_output_atoms: totals.reward_atoms} : totals;
   } catch {
     // An optional totals read must not make a verified block unavailable.
   }
@@ -560,7 +563,7 @@ const server = http.createServer(async (req, res) => {
         if (oracleSource) {
           const remote = await oracleRead(oracleSource, routePath, incoming.searchParams,
             verified, upstreamOptions.signal, testnetReference, {
-              identity: statsBinding,
+              identity: statsBinding, mainnet: mainnetReference,
               ...(statsOrigin ? {readStats: async (path, signal) => {
                 const response = await readResponse(path, {signal}, statsOrigin, 2_097_152);
                 if (response.status !== 200) throw new Error('Statistics source unavailable');
@@ -632,7 +635,7 @@ const server = http.createServer(async (req, res) => {
           const nativeMetrics = state.capabilities?.blocks === true &&
             state.capabilities?.transactions === true && state.capabilities?.outputs === true;
           state.capabilities = {...state.capabilities, stats: nativeMetrics,
-            price_oracle: nativeMetrics && testnetReference};
+            price_oracle: nativeMetrics && (testnetReference || mainnetReference)};
         } else {
           state.capabilities = {...state.capabilities, stats: false, price_oracle: false};
         }

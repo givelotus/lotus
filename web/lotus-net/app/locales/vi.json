@@ -126,8 +126,8 @@
     "ecosystem": "Hệ sinh thái",
     "faq": "Câu hỏi thường gặp",
     "support": "Ủng hộ",
+    "donate": "Quyên góp",
     "socialLinks": "Mạng xã hội & Ủng hộ",
-    "supportPatreon": "Ủng hộ trên Patreon",
     "tour": "Tham quan",
     "useGroup": "Sử dụng",
     "buildGroup": "Xây dựng",
@@ -175,7 +175,7 @@
       "ctaWhy": "Vì sao chọn Lotus?",
       "ctaDevelopers": "Dành cho nhà phát triển",
       "ctaTour": "Xem Tham quan Kinh tế →",
-      "launchBanner": "Mainnet ra mắt 21/12/2026 (20:50 UTC · Đông chí) · Dùng thử testnet công khai ngay hôm nay",
+      "launchBanner": "Mainnet Lotus đã hoạt động · Ra mắt ngày 21/12/2026 lúc 20:50 UTC, đúng ngày Đông chí",
       "ctaMineVase": "Đào miễn phí trên Vase (~5 phút) →",
       "countdownUnits": {
         "d": "ng",
@@ -366,7 +366,7 @@
       },
       "card3": {
         "title": "Một lối thoát tiền tệ buộc hệ thống phải kỷ luật",
-        "body": "Lotus không cần thay thế mọi đồng nội tệ mới trở nên quan trọng. Một khi đủ nhiều người bình thường nắm trong tay một lối thoát có thể chi tiêu ngay mà không có ngân hàng chắn giữa hay công tắc tắt từ doanh nghiệp, các chính phủ không còn có thể âm thầm rút ruột đồng lương của bạn để nuôi thâm hụt và chiến tranh bất tận."
+        "body": "Lotus không cần thay thế mọi đồng tiền quốc gia mới có ý nghĩa. Khi đủ người bình thường nắm giữ một lối thoát có thể chi tiêu mà không cần ngân hàng trung gian hay công tắc khóa từ tập đoàn, chính phủ không còn có thể rút cạn tiền lương của bạn để tài trợ thâm hụt và chiến tranh bất tận."
       },
       "card4": {
         "title": "Một tầm nhìn dài hơn cho gia đình, cộng đồng và hành tinh",
@@ -472,14 +472,14 @@
       },
       "competition": {
         "eyebrow": "USD vs. BTC vs. XPI",
-        "title": "Khi nào tiền tiêu dùng thực sự đổi ngôi?",
-        "body": "Bắt đầu ngay hôm nay từ mức 0% XPI. Điều chỉnh lạm phát, mức độ bám víu thói quen của mọi người và tốc độ người mới tham gia để xem khi nào giao dịch hằng ngày đảo chiều và khi nào tiền pháp định vẫn trụ vững.",
+        "title": "Khi nào tiền tệ hàng ngày thực sự chuyển đổi?",
+        "body": "Bắt đầu hôm nay ở mức 0% XPI. Điều chỉnh lạm phát, mức độ bám thói quen cũ và tốc độ người mới tham gia để xem khi nào giao dịch hàng ngày chuyển sang XPI và khi nào tiền pháp định vẫn giữ vững.",
         "cta": "Mở phòng thí nghiệm cạnh tranh →"
       }
     },
     "closing": {
       "line": "Không tường thu phí. Không đào trước, không phí tham gia. Bạn tự đào, bạn tự giữ khóa.",
-      "sub": "Mainnet khởi chạy vào ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase ngay hôm nay và đào thử trên testnet công khai trong khoảng 5 phút.",
+      "sub": "Mainnet đã hoạt động từ ngày Đông Chí, 21 tháng 12 năm 2026 lúc 20:50 UTC. Mở Vase và bắt đầu đào trong khoảng 5 phút. Testnet công khai vẫn mở nếu bạn muốn tập trước.",
       "ctaMine": "Bắt đầu đào miễn phí trên Vase (~5 phút) →"
     }
   },
@@ -488,7 +488,7 @@
     "metaDescription": "Vì sao Lotus (XPI) là tiền mặt kỹ thuật số Proof-of-Work mà người bình thường thực sự dùng được: khối hai phút, đầu ra ví được xác minh, nguồn cung neo theo công sức và chi phí vào cuộc 0 USD.",
     "status": "Tiền mặt kỹ thuật số Proof-of-Work ngang hàng",
     "heading": "Vì sao chọn Lotus?",
-    "lead1": "Phần lớn tiền tệ ngày nay đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi suất, âm thầm đánh thuế các gia đình lao động đến mức chỉ đủ sống qua từng cuối tuần. Bitcoin đã chứng minh tiền tệ không cần xin phép có thể vận hành, nhưng giới hạn khối nhỏ hẹp và các cú cắt giảm phần thưởng đột ngột đã biến nó thành thứ người ta tích trữ thay vì chi tiêu.",
+    "lead1": "Phần lớn tiền ngày nay đi vào lưu thông dưới dạng khoản vay ngân hàng có lãi, vắt kiệt các hộ gia đình lao động để chỉ đủ sống đến cuối tuần. Bitcoin đã chứng minh tiền không cần xin phép hoạt động được, nhưng giới hạn khối nhỏ và các đợt giảm một nửa đột ngột đã biến nó thành thứ để cất giữ thay vì chi tiêu.",
     "lead2Strong": "Lotus (XPI) là mạng lưới tiền tệ mở, không đào trước mà ai cũng có thể tham gia miễn phí",
     "lead2After": ", bắt đầu ngay trên chính máy tính của bạn. Lotus kết hợp cơ chế phát hành Proof-of-Work neo theo công sức, sự đồng thuận Snowstorm giữa các khối và bước xác minh ví ngay từ đầu, để lao động chân chính và khoản tiết kiệm kiên nhẫn giữ nguyên giá trị.",
     "cta": {
@@ -593,7 +593,7 @@
       "heading": "Thiếu thốn thu hẹp tầm nhìn con người",
       "body1": "Các nghiên cứu bình duyệt trên Science (Mani et al. 2013, Haushofer & Fehr 2014) và Quarterly Journal of Economics (Becker & Mulligan 1997, Falk et al. 2018) chỉ ra rằng áp lực tài chính kéo dài và lạm phát trực tiếp rút ngắn tầm nhìn thời gian, buộc các gia đình phải đánh đổi ngày mai chỉ để sống sót qua tuần này.",
       "body2": "Khi hệ thống tiền tệ cứ ghì chặt các hộ lao động bên bờ vực, tổn hại lan rộng vượt xa con số trong tài khoản ngân hàng. Niềm tin xã hội xói mòn, các gia đình trì hoãn kết hôn và sinh con, áp lực tội phạm gia tăng, tỷ lệ sống sót của trẻ sơ sinh suy giảm và tình trạng khai thác sinh thái ngắn hạn tăng tốc.",
-      "honest": "Tiền tệ lành mạnh tự nó sẽ không giải quyết mọi vấn đề của nhân loại, và chúng tôi sẽ không giả vờ như vậy. Điều một quy tắc tiền tệ mở, neo theo công sức có thể làm là chấm dứt việc âm thầm chống lại những người kiếm sống bằng sức lao động.",
+      "honest": "Tiền lành mạnh sẽ không tự mình giải quyết mọi vấn đề của con người, và chúng tôi không giả vờ như vậy. Điều một quy tắc tiền tệ mở, được bảo chứng bằng công sức có thể làm là ngừng chống lại những người kiếm sống bằng lao động.",
       "ctaCredit": "Khám phá mô phỏng tín dụng",
       "ctaBitcoin": "Khám phá mô phỏng Bitcoin",
       "ctaCompetition": "Khám phá USD vs. BTC vs. XPI"
@@ -672,19 +672,19 @@
   },
   "downloads": {
     "pageTitle": "Tải xuống nút mạng & công cụ Lotus (XPI)",
-    "metaDescription": "Tải tệp nhị phân nút mạng thử nghiệm Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
+    "metaDescription": "Tải tệp nhị phân nút Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
     "heading": "Tải xuống",
-    "lead": "Tải tệp nhị phân đã xác minh cho nút mạng thử nghiệm Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
+    "lead": "Tải tệp nhị phân đã xác minh cho nút Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
     "node": {
       "tag": "Nút mạng",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
-      "body": "Nút mạng thử nghiệm đầy đủ với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Các gói nén biên dịch sẵn dành cho Linux x86-64. Trên macOS hoặc ARM64, hãy biên dịch trực tiếp từ mã nguồn bên dưới.",
+      "body": "Nút đầy đủ cho mạng chính và mạng thử nghiệm công khai, với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Có sẵn gói biên dịch cho Linux x86-64, Linux ARM64 và macOS trên Apple Silicon; mọi tệp đều được liệt kê ở phần dưới trang này. Trên hệ thống khác, hãy biên dịch từ mã nguồn.",
       "ctaArchive": "Linux x86-64 (.tar.gz)",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
       "linuxSetup": "Cài đặt trên Linux",
-      "sourceBuild": "Biên dịch macOS / ARM64"
+      "sourceBuild": "Biên dịch từ mã nguồn"
     },
     "miner": {
       "tag": "Trình đào",
@@ -713,10 +713,10 @@
     "wallet": {
       "tag": "Ví · Web",
       "title": "Vase Web Wallet",
-      "body": "Gửi và nhận XPI thử nghiệm ngay trên trình duyệt mà không cần cài đặt gì. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
+      "body": "Gửi và nhận XPI ngay trên trình duyệt mà không cần cài đặt gì. Vase mở sẵn ở mạng chính, và bạn có thể chuyển sang mạng thử nghiệm công khai để tập. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
       "ctaOpen": "Mở Vase Web",
       "ctaStatus": "Trạng thái Vase Web",
-      "ctaNative": "Vase Native"
+      "ctaInstall": "Cài ứng dụng Vase"
     },
     "vectors": {
       "tag": "Kiểm chuẩn · rev 00505898",
@@ -731,15 +731,15 @@
       "lead": "Đây là mọi bản dựng mà quy trình phát hành của chúng tôi đã công bố, đi kèm mã kiểm tra toàn vẹn. Luôn đối chiếu tệp với SHA256SUMS trước khi chạy.",
       "node": {
         "title": "Node Lotus",
-        "body": "Các bản phát hành nút Lotus hiện tại. Khu vực này sẽ cung cấp bản mạng thử nghiệm cho đến khi mạng chính ra mắt."
+        "body": "Các bản phát hành nút Lotus hiện tại. Cùng một nút chạy được cả mạng chính lẫn mạng thử nghiệm công khai."
       },
       "miner": {
         "title": "Trình đào GPU Lotus",
         "body": "Các gói trình đào GPU OpenCL biên dịch sẵn cho macOS, Linux và Windows, được xác minh bằng SHA256SUMS."
       },
-      "legacy": {
-        "title": "Node Lotus Legacy (v1)",
-        "body": "Node cho chuỗi Lotus ban đầu, tích hợp sẵn bộ lập chỉ mục Chronik."
+      "vase": {
+        "title": "Ví Vase",
+        "body": "Các bản phát hành trước của Vase cho máy tính, Android và trình duyệt, cài đặt trực tiếp cho đến khi có trên cửa hàng ứng dụng."
       },
       "ecashd": {
         "title": "eCashd",
@@ -763,6 +763,19 @@
       "note": "Hãy dùng khóa thử nghiệm mới—chuỗi testnet có thể được đặt lại. Để truy vấn JSON-RPC cục bộ và Chronik, hãy xem {apiGuide}.",
       "apiGuideLink": "hướng dẫn API dành cho nhà phát triển"
     },
+    "nodeWallet": {
+      "link": "Ví của nút",
+      "heading": "Mở ví có sẵn trong nút của bạn",
+      "intro": "Nút Lotus có sẵn ví riêng: một ứng dụng web mà nút hiển thị trong trình duyệt của bạn, ngay trên cùng máy tính. Bạn không cần cài thêm gì. Trên Linux hoặc macOS, hãy để nút tiếp tục chạy, mở cửa sổ dòng lệnh thứ hai bên trong {dir} rồi yêu cầu nút cấp một đường liên kết.",
+      "mainnetLabel": "Nếu bạn đã khởi động nút ở mạng chính (mặc định):",
+      "mainnetAria": "Lấy đường liên kết tới ví của nút trên mạng chính",
+      "testnetLabel": "Nếu bạn đã khởi động nút testnet theo các bước ở trên:",
+      "testnetAria": "Lấy đường liên kết tới ví của nút trên testnet",
+      "open": "Lệnh sẽ in ra một đường liên kết sau chữ {field}. Liên kết bắt đầu bằng {mainnetUrl} trên mạng chính và {testnetUrl} trên testnet. Hãy mở nó bằng trình duyệt trên cùng máy tính, ví sẽ mở ra và đã đăng nhập sẵn. Tại đó bạn có thể tạo ví mới hoặc mở ví đã có.",
+      "expiry": "Liên kết chỉ dùng được một lần và hết hiệu lực sau hai phút. Hãy chạy lại lệnh mỗi khi cần liên kết mới, và đừng chia sẻ nó cho ai.",
+      "keys": "Khóa ví của bạn nằm lại trong nút, trên chính máy tính của bạn. Nếu bạn muốn một chiếc ví gọn nhẹ hơn cho các khoản thanh toán hằng ngày, hãy dùng {vase}.",
+      "testnetNote": "XPI trên testnet không có giá trị tiền tệ."
+    },
     "compilerInstall": {
       "heading": "Cài đặt Trình biên dịch Lotus ({pkg} {version})",
       "npmIntro": "Cài đặt công cụ dòng lệnh {pkg} ({version}) đã phát hành từ npm (Node.js 20+), bao gồm {compileCmd}, {shortCmd}, công cụ {tokenCmd} và gói {stdPkg} tích hợp sẵn của Ấn bản 2026.3. Xem các ví dụ hoàn chỉnh trong {gallery}:",
@@ -781,10 +794,11 @@
     },
     "moreResources": {
       "heading": "Tài nguyên khác",
-      "body": "Khám phá {sdks}, {wallets}, hoặc truy cập {legacy} để tải các bản thực thi nút đời trước.",
+      "body": "Khám phá {sdks} hoặc {wallets}.",
+      "legacyNote": "Các bản tải nút Lotus Legacy đã ngừng cung cấp. {legacy}.",
       "sdksLink": "bộ SDK và ngăn xếp giao thức",
       "walletsLink": "chọn một ví",
-      "legacyLink": "kho lưu trữ bản phát hành Lotus Legacy (v1)",
+      "legacyLink": "Xem lý do trên trang Lotus Legacy",
       "domainNoticeLink": "Xác minh tên miền chính thức của Lotus (lotus.net so với givelotus.org / lotusia.org) →"
     }
   },
@@ -970,7 +984,7 @@
       "typical": "Điển hình",
       "late": "Muộn",
       "note": "Định giá theo AVU (1 AVU = 1 kWh ≈ {rate} theo USD năm 2026). Bao gồm đốt phí cộng với mức đốt tự nguyện thận trọng 0 đến 0,5%/năm, ổn định gần {avu} ({usd} theo USD năm 2026). Ở mức đốt tự nguyện 1 đến 2%/năm, phát hành ròng tiến về 0 hoặc chuyển sang giảm phát. Mỗi vạch lưới nhân lên mười lần.",
-      "alt": "Biểu đồ sức mua mô phỏng của XPI tính theo AVU trên thang logarit, mỗi bước tăng gấp mười lần. Một XPI khởi đầu thấp hơn nhiều so với {start} và đạt khoảng {tip} trong giai đoạn bứt phá điển hình. Từ đó giá đạt đỉnh gần {peak} rồi ổn định quanh {settle}."
+      "alt": "Biểu đồ sức mua mô phỏng của XPI theo AVU trên thang logarit, mỗi bậc nhân mười lần. Một XPI bắt đầu thấp hơn nhiều so với {start} và đạt khoảng {tip} trong giai đoạn chuyển đổi chấp nhận điển hình. Từ đó nó đạt đỉnh gần {peak} trước khi ổn định quanh {settle}."
     },
     "inflation": {
       "title": "Giá USD danh nghĩa dưới lạm phát & siêu lạm phát",
@@ -1058,7 +1072,7 @@
         "name": "Cất cánh",
         "when": "khoảng năm {year}",
         "point1": "{users} người hoạt động khi tăng trưởng bứt phá",
-        "point2": "Chạm {price} lúc bứt phá, rồi leo lên đỉnh quanh {peak} khoảng {years} năm sau đó"
+        "point2": "Đạt {price} trong giai đoạn chuyển đổi chấp nhận, sau đó tăng lên đỉnh quanh {peak} khoảng {years} năm sau"
       },
       "settle": {
         "name": "Ổn định",
@@ -1099,8 +1113,8 @@
       "kpiTown": "Tỷ lệ mục tiêu 1 tỷ",
       "townAria": "Lưới chấp nhận trực tiếp gồm 150 tác nhân khu phố mô phỏng",
       "kpiGlobalShare": "Tỷ lệ dân số 7 tỷ",
-      "noTipShort": "Chưa bùng phát",
-      "noTipBadge": "Chưa đạt điểm bùng phát trong 60 năm",
+      "noTipShort": "Chưa chuyển đổi",
+      "noTipBadge": "Không chuyển đổi toàn cầu trong 60 năm",
       "regime_slow": "Chậm",
       "regime_modest": "Trung bình",
       "regime_fast": "Nhanh",
@@ -1138,6 +1152,7 @@
       "badge": "Đang phát triển tích cực",
       "heading": "Vase Mobile (iOS & Android)",
       "body": "Chúng tôi đang xây dựng ví điện thoại gốc bằng Dart và Flutter cho iOS và Android, đưa trọn vẹn cơ chế tự lưu ký cục bộ và kiểm tra trước khi ký lên thiết bị di động trước ngày phát hành trên App Store và Google Play.",
+      "install": "Cài bản phát hành trước →",
       "link": "Theo dõi tiến độ trên GitHub →"
     },
     "rapture": {
@@ -1428,7 +1443,7 @@
       "heading": "Vì sao vượt trội hơn cả Venmo lẫn tiền mã hóa thế hệ đầu",
       "venmo": {
         "title": "So với Venmo & các ứng dụng thanh toán",
-        "body": "Ứng dụng thanh toán dùng rất ổn cho đến khi bộ lọc tự động đóng băng tài khoản của bạn hoặc cắt 2% đến 3% trên mỗi đơn bán, trong khi đồng đô la bên dưới âm thầm mất sức mua. Lotus chuyển thẳng từ ví của bạn sang ví người nhận, ở bất cứ đâu trên trái đất, chỉ với phí chưa tới một phần trăm xu."
+        "body": "Các ứng dụng thanh toán hoạt động ổn cho đến khi bộ lọc tự động đóng băng tài khoản của bạn hoặc thu 2% đến 3% trên mỗi giao dịch, trong khi đồng đô la bên dưới mất dần sức mua. Lotus chuyển thẳng từ ví của bạn sang ví của họ, ở bất cứ đâu trên trái đất, với chi phí chỉ bằng một phần nhỏ của một xu."
       },
       "crypto": {
         "title": "So với tiền mã hóa thế hệ đầu",
@@ -1708,7 +1723,7 @@
     "wedges": {
       "eyebrow": "Nơi sự phổ cập bắt đầu",
       "heading": "Nơi lưu thông tuần hoàn bắt đầu nhanh nhất",
-      "intro": "Chúng ta không cần chờ cả một thị trấn đổi tiền chỉ sau một đêm. Mọi người tìm đến Lotus trước tiên ở những nơi ngân hàng và đơn vị xử lý thẻ đang cắt cổ hoặc đóng cửa với họ:",
+      "intro": "Chúng ta không cần chờ cả một thị trấn chuyển đổi chỉ sau một đêm. Mọi người tìm đến Lotus trước tiên ở bất cứ nơi nào ngân hàng và đơn vị xử lý thẻ đang ép phí hoặc khóa tài khoản của họ:",
       "cards": {
         "corridors": {
           "title": "Hành lang lạm phát cao & kiều hối",
@@ -1739,7 +1754,7 @@
         "heavy": "Mạnh (4/tháng)"
       },
       "kpi": {
-        "tipping": "Bùng phát điển hình",
+        "tipping": "Mốc chuyển đổi điển hình",
         "saved": "Sớm hơn giữ 100%",
         "yr10": "Giá trị năm 10 (AVU)"
       },
@@ -2027,22 +2042,26 @@
   },
   "exchangesPage": {
     "metaTitle": "Tích hợp Lotus cho sàn giao dịch",
-    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng thử nghiệm công khai.",
+    "metaDescription": "Hướng dẫn sàn giao dịch và đơn vị lưu ký tích hợp nạp, rút Lotus (XPI) và lập chỉ mục Chronik trên mạng chính, sau khi kiểm định trên mạng thử nghiệm công khai.",
     "backToDevelopers": "Nhà phát triển",
     "heading": "Tích hợp Lotus cho sàn giao dịch",
-    "leadBefore": "Chỉ dành cho mạng thử nghiệm công khai: chưa bật nạp tiền mạng chính. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng thử nghiệm dùng địa chỉ Bech32m txpi1 (xpi1 trên mạng chính), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
+    "leadBefore": "Mạng chính Lotus đã hoạt động. Hướng dẫn này bao quát mọi thứ mà đội ngũ sàn giao dịch hoặc lưu ký cần để tích hợp và kiểm chứng nạp, rút và hạch toán Lotus (XPI). Mạng chính dùng địa chỉ Bech32m xpi1 (txpi1 trên mạng thử nghiệm), không bao giờ lẫn với địa chỉ lotus_ của Lotus Legacy, và mọi thứ đều chạy trên cùng một nút",
     "leadAfter": "cùng trình lập chỉ mục Chronik tích hợp sẵn.",
     "parameters": {
       "heading": "Tham số mạng & các mốc ghim tích hợp",
-      "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy, điểm kiểm tra block-one và định danh ký",
+      "introBefore": "Kiểm định tích hợp của bạn trên testnet Lotus trước (XPI thử nghiệm không có giá trị tiền mặt), sau đó ghim bản phát hành mainnet đã phê duyệt, mã băm khối khởi thủy và định danh ký",
       "introAfter": "trước khi mở thị trường sản xuất.",
       "colParam": "Tham số",
       "colSpec": "Quy cách",
       "colRequirement": "Yêu cầu vận hành",
       "pins": {
         "addressPrefix": {
-          "param": "Tiền tố địa chỉ (testnet)",
+          "param": "Tiền tố địa chỉ (mainnet / testnet)",
           "note": "Xác thực khớp với mạng đã ghim trước khi cấp địa chỉ nạp."
+        },
+        "genesis": {
+          "param": "Khối khởi thủy của mainnet",
+          "note": "Hãy kiểm tra rằng nút của bạn trả về đúng mã băm này cho khối 0 trước khi nhận tiền nạp."
         },
         "baseUnit": {
           "param": "Đơn vị hạch toán cơ sở",
@@ -2076,7 +2095,7 @@
       "step1": {
         "title": "Ghim nút & Chronik khi khởi động",
         "p1": "Chạy một bản phát hành",
-        "p2": "đã rà soát cùng trình lập chỉ mục Chronik tích hợp sẵn. Ở mọi lần khởi động hoặc khởi động lại, hãy kiểm tra khẳng định khối khởi thủy, điểm kiểm tra block-one, định danh ký",
+        "p2": "đã rà soát cùng trình lập chỉ mục Chronik tích hợp sẵn. Ở mọi lần khởi động hoặc khởi động lại, hãy kiểm tra khẳng định khối khởi thủy, định danh ký",
         "p3": ", tiền tố địa chỉ và bộ chọn mạng RPC. Tự động tạm dừng nạp và rút nếu bất kỳ thông số ghim nào sai lệch."
       },
       "step2": {
@@ -2175,7 +2194,7 @@
   },
   "legacyPage": {
     "metaTitle": "Lotus Legacy",
-    "metaDescription": "Kho lưu trữ bản phát hành nút mạng, mã kiểm tra SHA-256 và đặc tả giao thức v1 cho Lotus Legacy (Lotus v1).",
+    "metaDescription": "Lý do ngừng cung cấp bản tải nút Lotus Legacy, cùng các đặc tả giao thức v1 được lưu trữ của Lotus Legacy (Lotus v1).",
     "banner": {
       "aria": "Thông báo lưu trữ",
       "strong": "Tài liệu lưu trữ:",
@@ -2184,17 +2203,13 @@
       "domainNoticeLink": "Xem Thông báo Tên miền Chính thức & Nguồn gốc →"
     },
     "heading": "Lotus Legacy",
-    "lead": "Bản nhị phân nút mạng, mã kiểm tra và đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
-    "releases": {
-      "heading": "Bản phát hành nút mạng · v11.6.1",
-      "intro": "Do Give Lotus phát hành ngày 14 tháng 10 năm 2026 cho những ai vẫn đang chạy nút mạng Lotus Legacy. Luôn đối chiếu mã băm SHA-256 với danh sách của nhà phát hành trước khi chạy tệp nhị phân.",
-      "macosLink": "Lotus Legacy v11.6.1 · macOS cho Apple silicon (.tar.gz)",
-      "linuxLink": "Lotus Legacy v11.6.1 · Linux cho x86-64 (.tar.gz)",
-      "releaseNotesLink": "Lotus Legacy v11.6.1 · ghi chú phát hành và mã nguồn lưu trữ",
-      "checksumsLink": "Mã kiểm tra SHA-256",
-      "verifyHeading": "Kiểm chứng tệp tải về",
-      "verifyBefore": "Đối chiếu mã băm SHA-256 của gói tải về với dòng tương ứng trong",
-      "verifyAfter": ". Trên macOS, chạy lệnh từ thư mục chứa tệp tải xuống:"
+    "lead": "Đặc tả giao thức lưu trữ cho Lotus Legacy (Lotus v1). Số dư trên chuỗi lotus_ cũ giữ nguyên ở v1 và không chuyển sang mạng chính xpi1 khởi tạo mới.",
+    "retired": {
+      "heading": "Các bản tải nút Lotus Legacy đã ngừng cung cấp",
+      "body": "Chuỗi Lotus Legacy hiện do hai nhóm riêng biệt duy trì, và mỗi nhóm đã thay đổi luật. Nút Legacy cuối cùng chúng tôi phát hành, bản 12.8, không triển khai bộ thay đổi nào trong hai bộ đó, nên không còn theo được chuỗi nào. Chúng tôi không còn cung cấp nó tại đây.",
+      "lotusRoot": "Lotus Root (LotusDevOrg, dòng 12.5) đã biến Legacy thành chuỗi đào gộp vào ngày 16 tháng 12 năm 2026. Giờ đây các khối phải được neo vào khối của Bitcoin, eCash, Bitcoin Cash hoặc Litecoin, kèm giới hạn về số khối liên tiếp mà mỗi chuỗi mẹ được đào.",
+      "lotusia": "Lotusia (LotusiaStewardship, dòng 12.2) yêu cầu, từ ngày 21 tháng 12 năm 2026, mọi giao dịch phải kết thúc bằng một đầu ra đánh dấu cố định có giá trị −2 sats, và gắn mỗi chữ ký với chuỗi của riêng mình. Nhóm thêm các luật này để chống phát lại, sao cho một giao dịch tạo cho chuỗi của họ không thể bị lặp lại trên chuỗi Lotus Root.",
+      "closing": "Chúng tôi không duy trì chuỗi nào trong hai chuỗi này. Công việc của chúng tôi là Lotus, ra mắt từ một khối khởi nguyên mới vào ngày 21 tháng 12 năm 2026. Coin trên Lotus Legacy vẫn nằm trên chuỗi Legacy mà bạn theo; về phần mềm nút, hãy tìm đến những người duy trì chuỗi đó."
     },
     "specs": {
       "heading": "Đặc tả giao thức (Lotus v1)",
@@ -2537,7 +2552,7 @@
       "householdsLabel": "Số hộ gia đình mô phỏng",
       "householdsHint": "Điều chỉnh quy mô từ ngôi làng 50 hộ đến thị trấn 1.000 hộ.",
       "lotusMonopolyLabel": "Khởi chạy Lotus ở mức độc quyền 100%",
-      "lotusMonopolyHint": "Mặc định tắt, nên Lotus thừa hưởng đúng phân bố tài sản ban đầu như tiền pháp định. Bật lên để trao cho 1 người giữ 100% toàn bộ XPI và xem hoạt động đào cùng giao thương có phá vỡ được thế độc quyền không."
+      "lotusMonopolyHint": "Tắt theo mặc định, để Lotus kế thừa đúng phân bổ tài sản ban đầu như tiền pháp định. Bật lên để trao cho 1 người nắm giữ 100% toàn bộ XPI và xem khai thác cùng giao thương có phá vỡ thế độc quyền hay không."
     },
     "presets": {
       "current_2026": "Hiện tại 2026",
@@ -2649,7 +2664,7 @@
     "after": {
       "cyclesHeading": "Vì sao Ủy ban Lãi suất và Điều chỉnh CPI khuếch đại dao động",
       "cyclesP1": "Các ủy ban ngân hàng trung ương luôn lái xe bằng gương chiếu hậu. Trước tiên, suy thoái phải hiện lên trên các báo cáo nhìn về quá khứ. Sau đó ủy ban mới họp và bỏ phiếu, rồi mất thêm 9 đến 18 tháng nữa mức lãi suất mới thực sự chạm tới khoản vay mua nhà và bảng lương. Đến lúc đó nền kinh tế đã đảo chiều rồi. Như Milton Friedman từng cảnh báo nhiều thập kỷ trước, chính sách tùy nghi với độ trễ dài và khó lường thường bơm kích thích ngay giữa đà phục hồi và siết chặt đúng lúc suy giảm, khiến chu kỳ bùng nổ rồi sụp đổ tệ hơn cả khi không ai đụng vào cần gạt.",
-      "cyclesP2": "CPI tiêu đề cũng chẳng phải hằng số vật lý. Một ủy ban chọn món nào vào rổ hàng và tráo sang món thay thế rẻ hơn mỗi khi thịt bò hay tiền thuê nhà tăng vọt. Vì lạm phát báo cáo thấp hơn mức gia đình thực trả ở quầy thu ngân, tiền lương tụt lại sau thực tế còn chính sách lãi suất lỏng hơn mức người tiết kiệm tưởng. Người lao động âm thầm mất sức mua trong khi biểu đồ chính thức trông vẫn êm ả.",
+      "cyclesP2": "Chỉ số CPI công bố cũng không phải là một hằng số vật lý. Một ủy ban chọn những gì vào giỏ hàng và thay bằng mặt hàng rẻ hơn mỗi khi thịt bò hay tiền thuê nhà tăng vọt. Vì lạm phát báo cáo thấp hơn thực tế các gia đình phải trả tại quầy thu ngân, tiền lương tụt lại sau thực tế và chính sách lãi suất lỏng hơn người tiết kiệm nghĩ. Người lao động mất dần sức mua trong khi biểu đồ chính thức trông có vẻ êm ả.",
       "cyclesP3": "Lotus đi ngược lại hoàn toàn. Không ủy ban tiền tệ nào ấn định lãi suất, và không ai có quyền viết lại rổ giá chính thức. Nguồn cung tuân theo lịch trình Proof-of-Work công khai, kiểm chứng được, kết hợp quỹ dự trữ khởi tạo giảm dần với phần đuôi neo theo công sức mạng lưới gần đây mà không có độ trễ chính trị, để các gia đình yên tâm tính kế nhiều năm tới.",
       "healthyHeading": "Tiền tệ Lành mạnh Cần Gì",
       "healthyLead": "Hãy tạm quên mã giao dịch và biểu tượng coin đi một giây. Tiền lành mạnh có vài đặc tính cấu trúc giúp một thị trấn thoát khỏi guồng quay nợ nần:",
@@ -2938,11 +2953,11 @@
   "currencyComp": {
     "meta": {
       "title": "Phòng thí nghiệm Cạnh tranh Tiền tệ & Định luật Thiers | Lotus (XPI)",
-      "description": "Đặt USD, Bitcoin (BTC) và Lotus (XPI) cạnh tranh trong cùng một thị trấn. Xem khi nào thói quen hằng ngày giữ chân đồng đô la, và khi nào Định luật Thiers xoay chuyển thương mại địa phương."
+      "description": "Đặt USD, Bitcoin (BTC) và Lotus (XPI) cạnh nhau trong cùng một thị trấn. Xem khi nào thói quen hàng ngày giữ chặt đồng đô la, và khi nào Định luật Thiers chuyển giao dịch địa phương sang XPI."
     },
     "hero": {
       "eyebrow": "Phòng thí nghiệm tiền tệ tương tác · Định luật Thiers",
-      "title": "USD đấu Bitcoin đấu Lotus: khi nào đồng tiền đổi ngôi?",
+      "title": "USD vs. Bitcoin vs. Lotus: khi nào tiền chuyển đổi?",
       "lead": "Bắt đầu với {count} hộ gia đình và cửa tiệm địa phương ở mức 0% Lotus (XPI), 95% USD và 5% BTC. Kéo tăng hoặc giảm lạm phát, ma sát ngân hàng, đào bằng máy nhàn rỗi và thói quen dùng tiền pháp định để xem khi nào đô la giữ vững mặt phố và khi nào người dân quay lưng."
     },
     "challenge": {
@@ -2989,8 +3004,8 @@
     },
     "kpis": {
       "xpiCheckoutLabel": "Chấp nhận XPI",
-      "tippedDelta": "Đảo chiều vào Tháng {month}",
-      "notTippedDelta": "Chưa vượt ngưỡng",
+      "tippedDelta": "Chuyển đổi ở Tháng {month}",
+      "notTippedDelta": "Chưa chuyển đổi",
       "usdCheckoutLabel": "Chấp nhận USD",
       "debtTrappedDelta": "{pct}% mắc bẫy nợ",
       "btcSavingsLabel": "Thị phần tiết kiệm BTC",
@@ -3028,8 +3043,8 @@
       "legendBtc": "BTC",
       "legendXpi": "Lotus XPI",
       "tippingStart": "Mốc cơ sở Tháng 0 · 0.0% XPI",
-      "tippingCrossed": "Định luật Thiers đã đảo chiều · Tháng {month} (Năm {year})",
-      "tippingFailed": "Chưa đổi ngôi · XPI đạt {share}%",
+      "tippingCrossed": "Chuyển đổi theo Định luật Thiers · Tháng {month} (Năm {year})",
+      "tippingFailed": "Chưa chuyển đổi · XPI ở {share}%",
       "explainer": "Nhấp vào bất kỳ ô vuông nào (hoặc di chuyển bằng phím mũi tên) để xem vai trò, tiền thu ngân, chỉ số tài sản thực và tháng chuyển đổi của người đó. Hãy để ý cách XPI lớn lên trong các cụm khu phố dày đặc trước khi lan khắp thị trấn, hoặc chững lại hoàn toàn mỗi khi USD giữ được sự êm ả.",
       "cellMeta": "{belief} · θ={threshold}% · {switched}",
       "legendDual": "Song song: USD + XPI"
@@ -3039,7 +3054,7 @@
       "seriesUsd": "USD",
       "seriesBtc": "BTC",
       "seriesXpi": "Lotus XPI",
-      "tippingMarker": "Điểm đảo chiều Định luật Thiers (Tháng {month})",
+      "tippingMarker": "Chuyển đổi theo Định luật Thiers (Tháng {month})",
       "checkoutTitle": "Tỷ lệ chấp nhận tiền tệ (có thể cộng >100%)",
       "checkoutAriaLabel": "Chuỗi thời gian tỷ lệ chấp nhận thanh toán hằng ngày của USD, BTC và Lotus XPI",
       "checkoutCaption": "Tỷ lệ thị trấn chấp nhận từng đồng tiền tại quầy thanh toán. Người dùng song tệ nhận cả USD lẫn XPI, nên tổng các đường có thể vượt quá 100%.",
@@ -3048,7 +3063,7 @@
       "savingsCaption": "Nơi hộ gia đình cất tiền tiết kiệm dài hạn: USD, BTC hoặc Lotus XPI. Rất nhiều người tiết kiệm kiên trì ôm BTC nhiều năm mà chẳng bao giờ dùng nó đi chợ.",
       "explainer": "Khi tiền pháp định bào mòn, người tiết kiệm chạy sang BTC để giữ giá trị nhưng né dùng nó ở quán cà phê vì biến động giá và phí L1. Khi các cụm địa phương đủ dày, Lotus XPI chiếm lấy quầy thu ngân.",
       "bandLegend": "Dải XPI p10 đến p90 (11 hạt giống)",
-      "bandSummary": "Dải đa hạt giống: {rate}% trong 11 hạt giống đổi ngôi · Tháng {month} biên độ XPI {p10}% đến {p90}%",
+      "bandSummary": "Dải đa hạt giống: {rate}% trong 11 hạt giống chuyển đổi · Tháng {month} dải XPI {p10}% đến {p90}%",
       "empiricalBenchmark": "Tại Argentina, tiền pháp định mất {arsLoss}% sức mua từ 2015 đến 2025 (INDEC/IMF). Trong cùng giai đoạn, chi tiêu bán lẻ hằng ngày bằng BTC trên toàn cầu chỉ quanh mức {btcCheckout}% (Fed SHED / River 2024), dù mức độ tiết kiệm bằng BTC rất rộng.",
       "xpiPriceTitle": "Giá XPI Theo Thời Gian (AVU)",
       "xpiPriceAriaLabel": "Chuỗi thời gian sức mua của Lotus XPI tính theo AVU",
@@ -3110,7 +3125,7 @@
       "thiersHeading": "Định luật Thiers so với Sự khóa chặt của Đồng tiền Hiện hữu",
       "thiersP1": "Định luật Gresham xảy ra khi luật tiền pháp định ép mọi người nhận đồng tiền xấu đúng mệnh giá, nên ai cũng tiêu tiền xấu và giấu tiền tốt. Bỏ tỷ giá cứng đi thì Định luật Thiers chạy theo chiều ngược lại: một khi lạm phát hay ma sát ngân hàng vượt sức chịu đựng của khu phố, người dân và cửa tiệm sẽ bỏ tiền pháp định rệu rã để sang đồng tiền vững chắc hơn.",
       "thiersP2": "Tuy vậy, thói quen lại kéo theo chiều ngược lại mỗi khi tiền pháp định còn êm ả. Dưới cấu hình USD Êm ả (lạm phát 2%, kiểm soát tối thiểu), XPI hầu như đứng yên ở đa số hạt giống. Bảng lương, tiền thuê nhà và ma sát khởi đầu nguội giữ gần như tất cả ở lại với đô la. Mọi mô hình trung thực đều phải phơi bày điểm thất bại đó, vì tiền lành mạnh không bao giờ thắng bằng mơ mộng.",
-      "thiersP3": "Vì sao có thị trấn đổi ngôi còn nơi khác lại giậm chân tại chỗ? Cần đủ cả hai mảnh ghép: nỗi đau thực sự ở đồng tiền hiện hữu, và lối vào không cần vốn (đào bằng máy nhàn rỗi và tặng ngang hàng) để dựng nên các cụm cửa tiệm dày đặc thay vì rải rác vài người giữ đơn độc trên bản đồ.",
+      "thiersP3": "Vì sao một số thị trấn chuyển đổi trong khi nơi khác chững lại? Cần hai yếu tố cùng lúc: sức ép thực sự từ đồng tiền hiện tại và một lối vào không cần vốn (khai thác bằng phần cứng nhàn rỗi và tặng nhau trực tiếp) giúp tạo ra các cụm cửa hàng địa phương dày đặc thay vì những người nắm giữ đơn lẻ rải rác.",
       "splitHeading": "Vì sao Bitcoin và Lotus chia đôi Tiết kiệm và Thanh toán",
       "splitLead": "Thị trấn ngoài đời hiếm khi dùng một đồng tiền cho mọi việc. Một khi tách ngăn kéo thu ngân khỏi ống heo tiết kiệm, ba phân khúc rõ rệt hiện ra:",
       "pillarUsdTitle": "USD: hạ tầng hiện hữu và sự trói buộc của nợ",
@@ -3264,7 +3279,7 @@
         "skeptics": {
           "audience": "Gửi những người hoài nghi",
           "question": "“Tiền trung thực có tạo ra một xã hội không tưởng không?”",
-          "answer": "Không. Quy tắc tốt hơn phục vụ cộng đồng chứ không đúc ra những tấm lòng trung tín. Tín dụng tư nhân, phán đoán sai lầm và chênh lệch năng lực vẫn sẽ tồn tại. Chúng chỉ không còn được trợ cấp bằng cách âm thầm pha loãng mọi người tiết kiệm trên Trái Đất."
+          "answer": "Không. Quy tắc tốt hơn phục vụ cộng đồng, chứ không tạo ra tấm lòng trung thực. Tín dụng tư nhân, phán đoán sai lầm và chênh lệch kỹ năng vẫn sẽ tồn tại. Chúng chỉ ngừng được trợ cấp bằng cách pha loãng mọi người tiết kiệm trên Trái Đất."
         }
       }
     },
@@ -3377,7 +3392,7 @@
       "xpiAcceptSub": "Những người có thể trả hoặc nhận thanh toán bằng XPI",
       "bilateralLabel": "Giá trị của 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
-      "argLabel": "Điểm đảo chiều phổ cập",
+      "argLabel": "Chuyển đổi chấp nhận",
       "argSub": "Ban đầu chậm rãi, rồi bùng nổ đồng loạt",
       "citation": "Bộ dữ liệu chính xác từ Economic Rapture (app/data/economic-rapture-presets.json · cân bằng AVU 32 thợ đào).",
       "takeaway": "Chúng ta không cần thuyết phục cả đất nước trước. Chỉ cần đủ nhiều người bình thường cùng giao thương bằng đồng tiền trung thực, phần còn lại của nền kinh tế sẽ phải bước tới gặp chúng ta.",
@@ -3798,8 +3813,8 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Trạng thái testnet Lotus trực tiếp và thông số giao thức",
-    "liveLabel": "Testnet trực tiếp",
+    "ariaLabel": "Trạng thái mainnet Lotus trực tiếp và thông số giao thức",
+    "liveLabel": "Mainnet trực tiếp",
     "fallbackLabel": "Giao thức đã xác minh",
     "heightLabel": "Chiều cao khối",
     "heightValue": "#{height}",
@@ -3832,11 +3847,11 @@
         "badge": "Kiểm tra tiền ký",
         "summary": "Trước khi ký, Vase kiểm tra từng đầu vào cùng số tiền gửi đi, địa chỉ tiền thừa và chi phí tính toán tĩnh (cu). Bạn xem trước chính xác giao dịch mà không có bất kỳ khoản phí ẩn nào.",
         "field1Label": "UTXO chi tiêu",
-        "field1Value": "1.250000 XPI (a84c…91e2:0)",
+        "field1Value": "{input} XPI (a84c…91e2:0)",
         "field2Label": "Người nhận & tiền thừa",
-        "field2Value": "1.000000 XPI → txpi1q…9v4k · 0.249713 XPI tiền thừa",
+        "field2Value": "{amount} XPI → txpi1q…9v4k · {change} XPI tiền thừa",
         "field3Label": "Bảo toàn & phí",
-        "field3Value": "0.000287 XPI phí · đốt 50% · 0 rủi ro hoàn tác"
+        "field3Value": "{fee} XPI phí · đốt 50% · 0 rủi ro hoàn tác"
       },
       "sign": {
         "short": "2. Ký Schnorr BIP-340",
@@ -3878,19 +3893,19 @@
   },
   "guidesPage": {
     "metaTitle": "Hướng dẫn vận hành",
-    "metaDescription": "Hướng dẫn thực hành về staking XPI trên Snowstorm, bỏ phiếu ngân quỹ, vận hành pool đào Lotus, đào solo và chạy full node kèm Chronik.",
+    "metaDescription": "Hướng dẫn thực hành về staking XPI trong Avalanche, bỏ phiếu ngân quỹ, vận hành pool đào Lotus, đào solo và chạy full node kèm Chronik.",
     "heading": "Hướng dẫn vận hành",
-    "lead": "Tài liệu thực tế để vận hành hạ tầng Lotus: staking XPI trên Snowstorm, bỏ phiếu chính sách ngân quỹ, chạy pool PPLNS, đào solo bằng GPU hoặc CPU và vận hành full node kèm Chronik.",
+    "lead": "Tài liệu thực tế để vận hành hạ tầng Lotus: staking XPI trong Avalanche, bỏ phiếu chính sách ngân quỹ, chạy pool đào tích hợp sẵn, trả cho mỗi share được chấp nhận đúng một lần trong coinbase của một khối mà pool tìm được sau đó, đào solo bằng GPU hoặc CPU và vận hành full node kèm Chronik.",
     "categories": {
       "staking": {
-        "eyebrow": "Snowstorm & Quản trị",
+        "eyebrow": "Avalanche & Quản trị",
         "title": "Staking & Bỏ phiếu ngân quỹ",
         "description": "Đặt cược các UTXO thông thường đã xác nhận để bỏ phiếu trong cơ chế chung cuộc Avalanche, ủy quyền khóa chính ngoại tuyến và cấu hình chính sách ngân quỹ."
       },
       "mining": {
         "eyebrow": "Bằng chứng công việc",
         "title": "Đào coin & Pool đào",
-        "description": "Chạy pool PPLNS tích hợp sẵn trong lotusd hoặc đào solo bằng lotus-miner-cli trên GPU và CPU."
+        "description": "Chạy pool đào tích hợp sẵn trong lotusd, trả cho mỗi share được chấp nhận đúng một lần trong coinbase của một khối mà pool tìm được sau đó, hoặc đào solo bằng lotus-miner-cli trên GPU và CPU."
       },
       "nodes": {
         "eyebrow": "Hạ tầng",
@@ -4058,6 +4073,36 @@
     "privacyLink": "Chính sách quyền riêng tư",
     "securityHeading": "Nhắc nhở bảo mật",
     "securityBody": "Đội ngũ hỗ trợ Lotus và Vase không bao giờ yêu cầu cụm từ hạt giống, khóa riêng tư hay các phần khôi phục của bạn. Đừng bao giờ chia sẻ chúng với bất kỳ ai."
+  },
+  "donatePage": {
+    "metaTitle": "Quyên góp",
+    "metaDescription": "Vì sao Lotus cần đô la Mỹ ngay lúc này, và các hạng Patreon chi trả cho việc phát triển.",
+    "eyebrow": "Quyên góp",
+    "headingFirst": "Lotus miễn phí.",
+    "headingSecond": "Xây dựng nó tốn đô la.",
+    "lead": "Tư cách thành viên miễn phí và sẽ luôn miễn phí. Dùng Lotus miễn phí và sẽ luôn miễn phí. Công sức phía sau được trả bằng đô la, và những người ủng hộ trên Patreon chi trả.",
+    "whyHeading": "Vì sao là đô la, và vì sao là bây giờ",
+    "reasons": {
+      "bills": {
+        "title": "Hóa đơn tính bằng đô la.",
+        "body": "Máy chủ, máy build, tên miền và phí cửa hàng ứng dụng được tính hằng tháng bằng đô la. XPI chưa thể trả được."
+      },
+      "market": {
+        "title": "XPI chưa có thị trường.",
+        "body": "Mạng chính bắt đầu ngày 21 tháng 12 năm 2026. Chưa có nơi nào để đổi XPI lấy đô la."
+      },
+      "treasury": {
+        "title": "Chúng tôi không bán quỹ dự trữ.",
+        "body": "Chúng tôi muốn được người ủng hộ tài trợ hơn là bán coin để trang trải chi phí."
+      },
+      "time": {
+        "title": "Đô la mua thời gian phát triển.",
+        "body": "Kỹ sư làm toàn thời gian cho node, Vase, Explorer và trình biên dịch."
+      }
+    },
+    "tiersHeading": "Chọn một hạng",
+    "join": "Tham gia trên Patreon ↗",
+    "closing": "Dùng Lotus miễn phí. Ủng hộ nếu bạn có thể."
   },
   "specPage": {
     "titleSuffix": "Đặc tả",
@@ -4329,5 +4374,16 @@
       "downloadsLink": "Đi tới Tải xuống & SHA256SUMS →",
       "faqLink": "Đọc toàn bộ Câu hỏi thường gặp →"
     }
+  },
+  "citizensNetwork": {
+    "label": "Mạng Lotus",
+    "mainnet": "Mainnet",
+    "testnet": "Testnet",
+    "pasteHint": "Mở mục Nhận trong Vase trên {network}, rồi dán địa chỉ của bạn vào đây.",
+    "addressLabel": "Địa chỉ nhận trên {network}",
+    "newAddressLabel": "Địa chỉ nhận mới trên {network}",
+    "invalidAddress": "Hãy dán địa chỉ nhận trên {network} hiển thị trong Vase. Địa chỉ bắt đầu bằng {prefix}.",
+    "openVase": "Mở Vase (thẻ mới)",
+    "unavailable": "Citizens hiện không kết nối được với {network}. Vui lòng thử lại sau."
   }
 }

@@ -358,7 +358,11 @@ export async function walletCheckpoint({
         },
         timeoutMs,
       );
-      if (!response.ok) throw new Error('Vase could not verify the network.');
+      if (!response.ok) {
+        const err = new Error('Vase could not verify the network.');
+        err.httpStatus = response.status;
+        throw err;
+      }
       const identity = await response.json();
       const checkpoint = await verifiedCheckpoint(
         new Response(JSON.stringify(identity), {
@@ -500,7 +504,11 @@ function localRegtestProfileFromIdentity(identity) {
 }
 
 async function verifiedCheckpoint(response, targetNetwork = activeNetworkState) {
-  if (!response.ok) throw new Error('Vase could not verify the network.');
+  if (!response.ok) {
+    const err = new Error('Vase could not verify the network.');
+    err.httpStatus = response.status;
+    throw err;
+  }
   const identity = await response.json();
   const mismatch = new Error('The node does not match this wallet’s network and checkpoint.');
   if (!profile) {
@@ -561,6 +569,16 @@ export function qualifiedAccountWalletChain(checkpoint, record = null) {
       || !walletOrigin || location.origin !== walletOrigin
       || !selectWalletAccountRealm(import.meta.env.VITE_LOTUS_ACCOUNT_REALMS, location.origin)) {
     throw new Error('This wallet network is not qualified for shared account backups.');
+  }
+  const chainBound = chainBoundBackupChain(profileId, verifiedProfile);
+  return record && matchWalletChain(record.scope, chainBound) ? chainBound : networkBackupChain(verifiedProfile);
+}
+
+export function extensionAccountWalletChain(checkpoint, record = null) {
+  if (!isExtensionOrigin || !hostedPayments || import.meta.env.VITE_VASE_SHARED_ACCOUNT !== '1'
+      || !verifiedProfile || !activeNetworkState?.features.accountBackups || checkpoint !== checkpointHash(verifiedProfile)
+      || !walletOrigin) {
+    throw new Error('This wallet network is not qualified for extension account backups.');
   }
   const chainBound = chainBoundBackupChain(profileId, verifiedProfile);
   return record && matchWalletChain(record.scope, chainBound) ? chainBound : networkBackupChain(verifiedProfile);

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -185,9 +186,11 @@ type oracleService struct {
 	id               identity
 	hashOrder        string
 	testnetReference bool
+	basis            rewardBasis
 	readNative       nativeReadFunc
 	readStats        statsReadFunc
 	recheck          recheckFunc
+	mempool          *mempoolReader // nil: the stats mempool figure is null
 	now              func() time.Time
 
 	cacheMu    sync.Mutex
@@ -195,7 +198,7 @@ type oracleService struct {
 	cacheOrder []string
 }
 
-func newOracleService(id identity, hashOrder string, testnetReference bool, readNative nativeReadFunc, readStats statsReadFunc, recheck recheckFunc) *oracleService {
+func newOracleService(id identity, hashOrder string, testnetReference bool, basis rewardBasis, readNative nativeReadFunc, readStats statsReadFunc, recheck recheckFunc) *oracleService {
 	if hashOrder == "" {
 		hashOrder = defaultNodeHashOrder
 	}
@@ -203,6 +206,7 @@ func newOracleService(id identity, hashOrder string, testnetReference bool, read
 		id:               id,
 		hashOrder:        hashOrder,
 		testnetReference: testnetReference,
+		basis:            basis,
 		readNative:       readNative,
 		readStats:        readStats,
 		recheck:          recheck,
@@ -523,11 +527,9 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 	qualified := true
 	var index uint64
 	cursor := ""
+	// The node binds a cursor to the page size that issued it.
+	ps := min(uint64(outputPageSize), outCount)
 	for index < outCount {
-		ps := uint64(outputPageSize)
-		if rem := outCount - index; rem < ps {
-			ps = rem
-		}
 		q := url.Values{"page_size": {strconv.FormatUint(ps, 10)}}
 		if cursor != "" {
 			q.Set("cursor", cursor)
@@ -549,7 +551,7 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 			Exhausted  bool    `json:"exhausted"`
 			NextCursor *string `json:"next_cursor"`
 		}
-		if json.Unmarshal(rawOuts, &outPage) != nil || uint64(len(outPage.Items)) != ps {
+		if json.Unmarshal(rawOuts, &outPage) != nil || uint64(len(outPage.Items)) != min(ps, outCount-index) {
 			return nil, false, errors.New("invalid coinbase output page")
 		}
 		for _, out := range outPage.Items {
@@ -690,6 +692,40 @@ func selectForUnix(schedule []sourceRecord, unixTime int64) *sourceRecord {
 	return chosen
 }
 
+// rewardBasis names what an energy-spend reference divides by: a fraction of
+// each priced block's native coinbase payout, or a verified miner reward the
+// explorer cannot observe (no payout known, so the reference stays null).
+type rewardBasis struct {
+	name     string
+	num, den int64
+}
+
+var (
+	// rewardShare is the owner's chosen basis for every priced network
+	// (mainnet and the public testnet): half of the native coinbase payout.
+	rewardShare      = rewardBasis{name: "native_coinbase_payout_share", num: 1, den: 2}
+	unobservedReward = rewardBasis{name: "verified_miner_reward"}
+)
+
+// usesPayout reports whether the basis prices blocks by their coinbase payout.
+func (b rewardBasis) usesPayout() bool { return b.den > 0 }
+
+// share returns floor(payout × num / den), the basis atoms for a summed payout.
+func (b rewardBasis) share(payout *big.Int) *big.Int {
+	if payout == nil || !b.usesPayout() {
+		return nil
+	}
+	return new(big.Int).Quo(new(big.Int).Mul(payout, big.NewInt(b.num)), big.NewInt(b.den))
+}
+
+// describe adds the basis name and, for a payout share, its exact ratio.
+func (b rewardBasis) describe(into map[string]any) {
+	into["reward_basis"] = b.name
+	if b.usesPayout() {
+		into["reward_share"] = map[string]any{"numerator": strconv.FormatInt(b.num, 10), "denominator": strconv.FormatInt(b.den, 10)}
+	}
+}
+
 type workGroup struct {
 	time   int64
 	work   *big.Int
@@ -708,7 +744,7 @@ type referenceResult struct {
 	contributions    []map[string]any
 }
 
-func computeOracleReference(groups []workGroup, elecSched, effSched []sourceRecord) referenceResult {
+func computeOracleReference(groups []workGroup, basis rewardBasis, elecSched, effSched []sourceRecord) referenceResult {
 	energy := new(big.Rat)
 	usd := new(big.Rat)
 	payout := big.NewInt(0)
@@ -834,6 +870,8 @@ func computeOracleReference(groups []workGroup, elecSched, effSched []sourceReco
 		energyOut = energy
 	}
 	if payoutOK {
+		payout = basis.share(payout)
+		payoutOK = payout != nil
 		payoutOut = payout
 	}
 	if payoutOK && payout.Sign() > 0 && len(groups) > 0 {
@@ -863,8 +901,8 @@ func computeOracleReference(groups []workGroup, elecSched, effSched []sourceReco
 		if c.work != nil {
 			wStr = c.work.String()
 		}
-		if c.payout != nil {
-			pStr = c.payout.String()
+		if p := basis.share(c.payout); p != nil {
+			pStr = p.String()
 		}
 		contribList = append(contribList, map[string]any{
 			"efficiency_observation_id":  c.eff,
@@ -888,7 +926,7 @@ func computeOracleReference(groups []workGroup, elecSched, effSched []sourceReco
 	}
 }
 
-func oracleMethodologyPayload(testnet bool, id identity) map[string]any {
+func oracleMethodologyPayload(testnet bool, basis rewardBasis, id identity) map[string]any {
 	netName := "other"
 	if testnet {
 		netName = "testnet"
@@ -900,7 +938,7 @@ func oracleMethodologyPayload(testnet bool, id identity) map[string]any {
 	if id.BlockOne != "" {
 		b1 = id.BlockOne
 	}
-	return map[string]any{
+	payload := map[string]any{
 		"methodology_version": oracleMethodologyVersion,
 		"kind":                "energy_spend_reference",
 		"market_price":        false,
@@ -939,9 +977,14 @@ func oracleMethodologyPayload(testnet bool, id identity) map[string]any {
 		"precision":            "Exact integer/rational arithmetic, rounded once to 24 significant decimal digits, no exponent notation.",
 		"historical_selection": "UTC native block timestamp; revised observations by default, optional as_known_at restricts to recorded verified availability. Latest prior observation is used with effective date and freshness visible; no future backfill.",
 		"source_freshness":     "Monthly retail observation current if effective period end age <=100 days, verified age <=14 days, and persistent source health permits. Baseline is not live ingestion. Measured complete-trial efficiency requires curated source health and an effective date at most 365 days old. Model assumptions are not measured benchmarks.",
-		"limits":               "Gross native coinbase payout is a testnet proxy, excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.",
+		"limits":               "Native coinbase payout share excludes genesis; not miner reward allocation or gross issuance. Unknown accounting remains null.",
 		"merchant_policy":      "No market, guarantee, redemption, acceptance discount, markup, treasury limit or quote lock is set by this oracle. Public testnet is noncommercial.",
 	}
+	basis.describe(payload)
+	if basis.usesPayout() {
+		payload["reward_basis_rule"] = fmt.Sprintf("matching_reward_atoms = floor(sum of priced native coinbase payout atoms × %d/%d); genesis excluded.", basis.num, basis.den)
+	}
+	return payload
 }
 
 type oracleCursor struct {
@@ -1174,6 +1217,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 
 	obs, err := o.collect(ctx, windowBlocks)
 	if err != nil {
+		log.Printf("collect %d blocks for %s: %v", windowBlocks, route, err)
 		return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Qualified economic source or chain history is temporarily unavailable.", nil)
 	}
 	if obs.snapshot.Epoch != verified.Epoch || obs.snapshot.Generation != verified.Generation ||
@@ -1186,14 +1230,11 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 		return oracleEnvelopeErr(http.StatusConflict, "stale_snapshot", "The oracle snapshot changed.", &obs)
 	}
 	if route == "/oracle/methodology" {
-		return oracleEnvelopeOK(obs, oracleMethodologyPayload(o.testnetReference, o.id))
+		return oracleEnvelopeOK(obs, oracleMethodologyPayload(o.testnetReference, o.basis, o.id))
 	}
 
 	observedAt := now.Format(time.RFC3339Nano)
-	rewardBasis := "verified_miner_reward"
-	if o.testnetReference {
-		rewardBasis = "native_coinbase_payout"
-	}
+	rewardBasis := o.basis
 
 	var dataset *oracleDataset
 	var singleData any
@@ -1227,7 +1268,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 		dataset = &ds
 		rev := series.Revision
 		historyRevision = &rev
-		items = buildDurableItems(series, ds, route, o.testnetReference, asKnownAt)
+		items = buildDurableItems(series, ds, route, o.basis, asKnownAt)
 		historyCoverage = buildDurableHistoryCoverage(series, rangeFrom, rangeTo, interval)
 	} else if route == "/stats" {
 		statsData := computeNetworkStatsData(obs.blocksAsc, windowBlocks, observedAt)
@@ -1257,6 +1298,11 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 			}
 		}
 		statsData["accounting"] = accounting
+		if o.mempool != nil {
+			if m, ok := o.mempool.stats(ctx); ok {
+				statsData["mempool"] = m
+			}
+		}
 		singleData = statsData
 	} else {
 		ds, err := o.loadDatasets(ctx, asKnownAtStr, sourceFrom, sourceTo, allRevisions)
@@ -1300,7 +1346,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 			effSched := selectSchedule(ds.efficiency, asKnownAt)
 			if route == "/price" {
 				priceData := computePriceSnapshotData(obs.blocksAsc, windowBlocks, observedAt, rewardBasis, elecSched, effSched)
-				qual := qualifyOracleSnapshot(priceData, o.testnetReference, ds, now)
+				qual := qualifyOracleSnapshot(priceData, o.testnetReference, o.basis, ds, now)
 				qual["profile"] = o.id.Profile
 				qual["block_one"] = o.id.BlockOne
 				priceData["qualification"] = qual
@@ -1482,7 +1528,7 @@ func buildDurableHistoryCoverage(s economicSeries, from, to, interval string) ma
 	}
 }
 
-func buildDurableItems(series economicSeries, ds oracleDataset, route string, testnet bool, asKnownAt time.Time) []any {
+func buildDurableItems(series economicSeries, ds oracleDataset, route string, basis rewardBasis, asKnownAt time.Time) []any {
 	elecSched := selectSchedule(ds.electricity, asKnownAt)
 	effSched := selectSchedule(ds.efficiency, asKnownAt)
 	out := make([]any, 0, len(series.Items))
@@ -1560,20 +1606,19 @@ func buildDurableItems(series economicSeries, ds oracleDataset, route string, te
 		}
 		bt, _ := time.Parse(economicLayout, b.BucketStart)
 		var pricedPayout *big.Int
-		if testnet {
+		if basis.usesPayout() {
 			pricedPayout = payout
 		}
-		ref := computeOracleReference([]workGroup{{time: bt.Unix(), work: work, payout: pricedPayout}}, elecSched, effSched)
+		ref := computeOracleReference([]workGroup{{time: bt.Unix(), work: work, payout: pricedPayout}}, basis, elecSched, effSched)
 		item["avu_per_xpi"] = ref.avu
 		item["usd_per_xpi"] = ref.usd
 		item["expected_work"] = b.ExpectedWork
-		if testnet {
-			item["matching_reward_atoms"] = b.GrossCoinbasePayoutAtoms
-			item["reward_basis"] = "native_coinbase_payout"
+		if ref.payout != nil {
+			item["matching_reward_atoms"] = ref.payout.String()
 		} else {
 			item["matching_reward_atoms"] = nil
-			item["reward_basis"] = "verified_miner_reward"
 		}
+		basis.describe(item)
 		item["avg_miner_reward_atoms"] = nil
 		if payout != nil && priced.Sign() > 0 {
 			item["avg_coinbase_payout_atoms"] = new(big.Int).Quo(payout, priced).String()
@@ -1734,7 +1779,7 @@ func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, ob
 	}
 }
 
-func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, observedAt, basis string, elecSched, effSched []sourceRecord) map[string]any {
+func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, observedAt string, basis rewardBasis, elecSched, effSched []sourceRecord) map[string]any {
 	start := 0
 	if len(blocksAsc) > windowBlocks {
 		start = len(blocksAsc) - windowBlocks
@@ -1752,11 +1797,11 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 		if w != nil {
 			totalWork.Add(totalWork, w)
 		}
-		if basis == "native_coinbase_payout" && b.height == 0 {
+		if basis.usesPayout() && b.height == 0 {
 			continue
 		}
 		var payout *big.Int
-		if basis == "native_coinbase_payout" {
+		if basis.usesPayout() {
 			payout = b.grossNativeCoinbasePayout
 		}
 		if w != nil && w.Sign() > 0 {
@@ -1768,7 +1813,7 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 		}
 		groups = append(groups, workGroup{time: b.time, work: w, payout: payout})
 	}
-	ref := computeOracleReference(groups, elecSched, effSched)
+	ref := computeOracleReference(groups, basis, elecSched, effSched)
 	priceCount := big.NewInt(int64(len(groups)))
 	avgExpected := "0"
 	if priceCount.Sign() > 0 {
@@ -1848,7 +1893,6 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 		"hashrate_hs":               hashrate,
 		"avg_miner_reward_atoms":    nil,
 		"assumptions": map[string]any{
-			"reward_basis":             basis,
 			"algorithm":                "BLAKE3",
 			"hardware_profile":         effProfile,
 			"efficiency_j_per_gh":      effVal,
@@ -1861,9 +1905,18 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 			"electricity_observations": formatElectricityObs(ref.rates),
 		},
 	}
-	if basis == "native_coinbase_payout" {
-		if ref.payout != nil && priceCount.Sign() > 0 {
-			res["avg_coinbase_payout_atoms"] = new(big.Int).Quo(ref.payout, priceCount).String()
+	basis.describe(res["assumptions"].(map[string]any))
+	if basis.usesPayout() {
+		gross := big.NewInt(0)
+		for _, g := range groups {
+			if g.payout == nil {
+				gross = nil
+				break
+			}
+			gross.Add(gross, g.payout)
+		}
+		if gross != nil && priceCount.Sign() > 0 {
+			res["avg_coinbase_payout_atoms"] = new(big.Int).Quo(gross, priceCount).String()
 		} else {
 			res["avg_coinbase_payout_atoms"] = nil
 		}
@@ -1871,7 +1924,7 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 	return res
 }
 
-func qualifyOracleSnapshot(data map[string]any, testnet bool, ds oracleDataset, now time.Time) map[string]any {
+func qualifyOracleSnapshot(data map[string]any, testnet bool, basis rewardBasis, ds oracleDataset, now time.Time) map[string]any {
 	assump, _ := data["assumptions"].(map[string]any)
 	rateObs, _ := assump["electricity_observations"].([]map[string]any)
 	effObs, _ := assump["efficiency_observations"].([]map[string]any)
@@ -1937,7 +1990,7 @@ func qualifyOracleSnapshot(data map[string]any, testnet bool, ds oracleDataset, 
 	}
 	avu, _ := data["avu_per_xpi"].(*string)
 	usd, _ := data["usd_per_xpi"].(*string)
-	refEligible := testnet && elecStatus == "current" && (hwFreshness == "current" || hwFreshness == "model") && avu != nil && usd != nil
+	refEligible := basis.usesPayout() && elecStatus == "current" && (hwFreshness == "current" || hwFreshness == "model") && avu != nil && usd != nil
 
 	return map[string]any{
 		"network":             netName,
@@ -1952,7 +2005,7 @@ func qualifyOracleSnapshot(data map[string]any, testnet bool, ds oracleDataset, 
 	}
 }
 
-func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval, basis string, elecSched, effSched []sourceRecord) ([]any, map[string]any) {
+func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval string, basis rewardBasis, elecSched, effSched []sourceRecord) ([]any, map[string]any) {
 	step := int64(86400)
 	if interval == "1h" {
 		step = 3600

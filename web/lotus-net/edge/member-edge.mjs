@@ -592,6 +592,11 @@ function matchPairingRoute(url, method) {
   return null
 }
 
+const WALLET_NETWORK_ROUTES = new Set([
+  'GET /api/member/wallet-address',
+  'PUT /api/member/wallet-address',
+  'GET /api/member/mining/payouts',
+])
 const HANDLE_LOOKUP_PATH = '/api/v1/citizens/handles'
 const HANDLE_LOOKUP_NAME_PATTERN = /^(?:@|%40)?[A-Za-z0-9][A-Za-z0-9_-]{1,22}[A-Za-z0-9]$/
 const HANDLE_LOOKUP_ADDRESS_PATTERN = /^[A-Za-z0-9]{1,8}1[A-Za-z0-9]{50,80}$/
@@ -655,18 +660,19 @@ function matchAllowedRoute(url, method) {
     return { kind: 'browser', route }
   }
 
-  if (route === 'GET /api/member/mining/payouts') {
-    if (!url.search) return { kind: 'browser', route }
-    const entries = Array.from(url.searchParams)
-    if (
-      entries.length === 1
-      && entries[0][0] === 'cursor'
-      && entries[0][1].length > 0
-      && entries[0][1].length <= 2048
-    ) {
-      return { kind: 'browser', route }
+  // A member has a receiving address and payout history on each Lotus
+  // network. The page names the network it is showing; without a name the
+  // account service answers for its default network.
+  if (WALLET_NETWORK_ROUTES.has(route)) {
+    const seen = new Set()
+    for (const [key, value] of url.searchParams) {
+      if (seen.has(key)) return null
+      seen.add(key)
+      if (key === 'network' && (value === 'mainnet' || value === 'testnet')) continue
+      if (key === 'cursor' && route === 'GET /api/member/mining/payouts' && value.length > 0 && value.length <= 2048) continue
+      return null
     }
-    return null
+    return { kind: 'browser', route }
   }
 
   if (route === 'GET /api/member/vase-auth/status') {

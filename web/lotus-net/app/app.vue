@@ -180,9 +180,7 @@ useHead(() => citizensApp.value && (route.path === "/citizens" || route.path.sta
 } : {})
 
 const citizensLink = { to: "/citizens/", label: "citizens" }
-const patreonUrl = "https://www.patreon.com/c/lotusnet"
 const socialLinks = [
-  { href: patreonUrl, labelKey: "navigation.supportPatreon" },
   { href: "https://discord.gg/KECbh3JEmm", text: "Discord", handle: "(Lotusia)" },
   { href: "https://t.me/TheLotusNetwork", text: "Telegram", handle: "(@TheLotusNetwork)" },
   { href: "https://x.com/givelotus", text: "X / Twitter", handle: "(@givelotus)" },
@@ -336,10 +334,11 @@ const footerColumns = computed(() => [
     title: t('navigation.socialLinks'),
     links: [
       { label: t('navigation.support'), href: toLocale('/support/') },
+      { label: t('navigation.donate'), href: toLocale('/donate/') },
       { label: t('navigation.domainNotice'), href: toLocale('/domain-notice/') },
       { label: t('navigation.privacy'), href: toLocale('/privacy/') },
       ...socialLinks.map(item => ({
-        label: item.labelKey ? t(item.labelKey) : `${item.text}${item.handle ? ' ' + item.handle : ''}`,
+        label: `${item.text}${item.handle ? ' ' + item.handle : ''}`,
         href: item.href,
         external: true,
       })),

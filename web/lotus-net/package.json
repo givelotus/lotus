@@ -28,6 +28,7 @@
     "test:citizens-sessions": "node scripts/citizens-sessions-browser.mjs",
     "test:citizens-entry": "node scripts/citizens-entry-browser.mjs",
     "test:citizens-account": "node scripts/citizens-account-browser.mjs",
+    "test:citizens-network": "node scripts/citizens-network-browser.mjs",
     "qa:web-trio": "node scripts/qa-web-trio.mjs"
   },
   "engines": {

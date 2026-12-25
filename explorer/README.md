@@ -8,11 +8,39 @@ are exact integer strings. A pinned Explorer can look up an unconfirmed or
 Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
 index for block locations, transaction history and wire bytes.
 
-A block can display a **Miner message** from a recognized Lotus V2
-`lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
+A block and its coinbase transaction can display a **Coinbase message**: the
+text of a recognized Lotus `lotus:vanity:v1` coinbase payload, without that
+tag, or else each data push that is text, such as a pool miner's message
+(`coinbaseMessages` in [src/miner-message.ts](src/miner-message.ts)). The client follows the coinbase input's
 bounded wire reference in the same pinned observation and shows valid text
-in isolation. Unrecognized or invalid messages remain opaque. Inclusion
+in isolation. Tabs and line breaks show as written; any other control character,
+a text-direction mark or invalid UTF-8 leaves the message as hex. On this page
+and the transaction page an `https://` address becomes a link when its host is
+plain ASCII and not `xn--` ([src/message-text.ts](src/message-text.ts)).
+Unrecognized or invalid messages remain opaque. Inclusion
 commits the bytes, but establishes no authorship.
+
+A transaction page shows each coinbase input's data as exact hex and, for each
+data push that is text, as text ([src/coinbase-data.ts](src/coinbase-data.ts),
+read by [app/utils/coinbase-data-loader.ts](app/utils/coinbase-data-loader.ts)).
+The bytes come from the input's `coinbase_data.wire_ref` range of the
+transaction wire. A legacy-format coinbase input (the mainnet genesis spend)
+has no `wire_ref`, so its input script is read from the transaction's wire.
+
+Genesis outputs are not issuance and never enter the coin set. A block's
+`totals` therefore carry `reward_atoms: null` and `genesis_output_atoms` at
+height 0, and every reward display names the genesis block instead
+(`addBlockTotals` in [stats/chronik_proxy.go](stats/chronik_proxy.go),
+mirrored in [server.mjs](server.mjs)).
+
+The block and transaction pages lead with formatted facts
+([app/components/FactList.vue](app/components/FactList.vue)) and fold every raw
+field once under one collapsed Details section; exact values stay on hover.
+Difficulty is derived from the header bits by
+[src/block-header.ts](src/block-header.ts), pinned to the stats server's value
+by `tests/block-header.test.mjs` and `stats/block_header_difficulty_test.go`.
+The live check (`tests/browser-live-economic.mjs`) opens that section to read
+the genesis coinbase hex.
 
 ## Explorer ancestry
 
@@ -51,7 +79,10 @@ in USD. One AVU is one kWh. Payout and network hashrate should use the same
 period and the same Lotus chain. Include only the miner's share of subsidy
 and fees. If fees are unavailable, use the miner's subsidy and disclose the
 basis when reporting the result. The calculator takes user inputs and
-publishes no live price or testnet valuation.
+publishes no live price or testnet valuation. Its default payout is the latest
+block's reward times the miner's 75% share before an Avalanche quorum
+([monetary rules](../docs/lotus/monetary.md#coinbase-payouts)); lower
+`MINER_SHARE` to 50% when staking payouts begin.
 
 A future observed series should use block work and actual miner receipts
 over the same pinned window, dated Lotus hardware efficiency, and a named
@@ -119,12 +150,22 @@ output into `webui/` (`scripts/finalize-webui.mjs` moves Nuxt's inline boot scri
 file for the `script-src 'self'` CSP and adds the runtime-config markers the servers
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
-`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/branches` and `/live`; both
-servers fall back to `index.html` for them, and old `#/...` links redirect. `/live` is enabled
+`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/branches` and `/live`; both
+servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
-and rendering an unavailable state on `/live`). `npm test`
+and rendering an unavailable state on `/live`). `/pool` shows the mining pool of one
+node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORER_NETWORKS`,
+e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
+answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
+route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable. Health
+and readiness never read the pool. The Node dev server does not serve the route. `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
+
+Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:
+
+- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s). It uses Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
+- The staging and production deploys run [tests/browser-live-economic.mjs](tests/browser-live-economic.mjs) against the deployed testnet (`LOTUS_EXPLORER_URL=<explorer>/testnet`, Playwright 1.65.1); a failure stops promotion. It accepts `https://explorer.lotus.net` or a `http://127.0.0.1` candidate.
 
 The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,
 `profiles=docs/lotus/network-profiles` and `lotus-ui=web/lotus-ui`.
@@ -355,6 +396,12 @@ EXPLORER_NETWORKS=mainnet,testnet
   configuration. A page that shows one block, transaction, output, token or
   address switches to the list of those records instead, because the record
   does not exist on the other network.
+- An output shows the address of its branch root (`xpi1q…`, type 0), because an
+  output does not hold the key hash of the wallet's own address (`xpi1p…`,
+  type 1). Search, address pages and watches take both forms and find the same
+  payments; the page of an `xpi1p…` address names its `xpi1q…` form
+  ([src/address-codec.ts](src/address-codec.ts), [addresses](../docs/lotus/addresses.md)).
+  An output with several branches, a token, state or a burn shows its branch root.
 - Address watches are offered on every pinned network. The address prefix
   (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
   (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
@@ -446,12 +493,20 @@ by UTC hour or day and uses snapshot-bound pagination of up to 100 buckets.
 Native Chronik provides canonical block work, timestamps, transaction counts
 and native coinbase output amounts. Its public accounting API does not establish
 gross subsidy, fee burns, circulating supply or allocation of payouts to miner,
-staker and treasury roles; those fields are explicitly null. On the approved
-public testnet only, the energy-spend reference uses the complete, qualified
-native coinbase payout as its denominator and identifies that basis in the
-response. This is a testnet energy reference, not a market or fiat redemption
-price. A payout outside the qualified output format leaves the estimate null.
-Other profiles require qualified miner reward evidence. Unavailable or changed
+staker and treasury roles; those fields are explicitly null. The energy-spend
+reference divides by half of the qualified native coinbase payout on mainnet
+and the approved public testnet, and names that basis in the response
+(`rewardShare` in [stats/oracle_web.go](stats/oracle_web.go), mirrored by
+`REWARD_SHARE` in [src/oracle.ts](src/oracle.ts); owner decisions 2026-12-23).
+The `/stats` `mempool` figure counts the node's Chronik `/unconfirmed-txs`
+page as it streams in (transactions and the sum of their sizes; reused for
+10 seconds) in [stats/mempool.go](stats/mempool.go). The node publishes no
+minimum fee rate, so `min_fee_per_kb_atoms` is null. The Node dev server
+reports no mempool figure. The figure needs the node relay in front of Chronik
+to allow `/unconfirmed-txs`; until it does, the read fails and the tile shows
+"—". Once that relay change is deployed, make `tests/browser-live-economic.mjs`
+require the count. A payout outside the qualified output format leaves
+the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed
 native observations return the canonical API error envelope.
 
 For longer daily activity ranges, the recovered [Go/PostgreSQL service](stats/README.md)

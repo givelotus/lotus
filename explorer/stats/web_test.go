@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -539,6 +541,55 @@ func TestOracleCoinbasePayoutAmountRange(t *testing.T) {
 	}
 }
 
+// The node binds an output cursor to the page size that issued it and answers
+// stale_cursor to any other, so every page must ask for the same size.
+func TestOracleCoinbasePayoutKeepsPageSizeAcrossPages(t *testing.T) {
+	id, _, txID := testBindingAndHeader(t)
+	txPath := "/transactions/by-id/" + txID
+	for _, count := range []int{outputPageSize, outputPageSize + 1, 2 * outputPageSize, 2*outputPageSize + 3} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			firstSize := ""
+			pinnedGet := func(path string, q url.Values) (json.RawMessage, error) {
+				switch path {
+				case "/blocks/" + id.BlockOne + "/transactions":
+					return mustJSON(t, jsonObject{"items": []jsonObject{{
+						"txid": txID, "input_count": "1", "output_count": strconv.Itoa(count),
+						"location": jsonObject{"block_id": id.BlockOne, "tx_index": "0"},
+					}}}), nil
+				case txPath + "/inputs":
+					return mustJSON(t, jsonObject{"items": []jsonObject{{"kind": "coinbase", "flags": "2", "input_index": "0"}}}), nil
+				case txPath + "/outputs":
+					start := 0
+					if q.Get("cursor") == "" {
+						firstSize = q.Get("page_size")
+					} else if q.Get("page_size") != firstSize {
+						return nil, errors.New("stale_cursor")
+					} else {
+						start, _ = strconv.Atoi(q.Get("cursor"))
+					}
+					size, _ := strconv.Atoi(q.Get("page_size"))
+					end := min(start+size, count)
+					items := make([]jsonObject, 0, size)
+					for i := start; i < end; i++ {
+						items = append(items, jsonObject{"txid": txID, "out_idx": strconv.Itoa(i), "flags": "0", "value": "2"})
+					}
+					page := jsonObject{"items": items, "exhausted": end == count}
+					if end < count {
+						page["next_cursor"] = strconv.Itoa(end)
+					}
+					return mustJSON(t, page), nil
+				}
+				t.Fatalf("unexpected payout lookup %q", path)
+				return nil, nil
+			}
+			payout, _, err := collectOracleCoinbase(pinnedGet, id.BlockOne, id.Binding.Genesis, 1)
+			if err != nil || payout == nil || payout.Int64() != int64(2*count) {
+				t.Fatalf("payout=%v err=%v, want %d", payout, err, 2*count)
+			}
+		})
+	}
+}
+
 func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 	for _, order := range []string{"reverse-native", "native"} {
 		t.Run(order, func(t *testing.T) {
@@ -642,9 +693,10 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		statsIdentity:    id,
 		checkpointWire:   id.BlockOne,
 		nodeHashOrder:    order,
-		networkLabel:     "TESTNET · LOTUS · TEST FUNDS ONLY",
+		networkLabel:     "TESTNET · LOTUS",
 		nativeHrp:        "txpi",
 		testnetReference: true,
+		rewardBasis:      rewardShare,
 	}
 	memFS := fstest.MapFS{
 		"index.html": {Data: []byte(`<body data-watch-scope="" data-watch-hrp="" data-watch-branch-domain="" data-hash-order="" data-daily-stats=""><div aria-label="Network" hidden></div><p>LOTUS EXPLORER</p><form id="connect"></form></body>`)},
@@ -672,7 +724,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	// 2. Pinned HTML rewriting.
 	rec = doCanon(http.MethodGet, "/", nil)
 	wantScope := dispID.Binding.ChainID + ":" + dispID.Binding.Genesis + ":" + dispID.Binding.IndexProfile
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TESTNET · LOTUS · TEST FUNDS ONLY") ||
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "TESTNET · LOTUS") ||
 		!strings.Contains(rec.Body.String(), `data-daily-stats="true"`) ||
 		!strings.Contains(rec.Body.String(), `data-watch-hrp="txpi"`) ||
 		!strings.Contains(rec.Body.String(), `data-hash-order="`+order+`"`) ||
@@ -682,7 +734,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	}
 
 	// 2b. Nuxt client routes fall back to the rewritten index.html; other paths stay 404.
-	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/economics", "/branches"} {
+	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/pool", "/economics", "/branches"} {
 		if w := doCanon(http.MethodGet, spa, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<form id="connect" hidden>`) {
 			t.Fatalf("GET %s: expected SPA index fallback, got %d", spa, w.Code)
 		}

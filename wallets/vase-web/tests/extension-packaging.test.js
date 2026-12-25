@@ -40,7 +40,10 @@ import {
 import {
   assertNoMiningCode,
   decodeRgbaPng,
+  DEFAULT_EXTENSION_TESTNET_PROFILE,
+  DEFAULT_EXTENSION_WALLET_ORIGIN,
   packageExtensions,
+  resolveExtensionBuildEnv,
   SAFARI_TOOLBAR_COLOR,
   tintPng,
   transformExtensionIndexHtml,
@@ -1172,4 +1175,32 @@ contract Chess {
     ),
     false,
   );
+});
+
+test('resolveExtensionBuildEnv defaults --store builds to hosted wallet.lotus.net and rejects regtest overrides', () => {
+  const storeEnv = resolveExtensionBuildEnv({ outDir: '/tmp/out', storeRelease: true, env: {} });
+  assert.equal(storeEnv.VASE_EXTENSION_BUILD, '1');
+  assert.equal(storeEnv.VITE_VASE_ENABLE_MINING, '0');
+  assert.equal(storeEnv.VITE_VASE_WALLET_ORIGIN, DEFAULT_EXTENSION_WALLET_ORIGIN);
+  assert.equal(storeEnv.VITE_VASE_HOSTED_PAYMENTS, '1');
+  assert.equal(storeEnv.VITE_VASE_HOSTED_TESTNET, '1');
+  assert.equal(storeEnv.VITE_VASE_TESTNET_REVIEW_PROFILE, DEFAULT_EXTENSION_TESTNET_PROFILE);
+
+  assert.throws(
+    () =>
+      resolveExtensionBuildEnv({
+        outDir: '/tmp/out',
+        storeRelease: true,
+        env: { VITE_VASE_HOSTED_PAYMENTS: '0' },
+      }),
+    /Refusing to build a store extension with VITE_VASE_HOSTED_PAYMENTS=0/,
+  );
+
+  const localEnv = resolveExtensionBuildEnv({
+    outDir: '/tmp/out',
+    storeRelease: false,
+    localOrigin: 'http://127.0.0.1:4181',
+    env: {},
+  });
+  assert.equal(localEnv.VITE_VASE_HOSTED_PAYMENTS, undefined);
 });

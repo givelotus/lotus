@@ -330,7 +330,7 @@ With `F` the block's total fees, `T_tok` its token burns and `G = F - T_tok` the
 
 ### No block burn floor
 
-No block owes a burn, on every network. Fees are enforced on each transaction, not on the block when it is mined, and no fee rises for blocks above a baseline. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The [fee floor](#consensus-fee-floor) is owed by each transaction instead.
+No block owes a burn, on every network. Fees are enforced on each transaction, not on the block when it is mined: the [fee floor](#consensus-fee-floor) each transaction owes rises with the fullness of the block that holds it. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The [fee floor](#consensus-fee-floor) is owed by each transaction instead.
 
 - A miner can always meet the floor by leaving transactions out, a block with none is valid, and the coinbase owes nothing, so a valid template always exists.
 - There is therefore no required underclaim, no "insufficient entitlement" failure, and no dependence of block validation on the state `COINBASE_MATURITY` blocks back.

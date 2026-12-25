@@ -1,6 +1,6 @@
 [package]
 name = "lotus-miner-lib"
-version = "0.4.0"
+version = "0.4.4"
 authors = ["Tobias Ruck <ruck.tobias@gmail.com>"]
 edition = "2018"
 
@@ -23,5 +23,7 @@ eyre = "0.6.5"
 thiserror = "1.0"
 
 blake3 = "1"
+# The address codec is the SDK's; the miner does not carry its own.
+lotus-core = { path = "../../sdk/rust/crates/lotus-core" }
 wgpu = "24"
 pollster = "0.4"

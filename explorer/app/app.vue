@@ -23,8 +23,6 @@ const nav = computed(() => [
   { to: '/status', label: 'Index status', match: ['/status'] },
 ]);
 
-const isLiveRoute = computed(() => (route.path.replace(/\/+$/, '') || '/') === '/live');
-
 function isActive(match: string[]): boolean {
   const path = route.path.replace(/\/+$/, '') || '/';
   return match.some(prefix => prefix === '/' ? path === '/' : path === prefix || path.startsWith(prefix + '/'));
@@ -44,7 +42,6 @@ function submitConnect() {
 <template>
   <div class="explorer-app" :class="{ 'is-stale': explorer.state.stale }">
     <a class="explorer-skip" href="#explorer-main">Skip to records</a>
-    <LotusTestnetBanner v-if="config.testnetReference" />
     <UiHeader class="explorer-header" bordered>
       <div class="explorer-header__bar">
         <NuxtLink to="/" class="explorer-brand" aria-label="Lotus Explorer home">
@@ -65,6 +62,7 @@ function submitConnect() {
         >
           {{ item.label }}
         </NuxtLink>
+        <a href="https://lotus.net/donate/" class="explorer-nav__link explorer-nav__link--external">Support</a>
       </nav>
       <form v-if="!config.pinned" class="explorer-connect" @submit.prevent="submitConnect">
         <UiInput v-model="base" type="url" label="Configured Chronik API origin" dense hide-bottom-space />
@@ -94,8 +92,6 @@ function submitConnect() {
     </main>
 
     <footer class="explorer-footer">
-      <p v-if="isLiveRoute">Live view includes ephemeral mempool and Snowstorm pre-consensus activity. Block confirmation shows inclusion; finality is unknown.</p>
-      <p v-else>Confirmed records only. Confirmation shows block inclusion. Finality is unknown.</p>
       <div class="explorer-footer__links">
         <a href="https://lotus.net/">Back to Lotus.net</a>
         <a href="https://wallet.lotus.net/live.html">Vase wallet</a>

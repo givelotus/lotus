@@ -7,14 +7,20 @@ import RecordMount from '~/components/RecordMount.vue';
 import ExplorerSearch from '~/components/ExplorerSearch.vue';
 import BlockPage from '~/pages/block/[id].vue';
 import BlocksPage from '~/pages/blocks.vue';
+import HomePage from '~/pages/index.vue';
 import OutputPage from '~/pages/output/[txid]/[outIdx].vue';
 import TxPage from '~/pages/tx/[txid].vue';
+import StatusPage from '~/pages/status.vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
+import { rootAddress } from '~~/src/address-codec';
+import { nativeHrp } from '~~/src/network-base';
 
 const h = '12'.repeat(32);
 const coinbaseId = '90'.repeat(32);
 const evil = '<img src=x onerror=alert(2)>';
-const messageHex = '6c6f7475733a76616e6974793a763100' + Buffer.from(evil).toString('hex');
+const shop = 'https://example.com/a?b=1#c';
+const poster = evil + '\n\t' + shop + '.';
+const messageHex = '6c6f7475733a76616e6974793a763100' + Buffer.from(poster).toString('hex');
 const location = { block_id: h, height: '0', tx_index: '0' };
 const block = { block_id: h, prev_id: '00'.repeat(32), height: '0', time: '1', size: '134', tx_count: '1', status: 'confirmed', confirmations: '1' };
 const tx = { txid: coinbaseId, txhash: '34'.repeat(32), location, status: 'confirmed', confirmations: '1', input_count: '1', output_count: '1', wire_size: '150', lock: '0', finality: 'unknown' };
@@ -26,6 +32,8 @@ const env = (data: unknown) => ({
   data,
 });
 
+const safeLink = { href: shop, rel: 'noopener noreferrer nofollow ugc', target: '_blank', dir: 'ltr' };
+
 function routerFor(path: string) {
   const Blank = defineComponent({ render: () => render('div') });
   const router = createRouter({
@@ -33,6 +41,7 @@ function routerFor(path: string) {
     routes: [
       { path: '/', component: Blank },
       { path: '/blocks', component: BlocksPage },
+      { path: '/network', component: HomePage },
       { path: '/block/:id', component: BlockPage },
       { path: '/tx/:txid', component: TxPage },
       { path: '/output/:txid/:outIdx', component: OutputPage },
@@ -78,7 +87,8 @@ describe('block page', () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const path = new URL(url).pathname.replace('/api/v1/explorer', '');
       calls.push(path + new URL(url).search);
-      if (path === '/blocks/by-height/0') return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
+      if (path === '/blocks/by-height/0') return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '486604799', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height },
+        totals: { spent_atoms: '0', reward_atoms: null, genesis_output_atoms: '100000000', sent_atoms: '0', burned_atoms: '0' } }));
       if (path === '/blocks/' + h + '/transactions') return Response.json(env(page([tx])));
       if (path === '/transactions/by-id/' + coinbaseId + '/inputs') {
         return Response.json(env(page([{ input_index: '0', flags: '2', kind: 'coinbase', prev_txid: '00'.repeat(32), prev_index: '4294967295', sequence: '0', path_index: null, witness_count: '0',
@@ -96,9 +106,16 @@ describe('block page', () => {
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.find('[data-testid="block-hero"]').text()).toContain('#0');
     const message = wrapper.find('[data-testid="miner-message"] bdi');
-    expect(message.text()).toBe(evil);
+    expect(message.element.textContent).toBe(poster);
+    expect(message.findAll('a').map(a => a.attributes())).toEqual([safeLink]);
     expect(wrapper.find('img').exists()).toBe(false);
-    expect(wrapper.text()).toContain('Block height');
+    const facts = Object.fromEntries(wrapper.findAll('[data-testid="block-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
+    expect(facts).toMatchObject({ Time: '1970-01-01 00:00:01 UTC' + facts.Time!.slice(23), Confirmations: '1', Transactions: '1', Size: '134 B', 'Genesis outputs': '100 XPI', Difficulty: '1' });
+    expect(Object.keys(facts)).not.toContain('Block reward');
+    // Raw fields are folded once, and no value repeats outside it.
+    const details = wrapper.findAll('[data-testid="block-details"] dt').map(dt => dt.text());
+    expect(details).toEqual(['Block finalized', 'Status', 'Body availability', 'Amount spent', 'Transaction outputs (including burns)', 'Amount burned', 'Version', 'Bits', 'Nonce', 'Transaction root', 'State root', 'Header wire']);
+    expect(wrapper.text().match(/Confirmations/g)).toHaveLength(1);
     expect(calls.some(call => call.startsWith('/blocks/' + h + '/transactions'))).toBe(true);
     wrapper.unmount();
   });
@@ -144,6 +161,73 @@ describe('blocks page', () => {
     await settle();
     expect(wrapper.findAll('tbody tr')).toHaveLength(2);
     expect(wrapper.find('[data-next-page]').exists()).toBe(false);
+  });
+});
+
+describe('network overview', () => {
+  it('shows the at-a-glance tiles, per-block charts and rewards in the latest blocks', async () => {
+    const now = Math.floor(Date.now() / 1000);
+    // Seven blocks hours apart, newest first.
+    const items = [0, 1, 2, 3, 4, 5, 6].map(i => ({ ...block, block_id: (10 + i).toString(16).padStart(64, '0'), height: String(i), time: String(now - 1380 - (6 - i) * 14_000), tx_count: i === 4 ? '2' : '1', size: '1659' })).reverse();
+    const stats = { observed_at: '2026-12-23T16:00:00Z', window_blocks: '7', difficulty: '235789.028533930082167339', hashrate_hs: '90089812859', avg_block_interval_secs: '14000.00',
+      supply: { circulating_atoms: null, cumulative_burned_atoms: null, gross_issuance_atoms: null, annualized_inflation_pct: null },
+      rewards: { total_subsidy_atoms: null, miner_atoms: null, staker_atoms: null, treasury_atoms: null, burned_fees_atoms: null, coinbase_payout_atoms: '11814330480702' },
+      accounting: { scope: 'bounded_native_window', reason: 'x' }, activity: { non_coinbase_tx_count: '1' }, mempool: { tx_count: '2', bytes: '500', min_fee_per_kb_atoms: null }, mining_pool: null };
+    const hour = 3_600_000;
+    const routes: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const path = u.pathname.replace('/api/v1/explorer', '');
+      routes.push(path);
+      if (path === '/blocks') return Response.json(env(page(items)));
+      if (path.startsWith('/blocks/')) {
+        const b = items.find(item => path.endsWith(String(item.block_id)))!;
+        return Response.json(env({ ...b, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown',
+          header: { prev_id: b.prev_id, tx_root: h, state_root: h, bits: '440870661', time: b.time, nonce: '1', version: '2', size: b.size, height: b.height },
+          totals: b.height === '0' ? { spent_atoms: '0', reward_atoms: null, genesis_output_atoms: '100000000', sent_atoms: '0', burned_atoms: '0' }
+            : { spent_atoms: '0', reward_atoms: '11814330480702', sent_atoms: '0', burned_atoms: '0' } }));
+      }
+      if (path === '/stats') return Response.json(env(stats));
+      if (path === '/stats/history') {
+        const from = Date.parse(u.searchParams.get('from')!), to = Date.parse(u.searchParams.get('to')!);
+        const rows = [{ bucket_start: new Date(to - 2 * hour).toISOString().replace('.000Z', 'Z'), from_height: '5', through_height: '6', block_count: '2', avg_difficulty: null, hashrate_hs: null,
+          non_coinbase_tx_count: '1', issuance_atoms: null, burned_atoms: null, cumulative_issuance_atoms: null, cumulative_burned_atoms: null, provisional: false }];
+        const iso = (t: number) => new Date(t).toISOString().replace('.000Z', 'Z');
+        return Response.json(env({ ...page(rows), interval: '1h', mode: 'revised', dataset_revision: 'd', history_revision: 'h',
+          history_coverage: { scope: 'canonical_confirmed', from: iso(from), to: iso(to), complete: false, reason: 'recent_window' } }));
+      }
+      return Response.json({ api_version: '1', error: { code: 'index_unavailable', meaning: 'Unavailable' }, snapshot: null, coverage: null }, { status: 503 });
+    }));
+    const router = routerFor('/network');
+    await router.isReady();
+    const wrapper = mount(HomePage, { global: { plugins: [router] } });
+    for (let i = 0; i < 100 && !wrapper.find('.block-charts').exists(); i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      await settle();
+    }
+    expect(useExplorer().state.notice).toBeNull();
+    const tiles = Object.fromEntries(wrapper.findAll('.stat-tile').map(t => [t.find('.stat-tile__label').text(), t.find('.stat-tile__value').text() + ' | ' + t.find('.stat-tile__detail').text()]));
+    expect(tiles).toMatchObject({
+      'Height': '6 | last block 23m ago',
+      'Block time': '3h 53m | 2 blocks in 24 h',
+      'Estimated hashrate': '90.09 GH/s | ',
+      'Difficulty': '235,800 | ',
+      'Transactions in 24 h': '1 | excl. block rewards',
+      'Mempool': '2 txs | 500 B',
+    });
+    expect(wrapper.findAll('.stat-tile a').map(a => a.attributes('href'))).toEqual([
+      '/stats?metric=height&range=7d', '/block/' + items[0]!.block_id, '/stats?metric=interval&range=7d',
+      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/live', '/stats?metric=transactions&range=24h',
+    ]);
+    const cardTitles = wrapper.findAll('.analytics-card-title').map(t => t.text());
+    for (const title of ['Indexed height', 'Latest block', 'Estimated hashrate', 'Difficulty', 'Average block interval']) expect(cardTitles).not.toContain(title);
+    expect(cardTitles).not.toContain('Transactions in latest 7 blocks');
+    expect(wrapper.findAll('.block-charts section').map(s => s.attributes('aria-label'))).toEqual(['Block time', 'Transactions per block']);
+    expect(wrapper.findAll('.block-charts rect.analytics-bar')).toHaveLength(6 + 7);
+    expect(routes.filter(r => r === '/blocks')).toHaveLength(1);
+    expect(routes.filter(r => r.startsWith('/blocks/'))).toHaveLength(7);
+    expect(wrapper.findAll('[data-reward-for]').map(c => c.text())).toEqual([...Array(6).fill('11.81M XPI'), 'Genesis']);
+    wrapper.unmount();
   });
 });
 
@@ -249,5 +333,114 @@ describe('output page & auto hash search fallback', () => {
     expect(useExplorer().state.notice?.message).toBe('The explorer is temporarily unavailable.');
     expect(typeof useExplorer().state.notice?.retry).toBe('function');
     wrapper503.unmount();
+  });
+});
+
+describe('transaction page', () => {
+  it.each([
+    ['In the beginning was the Logos', []],
+    ['Hoodies\n\t' + shop + '.', [safeLink]],
+  ])('shows coinbase data as text and hex, read from the coinbase wire range: %j', async (text, links) => {
+    const data = '04ffff001d0104' + (text.length).toString(16) + Buffer.from(text).toString('hex') + '20' + '0a'.repeat(32);
+    const detail = { ...tx, wire_size: String(59 + data.length / 2 + 45), accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true };
+    const calls: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const u = new URL(url);
+      const path = u.pathname.replace('/api/v1/explorer', '');
+      calls.push(path + u.search);
+      if (path === '/transactions/by-id/' + coinbaseId) return Response.json(env(detail));
+      if (path === '/transactions/by-id/' + coinbaseId + '/inputs') {
+        return Response.json(env(page([{ input_index: '0', flags: '2', kind: 'coinbase', prev_txid: '00'.repeat(32), prev_index: '0', sequence: '4294967295', path_index: null, witness_count: '0',
+          coinbase_data: { present: true, wire_ref: { offset: '59', length: String(data.length / 2) } }, resolved_coin: { availability: 'not_applicable' } }])));
+      }
+      if (path === '/transactions/by-id/' + coinbaseId + '/outputs') {
+        return Response.json(env(page([{ txid: coinbaseId, out_idx: '0', value: '50000000', flags: '0', has_state: false, has_token: false, is_burn: false, paths: [['0']], branches: ['ab'.repeat(32)],
+          spend: null, state_root: '00'.repeat(32), token_id: '00'.repeat(32), tx_status: 'confirmed', expiry_height: '21024000', creation: { block_id: h, height: '0', tx_index: '0', txid: coinbaseId, txhash: tx.txhash } }])));
+      }
+      if (path === '/blocks/' + h) return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
+      if (path === '/transactions/by-id/' + coinbaseId + '/wire') {
+        return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: detail.wire_size, offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
+      }
+      throw new Error('Unexpected route ' + path);
+    }));
+    const router = routerFor('/tx/' + coinbaseId);
+    await router.isReady();
+    const wrapper = mount(TxPage, { global: { plugins: [router] } });
+    await settle();
+    expect(useExplorer().state.notice).toBeNull();
+    const message = wrapper.find('[data-testid="tx-hero"] .coinbase-data-text');
+    expect(message.element.textContent).toBe(text);
+    expect(wrapper.findAll('.coinbase-data-text')).toHaveLength(1);
+    expect(message.findAll('a').map(a => a.attributes())).toEqual(links);
+    const facts = Object.fromEntries(wrapper.findAll('[data-testid="tx-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
+    expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: detail.wire_size + ' B' });
+    expect(facts.Time).toContain('1970-01-01 00:00:01 UTC');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('50 XPI');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).not.toContain('Standard pay');
+    const paid = rootAddress('ab'.repeat(32), nativeHrp());
+    expect(paid).toMatch(/^t?xpi1q/);
+    expect(wrapper.find('[data-testid="tx-outputs"] a[href="/address/' + paid + '"]').attributes('title')).toBe(paid);
+    expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain('Genesis');
+    expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
+    expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
+    expect(calls.some(call => call.startsWith('/transactions/by-id/' + coinbaseId + '/wire?offset=59&length=' + data.length / 2))).toBe(true);
+    wrapper.unmount();
+  });
+});
+
+describe('index status page', () => {
+  const anchor = (height: string) => ({ block_id: h, height });
+  const status = (over: Record<string, unknown> = {}) => ({
+    api_version: '1', ready: true, reason: 'ready', service_epoch: 'synthetic-epoch', generation: '21',
+    indexed_anchor: anchor('11'), authoritative_anchor: anchor('11'),
+    coverage: { from_height: '0', through_height: '11', complete: true, scope: 'canonical_confirmed' },
+    binding: { chain_id: h, genesis: h, profile_id: h },
+    capabilities: { blocks: true, transactions: true, transaction_wire: true, outputs: true, assets: true, asset_events: true,
+      branches: true, accepted_pool: false, detached_history: false, finality: true, stats: true, price_oracle: false },
+    limits: { request_bytes: '32768', response_bytes: '262144', page_size: '100', cursor_bytes: '2048', wire_chunk_bytes: '32768', examined_records: '1024', key_reads: '4096' },
+    block_size_limit: { limit: '32000000', median: '0', window: '12', height: '11' },
+    ...over,
+  });
+
+  it('shows readiness, indexed and node height and coverage as labels and numbers', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(status())));
+    const router = routerFor('/status');
+    await router.isReady();
+    const wrapper = mount(StatusPage, { global: { plugins: [router] } });
+    await settle();
+    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
+    expect(rows).toMatchObject({ Status: 'Ready', 'Indexed height': '11', 'Node height': '11', Coverage: 'Blocks 0–11 · Complete', Generation: '21' });
+    expect(rows.Enabled).toContain('Blocks');
+    expect(rows.Disabled).toContain('Price oracle');
+    expect(wrapper.findAll('h3').map(h3 => h3.text())).toEqual(['Index', 'Network', 'Limits']);
+    expect(wrapper.text()).not.toContain('Node tip');
+    expect(wrapper.find('[data-testid="status-loading"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('shows a lagging index and never an empty box while loading or after a failure', async () => {
+    let release: (response: Response) => void = () => undefined;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
+    const router = routerFor('/status');
+    await router.isReady();
+    const wrapper = mount(StatusPage, { global: { plugins: [router] } });
+    await settle();
+    expect(wrapper.find('[data-testid="status-loading"]').text()).toBe('Loading…');
+    expect(wrapper.find('.explorer-records').exists()).toBe(false);
+    expect(wrapper.find('.explorer-panel').exists()).toBe(false);
+    release(Response.json(status({ ready: false, reason: 'catching_up', indexed_anchor: anchor('9'),
+      coverage: { from_height: '0', through_height: '9', complete: false, scope: 'canonical_confirmed' } })));
+    await settle();
+    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
+    expect(rows).toMatchObject({ Status: 'Not ready · Catching up', 'Indexed height': '9', 'Node height': '11', Coverage: 'Blocks 0–9 · Incomplete' });
+    wrapper.unmount();
+
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 500 })));
+    const failed = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
+    await settle();
+    expect(useExplorer().state.notice?.error).toBe(true);
+    expect(failed.find('.explorer-records').exists()).toBe(false);
+    expect(failed.find('[data-testid="status-loading"]').exists()).toBe(false);
+    failed.unmount();
   });
 });

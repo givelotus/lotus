@@ -370,19 +370,43 @@ export function assertNoMiningCode(entries) {
   }
 }
 
-export function buildWalletWithoutMining(outDir) {
+export const DEFAULT_EXTENSION_WALLET_ORIGIN = 'https://wallet.lotus.net';
+export const DEFAULT_EXTENSION_TESTNET_PROFILE = 'lotus-testnet';
+
+export function resolveExtensionBuildEnv({
+  outDir,
+  storeRelease = false,
+  localOrigin = null,
+  env = process.env,
+} = {}) {
+  if (storeRelease && env.VITE_VASE_HOSTED_PAYMENTS === '0') {
+    throw new Error('Refusing to build a store extension with VITE_VASE_HOSTED_PAYMENTS=0 (local regtest mode).');
+  }
+  const useHostedDefaults = Boolean(storeRelease && !localOrigin);
+  const nextEnv = {
+    ...env,
+    VASE_EXTENSION_BUILD: '1',
+    VITE_VASE_ENABLE_MINING: '0',
+    VASE_LIVE_OUT_DIR: outDir,
+  };
+  if (useHostedDefaults) {
+    nextEnv.VITE_VASE_WALLET_ORIGIN = env.VITE_VASE_WALLET_ORIGIN || DEFAULT_EXTENSION_WALLET_ORIGIN;
+    nextEnv.VITE_VASE_HOSTED_PAYMENTS = env.VITE_VASE_HOSTED_PAYMENTS || '1';
+    nextEnv.VITE_VASE_HOSTED_TESTNET = env.VITE_VASE_HOSTED_TESTNET || '1';
+    nextEnv.VITE_VASE_TESTNET_REVIEW_PROFILE =
+      env.VITE_VASE_TESTNET_REVIEW_PROFILE || DEFAULT_EXTENSION_TESTNET_PROFILE;
+  }
+  return nextEnv;
+}
+
+export function buildWalletWithoutMining(outDir, { storeRelease = false, localOrigin = null } = {}) {
   const viteBin = resolve(APP_DIR, 'node_modules/.bin/vite');
   const result = spawnSync(
     viteBin,
     ['build', '--bypass-lock', '--config', 'vite.live.config.js'],
     {
       cwd: APP_DIR,
-      env: {
-        ...process.env,
-        VASE_EXTENSION_BUILD: '1',
-        VITE_VASE_ENABLE_MINING: '0',
-        VASE_LIVE_OUT_DIR: outDir,
-      },
+      env: resolveExtensionBuildEnv({ outDir, storeRelease, localOrigin }),
       encoding: 'utf8',
     },
   );
@@ -513,7 +537,7 @@ export async function packageExtensions({
 
   try {
     if (!buildDir) {
-      buildWalletWithoutMining(sourceBuildDir);
+      buildWalletWithoutMining(sourceBuildDir, { storeRelease: resolvedStoreRelease, localOrigin });
     }
 
     const builtFiles = await collectFiles(sourceBuildDir);

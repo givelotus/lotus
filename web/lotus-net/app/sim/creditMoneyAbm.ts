@@ -1042,19 +1042,40 @@ export function runCreditMoneySim(
   const spendBackFrac = params.bankerSpendBackRate / 100;
   const lag = params.policyLagMonths;
 
+  const avgSeries = (arr?: readonly number[]): number | undefined => {
+    if (!arr?.length) return undefined;
+    let sum = 0;
+    for (let k = 0; k < arr.length; k += 1) {
+      sum += arr[k]!;
+    }
+    return sum / arr.length;
+  };
+  const dataMonths = empiricalDataset?.dataMonths ?? 0;
+  const empiricalAvgRate = avgSeries(empiricalDataset?.interestRateMonthly);
+  const empiricalAvgGdp = avgSeries(empiricalDataset?.gdpGrowthQuarterly);
+  const empiricalAvgDeficit = avgSeries(empiricalDataset?.deficitPctAnnual);
+  const empiricalAvgBroadMoney = avgSeries(empiricalDataset?.broadMoneyGrowthMonthly);
+
   for (let m = 1; m <= totalSteps; m += 1) {
     const rateSeries = empiricalDataset?.interestRateMonthly;
     const gdpSeries = empiricalDataset?.gdpGrowthQuarterly;
     const deficitSeries = empiricalDataset?.deficitPctAnnual;
+    const inPostDataProjection = Boolean(empiricalDataset && m > dataMonths);
 
     const stepInterestPct = rateSeries?.length
-      ? rateSeries[Math.min(rateSeries.length - 1, m)]!
+      ? inPostDataProjection && empiricalAvgRate !== undefined
+        ? empiricalAvgRate
+        : rateSeries[Math.min(rateSeries.length - 1, m)]!
       : params.interestRate;
     const stepGrowthPct = gdpSeries?.length
-      ? gdpSeries[Math.min(gdpSeries.length - 1, Math.floor(m / 3))]!
+      ? inPostDataProjection && empiricalAvgGdp !== undefined
+        ? empiricalAvgGdp
+        : gdpSeries[Math.min(gdpSeries.length - 1, Math.floor(m / 3))]!
       : params.growthRate;
     const stepDeficitPct = deficitSeries?.length
-      ? deficitSeries[Math.min(deficitSeries.length - 1, Math.floor(m / 12))]!
+      ? inPostDataProjection && empiricalAvgDeficit !== undefined
+        ? empiricalAvgDeficit
+        : deficitSeries[Math.min(deficitSeries.length - 1, Math.floor(m / 12))]!
       : params.govDeficitRate;
 
     const monthlyGrowth = stepGrowthPct / 100 / 12;
@@ -1141,20 +1162,14 @@ export function runCreditMoneySim(
     const useEmpiricalBroadMoney = Boolean(broadMoneySeries?.length);
     let empiricalBroadMoneyAnnualPct = 0;
     if (useEmpiricalBroadMoney) {
-      const dataMonths = empiricalDataset?.dataMonths ?? broadMoneySeries!.length - 1;
       if (m <= dataMonths) {
         empiricalBroadMoneyAnnualPct =
           broadMoneySeries![Math.min(broadMoneySeries!.length - 1, m)]!;
       } else {
-        // Past the observed historical window, project smoothly from the trailing 12-month
-        // average broad-money growth rather than abruptly switching to a different formula
-        // (which would otherwise flip high-rate regimes like Turkey 2025 into artificial deflation).
-        const tailStart = Math.max(0, broadMoneySeries!.length - 12);
-        let sum = 0;
-        for (let k = tailStart; k < broadMoneySeries!.length; k += 1) {
-          sum += broadMoneySeries![k]!;
-        }
-        empiricalBroadMoneyAnnualPct = sum / Math.max(1, broadMoneySeries!.length - tailStart);
+        // Past the observed historical window, project smoothly from the full historical
+        // average broad-money growth rather than freezing a single anomalous QT or peak year
+        // (e.g. 2024 UK/Germany QT dips or 2024 Argentina peak).
+        empiricalBroadMoneyAnnualPct = empiricalAvgBroadMoney ?? 0;
       }
     }
     // For historical replays with official M2/M3 broad-money series, drive the Equation of Exchange
@@ -1237,9 +1252,15 @@ export function runCreditMoneySim(
     const zirpAssetRent = isCreditMoneyActive
       ? Math.max(0, 0.055 - Math.max(0, baseAnnualRate)) * 0.10 * qeAssetThrottle
       : 0;
-    // High-inflation real-asset / FX hedge channel (>10%/yr CPI):
-    // when currency debasement outpaces wages (e.g. Turkey, Argentina),
-    // real-asset & FX holders preserve/expand their share while cash/wage earners absorb the inflation tax.
+    // Financial-repression / Cantillon real-asset channel:
+    // When inflation exceeds the policy rate (negative real rates, e.g. 2020 stimulus at 1% rates
+    // and ~7% inflation, or chronic high inflation), leveraged real-asset holders capture windfalls
+    // while wage earners and cash savers absorb the inflation tax.
+    const realRateDeficit = Math.max(0, annualizedFiatInflation - Math.max(0, baseAnnualRate));
+    const financialRepressionRent =
+      isCreditMoneyActive && !useEmpiricalBroadMoney && realRateDeficit > 0.015
+        ? Math.min(0.085, (realRateDeficit - 0.015) * 1.1)
+        : 0;
     const inflationAssetRent =
       isCreditMoneyActive && excessInflation > 0.06
         ? Math.min(0.085, (excessInflation - 0.06) * 0.34)
@@ -1248,7 +1269,7 @@ export function runCreditMoneySim(
       BASE_CAPITAL_RENT_SHARE +
         rentPolicyRate * RATE_RENT_SENSITIVITY +
         zirpAssetRent +
-        inflationAssetRent +
+        Math.max(inflationAssetRent, financialRepressionRent) +
         Math.max(0, deficitFrac) * DEFICIT_RENT_SENSITIVITY,
       BASE_CAPITAL_RENT_SHARE,
       MAX_CAPITAL_RENT_SHARE,
@@ -1256,9 +1277,14 @@ export function runCreditMoneySim(
 
     const govTransferPerHousehold =
       Math.max(0, deficitFrac) * BASE_MONTHLY_INCOME * (realCostIndex / 100) * GOV_TRANSFER_COEFF;
-    const targetBroadMoneyInjection = useEmpiricalBroadMoney
-      ? Math.max(0, totalFiatCash * Math.max(lotusMonthlySupplyGrowth, fiatMonthlyMoneyGrowth) - N * govTransferPerHousehold)
-      : totalFiatCash * Math.max(0, lotusMonthlySupplyGrowth);
+    const targetBroadMoneyInjection =
+      useEmpiricalBroadMoney || isCreditMoneyActive
+        ? Math.max(
+            0,
+            totalFiatCash * Math.max(lotusMonthlySupplyGrowth, fiatMonthlyMoneyGrowth) -
+              N * govTransferPerHousehold,
+          )
+        : totalFiatCash * Math.max(0, lotusMonthlySupplyGrowth);
 
     const fiatStep = stepClosedLoopEconomy(fiatAgents, realCostIndex, fiatCycleGap, shocks, {
       monthlyLoanRate: effectiveAnnualRate / 12,
@@ -1267,13 +1293,11 @@ export function runCreditMoneySim(
       spendBackFrac,
       spendBackLaborShare: BANKER_SPEND_BACK_LABOR_SHARE,
       govTransferPerHousehold,
-      // When driven by observed M2/M3 broad-money expansion, commercial-bank credit creates
-      // the full observed nominal liquidity (net of fiscal transfers already injected above)
-      // via collateralized asset lending (82% Cantillon capital channel) and middle-class
-      // mortgages/wages (18% labor channel), preventing artificial real-balance collapse
-      // during 2x-11x historical inflation while preserving Cantillon wealth drift.
+      // Under active credit-money (both empirical M2/M3 replays and synthetic regimes),
+      // commercial-bank credit creates the net broad-money expansion via the Cantillon
+      // collateralized-asset channel rather than uniform helicopter drops.
       totalNewMoney: targetBroadMoneyInjection,
-      newMoneyCapitalShare: useEmpiricalBroadMoney ? 0.915 : 0,
+      newMoneyCapitalShare: useEmpiricalBroadMoney || isCreditMoneyActive ? 0.915 : 0,
       // Super-linear institutional collateralized-credit leverage on large balance sheets
       // during normal/low-rate credit regimes; damps during high-inflation credit freezes
       // or Volcker-style tightening when borrowing costs squeeze leveraged balance sheets.

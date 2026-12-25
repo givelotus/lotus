@@ -17,14 +17,17 @@ import LotusDialog from '@lotus-ui/app/components/LotusDialog.vue';
 import LotusEmptyState from '@lotus-ui/app/components/LotusEmptyState.vue';
 import LotusPaymentQr from '@lotus-ui/app/components/LotusPaymentQr.vue';
 import LotusTable from '@lotus-ui/app/components/LotusTable.vue';
+import CoinbaseMessage from '~/components/CoinbaseMessage.vue';
 import RecordMount from '~/components/RecordMount.vue';
 import JsonView from '~/components/JsonView.vue';
 import StatTile from '~/components/StatTile.vue';
+import FactList from '~/components/FactList.vue';
 import NetworkTabs from '~/components/NetworkTabs.vue';
 import LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
 const g = globalThis as Record<string, unknown>;
 g.useHead = () => undefined;
+g.definePageMeta = () => undefined;
 g.defineNuxtPlugin = (plugin: unknown) => plugin;
 
 // NuxtLink renders a plain anchor with the resolved path in tests.
@@ -39,6 +42,6 @@ const NuxtLink = defineComponent({
 config.global.components = {
   NuxtLink, UiBadge, UiBanner, UiButton, UiCard, UiCheckbox, UiInput, UiSelect, UiTooltip,
   LotusAddressPill, LotusAmount, LotusCopyField, LotusDialog, LotusEmptyState, LotusPaymentQr, LotusTable,
-  RecordMount, JsonView, StatTile, NetworkTabs, LiveSnowstormCanvas,
+  CoinbaseMessage, RecordMount, JsonView, StatTile, FactList, NetworkTabs, LiveSnowstormCanvas,
 };
 config.global.stubs = { RouterLink: RouterLinkStub };
