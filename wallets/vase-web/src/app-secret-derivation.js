@@ -8,6 +8,7 @@ import {
   WalletConnectError,
   deriveSlip13Identity,
   errorResponse,
+  isOriginAttestation,
   normalizeOrigin,
   successResponse,
   validateDeriveAppSecretRequest,
@@ -113,15 +114,61 @@ export function signOriginDataSig({ seed, origin, digestHex, domain }) {
   }
 }
 
+async function resolveOriginForAppSecret({
+  verifiedOrigin,
+  originAttestation,
+  signal,
+  approve,
+  approvalPayload,
+  walletName,
+  silentErrorMessage,
+  rejectedMessage,
+}) {
+  const validAttestation = isOriginAttestation(originAttestation) ? originAttestation : null;
+  if (validAttestation?.kind === 'unverified-relayed') {
+    const claimedOrigin = validAttestation.claimedOrigin;
+    if (!claimedOrigin || typeof approve !== 'function') {
+      throw new WalletConnectError('origin_mismatch', silentErrorMessage);
+    }
+    const origin = normalizeOrigin(claimedOrigin);
+    const decision = await approve(
+      {
+        ...approvalPayload,
+        origin,
+        originAttestation: validAttestation,
+        unverifiedOrigin: true,
+      },
+      signal,
+    );
+    if (signal?.aborted || !decision?.approved) {
+      throw new WalletConnectError('user_rejected', rejectedMessage.replace('{walletName}', walletName));
+    }
+    return origin;
+  }
+  if (
+    validAttestation?.kind === 'domain-attested' ||
+    validAttestation?.kind === 'browser-attested'
+  ) {
+    return normalizeOrigin(validAttestation.origin);
+  }
+  if (!verifiedOrigin) {
+    throw new WalletConnectError('origin_mismatch');
+  }
+  return normalizeOrigin(verifiedOrigin);
+}
+
 /**
  * Handle a `browser-connect/1` `wallet_deriveAppSecret` request.
+ * Unattested relay sessions NEVER silently derive secrets under a claimed origin:
+ * they fail closed unless explicit interactive user approval is granted.
  */
 export async function handleDeriveAppSecretRequest(
   request,
-  { verifiedOrigin, signal } = {},
+  { verifiedOrigin, originAttestation, signal } = {},
   {
     walletName = 'Vase',
     getSeed,
+    approve,
     assertLive,
   } = {},
 ) {
@@ -131,9 +178,21 @@ export async function handleDeriveAppSecretRequest(
       return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
     }
     const validated = validateDeriveAppSecretRequest(request);
-    if (!verifiedOrigin) {
-      return errorResponse(validated.id, new WalletConnectError('origin_mismatch'), walletName);
-    }
+    const origin = await resolveOriginForAppSecret({
+      verifiedOrigin,
+      originAttestation,
+      signal,
+      approve,
+      approvalPayload: {
+        method: validated.method,
+        domain: validated.params.domain,
+        context: validated.params.context,
+      },
+      walletName,
+      silentErrorMessage:
+        'Origin attestation or explicit user approval is required to derive an application secret.',
+      rejectedMessage: 'Application secret derivation was declined in {walletName}.',
+    });
     await assertLive?.();
     const seed = await getSeed?.();
     if (!seed) {
@@ -141,7 +200,7 @@ export async function handleDeriveAppSecretRequest(
     }
     const result = deriveOriginAppSecret({
       seed,
-      origin: verifiedOrigin,
+      origin,
       domain: validated.params.domain,
       context: validated.params.context,
     });
@@ -160,13 +219,16 @@ export async function handleDeriveAppSecretRequest(
 
 /**
  * Handle a `browser-connect/1` `wallet_signDataSig` request.
+ * Unattested relay sessions NEVER silently sign under a claimed origin:
+ * they fail closed unless explicit interactive user approval is granted.
  */
 export async function handleSignDataSigRequest(
   request,
-  { verifiedOrigin, signal } = {},
+  { verifiedOrigin, originAttestation, signal } = {},
   {
     walletName = 'Vase',
     getSeed,
+    approve,
     assertLive,
   } = {},
 ) {
@@ -176,9 +238,21 @@ export async function handleSignDataSigRequest(
       return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
     }
     const validated = validateSignDataSigRequest(request);
-    if (!verifiedOrigin) {
-      return errorResponse(validated.id, new WalletConnectError('origin_mismatch'), walletName);
-    }
+    const origin = await resolveOriginForAppSecret({
+      verifiedOrigin,
+      originAttestation,
+      signal,
+      approve,
+      approvalPayload: {
+        method: validated.method,
+        digestHex: validated.params.digestHex,
+        domain: validated.params.domain,
+      },
+      walletName,
+      silentErrorMessage:
+        'Origin attestation or explicit user approval is required to sign a data digest.',
+      rejectedMessage: 'Data signature request was declined in {walletName}.',
+    });
     await assertLive?.();
     const seed = await getSeed?.();
     if (!seed) {
@@ -186,7 +260,7 @@ export async function handleSignDataSigRequest(
     }
     const result = signOriginDataSig({
       seed,
-      origin: verifiedOrigin,
+      origin,
       digestHex: validated.params.digestHex,
       domain: validated.params.domain,
     });

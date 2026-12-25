@@ -4,6 +4,7 @@ import NetworkApprovalBadge from './NetworkApprovalBadge.vue';
 
 const props = defineProps({
   origin: { type: String, required: true },
+  unverifiedOrigin: { type: Boolean, default: false },
   address: { type: String, required: true },
   network: { type: String, default: 'testnet' },
   networkBadge: { type: Object, default: null },
@@ -31,7 +32,10 @@ const transportBadge = computed(() => (
     <header class="msg-approval-header">
       <NetworkApprovalBadge :network="network" :badge="networkBadge" />
       <div class="msg-badge-row">
-        <span class="msg-origin-badge" title="Verified site origin">{{ origin }}</span>
+        <span
+          class="msg-origin-badge"
+          :title="unverifiedOrigin ? 'Unverified claimed site origin' : 'Verified site origin'"
+        >{{ unverifiedOrigin ? `Unverified: ${origin}` : origin }}</span>
         <span class="msg-transport-badge">{{ transportBadge }}</span>
       </div>
       <h2>Sign message with Vase</h2>
