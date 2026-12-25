@@ -7,6 +7,7 @@ import {
   browserAttestedOrigin,
   createSessionFromTransport,
   derivePairingKeys,
+  generateX25519KeyPair,
   hexToBytes,
   parseRelayPairingUri,
   unverifiedRelayedOrigin,
@@ -747,4 +748,146 @@ test('relay-wallet-session silently auto-reconnects on transient ws.onclose afte
 
   dapp.close();
   await sessionStore.close();
+});
+
+test('spoofed unattested relay session claiming https://xpi.win cannot silently derive app secrets or sign data digests; domain-attested session succeeds', { timeout: 10_000 }, async (t) => {
+  const relay = createMockBlindRelay();
+  const sessionStore = createRelaySessionStore({ backend: createMemoryRelayStoreBackend() });
+  const manager = createRelaySessionManager({ sessionStore });
+  const seed = Uint8Array.from({ length: 64 }, (_, i) => (i * 19 + 5) & 0xff);
+  const digestHex = 'ab'.repeat(32);
+
+  // 1. Unattested relay session claiming https://xpi.win with default WalletAccess appSecret options (no approve).
+  const spoofDapp = new RelayTransport({
+    relayUrl: 'relay.lotus.net',
+    claimedOrigin: 'https://xpi.win',
+    requestedMethods: ['wallet_deriveAppSecret', 'wallet_signDataSig'],
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 2_000,
+    pingIntervalMs: 60_000,
+  });
+  t.after(async () => {
+    spoofDapp.close();
+    await manager.revokeAll();
+    await sessionStore.close();
+  });
+
+  let spoofSeedReads = 0;
+  const spoofPending = createSessionFromTransport(spoofDapp, { requestTimeoutMs: 2_000 });
+  manager.startPairingSession({
+    parsedPairing: parseRelayPairingUri(spoofDapp.pairingUri),
+    createWebSocket: relay.createWebSocket,
+    fetchFn: async () => ({ status: 404 }),
+    pingIntervalMs: 60_000,
+    onPropose: (proposal) => {
+      assert.equal(proposal.attestation.kind, 'unverified-relayed');
+      return { approved: true };
+    },
+    getOptions: () => ({
+      appSecret: {
+        getSeed: () => {
+          spoofSeedReads += 1;
+          return seed;
+        },
+      },
+    }),
+  });
+  const spoofSession = await spoofPending;
+
+  await assert.rejects(
+    spoofSession.deriveAppSecret({ domain: 'parlor/ludo-dice/v1', context: 'table-1:turn-0' }),
+    {
+      code: 'WALLET_ERROR',
+      message: 'Origin attestation or explicit user approval is required to derive an application secret.',
+    },
+  );
+  await assert.rejects(
+    spoofSession.signDataSig({ digestHex, domain: 'parlor/sra/v1' }),
+    {
+      code: 'WALLET_ERROR',
+      message: 'Origin attestation or explicit user approval is required to sign a data digest.',
+    },
+  );
+  assert.equal(spoofSeedReads, 0, 'unattested relay must never silently access seed');
+  spoofDapp.close();
+  await manager.revokeAll();
+
+  // 2. Domain-attested relay session for https://xpi.win succeeds silently.
+  const kp = await globalThis.crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const rawPub = new Uint8Array(await globalThis.crypto.subtle.exportKey('raw', kp.publicKey));
+  const attestedOrigin = 'https://xpi.win';
+  const symKey = hexToBytes('102030405060708090a0b0c0d0e0f000112233445566778899aabbccddeeff00');
+  const dappKp = generateX25519KeyPair();
+  const { pairTopicBytes } = derivePairingKeys(symKey);
+
+  const originBytes = utf8Bytes(attestedOrigin);
+  const prefix = utf8Bytes('lotus-relay/v1/domain-attest');
+  const msg = new Uint8Array(prefix.length + pairTopicBytes.length + dappKp.publicKey.length + 2 + originBytes.length);
+  let off = 0;
+  msg.set(prefix, off); off += prefix.length;
+  msg.set(pairTopicBytes, off); off += pairTopicBytes.length;
+  msg.set(dappKp.publicKey, off); off += dappKp.publicKey.length;
+  msg[off] = (originBytes.length >>> 8) & 0xff;
+  msg[off + 1] = originBytes.length & 0xff;
+  off += 2;
+  msg.set(originBytes, off);
+  const sigBytes = new Uint8Array(await globalThis.crypto.subtle.sign('Ed25519', kp.privateKey, msg));
+
+  const attestedDapp = new RelayTransport({
+    relayUrl: 'relay.lotus.net',
+    claimedOrigin: attestedOrigin,
+    symKey,
+    dappPrivateKey: dappKp.privateKey,
+    domainAttestation: {
+      origin: attestedOrigin,
+      keyId: 'xpi-k1',
+      signature: base64UrlEncode(sigBytes),
+    },
+    requestedMethods: ['wallet_deriveAppSecret', 'wallet_signDataSig'],
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 2_000,
+    pingIntervalMs: 60_000,
+  });
+  t.after(() => attestedDapp.close());
+
+  const mockFetch = async (url) => {
+    assert.equal(url, 'https://xpi.win/.well-known/lotus-connect.json');
+    return {
+      status: 200,
+      headers: { get: (k) => (k.toLowerCase() === 'content-type' ? 'application/json' : null) },
+      json: async () => ({
+        version: 1,
+        keys: [{ kid: 'xpi-k1', alg: 'Ed25519', publicKey: base64UrlEncode(rawPub) }],
+      }),
+    };
+  };
+
+  let sawDomainAttestedProposal = false;
+  const attestedPending = createSessionFromTransport(attestedDapp, { requestTimeoutMs: 2_000 });
+  manager.startPairingSession({
+    parsedPairing: parseRelayPairingUri(attestedDapp.pairingUri),
+    createWebSocket: relay.createWebSocket,
+    fetchFn: mockFetch,
+    pingIntervalMs: 60_000,
+    onPropose: (proposal) => {
+      assert.equal(proposal.attestation.kind, 'domain-attested');
+      assert.equal(proposal.attestation.origin, attestedOrigin);
+      sawDomainAttestedProposal = true;
+      return { approved: true };
+    },
+    getOptions: () => ({
+      appSecret: { getSeed: () => seed },
+    }),
+  });
+  const attestedSession = await attestedPending;
+  assert.equal(sawDomainAttestedProposal, true);
+  const derived = await attestedSession.deriveAppSecret({
+    domain: 'parlor/ludo-dice/v1',
+    context: 'table-1:turn-0',
+  });
+  assert.match(derived.secretHex, /^[0-9a-f]{64}$/);
+  assert.equal(derived.origin, attestedOrigin);
+  const dataSig = await attestedSession.signDataSig({ digestHex, domain: 'parlor/sra/v1' });
+  assert.match(dataSig.signature, /^[0-9a-f]{128}$/);
+  assert.equal(dataSig.origin, attestedOrigin);
 });

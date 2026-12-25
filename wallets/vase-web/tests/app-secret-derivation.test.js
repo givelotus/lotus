@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { schnorr } from '@noble/curves/secp256k1';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
-import { deriveSlip13Identity } from '@givelotus/browser-connect/wallet';
+import {
+  deriveSlip13Identity,
+  domainAttestedOrigin,
+  unverifiedRelayedOrigin,
+} from '@givelotus/browser-connect/wallet';
 import {
   LOTUS_APP_SECRET_SCHEME,
   LOTUS_DATA_SIG_SCHEME,
@@ -211,4 +215,121 @@ test('RPC handlers enforce locked wallet, origin binding, and extension validati
     schnorr.verify(hexToBytes(okSig.result.signature), hexToBytes(DIGEST_1), hexToBytes(okSig.result.pubkey)),
     true,
   );
+});
+
+test('unverified-relayed sessions cannot silently derive app secrets or sign data digests under a claimed origin', async () => {
+  const deriveReq = {
+    protocol: 'browser-connect/1',
+    id: 'derive-unverified',
+    method: 'wallet_deriveAppSecret',
+    params: { domain: 'parlor/ludo-dice/v1', context: 'table-1:turn-0' },
+  };
+  const sigReq = {
+    protocol: 'browser-connect/1',
+    id: 'datasig-unverified',
+    method: 'wallet_signDataSig',
+    params: { digestHex: DIGEST_1, domain: 'parlor/sra/v1' },
+  };
+  const unverifiedAttestation = unverifiedRelayedOrigin('sess-spoof-1', 'https://xpi.win');
+
+  // 1. No approve callback -> fails closed with origin_mismatch even if verifiedOrigin was mistakenly supplied.
+  let seedReadCount = 0;
+  const getSeed = () => {
+    seedReadCount += 1;
+    return SEED_A;
+  };
+  const silentDerive = await handleDeriveAppSecretRequest(
+    deriveReq,
+    { verifiedOrigin: 'https://xpi.win', originAttestation: unverifiedAttestation },
+    { getSeed },
+  );
+  assert.equal(silentDerive.error.code, 'origin_mismatch');
+  const silentSig = await handleSignDataSigRequest(
+    sigReq,
+    { verifiedOrigin: 'https://xpi.win', originAttestation: unverifiedAttestation },
+    { getSeed },
+  );
+  assert.equal(silentSig.error.code, 'origin_mismatch');
+  assert.equal(seedReadCount, 0, 'seed must never be read when unattested request is rejected');
+
+  // 2. With approve callback, user rejection fails with user_rejected.
+  const seenApprovals = [];
+  const declinedDerive = await handleDeriveAppSecretRequest(
+    deriveReq,
+    { originAttestation: unverifiedAttestation },
+    {
+      getSeed,
+      approve: async (info) => {
+        seenApprovals.push(info);
+        return { approved: false };
+      },
+    },
+  );
+  assert.equal(declinedDerive.error.code, 'user_rejected');
+  assert.equal(seenApprovals.length, 1);
+  assert.equal(seenApprovals[0].origin, 'https://xpi.win');
+  assert.equal(seenApprovals[0].unverifiedOrigin, true);
+  assert.equal(seenApprovals[0].originAttestation.kind, 'unverified-relayed');
+
+  // 3. With explicit user approval, derivation and signing succeed.
+  const approvedDerive = await handleDeriveAppSecretRequest(
+    deriveReq,
+    { originAttestation: unverifiedAttestation },
+    {
+      getSeed,
+      approve: async (info) => {
+        assert.equal(info.unverifiedOrigin, true);
+        assert.equal(info.origin, 'https://xpi.win');
+        return { approved: true };
+      },
+    },
+  );
+  assert.match(approvedDerive.result.secretHex, /^[0-9a-f]{64}$/);
+  assert.equal(approvedDerive.result.origin, 'https://xpi.win');
+
+  const approvedSig = await handleSignDataSigRequest(
+    sigReq,
+    { originAttestation: unverifiedAttestation },
+    {
+      getSeed,
+      approve: async (info) => {
+        assert.equal(info.unverifiedOrigin, true);
+        assert.equal(info.origin, 'https://xpi.win');
+        return { approved: true };
+      },
+    },
+  );
+  assert.equal(
+    schnorr.verify(hexToBytes(approvedSig.result.signature), hexToBytes(DIGEST_1), hexToBytes(approvedSig.result.pubkey)),
+    true,
+  );
+
+  // 4. Domain-attested sessions work silently without prompting.
+  let promptedForAttested = false;
+  const domainAttestation = domainAttestedOrigin('https://xpi.win', 'k1');
+  const attestedDerive = await handleDeriveAppSecretRequest(
+    deriveReq,
+    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAttestation },
+    {
+      getSeed,
+      approve: async () => {
+        promptedForAttested = true;
+        return { approved: true };
+      },
+    },
+  );
+  assert.equal(attestedDerive.result.secretHex, approvedDerive.result.secretHex);
+  const attestedSig = await handleSignDataSigRequest(
+    sigReq,
+    { verifiedOrigin: 'https://xpi.win', originAttestation: domainAttestation },
+    {
+      getSeed,
+      approve: async () => {
+        promptedForAttested = true;
+        return { approved: true };
+      },
+    },
+  );
+  assert.equal(attestedSig.result.signature, approvedSig.result.signature);
+  assert.equal(promptedForAttested, false, 'domain-attested sessions must not require an extra prompt');
 });

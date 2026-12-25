@@ -1853,6 +1853,7 @@ onBeforeUnmount(() => {
   <main v-else-if="seed && connectSignMessageApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
     <MessageSignApproval
       :origin="connectSignMessageApproval.origin"
+      :unverified-origin="Boolean(connectSignMessageApproval.unverifiedOrigin)"
       :address="connectSignMessageApproval.address"
       :network="connectSignMessageApproval.network"
       :network-badge="connectSignMessageApproval.networkBadge || null"
