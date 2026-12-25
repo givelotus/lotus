@@ -86,6 +86,11 @@ async function verify(page, width, height, slow=false) {
   assert.equal(cols,width<=390?1:2,'Price grid columns');
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-overview.png'});
+  // The mempool card is a record link (`#/live`); it must open the Live page.
+  await page.locator('a[href="#/live"]').first().click();
+  await page.waitForURL(/\/live$/);
+  await page.goBack();
+  await page.locator('.stat-tile',{hasText:'Mempool'}).waitFor();
   const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});
   assert.equal(await methodLink.getAttribute('href'),'#/price');
   await card.click();

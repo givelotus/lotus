@@ -71,6 +71,7 @@ let lastFrameMs = 0;
 let hoverPaused = false;
 let hiddenPaused = false;
 let resizeObserver: ResizeObserver | null = null;
+let resizeFrame = 0;
 
 function hashFraction(seed: string, offset: number): number {
   const slice = seed.slice(offset, offset + 4);
@@ -554,7 +555,12 @@ onMounted(() => {
   updateSize();
   document.addEventListener('visibilitychange', handleVisibilityChange);
   if (typeof ResizeObserver !== 'undefined' && containerRef.value) {
-    resizeObserver = new ResizeObserver(updateSize);
+    // Redraw on the next frame: resizing the canvas inside the observer's own
+    // callback makes the browser report a resize loop.
+    resizeObserver = new ResizeObserver(() => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(updateSize);
+    });
     resizeObserver.observe(containerRef.value);
   }
   if (!props.calmMode) startLoop();
@@ -565,6 +571,7 @@ onBeforeUnmount(() => {
   stopLoop();
   document.removeEventListener('visibilitychange', handleVisibilityChange);
   resizeObserver?.disconnect();
+  cancelAnimationFrame(resizeFrame);
 });
 
 defineExpose({
