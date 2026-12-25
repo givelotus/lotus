@@ -66,6 +66,17 @@ const server = createServer(async (request, response) => {
       },
     }).finish());
   }
+  if (pathname === '/api/v1/chronik/status') {
+    const anchor = { blockId: protoSnapshot.tip, height: protoSnapshot.height };
+    return protoReply(response, LotusProto.LotusStatusResponse.encode({
+      ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+      ready: true, reason: 'ready',
+      binding: { chainId: protoSnapshot.chainId, genesis: protoSnapshot.genesis, profileId: protoSnapshot.profileId },
+      indexedAnchor: anchor, authoritativeAnchor: anchor,
+      serviceEpoch: protoSnapshot.serviceEpoch, generation: protoSnapshot.generation, coverage: protoCoverage,
+      feeRate: { atomsPerKcu: 8_000n, floorAtomsPerKcu: 2_000n, height: 2n, blockId: protoSnapshot.tip }, dustLimitAtoms: 546n,
+    }).finish());
+  }
   if (pathname === '/api/v1/chronik/broadcast-tx') {
     fixture.broadcasts += 1;
     return response.writeHead(405).end();
@@ -87,7 +98,9 @@ const server = createServer(async (request, response) => {
       }).finish());
     }
     const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
-    if (!fixture.root) fixture.root = root;
+    // Fund the wallet's own address. The payment-code lookup reads outputs of a
+    // root every wallet shares, and can arrive first.
+    if (!fixture.root && pathname.endsWith('/utxos')) fixture.root = root;
     control.started.resolve();
     await control.release.promise;
     const txidBytes = fromHex((cursor ? '35' : '24').repeat(32));
@@ -112,7 +125,8 @@ const server = createServer(async (request, response) => {
       ...protoMeta, exhausted: !next, nextCursor: next, items, unconfirmedItems: [], postingReads: 0n, work: 0n,
     }).finish());
   }
-  fixture.unexpected.push(pathname);
+  // The wallet works without live events and a price, so neither is served.
+  if (!['/api/v1/chronik/ws', '/api/v1/oracle/rates'].includes(pathname)) fixture.unexpected.push(pathname);
   response.writeHead(404).end();
 }).listen(port, '127.0.0.1');
 await once(server, 'listening');
@@ -126,8 +140,11 @@ try {
       const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
       const errors = [];
       page.on('pageerror', failure => errors.push(failure.message));
+      await page.route('https://wallet.lotus.net/**', route => route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }));
       const button = name => page.getByRole('button', { name, exact: true });
       const heading = name => page.getByRole('heading', { name, exact: true });
+      const pay = page.getByTestId('send-primary-btn');
+      const payReady = () => page.locator('[data-testid="send-primary-btn"]:enabled').waitFor();
       const manual = '1.234567';
       await page.goto(checkout);
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
@@ -143,8 +160,9 @@ try {
       assert.equal(await button('Receive').isEnabled(), true, 'Receive is available while the UTXO response is held');
       await button('Receive').click();
       await heading('Receive').waitFor();
-      await page.getByRole('img', { name: 'QR code for the regtest receive address' }).waitFor();
-      await button('Show full address').click();
+      await page.locator('.receive-mode-toggle').getByText('Address', { exact: true }).click();
+      await page.getByRole('img', { name: 'QR code for your Lotus receiving address' }).waitFor();
+      await button('Show full').click();
       const address = await page.getByLabel('Full receiving address').inputValue();
       const decoded = decodeLotusAddress(LOTUS_REGTEST, address);
       assert.ok(decoded.ok);
@@ -153,22 +171,20 @@ try {
       await button('Send').click();
       await heading('Send').waitFor();
       await page.getByLabel('Amount in XPI').fill(manual);
-      await page.getByLabel('Recipient address').fill(incomingAddress);
-      assert.equal(await button('Review payment').isEnabled(), false);
-      const waiting = page.getByText('Checking balance and payments…', { exact: true });
-      await waiting.waitFor();
+      await page.getByLabel('Recipient contact or address').fill(incomingAddress);
+      assert.equal(await pay.isEnabled(), false);
       fixture.coins.release.resolve();
       await Promise.race([
         fixture.history.started.promise,
         page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held history request.')),
       ]);
-      assert.equal(await button('Review payment').isEnabled(), false);
+      assert.equal(await pay.isEnabled(), false);
       fixture.history.release.resolve();
-      await waiting.waitFor({ state: 'hidden' });
+      await payReady();
       assert.equal(await page.getByLabel('Amount in XPI').inputValue(), manual, 'Refresh cannot overwrite the manual draft');
-      assert.equal(await page.getByLabel('Recipient address').inputValue(), incomingAddress);
-      assert.equal(await button('Review payment').isEnabled(), true);
-      await button('Review payment').click();
+      assert.equal(await page.getByLabel('Recipient contact or address').inputValue(), incomingAddress);
+      assert.equal(await pay.isEnabled(), true);
+      await pay.click();
       await heading('Review payment').waitFor();
       assert.equal(fixture.broadcasts, 0);
       assert.deepEqual(fixture.unexpected, []);
@@ -190,29 +206,29 @@ try {
       await button('Unlock wallet').click();
       await fixture.discovery.started.promise;
       await page.locator('#live-balance').waitFor();
-      assert.equal(await page.locator('#live-balance').textContent(), '6.00 XPI');
+      assert.equal(await page.locator('#live-balance').textContent(), '6 XPI');
       fixture.discovery.release.resolve();
       await fixture.coins.started.promise;
-      assert.equal(await page.locator('#live-balance').textContent(), '6.00 XPI');
-      await page.getByText('Syncing balance and payments…', { exact: true }).waitFor();
+      assert.equal(await page.locator('#live-balance').textContent(), '6 XPI');
       await button('Send').click();
       await page.getByLabel('Amount in XPI').fill(manual);
-      await page.getByLabel('Recipient address').fill(incomingAddress);
-      assert.equal(await button('Review payment').isEnabled(), false);
+      await page.getByLabel('Recipient contact or address').fill(incomingAddress);
+      assert.equal(await pay.isEnabled(), false);
       assert.equal(await button('Max').isEnabled(), false);
-      assert.match(await page.locator('.send-balance').textContent(), /Last known balance:.*6.00 XPI/);
+      assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.coins.release.resolve();
       await fixture.nextPage.started.promise;
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), persisted.rows);
-      assert.match(await page.locator('.send-balance').textContent(), /Last known balance:.*6.00 XPI/);
+      assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.nextPage.release.resolve();
       await fixture.history.started.promise;
-      assert.match(await page.locator('.send-balance').textContent(), /Spendable balance:.*4.00 XPI/);
+      assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.history.release.resolve();
-      await page.getByText('Checking balance and payments…', { exact: true }).waitFor({ state: 'hidden' });
+      await page.locator('.send-balance', { hasText: /Spendable:.*4 XPI/ }).waitFor();
+      await payReady();
       await button('Cancel').click();
       await heading('Spendable balance').waitFor();
-      assert.equal(await page.locator('#live-balance').textContent(), '4.00 XPI');
+      assert.equal(await page.locator('#live-balance').textContent(), '4 XPI');
       const updatedRows = await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key);
       assert.equal(updatedRows.length, 2);
       assert.ok(updatedRows.every(row => row.value === '2000000'));
@@ -221,13 +237,13 @@ try {
       await button('Refresh balance').click();
       await button('Send').click();
       await page.getByLabel('Amount in XPI').fill(manual);
-      await page.getByLabel('Recipient address').fill(incomingAddress);
+      await page.getByLabel('Recipient contact or address').fill(incomingAddress);
       await fixture.coins.started.promise;
       fixture.coins.release.resolve();
       const failure = page.getByRole('alert');
       await failure.waitFor();
       assert.match(await failure.textContent(), /HTTP 400/);
-      assert.match(await page.locator('.send-balance').textContent(), /Last known balance:.*4.00 XPI/);
+      assert.match(await page.locator('.send-balance').textContent(), /Spendable:.*4 XPI/);
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), updatedRows);
       assert.equal(await page.getByLabel('Amount in XPI').inputValue(), manual);
       assert.equal(fixture.broadcasts, 0);
@@ -256,6 +272,7 @@ try {
 
       fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
       const untouched = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+      await untouched.route('https://wallet.lotus.net/**', route => route.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' } }));
       await untouched.goto(checkout);
       await untouched.getByLabel('Wallet password', { exact: true }).fill(password);
       await untouched.getByLabel('Confirm password', { exact: true }).fill(password);
@@ -264,7 +281,7 @@ try {
       fixture.history.release.resolve();
       await untouched.getByRole('heading', { name: 'Review payment', exact: true }).waitFor();
       assert.equal(await untouched.locator('.full-address').textContent(), incomingAddress);
-      assert.equal(await untouched.getByRole('definition').nth(2).textContent(), '2.50 XPI');
+      assert.equal(await untouched.getByRole('definition').filter({ hasText: /^2\.50 XPI$/ }).count(), 1);
       assert.match(await untouched.locator('.return-notice').textContent(), /http:\/\/localhost:42733/);
       assert.equal(fixture.broadcasts, 0);
       assert.deepEqual(fixture.unexpected, []);
