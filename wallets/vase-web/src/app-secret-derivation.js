@@ -18,12 +18,17 @@ import {
 export { LOTUS_APP_SECRET_SCHEME, LOTUS_DATA_SIG_SCHEME };
 
 /**
- * Domain-separated SLIP-0013 derivation indices so app secrets and
- * `wallet_signDataSig` (`OP_CHECKDATASIG`) signatures NEVER share a private key
- * with the origin's `index = 0` login / contract-spend (`OP_CHECKSIG`) key.
+ * Domain-separated SLIP-0013 derivation index for `wallet_deriveAppSecret` so
+ * opaque app secrets NEVER share a private key with the origin's `index = 0`
+ * login / contract-spend key.
+ *
+ * Note: `wallet_signDataSig` (`OP_CHECKDATASIG`) intentionally remains on
+ * `index = 0` for attested origins so existing on-chain contracts that verify
+ * `OP_CHECKDATASIG` against the player's SLIP-13 seat pubkey continue to work,
+ * while unverified-relayed sessions are isolated to a session-scoped key and
+ * non-session-authorized callers always require interactive approval.
  */
 export const APP_SECRET_SLIP13_INDEX = 0x41505000; // 'APP\0'
-export const DATA_SIG_SLIP13_INDEX = 0x44534700; // 'DSG\0'
 
 const SECP256K1_N = secp256k1.CURVE.n;
 
@@ -210,7 +215,6 @@ export function deriveOriginAppSecret({ seed, origin, domain, context, unverifie
           origin: normalizedOrigin,
           domain,
           scheme: LOTUS_APP_SECRET_SCHEME,
-          ...(cleanSessionId ? { unverifiedOrigin: true } : {}),
         };
       } finally {
         ikm.fill(0);
@@ -225,13 +229,13 @@ export function deriveOriginAppSecret({ seed, origin, domain, context, unverifie
 
 /**
  * Deterministically produce a 64-byte BIP-340 Schnorr signature (`OP_CHECKDATASIG`, alg 0)
- * over a 32-byte digest using the wallet's domain-separated SLIP-13 data-sig key
- * (`DATA_SIG_SLIP13_INDEX`), cryptographically isolated from the `index = 0`
- * login / on-chain contract-spending (`OP_CHECKSIG`) key.
+ * over a 32-byte digest using the wallet's origin-scoped SLIP-13 identity key (`index = 0`)
+ * for attested origins (preserving on-chain `OP_CHECKDATASIG` compatibility with
+ * contracts keyed by the player's SLIP-13 pubkey).
  *
  * When `unverifiedSessionId` is provided (unattested relay session), the signing
- * key is further isolated to that session so an unverified site can NEVER forge
- * signatures for the real attested origin.
+ * key is cryptographically isolated to that session so an unverified site can NEVER
+ * forge signatures for the real attested origin or spend its coins.
  */
 export function signOriginDataSig({ seed, origin, digestHex, domain, unverifiedSessionId = null }) {
   if (!(seed instanceof Uint8Array) || seed.length === 0) {
@@ -246,7 +250,7 @@ export function signOriginDataSig({ seed, origin, digestHex, domain, unverifiedS
     ? unverifiedSessionId.trim()
     : null;
   const digestBytes = hexToBytes(cleanDigest);
-  const identity = deriveSlip13Identity(seed, normalizedOrigin, DATA_SIG_SLIP13_INDEX);
+  const identity = deriveSlip13Identity(seed, normalizedOrigin, 0);
   try {
     const keyMaterial = cleanSessionId
       ? deriveUnverifiedSessionKey(
@@ -272,7 +276,6 @@ export function signOriginDataSig({ seed, origin, digestHex, domain, unverifiedS
         digestHex: cleanDigest,
         origin: normalizedOrigin,
         scheme: LOTUS_DATA_SIG_SCHEME,
-        ...(cleanSessionId ? { unverifiedOrigin: true } : {}),
       };
     } finally {
       keyMaterial?.dispose();
@@ -331,7 +334,12 @@ async function resolveOriginForAppSecret({
       );
     }
     if (requireApproval) {
-      if (typeof approve === 'function') {
+      const isSessionAuthorizedDomain =
+        Boolean(sessionAuthorized) && validAttestation.kind === 'domain-attested';
+      if (!isSessionAuthorizedDomain) {
+        if (typeof approve !== 'function') {
+          throw new WalletConnectError('origin_mismatch', silentErrorMessage);
+        }
         const decision = await approve(
           {
             ...approvalPayload,
@@ -344,8 +352,6 @@ async function resolveOriginForAppSecret({
         if (signal?.aborted || !decision?.approved) {
           throw new WalletConnectError('user_rejected', rejectedMessage.replace('{walletName}', walletName));
         }
-      } else if (!(sessionAuthorized && validAttestation.kind === 'domain-attested')) {
-        throw new WalletConnectError('origin_mismatch', silentErrorMessage);
       }
     }
     return { origin: attestedOrigin, unverifiedSessionId: null };

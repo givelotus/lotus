@@ -11,7 +11,6 @@ import {
 } from '@givelotus/browser-connect/wallet';
 import {
   APP_SECRET_SLIP13_INDEX,
-  DATA_SIG_SLIP13_INDEX,
   LOTUS_APP_SECRET_SCHEME,
   LOTUS_DATA_SIG_SCHEME,
   buildAppSecretApprovalPrompt,
@@ -117,7 +116,7 @@ test('deriveOriginAppSecret is deterministic, domain/origin/context separated, a
   assert.notEqual(diffSeed.secretHex, first.secretHex);
 });
 
-test('P1c: signOriginDataSig is domain-separated from index-0 spend/player key so data-sigs can NEVER spend game coins', () => {
+test('signOriginDataSig preserves attested index-0 OP_CHECKDATASIG compatibility while isolating app-secret and unverified keys', () => {
   const first = signOriginDataSig({
     seed: SEED_A,
     origin: 'https://xpi.win',
@@ -135,27 +134,32 @@ test('P1c: signOriginDataSig is domain-separated from index-0 spend/player key s
   assert.match(first.signature, /^[0-9a-f]{128}$/);
   assert.match(first.pubkey, /^[0-9a-f]{64}$/);
 
-  // Verifies under its own domain-separated DATA_SIG_SLIP13_INDEX pubkey.
-  const dataSigId = deriveSlip13Identity(SEED_A, 'https://xpi.win', DATA_SIG_SLIP13_INDEX);
-  const spendId = deriveSlip13Identity(SEED_A, 'https://xpi.win', 0);
+  // Attested origin stays compatible with on-chain OP_CHECKDATASIG (index=0), while
+  // app-secret key (APP_SECRET_SLIP13_INDEX) and unverified sessions stay strictly isolated.
+  const seatId = deriveSlip13Identity(SEED_A, 'https://xpi.win', 0);
   const appSecretId = deriveSlip13Identity(SEED_A, 'https://xpi.win', APP_SECRET_SLIP13_INDEX);
   try {
-    assert.equal(first.pubkey, dataSigId.pubkey);
-    assert.notEqual(first.pubkey, spendId.pubkey, 'data-sig pubkey MUST differ from index=0 spend/player key');
-    assert.notEqual(first.pubkey, appSecretId.pubkey, 'data-sig pubkey MUST differ from app-secret key');
+    assert.equal(first.pubkey, seatId.pubkey);
+    assert.notEqual(appSecretId.pubkey, seatId.pubkey, 'app-secret key MUST differ from index=0 key');
     assert.equal(
       schnorr.verify(hexToBytes(first.signature), hexToBytes(DIGEST_1), hexToBytes(first.pubkey)),
       true,
     );
-    // Attack: attempting to verify a wallet_signDataSig signature against the contract spend/player key MUST FAIL.
+    const unverified = signOriginDataSig({
+      seed: SEED_A,
+      origin: 'https://xpi.win',
+      digestHex: DIGEST_1,
+      domain: 'parlor/sra/v1',
+      unverifiedSessionId: 'sess-untrusted',
+    });
+    assert.notEqual(unverified.pubkey, seatId.pubkey);
     assert.equal(
-      schnorr.verify(hexToBytes(first.signature), hexToBytes(DIGEST_1), hexToBytes(spendId.pubkey)),
+      schnorr.verify(hexToBytes(unverified.signature), hexToBytes(DIGEST_1), hexToBytes(seatId.pubkey)),
       false,
-      'wallet_signDataSig signature must NEVER verify under index=0 game-coin spending key',
+      'unverified-relayed dataSig must NEVER verify under attested index=0 key',
     );
   } finally {
-    dataSigId.dispose();
-    spendId.dispose();
+    seatId.dispose();
     appSecretId.dispose();
   }
 
@@ -360,7 +364,6 @@ test('P1a: approved unverified-relayed site claiming xpi.win CANNOT derive real 
   assert.notEqual(spoofDeriveA.result.secretHex, realDerive.result.secretHex, 'unverified relay must NEVER derive real xpi.win secret');
   assert.notEqual(spoofDeriveA.result.pubkey, realDerive.result.pubkey, 'unverified relay must NEVER share real xpi.win pubkey');
   assert.notEqual(spoofDeriveA.result.secretHex, spoofDeriveB.result.secretHex, 'different unverified sessions must be isolated');
-  assert.equal(spoofDeriveA.result.unverifiedOrigin, true);
 
   const spoofSigA = await handleSignDataSigRequest(
     sigReq,
@@ -434,11 +437,12 @@ test('P2: wallet_signDataSig on a verified origin NEVER acts as a silent signing
   assert.equal(rejected.error.code, 'user_rejected');
   assert.equal(seedReads, 0);
 
-  // 3. Domain-attested relay session with explicit pairing sessionAuthorized=true and no interactive
-  //    override succeeds cleanly for legitimate attested gameplay, while STILL prompting if approve is passed.
+  // 3. Domain-attested relay session with explicit pairing sessionAuthorized=true skips per-call
+  //    popups even when approve is wired (like WalletAccess.vue), while non-sessionAuthorized
+  //    domain-attested calls still prompt interactively.
   const domainAtt = domainAttestedOrigin('https://xpi.win', 'k1');
   let domainPromptCalls = 0;
-  const domainPrompted = await handleSignDataSigRequest(
+  const domainSessionAuthorized = await handleSignDataSigRequest(
     arbitraryDigestReq,
     { verifiedOrigin: 'https://xpi.win', originAttestation: domainAtt },
     {
@@ -450,15 +454,23 @@ test('P2: wallet_signDataSig on a verified origin NEVER acts as a silent signing
       },
     },
   );
-  assert.equal(domainPromptCalls, 1);
-  assert.ok(domainPrompted.result?.signature);
+  assert.equal(domainPromptCalls, 0, 'domain-attested relay session authorized at pairing should not interrupt gameplay');
+  assert.ok(domainSessionAuthorized.result?.signature);
 
-  const domainSessionAuthorized = await handleSignDataSigRequest(
+  const domainUnpaired = await handleSignDataSigRequest(
     arbitraryDigestReq,
     { verifiedOrigin: 'https://xpi.win', originAttestation: domainAtt },
-    { getSeed, sessionAuthorized: true },
+    {
+      getSeed,
+      sessionAuthorized: false,
+      approve: async () => {
+        domainPromptCalls += 1;
+        return { approved: true };
+      },
+    },
   );
-  assert.ok(domainSessionAuthorized.result?.signature);
+  assert.equal(domainPromptCalls, 1, 'non-session-authorized domain-attested call must still prompt');
+  assert.ok(domainUnpaired.result?.signature);
 });
 
 test('P1b: buildAppSecretApprovalPrompt and MessageSignApproval.vue show human-readable origin and clear plain-English warning', async () => {
