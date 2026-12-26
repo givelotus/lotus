@@ -354,6 +354,7 @@ void main() {
       final ransomTokenTxid = _hex('55' * 32);
       final vault2Txid = _hex('56' * 32);
       final ransom2TokenTxid = _hex('57' * 32);
+      final poisonRulesTokenTxid = _hex('58' * 32);
       final tokenId = _hex('ab' * 32);
       final isToken =
           variant == 'A-token' ||
@@ -361,6 +362,9 @@ void main() {
           variant == 'H-Ransom-token' ||
           variant == 'H-Ransom-Disjunction-token' ||
           variant == 'V5b-unruled-token-rules-taint' ||
+          variant == 'V5b-unruled-poison-continuation' ||
+          variant == 'V5b-unruled-wallet-payout-taint' ||
+          variant == 'V5b-unruled-poison-wallet-payout-taint' ||
           variant == 'honest-ruled-token-continuation';
       final rulesJson = _buildPokeContractArtifactJson(
         contractName: 'UniversalRules',
@@ -443,6 +447,18 @@ void main() {
           [0, 1],
         ],
       );
+      final poisonRulesTokenCoin = V2Output(
+        flags: 1,
+        value: BigInt.one,
+        tokenId: tokenId,
+        branches: [
+          _hex(universalStandardTransferRulesRootHex),
+          vault.root,
+        ],
+        paths: const [
+          [0, 1],
+        ],
+      );
 
       final chain = <String, V2Output>{
         '${HEX.encode(txid)}:0': coin,
@@ -452,6 +468,7 @@ void main() {
         '${HEX.encode(vault2Txid)}:0': vault2Coin,
         '${HEX.encode(ransomTokenTxid)}:0': ransomTokenCoin,
         '${HEX.encode(ransom2TokenTxid)}:0': ransom2TokenCoin,
+        '${HEX.encode(poisonRulesTokenTxid)}:0': poisonRulesTokenCoin,
       };
 
       var approverCalls = 0;
@@ -1113,6 +1130,242 @@ void main() {
               },
             ],
           };
+        case 'V5b-unruled-poison-continuation':
+          // Bypass 1: 500k unruled token [order.root] + 1-atom ruled poison [R, vault]
+          // -> 500k [R, order.root] + 1 [R, vault].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(poisonRulesTokenTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': <String, Object?>{
+                        'schema': 'lotus/contract-artifact/2',
+                        'target': 'P01-P02-P03-candidate-2026-10-14',
+                        'contract': 'StandardTransferRules',
+                        'kind': 'contract',
+                        'constructor': const <Object?>[],
+                        'bindings': const <Object?>[],
+                        'policy': {
+                          'treeRecipe': 'sorted-leaves-largest-power-split-v1',
+                          'root': universalStandardTransferRulesRootHex,
+                          'branches': [universalStandardTransferRulesRootHex],
+                          'paths': [
+                            [0],
+                          ],
+                        },
+                        'methods': [
+                          {
+                            'name': 'transfer',
+                            'invocation': 'spend',
+                            'args': const <Object?>[],
+                            'scriptHex':
+                                'ca697ae2d0d791617af2e8657af2e99c656364796a4e',
+                            'leaf': universalStandardTransferRulesRootHex,
+                            'proof': const <String>[],
+                            'root': universalStandardTransferRulesRootHex,
+                          },
+                        ],
+                      },
+                      'method': 'transfer',
+                      'args': const <String, Object?>{},
+                    },
+                    {
+                      'artifact': vaultJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '500000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  order.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '1',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  vault.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '50000',
+                'branches': [userHolderArtifact.rootHex],
+                'paths': [
+                  [0],
+                ],
+              },
+            ],
+          };
+        case 'V5b-unruled-wallet-payout-taint':
+          // Bypass 2: 500k unruled token [order.root] -> 500k [R, userHolder].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '500000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  userHolderArtifact.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '50000',
+                'branches': [userHolderArtifact.rootHex],
+                'paths': [
+                  [0],
+                ],
+              },
+            ],
+          };
+        case 'V5b-unruled-poison-wallet-payout-taint':
+          // Bypass 2b: 500k unruled token [order.root] + 1-atom ruled poison [R, vault]
+          // -> 500k [R, userHolder] + 1 [R, vault].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(poisonRulesTokenTxid),
+                'prevIndex': 0,
+                'spend': {
+                  'path': [0, 1],
+                  'witnesses': [
+                    {
+                      'artifact': <String, Object?>{
+                        'schema': 'lotus/contract-artifact/2',
+                        'target': 'P01-P02-P03-candidate-2026-10-14',
+                        'contract': 'StandardTransferRules',
+                        'kind': 'contract',
+                        'constructor': const <Object?>[],
+                        'bindings': const <Object?>[],
+                        'policy': {
+                          'treeRecipe': 'sorted-leaves-largest-power-split-v1',
+                          'root': universalStandardTransferRulesRootHex,
+                          'branches': [universalStandardTransferRulesRootHex],
+                          'paths': [
+                            [0],
+                          ],
+                        },
+                        'methods': [
+                          {
+                            'name': 'transfer',
+                            'invocation': 'spend',
+                            'args': const <Object?>[],
+                            'scriptHex':
+                                'ca697ae2d0d791617af2e8657af2e99c656364796a4e',
+                            'leaf': universalStandardTransferRulesRootHex,
+                            'proof': const <String>[],
+                            'root': universalStandardTransferRulesRootHex,
+                          },
+                        ],
+                      },
+                      'method': 'transfer',
+                      'args': const <String, Object?>{},
+                    },
+                    {
+                      'artifact': vaultJson,
+                      'method': 'poke',
+                      'args': {'x': '7'},
+                    },
+                  ],
+                },
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '500000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  userHolderArtifact.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '1',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  vault.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '50000',
+                'branches': [userHolderArtifact.rootHex],
+                'paths': [
+                  [0],
+                ],
+              },
+            ],
+          };
         case 'honest-ruled-token-continuation':
           // Control: Ruled-token continuation carrying universalStandardTransferRulesRootHex
           // alongside order.root MUST still succeed.
@@ -1251,6 +1504,9 @@ void main() {
       'H-Ransom-Disjunction-token',
       'V5b-native-xpi-rules-taint',
       'V5b-unruled-token-rules-taint',
+      'V5b-unruled-poison-continuation',
+      'V5b-unruled-wallet-payout-taint',
+      'V5b-unruled-poison-wallet-payout-taint',
     ]) {
       test(
         'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',

@@ -1411,17 +1411,16 @@ class RelayContractCallExecutor {
         coin.paths.single[1] == 1) {
       final tid = HEX.encode(coin.tokenId!).toLowerCase();
       final knownRules = tokenRulesByTokenId[tid]?.toLowerCase();
+      if (knownRules == null) return false;
       final b0 = HEX.encode(coin.branches[0]).toLowerCase();
       final b1 = HEX.encode(coin.branches[1]).toLowerCase();
-      bool isTokenRules(String rootHex) =>
-          rootHex == universalStandardTransferRulesRootHex ||
-          (knownRules != null && rootHex == knownRules);
       // A token output is wallet-owned ONLY when the user alone can spend it
-      // (aside from the token's own transfer-rules root). A conjunction with
-      // any third-party branch (e.g. [attacker, user] with paths [[0, 1]])
-      // locks funds and MUST NOT count as the user's.
-      return (ownsRoot(b0) && isTokenRules(b1)) ||
-          (ownsRoot(b1) && isTokenRules(b0));
+      // (aside from the token's own verified transfer-rules root). A conjunction
+      // with any third-party branch (e.g. [attacker, user] with paths [[0, 1]])
+      // or an unverified transfer-rules root on an unruled token MUST NOT count
+      // as the user's.
+      return (ownsRoot(b0) && b1 == knownRules) ||
+          (ownsRoot(b1) && b0 == knownRules);
     }
     return false;
   }
@@ -1449,6 +1448,8 @@ class RelayContractCallExecutor {
     final unsignedTokenEntries = <String, List<ContinuationBudgetEntry>>{};
     var unsignedUnbudgetedNative = BigInt.zero;
     final unsignedUnbudgetedToken = <String, BigInt>{};
+    final ruledInputTokenIds = <String>{};
+    final unruledTokenIds = <String>{};
 
     for (final pi in preparedSpendInputs) {
       final coin = pi.coin;
@@ -1481,17 +1482,42 @@ class RelayContractCallExecutor {
       final isUnsignedContractInput = !hasWalletSig;
       final coinRules = coin.hasToken
           ? tokenRulesByTokenId[HEX.encode(coin.tokenId!).toLowerCase()]
+                ?.toLowerCase()
           : null;
+      final spendPath = coin.paths[pi.pathIndex];
+      if (coin.hasToken) {
+        final tid = HEX.encode(coin.tokenId!).toLowerCase();
+        final hasKnownRules =
+            coinRules != null &&
+            spendPath.any(
+              (idx) =>
+                  idx >= 0 &&
+                  idx < coin.branches.length &&
+                  HEX.encode(coin.branches[idx]).toLowerCase() == coinRules,
+            );
+        if (hasKnownRules) {
+          ruledInputTokenIds.add(tid);
+        } else {
+          unruledTokenIds.add(tid);
+        }
+      }
+      // Keep transfer-rules roots inside executedInputRoots so a continuation
+      // output carrying a transfer-rules branch can ONLY draw budget from
+      // inputs that themselves carried that rules branch (prevents a 1-atom
+      // ruled input from poisoning an unruled token's continuation budget).
       final executedInputRoots = collectExecutedSpentContractRoots(
         [
           ExecutedContractSpendInput(
             branches: [for (final b in coin.branches) HEX.encode(b)],
-            spendPath: coin.paths[pi.pathIndex],
+            spendPath: spendPath,
           ),
         ],
-        excludedRoots: <String>{...walletOwnedRoots, ?coinRules},
+        excludedRoots: walletOwnedRoots,
       );
-      if (executedInputRoots.isNotEmpty && coin.value > BigInt.zero) {
+      final hasNonRulesContractRoot = executedInputRoots.any(
+        (r) => r != coinRules,
+      );
+      if (hasNonRulesContractRoot && coin.value > BigInt.zero) {
         final entry = ContinuationBudgetEntry(
           executedRoots: executedInputRoots,
           remainingAtoms: coin.value,
@@ -1526,6 +1552,23 @@ class RelayContractCallExecutor {
     for (final coin in walletCoins) {
       if (coin.output.hasToken) {
         final tid = HEX.encode(coin.output.tokenId!);
+        final lowerTid = tid.toLowerCase();
+        final knownRules = tokenRulesByTokenId[lowerTid]?.toLowerCase();
+        final hasKnownRules =
+            knownRules != null &&
+            coin.output.branches.length == 2 &&
+            coin.output.paths.length == 1 &&
+            coin.output.paths.single.length == 2 &&
+            coin.output.paths.single[0] == 0 &&
+            coin.output.paths.single[1] == 1 &&
+            (HEX.encode(coin.output.branches[0]).toLowerCase() == knownRules ||
+                HEX.encode(coin.output.branches[1]).toLowerCase() ==
+                    knownRules);
+        if (hasKnownRules) {
+          ruledInputTokenIds.add(lowerTid);
+        } else {
+          unruledTokenIds.add(lowerTid);
+        }
         tokenDeltaMap[tid] =
             (tokenDeltaMap[tid] ?? BigInt.zero) - coin.output.value;
       } else {
@@ -1533,10 +1576,25 @@ class RelayContractCallExecutor {
       }
     }
 
+    // Only treat a 2-branch [rulesRoot, walletRoot] token output as
+    // wallet-owned when ALL spent inputs of that tokenId were verified to
+    // carry rulesRoot (never when any spent input of that tokenId was unruled).
+    final verifiedOutputTokenRules = <String, String>{
+      for (final entry in tokenRulesByTokenId.entries)
+        if (!unruledTokenIds.contains(entry.key.toLowerCase()) &&
+            ruledInputTokenIds.contains(entry.key.toLowerCase()))
+          entry.key.toLowerCase(): entry.value.toLowerCase(),
+    };
+
     for (final out in allOutputs) {
-      final toWallet = _isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId);
+      final toWallet = _isWalletOwnedCoin(
+        out,
+        ownsRoot,
+        verifiedOutputTokenRules,
+      );
       final tokenRules = out.hasToken
           ? tokenRulesByTokenId[HEX.encode(out.tokenId!).toLowerCase()]
+                ?.toLowerCase()
           : null;
       final excludedContractRoots = <String>{...walletOwnedRoots, ?tokenRules};
       final outContractRoots = (!out.isBurn && !toWallet)
@@ -1551,12 +1609,26 @@ class RelayContractCallExecutor {
       final toContract = outContractRoots.isNotEmpty;
       var unbackedContinuation = BigInt.zero;
       if (toContract) {
+        final budgetBackingRoots = <String>{...outContractRoots};
+        if (out.hasToken && tokenRules != null) {
+          final carriesTokenRules = out.paths.any(
+            (p) => p.any(
+              (idx) =>
+                  idx >= 0 &&
+                  idx < out.branches.length &&
+                  HEX.encode(out.branches[idx]).toLowerCase() == tokenRules,
+            ),
+          );
+          if (carriesTokenRules) {
+            budgetBackingRoots.add(tokenRules);
+          }
+        }
         final budgetEntries = out.hasToken
             ? (remainingTokenBudget[HEX.encode(out.tokenId!)] ??
                   const <ContinuationBudgetEntry>[])
             : remainingNativeBudget;
         unbackedContinuation = drawContinuationBudget(
-          backingRoots: outContractRoots,
+          backingRoots: budgetBackingRoots,
           outputValue: out.value,
           budgetEntries: budgetEntries,
         );
