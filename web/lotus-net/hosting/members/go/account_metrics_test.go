@@ -123,7 +123,7 @@ func TestAccountMetricsPostgreSQL(t *testing.T) {
 }
 
 // The server runs as a role that owns no tables. After the real migration it
-// must be able to read every count and take a card order.
+// must be able to read every count, link Patreon and take a card order.
 func TestRuntimeRoleAfterMigrationPostgreSQL(t *testing.T) {
 	dsn := os.Getenv("LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -154,7 +154,7 @@ func TestRuntimeRoleAfterMigrationPostgreSQL(t *testing.T) {
 	if _, err := owner.Exec(ctx, "GRANT USAGE ON SCHEMA citizens TO "+identifier); err != nil {
 		t.Fatal(err)
 	}
-	for _, table := range []string{"accounts", "sessions", "wallet_links", "patreon_links", "newsletter_preferences", "account_mail_queue"} {
+	for _, table := range []string{"accounts", "sessions", "wallet_links", "newsletter_preferences", "account_mail_queue"} {
 		if _, err := owner.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+pgx.Identifier{"citizens", table}.Sanitize()+" TO "+identifier); err != nil {
 			t.Fatal(err)
 		}
@@ -176,6 +176,16 @@ func TestRuntimeRoleAfterMigrationPostgreSQL(t *testing.T) {
 	for _, metric := range accountMetrics {
 		if _, err := metric.read(ctx, runtime); err != nil {
 			t.Errorf("%s: %v", metric.name, err)
+		}
+	}
+	if !(&signup{pool: runtime}).patreonSchemaReady(ctx) {
+		t.Error("Patreon tables are not readable")
+	}
+	for _, table := range []string{"card_orders", "patreon_links", "patreon_oauth_states"} {
+		var allowed bool
+		if err := owner.QueryRow(ctx, `SELECT bool_and(has_table_privilege($1, $2, p))
+			FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p`, role, "citizens."+table).Scan(&allowed); err != nil || !allowed {
+			t.Errorf("%s: runtime access %v, %v", table, allowed, err)
 		}
 	}
 	tx, err := runtime.Begin(ctx)
