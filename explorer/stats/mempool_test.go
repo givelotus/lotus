@@ -70,6 +70,19 @@ func TestStatsMempoolFromUnconfirmedTxs(t *testing.T) {
 	if _, ok := m.stats(context.Background()); !ok || reads != 2 {
 		t.Fatalf("an old reading must be refreshed, node read %d times", reads)
 	}
+	served, busy := node.Config.Handler, true
+	node.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if busy {
+			busy = false
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		served.ServeHTTP(w, r)
+	})
+	now = now.Add(mempoolCacheFor)
+	if got, ok := m.stats(context.Background()); !ok || !reflect.DeepEqual(got, want) {
+		t.Fatalf("a busy node must be asked again, got %v %v", got, ok)
+	}
 	node.Config.Handler = http.NotFoundHandler()
 	now = now.Add(mempoolCacheFor)
 	if got, ok := m.stats(context.Background()); ok || got != nil {
