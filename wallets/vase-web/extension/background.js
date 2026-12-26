@@ -1,12 +1,14 @@
 import {
   BROWSER_CONNECT_AUTH_SCHEME,
   BROWSER_CONNECT_PROTOCOL,
+  CROSS_CHAIN_RPC_METHODS,
   CUSTOMER_INFO_FIELDS,
   WalletConnectError,
   createWalletConnectMessages,
   isWalletConnectProtocolErrorCode,
   normalizeOrigin,
   validateAuthRequest,
+  validateCaip2ChainId,
   validateDeriveAppSecretRequest,
   validateFulfillIntentRequest,
   validateSessionAllowanceControlRequest,
@@ -39,6 +41,8 @@ const configuredWalletOrigin =
   typeof __VASE_EXTENSION_WALLET_ORIGIN__ === 'string' && __VASE_EXTENSION_WALLET_ORIGIN__
     ? __VASE_EXTENSION_WALLET_ORIGIN__
     : (localOrigin || 'https://wallet.lotus.net');
+const CROSS_CHAIN_METHODS = Object.freeze(Object.values(CROSS_CHAIN_RPC_METHODS));
+const CROSS_CHAIN_METHOD_SET = new Set(CROSS_CHAIN_METHODS);
 export const SUPPORTED_METHODS = Object.freeze([
   ...(!localOrigin ? [
     'wallet_fulfillIntent',
@@ -51,6 +55,7 @@ export const SUPPORTED_METHODS = Object.freeze([
   'wallet_signMessage',
   'wallet_deriveAppSecret',
   'wallet_signDataSig',
+  ...CROSS_CHAIN_METHODS,
 ]);
 export { CUSTOMER_INFO_FIELDS };
 export const SESSION_STORAGE_KEY = 'vase.browserConnect.pendingSessions.v1';
@@ -421,6 +426,55 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
     return validateSessionAllowanceControlRequest(request);
   }
 
+  if (CROSS_CHAIN_METHOD_SET.has(request.method)) {
+    for (const key of Object.keys(request)) {
+      if (
+        key !== 'protocol' &&
+        key !== 'id' &&
+        key !== 'method' &&
+        key !== 'params' &&
+        key !== 'caip2'
+      ) {
+        throw new WalletConnectError(
+          'invalid_request',
+          `Unexpected field "${key}" in ${request.method} request.`,
+        );
+      }
+    }
+    let caip2;
+    if (request.caip2 !== undefined) {
+      caip2 = validateCaip2ChainId(request.caip2);
+    }
+    let params = {};
+    if (request.params !== undefined) {
+      if (request.params && typeof request.params === 'object' && !Array.isArray(request.params)) {
+        params = request.params;
+      } else if (Array.isArray(request.params)) {
+        if (request.params.length === 0) {
+          params = {};
+        } else if (
+          request.params.length === 1 &&
+          request.params[0] &&
+          typeof request.params[0] === 'object' &&
+          !Array.isArray(request.params[0])
+        ) {
+          params = request.params[0];
+        } else {
+          throw new WalletConnectError('invalid_request', `Invalid params for ${request.method}.`);
+        }
+      } else {
+        throw new WalletConnectError('invalid_request', `Invalid params for ${request.method}.`);
+      }
+    }
+    return Object.freeze({
+      protocol: PROTOCOL,
+      id: request.id,
+      method: request.method,
+      ...(caip2 !== undefined ? { caip2 } : {}),
+      params,
+    });
+  }
+
   throw new WalletConnectError('unsupported_method', VASE_MESSAGES.unsupported_method);
 }
 
@@ -757,7 +811,11 @@ export function createBackgroundController(api, options = {}) {
     item.mode = 'interactive';
     notifyApprovalPort();
     // The page that answers loads on the network the request names.
-    approvalWindow.show(requestChainsHash(item.request)).catch(() =>
+    // Cross-chain RPCs ignore page-supplied `params.network` (only top-level `caip2` applies).
+    const chainsHash = CROSS_CHAIN_METHOD_SET.has(item.request.method)
+      ? (item.request.caip2 ? `#chains=${encodeURIComponent(item.request.caip2)}` : '')
+      : requestChainsHash(item.request);
+    approvalWindow.show(chainsHash).catch(() =>
       finishSession(item.session, { code: 'unavailable', message: 'Could not open the approval window.' }),
     );
   }

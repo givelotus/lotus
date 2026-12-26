@@ -454,3 +454,75 @@ test('gateway accepts exact Tauri desktop origins for /node-profile and /api/v1/
     }
   }
 });
+
+test('gateway allows Chronik block and blocks range reads and rejects malformed paths', async () => {
+  const fetched = [];
+  const gateway = createLiveGateway({
+    output: '/nonexistent',
+    hosted: true,
+    testnetProfileId: 'lotus-testnet',
+    paymentMarker: '<meta name="vase-testnet-payments" content="lotus-testnet">',
+    readIdentity: async () => ({
+      profileId: 'lotus-testnet',
+      checkpoint: { hash: 'a'.repeat(64), height: 1 },
+    }),
+    fetchChronik: async (path, init) => {
+      fetched.push(path);
+      return new Response(JSON.stringify({ path, method: init.method }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    },
+  });
+
+  const makeReq = (url) => Object.assign(
+    Readable.from([]),
+    {
+      method: 'GET',
+      url,
+      headers: { host: 'wallet.lotus.net', origin: 'https://wallet.lotus.net' },
+    },
+  );
+
+  const allowedPaths = [
+    '/block/0',
+    '/block/105',
+    `/block/${'ab'.repeat(32)}`,
+    '/blocks/95/105',
+  ];
+  for (const chronikPath of allowedPaths) {
+    const res = createMockResponse();
+    await gateway(
+      makeReq(`/api/v1/chronik${chronikPath}`),
+      res,
+      () => assert.fail('should not fall through'),
+      'https://wallet.lotus.net',
+      null,
+    );
+    assert.equal(res.statusCode, 200, `expected 200 for ${chronikPath}`);
+    assert.equal(JSON.parse(res.body).path, chronikPath);
+  }
+  assert.deepEqual(fetched, allowedPaths);
+
+  const rejectedPaths = [
+    '/block/not-a-hash',
+    `/block/${'AB'.repeat(32)}`,
+    '/block/105/extra',
+    '/block/105?foo=bar',
+    '/blocks/100',
+    '/blocks/100/110/extra',
+    '/blocks/-1/10',
+    '/blocks/100/110?foo=bar',
+  ];
+  for (const chronikPath of rejectedPaths) {
+    const res = createMockResponse();
+    await gateway(
+      makeReq(`/api/v1/chronik${chronikPath}`),
+      res,
+      () => assert.fail('should not fall through'),
+      'https://wallet.lotus.net',
+      null,
+    );
+    assert.equal(res.statusCode, 404, `expected 404 for ${chronikPath}`);
+  }
+});

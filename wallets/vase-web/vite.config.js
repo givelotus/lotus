@@ -1,10 +1,11 @@
 import { resolve } from 'node:path';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
+import { lotusStdSourcesPlugin } from './scripts/vite-std-sources-plugin.mjs';
 
 export default defineConfig(({ mode }) => ({
   base: './',
-  plugins: [vue()],
+  plugins: [vue(), lotusStdSourcesPlugin()],
   resolve: {
     // @givelotus/ui is consumed from source; keep one copy of vue/reka-ui (from this package).
     dedupe: ['vue', 'reka-ui'],

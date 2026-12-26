@@ -1,20 +1,29 @@
-// Headless foreign-chain UTXO HTLC script builder, transaction signer, and
-// injectable HTTP lookup/broadcast/watcher adapters for BTC, BCH, XEC, and DOGE.
+// Headless foreign-chain UTXO HTLC derivation, transaction signing, injectable
+// HTTP lookup/broadcast/watcher adapters (BTC, BCH, XEC, DOGE), and canonical
+// Lotus HTLC compilation/verification/spending helpers.
 //
-// Matches the canonical single-SHA256 HTLC script:
-//   OP_IF
-//     OP_SHA256 <H> OP_EQUALVERIFY <recipient_pk> OP_CHECKSIG
-//   OP_ELSE
-//     <T> OP_CHECKLOCKTIMEVERIFY OP_DROP <sender_pk> OP_CHECKSIG
-//   OP_ENDIF
+// Bitcoin-family HTLC scripts are built exclusively by `@givelotus/browser-connect`
+// (`buildBitcoinFamilyHtlcScript`, enforcing `OP_SIZE 32 OP_EQUALVERIFY` and Unix
+// CLTV timestamps). No local HTLC script builder exists in Vase.
 //
 // Bitcoin uses P2WSH (bech32); Bitcoin Cash and eCash use P2SH (cashaddr);
 // Dogecoin uses P2SH (base58check). Every HTTP call flows through an injectable
 // `fetchImpl` so the module is 100% unit-testable offline.
 
+import { schnorr } from '@noble/curves/secp256k1';
 import { ripemd160 } from '@noble/hashes/ripemd160';
 import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { bytesToHex, hexToBytes, randomBytes } from '@noble/hashes/utils';
+import {
+  MIN_CLTV_TIMESTAMP_UNIX,
+  buildBitcoinFamilyHtlcScript,
+} from '@givelotus/browser-connect/wallet';
+import { compileContract, hex as compilerHex, unhex as compilerUnhex } from '@givelotus/compiler/browser';
+import { HTLC_CONTRACT_SOURCE } from '@givelotus/compiler/std-sources';
+import {
+  finalizeTransactionCall,
+  prepareTransactionCall,
+} from '@givelotus/compiler/transaction-runtime';
 import {
   BCH_MAINNET,
   BCH_REGTEST,
@@ -31,7 +40,6 @@ import {
   XEC_TESTNET,
   decodeAddress,
   encodeAddress,
-  encodeScriptNum,
   internalHashFromBytes,
   lockingScript,
   parseTransaction,
@@ -42,23 +50,20 @@ import {
   signEcdsa,
   transactionId,
 } from '@givelotus/nakamoto';
+import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
 
-// Bitcoin Script opcodes
+// Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
 const OP_PUSHDATA1 = 0x4c;
 const OP_PUSHDATA2 = 0x4d;
 const OP_1 = 0x51;
-const OP_IF = 0x63;
-const OP_ELSE = 0x67;
-const OP_ENDIF = 0x68;
-const OP_DROP = 0x75;
-const OP_EQUALVERIFY = 0x88;
-const OP_SHA256 = 0xa8;
-const OP_CHECKSIG = 0xac;
-const OP_CHECKLOCKTIMEVERIFY = 0xb1;
 
 const HEX_32_RE = /^[0-9a-fA-F]{64}$/;
 const HEX_33_PUBKEY_RE = /^0[23][0-9a-fA-F]{64}$/;
+const ZERO_TOKEN_ID = '00'.repeat(32);
+
+/** Hard cap on Lotus HTLC claim/refund transaction fee (10 XPI). */
+export const MAX_LOTUS_HTLC_FEE_ATOMS = 10_000_000n;
 
 export const FOREIGN_UTXO_CHAINS = Object.freeze([
   'bitcoin',
@@ -101,6 +106,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'esplora',
     dustSats: 546n,
     defaultFeeSats: 1500n,
+    defaultFeeRateSatPerVbyte: 10n,
+    minFeeRateSatPerVbyte: 1n,
+    maxFeeRateSatPerVbyte: 200n,
+    maxFeeSats: 50_000n,
   }),
   bitcoincash: Object.freeze({
     mainnet: BCH_MAINNET,
@@ -112,6 +121,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'chronik',
     dustSats: 546n,
     defaultFeeSats: 1000n,
+    defaultFeeRateSatPerVbyte: 2n,
+    minFeeRateSatPerVbyte: 1n,
+    maxFeeRateSatPerVbyte: 50n,
+    maxFeeSats: 20_000n,
   }),
   ecash: Object.freeze({
     mainnet: XEC_MAINNET,
@@ -123,6 +136,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'chronik',
     dustSats: 546n,
     defaultFeeSats: 1000n,
+    defaultFeeRateSatPerVbyte: 2n,
+    minFeeRateSatPerVbyte: 1n,
+    maxFeeRateSatPerVbyte: 50n,
+    maxFeeSats: 20_000n,
   }),
   dogecoin: Object.freeze({
     mainnet: DOGE_MAINNET,
@@ -134,6 +151,10 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     defaultAdapter: 'blockbook',
     dustSats: 1_000_000n,
     defaultFeeSats: 10_000_000n,
+    defaultFeeRateSatPerVbyte: 20_000n,
+    minFeeRateSatPerVbyte: 10_000n,
+    maxFeeRateSatPerVbyte: 500_000n,
+    maxFeeSats: 100_000_000n,
   }),
 });
 
@@ -186,8 +207,14 @@ function toBigIntSats(value, label = 'amountSats') {
   throw new TypeError(`${label} must be a non-negative integer or bigint.`);
 }
 
+function medianOf(values) {
+  if (!Array.isArray(values) || values.length === 0) return 0;
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
 /**
- * Minimal Bitcoin Script data push encoding.
+ * Minimal Bitcoin Script data push encoding (for P2SH/P2PKH scriptSigs).
  */
 export function pushScriptData(bytes) {
   if (!(bytes instanceof Uint8Array)) {
@@ -234,60 +261,97 @@ export function resolveForeignChain(chain, network = 'mainnet') {
     defaultAdapter: entry.defaultAdapter,
     dustSats: entry.dustSats,
     defaultFeeSats: entry.defaultFeeSats,
+    defaultFeeRateSatPerVbyte: entry.defaultFeeRateSatPerVbyte,
+    minFeeRateSatPerVbyte: entry.minFeeRateSatPerVbyte,
+    maxFeeRateSatPerVbyte: entry.maxFeeRateSatPerVbyte,
+    maxFeeSats: entry.maxFeeSats,
   };
 }
 
-// ---------------------------------------------------------------------------
-// Canonical Single-SHA256 HTLC Script & Address Derivation
-// ---------------------------------------------------------------------------
-
 /**
- * Build the canonical cross-chain HTLC redeem/witness script:
- *   OP_IF
- *     OP_SHA256 <32-byte H> OP_EQUALVERIFY <33-byte recipient_pk> OP_CHECKSIG
- *   OP_ELSE
- *     <locktime> OP_CHECKLOCKTIMEVERIFY OP_DROP <33-byte sender_pk> OP_CHECKSIG
- *   OP_ENDIF
+ * Compute a wallet-owned, hard-capped fee for a foreign-chain HTLC lock, claim,
+ * or refund transaction from the wallet's own fee rate (NEVER from page input).
  */
-export function buildHtlcRedeemScript({
-  hashLockHex,
-  recipientPubkeyHex,
-  senderPubkeyHex,
-  locktime,
+export function computeForeignHtlcFee({
+  chain,
+  network = 'mainnet',
+  txKind = 'lock',
+  inputCount = 1,
+  hasChange = true,
+  hasWitnessInputs = false,
+  feeRateSatPerVbyte,
 }) {
-  if (typeof hashLockHex !== 'string' || !HEX_32_RE.test(hashLockHex)) {
-    throw new TypeError('hashLockHex must be a 64-character hex SHA-256 digest.');
+  const info = resolveForeignChain(chain, network);
+  let rate = info.defaultFeeRateSatPerVbyte;
+  if (feeRateSatPerVbyte !== undefined && feeRateSatPerVbyte !== null) {
+    const parsed =
+      typeof feeRateSatPerVbyte === 'bigint'
+        ? feeRateSatPerVbyte
+        : typeof feeRateSatPerVbyte === 'number' && Number.isFinite(feeRateSatPerVbyte) && feeRateSatPerVbyte > 0
+          ? BigInt(Math.ceil(feeRateSatPerVbyte))
+          : null;
+    if (parsed !== null && parsed > 0n) {
+      rate = parsed;
+    }
   }
-  if (typeof recipientPubkeyHex !== 'string' || !HEX_33_PUBKEY_RE.test(recipientPubkeyHex)) {
-    throw new TypeError('recipientPubkeyHex must be a 33-byte compressed secp256k1 pubkey.');
-  }
-  if (typeof senderPubkeyHex !== 'string' || !HEX_33_PUBKEY_RE.test(senderPubkeyHex)) {
-    throw new TypeError('senderPubkeyHex must be a 33-byte compressed secp256k1 pubkey.');
-  }
-  if (!Number.isSafeInteger(locktime) || locktime <= 0 || locktime > 0xffffffff) {
-    throw new RangeError('locktime must be a positive 32-bit integer (block height or unix timestamp).');
+  if (rate < info.minFeeRateSatPerVbyte) rate = info.minFeeRateSatPerVbyte;
+  if (rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
+
+  const inputs = Math.max(1, Number.isSafeInteger(inputCount) ? inputCount : 1);
+  let estimatedVbytes;
+  if (txKind === 'claim') {
+    estimatedVbytes = info.htlcKind === 'p2wsh' ? 195 : 320;
+  } else if (txKind === 'refund') {
+    estimatedVbytes = info.htlcKind === 'p2wsh' ? 180 : 290;
+  } else {
+    const perInput = info.chain === 'bitcoin' && hasWitnessInputs ? 68 : 148;
+    const lockOutput = info.htlcKind === 'p2wsh' ? 43 : 32;
+    const changeOutput = hasChange ? 34 : 0;
+    estimatedVbytes = 12 + inputs * perInput + lockOutput + changeOutput;
   }
 
-  const hashBytes = hexToBytes(hashLockHex.toLowerCase());
-  const recipientBytes = hexToBytes(recipientPubkeyHex.toLowerCase());
-  const senderBytes = hexToBytes(senderPubkeyHex.toLowerCase());
-  const locktimeBytes = encodeScriptNum(BigInt(locktime));
+  let feeSats = BigInt(estimatedVbytes) * rate;
+  const minRelayFee = BigInt(estimatedVbytes) * info.minFeeRateSatPerVbyte;
+  if (feeSats < minRelayFee) feeSats = minRelayFee;
+  if (feeSats > info.maxFeeSats) feeSats = info.maxFeeSats;
 
-  return concatBytes(
-    Uint8Array.of(OP_IF, OP_SHA256),
-    pushScriptData(hashBytes),
-    Uint8Array.of(OP_EQUALVERIFY),
-    pushScriptData(recipientBytes),
-    Uint8Array.of(OP_CHECKSIG, OP_ELSE),
-    pushScriptData(locktimeBytes),
-    Uint8Array.of(OP_CHECKLOCKTIMEVERIFY, OP_DROP),
-    pushScriptData(senderBytes),
-    Uint8Array.of(OP_CHECKSIG, OP_ENDIF),
-  );
+  return {
+    feeSats,
+    feeRateSatPerVbyte: rate,
+    estimatedVbytes,
+    maxFeeSats: info.maxFeeSats,
+  };
 }
 
+function resolveBoundedForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats }) {
+  if (feeSats !== undefined) {
+    const explicit = toBigIntSats(feeSats, 'feeSats');
+    if (explicit <= 0n) {
+      throw new RangeError('feeSats must be positive.');
+    }
+    if (explicit > info.maxFeeSats) {
+      throw new RangeError(`feeSats (${explicit}) exceeds wallet hard cap (${info.maxFeeSats} sats) for ${info.chain}.`);
+    }
+    return explicit;
+  }
+  return computeForeignHtlcFee({
+    chain: info.chain,
+    network: info.network,
+    txKind,
+    inputCount,
+    hasChange,
+    hasWitnessInputs,
+    feeRateSatPerVbyte,
+  }).feeSats;
+}
+
+// ---------------------------------------------------------------------------
+// Canonical Bitcoin-family HTLC Address Derivation (SDK-owned script builder)
+// ---------------------------------------------------------------------------
+
 /**
- * Compute the HTLC redeem script, P2WSH (BTC) or P2SH (BCH/XEC/DOGE) locking
+ * Derive the Bitcoin-family HTLC redeem/witness script (via `@givelotus/browser-connect`'s
+ * `buildBitcoinFamilyHtlcScript`), P2WSH (BTC) or P2SH (BCH/XEC/DOGE) locking
  * script, script hash, and deposit address.
  */
 export function deriveHtlcContract({
@@ -296,14 +360,16 @@ export function deriveHtlcContract({
   hashLockHex,
   recipientPubkeyHex,
   senderPubkeyHex,
+  refundTimeUnix,
   locktime,
 }) {
   const info = resolveForeignChain(chain, network);
-  const redeemScript = buildHtlcRedeemScript({
+  const effectiveRefundTime = refundTimeUnix ?? locktime;
+  const redeemScript = buildBitcoinFamilyHtlcScript({
     hashLockHex,
     recipientPubkeyHex,
     senderPubkeyHex,
-    locktime,
+    refundTimeUnix: effectiveRefundTime,
   });
 
   const scriptHash =
@@ -332,12 +398,13 @@ export function deriveHtlcContract({
     hashLockHex: hashLockHex.toLowerCase(),
     recipientPubkeyHex: recipientPubkeyHex.toLowerCase(),
     senderPubkeyHex: senderPubkeyHex.toLowerCase(),
-    locktime,
+    refundTimeUnix: effectiveRefundTime,
+    locktime: effectiveRefundTime,
   };
 }
 
 // ---------------------------------------------------------------------------
-// Headless HTLC Transaction Builders & Signers (@givelotus/nakamoto)
+// Headless Foreign-Chain HTLC Transaction Builders & Signers (@givelotus/nakamoto)
 // ---------------------------------------------------------------------------
 
 function normalizeHtlcScript(htlcScript) {
@@ -404,7 +471,7 @@ function signDigestForChain(privateKey, digest, hashType) {
 
 /**
  * Build and sign an HTLC claim transaction (spending the OP_IF branch with
- * preimage S + recipient signature).
+ * 32-byte preimage S + recipient signature).
  */
 export function buildAndSignHtlcClaimTx({
   chain,
@@ -414,6 +481,7 @@ export function buildAndSignHtlcClaimTx({
   preimageHex,
   recipientSecretKey,
   destinationAddress,
+  feeRateSatPerVbyte,
   feeSats,
 }) {
   const info = resolveForeignChain(chain, network);
@@ -426,7 +494,7 @@ export function buildAndSignHtlcClaimTx({
   const preimageBytes = hexToBytes(preimageHex.toLowerCase());
   const privKey = normalizeSecretKey(recipientSecretKey);
   const valueSats = toBigIntSats(utxo.valueSats ?? utxo.value, 'utxo.valueSats');
-  const fee = feeSats !== undefined ? toBigIntSats(feeSats, 'feeSats') : info.defaultFeeSats;
+  const fee = resolveBoundedForeignFee(info, { txKind: 'claim', feeRateSatPerVbyte, feeSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
     throw new RangeError(`HTLC claim output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
@@ -512,7 +580,7 @@ export function buildAndSignHtlcClaimTx({
 
 /**
  * Build and sign an HTLC refund transaction (spending the OP_ELSE CLTV branch
- * after `locktime` using the sender's key).
+ * after Unix timestamp `locktime` using the sender's key).
  */
 export function buildAndSignHtlcRefundTx({
   chain,
@@ -520,20 +588,27 @@ export function buildAndSignHtlcRefundTx({
   utxo,
   htlcScript,
   locktime,
+  refundTimeUnix,
   senderSecretKey,
   destinationAddress,
+  feeRateSatPerVbyte,
   feeSats,
 }) {
   const info = resolveForeignChain(chain, network);
+  const effectiveLocktime = refundTimeUnix ?? locktime;
   if (!utxo || typeof utxo !== 'object') throw new TypeError('utxo is required.');
-  if (!Number.isSafeInteger(locktime) || locktime <= 0 || locktime > 0xffffffff) {
-    throw new RangeError('locktime must be a positive 32-bit integer.');
+  if (
+    !Number.isSafeInteger(effectiveLocktime) ||
+    effectiveLocktime < MIN_CLTV_TIMESTAMP_UNIX ||
+    effectiveLocktime > 0xffffffff
+  ) {
+    throw new RangeError(`locktime must be a Unix timestamp in [${MIN_CLTV_TIMESTAMP_UNIX}, 4294967295].`);
   }
 
   const scriptBytes = normalizeHtlcScript(htlcScript);
   const privKey = normalizeSecretKey(senderSecretKey);
   const valueSats = toBigIntSats(utxo.valueSats ?? utxo.value, 'utxo.valueSats');
-  const fee = feeSats !== undefined ? toBigIntSats(feeSats, 'feeSats') : info.defaultFeeSats;
+  const fee = resolveBoundedForeignFee(info, { txKind: 'refund', feeRateSatPerVbyte, feeSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
     throw new RangeError(`HTLC refund output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
@@ -558,7 +633,7 @@ export function buildAndSignHtlcRefundTx({
         scriptPubKey: destScript,
       },
     ],
-    locktime,
+    locktime: effectiveLocktime,
   };
 
   const spec = sighashSpecForChain(info, 'htlc');
@@ -612,7 +687,7 @@ export function buildAndSignHtlcRefundTx({
     rawTxHex: bytesToHex(rawRes.value),
     outputValueSats: outputValue.toString(),
     feeSats: fee.toString(),
-    locktime,
+    locktime: effectiveLocktime,
     destinationAddress,
   };
 }
@@ -629,6 +704,7 @@ export function buildAndSignHtlcLockTx({
   amountSats,
   senderSecretKey,
   changeAddress,
+  feeRateSatPerVbyte,
   feeSats,
 }) {
   const info = resolveForeignChain(chain, network);
@@ -647,13 +723,20 @@ export function buildAndSignHtlcLockTx({
   const p2pkhScript = lockingScript({ kind: 'p2pkh', hash: pubkeyHash });
 
   const lockAmount = toBigIntSats(amountSats, 'amountSats');
-  const fee = feeSats !== undefined ? toBigIntSats(feeSats, 'feeSats') : info.defaultFeeSats;
   if (lockAmount < info.dustSats) {
     throw new RangeError(`HTLC lock amount (${lockAmount} sats) is below dust (${info.dustSats} sats).`);
   }
 
   const selected = [];
   let totalIn = 0n;
+  let fee = resolveBoundedForeignFee(info, {
+    txKind: 'lock',
+    inputCount: 1,
+    hasChange: Boolean(changeAddress),
+    hasWitnessInputs: false,
+    feeRateSatPerVbyte,
+    feeSats,
+  });
   for (const u of utxos) {
     const val = toBigIntSats(u.valueSats ?? u.value, 'utxo.valueSats');
     selected.push({
@@ -663,6 +746,14 @@ export function buildAndSignHtlcLockTx({
       witness: Boolean(u.witness ?? (info.chain === 'bitcoin' && u.scriptType === 'p2wpkh')),
     });
     totalIn += val;
+    fee = resolveBoundedForeignFee(info, {
+      txKind: 'lock',
+      inputCount: selected.length,
+      hasChange: Boolean(changeAddress),
+      hasWitnessInputs: selected.every((s) => s.witness),
+      feeRateSatPerVbyte,
+      feeSats,
+    });
     if (totalIn >= lockAmount + fee) break;
   }
   if (totalIn < lockAmount + fee) {
@@ -811,7 +902,360 @@ function parseScriptPushes(script) {
 }
 
 // ---------------------------------------------------------------------------
-// Injectable HTTP UTXO Lookup, Broadcast & Watcher Client
+// Canonical Lotus HTLC Helpers (@givelotus/compiler + Chronik)
+// ---------------------------------------------------------------------------
+
+/** Normalize a 32-byte x-only or 33-byte compressed secp256k1 pubkey to 64-char x-only hex. */
+export function toLotusXOnlyPubkeyHex(pubkeyHex) {
+  if (typeof pubkeyHex !== 'string') {
+    throw new TypeError('Lotus pubkey must be a 32-byte x-only or 33-byte compressed hex string.');
+  }
+  const clean = pubkeyHex.trim().toLowerCase();
+  if (HEX_32_RE.test(clean)) return clean;
+  if (HEX_33_PUBKEY_RE.test(clean)) return clean.slice(2);
+  throw new TypeError('Lotus pubkey must be a 32-byte x-only or 33-byte compressed hex string.');
+}
+
+/**
+ * Compile the canonical Lotus HTLC contract via `@givelotus/compiler` to derive
+ * its deterministic MAST branch root (`artifact.policy.root`).
+ */
+export function compileLotusHtlcContract({
+  recipientPubkeyHex,
+  senderPubkeyHex,
+  hashLockHex,
+  refundTimeUnix,
+}) {
+  if (typeof hashLockHex !== 'string' || !HEX_32_RE.test(hashLockHex)) {
+    throw new TypeError('hashLockHex must be a 32-byte (64-char hex) SHA-256 hash.');
+  }
+  if (
+    typeof refundTimeUnix !== 'number' ||
+    !Number.isSafeInteger(refundTimeUnix) ||
+    refundTimeUnix < MIN_CLTV_TIMESTAMP_UNIX ||
+    refundTimeUnix > 0xffffffff
+  ) {
+    throw new RangeError(`refundTimeUnix must be a Unix timestamp in [${MIN_CLTV_TIMESTAMP_UNIX}, 4294967295].`);
+  }
+  const recipientXOnlyHex = toLotusXOnlyPubkeyHex(recipientPubkeyHex);
+  const senderXOnlyHex = toLotusXOnlyPubkeyHex(senderPubkeyHex);
+  const secretHash = hashLockHex.toLowerCase();
+  const artifact = compileContract(HTLC_CONTRACT_SOURCE, {
+    contract: 'HTLC',
+    bindings: {
+      HTLC: {
+        recipient: recipientXOnlyHex,
+        refund_key: senderXOnlyHex,
+        secret_hash: secretHash,
+        refund_time: BigInt(refundTimeUnix),
+      },
+    },
+  });
+  return {
+    artifact,
+    root: artifact.policy.root,
+    recipientXOnlyHex,
+    senderXOnlyHex,
+    hashLockHex: secretHash,
+    refundTimeUnix,
+  };
+}
+
+/**
+ * Read tip height and Median Time Past (MTP) from Lotus Chronik.
+ */
+export async function readLotusTipInfo(chronik) {
+  const status = await chronik.status();
+  const tipHeight = Number(status?.indexedAnchor?.height ?? status?.authoritativeAnchor?.height ?? 0);
+  if (!Number.isSafeInteger(tipHeight) || tipHeight < 0) {
+    throw new Error('Lotus Chronik did not report a valid tip height.');
+  }
+  const startHeight = Math.max(0, tipHeight - 10);
+  const blocks = await chronik.blocks(startHeight, tipHeight);
+  const timestamps = (Array.isArray(blocks) ? blocks : [])
+    .map((b) => Number(b?.timestamp ?? 0))
+    .filter((t) => Number.isFinite(t) && t > 0);
+  const medianTimePast = medianOf(timestamps);
+  return { height: tipHeight, medianTimePast, status };
+}
+
+/**
+ * Inspect the Lotus chain via the wallet's own Chronik connection for an
+ * unspent exclusive-branch output at `root` matching `expectedAmountAtoms`.
+ */
+export async function inspectLotusHtlcLock({
+  chronik,
+  root,
+  expectedAmountAtoms,
+  txid,
+  vout,
+}) {
+  const expectedValue = expectedAmountAtoms !== undefined ? toBigIntSats(expectedAmountAtoms, 'expectedAmountAtoms') : null;
+  const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
+  const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
+
+  const { height: tipHeight, medianTimePast, status } = await readLotusTipInfo(chronik);
+  const resp = await chronik.branchUtxos({ anyBranch: [root], pageSize: 50 });
+
+  const isExclusiveNative = (rec) =>
+    rec &&
+    rec.flags === 0 &&
+    rec.hasToken === false &&
+    rec.tokenId === ZERO_TOKEN_ID &&
+    rec.hasState === false &&
+    rec.isBurn === false &&
+    Array.isArray(rec.branches) &&
+    rec.branches.length === 1 &&
+    rec.branches[0] === root &&
+    Array.isArray(rec.paths) &&
+    rec.paths.length === 1 &&
+    Array.isArray(rec.paths[0]) &&
+    rec.paths[0].length === 1 &&
+    rec.paths[0][0] === 0;
+
+  const matchesFilter = (rec) => {
+    if (!isExclusiveNative(rec)) return false;
+    if (rec.spend !== undefined) return false;
+    if (expectedValue !== null && BigInt(rec.value) !== expectedValue) return false;
+    if (targetTxid !== null && String(rec.txid).toLowerCase() !== targetTxid) return false;
+    if (targetVout !== null && Number(rec.outIdx) !== targetVout) return false;
+    return true;
+  };
+
+  const confirmedMatches = (resp.items ?? [])
+    .map((item) => item?.record)
+    .filter(matchesFilter);
+
+  if (confirmedMatches.length > 0) {
+    const rec = confirmedMatches[0];
+    const creationHeight = Number(rec.creation?.height ?? 0);
+    const confirmations = creationHeight >= 0 && tipHeight >= creationHeight ? tipHeight - creationHeight + 1 : 0;
+    let finalized;
+    try {
+      const blk = await chronik.block(creationHeight);
+      finalized = Boolean(blk?.blockInfo?.isFinal);
+    } catch {
+      finalized = false;
+    }
+    return {
+      found: true,
+      tipHeight,
+      medianTimePast,
+      status,
+      utxo: {
+        txid: rec.txid.toLowerCase(),
+        vout: Number(rec.outIdx),
+        valueAtoms: BigInt(rec.value),
+        height: creationHeight,
+        confirmations,
+        finalized,
+        coin: {
+          flags: 0,
+          value: BigInt(rec.value),
+          branches: [root],
+          paths: [[0]],
+        },
+      },
+    };
+  }
+
+  const unconfirmedMatches = (resp.unconfirmedItems ?? []).filter(matchesFilter);
+  if (unconfirmedMatches.length > 0) {
+    const rec = unconfirmedMatches[0];
+    return {
+      found: true,
+      tipHeight,
+      medianTimePast,
+      status,
+      utxo: {
+        txid: rec.txid.toLowerCase(),
+        vout: Number(rec.outIdx),
+        valueAtoms: BigInt(rec.value),
+        height: 0,
+        confirmations: 0,
+        finalized: false,
+        coin: {
+          flags: 0,
+          value: BigInt(rec.value),
+          branches: [root],
+          paths: [[0]],
+        },
+      },
+    };
+  }
+
+  return {
+    found: false,
+    tipHeight,
+    medianTimePast,
+    status,
+    utxo: null,
+  };
+}
+
+/**
+ * Scan raw Lotus transaction bytes for a 32-byte length-prefixed witness item
+ * whose single SHA-256 equals `expectedHashLockHex`.
+ */
+export function extractPreimageFromLotusWire(wireBytes, expectedHashLockHex) {
+  if (!(wireBytes instanceof Uint8Array) || wireBytes.byteLength < 33) return null;
+  if (typeof expectedHashLockHex !== 'string' || !HEX_32_RE.test(expectedHashLockHex)) {
+    throw new TypeError('expectedHashLockHex must be a 64-char SHA-256 hex string.');
+  }
+  const target = expectedHashLockHex.toLowerCase();
+  for (let i = 0; i <= wireBytes.byteLength - 33; i += 1) {
+    if (wireBytes[i] === 0x20) {
+      const candidate = wireBytes.subarray(i + 1, i + 33);
+      if (bytesToHex(sha256(candidate)) === target) {
+        return bytesToHex(candidate);
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Watch a Lotus HTLC output for spends and extract any revealed 32-byte preimage.
+ */
+export async function watchLotusHtlcSpend({
+  chronik,
+  root,
+  txid,
+  vout = 0,
+  expectedHashLockHex = null,
+}) {
+  const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
+  const resp = await chronik.branchOutputs({ anyBranch: [root], pageSize: 50 });
+  const records = [...(resp.items ?? []).map((item) => item?.record), ...(resp.unconfirmedItems ?? [])].filter(Boolean);
+  const spendTxidOf = (rec) =>
+    rec?.spend?.transaction?.txid ?? rec?.spend?.txid ?? rec?.unconfirmedSpend?.txid ?? null;
+  const match = records.find((rec) => {
+    if (targetTxid && rec.txid?.toLowerCase() !== targetTxid) return false;
+    if (targetTxid && Number(rec.outIdx) !== Number(vout)) return false;
+    return Boolean(spendTxidOf(rec));
+  });
+  const spendTxid = spendTxidOf(match)?.toLowerCase() ?? null;
+  if (!spendTxid) {
+    return { spent: false, spendTxid: null, preimageHex: null };
+  }
+
+  let preimageHex = null;
+  if (expectedHashLockHex && HEX_32_RE.test(expectedHashLockHex)) {
+    const reversedId = spendTxid.match(/../g).reverse().join('');
+    const candidates = [
+      typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(spendTxid) : spendTxid,
+      spendTxid,
+      reversedId,
+    ];
+    for (const lookupId of new Set(candidates)) {
+      try {
+        const raw = await chronik.rawTx(lookupId);
+        if (typeof raw?.rawTx === 'string' && raw.rawTx.length >= 66) {
+          preimageHex = extractPreimageFromLotusWire(hexToBytes(raw.rawTx), expectedHashLockHex);
+          if (preimageHex) break;
+        }
+      } catch {
+        // try next hash byte order
+      }
+    }
+  }
+  return { spent: true, spendTxid, preimageHex };
+}
+
+/**
+ * Build and BIP-340-sign a Lotus HTLC claim or refund transaction using
+ * `@givelotus/compiler/transaction-runtime`.
+ */
+export function buildAndSignLotusHtlcSpendTx({
+  artifact,
+  coin,
+  prevTxid,
+  prevIndex,
+  methodName,
+  preimageHex,
+  refundTimeUnix,
+  secretKey,
+  destinationRoot,
+  chainId,
+  feeParameters,
+}) {
+  if (methodName !== 'claim' && methodName !== 'refund') {
+    throw new TypeError(`Unsupported Lotus HTLC method: ${String(methodName)}`);
+  }
+  if (methodName === 'claim' && (typeof preimageHex !== 'string' || !HEX_32_RE.test(preimageHex))) {
+    throw new TypeError('preimageHex must be a 32-byte (64-char hex) preimage.');
+  }
+  if (
+    methodName === 'refund' &&
+    (!Number.isSafeInteger(refundTimeUnix) || refundTimeUnix < MIN_CLTV_TIMESTAMP_UNIX)
+  ) {
+    throw new RangeError(`refundTimeUnix must be a Unix timestamp >= ${MIN_CLTV_TIMESTAMP_UNIX}.`);
+  }
+  const secretBytes =
+    secretKey instanceof Uint8Array
+      ? secretKey
+      : typeof secretKey === 'string' && HEX_32_RE.test(secretKey)
+        ? hexToBytes(secretKey)
+        : null;
+  if (!secretBytes || secretBytes.byteLength !== 32) {
+    throw new TypeError('secretKey must be a 32-byte Uint8Array or 64-char hex string.');
+  }
+
+  const args =
+    methodName === 'claim'
+      ? { sig: null, preimage: compilerUnhex(preimageHex.toLowerCase()) }
+      : { sig: null };
+
+  const plan = prepareTransactionCall({
+    profile: artifact.target,
+    chainId,
+    fee: { parameters: feeParameters },
+    ...(methodName === 'refund' ? { lock: (BigInt(refundTimeUnix) << 8n) | 2n } : {}),
+    inputs: [
+      {
+        kind: 'spend',
+        prevTxid: prevTxid.toLowerCase(),
+        prevIndex: Number(prevIndex),
+        sequence: LOTUS_SEQUENCE_FINAL,
+        coin,
+        pathIndex: 0,
+        witnesses: [{ artifact, methodName, args }],
+      },
+    ],
+    outputs: [],
+    change: {
+      output: {
+        flags: 0,
+        value: 0n,
+        branches: [destinationRoot.toLowerCase()],
+        paths: [[0]],
+      },
+    },
+  });
+
+  if (plan.feeAtoms > MAX_LOTUS_HTLC_FEE_ATOMS) {
+    throw new RangeError(
+      `Lotus HTLC fee (${plan.feeAtoms} atoms) exceeds wallet hard cap (${MAX_LOTUS_HTLC_FEE_ATOMS} atoms).`,
+    );
+  }
+
+  const signatures = Object.fromEntries(
+    plan.requests.map((req) => [
+      req.key,
+      schnorr.sign(compilerUnhex(req.digest), secretBytes, randomBytes(32)),
+    ]),
+  );
+  const finalized = finalizeTransactionCall(plan, signatures);
+  return {
+    txid: finalized.txid,
+    wire: finalized.wire,
+    rawTxHex: compilerHex(finalized.wire),
+    feeAtoms: plan.feeAtoms,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Injectable HTTP Foreign-Chain UTXO Lookup, Broadcast & Watcher Client
 // ---------------------------------------------------------------------------
 
 function normalizeBaseUrl(url) {
@@ -837,18 +1281,23 @@ function normalizeUtxoList(rawList) {
       const txid = String(u.txid ?? u.outpoint?.txid ?? '').toLowerCase();
       const vout = Number(u.vout ?? u.outpoint?.outIdx ?? u.outIdx ?? 0);
       const valueSats = toBigIntSats(u.valueSats ?? u.value ?? u.sats ?? u.satoshis ?? 0, 'utxo.value');
+      const blockHeight = Number(u.blockHeight ?? u.status?.block_height ?? u.height ?? 0);
+      const explicitConfirmations =
+        typeof u.confirmations === 'number' && Number.isSafeInteger(u.confirmations) && u.confirmations >= 0
+          ? u.confirmations
+          : null;
       const confirmed = Boolean(
         u.confirmed ??
         u.status?.confirmed ??
-        (typeof u.confirmations === 'number' ? u.confirmations > 0 : u.blockHeight > 0),
+        (explicitConfirmations !== null ? explicitConfirmations > 0 : blockHeight > 0),
       );
-      const blockHeight = Number(u.blockHeight ?? u.status?.block_height ?? u.height ?? 0);
       return {
         txid,
         vout,
         valueSats: valueSats.toString(),
         confirmed,
         blockHeight: Number.isFinite(blockHeight) ? blockHeight : 0,
+        ...(explicitConfirmations !== null ? { confirmations: explicitConfirmations } : {}),
       };
     })
     .filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
@@ -886,6 +1335,93 @@ export function createForeignChainClient({
       );
     }
     return res;
+  }
+
+  /**
+   * Read the tip height and Median Time Past (MTP) lock clock from the wallet's
+   * own foreign-chain endpoint.
+   */
+  async function getTipInfo() {
+    if (mode === 'esplora') {
+      const tipHashRes = await request('/blocks/tip/hash', { method: 'GET' });
+      const tipHash = (await readResponseText(tipHashRes)).trim();
+      const tipBlockRes = await request(`/block/${encodeURIComponent(tipHash)}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const tipBlock = await readResponseJson(tipBlockRes);
+      const height = Number(tipBlock?.height ?? 0);
+      if (Number.isSafeInteger(tipBlock?.mediantime) && tipBlock.mediantime > 0) {
+        return { height, medianTimePast: tipBlock.mediantime };
+      }
+      // Fallback: compute BIP-113 median of the last 11 block timestamps.
+      const timestamps = [];
+      let cursor = tipBlock;
+      for (let i = 0; i < 11 && cursor; i += 1) {
+        if (Number.isFinite(Number(cursor.timestamp))) {
+          timestamps.push(Number(cursor.timestamp));
+        }
+        if (!cursor.previousblockhash || Number(cursor.height) <= 0 || timestamps.length >= 11) break;
+        const prevRes = await request(`/block/${encodeURIComponent(cursor.previousblockhash)}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        cursor = await readResponseJson(prevRes);
+      }
+      return { height, medianTimePast: medianOf(timestamps) };
+    }
+
+    if (mode === 'chronik') {
+      const infoRes = await request('/blockchain-info', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const chainInfo = await readResponseJson(infoRes);
+      const height = Number(chainInfo?.tipHeight ?? 0);
+      const start = Math.max(0, height - 10);
+      const timestamps = [];
+      for (let h = height; h >= start; h -= 1) {
+        const blkRes = await request(`/block/${h}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const blk = await readResponseJson(blkRes);
+        const mtp = Number(blk?.blockInfo?.medianTime ?? blk?.medianTime ?? 0);
+        if (h === height && Number.isSafeInteger(mtp) && mtp > 0) {
+          return { height, medianTimePast: mtp };
+        }
+        const ts = Number(blk?.blockInfo?.timestamp ?? blk?.timestamp ?? 0);
+        if (Number.isFinite(ts) && ts > 0) timestamps.push(ts);
+      }
+      return { height, medianTimePast: medianOf(timestamps) };
+    }
+
+    if (mode === 'blockbook') {
+      const statusRes = await request('/api/v2/', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const status = await readResponseJson(statusRes);
+      const height = Number(status?.blockbook?.bestHeight ?? status?.backend?.blocks ?? 0);
+      const start = Math.max(0, height - 10);
+      const timestamps = [];
+      for (let h = height; h >= start; h -= 1) {
+        const blkRes = await request(`/api/v2/block/${h}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const blk = await readResponseJson(blkRes);
+        const mtp = Number(blk?.mediantime ?? 0);
+        if (h === height && Number.isSafeInteger(mtp) && mtp > 0) {
+          return { height, medianTimePast: mtp };
+        }
+        const ts = Number(blk?.time ?? 0);
+        if (Number.isFinite(ts) && ts > 0) timestamps.push(ts);
+      }
+      return { height, medianTimePast: medianOf(timestamps) };
+    }
+
+    throw new Error(`Unsupported foreign chain adapter: ${mode}`);
   }
 
   async function getUtxos(address) {
@@ -1015,22 +1551,62 @@ export function createForeignChainClient({
   }
 
   /**
-   * Look up UTXOs locked at an HTLC deposit address matching at least `minAmountSats`.
+   * Look up UTXOs locked at an HTLC deposit address matching `expectedAmountSats`
+   * (exact match) or at least `minAmountSats`, annotated with confirmation depth
+   * and tip lock clock (MTP).
    */
-  async function watchHtlcLock({ address, minAmountSats = 0n }) {
+  async function watchHtlcLock({
+    address,
+    expectedAmountSats,
+    minAmountSats = 0n,
+    txid = null,
+    vout = null,
+    includeTipInfo = true,
+  }) {
+    const exactSats = expectedAmountSats !== undefined ? toBigIntSats(expectedAmountSats, 'expectedAmountSats') : null;
     const minSats = toBigIntSats(minAmountSats, 'minAmountSats');
     const utxos = await getUtxos(address);
-    const matching = utxos.filter((u) => BigInt(u.valueSats) >= minSats);
+    let tipHeight = 0;
+    let medianTimePast = 0;
+    if (includeTipInfo) {
+      const tip = await getTipInfo();
+      tipHeight = tip.height;
+      medianTimePast = tip.medianTimePast;
+    }
+
+    const enriched = utxos.map((u) => {
+      let confirmations = 0;
+      if (typeof u.confirmations === 'number' && Number.isSafeInteger(u.confirmations) && u.confirmations >= 0) {
+        confirmations = u.confirmed ? u.confirmations : 0;
+      } else if (u.confirmed && u.blockHeight > 0 && tipHeight >= u.blockHeight) {
+        confirmations = tipHeight - u.blockHeight + 1;
+      }
+      return { ...u, confirmations };
+    });
+
+    const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
+    const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
+
+    const matching = enriched.filter((u) => {
+      const val = BigInt(u.valueSats);
+      if (exactSats !== null ? val !== exactSats : val < minSats) return false;
+      if (targetTxid !== null && u.txid !== targetTxid) return false;
+      if (targetVout !== null && u.vout !== targetVout) return false;
+      return true;
+    });
+
     return {
       funded: matching.length > 0,
       utxo: matching[0] ?? null,
       utxos: matching,
+      tipHeight,
+      medianTimePast,
     };
   }
 
   /**
    * Check whether a funded HTLC outpoint has been spent; if spent and
-   * `expectedHashLockHex` is provided, attempt to extract the revealed preimage.
+   * `expectedHashLockHex` is provided, attempt to extract the revealed 32-byte preimage.
    */
   async function watchHtlcSpend({ txid, vout = 0, expectedHashLockHex = null }) {
     const cleanTxid = txid.toLowerCase();
@@ -1079,11 +1655,41 @@ export function createForeignChainClient({
     return { spent, spendTxid, preimageHex };
   }
 
+  /**
+   * Read the wallet's own fee rate estimate (sat/vB) from the foreign-chain
+   * endpoint, clamped to `[minFeeRateSatPerVbyte, maxFeeRateSatPerVbyte]`.
+   * Falls back to `info.defaultFeeRateSatPerVbyte` if the endpoint does not
+   * expose fee estimates.
+   */
+  async function getFeeRate() {
+    if (mode === 'esplora') {
+      try {
+        const res = await request('/fee-estimates', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const estimates = await readResponseJson(res);
+        const rawRate = Number(estimates?.['3'] ?? estimates?.['6'] ?? estimates?.['1'] ?? NaN);
+        if (Number.isFinite(rawRate) && rawRate > 0) {
+          let rate = BigInt(Math.ceil(rawRate));
+          if (rate < info.minFeeRateSatPerVbyte) rate = info.minFeeRateSatPerVbyte;
+          if (rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
+          return rate;
+        }
+      } catch {
+        // Fallback to wallet default fee rate when endpoint does not serve /fee-estimates (e.g. regtest).
+      }
+    }
+    return info.defaultFeeRateSatPerVbyte;
+  }
+
   return {
     chain: info.chain,
     network: info.network,
     adapter: mode,
     baseUrl,
+    getTipInfo,
+    getFeeRate,
     getUtxos,
     broadcastTx,
     getTx,

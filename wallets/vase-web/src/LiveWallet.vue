@@ -97,6 +97,7 @@ import {
   cachedCheckpointBalanceSnapshot,
   cacheConfirmedCoins,
 } from './coin-cache.js';
+import { listAllSwaps } from './cross-chain-swap.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
@@ -676,6 +677,7 @@ const syncing = ref(false);
 const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
+const crossChainRefundError = ref('');
 const indexerOffline = computed(() => Boolean(syncError.value) && (
   !walletReady.value ||
   !balanceFresh.value ||
@@ -1319,6 +1321,7 @@ async function sync({ background = false } = {}) {
     if (!mounted) return;
     await refreshExpiringFunds(client);
     if (!mounted) return;
+    void checkExpiredCrossChainSwaps(client);
     refreshed = true;
     if (hostedPayments) void refreshInbox({ background: true });
   } catch (failure) {
@@ -1339,6 +1342,58 @@ async function sync({ background = false } = {}) {
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
+  }
+}
+
+let crossChainRefundInFlight = false;
+async function checkExpiredCrossChainSwaps(client) {
+  if (crossChainRefundInFlight || !mounted || !(props.seed instanceof Uint8Array)) return;
+  const hasLockedSwaps = listAllSwaps().some(
+    (swap) =>
+      swap.state === 'initiator_locked' ||
+      swap.state === 'responder_locked' ||
+      ((swap.state === 'refunded' || swap.state === 'claimed') &&
+        Boolean(swap.lockTxid || swap.lotusHtlcRoot || swap.htlcAddress)),
+  );
+  if (!hasLockedSwaps) {
+    crossChainRefundError.value = '';
+    return;
+  }
+  crossChainRefundInFlight = true;
+  try {
+    const { refundExpiredSwaps, resolveConfiguredForeignEndpoints } = await import('./cross-chain-rpc.js');
+    const { refunded, errors } = await refundExpiredSwaps({
+      seed: props.seed,
+      getWallet: async () => client,
+      network: currentNetwork()?.id ?? client?.network,
+      endpoints: resolveConfiguredForeignEndpoints(),
+    });
+    if (!mounted) return;
+    if (errors.length > 0) {
+      for (const entry of errors) {
+        console.error(`[vase] cross-chain auto-refund failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
+      }
+      const first = errors[0];
+      crossChainRefundError.value = `Auto-refund failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
+    } else {
+      crossChainRefundError.value = '';
+    }
+    if (refunded.length > 0) {
+      try {
+        balance.value = (await client.balance()).spendable;
+        await updateHistory();
+      } catch (refreshErr) {
+        console.error('[vase] failed to refresh balance after cross-chain auto-refund:', refreshErr);
+      }
+    }
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error('[vase] cross-chain auto-refund check failed:', err);
+    if (mounted) {
+      crossChainRefundError.value = `Auto-refund check failed: ${message}`;
+    }
+  } finally {
+    crossChainRefundInFlight = false;
   }
 }
 
@@ -2737,6 +2792,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="error || (syncError && !indexerOffline)" role="alert" class="error">{{ error || syncError }}</p>
+        <p v-if="crossChainRefundError" role="alert" class="error" data-testid="cross-chain-refund-error">{{ crossChainRefundError }}</p>
         <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
           class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
           :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>
