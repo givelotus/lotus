@@ -51,6 +51,7 @@ const nodesAnswer = `[
 		{"addr":"8.8.8.8:5","subver":"/Lotus:20.0.1/","services":"0000000000000409","conntime":200},
 		{"addr":"8.8.8.8:6","subver":"/Lotus:20.0.1/","services":"0000000000000409","conntime":100},
 		{"addr":"[2600::1]:7","subver":"/Lotus:20.0.2/","services":"0000000000000409","conntime":300},
+		{"addr":"dialed.example:10605","subver":"/Lotus:20.0.1/","services":"0000000000000409","conntime":400},
 		{"addr":"1.1.1.1:8","subver":"/Wallet:1/","services":"0000000000000400","conntime":1},
 		{"addr":"1.0.0.2:8","subver":"","services":"0000000000000409","conntime":1},
 		{"addr":"10.70.0.11:9","subver":"/Lotus:20.0.0/","services":"0000000000000409","conntime":1}]}]`
@@ -58,7 +59,7 @@ const nodesAnswer = `[
 func TestNodesFromTheSeed(t *testing.T) {
 	reader := newNodesReader(nodeRPC(t, nodesAnswer), "secret")
 	names := map[string]string{"seed.example": "9.9.9.9", "open.example": "4.4.4.4", "connected.example": "8.8.8.8",
-		"impostor.example": "9.9.9.9", "private.example": "10.0.0.1"}
+		"impostor.example": "9.9.9.9", "private.example": "10.0.0.1", "dialed.example": "4.2.2.2"}
 	reader.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
 		if address, ok := names[host]; ok {
 			return []netip.Addr{netip.MustParseAddr(address)}, nil
@@ -79,11 +80,28 @@ func TestNodesFromTheSeed(t *testing.T) {
 		{Address: "9.9.9.9", Name: "seed.example", Version: "Lotus:20.0.0"},
 		{Address: "8.8.8.8", Name: "connected.example", Version: "Lotus:20.0.1", ConnectedSince: 100},
 		{Address: "2600::1", Version: "Lotus:20.0.2", ConnectedSince: 300},
+		{Address: "4.2.2.2", Version: "Lotus:20.0.1", ConnectedSince: 400},
 		{Address: "4.4.4.4", Name: "open.example"},
 		{Address: "1.0.0.1"},
 	}
 	if !slices.Equal(list.Nodes, want) {
 		t.Fatalf("got %+v", list.Nodes)
+	}
+}
+
+func TestNodesStalledNamesDoNotHideOthers(t *testing.T) {
+	reader := newNodesReader(nil, "")
+	reader.lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+		if host == "good.example" {
+			return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	entries := slices.Repeat([]advertised{{"stalled.example"}}, nodesLookups)
+	found := reader.resolve(context.Background(), append(entries, advertised{"good.example"}))
+	if !found[nodesLookups].IsValid() {
+		t.Fatal("a name after the stalled ones was not looked up")
 	}
 }
 

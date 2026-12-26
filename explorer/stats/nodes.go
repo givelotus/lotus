@@ -31,7 +31,8 @@ const (
 	nodesRPCPath       = "/rpc"
 	nodesRPCUser       = "explorer"
 	nodesReadDeadline  = 5 * time.Second
-	nodesLookupTime    = 2 * time.Second // names still unresolved then are left out
+	nodesLookupTime    = 2 * time.Second        // names still unresolved then are left out
+	nodesLookupEach    = 500 * time.Millisecond // so stalled names cannot hold back the rest
 	nodesLookups       = 32
 	nodesCacheFor      = 30 * time.Second
 	nodesRetryAfter    = 5 * time.Second
@@ -161,19 +162,25 @@ func (n *nodesReader) fetch(ctx context.Context) (*nodeList, error) {
 	}
 
 	// The seed itself, the full nodes connected to it, then those it has heard of.
-	addresses := n.resolve(ctx, append(slices.Clone(info.LocalAddresses), known...))
+	entries := slices.Clone(info.LocalAddresses)
+	for _, peer := range peers {
+		// The seed names a peer it dialed by name: "host:port".
+		host, _, _ := net.SplitHostPort(peer.Addr)
+		entries = append(entries, advertised{host})
+	}
+	entries = append(entries, known...)
+	addresses := n.resolve(ctx, entries)
 	for i, local := range info.LocalAddresses {
 		if addresses[i].IsValid() {
 			node := add(addresses[i])
 			node.Name, node.Version = local.Address, strings.Trim(info.Subversion, "/")
 		}
 	}
-	for _, peer := range peers {
-		from, err := netip.ParseAddrPort(peer.Addr)
-		services, serr := strconv.ParseUint(peer.Services, 16, 64)
-		address := from.Addr().Unmap()
+	for i, peer := range peers {
+		address := addresses[len(info.LocalAddresses)+i]
+		services, err := strconv.ParseUint(peer.Services, 16, 64)
 		// A peer without a version is still connecting.
-		if err != nil || serr != nil || services&nodeNetwork == 0 || peer.Subver == "" || !publicAddress(address) {
+		if err != nil || services&nodeNetwork == 0 || peer.Subver == "" || !address.IsValid() {
 			continue
 		}
 		node := add(address)
@@ -182,7 +189,7 @@ func (n *nodesReader) fetch(ctx context.Context) (*nodeList, error) {
 			node.ConnectedSince = peer.ConnTime
 		}
 	}
-	for i, address := range addresses[len(info.LocalAddresses):] {
+	for i, address := range addresses[len(info.LocalAddresses)+len(peers):] {
 		if address.IsValid() {
 			// A name is only what some node claims: it never replaces one.
 			if node := add(address); node.Name == "" && known[i].Address != node.Address {
@@ -248,8 +255,10 @@ func (n *nodesReader) resolve(ctx context.Context, entries []advertised) []netip
 		slots <- struct{}{}
 		group.Go(func() {
 			defer func() { <-slots }()
-			if len(addresses) == 0 && ctx.Err() == nil {
-				addresses, _ = n.lookup(ctx, entry.Address)
+			if len(addresses) == 0 && entry.Address != "" && ctx.Err() == nil {
+				one, cancel := context.WithTimeout(ctx, nodesLookupEach)
+				defer cancel()
+				addresses, _ = n.lookup(one, entry.Address)
 			}
 			for _, address := range addresses {
 				if address = address.Unmap(); publicAddress(address) {
