@@ -727,6 +727,7 @@ type explorerServer struct {
 	statsRead statsReadFunc
 	hasStats  bool
 	pool      *poolReader
+	nodes *nodesReader
 	csp       string
 }
 
@@ -774,6 +775,7 @@ func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handl
 	}
 	if cfg.chronikOrigin != nil {
 		srv.proxy = newChronikProxy(cfg, statsRead)
+		srv.nodes = newNodesReader(cfg.chronikOrigin)
 	}
 	if cfg.poolOrigin != nil {
 		srv.pool = newPoolReader(cfg.poolOrigin)
@@ -834,6 +836,10 @@ func (s *explorerServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, prefix := range explorerAPIPrefixes {
 		if reqPath == prefix+poolRoute {
 			s.handlePool(w, r)
+			return
+		}
+		if reqPath == prefix+nodesRoute {
+			s.handleNodes(w, r)
 			return
 		}
 	}
@@ -1021,7 +1027,7 @@ func (s *explorerServer) serveStatic(w http.ResponseWriter, r *http.Request, req
 // sync with explorer/app/utils/routes.ts (SPA_ROUTE_PREFIXES) and server.mjs.
 var spaRoutePrefixes = []string{
 	"/stats", "/economics", "/history", "/blocks", "/block/", "/transactions", "/tx/", "/output/",
-	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/pool", "/branches", "/live",
+	"/tokens", "/token/", "/address/", "/watches", "/status", "/mining", "/pool", "/nodes", "/branches", "/live",
 }
 
 func isSPARoute(clean string) bool {
