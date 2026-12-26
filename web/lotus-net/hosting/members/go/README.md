@@ -13,6 +13,12 @@ process. `GET /readyz` returns 204 when PostgreSQL responds and 503 when it
 is unavailable. Neither route is cached. Keep deployment values and
 credentials in the private infrastructure repository or secret store.
 
+Set `LOTUS_CITIZENS_METRICS_LISTEN` (for example `0.0.0.0:9090`) to serve
+`GET /metrics` on a port of its own when hosted accounts are on. It reports
+totals for the usage dashboard: accounts, sign-ups per day, sign-ins and how
+many accounts use each feature. It never reports a name, email, address or
+account id. Do not add this port to a Service or public route.
+
 ## Private signup review
 
 Point `DATABASE_URL` to a **disposable** PostgreSQL database over an absolute

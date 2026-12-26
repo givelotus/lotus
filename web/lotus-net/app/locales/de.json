@@ -125,8 +125,7 @@
     "legacy": "Lotus Legacy",
     "ecosystem": "Ökosystem",
     "faq": "FAQ",
-    "support": "Unterstützen",
-    "donate": "Spenden",
+    "supportLotus": "Lotus unterstützen",
     "socialLinks": "Socials & Unterstützung",
     "tour": "Tour",
     "useGroup": "Nutzen",
@@ -2346,7 +2345,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / Monat",
+        "priceLabel": "$25 / Monat",
         "edition": "Burnished Bronze",
         "sealLabel": "Kupferstich-Prägung · Gemeingut-Verwalter",
         "altMaterial": "Warm polierte Bronzekarte mit zweiringiger Drehbank-Guilloché und Lotus-Medaillon in Kupferstich",
@@ -2483,7 +2482,7 @@
     "option1AfterLink": " (Original Glossy, Super oder Gold Foil) oder einer beliebigen Druckerei hoch. Für jeden Citizen verfügbar – kostenlos oder unterstützt.",
     "option2Title": "Option 2 · Von Lotus finanzierte Hochglanz-Kartenpakete (Stufenkontingent)",
     "option2Intro": "Um die Kosten nachhaltig zu halten und Missbrauch zu verhindern, sponsert Lotus beidseitige Hochglanzpakete nach einem stufenabhängigen Nachbestellplan:",
-    "option2StewardLabel": "Steward ($15/Monat)",
+    "option2StewardLabel": "Contributor ($15/Monat) · Steward ($25/Monat)",
     "option2StewardSchedule": "erhält alle 6 Monate 50 Karten;",
     "option2PatronLabel": "Patron ($50/Monat)",
     "option2PatronSchedule": "erhält alle 3 Monate 100 Karten;",
@@ -4102,7 +4101,29 @@
     },
     "tiersHeading": "Stufe wählen",
     "join": "Auf Patreon beitreten ↗",
-    "closing": "Nutze Lotus kostenlos. Unterstütze es, wenn du kannst."
+    "closing": "Nutze Lotus kostenlos. Unterstütze es, wenn du kannst.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / Monat",
+        "summary": "Näher an der Entwicklung: tiefe Einblicke ins Protokoll, frühe Vorschauen und alle 6 Monate ein von Lotus bezahltes 50er-Pack glänzender doppelseitiger Karten."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / Monat",
+        "summary": "Hilf mit, Lotus unabhängig und quelloffen zu halten – mit regelmäßigen Berichten des Gründers und denselben Kartenpacks wie bei Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / Monat",
+        "summary": "Trage Protokollforschung, Compiler und öffentliche Infrastruktur mit – inklusive ausführlicher Technikberichte und derselben Kartenpacks wie bei Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1.000 / Monat",
+        "summary": "Die höchste Förderstufe für das gesamte Lotus-Projekt, mit optionaler Nennung an erster Stelle in den Versionshinweisen und denselben Kartenpacks wie bei Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Spezifikation",

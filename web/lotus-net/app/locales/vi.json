@@ -125,8 +125,7 @@
     "legacy": "Legacy",
     "ecosystem": "Hệ sinh thái",
     "faq": "Câu hỏi thường gặp",
-    "support": "Ủng hộ",
-    "donate": "Quyên góp",
+    "supportLotus": "Ủng hộ Lotus",
     "socialLinks": "Mạng xã hội & Ủng hộ",
     "tour": "Tham quan",
     "useGroup": "Sử dụng",
@@ -2346,7 +2345,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / tháng",
+        "priceLabel": "$25 / tháng",
         "edition": "Đồng Đánh Bóng",
         "sealLabel": "Xưởng Đúc Bản Đồng · Người Quản Thủ Chung",
         "altMaterial": "Thẻ đồng đánh bóng ấm áp với hoa văn guilloché tiện hai vòng và huy hiệu hoa sen bản đồng",
@@ -2483,7 +2482,7 @@
     "option1AfterLink": " (loại Original Glossy, Super hoặc Gold Foil) hoặc mang tới bất kỳ tiệm in nào. Dành cho mọi Công dân—dù miễn phí hay trả phí.",
     "option2Title": "Cách 2 · Gói thẻ bóng do Lotus tài trợ (hạn mức theo hạng)",
     "option2Intro": "Để giữ chi phí bền vững và chống lạm dụng, Lotus tài trợ các gói thẻ bóng 2 mặt theo chu kỳ đặt lại riêng cho từng hạng:",
-    "option2StewardLabel": "Steward ($15/tháng)",
+    "option2StewardLabel": "Contributor ($15/tháng) · Steward ($25/tháng)",
     "option2StewardSchedule": "nhận 50 thẻ mỗi 6 tháng;",
     "option2PatronLabel": "Patron ($50/tháng)",
     "option2PatronSchedule": "nhận 100 thẻ mỗi 3 tháng;",
@@ -4102,7 +4101,29 @@
     },
     "tiersHeading": "Chọn một hạng",
     "join": "Tham gia trên Patreon ↗",
-    "closing": "Dùng Lotus miễn phí. Ủng hộ nếu bạn có thể."
+    "closing": "Dùng Lotus miễn phí. Ủng hộ nếu bạn có thể.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / tháng",
+        "summary": "Theo sát quá trình phát triển: phân tích chuyên sâu về giao thức, bản xem trước sớm và bộ 50 thẻ cứng bóng 2 mặt do Lotus chi trả mỗi 6 tháng."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / tháng",
+        "summary": "Giúp Lotus luôn độc lập và mã nguồn mở, kèm bản tin định kỳ từ nhà sáng lập và các bộ thẻ giống hạng Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / tháng",
+        "summary": "Duy trì nghiên cứu giao thức, trình biên dịch và hạ tầng công cộng, kèm báo cáo kỹ thuật chuyên sâu và các bộ thẻ giống hạng Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1.000 / tháng",
+        "summary": "Mức ủng hộ cao nhất cho toàn bộ dự án Lotus, tùy chọn được ghi danh đầu tiên trong ghi chú phát hành, cùng các bộ thẻ giống hạng Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Đặc tả",

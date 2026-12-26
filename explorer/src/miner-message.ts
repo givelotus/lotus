@@ -1,4 +1,4 @@
-import { hexBytes, printableText } from './coinbase-data.js';
+import { coinbaseText, hexBytes, printableText } from './coinbase-data.js';
 
 // Lotus CoinbaseData display convention v1. The wire reference already
 // excludes the container's count and length.
@@ -12,4 +12,15 @@ export function decodeMinerMessage(payloadHex: string): string | null {
     || payloadHex.length > MAX_MINER_MESSAGE_BYTES * 2) return null;
   const bytes = hexBytes(payloadHex.slice(prefix.length));
   return bytes ? printableText(bytes) : null;
+}
+
+/**
+ * The messages in coinbase data, for display: the text of a
+ * `lotus:vanity:v1` payload without that tag (none if it is not valid), or
+ * else the data's readable text, such as a pool miner's message.
+ */
+export function coinbaseMessages(hex: string): string[] {
+  if (!hex.startsWith(prefix)) return coinbaseText(hex);
+  const text = decodeMinerMessage(hex);
+  return text === null ? [] : [text];
 }

@@ -866,20 +866,27 @@ export function createRelayWalletSession({
     } else if (request.method === 'wallet_signMessage' && options.signMessage) {
       response = await handleSignMessageRequest(
         request,
-        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
+        requestContext,
         { walletName: 'Vase', assertLive: options.assertLive, ...options.signMessage },
       );
     } else if (request.method === 'wallet_deriveAppSecret' && options.appSecret) {
       response = await handleDeriveAppSecretRequest(
         request,
-        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
+        requestContext,
         { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
       );
     } else if (request.method === 'wallet_signDataSig' && options.appSecret) {
       response = await handleSignDataSigRequest(
         request,
-        { verifiedOrigin: attestation?.kind === 'domain-attested' ? attestation.origin : claimedOrigin, signal: controller.signal },
-        { walletName: 'Vase', assertLive: options.assertLive, ...options.appSecret },
+        requestContext,
+        {
+          walletName: 'Vase',
+          assertLive: options.assertLive,
+          sessionAuthorized:
+            attestation?.kind === 'domain-attested' &&
+            approvedMethods.includes('wallet_signDataSig'),
+          ...options.appSecret,
+        },
       );
     } else {
       response = await handleAuthRequest(request, requestContext, {

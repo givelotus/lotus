@@ -12,8 +12,9 @@ const target = fileURLToPath(new URL('../app/data/releases.json', import.meta.ur
 const strict = process.argv.includes('--strict')
 const offline = process.argv.includes('--offline') || process.env.LOTUS_RELEASES_OFFLINE === '1'
 
-// Order is the order on the page. A product lists the newest release that has
-// downloadable files; releases published without files are skipped.
+// Order is the order on the page. A product lists its newest full release that has
+// downloadable files, or its newest prerelease when it has no full release;
+// releases published without files are skipped.
 // Lotus Legacy node releases are left out on purpose: the site no longer offers
 // them, and /legacy/ explains why.
 const PRODUCTS = [
@@ -87,11 +88,13 @@ async function collect() {
     }
     const usable = candidates
       .filter(release => !release.draft && product.tag.test(release.tag_name))
+      // A full release comes before a prerelease, then the newest by publish
+      // time: a release candidate and its release can share a day.
+      .sort((a, b) => product.semver
+        ? newer(semver(b.tag_name), semver(a.tag_name))
+        : a.prerelease - b.prerelease || (b.published_at || '').localeCompare(a.published_at || ''))
       .map(release => describe(release, product.skip))
       .filter(release => release.files.length > 0)
-    usable.sort((a, b) => product.semver
-      ? newer(semver(b.tag), semver(a.tag))
-      : b.published.localeCompare(a.published))
     products[product.id] = usable[0] || null
   }
   return products

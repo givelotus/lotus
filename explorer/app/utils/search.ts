@@ -7,7 +7,7 @@ import { legacyToPath } from './routes';
 export type SearchSelection = SearchKind | 'auto';
 
 export const SEARCH_OPTIONS: Readonly<Record<SearchKind, readonly [label: string, hint: string]>> = {
-  address: ['Lotus address', 'Paste a Lotus receiving address (xpi1…, txpi1…, or rxpi1…).'],
+  address: ['Lotus address', 'Paste a Lotus address (xpi1…, txpi1…, or rxpi1…).'],
   txid: ['Find a payment', 'Paste the transaction ID from your wallet.'],
   height: ['Find a block by height', 'Enter a block number, such as 1.'],
   block: ['Find a block by ID', 'Enter the 64-character block ID.'],

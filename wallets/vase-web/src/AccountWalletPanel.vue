@@ -8,8 +8,8 @@ import { UiPasswordStrength, UiSelect } from '@givelotus/ui';
 import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
-const props=defineProps({record:Object,chain:Object,checkpoint:String,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String});
-const emit=defineEmits(['busy-change','signout','close','switch-signin','authenticated']);
+const props=defineProps({record:Object,chain:Object,checkpoint:String,unlocked:Boolean,legacy:Boolean,previous:Boolean,busy:Boolean,perform:Function,startExpanded:Boolean,hideHeading:Boolean,signupOnly:Boolean,initialEnrollToken:String,session:Object,initialBackups:Array});
+const emit=defineEmits(['busy-change','signout','close','switch-signin','authenticated','backups-updated']);
 const expanded=ref(Boolean(props.record || props.startExpanded || props.signupOnly));
 const email=ref('');
 const password=ref('');
@@ -47,6 +47,7 @@ const error=ref('');
 const status=ref('');
 const pending=ref(false);
 const auth=shallowRef(null);
+const usingSharedSession=ref(false);
 const signedInAccount=shallowRef(null);
 const backups=shallowRef([]);
 const previousTestnetBackup=ref(false);
@@ -93,7 +94,10 @@ const canPasskey=supportsPasskey();
 
 function clearCredentials() {
   clearTimeout(timer);
-  clearAuthMaterial(auth.value);
+  if (!usingSharedSession.value) {
+    clearAuthMaterial(auth.value);
+  }
+  usingSharedSession.value=false;
   auth.value=null;
   previousTestnetBackup.value=false;
   password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value=signupPassword.value=signupConfirm.value='';
@@ -165,8 +169,39 @@ async function run(action) {
   finally {if(activeBusyOwner===owner){pending.value=false;releaseBusy(owner);}}
 }
 function getCredential() {
+  if(usingSharedSession.value && props.session?.credential) return props.session.credential;
   if(!auth.value) throw new Error('Sign in again.');
   return walletCredential(auth.value,freshPassword.value?'opaque-export':'webauthn-prf');
+}
+function hydrateSharedSession() {
+  if (!props.unlocked || !props.session?.auth || !props.session?.authority || !props.session?.credential) return;
+  if (auth.value && !usingSharedSession.value) return;
+  clearTimeout(timer);
+  authority = props.session.authority;
+  freshPassword.value = Boolean(props.session.freshPassword);
+  auth.value = props.session.auth;
+  usingSharedSession.value = true;
+  if (Array.isArray(props.initialBackups) && props.initialBackups.length) {
+    backups.value = props.initialBackups;
+  }
+  const activeMatch = backups.value.find(row => row.scope?.WalletID === props.record?.scope?.WalletID);
+  if (!walletNameInput.value) {
+    walletNameInput.value = getStoredWalletName(props.checkpoint) || activeMatch?.walletName || DEFAULT_WALLET_NAME;
+  }
+  if (props.record && props.chain && !backups.value.length) {
+    void inspectCloudWallets(authority, auth.value, props.chain, { credential: props.session.credential })
+      .then((found) => {
+        if (!usingSharedSession.value) return;
+        backups.value = found.backups;
+        previousTestnetBackup.value = found.previousTestnet;
+        emit('backups-updated', found.backups.filter(row => !row.deleted));
+        const match = found.backups.find(row => row.scope?.WalletID === props.record?.scope?.WalletID);
+        if (match?.walletName && (!getStoredWalletName(props.checkpoint) || walletNameInput.value === DEFAULT_WALLET_NAME)) {
+          walletNameInput.value = match.walletName;
+        }
+      })
+      .catch(() => {});
+  }
 }
 function authenticate(method) {
   return run(async(check,busyOwner)=>{
@@ -219,6 +254,7 @@ function authenticate(method) {
         check();
         backups.value=found.backups;
         previousTestnetBackup.value=found.previousTestnet;
+        emit('backups-updated', found.backups.filter(row => !row.deleted));
         const activeMatch = found.backups.find(row => row.scope.WalletID === props.record?.scope?.WalletID);
         walletNameInput.value = getStoredWalletName(props.checkpoint) || activeMatch?.walletName || DEFAULT_WALLET_NAME;
         status.value=record?.deleted?'The server backup has been deleted.'
@@ -265,6 +301,7 @@ function action(name) {
             const found = await inspectCloudWallets(authority, auth.value, props.chain, { credential: getCredential() });
             check();
             backups.value = found.backups;
+            emit('backups-updated', found.backups.filter(row => !row.deleted));
           } catch {
             // Non-fatal: keep the backup confirmation visible even if list refresh fails.
           }
@@ -440,10 +477,32 @@ function cancel() {
 }
 watch(()=>props.unlocked,(next)=>{
   dispose();
-  if (next) void loadSignedInAccount();
+  if (next) {
+    void loadSignedInAccount();
+    hydrateSharedSession();
+  }
+});
+watch(() => props.session, (next) => {
+  if (next && props.unlocked) {
+    hydrateSharedSession();
+  } else if (!next && usingSharedSession.value) {
+    clearCredentials();
+  }
+});
+watch(() => props.initialBackups, (next) => {
+  if (usingSharedSession.value && Array.isArray(next) && next.length) {
+    backups.value = next;
+    const match = next.find(row => row.scope?.WalletID === props.record?.scope?.WalletID);
+    if (match?.walletName && !getStoredWalletName(props.checkpoint)) {
+      walletNameInput.value = match.walletName;
+    }
+  }
 });
 onMounted(()=>{
-  if (props.unlocked) void loadSignedInAccount();
+  if (props.unlocked) {
+    void loadSignedInAccount();
+    hydrateSharedSession();
+  }
 });
 onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
 </script>

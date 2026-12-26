@@ -70,6 +70,19 @@ func TestStatsMempoolFromUnconfirmedTxs(t *testing.T) {
 	if _, ok := m.stats(context.Background()); !ok || reads != 2 {
 		t.Fatalf("an old reading must be refreshed, node read %d times", reads)
 	}
+	served, busy := node.Config.Handler, true
+	node.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if busy {
+			busy = false
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		served.ServeHTTP(w, r)
+	})
+	now = now.Add(mempoolCacheFor)
+	if got, ok := m.stats(context.Background()); !ok || !reflect.DeepEqual(got, want) {
+		t.Fatalf("a busy node must be asked again, got %v %v", got, ok)
+	}
 	node.Config.Handler = http.NotFoundHandler()
 	now = now.Add(mempoolCacheFor)
 	if got, ok := m.stats(context.Background()); ok || got != nil {
@@ -106,5 +119,40 @@ func TestGenesisBlockTotalsAreNotReward(t *testing.T) {
 	want = jsonObject{"spent_atoms": "0", "reward_atoms": "100000000", "sent_atoms": "0", "burned_atoms": "0"}
 	if !reflect.DeepEqual(block["totals"], want) {
 		t.Fatalf("block totals %v", block["totals"])
+	}
+}
+
+// The node serves pinned reads one client at a time and answers 503 to the
+// rest, so a page read that collides with another reader is asked again.
+func TestPinnedReadRetriesWhileTheNodeIsBusy(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		busy, after   int
+		status, calls int
+	}{
+		{"brief collision", 2, http.StatusOK, http.StatusOK, 3},
+		{"still busy", 9, http.StatusOK, http.StatusServiceUnavailable, 4},
+		{"stale pin", 0, http.StatusConflict, http.StatusConflict, 1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			calls := 0
+			node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if calls++; calls <= c.busy {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				w.WriteHeader(c.after)
+			}))
+			defer node.Close()
+			origin, err := url.Parse(node.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := &chronikProxy{origin: origin, client: node.Client(), gate: newNativeReadGate(1), pinned: true}
+			got, err := p.readUpstream(context.Background(), "/blocks", "", http.MethodGet, nil)
+			if err != nil || got.status != c.status || calls != c.calls {
+				t.Fatalf("status %d after %d calls (%v), want %d after %d", got.status, calls, err, c.status, c.calls)
+			}
+		})
 	}
 }

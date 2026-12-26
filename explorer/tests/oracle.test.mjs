@@ -9,6 +9,7 @@ import {
   computeEnergyPriceHistory,
   computeNetworkStatsSnapshot,
   computeNetworkStatsHistory,
+  recentHashrate,
 } from '../dist/oracle.js';
 import { validateEnvelope, validateRoute, validateStatus } from '../dist/client.js';
 
@@ -235,4 +236,16 @@ test('observed interval and hashrate are unknown without a positive timestamp sp
     validateRoute('/price', price);
     assert.ok(computeNetworkStatsHistory(window, {interval: '1d'}).every(bucket => bucket.hashrate_hs === null));
   }
+});
+
+test('hashrate covers the last day and falls while no block arrives', () => {
+  const bits = 0x1c00ffffn, day = 86_400, work = expectedHashesPerBlock(bits);
+  // An old burst of blocks, then one every six hours.
+  const blocks = [0, 10, 20, ...[1, 2, 3, 4].map(i => 20 + i * day / 4)].map(time => ({time, bits}));
+  const tip = blocks.at(-1).time;
+  const want = (n, span) => ((2n * work * BigInt(n) + BigInt(span)) / (2n * BigInt(span))).toString();
+  assert.equal(recentHashrate(blocks, tip), want(4, day));
+  assert.equal(recentHashrate(blocks, tip + day / 4 + 1), want(3, day + 1));
+  assert.equal(recentHashrate(blocks, tip + 2 * day), want(1, day / 4 + 2 * day), 'it still covers the last block');
+  assert.equal(recentHashrate(blocks.slice(0, 1), tip), null);
 });

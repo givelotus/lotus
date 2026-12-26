@@ -135,12 +135,13 @@ function writeBlockStripPref(enabled: boolean): void {
   } catch { /* Ignore unavailable storage. */ }
 }
 
-function formatBytes(raw: Json | undefined): string {
+/** "1.2 kB": decimal units, the same on every page. */
+export function formatBytes(raw: Json | undefined): string {
   const bytes = Number(raw);
   if (!Number.isFinite(bytes) || bytes < 0) return String(raw ?? '0') + ' B';
-  if (bytes < 1024) return Math.round(bytes) + ' B';
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' kB';
-  return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  if (bytes < 1000) return Math.round(bytes) + ' B';
+  if (bytes < 1_000_000) return (bytes / 1000).toFixed(1) + ' kB';
+  return (bytes / 1_000_000).toFixed(2) + ' MB';
 }
 
 export function formatRelativeAge(seconds: Json | undefined, now = Date.now()): string {
@@ -206,11 +207,18 @@ function mempoolFillBar(bytesRaw: string, capacityBytes = DEFAULT_BLOCK_CAPACITY
   return track;
 }
 
+function mempoolCloud(mempool: MempoolSnapshot, variant: 'overview' | 'strip', height: number): HTMLElement {
+  return mempoolCloudElement({
+    txCount: Number(mempool.tx_count),
+    bytes: Number(mempool.bytes),
+    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms ?? undefined,
+  }, { variant, height });
+}
+
 export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
-  const card = node('div');
+  const card = link('/live', '');
   card.className = 'block-strip-card block-strip-mempool';
   card.dataset.mempoolCard = 'true';
-  card.setAttribute('aria-label', 'Next block (Mempool)');
 
   const top = node('div');
   top.className = 'block-strip-top';
@@ -237,21 +245,20 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
     foot.append(fee);
   }
 
-  const cloud = mempoolCloudElement({
-    txCount: Number(mempool.tx_count),
-    bytes: Number(mempool.bytes),
-    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms ?? undefined,
-  }, { variant: 'strip', height: 42 });
-
-  card.append(top, cloud, meta, mempoolFillBar(mempool.bytes, capacityBytes), foot);
+  card.append(top, meta);
+  // The dots and the bar only say something when transactions are waiting.
+  if (mempool.tx_count !== '0') {
+    meta.before(mempoolCloud(mempool, 'strip', 42));
+    card.append(mempoolFillBar(mempool.bytes, capacityBytes));
+  }
+  card.append(foot);
   return card;
 }
 
 export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
-  const card = node('article');
+  const card = link('/live', '');
   card.className = 'analytics-card mempool-overview-card';
   card.dataset.mempoolOverview = 'true';
-  card.setAttribute('aria-label', 'Next block (Mempool)');
 
   const head = node('div');
   head.className = 'mempool-overview-head';
@@ -262,16 +269,12 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
   head.append(title, pill);
 
   const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
-  const main = node('strong', txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
+  const empty = mempool.tx_count === '0';
+  const main = node('strong', empty ? 'No transactions waiting' : txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
   main.className = 'analytics-card-value';
 
-  const cloud = mempoolCloudElement({
-    txCount: Number(mempool.tx_count),
-    bytes: Number(mempool.bytes),
-    minFeePerKbAtoms: mempool.min_fee_per_kb_atoms ?? undefined,
-  }, { variant: 'overview', height: 96 });
-
-  card.append(head, main, cloud, mempoolFillBar(mempool.bytes, capacityBytes));
+  card.append(head, main);
+  if (!empty) card.append(mempoolCloud(mempool, 'overview', 96), mempoolFillBar(mempool.bytes, capacityBytes));
   if (mempool.min_fee_per_kb_atoms !== null) {
     const detail = node('span', 'Min fee ' + formatFeeRate(mempool.min_fee_per_kb_atoms));
     detail.className = 'analytics-card-detail';
@@ -552,7 +555,7 @@ function buildTransactionRowPair(transaction: ObjectValue, colCount: number, opt
   const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
     ? transaction.accounting as ObjectValue
     : undefined;
-  let feeText = isCoinbase ? 'Coinbase' : '—';
+  let feeText = '—';
   if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
     feeText = nativeAmount(acct.fee_atoms);
   }
@@ -957,8 +960,11 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
   return card;
 }
 
-/** Spend state and kind badges of an output. */
-export function outputBadges(record: ObjectValue): HTMLElement[] {
+/**
+ * Spend state and kind badges of an output. `inTransaction` leaves out what every
+ * row of a transaction's table would repeat: that it is a coinbase, and the ordinary kind.
+ */
+export function outputBadges(record: ObjectValue, inTransaction = false): HTMLElement[] {
   const spend = record.spend === null || record.spend === undefined ? undefined : object(record.spend);
   const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
@@ -988,11 +994,11 @@ export function outputBadges(record: ObjectValue): HTMLElement[] {
   } else if (creation) {
     badges.push(txBadge('Unspent', 'unspent'));
   }
-  if (creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
+  if (!inTransaction && creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
   if (record.has_token) badges.push(txBadge('Token', 'token'));
   if (branches.length > 1) {
     badges.push(txBadge('MAST covenant (' + branches.length + ' branches)', 'covenant'));
-  } else if (!record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
+  } else if (!inTransaction && !record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
     badges.push(txBadge('Standard pay', 'standard'));
   }
   if (record.has_state === true || paths.some(path => path.length > 1)) {
@@ -1087,69 +1093,7 @@ const capabilityLabels: Readonly<Record<string, string>> = {
   price_oracle: 'Price oracle',
 };
 
-function formatAnchor(value: Json | undefined, format: Intl.NumberFormat): string | HTMLElement {
-  if (value === null || value === undefined) return 'Unknown';
-  const anchor = object(value);
-  const id = String(anchor.block_id);
-  const wrap = node('span');
-  const code = node('code', id);
-  code.className = 'id-pill';
-  wrap.append(link('/blocks/' + id, 'Block ' + format.format(BigInt(String(anchor.height)))), ' · ', copyableWrap(code, id, 'block hash'));
-  return wrap;
-}
-
-export function indexStatusView(status: ObjectValue): HTMLElement[] {
-  const format = new Intl.NumberFormat('en-US');
-  const count = (value: Json | undefined, unit?: string) => format.format(BigInt(String(value))) + (unit ? ' ' + unit : '');
-  const height = (value: Json | undefined) => value === null || value === undefined ? 'Unknown' : count(object(value).height);
-  const card = (heading: string, rows: [string, string | HTMLElement][]) => {
-    const s = node('section');
-    s.className = 'index-status-card';
-    s.append(node('h3', heading), fields(rows));
-    return s;
-  };
-
-  const reason = String(status.reason);
-  const reasonLabel = (Object.hasOwn(statusReasonLabels, reason) ? statusReasonLabels[reason] : undefined) ?? formatFieldLabel(reason);
-  const cov = status.coverage === null ? null : object(status.coverage);
-  const indexed = status.indexed_anchor;
-  const authoritative = status.authoritative_anchor;
-  const sameTip = indexed !== null && authoritative !== null && object(indexed).block_id === object(authoritative).block_id;
-  const index = card('Index', [
-    ['Status', status.ready === true ? 'Ready' : 'Not ready · ' + reasonLabel],
-    ['Indexed height', height(indexed)],
-    ['Node height', height(authoritative)],
-    ['Coverage', cov ? 'Blocks ' + count(cov.from_height) + '–' + count(cov.through_height) + ' · ' + (cov.complete === true ? 'Complete' : 'Incomplete') : 'Unknown'],
-    ['Indexed tip', formatAnchor(indexed, format)],
-    ...(sameTip ? [] : [['Node tip', formatAnchor(authoritative, format)] as [string, string | HTMLElement]]),
-    ['Generation', status.generation === null ? 'Unknown' : count(status.generation)],
-    ['Service epoch', node('code', String(status.service_epoch))],
-  ]);
-
-  const bind = object(status.binding);
-  const caps = Object.entries(object(status.capabilities));
-  const capNames = (enabled: boolean) => caps.filter(([, value]) => (value === true) === enabled)
-    .map(([key]) => (Object.hasOwn(capabilityLabels, key) ? capabilityLabels[key] : undefined) ?? formatFieldLabel(key)).join(', ') || 'None';
-  const network = card('Network', [
-    ['Chain ID', node('code', String(bind.chain_id))],
-    ['Genesis block', wireIdentity('Genesis block', bind.genesis, '/blocks/')],
-    ['Index profile', node('code', String(bind.profile_id))],
-    ['Enabled', capNames(true)],
-    ['Disabled', capNames(false)],
-  ]);
-
-  const limits = object(status.limits);
-  const blockLimit = status.block_size_limit ? object(status.block_size_limit) : null;
-  const limitsCard = card('Limits', [
-    ...(blockLimit ? [['Next block size', count(blockLimit.limit, 'bytes')] as [string, string]] : []),
-    ['Request', count(limits.request_bytes, 'bytes')],
-    ['Response', count(limits.response_bytes, 'bytes')],
-    ['Page size', count(limits.page_size, 'records')],
-    ['Cursor', count(limits.cursor_bytes, 'bytes')],
-    ['Wire chunk', count(limits.wire_chunk_bytes, 'bytes')],
-    ['Examined records', count(limits.examined_records)],
-    ['Key reads', count(limits.key_reads)],
-  ]);
-
-  return [index, network, limitsCard];
-}
+export const statusReasonLabel = (reason: string) =>
+  (Object.hasOwn(statusReasonLabels, reason) ? statusReasonLabels[reason] : undefined) ?? formatFieldLabel(reason);
+export const capabilityLabel = (key: string) =>
+  (Object.hasOwn(capabilityLabels, key) ? capabilityLabels[key] : undefined) ?? formatFieldLabel(key);

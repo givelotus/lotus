@@ -36,7 +36,7 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
   const listed = items.slice(0, LIST_BLOCKS);
   const activity = recentBlockActivity(listed);
   const strip = activity.find(el => el.classList.contains('block-strip'));
-  const analytics = networkAnalytics(client, signal, env, listed, snapshot => {
+  const analytics = networkAnalytics(client, signal, snapshot => {
     mempool.value = snapshot;
     if (strip) setStripMempool(strip, snapshot);
   }, (statsEnv: Envelope) => { stats.value = statsEnv.data; });
@@ -76,9 +76,9 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
     <div class="stat-grid stat-grid--glance">
       <StatTile label="Height" :value="tip ? String(tip.height) : undefined" :to="statsChart('height')" :detail="tip ? 'last block ' + formatRelativeAge(tip.time, now) : undefined" :detail-to="tip ? '/block/' + tip.block_id : undefined" />
       <StatTile label="Block time" :value="statText('avg_block_interval_secs', v => durationText(Number(v)))" :to="statsChart('interval')" :detail="day ? count(day.blocks) + (day.blocks === 1n ? ' block' : ' blocks') + ' in 24 h' : undefined" />
-      <StatTile label="Estimated hashrate" :value="statText('hashrate_hs', v => hashrateText(v))" :to="statsChart('hashrate')" />
+      <StatTile label="Estimated hashrate" :value="statText('hashrate_hs', v => hashrateText(v))" :to="statsChart('hashrate')" detail="last 24 h" />
       <StatTile label="Difficulty" :value="statText('difficulty', v => significant(v))" :to="statsChart('difficulty')" />
-      <StatTile label="Mempool" :value="mempool ? mempool.tx_count + ' txs' : undefined" :detail="mempool ? formatBytes(mempool.bytes) + (mempool.min_fee_per_kb_atoms === null ? '' : ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms)) : 'Next block (mempool)'" />
+      <StatTile label="Mempool" to="/live" :value="mempool ? mempool.tx_count + ' txs' : undefined" :detail="mempool ? formatBytes(mempool.bytes) + (mempool.min_fee_per_kb_atoms === null ? '' : ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms)) : 'Next block (mempool)'" />
       <StatTile label="Transactions in 24 h" :value="day ? count(day.transactions) : undefined" :to="statsChart('transactions', '24h')" detail="excl. block rewards" />
     </div>
     <div v-if="chartNodes.length" class="block-charts">
