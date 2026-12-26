@@ -107,6 +107,7 @@ import { attachImmatureBalanceTracker, formatMaturingStatus } from './immature-b
 import { usePwaInstall } from './pwa-install.js';
 import {
   PRIMARY_NAV_TABS,
+  SUPPORT_LOTUS_URL,
   backAriaLabelForScreen,
   backTargetForScreen,
   detectExtensionRuntime,
@@ -2624,6 +2625,19 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+        <a
+          class="nav-item rail-install-btn"
+          :href="SUPPORT_LOTUS_URL"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Support Lotus"
+          data-testid="rail-support-lotus"
+        >
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+          </span>
+          <span class="nav-label">Support</span>
+        </a>
         <button
           v-if="!isExtensionRuntime && pwaInstall.canNativePrompt.value"
           type="button"
@@ -3483,6 +3497,17 @@ onBeforeUnmount(() => {
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
             </span>
           </button>
+
+          <a class="more-row" :href="SUPPORT_LOTUS_URL" target="_blank" rel="noopener noreferrer" data-testid="more-support-lotus">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Support Lotus</span>
+              <span class="more-row-subtitle">Help fund the wallet, node &amp; Explorer</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">↗</span>
+          </a>
 
           <button type="button" class="more-row" data-testid="more-help-community" @click="show('more-help')">
             <span class="more-row-icon" aria-hidden="true">
@@ -4691,6 +4716,7 @@ onBeforeUnmount(() => {
 }
 .more-row {
   display: grid;
+  text-decoration: none;
   grid-template-columns: 2rem minmax(0, 1fr) auto auto;
   align-items: center;
   gap: .75rem;
@@ -4877,6 +4903,7 @@ onBeforeUnmount(() => {
   }
   .vase-rail-footer .rail-install-btn {
     display: flex;
+    text-decoration: none;
     flex-direction: column;
     align-items: center;
     justify-content: center;

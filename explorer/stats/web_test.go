@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -412,6 +413,28 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID, order s
 		},
 	}
 	blockOne := &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(block1)}
+	// The genesis block: block 1's header with no parent, at height 0.
+	genesisURL := convertNodeHash(id.Binding.Genesis, order)
+	genesisWire := mustHex(headerWire)
+	clear(genesisWire[0:32])
+	clear(genesisWire[62:70])
+	genesis := maps.Clone(block1)
+	genesisHeader := maps.Clone(block1["header"].(map[string]string))
+	genesisHeader["prev_id"], genesisHeader["height"] = zeroHash, "0"
+	genesis["block_id"], genesis["prev_id"], genesis["height"] = id.Binding.Genesis, zeroHash, "0"
+	genesis["header_wire"], genesis["header"] = hex.EncodeToString(genesisWire), genesisHeader
+	coinbasePage := func(blockID, height string) *chronikpb.LotusBlockTxsResponse {
+		return &chronikpb.LotusBlockTxsResponse{
+			SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+			Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
+				"txid":         cbTxID,
+				"txhash":       cbTxID,
+				"input_count":  "1",
+				"output_count": "1",
+				"location":     map[string]string{"block_id": blockID, "height": height, "tx_index": "0"},
+			})},
+		}
+	}
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "application/x-protobuf" {
@@ -434,21 +457,17 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID, order s
 				SumNormalOutputSats: "42000000000000000000", SumBurnedSats: "1",
 			}})
 		case "/explorer/blocks":
-			writeProto(w, &chronikpb.LotusBlocksResponse{
-				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov,
-				Items: []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1)},
-			})
+			items := []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1), jsonBlockSummaryToPB(genesis)}
+			if r.URL.Query().Get("page_size") == "1" {
+				items = items[:1]
+			}
+			writeProto(w, &chronikpb.LotusBlocksResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Items: items})
+		case "/explorer/blocks/" + genesisURL:
+			writeProto(w, &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(genesis)})
 		case "/explorer/blocks/" + blockOneURL + "/transactions":
-			writeProto(w, &chronikpb.LotusBlockTxsResponse{
-				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
-				Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
-					"txid":         cbTxID,
-					"txhash":       cbTxID,
-					"input_count":  "1",
-					"output_count": "1",
-					"location":     map[string]string{"block_id": id.BlockOne, "height": "1", "tx_index": "0"},
-				})},
-			})
+			writeProto(w, coinbasePage(id.BlockOne, "1"))
+		case "/explorer/blocks/" + genesisURL + "/transactions":
+			writeProto(w, coinbasePage(id.Binding.Genesis, "0"))
 		case "/explorer/transactions/by-id/" + cbTxIDURL + "/inputs":
 			writeProto(w, &chronikpb.LotusTxInputsResponse{
 				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
@@ -734,7 +753,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	}
 
 	// 2b. Nuxt client routes fall back to the rewritten index.html; other paths stay 404.
-	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/pool", "/economics", "/branches"} {
+	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/pool", "/nodes", "/economics", "/branches"} {
 		if w := doCanon(http.MethodGet, spa, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<form id="connect" hidden>`) {
 			t.Fatalf("GET %s: expected SPA index fallback, got %d", spa, w.Code)
 		}

@@ -272,7 +272,7 @@ func (s *signup) postCardOrder(w http.ResponseWriter, r *http.Request) {
 	}
 	allowance, eligible := s.activeAllowanceForAccount(r.Context(), accountID)
 	if !eligible {
-		authJSON(w, http.StatusForbidden, map[string]string{"error": "Lotus-paid glossy card packs are included with Steward ($15/mo), Patron ($50/mo), and Benefactor ($100/mo) tiers. You can still download 300-DPI MOO files free anytime."})
+		authJSON(w, http.StatusForbidden, map[string]string{"error": "Lotus-paid glossy card packs are included with Contributor ($15/mo), Steward ($25/mo), Patron ($50/mo), Benefactor ($100/mo) and higher tiers. You can still download 300-DPI MOO files free anytime."})
 		return
 	}
 
