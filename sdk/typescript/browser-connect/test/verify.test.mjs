@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import {
   BROWSER_CONNECT_AUTH_TAG,
@@ -7,6 +8,10 @@ import {
   hashAuthChallengeHex,
   verifyAuthResponse,
 } from '../dist/verify.js';
+
+const AUTH_VECTORS = JSON.parse(
+  readFileSync(new URL('../vectors/auth.json', import.meta.url), 'utf8'),
+).vectors;
 
 // Canonical test vector from docs/lotus/browser-connect.md
 const CANONICAL_VECTOR = {
@@ -143,5 +148,138 @@ describe('browser-connect-auth/1 verification', () => {
     );
     assert.equal(badSig.ok, false);
     if (!badSig.ok) assert.equal(badSig.code, 'SIGNATURE_INVALID');
+  });
+
+  it('verifies canonical chainAddresses vector and rejects mutating, adding, or removing any entry', () => {
+    const vec3 = AUTH_VECTORS[2];
+    const lotusChain = 'bip122:00000000000079514549e150a0954d63';
+    const expected = {
+      origin: vec3.origin,
+      nonce: vec3.nonce,
+      action: vec3.action,
+      now: Date.parse('2026-12-08T00:02:00Z'),
+    };
+
+    assert.equal(
+      buildAuthChallenge({
+        origin: vec3.origin,
+        nonce: vec3.nonce,
+        issuedAt: vec3.issuedAt,
+        expiresAt: vec3.expiresAt,
+        action: vec3.action,
+        chainAddresses: vec3.chainAddresses,
+      }),
+      vec3.canonicalChallenge,
+    );
+    assert.equal(
+      hashAuthChallengeHex({
+        origin: vec3.origin,
+        nonce: vec3.nonce,
+        issuedAt: vec3.issuedAt,
+        expiresAt: vec3.expiresAt,
+        action: vec3.action,
+        chainAddresses: vec3.chainAddresses,
+      }),
+      vec3.digest,
+    );
+
+    const validResult = {
+      scheme: BROWSER_CONNECT_AUTH_TAG,
+      pubkey: vec3.pubkey,
+      signature: vec3.signature,
+      origin: vec3.origin,
+      nonce: vec3.nonce,
+      issuedAt: vec3.issuedAt,
+      expiresAt: vec3.expiresAt,
+      action: vec3.action,
+      chainAddresses: vec3.chainAddresses,
+    };
+
+    // Valid response with chainAddresses verifies
+    const ok = verifyAuthResponse(validResult, expected);
+    assert.equal(ok.ok, true);
+    if (ok.ok) {
+      assert.equal(ok.digestHex, vec3.digest);
+      assert.equal(ok.chainAddresses?.[lotusChain], vec3.chainAddresses[lotusChain]);
+      assert.equal(ok.chainAddresses?.['eip155:1'], vec3.chainAddresses['eip155:1']);
+    }
+
+    // Reordered keys verify identically (canonical ASCII sort)
+    const reordered = verifyAuthResponse(
+      {
+        ...validResult,
+        chainAddresses: {
+          [lotusChain]: vec3.chainAddresses[lotusChain],
+          'eip155:1': vec3.chainAddresses['eip155:1'],
+        },
+      },
+      expected,
+    );
+    assert.equal(reordered.ok, true);
+
+    // Mutating an address MUST fail
+    const mutated = verifyAuthResponse(
+      {
+        ...validResult,
+        chainAddresses: {
+          ...vec3.chainAddresses,
+          [lotusChain]: 'lotus_16PSJLkXR5e6XrC1jNHxaeu1EvvNkYFYGdtuRUajm',
+        },
+      },
+      expected,
+    );
+    assert.equal(mutated.ok, false);
+    if (!mutated.ok) assert.equal(mutated.code, 'SIGNATURE_INVALID');
+
+    // Adding a chain entry MUST fail
+    const added = verifyAuthResponse(
+      {
+        ...validResult,
+        chainAddresses: {
+          ...vec3.chainAddresses,
+          'eip155:137': '0x0000000000000000000000000000000000001234',
+        },
+      },
+      expected,
+    );
+    assert.equal(added.ok, false);
+    if (!added.ok) assert.equal(added.code, 'SIGNATURE_INVALID');
+
+    // Removing one chain entry MUST fail
+    const removedOne = verifyAuthResponse(
+      {
+        ...validResult,
+        chainAddresses: {
+          [lotusChain]: vec3.chainAddresses[lotusChain],
+        },
+      },
+      expected,
+    );
+    assert.equal(removedOne.ok, false);
+    if (!removedOne.ok) assert.equal(removedOne.code, 'SIGNATURE_INVALID');
+
+    // Removing chainAddresses completely MUST fail
+    const { chainAddresses: _omitted, ...withoutAddresses } = validResult;
+    const removedAll = verifyAuthResponse(withoutAddresses, expected);
+    assert.equal(removedAll.ok, false);
+    if (!removedAll.ok) assert.equal(removedAll.code, 'SIGNATURE_INVALID');
+
+    // Adding chainAddresses to a response signed without them (Vector 1) MUST fail
+    const injectedOnVec1 = verifyAuthResponse(
+      {
+        scheme: BROWSER_CONNECT_AUTH_TAG,
+        pubkey: CANONICAL_VECTOR.pubkey,
+        signature: CANONICAL_VECTOR.signature,
+        origin: CANONICAL_VECTOR.origin,
+        nonce: CANONICAL_VECTOR.nonce,
+        issuedAt: CANONICAL_VECTOR.issuedAt,
+        expiresAt: CANONICAL_VECTOR.expiresAt,
+        action: CANONICAL_VECTOR.action,
+        chainAddresses: { [lotusChain]: vec3.chainAddresses[lotusChain] },
+      },
+      expected,
+    );
+    assert.equal(injectedOnVec1.ok, false);
+    if (!injectedOnVec1.ok) assert.equal(injectedOnVec1.code, 'SIGNATURE_INVALID');
   });
 });

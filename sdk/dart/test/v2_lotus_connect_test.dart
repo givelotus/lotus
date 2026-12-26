@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
@@ -78,10 +80,6 @@ void main() {
         action: WalletAuthenticateAction.login,
         auxRand: Uint8List(32),
         now: DateTime.utc(2026, 12, 8, 0, 1, 0),
-        chainAddresses: {
-          _fixtureChain:
-              'xpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq4t7w3n',
-        },
         customerInfo: {'name': 'Ada Lovelace'},
       );
       expect(result.pubkey, equals(expectedPubkey));
@@ -91,7 +89,7 @@ void main() {
       expect(json['scheme'], equals('browser-connect-auth/1'));
       expect(json['pubkey'], equals(expectedPubkey));
       expect(json['signature'], equals(expectedSignature));
-      expect(json['chainAddresses'], isA<Map<String, String>>());
+      expect(json.containsKey('chainAddresses'), isFalse);
       expect(json['customerInfo'], isA<Map<String, Object?>>());
 
       expect(
@@ -107,6 +105,160 @@ void main() {
         isTrue,
       );
     });
+
+    test(
+      'reproduces shared auth vectors (including canonical chainAddresses) and rejects tampering',
+      () {
+        final raw = File(
+          '../typescript/browser-connect/vectors/auth.json',
+        ).readAsStringSync();
+        final decoded = jsonDecode(raw) as Map<String, Object?>;
+        final vectors = (decoded['vectors'] as List<Object?>)
+            .cast<Map<String, Object?>>();
+        expect(vectors.length, greaterThanOrEqualTo(3));
+
+        for (final vec in vectors) {
+          final seed = HEX.decode(vec['seed'] as String);
+          final origin = vec['origin'] as String;
+          final nonce = vec['nonce'] as String;
+          final issuedAt = vec['issuedAt'] as String;
+          final expiresAt = vec['expiresAt'] as String;
+          final action = WalletAuthenticateAction.tryParse(vec['action'])!;
+          final chainAddresses =
+              (vec['chainAddresses'] as Map<String, Object?>?)?.map(
+                (k, v) => MapEntry(k, v as String),
+              );
+
+          final canonical = canonicalAuthChallenge(
+            origin: origin,
+            nonce: nonce,
+            issuedAt: issuedAt,
+            expiresAt: expiresAt,
+            action: action,
+            chainAddresses: chainAddresses,
+          );
+          expect(canonical, equals(vec['canonicalChallenge']));
+
+          final digest = authChallengeDigest(
+            origin: origin,
+            nonce: nonce,
+            issuedAt: issuedAt,
+            expiresAt: expiresAt,
+            action: action,
+            chainAddresses: chainAddresses,
+          );
+          expect(HEX.encode(digest), equals(vec['digest']));
+
+          final signed = signAuthChallenge(
+            seed: seed,
+            origin: origin,
+            nonce: nonce,
+            issuedAt: issuedAt,
+            expiresAt: expiresAt,
+            action: action,
+            auxRand: Uint8List(32),
+            now: DateTime.utc(2026, 12, 8, 0, 1, 0),
+            chainAddresses: chainAddresses,
+          );
+          expect(signed.pubkey, equals(vec['pubkey']));
+          expect(signed.signature, equals(vec['signature']));
+
+          expect(
+            verifyAuthChallenge(
+              pubkey: signed.pubkey,
+              signature: signed.signature,
+              origin: origin,
+              nonce: nonce,
+              issuedAt: issuedAt,
+              expiresAt: expiresAt,
+              action: action,
+              chainAddresses: chainAddresses,
+            ),
+            isTrue,
+          );
+
+          if (chainAddresses != null) {
+            final firstKey = chainAddresses.keys.first;
+            // Mutated address MUST fail
+            expect(
+              verifyAuthChallenge(
+                pubkey: signed.pubkey,
+                signature: signed.signature,
+                origin: origin,
+                nonce: nonce,
+                issuedAt: issuedAt,
+                expiresAt: expiresAt,
+                action: action,
+                chainAddresses: {
+                  ...chainAddresses,
+                  firstKey: 'lotus_16PSJLkXR5e6XrC1jNHxaeu1EvvNkYFYGdtuRUajm',
+                },
+              ),
+              isFalse,
+            );
+            // Added chain entry MUST fail
+            expect(
+              verifyAuthChallenge(
+                pubkey: signed.pubkey,
+                signature: signed.signature,
+                origin: origin,
+                nonce: nonce,
+                issuedAt: issuedAt,
+                expiresAt: expiresAt,
+                action: action,
+                chainAddresses: {
+                  ...chainAddresses,
+                  'eip155:137': '0x0000000000000000000000000000000000001234',
+                },
+              ),
+              isFalse,
+            );
+            // Removed entry MUST fail
+            expect(
+              verifyAuthChallenge(
+                pubkey: signed.pubkey,
+                signature: signed.signature,
+                origin: origin,
+                nonce: nonce,
+                issuedAt: issuedAt,
+                expiresAt: expiresAt,
+                action: action,
+                chainAddresses: {firstKey: chainAddresses[firstKey]!},
+              ),
+              isFalse,
+            );
+            // Removed chainAddresses completely MUST fail
+            expect(
+              verifyAuthChallenge(
+                pubkey: signed.pubkey,
+                signature: signed.signature,
+                origin: origin,
+                nonce: nonce,
+                issuedAt: issuedAt,
+                expiresAt: expiresAt,
+                action: action,
+              ),
+              isFalse,
+            );
+          } else {
+            // Injecting chainAddresses on a signature created without them MUST fail
+            expect(
+              verifyAuthChallenge(
+                pubkey: signed.pubkey,
+                signature: signed.signature,
+                origin: origin,
+                nonce: nonce,
+                issuedAt: issuedAt,
+                expiresAt: expiresAt,
+                action: action,
+                chainAddresses: {_fixtureChain: 'xpi1injected'},
+              ),
+              isFalse,
+            );
+          }
+        }
+      },
+    );
 
     test('reproduces 32-byte root32 canonical vector byte-for-byte', () {
       final seed = HEX.decode(
