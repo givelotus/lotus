@@ -68,7 +68,7 @@ test('recentBlockActivity prepends dashed Next block (Mempool) card when present
   const firstChild = stripWithMempool.firstElementChild;
   assert.ok(firstChild?.classList.contains('block-strip-mempool'));
   assert.match(firstChild.textContent, /Next block/);
-  assert.equal(firstChild.querySelector('a.mempool-title')?.getAttribute('href'), '#/live');
+  assert.equal(firstChild.getAttribute('href'), '#/live');
   assert.match(firstChild.textContent, /Mempool/);
   assert.match(firstChild.textContent, /14 txs/);
   assert.match(firstChild.textContent, /256\.0 kB/);
@@ -77,7 +77,7 @@ test('recentBlockActivity prepends dashed Next block (Mempool) card when present
   assert.ok(bar);
   assert.equal(bar.getAttribute('aria-valuenow'), '26');
 
-  // High fee rate formats as XPI/kB; zero bytes shows 0% fill bar
+  // High fee rate formats as XPI/kB; an unknown size shows an empty bar
   const highFeeCard = mempoolStripCard({ tx_count: '1', bytes: '0', min_fee_per_kb_atoms: '1500000' });
   assert.match(highFeeCard.textContent, /1 tx/);
   assert.match(highFeeCard.textContent, /Min 1\.5 XPI\/kB/);
@@ -126,7 +126,7 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   view1.start();
   await wait(() => main.querySelector('[data-mempool-overview="true"]'));
   const card = main.querySelector('[data-mempool-overview="true"]');
-  assert.equal(card.querySelector('a.analytics-card-title')?.getAttribute('href'), '#/live');
+  assert.equal(card.getAttribute('href'), '#/live');
   assert.match(card.textContent, /Next block \(Mempool\)/);
   assert.match(card.textContent, /27 txs · 420\.0 kB/);
   assert.match(card.textContent, /Min fee 1,000 drops\/kB/);

@@ -47,8 +47,8 @@ export const CITIZEN_TIERS = [
     id: 'steward',
     rank: 2,
     name: 'Steward',
-    priceLabel: '$15 / mo',
-    minCents: 1500,
+    priceLabel: '$25 / mo',
+    minCents: 2500,
     edition: 'Burnished Bronze',
     mrzCode: 'STEWARD',
     sealLabel: 'Copperplate Mint · Commons Steward',
@@ -104,6 +104,8 @@ export const TIER_BY_ID = Object.fromEntries(CITIZEN_TIERS.map(t => [t.id, t]))
 const TITLE_ALIASES = {
   citizen: 'citizen',
   supporter: 'supporter',
+  // Before "sponsor": titles match the first name they contain.
+  'founding sponsor': 'benefactor',
   sponsor: 'supporter',
   steward: 'steward',
   contributor: 'steward',

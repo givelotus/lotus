@@ -1039,15 +1039,6 @@
 @media (max-width: 42rem) {
 .explorer-records .analytics-panel, .explorer-records .history-panel { padding: .65rem .7rem; }
 }
-/* Index status: the three cards sit side by side when there is room. */
-.explorer-records.index-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: .6rem; align-items: start; }
-.explorer-records.index-status section { margin: 0; }
-.explorer-records.index-status dl { grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr); gap: .25rem .7rem; margin: 0; }
-@media (max-width: 42rem) {
-  .explorer-records.index-status dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
-  .explorer-records.index-status dd { margin-block-end: .3rem; }
-}
-
 /* Per-block bar charts on the network overview: side by side when there is room. */
 .block-charts > .explorer-records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: .75rem; }
 .block-charts > .explorer-records .analytics-panel { margin: 0; }

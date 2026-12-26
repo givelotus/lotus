@@ -125,8 +125,7 @@
     "legacy": "รุ่นดั้งเดิม",
     "ecosystem": "ระบบนิเวศ",
     "faq": "คำถามที่พบบ่อย",
-    "support": "สนับสนุน",
-    "donate": "บริจาค",
+    "supportLotus": "สนับสนุน Lotus",
     "socialLinks": "โซเชียลและการสนับสนุน",
     "tour": "ทัวร์",
     "useGroup": "ใช้งาน",
@@ -2346,7 +2345,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / เดือน",
+        "priceLabel": "$25 / เดือน",
         "edition": "Burnished Bronze",
         "sealLabel": "Copperplate Mint · ผู้ดูแลส่วนรวม",
         "altMaterial": "บัตรสีบรอนซ์ขัดเงาโทนอุ่นพร้อมลวดลายวงแหวนคู่และเหรียญตราดอกบัวแผ่นทองแดง",
@@ -2483,7 +2482,7 @@
     "option1AfterLink": " (แบบ Original Glossy, Super หรือ Gold Foil) หรือร้านพิมพ์ทั่วไป เปิดให้ Citizen ทุกคนใช้งาน—ทั้งสมาชิกฟรีและผู้สนับสนุน",
     "option2Title": "ตัวเลือกที่ 2 · ชุดบัตรเคลือบมันที่ Lotus ออกค่าใช้จ่ายให้ (ตามสิทธิ์ระดับสมาชิก)",
     "option2Intro": "เพื่อควบคุมต้นทุนให้ยั่งยืนและป้องกันการใช้งานในทางที่ผิด Lotus สนับสนุนชุดบัตรเคลือบมันสองหน้าตามรอบการสั่งซ้ำของแต่ละระดับ:",
-    "option2StewardLabel": "Steward ($15/เดือน)",
+    "option2StewardLabel": "Contributor ($15/เดือน) · Steward ($25/เดือน)",
     "option2StewardSchedule": "รับบัตร 50 ใบทุก 6 เดือน;",
     "option2PatronLabel": "Patron ($50/เดือน)",
     "option2PatronSchedule": "รับบัตร 100 ใบทุก 3 เดือน;",
@@ -4102,7 +4101,29 @@
     },
     "tiersHeading": "เลือกระดับ",
     "join": "เข้าร่วมบน Patreon ↗",
-    "closing": "ใช้ Lotus ฟรี สนับสนุนถ้าคุณทำได้"
+    "closing": "ใช้ Lotus ฟรี สนับสนุนถ้าคุณทำได้",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / เดือน",
+        "summary": "ใกล้ชิดงานพัฒนายิ่งขึ้น: บทความเจาะลึกโปรโตคอล ตัวอย่างล่วงหน้า และบัตรแข็งเคลือบเงา 2 ด้านชุดละ 50 ใบที่ Lotus ออกค่าใช้จ่ายให้ทุก 6 เดือน"
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / เดือน",
+        "summary": "ช่วยให้ Lotus เป็นอิสระและเป็นโอเพนซอร์สต่อไป พร้อมสรุปจากผู้ก่อตั้งเป็นระยะ และชุดบัตรแบบเดียวกับระดับ Benefactor"
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / เดือน",
+        "summary": "หล่อเลี้ยงงานวิจัยโปรโตคอล คอมไพเลอร์ และโครงสร้างพื้นฐานสาธารณะ พร้อมสรุปเชิงเทคนิคแบบเจาะลึก และชุดบัตรแบบเดียวกับระดับ Benefactor"
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1,000 / เดือน",
+        "summary": "การสนับสนุนระดับสูงสุดสำหรับทั้งโครงการ Lotus เลือกให้ขึ้นชื่อเป็นลำดับแรกในบันทึกประจำรุ่นได้ พร้อมชุดบัตรแบบเดียวกับระดับ Benefactor"
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "ข้อกำหนด",

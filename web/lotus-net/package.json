@@ -18,6 +18,7 @@
     "email:draft": "node scripts/updates.mjs --email",
     "email:brevo-draft": "node scripts/updates.mjs --brevo-draft",
     "test:i18n": "node scripts/check-i18n.mjs",
+    "test:tiers": "node --test app/review/citizen-tiers.test.mjs",
     "test:sim": "node --test app/sim/*.test.ts",
     "test:updates": "node --test scripts/updates.test.mjs",
     "test:specs": "node --test scripts/specs.test.mjs",

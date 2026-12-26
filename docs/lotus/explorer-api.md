@@ -113,9 +113,9 @@ These routes serve the network dashboard without exposing private node RPCs. Eve
 | Field | Type | Accounting rule |
 | --- | --- | --- |
 | `observed_at` | RFC 3339 string | UTC timestamp when the snapshot was computed. |
-| `window_blocks` | u64 string | Block window used for hashrate and interval averages. |
+| `window_blocks` | u64 string | Block window used for the interval average. |
 | `difficulty` | decimal string | Current tip difficulty relative to the target decoded from compact 0x1d00ffff, derived from native `nBits`; durable averages use an explicit 10^18 integer scale. |
-| `hashrate_hs` | decimal string \| `null` | Estimated network hashrate in hashes/sec over `window_blocks`. |
+| `hashrate_hs` | decimal string \| `null` | Estimated network hashrate now, in hashes/sec: the work of the last day's blocks (up to 720, whatever the window) over the time from the last block at least a day old to `observed_at`, so it falls while no block arrives. |
 | `avg_block_interval_secs` | decimal string \| `null` | Observed mean inter-block interval over `window_blocks`. Null when fewer than two blocks or no positive timestamp span. |
 | `supply.circulating_atoms` | u64 string \| `null` | Reconciled spendable native-XPI UTXO sum if available; not economic circulation or a measure of lost coins. |
 | `supply.cumulative_burned_atoms` | u64 string \| `null` | Cumulative protocol-burned native XPI only where the deployed chain rules and complete monetary accounting qualify it. Explicit burn outputs alone do not establish all fee/expiry burns. |

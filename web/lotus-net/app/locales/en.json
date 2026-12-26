@@ -125,8 +125,7 @@
     "legacy": "Legacy",
     "ecosystem": "Ecosystem",
     "faq": "FAQ",
-    "support": "Support",
-    "donate": "Donate",
+    "supportLotus": "Support Lotus",
     "socialLinks": "Social & Support",
     "tour": "Tour",
     "useGroup": "Use",
@@ -2346,7 +2345,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / mo",
+        "priceLabel": "$25 / mo",
         "edition": "Burnished Bronze",
         "sealLabel": "Copperplate Mint · Commons Steward",
         "altMaterial": "Warm burnished bronze card with dual-ring lathe guilloché and copperplate lotus medallion",
@@ -2483,7 +2482,7 @@
     "option1AfterLink": " (Original Glossy, Super, or Gold Foil) or any print shop. Available to every Citizen—free or paid.",
     "option2Title": "Option 2 · Lotus-paid glossy card packs (tier allowance)",
     "option2Intro": "To keep costs sustainable and prevent abuse, Lotus sponsors glossy 2-sided packs on a per-tier reorder schedule:",
-    "option2StewardLabel": "Steward ($15/mo)",
+    "option2StewardLabel": "Contributor ($15/mo) · Steward ($25/mo)",
     "option2StewardSchedule": "gets 50 cards every 6 months;",
     "option2PatronLabel": "Patron ($50/mo)",
     "option2PatronSchedule": "gets 100 cards every 3 months;",
@@ -4102,7 +4101,29 @@
     },
     "tiersHeading": "Choose a tier",
     "join": "Join on Patreon ↗",
-    "closing": "Use Lotus for free. Fund it if you can."
+    "closing": "Use Lotus for free. Fund it if you can.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / mo",
+        "summary": "Closer engineering context: protocol deep-dives, early previews, and a Lotus-paid 50-pack of glossy 2-sided cards every 6 months."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / mo",
+        "summary": "Help keep Lotus independent and open source, with periodic founder briefings and the same card packs as Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / mo",
+        "summary": "Sustain protocol research, the compiler and public infrastructure, with in-depth engineering briefings and the same card packs as Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1,000 / mo",
+        "summary": "Lead patronage for the whole Lotus project, with optional lead credit in release notes and the same card packs as Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Specification",

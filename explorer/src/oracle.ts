@@ -434,6 +434,24 @@ export function computeEnergyPriceHistory(
   });
 }
 
+/**
+ * Hashrate now: the work of the last day's blocks over the time they took,
+ * up to `now`, so the estimate falls while no block arrives. It counts from
+ * the last block at least a day old and always covers at least one block.
+ * Mirrors recentHashrate in stats/oracle_web.go.
+ */
+export function recentHashrate(blocksAsc: readonly { time: number; bits: bigint }[], now: number): string | null {
+  if (blocksAsc.length < 2) return null;
+  const tip = blocksAsc[blocksAsc.length - 1]!;
+  const end = Math.max(now, tip.time);
+  let start = blocksAsc.length - 2;
+  while (start > 0 && blocksAsc[start]!.time > end - 86_400) start--;
+  const span = BigInt(end - blocksAsc[start]!.time);
+  if (span <= 0n) return null;
+  const work = blocksAsc.slice(start + 1).reduce((sum, b) => sum + expectedHashesPerBlock(b.bits), 0n);
+  return ((2n * work + span) / (2n * span)).toString();
+}
+
 export function computeNetworkStatsSnapshot(
   blocksAsc: readonly BlockMetricInput[],
   extras: {
@@ -453,15 +471,13 @@ export function computeNetworkStatsSnapshot(
   const tip = windowSlice[windowSlice.length - 1]!;
   const avgIntervalSecs = computeAvgIntervalSecs(windowSlice);
 
-  let totalExpectedHashes = 0n;
   const windowSubsidyAtoms = sumKnown(windowSlice.map(b => b.totalSubsidyAtoms));
   const windowBurnedAtoms = sumKnown(windowSlice.map(b => b.burnedAtoms ?? null));
   let nonCoinbaseTxCount = 0;
   for (const b of windowSlice) {
-    totalExpectedHashes += expectedHashesPerBlock(b.bits);
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
-  const hashrateHs = estimatedHashrate(windowSlice,totalExpectedHashes);
+  const hashrateHs = recentHashrate(blocksAsc, extras.observedAt === undefined ? tip.time : Math.floor(Date.parse(extras.observedAt) / 1000));
   const difficulty = exactDifficulty(tip.bits);
 
   const supply = extras.supply ?? {

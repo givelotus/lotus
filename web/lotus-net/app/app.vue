@@ -333,8 +333,8 @@ const footerColumns = computed(() => [
   {
     title: t('navigation.socialLinks'),
     links: [
-      { label: t('navigation.support'), href: toLocale('/support/') },
-      { label: t('navigation.donate'), href: toLocale('/donate/') },
+      { label: t('navigation.supportLotus'), href: toLocale('/donate/') },
+      { label: t('supportPage.eyebrow'), href: toLocale('/support/') },
       { label: t('navigation.domainNotice'), href: toLocale('/domain-notice/') },
       { label: t('navigation.privacy'), href: toLocale('/privacy/') },
       ...socialLinks.map(item => ({
@@ -381,6 +381,7 @@ const footerColumns = computed(() => [
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link" @click="close">{{ t('navigation.citizens') }}</NuxtLink>
             <a v-if="vaseMineUrl" :href="vaseMineUrl" class="support-link" target="_blank" rel="noopener noreferrer" @click="close">{{ t('navigation.mineFree') }}</a>
             <NuxtLink v-else :to="toLocale('/get-started/')" class="support-link" @click="close">{{ t('navigation.mineFree') }}</NuxtLink>
+            <NuxtLink :to="toLocale('/donate/')" class="donate-link" @click="close"><span aria-hidden="true">♥</span>{{ t('navigation.supportLotus') }}</NuxtLink>
           </div>
           <LotusSelect
             :model-value="locale"
@@ -394,6 +395,7 @@ const footerColumns = computed(() => [
             <NuxtLink v-if="canJoin" :to="citizensLink.to" class="citizens-link">{{ t('navigation.citizens') }}</NuxtLink>
             <a v-if="vaseMineUrl" :href="vaseMineUrl" class="support-link" target="_blank" rel="noopener noreferrer">{{ t('navigation.mineFree') }}</a>
             <NuxtLink v-else :to="toLocale('/get-started/')" class="support-link">{{ t('navigation.mineFree') }}</NuxtLink>
+            <NuxtLink :to="toLocale('/donate/')" class="donate-link" :aria-label="t('navigation.supportLotus')" :title="t('navigation.supportLotus')"><span aria-hidden="true">♥</span><span class="donate-link__text">{{ t('navigation.supportLotus') }}</span></NuxtLink>
           </div>
           <LotusShareButton />
           <LotusSelect
@@ -468,6 +470,27 @@ const footerColumns = computed(() => [
   font-weight: 700;
   color: var(--purple, #6a2c7a);
   text-decoration: none;
+}
+
+.account-links .donate-link {
+  gap: .35rem;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  justify-content: center;
+}
+
+.account-links .donate-link:hover {
+  background: var(--purple, #6a2c7a);
+  color: #fff;
+}
+
+.public-masthead:lang(ru) :deep(.lotus-nav__trigger) {
+  padding-inline: .4rem;
+}
+
+/* These languages have long menu names: the desktop bar has room for the heart only. */
+.account-links:not(.account-links--drawer) .donate-link__text:lang(de, es, fr, pt, ru, tl, vi) {
+  display: none;
 }
 
 @media (max-width: 1360px) {

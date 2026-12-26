@@ -125,8 +125,7 @@
     "legacy": "Legacy",
     "ecosystem": "エコシステム",
     "faq": "よくある質問",
-    "support": "支援する",
-    "donate": "寄付",
+    "supportLotus": "Lotus を支援",
     "socialLinks": "SNS・支援",
     "tour": "ツアー",
     "useGroup": "使う",
@@ -2346,7 +2345,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / 月",
+        "priceLabel": "$25 / 月",
         "edition": "Burnished Bronze",
         "sealLabel": "銅版造幣 · コモンズ管理人",
         "altMaterial": "二重リング旋盤ギロシェと銅版 Lotus メダリオンを備えた温かみのある磨きブロンズ調カード",
@@ -2483,7 +2482,7 @@
     "option1AfterLink": "（Original Glossy、Super、または Gold Foil）または任意の印刷ショップへアップロードしてください。無料・有料を問わずすべての Citizen が利用できます。",
     "option2Title": "方法 2 · Lotus 提供の光沢カードパック（ティア別支給枠）",
     "option2Intro": "コストを持続可能に保ち悪用を防ぐため、Lotus はティアごとの再注文スケジュールに従って光沢両面パックを提供しています：",
-    "option2StewardLabel": "Steward ($15/月)",
+    "option2StewardLabel": "Contributor ($15/月) · Steward ($25/月)",
     "option2StewardSchedule": "6 か月ごとに 50 枚；",
     "option2PatronLabel": "Patron ($50/月)",
     "option2PatronSchedule": "3 か月ごとに 100 枚；",
@@ -4102,7 +4101,29 @@
     },
     "tiersHeading": "プランを選ぶ",
     "join": "Patreon で参加 ↗",
-    "closing": "Lotus は無料で使える。できれば支えてほしい。"
+    "closing": "Lotus は無料で使える。できれば支えてほしい。",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / 月",
+        "summary": "開発をより身近に。プロトコルの詳しい解説と先行プレビューに加え、6 カ月ごとに Lotus 負担で両面光沢カード 50 枚パックをお届けします。"
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / 月",
+        "summary": "Lotus が独立したオープンソースであり続けるための支援。創設者からの定期報告と、Benefactorと同じカードパックが付きます。"
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / 月",
+        "summary": "プロトコル研究、コンパイラ、公共インフラを支える支援。詳しい技術報告と、Benefactorと同じカードパックが付きます。"
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1,000 / 月",
+        "summary": "Lotus プロジェクト全体を支える最上位の支援。希望者はリリースノートの筆頭に掲載され、Benefactorと同じカードパックが付きます。"
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "仕様",

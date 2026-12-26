@@ -125,8 +125,7 @@
     "legacy": "레거시",
     "ecosystem": "생태계",
     "faq": "자주 묻는 질문",
-    "support": "후원하기",
-    "donate": "기부",
+    "supportLotus": "Lotus 후원하기",
     "socialLinks": "소셜 및 후원",
     "tour": "투어",
     "useGroup": "사용하기",
@@ -2346,7 +2345,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "월 $15",
+        "priceLabel": "월 $25",
         "edition": "Burnished Bronze",
         "sealLabel": "동판 조폐 · 공유지 청지기",
         "altMaterial": "이중 링 선반 기요셰와 동판 연꽃 메달리온이 새겨진 따뜻한 광택 브론즈 카드",
@@ -2483,7 +2482,7 @@
     "option1AfterLink": " (Original Glossy, Super 또는 Gold Foil)나 가까운 인쇄소에 업로드하세요. 무료·후원 회원 여부와 관계없이 모든 Citizen이 이용할 수 있습니다.",
     "option2Title": "방법 2 · Lotus 지원 유광 카드 팩 (등급별 제공량)",
     "option2Intro": "비용을 지속 가능하게 유지하고 남용을 막기 위해, Lotus는 등급별 재주문 주기에 따라 유광 양면 카드 팩을 지원합니다:",
-    "option2StewardLabel": "Steward (월 $15)",
+    "option2StewardLabel": "Contributor (월 $15) · Steward (월 $25)",
     "option2StewardSchedule": "6개월마다 50장 제공;",
     "option2PatronLabel": "Patron (월 $50)",
     "option2PatronSchedule": "3개월마다 100장 제공;",
@@ -4102,7 +4101,29 @@
     },
     "tiersHeading": "등급 선택",
     "join": "Patreon에서 가입 ↗",
-    "closing": "Lotus는 무료로 쓰세요. 여유가 되면 후원해 주세요."
+    "closing": "Lotus는 무료로 쓰세요. 여유가 되면 후원해 주세요.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "월 $15",
+        "summary": "개발을 더 가까이에서: 프로토콜 심층 해설과 사전 미리보기, 그리고 6개월마다 Lotus가 비용을 부담하는 양면 유광 카드 50장 팩을 받습니다."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "월 $250",
+        "summary": "Lotus가 독립적인 오픈소스로 남도록 돕습니다. 창립자의 정기 브리핑과 Benefactor 등급과 같은 카드 팩을 받습니다."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "월 $500",
+        "summary": "프로토콜 연구, 컴파일러, 공용 인프라를 지원합니다. 심층 기술 브리핑과 Benefactor 등급과 같은 카드 팩을 받습니다."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "월 $1,000",
+        "summary": "Lotus 프로젝트 전체를 위한 최고 등급 후원입니다. 원하면 릴리스 노트 맨 앞에 이름이 실리고, Benefactor 등급과 같은 카드 팩을 받습니다."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "명세",
