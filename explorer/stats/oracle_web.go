@@ -1215,9 +1215,13 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 		return oracleEnvelopeErr(http.StatusBadRequest, "invalid_request", "History cursor does not match this query.", nil)
 	}
 
-	obs, err := o.collect(ctx, windowBlocks)
+	collected := windowBlocks
+	if route == "/stats" {
+		collected = oracleMaxWindow // its hashrate covers a day, whatever the window
+	}
+	obs, err := o.collect(ctx, collected)
 	if err != nil {
-		log.Printf("collect %d blocks for %s: %v", windowBlocks, route, err)
+		log.Printf("collect %d blocks for %s: %v", collected, route, err)
 		return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Qualified economic source or chain history is temporarily unavailable.", nil)
 	}
 	if obs.snapshot.Epoch != verified.Epoch || obs.snapshot.Generation != verified.Generation ||
@@ -1758,7 +1762,7 @@ func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, ob
 	if at, err := time.Parse(time.RFC3339Nano, observedAt); err == nil {
 		now = at.Unix()
 	}
-	hashrate := recentHashrate(slice, now)
+	hashrate := recentHashrate(blocksAsc, now)
 	diffStr := "0"
 	if target, err := compactTarget(tip.bits); err == nil {
 		diffOne, _ := compactTarget(0x1d00ffff)

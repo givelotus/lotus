@@ -26,6 +26,7 @@ const (
 	nodesRoute         = "/nodes"
 	nodesReadDeadline  = 3 * time.Second
 	nodesCacheFor      = 30 * time.Second
+	nodesRetryAfter    = 5 * time.Second
 	nodesStaleAfter    = 10 * time.Minute // the seed writes its list every minute
 	nodesResponseLimit = 4 << 20
 )
@@ -83,7 +84,8 @@ type nodesReader struct {
 
 	mu     sync.Mutex
 	cached *nodeList
-	at     time.Time
+	err    error
+	until  time.Time
 }
 
 func newNodesReader(origin *url.URL) *nodesReader {
@@ -93,17 +95,19 @@ func newNodesReader(origin *url.URL) *nodesReader {
 func (n *nodesReader) read(ctx context.Context) (*nodeList, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if n.cached != nil && n.now().Sub(n.at) < nodesCacheFor {
-		return n.cached, nil
+	if n.now().Before(n.until) {
+		return n.cached, n.err
 	}
-	ctx, cancel := context.WithTimeout(ctx, nodesReadDeadline)
+	// Everyone waiting shares this answer, a failure too, so one reader leaving
+	// must not end it.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), nodesReadDeadline)
 	defer cancel()
-	list, err := n.fetch(ctx)
-	if err != nil {
-		return nil, err
+	n.cached, n.err = n.fetch(ctx)
+	n.until = n.now().Add(nodesCacheFor)
+	if n.err != nil {
+		n.until = n.now().Add(nodesRetryAfter)
 	}
-	n.cached, n.at = list, n.now()
-	return list, nil
+	return n.cached, n.err
 }
 
 func (n *nodesReader) fetch(ctx context.Context) (*nodeList, error) {

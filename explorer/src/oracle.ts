@@ -477,7 +477,7 @@ export function computeNetworkStatsSnapshot(
   for (const b of windowSlice) {
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
-  const hashrateHs = recentHashrate(windowSlice, extras.observedAt === undefined ? tip.time : Math.floor(Date.parse(extras.observedAt) / 1000));
+  const hashrateHs = recentHashrate(blocksAsc, extras.observedAt === undefined ? tip.time : Math.floor(Date.parse(extras.observedAt) / 1000));
   const difficulty = exactDifficulty(tip.bits);
 
   const supply = extras.supply ?? {

@@ -727,7 +727,7 @@ type explorerServer struct {
 	statsRead statsReadFunc
 	hasStats  bool
 	pool      *poolReader
-	nodes *nodesReader
+	nodes     *nodesReader
 	csp       string
 }
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -79,6 +80,28 @@ func TestNodesUnavailable(t *testing.T) {
 	}
 }
 
+func TestNodesFailureIsShared(t *testing.T) {
+	asked := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		asked++
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+	origin, _ := url.Parse(srv.URL)
+	reader, now := newNodesReader(origin), time.Now()
+	reader.now = func() time.Time { return now }
+	for i := 0; i < 3; i++ {
+		if _, err := reader.read(context.Background()); err == nil {
+			t.Fatal("a failed read must say so")
+		}
+	}
+	now = now.Add(nodesRetryAfter)
+	_, _ = reader.read(context.Background())
+	if asked != 2 {
+		t.Fatalf("asked %d times, want 2", asked)
+	}
+}
+
 func TestRecentHashrateFallsWhileNoBlockArrives(t *testing.T) {
 	const bits = 0x1c00ffff
 	work, _, err := targetFacts(bits)
@@ -105,6 +128,10 @@ func TestRecentHashrateFallsWhileNoBlockArrives(t *testing.T) {
 	// After a day without blocks it still covers the last one.
 	if got := recentHashrate(blocks, tip+2*day); got != want(1, day/4+2*day) {
 		t.Fatalf("two days on: %v, want %v", got, want(1, day/4+2*day))
+	}
+	// A small block window does not shorten the day.
+	if got := computeNetworkStatsData(blocks, 1, time.Unix(tip, 0).UTC().Format(time.RFC3339))["hashrate_hs"]; got != want(4, day) {
+		t.Fatalf("window of one block: %v, want %v", got, want(4, day))
 	}
 	if recentHashrate(blocks[:1], tip) != nil {
 		t.Fatal("one block says nothing about hashrate")
