@@ -60,7 +60,8 @@ test('buildCloudScene clamps aggregate txCount (0, small, large) and is determin
     assert.ok(p.x >= 0 && p.x <= 1);
     assert.ok(p.y >= 0 && p.y <= 1);
     assert.ok(p.radius > 0);
-    assert.ok(['pink', 'rose', 'emerald'].includes(p.tone));
+    assert.ok(['pink', 'rose'].includes(p.tone));
+    assert.equal(p.frozen, false);
   }
 
   const large = buildCloudScene({ txCount: 420, bytes: 950000, minFeePerKbAtoms: '2500' });
@@ -147,12 +148,12 @@ test('mempoolCloudElement degrades safely in happy-dom when getContext("2d") is 
   assert.equal(overviewCanvas.style.height, '96px');
 
   const strip = mempoolStripCard({ tx_count: '0', bytes: '0', min_fee_per_kb_atoms: '1000' });
-  const stripCanvas = strip.querySelector('canvas.mempool-cloud-canvas');
-  assert.ok(stripCanvas);
-  assert.equal(stripCanvas.getAttribute('aria-hidden'), 'true');
-  assert.equal(stripCanvas.dataset.mempoolCloud, 'strip');
-  assert.equal(stripCanvas.dataset.mempoolCloudMode, 'empty');
-  assert.equal(stripCanvas.style.height, '42px');
+  assert.equal(strip.querySelector('canvas, [role="progressbar"]'), null);
+  const emptyOverview = mempoolOverviewCard({ tx_count: '0', bytes: '0', min_fee_per_kb_atoms: null });
+  assert.equal(emptyOverview.querySelector('canvas, [role="progressbar"]'), null);
+  assert.match(emptyOverview.textContent, /No transactions waiting/);
+  const busyStrip = mempoolStripCard({ tx_count: '3', bytes: '900', min_fee_per_kb_atoms: '1000' });
+  assert.equal(busyStrip.querySelector('canvas').style.height, '42px');
 });
 
 test('mountMempoolCloud tears down cleanly when canvas is removed from DOM and respects reduced motion', async (t) => {
