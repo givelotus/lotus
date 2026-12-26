@@ -108,7 +108,7 @@ It reached equilibrium.
 
 I am not writing this as an outside observer.
 
-My name is Shammah Chancellor. I spent years as a software engineer in the Bay Area, including at Cloudflare — one of the core infrastructure companies of the modern internet.
+I spent years as a software engineer in the Bay Area, including at Cloudflare — one of the core infrastructure companies of the modern internet.
 
 In 2017, I left a stable, well-paid job to work full-time on Bitcoin Cash. I did so because I believed that peer-to-peer electronic cash could change how people coordinated economically — not as an asset, but as money.
 

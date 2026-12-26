@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "さらに深く知る",
       "whyLotus": "なぜ Lotus なのか？（設計の全容と率直なトレードオフ）",
-      "essay": "ビットコインと日常決済に関する Shammah Chancellor のエッセイを読む",
+      "essay": "ビットコインと日常決済に関するエッセイを読む",
       "research": "Lotus を支える研究論文を見る",
       "developers": "Lotus プロトコル仕様と開発者ツールを見る"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "記事",
-    "metaDescription": "倫理的なお金、法定通貨、Bitcoin、Lotus、Rapture についての Shammah Chancellor のエッセイ集。",
+    "metaDescription": "倫理的なお金、法定通貨、Bitcoin、Lotus、Rapture についてのエッセイ集。",
     "heading": "記事",
     "lead": "どんなお金を使うか選べるなどと、ほとんどの人は考えたこともありません。ドルがあって、それで終わりだと思われているからです。このエッセイ群では、なぜお金が倫理的な選択なのか、Bitcoin はどこで行き詰まったのか、そしてなぜ私たちが Lotus と Rapture をつくったのかを掘り下げます。",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Lotusia は Lotus を支えるコミュニティです。その名は聖書の「天の国」に由来しますが、ここでは遠い約束ではなく日々の習慣として捉えています。自分の経済的な選択が周囲の人々にどう影響するかを見つめ、今手にあるものでより良い道具をつくることです。",
       "p2": "私たちは新規参加者にスターターコインを贈り、オープンコードの仕事に公正な対価を支払います。参加するために私たちの信仰を共有する必要はありません。Lotus で作り、取引したい人は誰でも歓迎です。",
       "quote": "「より良いルールはコミュニティに奉仕するものであり、誠実な心を生み出すものではない。」",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "「お金、忠誠、そして天の御国」を読む"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "任意の ",
     "introAfter": " ページを取得すると、カード裏面の QR コードをスキャンした人があなたに XPI で支払ったり、Vase を開いたり、あなたのリンクを訪れたりできるようになります。公開するまでは非公開のままです。",
     "handleLabel": "ハンドル（3〜24 文字）",
-    "handlePlaceholder": "例: shammah",
+    "handlePlaceholder": "例: lily",
     "displayNameLabel": "カード上の表示名",
     "displayNamePlaceholder": "Lotusia Citizen",
     "cityLabel": "都市または地域支部",
@@ -3782,7 +3782,7 @@
       "namingNever": "Lotus や Lotus のツール・パッケージに「V2」「v2」の接頭辞を付けないでください。",
       "namingUntranslated": "すべての言語で Lotus、XPI、Vase、Rapture、Explorer、Snowstorm、Lotusia は翻訳せずそのまま表記してください。",
       "trademarkTitle": "商標帰属",
-      "trademarkBody": "「Lotus」は Shammah Chancellor が所有する商標です。givelotus/ 配下のすべてのリポジトリと公式配布物は許可を得てこの商標を使用しています。",
+      "trademarkBody": "「Lotus」は商標です。givelotus/ 配下のすべてのリポジトリと公式配布物は許可を得てこの商標を使用しています。",
       "usageNote": "サードパーティのディレクトリ、ウォレット、取引所、報道機関は、Lotus (XPI) を正確に示すためにこれらのアセットを使用できます。"
     },
     "press": {
