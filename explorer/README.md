@@ -150,7 +150,7 @@ output into `webui/` (`scripts/finalize-webui.mjs` moves Nuxt's inline boot scri
 file for the `script-src 'self'` CSP and adds the runtime-config markers the servers
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
-`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/branches` and `/live`; both
+`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/nodes`, `/branches` and `/live`; both
 servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
@@ -158,8 +158,15 @@ and rendering an unavailable state on `/live`). `/pool` shows the mining pool of
 node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORER_NETWORKS`,
 e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
-route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable. Health
-and readiness never read the pool. The Node dev server does not serve the route. `npm test`
+route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable.
+`/nodes` lists the nodes each network's seed knows with their full IP address, country and
+version, from `GET /api/v1/explorer/nodes` ([stats/nodes.go](stats/nodes.go)): the server reads
+`<CHRONIK_ORIGIN>/nodes`, a file the seed's private relay serves, and looks up each country in
+`stats/country.mmdb.gz`. That file is DB-IP's free monthly
+[IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database (CC BY 4.0; the page
+must link to db-ip.com). It is kept here because the publisher deletes old months; to update it, replace
+it with a newer `dbip-country-lite-YYYY-MM.mmdb.gz`. Health
+and readiness never read the pool or the node list. The Node dev server does not serve the route. `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
 
 Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:

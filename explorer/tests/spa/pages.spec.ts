@@ -210,7 +210,7 @@ describe('network overview', () => {
     expect(tiles).toMatchObject({
       'Height': '6 | last block 23m ago',
       'Block time': '3h 53m | 2 blocks in 24 h',
-      'Estimated hashrate': '90.09 GH/s | ',
+      'Estimated hashrate': '90.09 GH/s | last 24 h',
       'Difficulty': '235,800 | ',
       'Transactions in 24 h': '1 | excl. block rewards',
       'Mempool': '2 txs | 500 B',

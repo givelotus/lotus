@@ -5,5 +5,6 @@
 !schema.sql
 !source-schema.sql
 !source-baseline.json
+!country.mmdb.gz
 !webui/
 !webui/index.html

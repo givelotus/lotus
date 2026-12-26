@@ -19,6 +19,7 @@
 !economic-data.mjs
 !stats/
 !stats/source-baseline.json
+!stats/country.mmdb.gz
 !durable-history.mjs
 !stats/go.mod
 !stats/go.sum
