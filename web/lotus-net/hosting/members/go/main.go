@@ -487,6 +487,9 @@ func runWithMode(ctx context.Context, mode serverMode) error {
 			<-done
 		}()
 	}
+	if metricsListen := os.Getenv("LOTUS_CITIZENS_METRICS_LISTEN"); metricsListen != "" && hosted != nil {
+		go serveAccountMetrics(ctx, metricsListen, pool)
+	}
 	if passkeyRPID := os.Getenv("LOTUS_CITIZENS_PASSKEY_RP_ID"); passkeyRPID != "" {
 		if shared == nil || authority == nil {
 			return errors.New("passkey relying party configuration requires shared account authority")
