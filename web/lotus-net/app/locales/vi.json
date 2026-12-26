@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "Tìm hiểu sâu hơn",
       "whyLotus": "Tại sao chọn Lotus? (thiết kế đầy đủ và các đánh đổi thẳng thắn)",
-      "essay": "Đọc bài luận của Shammah Chancellor về Bitcoin và thanh toán hằng ngày",
+      "essay": "Đọc bài luận của chúng tôi về Bitcoin và thanh toán hằng ngày",
       "research": "Khám phá các bài nghiên cứu đằng sau Lotus",
       "developers": "Duyệt đặc tả giao thức Lotus & công cụ nhà phát triển"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "Bài viết",
-    "metaDescription": "Các bài tiểu luận của Shammah Chancellor về tiền tệ đạo đức, tiền pháp định, Bitcoin, Lotus và Rapture.",
+    "metaDescription": "Các bài tiểu luận về tiền tệ đạo đức, tiền pháp định, Bitcoin, Lotus và Rapture.",
     "heading": "Bài viết",
     "lead": "Hầu hết mọi người chưa từng nghĩ mình có quyền chọn loại tiền để dùng. Có đồng đô la, và thế là xong. Loạt bài này đi qua lý do tiền tệ là một lựa chọn đạo đức, nơi Bitcoin chạm giới hạn, và vì sao chúng tôi xây dựng Lotus cùng Rapture.",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Lotusia là cộng đồng đứng sau Lotus. Tên gọi bắt nguồn từ Vương quốc Thiên Đàng trong Kinh Thánh, được hiểu ở đây như một thói quen hằng ngày thay vì lời hứa xa vời: hãy nhìn xem lựa chọn kinh tế của bạn tác động thế nào tới những người xung quanh, và dùng những gì trong tay để tạo ra công cụ tốt hơn.",
       "p2": "Chúng tôi tặng coin khởi đầu cho người mới và trả thù lao xứng đáng cho công việc trên mã nguồn mở. Bạn không cần cùng đức tin để tham gia. Bất kỳ ai muốn xây dựng hoặc giao thương bằng Lotus đều được chào đón.",
       "quote": "“Luật lệ tốt hơn phục vụ cộng đồng; chúng không tự tạo ra những tấm lòng trung tín.”",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "Đọc bài Tiền bạc, Lòng trung thành và Vương quốc Thiên đàng"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "Đăng ký một trang ",
     "introAfter": " tùy chọn để khi quét mã QR ở mặt sau thẻ của bạn, mọi người có thể trả bạn bằng XPI, mở Vase và truy cập các liên kết của bạn. Trang sẽ ở chế độ riêng tư cho tới khi bạn công bố.",
     "handleLabel": "Tên định danh (3–24 ký tự)",
-    "handlePlaceholder": "vd. shammah",
+    "handlePlaceholder": "vd. lily",
     "displayNameLabel": "Tên hiển thị trên thẻ",
     "displayNamePlaceholder": "Công dân Lotusia",
     "cityLabel": "Thành phố hoặc phân hội địa phương",
@@ -3781,8 +3781,8 @@
       "namingAlways": "Dùng \"Lotus\" cho giao thức và \"XPI\" cho đơn vị tiền tệ.",
       "namingNever": "Không gắn tiền tố \"V2\" hay \"v2\" vào Lotus hoặc bất kỳ công cụ hay gói phần mềm nào của Lotus.",
       "namingUntranslated": "Giữ nguyên không dịch các tên Lotus, XPI, Vase, Rapture, Explorer, Snowstorm và Lotusia ở mọi ngôn ngữ.",
-      "trademarkTitle": "Quyền sở hữu nhãn hiệu",
-      "trademarkBody": "\"Lotus\" là nhãn hiệu thuộc sở hữu của Shammah Chancellor. Mọi kho mã nguồn và bản phân phối chính thức dưới givelotus/ sử dụng nhãn hiệu này với sự cho phép.",
+      "trademarkTitle": "Thông báo nhãn hiệu",
+      "trademarkBody": "\"Lotus\" là nhãn hiệu. Mọi kho mã nguồn và bản phân phối chính thức dưới givelotus/ sử dụng nhãn hiệu này với sự cho phép.",
       "usageNote": "Các danh bạ bên thứ ba, ví, sàn giao dịch và cơ quan báo chí có thể dùng bộ tài nguyên này để dẫn chiếu chính xác về Lotus (XPI)."
     },
     "press": {

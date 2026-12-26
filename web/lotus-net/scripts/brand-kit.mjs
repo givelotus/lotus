@@ -48,7 +48,7 @@ Naming & Usage Rules
 
 Trademark Notice
 ----------------
-"Lotus" is a trademark owned by Shammah Chancellor. All repositories and official distributions under givelotus/ use the mark with permission.
+"Lotus" is a trademark. All repositories and official distributions under givelotus/ use the mark with permission.
 `
 
 const CRC_TABLE = (() => {
