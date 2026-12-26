@@ -15,6 +15,7 @@
 import { ripemd160 } from '@noble/hashes/ripemd160';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { rpcTxidToWireHex, wireTxidToRpcHex } from '@givelotus/browser-connect/wallet';
 import {
   BCH_MAINNET,
   BCH_REGTEST,
@@ -149,19 +150,11 @@ function concatBytes(...chunks) {
   return out;
 }
 
-function reverseBytes(bytes) {
-  const out = new Uint8Array(bytes.byteLength);
-  for (let i = 0; i < bytes.byteLength; i += 1) {
-    out[i] = bytes[bytes.byteLength - 1 - i];
-  }
-  return out;
-}
-
 function displayTxidToInternal(txidHex) {
   if (typeof txidHex !== 'string' || !HEX_32_RE.test(txidHex)) {
     throw new TypeError(`Invalid txid hex: ${String(txidHex)}`);
   }
-  const internal = internalHashFromBytes(reverseBytes(hexToBytes(txidHex.toLowerCase())));
+  const internal = internalHashFromBytes(hexToBytes(rpcTxidToWireHex(txidHex)));
   if (!internal.ok) {
     throw new Error('Failed to parse txid bytes.');
   }
@@ -169,7 +162,7 @@ function displayTxidToInternal(txidHex) {
 }
 
 function internalToDisplayTxid(internalHash) {
-  return bytesToHex(reverseBytes(internalHash));
+  return wireTxidToRpcHex(bytesToHex(internalHash));
 }
 
 function toBigIntSats(value, label = 'amountSats') {

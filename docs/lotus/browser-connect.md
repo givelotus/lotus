@@ -205,8 +205,8 @@ export type WalletFulfillIntentResponse = {
   protocol: "browser-connect/1";
   id: string;
   result: {
-    txid: string;
-    txhash?: string;                    // Lotus witness-inclusive TxHash when applicable
+    txid: string;                       // 64 lowercase hex chars in Lotus node JSON-RPC (display) byte order for `bip122:` chains (exact 32-byte reversal of wire/digest txid; see vectors/txid-byte-order.json)
+    txhash?: string;                    // Lotus witness-inclusive TxHash in node JSON-RPC byte order when applicable
     rawTx: Uint8Array;                  // finalized wire transaction bytes
     broadcast: boolean;                 // true if wallet broadcast; false if merchant-broadcast
     customerInfo?: CustomerInfoPayload; // present iff requestedCustomerInfo was requested & approved
@@ -346,7 +346,7 @@ export type ContractCallIntentPayload = {
 };
 
 export type ContractCallInputSpec = {
-  prevTxid: string;                 // 64 hex characters
+  prevTxid: string;                 // 64 hex characters in Lotus node JSON-RPC (display) byte order (exact 32-byte reversal of wire/digest txid; see vectors/txid-byte-order.json)
   prevIndex: number;                // u32
   sequence?: number;                // default 0xffffffff
   coin?: ContractCallOutputSpec;    // the coin; optional when the wallet resolves it from Chronik
@@ -365,7 +365,7 @@ export type ContractCallWitnessSpec = {
 };
 
 export type ContractCallReadSpec = {
-  prevTxid: string;                 // 64 hex characters
+  prevTxid: string;                 // 64 hex characters in Lotus node JSON-RPC (display) byte order (exact 32-byte reversal of wire/digest txid; see vectors/txid-byte-order.json)
   prevIndex: number;                // u32; unique across contractInputs and reads
 };
 

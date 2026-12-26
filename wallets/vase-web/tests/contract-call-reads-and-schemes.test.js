@@ -226,6 +226,7 @@ contract OracleSpend<owner: PublicKey, expected_state: StateRoot> {
       branches: [artifact.policy.root],
       paths: [[0]],
     };
+    txOutputsByTxid.set('22'.repeat(32), [{ outIdx: 0, ...contractCoin, spent: false }]);
 
     // 1. Valid Path B1 call with read input -> walletCheck resolves read coin from Chronik and passes; VM verifies spend!
     let approvalSummary = null;
@@ -395,6 +396,7 @@ contract CoFundRead<owner: PublicKey> {
       branches: [artifact.policy.root],
       paths: [[0]],
     };
+    ctx.indexer.txOutputsByTxid.set('33'.repeat(32), [{ outIdx: 0, ...contractCoin, spent: false }]);
     const baseIntent = {
       kind: 'contractCall',
       artifact,
@@ -413,10 +415,10 @@ contract CoFundRead<owner: PublicKey> {
     });
     const exec0 = await prep0.execute({ broadcast: false });
 
-    // Co-fund with 3 reads (one of which is the wallet's first coin 00..01:0 to verify wallet skips it!)
-    const walletFirstCoinTxid = '00'.repeat(31) + '01';
+    // Co-fund with 3 reads (one of which is the wallet's first coin 00..01:0 in canonical display/RPC order to verify wallet skips it!)
+    const walletFirstCoinDisplayTxid = networkMod.rpcTxid('00'.repeat(31) + '01');
     const reads3 = [
-      { prevTxid: walletFirstCoinTxid, prevIndex: 0 },
+      { prevTxid: walletFirstCoinDisplayTxid, prevIndex: 0 },
       { prevTxid: '44'.repeat(32), prevIndex: 2 },
       { prevTxid: '55'.repeat(32), prevIndex: 7 },
     ];
@@ -607,6 +609,8 @@ contract SchemeSingle<k: Bytes(${keyLen})> {
         bindings: { SchemeSingle: { k: pkHex } },
       });
       const coin = { value: 150_000n, branches: [artifact.policy.root], paths: [[0]] };
+      ctx.indexer.txOutputsByTxid.set('12'.repeat(32), [{ outIdx: 0, ...coin, spent: false }]);
+      ctx.indexer.txOutputsByTxid.set('13'.repeat(32), [{ outIdx: 0, ...coin, spent: false }]);
 
       // Path B1 (single-input spend) with reads
       const prepB1 = await prepareVerifiedContractCall({
@@ -691,6 +695,7 @@ contract MultiMode<k1: Bytes(${keyLen}), k2: Bytes(${keyLen}), k3: Bytes(${keyLe
         assert.equal(artifact.methods[0].args[2].signs.sighash, sighashMode);
 
         const coin = { value: 150_000n, branches: [artifact.policy.root], paths: [[0]] };
+        ctx.indexer.txOutputsByTxid.set('14'.repeat(32), [{ outIdx: 0, ...coin, spent: false }]);
         const prep = await prepareVerifiedContractCall({
           intent: {
             kind: 'contractCall',
@@ -732,26 +737,29 @@ contract ForeignP256<k: Bytes(33)> {
 }`,
       { contract: 'ForeignP256', bindings: { ForeignP256: { k: foreignP256Key } } },
     );
-    const foreignPrep = await prepareVerifiedContractCall({
-      intent: {
-        kind: 'contractCall',
-        artifact: foreignArt,
-        method: 'spend',
-        args: { s: null },
-        contractInputs: [
-          {
-            prevTxid: '15'.repeat(32),
-            prevIndex: 0,
-            coin: { value: 100_000n, branches: [foreignArt.policy.root], paths: [[0]] },
-          },
-        ],
-        outputs: [{ value: 90_000n, recipient: ctx.firstAddr }],
-      },
-      caip2: LOTUS_REGTEST_CAIP2,
-      wallet: ctx.wallet,
-    });
+    ctx.indexer.txOutputsByTxid.set('15'.repeat(32), [
+      { outIdx: 0, value: 100_000n, branches: [foreignArt.policy.root], paths: [[0]], spent: false },
+    ]);
     await assert.rejects(
-      () => foreignPrep.execute({ broadcast: false }),
+      () =>
+        prepareVerifiedContractCall({
+          intent: {
+            kind: 'contractCall',
+            artifact: foreignArt,
+            method: 'spend',
+            args: { s: null },
+            contractInputs: [
+              {
+                prevTxid: '15'.repeat(32),
+                prevIndex: 0,
+                coin: { value: 100_000n, branches: [foreignArt.policy.root], paths: [[0]] },
+              },
+            ],
+            outputs: [{ value: 90_000n, recipient: ctx.firstAddr }],
+          },
+          caip2: LOTUS_REGTEST_CAIP2,
+          wallet: ctx.wallet,
+        }),
       /Wallet does not control p256-signature signing key/,
     );
   });
@@ -971,6 +979,8 @@ contract MlDsa44Vault<owner: Bytes(1312)> {
     assert.equal(mldsa44Art.methods[0].args[0].encoding, 'ml-dsa-44-signature');
 
     const mldsaCoin = { value: 200_000n, branches: [mldsa44Art.policy.root], paths: [[0]] };
+    ctx.indexer.txOutputsByTxid.set('22'.repeat(32), [{ outIdx: 0, ...mldsaCoin, spent: false }]);
+    ctx.indexer.txOutputsByTxid.set('23'.repeat(32), [{ outIdx: 0, ...mldsaCoin, spent: false }]);
 
     // (a) LotusWallet fails closed on null ML-DSA-44
     await assert.rejects(
