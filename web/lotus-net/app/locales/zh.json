@@ -3782,7 +3782,7 @@
       "namingNever": "不要在 Lotus 或任何 Lotus 工具、软件包前添加“V2”或“v2”前缀。",
       "namingUntranslated": "在所有语种中均保持 Lotus、XPI、Vase、Rapture、Explorer、Snowstorm 与 Lotusia 不翻译。",
       "trademarkTitle": "商标归属说明",
-      "trademarkBody": "“Lotus”为商标。givelotus/ 下的所有代码库与官方发行版均经授权使用该商标。",
+      "trademarkBody": "“Lotus”是商标。givelotus/ 下的所有代码库与官方发行版均经授权使用该商标。",
       "usageNote": "第三方导航目录、钱包、交易平台与新闻媒体均可使用这些素材准确指代 Lotus (XPI)。"
     },
     "press": {

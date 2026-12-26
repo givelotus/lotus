@@ -3781,7 +3781,7 @@
       "namingAlways": "Dùng \"Lotus\" cho giao thức và \"XPI\" cho đơn vị tiền tệ.",
       "namingNever": "Không gắn tiền tố \"V2\" hay \"v2\" vào Lotus hoặc bất kỳ công cụ hay gói phần mềm nào của Lotus.",
       "namingUntranslated": "Giữ nguyên không dịch các tên Lotus, XPI, Vase, Rapture, Explorer, Snowstorm và Lotusia ở mọi ngôn ngữ.",
-      "trademarkTitle": "Quyền sở hữu nhãn hiệu",
+      "trademarkTitle": "Thông báo nhãn hiệu",
       "trademarkBody": "\"Lotus\" là nhãn hiệu. Mọi kho mã nguồn và bản phân phối chính thức dưới givelotus/ sử dụng nhãn hiệu này với sự cho phép.",
       "usageNote": "Các danh bạ bên thứ ba, ví, sàn giao dịch và cơ quan báo chí có thể dùng bộ tài nguyên này để dẫn chiếu chính xác về Lotus (XPI)."
     },
