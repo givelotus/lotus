@@ -124,8 +124,10 @@ void main() {
           final issuedAt = vec['issuedAt'] as String;
           final expiresAt = vec['expiresAt'] as String;
           final action = WalletAuthenticateAction.tryParse(vec['action'])!;
-          final chainAddresses = (vec['chainAddresses'] as Map<String, Object?>?)
-              ?.map((k, v) => MapEntry(k, v as String));
+          final chainAddresses =
+              (vec['chainAddresses'] as Map<String, Object?>?)?.map(
+                (k, v) => MapEntry(k, v as String),
+              );
 
           final canonical = canonicalAuthChallenge(
             origin: origin,
