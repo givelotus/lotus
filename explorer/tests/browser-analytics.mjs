@@ -19,6 +19,14 @@ const pool={host:'testnet.lotus.net',enabled:true,observed_at:'2026-12-23T12:00:
 const detail={...block,header_wire:'00'.repeat(134),body_availability:'complete',finality:'unknown',
   header:{prev_id:block.prev_id,tx_root:'11'.repeat(32),state_root:'22'.repeat(32),bits:'440870661',time:block.time,nonce:'1',version:'2',size:block.size,height:block.height},
   totals:{spent_atoms:'0',reward_atoms:'5000000012',sent_atoms:'0',burned_atoms:'0'}};
+// The block's coinbase, with a message of several lines and a link.
+const message='Lotus hoodies are back!\n\tBlack\t45 XPI\r\n\tGold\t60 XPI\n\nOrder at https://shop.example.com/hoodies?ref=block#new.\nNot a link: http://example.com';
+const messageHex='6c6f7475733a76616e6974793a763100'+Buffer.from(message).toString('hex');
+const coinbase={txid:'33'.repeat(32),txhash:'44'.repeat(32),location:{block_id:block.block_id,height:block.height,tx_index:'0'},status:'confirmed',confirmations:'1',
+  input_count:'1',output_count:'0',wire_size:String(59+messageHex.length/2),lock:'0',finality:'unknown',accounting:{availability:'unknown'},core_available:true,wire_available:true,witness_available:true};
+const coinbaseRoute='/api/v1/explorer/transactions/by-id/'+coinbase.txid;
+const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:block.height,sequence:'0',path_index:null,witness_count:'0',
+  coinbase_data:{present:true,wire_ref:{offset:'59',length:String(messageHex.length/2)}},resolved_coin:{availability:'not_applicable'}};
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
   .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>');
@@ -28,6 +36,11 @@ const server=http.createServer(async(req,res)=>{
   const send=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(envelope(data)));};
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
+  if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
+  if(url.pathname===coinbaseRoute)return send(coinbase);
+  if(url.pathname===coinbaseRoute+'/inputs')return send(page([coinbaseInput]));
+  if(url.pathname===coinbaseRoute+'/outputs')return send(page([]));
+  if(url.pathname===coinbaseRoute+'/wire')return send({txid:coinbase.txid,txhash:coinbase.txhash,total_bytes:coinbase.wire_size,offset:'59',bytes_hex:messageHex,next_offset:null});
   if(url.pathname==='/api/v1/explorer/price')return send(price);
   if(url.pathname==='/api/v1/explorer/stats')return send({...stats,mempool:{tx_count:'3',bytes:'1200',min_fee_per_kb_atoms:null}});
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
@@ -73,6 +86,11 @@ async function verify(page, width, height, slow=false) {
   assert.equal(cols,width<=390?1:2,'Price grid columns');
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-overview.png'});
+  // The mempool card is a record link (`#/live`); it must open the Live page.
+  await page.locator('a[href="#/live"]').first().click();
+  await page.waitForURL(/\/live$/);
+  await page.goBack();
+  await page.locator('.stat-tile',{hasText:'Mempool'}).waitFor();
   const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});
   assert.equal(await methodLink.getAttribute('href'),'#/price');
   await card.click();
@@ -130,6 +148,20 @@ async function verify(page, width, height, slow=false) {
   await page.getByText('Pool · testnet.lotus.net').waitFor();
   await page.locator('.stat-tile',{hasText:'Pool hashrate'}).getByText('550 GH/s').waitFor();
   await noOverflow();
+  // A coinbase message keeps its lines and tabs, and links its https address only.
+  // The throttled run times the first load alone; these are two loads more.
+  for(const [path,selector] of slow?[]:[['/block/'+block.block_id,'.miner-message-text'],['/tx/'+coinbase.txid,'.coinbase-data-text']]){
+    await page.goto(origin+path);
+    const text=page.locator(selector);
+    await text.waitFor();
+    assert.equal(await text.evaluate(el=>el.textContent),message);
+    assert.equal(await text.evaluate(el=>getComputedStyle(el).whiteSpace),'pre-wrap');
+    assert.ok((await text.innerText()).split('\n').length>=6,'Lines of the message at '+width);
+    assert.deepEqual(await text.locator('a').evaluateAll(all=>all.map(a=>[a.textContent,a.href,a.rel,a.target])),
+      [['https://shop.example.com/hoodies?ref=block#new','https://shop.example.com/hoodies?ref=block#new','noopener noreferrer nofollow ugc','_blank']]);
+    await noOverflow();
+    if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,390].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-message-'+path.split('/')[1]+'.png'});
+  }
   assert.deepEqual(errors,[]);
   assert.deepEqual(bad,[]);
   console.log(page.context().browser().browserType().name(),width+'x'+height,slow?'3G':'normal','passed',Date.now()-start+'ms');

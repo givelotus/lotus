@@ -337,6 +337,15 @@ Set `VITE_VASE_PAYMENT_RETURN_ORIGINS` at build time to a comma-separated list o
 
 For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PAYMENT_RETURN_ORIGINS`, build and serve the wallet, then run `npm run test:intent` with the same regtest environment. The test uses a separate local shop fixture on port 4187. Set `VASE_INTENT_RETURN_PORT` and the corresponding allowed origin if that port is already in use.
 
+Two browser tests need no node; each serves the built wallet with its own fake
+one. Build with the return site the second test uses, then run both:
+
+```sh
+VITE_VASE_PAYMENT_RETURN_ORIGINS=http://localhost:42733 npm run build:live
+npm run test:nav         # phone navigation and the More screens
+npm run test:responsive  # balance refresh, Send, Receive and a checkout link
+```
+
 ## Verification and limits
 
 ```sh

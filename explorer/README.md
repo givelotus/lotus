@@ -8,10 +8,16 @@ are exact integer strings. A pinned Explorer can look up an unconfirmed or
 Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
 index for block locations, transaction history and wire bytes.
 
-A block can display a **Coinbase message** from a recognized Lotus
-`lotus:vanity:v1` coinbase payload. The client follows the coinbase input's
+A block and its coinbase transaction can display a **Coinbase message**: the
+text of a recognized Lotus `lotus:vanity:v1` coinbase payload, without that
+tag, or else each data push that is text, such as a pool miner's message
+(`coinbaseMessages` in [src/miner-message.ts](src/miner-message.ts)). The client follows the coinbase input's
 bounded wire reference in the same pinned observation and shows valid text
-in isolation. Unrecognized or invalid messages remain opaque. Inclusion
+in isolation. Tabs and line breaks show as written; any other control character,
+a text-direction mark or invalid UTF-8 leaves the message as hex. On this page
+and the transaction page an `https://` address becomes a link when its host is
+plain ASCII and not `xn--` ([src/message-text.ts](src/message-text.ts)).
+Unrecognized or invalid messages remain opaque. Inclusion
 commits the bytes, but establishes no authorship.
 
 A transaction page shows each coinbase input's data as exact hex and, for each
@@ -73,7 +79,10 @@ in USD. One AVU is one kWh. Payout and network hashrate should use the same
 period and the same Lotus chain. Include only the miner's share of subsidy
 and fees. If fees are unavailable, use the miner's subsidy and disclose the
 basis when reporting the result. The calculator takes user inputs and
-publishes no live price or testnet valuation.
+publishes no live price or testnet valuation. Its default payout is the latest
+block's reward times the miner's 75% share before an Avalanche quorum
+([monetary rules](../docs/lotus/monetary.md#coinbase-payouts)); lower
+`MINER_SHARE` to 50% when staking payouts begin.
 
 A future observed series should use block work and actual miner receipts
 over the same pinned window, dated Lotus hardware efficiency, and a named
@@ -141,7 +150,7 @@ output into `webui/` (`scripts/finalize-webui.mjs` moves Nuxt's inline boot scri
 file for the `script-src 'self'` CSP and adds the runtime-config markers the servers
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
-`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/branches` and `/live`; both
+`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/nodes`, `/branches` and `/live`; both
 servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
@@ -149,8 +158,18 @@ and rendering an unavailable state on `/live`). `/pool` shows the mining pool of
 node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORER_NETWORKS`,
 e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
-route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable. Health
-and readiness never read the pool. The Node dev server does not serve the route. `npm test`
+route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable.
+`/nodes` lists the nodes each network's seed knows with their full IP address, country and
+version, from `GET /api/v1/explorer/nodes` ([stats/nodes.go](stats/nodes.go)): the server asks the
+seed's node over RPC, at `<CHRONIK_ORIGIN>/rpc` on its private relay, with the login `explorer`
+and the password in `NODES_RPC_PASSWORD` (per network, e.g. `TESTNET_NODES_RPC_PASSWORD`). The node
+lets that login call only `getnetworkinfo`, `getpeerinfo` and `getnodeaddresses`. Without a
+password the route answers `404` and the page says Unavailable. The server looks up each country in
+`stats/country.mmdb.gz`. That file is DB-IP's free monthly
+[IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database (CC BY 4.0; the page
+must link to db-ip.com). It is kept here because the publisher deletes old months; to update it, replace
+it with a newer `dbip-country-lite-YYYY-MM.mmdb.gz`. Health
+and readiness never read the pool or the node list. The Node dev server does not serve the route. `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
 
 Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:
@@ -387,6 +406,12 @@ EXPLORER_NETWORKS=mainnet,testnet
   configuration. A page that shows one block, transaction, output, token or
   address switches to the list of those records instead, because the record
   does not exist on the other network.
+- An output shows the address of its branch root (`xpi1q…`, type 0), because an
+  output does not hold the key hash of the wallet's own address (`xpi1p…`,
+  type 1). Search, address pages and watches take both forms and find the same
+  payments; the page of an `xpi1p…` address names its `xpi1q…` form
+  ([src/address-codec.ts](src/address-codec.ts), [addresses](../docs/lotus/addresses.md)).
+  An output with several branches, a token, state or a burn shows its branch root.
 - Address watches are offered on every pinned network. The address prefix
   (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
   (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
@@ -488,9 +513,8 @@ page as it streams in (transactions and the sum of their sizes; reused for
 10 seconds) in [stats/mempool.go](stats/mempool.go). The node publishes no
 minimum fee rate, so `min_fee_per_kb_atoms` is null. The Node dev server
 reports no mempool figure. The figure needs the node relay in front of Chronik
-to allow `/unconfirmed-txs`; until it does, the read fails and the tile shows
-"—". Once that relay change is deployed, make `tests/browser-live-economic.mjs`
-require the count. A payout outside the qualified output format leaves
+to allow `/unconfirmed-txs`; when the read fails the tile shows "—", and
+`tests/browser-live-economic.mjs` fails the deploy on either network. A payout outside the qualified output format leaves
 the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed
 native observations return the canonical API error envelope.
 

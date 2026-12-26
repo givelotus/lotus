@@ -5,6 +5,7 @@ import {
   LOTUS_MESSAGE_SIGNING_SCHEME,
   WalletConnectError,
   errorResponse,
+  isOriginAttestation,
   normalizeOrigin,
   originDomain,
   successResponse,
@@ -201,7 +202,7 @@ function extractRequestId(request) {
  */
 export async function handleSignMessageRequest(
   request,
-  { verifiedOrigin, signal } = {},
+  { verifiedOrigin, originAttestation, signal } = {},
   {
     walletName = 'Vase',
     getWallet,
@@ -216,7 +217,15 @@ export async function handleSignMessageRequest(
     }
 
     const validated = validateSignMessageRequest(request);
-    const origin = normalizeOrigin(verifiedOrigin);
+    const validAttestation = isOriginAttestation(originAttestation) ? originAttestation : null;
+    const isUnverifiedRelayed = validAttestation?.kind === 'unverified-relayed';
+    const rawOrigin =
+      validAttestation?.kind === 'browser-attested' || validAttestation?.kind === 'domain-attested'
+        ? validAttestation.origin
+        : isUnverifiedRelayed
+          ? validAttestation.claimedOrigin
+          : verifiedOrigin;
+    const origin = normalizeOrigin(rawOrigin);
     const domain = originDomain(origin);
 
     const addrNetwork = inferNetworkFromAddress(validated.params.address);
@@ -313,6 +322,8 @@ export async function handleSignMessageRequest(
       {
         origin,
         domain,
+        ...(validAttestation ? { originAttestation: validAttestation } : {}),
+        ...(isUnverifiedRelayed ? { unverifiedOrigin: true } : {}),
         address: target.address,
         network: effectiveNetwork,
         networkBadge: getNetworkBadge(effectiveNetwork),

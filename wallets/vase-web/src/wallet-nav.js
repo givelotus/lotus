@@ -34,6 +34,9 @@ export const SETTINGS_GROUPS = Object.freeze([
   }),
 ]);
 
+/** Where people can fund Lotus development. */
+export const SUPPORT_LOTUS_URL = 'https://lotus.net/donate/';
+
 /**
  * External Help & Community links aligned with Dart Vase (never direct Telegram links).
  */

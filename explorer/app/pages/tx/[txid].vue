@@ -3,9 +3,11 @@ import { computed, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
 import { amount, appendCoinbaseData, formatRelativeAge, hasNormalizedCoinbaseSelector, inputAmount, inputCard, inputSource, link, nativeAmount, outputBadges, outputCard, transactionFinalityBadge, transactionStatusLabel } from '~~/src/records';
-import { coinbaseText } from '~~/src/coinbase-data';
+import { coinbaseMessages } from '~~/src/miner-message';
 import type { Fact } from '~/components/FactList.vue';
 import { blockTimeUtc, formatBytes, shortHash } from '~/utils/format';
+import { outputAddress } from '~~/src/address-watches';
+import { nativeHrp } from '~~/src/network-base';
 import { observeTransaction, watchTransactionButton } from '~~/src/watches';
 import { WatchEvents } from '~~/src/watch-events';
 import { usePageLoad } from '~/composables/usePageLoad';
@@ -125,7 +127,7 @@ async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string 
       if (hex === null) return;
       const label = input.kind === 'legacy_coinbase' ? 'Input script' : 'Coinbase data';
       appendCoinbaseData(cards[i]!, hex, label, false);
-      const texts = coinbaseText(hex);
+      const texts = coinbaseMessages(hex);
       if (texts.length) found.push({ label: input.kind === 'legacy_coinbase' ? 'Message' : 'Coinbase message', texts });
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) throw error;
@@ -269,9 +271,12 @@ const outputColumns = [
   { key: 'out_idx', label: 'Output', numeric: true, width: '4.5rem' },
   { key: 'value', label: 'Amount', numeric: true },
   { key: 'state', label: 'Status' },
-  { key: 'branch', label: 'Branch root' },
+  { key: 'branch', label: 'Address / branch root' },
 ];
 const blockHeight = computed(() => location.value ? String(location.value.height) : undefined);
+function addressOf(output: ObjectValue) {
+  return outputAddress(output, explorer.state.config.watchHrp || nativeHrp(), explorer.state.config.hashOrder);
+}
 function branchOf(output: ObjectValue) {
   const branches = output.branches as string[];
   return branches.length ? { root: branches[0]!, more: branches.length - 1 } : null;
@@ -315,7 +320,7 @@ async function inspectWire(offset = '0') {
         <dl v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
           <div class="fact">
             <dt>{{ message.label }}</dt>
-            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><bdi class="coinbase-data-text">{{ text }}</bdi></dd>
+            <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><CoinbaseMessage class="coinbase-data-text" :text="text" /></dd>
           </div>
         </dl>
         <FactList :facts="facts" grid />
@@ -337,9 +342,10 @@ async function inspectWire(offset = '0') {
         <LotusTable class="record-table" :columns="outputColumns" :rows="outputs" row-key="out_idx" empty-text="No outputs.">
           <template #cell-out_idx="{ row }"><NuxtLink :to="'/output/' + tx.txid + '/' + row.out_idx">{{ row.out_idx }}</NuxtLink></template>
           <template #cell-value="{ row }">{{ amount(row) }}</template>
-          <template #cell-state="{ row }"><RecordMount :nodes="outputBadges(row)" /></template>
+          <template #cell-state="{ row }"><RecordMount :nodes="outputBadges(row, true)" /></template>
           <template #cell-branch="{ row }">
-            <template v-if="branchOf(row)">
+            <NuxtLink v-if="addressOf(row)" class="mono" :to="'/address/' + addressOf(row)" :title="addressOf(row)!">{{ shortHash(addressOf(row)!, 12, 6) }}</NuxtLink>
+            <template v-else-if="branchOf(row)">
               <NuxtLink class="mono" :to="'/branches?root=' + branchOf(row)!.root" :title="branchOf(row)!.root">{{ shortHash(branchOf(row)!.root, 8, 6) }}</NuxtLink>
               <span v-if="branchOf(row)!.more"> +{{ branchOf(row)!.more }}</span>
             </template>

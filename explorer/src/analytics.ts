@@ -7,7 +7,7 @@ type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
 type Range = PresetRange | 'custom';
 type Technical = (data: ObjectValue) => HTMLElement;
-type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string; explanation?: string };
+type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string };
 type DateRange = { from: string; to: string };
 type Selection = { area: Area; metric: Metric; range: Range; window: string | null; note: string | null; custom?: DateRange };
 type Point = { time: number; value: string | null; status: string; provisional: boolean; provenance: string };
@@ -36,8 +36,8 @@ const statsMetrics: readonly Metric[] = [
   { id: 'treasury', label: 'Treasury reward', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'treasury_atoms', atoms: true },
 ];
 const priceMetrics: readonly Metric[] = [
-  { id: 'usd', label: 'USD energy-spend reference', unit: 'USD/XPI', current: ['usd_per_xpi'], history: 'usd_per_xpi', explanation: 'Estimated energy spend in US dollars per XPI using dated electricity and hardware assumptions. This is not an exchange rate.' },
-  { id: 'avu', label: 'Energy-spend reference', unit: 'AVU/XPI', current: ['avu_per_xpi'], history: 'avu_per_xpi', explanation: 'Estimated energy spend per XPI; 1 AVU = 1 kWh. This is a reference, not a redemption value.' },
+  { id: 'usd', label: 'USD energy-spend reference', unit: 'USD/XPI', current: ['usd_per_xpi'], history: 'usd_per_xpi' },
+  { id: 'avu', label: 'Energy-spend reference', unit: 'AVU/XPI', current: ['avu_per_xpi'], history: 'avu_per_xpi' },
 ];
 function metrics(area: Area) { return area === 'price' ? priceMetrics : statsMetrics; }
 function record(value: unknown): ObjectValue | undefined {
@@ -61,7 +61,7 @@ export function significant(value: string): string {
   const n = Number(value);
   if (!Number.isFinite(n)) return value;
   if (n === 0 && /[1-9]/.test(value)) return value; // never turn positive underflow into zero
-  if (n !== 0 && (Math.abs(n) < 0.001 || Math.abs(n) >= 1e12)) {
+  if (n !== 0 && (Math.abs(n) < 1e-9 || Math.abs(n) >= 1e12)) {
     return n.toExponential(3).replace(/(\.\d*?[1-9])0+e/, '$1e').replace(/\.0+e/, 'e');
   }
   return new Intl.NumberFormat('en-US', { maximumSignificantDigits: 4 }).format(n);
@@ -92,9 +92,6 @@ function historyValue(row: ObjectValue | undefined, metric: Metric) {
 }
 function metricUnit(metric: Metric): string {
   return metric.unit ? metric.unit.replaceAll('XPI', nativeTicker()) : '';
-}
-function metricExplanation(metric: Metric): string {
-  return (metric.explanation ?? '').replace(/\bXPI\b/g, nativeTicker());
 }
 // A hashrate is read by its prefix, so "72.26 GH/s" and not eleven digits of H/s.
 // The exact figure stays in the accessible table.
@@ -170,8 +167,7 @@ function networkNotice(env?: Envelope): string {
   if (qualification?.network === 'testnet' || /testnet/i.test(profile)) {
     return 'Lotus testnet · No real-money use. Not a market price.';
   }
-  return 'Not a market price or redemption promise.' +
-    (qualification?.chain === 'qualified' ? '' : ' Network qualification not reported.');
+  return 'Not a market price.';
 }
 function card(label: string, value: string, detail: string, route: string, exact?: string | null) {
   const a = link(route, '');
@@ -230,7 +226,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
       live.textContent = error instanceof ApiError && error.status === 409
         ? 'The indexed snapshot or data revision changed. Reload this panel for a fresh observation.'
         : error instanceof ApiError && error.status === 503
-          ? 'Temporarily unavailable. Other network metrics may still be available.'
+          ? 'Temporarily unavailable.'
           : 'Unable to load this observation. No values are assumed.';
       const retry = node('button', 'Retry') as HTMLButtonElement;
       retry.type = 'button';
@@ -318,15 +314,11 @@ function currentCards(env: Envelope, area: Area, selection?: Selection, chartTar
   return grid;
 }
 
-export function networkAnalytics(client: Client, signal: AbortSignal, _blockEnvelope: Envelope, blocks: ObjectValue[], onMempool?: (mempool: MempoolSnapshot | null) => void, onStats?: (stats: Envelope) => void) {
+export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?: (mempool: MempoolSnapshot | null) => void, onStats?: (stats: Envelope) => void) {
   const price = panel(nativeTicker() + ' energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
   grid.className = 'analytics-grid';
-  if (blocks.length) {
-    const total = blocks.reduce((sum, block) => sum + BigInt(String(block.tx_count)), 0n);
-    grid.append(card('Transactions in latest ' + (blocks.length === 1 ? 'block' : blocks.length + ' blocks'), new Intl.NumberFormat('en-US').format(total), 'Includes block rewards · View recent blocks', '/blocks'));
-  }
   const warning = node('p', networkNotice());
   warning.className = 'analytics-warning';
   price.section.insertBefore(warning, price.content);
@@ -350,9 +342,7 @@ export function networkAnalytics(client: Client, signal: AbortSignal, _blockEnve
       : 'unpinned explorer (oracle disabled)';
     return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
   });
-  const freshness = node('p');
-  freshness.append(link('/status', 'Index status'));
-  return { elements: [price.section, grid, freshness, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
+  return { elements: [price.section, grid, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
 function chartOptions(selection: Selection) {
@@ -760,7 +750,6 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const current = panel(selection.area === 'price' ? 'Current energy-spend reference' : 'Current network statistics');
   const history = panel('');
   const historyTitle = history.section.querySelector('h3')!;
-  const description = node('p');
   // Only the price area carries an intro: its reference-only notice.
   const intro = selection.area === 'price' ? node('p', networkNotice()) : null;
   if (intro) intro.className = 'analytics-warning';
@@ -828,11 +817,8 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const label = () => {
     historyTitle.textContent = selection.metric.label + ' history';
     history.section.setAttribute('aria-label', historyTitle.textContent);
-    description.textContent = metricExplanation(selection.metric);
-    description.hidden = description.textContent === '';
   };
   label();
-  history.section.insertBefore(description, history.content);
   history.section.insertBefore(options.controls, history.content);
   return {
     elements: [...(intro ? [intro] : []), current.section, history.section],

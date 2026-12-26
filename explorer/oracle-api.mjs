@@ -160,7 +160,8 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   if(windowBlocks===null)return invalid('window_blocks must be in 1..720.');
   const qkey=digest(JSON.stringify({route,interval,range:history?range:null,sourceFrom,sourceTo,allRevisions,asKnownAt,method:METHODOLOGY_VERSION}));
   if(cursor&&cursor.query!==qkey)return invalid('History cursor does not match this query.');
-  const observation=await source.collect({windowBlocks,signal});
+  // The hashrate in /stats covers a day, whatever the window.
+  const observation=await source.collect({windowBlocks:route==='/stats'?MAX_WINDOW_BLOCKS:windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
   if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
   const basis=rewardBasisFor(testnetReference||context.mainnet===true);

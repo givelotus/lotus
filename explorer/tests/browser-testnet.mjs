@@ -85,7 +85,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(await page.locator('#query').getAttribute('aria-describedby'), 'query-format');
     await page.getByRole('searchbox', {name: 'Find a transaction output'}).fill(txid + ':0');
     await page.getByRole('button', {name: 'Search', exact: true}).click();
-    await page.getByRole('heading', {name: 'Historical output'}).waitFor();
+    await page.getByRole('heading', {name: 'Output', exact: true}).waitFor();
     await page.locator('#results .flow-card').waitFor();
     assert.equal(new URL(page.url()).hash, '#/outputs/' + txid + '/0');
     await noOverflow();
