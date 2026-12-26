@@ -247,7 +247,8 @@ test('walletOrigin and walletCheckpoint work cleanly on tauri://localhost and ht
     const vite = await createViteServer({
       configFile: false,
       logLevel: 'silent',
-      server: { middlewareMode: true },
+      optimizeDeps: { noDiscovery: true },
+      server: { middlewareMode: true, hmr: false, watch: null },
       define: { __VASE_REGTEST_CAPTURE__: 'null' },
     });
     try {

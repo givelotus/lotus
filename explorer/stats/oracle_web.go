@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -526,11 +527,9 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 	qualified := true
 	var index uint64
 	cursor := ""
+	// The node binds a cursor to the page size that issued it.
+	ps := min(uint64(outputPageSize), outCount)
 	for index < outCount {
-		ps := uint64(outputPageSize)
-		if rem := outCount - index; rem < ps {
-			ps = rem
-		}
 		q := url.Values{"page_size": {strconv.FormatUint(ps, 10)}}
 		if cursor != "" {
 			q.Set("cursor", cursor)
@@ -552,7 +551,7 @@ func collectOracleCoinbase(pinnedGet func(string, url.Values) (json.RawMessage, 
 			Exhausted  bool    `json:"exhausted"`
 			NextCursor *string `json:"next_cursor"`
 		}
-		if json.Unmarshal(rawOuts, &outPage) != nil || uint64(len(outPage.Items)) != ps {
+		if json.Unmarshal(rawOuts, &outPage) != nil || uint64(len(outPage.Items)) != min(ps, outCount-index) {
 			return nil, false, errors.New("invalid coinbase output page")
 		}
 		for _, out := range outPage.Items {
@@ -1216,8 +1215,13 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 		return oracleEnvelopeErr(http.StatusBadRequest, "invalid_request", "History cursor does not match this query.", nil)
 	}
 
-	obs, err := o.collect(ctx, windowBlocks)
+	collected := windowBlocks
+	if route == "/stats" {
+		collected = oracleMaxWindow // its hashrate covers a day, whatever the window
+	}
+	obs, err := o.collect(ctx, collected)
 	if err != nil {
+		log.Printf("collect %d blocks for %s: %v", collected, route, err)
 		return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Qualified economic source or chain history is temporarily unavailable.", nil)
 	}
 	if obs.snapshot.Epoch != verified.Epoch || obs.snapshot.Generation != verified.Generation ||
@@ -1709,6 +1713,33 @@ func formatEfficiencyObs(effs []sourceRecord) []map[string]any {
 	return out
 }
 
+// recentHashrate estimates the hashrate now: the work of the last day's blocks
+// over the time they took, up to now, so the estimate falls while no block
+// arrives. It counts from the last block at least a day old and always covers
+// at least one block. Mirrors recentHashrate in src/oracle.ts.
+func recentHashrate(blocksAsc []oracleBlockMetric, now int64) any {
+	if len(blocksAsc) < 2 {
+		return nil
+	}
+	end := max(now, blocksAsc[len(blocksAsc)-1].time)
+	start := len(blocksAsc) - 2
+	for start > 0 && blocksAsc[start].time > end-86400 {
+		start--
+	}
+	span := end - blocksAsc[start].time
+	if span <= 0 {
+		return nil
+	}
+	work := new(big.Int)
+	for _, b := range blocksAsc[start+1:] {
+		if w, _, err := targetFacts(b.bits); err == nil {
+			work.Add(work, w)
+		}
+	}
+	work.Add(work.Lsh(work, 1), big.NewInt(span))
+	return work.Quo(work, big.NewInt(2*span)).String()
+}
+
 func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, observedAt string) map[string]any {
 	start := 0
 	if len(blocksAsc) > windowBlocks {
@@ -1717,28 +1748,21 @@ func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, ob
 	slice := blocksAsc[start:]
 	tip := slice[len(slice)-1]
 
-	totalWork := big.NewInt(0)
 	var nonCoinbaseTx uint64
 	for _, b := range slice {
-		if w, _, err := targetFacts(b.bits); err == nil {
-			totalWork.Add(totalWork, w)
-		}
 		nonCoinbaseTx += b.nonCoinbaseTxCount
 	}
 	var avgInterval any
-	var hashrate any
 	if len(slice) >= 2 {
-		span := tip.time - slice[0].time
-		if span > 0 {
+		if span := tip.time - slice[0].time; span > 0 {
 			avgInterval = fmt.Sprintf("%.2f", float64(span)/float64(len(slice)-1))
-			num := new(big.Int).Mul(totalWork, big.NewInt(int64(len(slice)-1)))
-			den := new(big.Int).Mul(big.NewInt(span), big.NewInt(int64(len(slice))))
-			hashrate = new(big.Int).Quo(
-				new(big.Int).Add(new(big.Int).Mul(big.NewInt(2), num), den),
-				new(big.Int).Mul(big.NewInt(2), den),
-			).String()
 		}
 	}
+	now := tip.time
+	if at, err := time.Parse(time.RFC3339Nano, observedAt); err == nil {
+		now = at.Unix()
+	}
+	hashrate := recentHashrate(blocksAsc, now)
 	diffStr := "0"
 	if target, err := compactTarget(tip.bits); err == nil {
 		diffOne, _ := compactTarget(0x1d00ffff)

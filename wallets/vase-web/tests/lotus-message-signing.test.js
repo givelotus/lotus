@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import { blake3 } from '@noble/hashes/blake3';
+import { unverifiedRelayedOrigin } from '@givelotus/browser-connect/wallet';
 import {
   LOTUS_MESSAGE_CHAIN_IDS,
   LOTUS_MESSAGE_SIGNING_SCHEME,
@@ -230,4 +231,27 @@ test('handleSignMessageRequest rejects cleanly on user denial, locked wallet, wr
     },
   );
   assert.equal(foreignAddr.error.code, 'invalid_request');
+
+  // 5. Unverified relayed origin marks approval payload with unverifiedOrigin: true
+  let seenUnverifiedApproval = null;
+  const relayedRes = await handleSignMessageRequest(
+    {
+      protocol: 'browser-connect/1',
+      id: 'sign-relayed-unverified',
+      method: 'wallet_signMessage',
+      params: { message: 'hello from unverified relay' },
+    },
+    { originAttestation: unverifiedRelayedOrigin('sess-1', 'https://xpi.win') },
+    {
+      getWallet: async () => wallet,
+      approve: async (info) => {
+        seenUnverifiedApproval = info;
+        return { approved: false };
+      },
+    },
+  );
+  assert.equal(relayedRes.error.code, 'user_rejected');
+  assert.equal(seenUnverifiedApproval.origin, 'https://xpi.win');
+  assert.equal(seenUnverifiedApproval.unverifiedOrigin, true);
+  assert.equal(seenUnverifiedApproval.originAttestation.kind, 'unverified-relayed');
 });

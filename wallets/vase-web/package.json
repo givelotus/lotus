@@ -1,6 +1,6 @@
 {
   "name": "vase-web-preview",
-  "version": "2.8.4",
+  "version": "2.8.5",
   "private": true,
   "type": "module",
   "vaseMiningTransport": "node-pool",
@@ -20,6 +20,7 @@
     "test:live": "node tests/live-browser.mjs",
     "test:intent": "node tests/payment-intent-browser.mjs",
     "test:responsive": "node tests/responsive-wallet-browser.mjs",
+    "test:nav": "node tests/more-nav-polish-browser.mjs",
     "fund:live": "node scripts/fund-live.mjs",
     "test:mining": "node tests/mining-regtest.mjs",
     "test:coin-renewal": "node tests/coin-renewal-regtest.mjs",

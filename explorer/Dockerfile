@@ -26,7 +26,7 @@ FROM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a
 WORKDIR /stats
 COPY stats/go.mod stats/go.sum ./
 RUN go mod download
-COPY stats/*.go stats/schema.sql stats/source-schema.sql stats/source-baseline.json ./
+COPY stats/*.go stats/schema.sql stats/source-schema.sql stats/source-baseline.json stats/country.mmdb.gz ./
 COPY stats/chronikpb ./chronikpb
 COPY --from=frontend-build /webui ./webui
 RUN CGO_ENABLED=0 go build -trimpath -o /out/explorer .

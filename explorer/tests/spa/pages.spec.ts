@@ -12,11 +12,15 @@ import OutputPage from '~/pages/output/[txid]/[outIdx].vue';
 import TxPage from '~/pages/tx/[txid].vue';
 import StatusPage from '~/pages/status.vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
+import { rootAddress } from '~~/src/address-codec';
+import { nativeHrp } from '~~/src/network-base';
 
 const h = '12'.repeat(32);
 const coinbaseId = '90'.repeat(32);
 const evil = '<img src=x onerror=alert(2)>';
-const messageHex = '6c6f7475733a76616e6974793a763100' + Buffer.from(evil).toString('hex');
+const shop = 'https://example.com/a?b=1#c';
+const poster = evil + '\n\t' + shop + '.';
+const messageHex = '6c6f7475733a76616e6974793a763100' + Buffer.from(poster).toString('hex');
 const location = { block_id: h, height: '0', tx_index: '0' };
 const block = { block_id: h, prev_id: '00'.repeat(32), height: '0', time: '1', size: '134', tx_count: '1', status: 'confirmed', confirmations: '1' };
 const tx = { txid: coinbaseId, txhash: '34'.repeat(32), location, status: 'confirmed', confirmations: '1', input_count: '1', output_count: '1', wire_size: '150', lock: '0', finality: 'unknown' };
@@ -27,6 +31,8 @@ const env = (data: unknown) => ({
   coverage: { from_height: '0', through_height: '0', complete: true, scope: 'canonical_confirmed' },
   data,
 });
+
+const safeLink = { href: shop, rel: 'noopener noreferrer nofollow ugc', target: '_blank', dir: 'ltr' };
 
 function routerFor(path: string) {
   const Blank = defineComponent({ render: () => render('div') });
@@ -100,7 +106,8 @@ describe('block page', () => {
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.find('[data-testid="block-hero"]').text()).toContain('#0');
     const message = wrapper.find('[data-testid="miner-message"] bdi');
-    expect(message.text()).toBe(evil);
+    expect(message.element.textContent).toBe(poster);
+    expect(message.findAll('a').map(a => a.attributes())).toEqual([safeLink]);
     expect(wrapper.find('img').exists()).toBe(false);
     const facts = Object.fromEntries(wrapper.findAll('[data-testid="block-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
     expect(facts).toMatchObject({ Time: '1970-01-01 00:00:01 UTC' + facts.Time!.slice(23), Confirmations: '1', Transactions: '1', Size: '134 B', 'Genesis outputs': '100 XPI', Difficulty: '1' });
@@ -203,18 +210,18 @@ describe('network overview', () => {
     expect(tiles).toMatchObject({
       'Height': '6 | last block 23m ago',
       'Block time': '3h 53m | 2 blocks in 24 h',
-      'Estimated hashrate': '90.09 GH/s | ',
+      'Estimated hashrate': '90.09 GH/s | last 24 h',
       'Difficulty': '235,800 | ',
       'Transactions in 24 h': '1 | excl. block rewards',
       'Mempool': '2 txs | 500 B',
     });
     expect(wrapper.findAll('.stat-tile a').map(a => a.attributes('href'))).toEqual([
       '/stats?metric=height&range=7d', '/block/' + items[0]!.block_id, '/stats?metric=interval&range=7d',
-      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/stats?metric=transactions&range=24h',
+      '/stats?metric=hashrate&range=7d', '/stats?metric=difficulty&range=7d', '/live', '/stats?metric=transactions&range=24h',
     ]);
     const cardTitles = wrapper.findAll('.analytics-card-title').map(t => t.text());
     for (const title of ['Indexed height', 'Latest block', 'Estimated hashrate', 'Difficulty', 'Average block interval']) expect(cardTitles).not.toContain(title);
-    expect(cardTitles).toContain('Transactions in latest 7 blocks');
+    expect(cardTitles).not.toContain('Transactions in latest 7 blocks');
     expect(wrapper.findAll('.block-charts section').map(s => s.attributes('aria-label'))).toEqual(['Block time', 'Transactions per block']);
     expect(wrapper.findAll('.block-charts rect.analytics-bar')).toHaveLength(6 + 7);
     expect(routes.filter(r => r === '/blocks')).toHaveLength(1);
@@ -330,10 +337,12 @@ describe('output page & auto hash search fallback', () => {
 });
 
 describe('transaction page', () => {
-  it('shows coinbase data as text and hex, read from the coinbase wire range', async () => {
-    const text = 'In the beginning was the Logos';
+  it.each([
+    ['In the beginning was the Logos', []],
+    ['Hoodies\n\t' + shop + '.', [safeLink]],
+  ])('shows coinbase data as text and hex, read from the coinbase wire range: %j', async (text, links) => {
     const data = '04ffff001d0104' + (text.length).toString(16) + Buffer.from(text).toString('hex') + '20' + '0a'.repeat(32);
-    const detail = { ...tx, wire_size: '175', accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true };
+    const detail = { ...tx, wire_size: String(59 + data.length / 2 + 45), accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true };
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const u = new URL(url);
@@ -350,7 +359,7 @@ describe('transaction page', () => {
       }
       if (path === '/blocks/' + h) return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
       if (path === '/transactions/by-id/' + coinbaseId + '/wire') {
-        return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: '175', offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
+        return Response.json(env({ txid: coinbaseId, txhash: tx.txhash, total_bytes: detail.wire_size, offset: '59', bytes_hex: data, next_offset: String(59 + data.length / 2) }));
       }
       throw new Error('Unexpected route ' + path);
     }));
@@ -359,12 +368,18 @@ describe('transaction page', () => {
     const wrapper = mount(TxPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
-    expect(wrapper.find('[data-testid="tx-hero"] .coinbase-data-text').text()).toBe(text);
+    const message = wrapper.find('[data-testid="tx-hero"] .coinbase-data-text');
+    expect(message.element.textContent).toBe(text);
+    expect(wrapper.findAll('.coinbase-data-text')).toHaveLength(1);
+    expect(message.findAll('a').map(a => a.attributes())).toEqual(links);
     const facts = Object.fromEntries(wrapper.findAll('[data-testid="tx-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
-    expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: '175 B' });
+    expect(facts).toMatchObject({ Block: '#0', Inputs: '1', Outputs: '1', 'Output total': '50 XPI', Fee: 'Coinbase', Size: detail.wire_size + ' B' });
     expect(facts.Time).toContain('1970-01-01 00:00:01 UTC');
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('50 XPI');
-    expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('Standard pay');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).not.toContain('Standard pay');
+    const paid = rootAddress('ab'.repeat(32), nativeHrp());
+    expect(paid).toMatch(/^t?xpi1q/);
+    expect(wrapper.find('[data-testid="tx-outputs"] a[href="/address/' + paid + '"]').attributes('title')).toBe(paid);
     expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain('Genesis');
     expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
     expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
@@ -393,12 +408,17 @@ describe('index status page', () => {
     await router.isReady();
     const wrapper = mount(StatusPage, { global: { plugins: [router] } });
     await settle();
-    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
-    expect(rows).toMatchObject({ Status: 'Ready', 'Indexed height': '11', 'Node height': '11', Coverage: 'Blocks 0–11 · Complete', Generation: '21' });
-    expect(rows.Enabled).toContain('Blocks');
-    expect(rows.Disabled).toContain('Price oracle');
-    expect(wrapper.findAll('h3').map(h3 => h3.text())).toEqual(['Index', 'Network', 'Limits']);
-    expect(wrapper.text()).not.toContain('Node tip');
+    const tiles = Object.fromEntries(wrapper.findAll('.stat-tile').map(tile => [tile.find('.stat-tile__label').text(),
+      [tile.find('.stat-tile__value').text(), tile.find('.stat-tile__detail').text()]]));
+    expect(tiles).toEqual({ Status: ['Ready', 'Up to date with the node'], 'Latest block': ['11', ''],
+      History: ['Complete', 'Blocks 0–11'], 'Next block can hold': ['32.00 MB', '32,000,000 bytes'] });
+    const features = wrapper.findAll('.status-feature').map(f => f.text());
+    expect(features[0]).toBe('Blocks');
+    expect(features).toContain('Price oracle · off');
+    const details = wrapper.find('[data-testid="status-details"]');
+    expect(details.attributes('open')).toBeUndefined();
+    expect(details.text()).toContain('synthetic-epoch');
+    expect(details.text()).not.toContain('Node block hash');
     expect(wrapper.find('[data-testid="status-loading"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -416,15 +436,23 @@ describe('index status page', () => {
     release(Response.json(status({ ready: false, reason: 'catching_up', indexed_anchor: anchor('9'),
       coverage: { from_height: '0', through_height: '9', complete: false, scope: 'canonical_confirmed' } })));
     await settle();
-    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
-    expect(rows).toMatchObject({ Status: 'Not ready · Catching up', 'Indexed height': '9', 'Node height': '11', Coverage: 'Blocks 0–9 · Incomplete' });
+    const text = wrapper.find('.stat-grid').text();
+    expect(text).toContain('Not ready');
+    expect(text).toContain('Catching up · 2 blocks behind the node');
+    expect(text).toContain('Incomplete');
     wrapper.unmount();
+
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(status({ ready: false, reason: 'initializing', indexed_anchor: null, coverage: null }))));
+    const starting = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
+    await settle();
+    expect(starting.find('.stat-grid').text()).toContain('Node is at block 11, nothing indexed yet');
+    starting.unmount();
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 500 })));
     const failed = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
     await settle();
     expect(useExplorer().state.notice?.error).toBe(true);
-    expect(failed.find('.explorer-records').exists()).toBe(false);
+    expect(failed.find('.stat-grid').exists()).toBe(false);
     expect(failed.find('[data-testid="status-loading"]').exists()).toBe(false);
     failed.unmount();
   });

@@ -62,6 +62,21 @@ export function formatDurationEstimate(seconds) {
 }
 
 /**
+ * Estimates what an address's unpaid pool work pays in total, in atoms. Each
+ * pool block pays its worker reward for an eighth of all unpaid weight, rounded
+ * up (`ComputePoolSettlement` in the node's src/node/pool_payout.cpp), so this
+ * values all of the address's weight at that block's rate.
+ */
+export function estimatePendingPayoutAtoms(weight, poolWeight, workerRewardAtoms) {
+  if (weight === null) return null;
+  const own = BigInt(weight);
+  if (own === 0n) return 0n;
+  if (poolWeight === null || workerRewardAtoms === null) return null;
+  const paidPerBlock = (BigInt(poolWeight) + 7n) / 8n;
+  return paidPerBlock === 0n ? null : own * BigInt(workerRewardAtoms) / paidPerBlock;
+}
+
+/**
  * Normalizes coinbase/mining payout records for display on the Mine page,
  * showing reward block height and exact spendable height (`height + 100`).
  */

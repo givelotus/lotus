@@ -6,6 +6,8 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -410,6 +413,28 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID, order s
 		},
 	}
 	blockOne := &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(block1)}
+	// The genesis block: block 1's header with no parent, at height 0.
+	genesisURL := convertNodeHash(id.Binding.Genesis, order)
+	genesisWire := mustHex(headerWire)
+	clear(genesisWire[0:32])
+	clear(genesisWire[62:70])
+	genesis := maps.Clone(block1)
+	genesisHeader := maps.Clone(block1["header"].(map[string]string))
+	genesisHeader["prev_id"], genesisHeader["height"] = zeroHash, "0"
+	genesis["block_id"], genesis["prev_id"], genesis["height"] = id.Binding.Genesis, zeroHash, "0"
+	genesis["header_wire"], genesis["header"] = hex.EncodeToString(genesisWire), genesisHeader
+	coinbasePage := func(blockID, height string) *chronikpb.LotusBlockTxsResponse {
+		return &chronikpb.LotusBlockTxsResponse{
+			SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
+			Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
+				"txid":         cbTxID,
+				"txhash":       cbTxID,
+				"input_count":  "1",
+				"output_count": "1",
+				"location":     map[string]string{"block_id": blockID, "height": height, "tx_index": "0"},
+			})},
+		}
+	}
 
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Accept") != "application/x-protobuf" {
@@ -432,21 +457,17 @@ func makeSyntheticChronik(t *testing.T, id identity, headerWire, cbTxID, order s
 				SumNormalOutputSats: "42000000000000000000", SumBurnedSats: "1",
 			}})
 		case "/explorer/blocks":
-			writeProto(w, &chronikpb.LotusBlocksResponse{
-				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov,
-				Items: []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1)},
-			})
+			items := []*chronikpb.LotusBlockSummary{jsonBlockSummaryToPB(block1), jsonBlockSummaryToPB(genesis)}
+			if r.URL.Query().Get("page_size") == "1" {
+				items = items[:1]
+			}
+			writeProto(w, &chronikpb.LotusBlocksResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Items: items})
+		case "/explorer/blocks/" + genesisURL:
+			writeProto(w, &chronikpb.LotusBlockResponse{SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Block: jsonBlockDetailToPB(genesis)})
 		case "/explorer/blocks/" + blockOneURL + "/transactions":
-			writeProto(w, &chronikpb.LotusBlockTxsResponse{
-				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
-				Items: []*chronikpb.LotusTxSummary{jsonTxSummaryToPB(map[string]any{
-					"txid":         cbTxID,
-					"txhash":       cbTxID,
-					"input_count":  "1",
-					"output_count": "1",
-					"location":     map[string]string{"block_id": id.BlockOne, "height": "1", "tx_index": "0"},
-				})},
-			})
+			writeProto(w, coinbasePage(id.BlockOne, "1"))
+		case "/explorer/blocks/" + genesisURL + "/transactions":
+			writeProto(w, coinbasePage(id.Binding.Genesis, "0"))
 		case "/explorer/transactions/by-id/" + cbTxIDURL + "/inputs":
 			writeProto(w, &chronikpb.LotusTxInputsResponse{
 				SnapshotToken: "tok-1", Snapshot: snap, Coverage: cov, Exhausted: true,
@@ -536,6 +557,55 @@ func TestOracleCoinbasePayoutAmountRange(t *testing.T) {
 	}
 	for _, amount := range fixture.Invalid {
 		t.Run("malformed="+amount, func(t *testing.T) { check(t, []string{amount}, "") })
+	}
+}
+
+// The node binds an output cursor to the page size that issued it and answers
+// stale_cursor to any other, so every page must ask for the same size.
+func TestOracleCoinbasePayoutKeepsPageSizeAcrossPages(t *testing.T) {
+	id, _, txID := testBindingAndHeader(t)
+	txPath := "/transactions/by-id/" + txID
+	for _, count := range []int{outputPageSize, outputPageSize + 1, 2 * outputPageSize, 2*outputPageSize + 3} {
+		t.Run(strconv.Itoa(count), func(t *testing.T) {
+			firstSize := ""
+			pinnedGet := func(path string, q url.Values) (json.RawMessage, error) {
+				switch path {
+				case "/blocks/" + id.BlockOne + "/transactions":
+					return mustJSON(t, jsonObject{"items": []jsonObject{{
+						"txid": txID, "input_count": "1", "output_count": strconv.Itoa(count),
+						"location": jsonObject{"block_id": id.BlockOne, "tx_index": "0"},
+					}}}), nil
+				case txPath + "/inputs":
+					return mustJSON(t, jsonObject{"items": []jsonObject{{"kind": "coinbase", "flags": "2", "input_index": "0"}}}), nil
+				case txPath + "/outputs":
+					start := 0
+					if q.Get("cursor") == "" {
+						firstSize = q.Get("page_size")
+					} else if q.Get("page_size") != firstSize {
+						return nil, errors.New("stale_cursor")
+					} else {
+						start, _ = strconv.Atoi(q.Get("cursor"))
+					}
+					size, _ := strconv.Atoi(q.Get("page_size"))
+					end := min(start+size, count)
+					items := make([]jsonObject, 0, size)
+					for i := start; i < end; i++ {
+						items = append(items, jsonObject{"txid": txID, "out_idx": strconv.Itoa(i), "flags": "0", "value": "2"})
+					}
+					page := jsonObject{"items": items, "exhausted": end == count}
+					if end < count {
+						page["next_cursor"] = strconv.Itoa(end)
+					}
+					return mustJSON(t, page), nil
+				}
+				t.Fatalf("unexpected payout lookup %q", path)
+				return nil, nil
+			}
+			payout, _, err := collectOracleCoinbase(pinnedGet, id.BlockOne, id.Binding.Genesis, 1)
+			if err != nil || payout == nil || payout.Int64() != int64(2*count) {
+				t.Fatalf("payout=%v err=%v, want %d", payout, err, 2*count)
+			}
+		})
 	}
 }
 
@@ -683,7 +753,7 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	}
 
 	// 2b. Nuxt client routes fall back to the rewritten index.html; other paths stay 404.
-	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/pool", "/economics", "/branches"} {
+	for _, spa := range []string{"/blocks", "/block/12", "/tx/" + strings.Repeat("a", 64), "/address/txpi1abc", "/token/" + strings.Repeat("b", 64), "/mining", "/pool", "/nodes", "/economics", "/branches"} {
 		if w := doCanon(http.MethodGet, spa, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `<form id="connect" hidden>`) {
 			t.Fatalf("GET %s: expected SPA index fallback, got %d", spa, w.Code)
 		}

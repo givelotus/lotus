@@ -68,15 +68,16 @@ test('recentBlockActivity prepends dashed Next block (Mempool) card when present
   const firstChild = stripWithMempool.firstElementChild;
   assert.ok(firstChild?.classList.contains('block-strip-mempool'));
   assert.match(firstChild.textContent, /Next block/);
+  assert.equal(firstChild.getAttribute('href'), '#/live');
   assert.match(firstChild.textContent, /Mempool/);
   assert.match(firstChild.textContent, /14 txs/);
-  assert.match(firstChild.textContent, /250\.0 kB/);
+  assert.match(firstChild.textContent, /256\.0 kB/);
   assert.match(firstChild.textContent, /Min 1,200 drops\/kB/);
   const bar = firstChild.querySelector('[role="progressbar"]');
   assert.ok(bar);
   assert.equal(bar.getAttribute('aria-valuenow'), '26');
 
-  // High fee rate formats as XPI/kB; zero bytes shows 0% fill bar
+  // High fee rate formats as XPI/kB; an unknown size shows an empty bar
   const highFeeCard = mempoolStripCard({ tx_count: '1', bytes: '0', min_fee_per_kb_atoms: '1500000' });
   assert.match(highFeeCard.textContent, /1 tx/);
   assert.match(highFeeCard.textContent, /Min 1\.5 XPI\/kB/);
@@ -118,8 +119,6 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const view1 = networkAnalytics(
     makeClient({ ...stats, mempool: liveMempool }),
     ctrl1.signal,
-    envelope({}),
-    [block],
     (m) => { observedMempool = m; },
   );
   const main = win.document.querySelector('main');
@@ -127,8 +126,9 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   view1.start();
   await wait(() => main.querySelector('[data-mempool-overview="true"]'));
   const card = main.querySelector('[data-mempool-overview="true"]');
+  assert.equal(card.getAttribute('href'), '#/live');
   assert.match(card.textContent, /Next block \(Mempool\)/);
-  assert.match(card.textContent, /27 txs · 410\.2 kB/);
+  assert.match(card.textContent, /27 txs · 420\.0 kB/);
   assert.match(card.textContent, /Min fee 1,000 drops\/kB/);
   assert.equal(card.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow'), '42');
   assert.deepEqual(observedMempool, liveMempool);
@@ -140,8 +140,6 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   const view2 = networkAnalytics(
     makeClient({ ...stats, mempool: null }),
     ctrl2.signal,
-    envelope({}),
-    [block],
     (m) => { observedNull = m; },
   );
   main.replaceChildren(...view2.elements);

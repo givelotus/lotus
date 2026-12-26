@@ -7,7 +7,7 @@ const HEX64 = /^[0-9a-f]{64}$/;
 /** Client routes served by the SPA. Keep in sync with stats/web.go and server.mjs. */
 export const SPA_ROUTE_PREFIXES = [
   '/stats', '/economics', '/history', '/blocks', '/block/', '/transactions', '/tx/', '/output/',
-  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/pool', '/branches', '/live',
+  '/tokens', '/token/', '/address/', '/watches', '/status', '/mining', '/pool', '/nodes', '/branches', '/live',
 ] as const;
 
 function splitQuery(route: string): [string, string] {
@@ -20,7 +20,7 @@ export function legacyToPath(route: string): string | null {
   const [path, query] = splitQuery(route.startsWith('#') ? route.slice(1) : route);
   if (path === '' || path === '/' || path === '/network') return '/' + query;
   if (path === '/stats' || path === '/history' || path === '/blocks' || path === '/transactions' ||
-      path === '/status' || path === '/watches') return path + query;
+      path === '/status' || path === '/watches' || path === '/live') return path + query;
   if (path === '/price') return '/economics' + query;
   if (path === '/mining-cost') return '/mining' + query;
   if (path === '/assets') return '/tokens' + query;

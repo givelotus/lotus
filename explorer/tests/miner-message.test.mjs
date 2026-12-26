@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeMinerMessage } from '../dist/miner-message.js';
+import { coinbaseMessages, decodeMinerMessage } from '../dist/miner-message.js';
 
 const prefix = '6c6f7475733a76616e6974793a763100';
 const encode = text => prefix + Buffer.from(text, 'utf8').toString('hex');
@@ -21,4 +21,15 @@ test('Unrecognized versions, invalid UTF-8 and forbidden characters stay opaque'
     encode('x\u061c'), encode('x\u200f'), encode('x\u202e'), encode('x\u2067'),
     encode('x\u2028'), encode('x\u2029'),
   ]) assert.equal(decodeMinerMessage(hex), null, hex);
+});
+
+test('both forms of a message show its text alone, never the format tag', () => {
+  const text = 'Let there be light.\n\thttps://example.com';
+  assert.deepEqual(coinbaseMessages(encode(text)), [text]);
+  // A pool miner's message: height, OP_0, the job's tag, the text as a push.
+  const push = Buffer.from([Buffer.byteLength(text)]).toString('hex') + Buffer.from(text).toString('hex');
+  assert.deepEqual(coinbaseMessages('02e8030010' + '11'.repeat(16) + push), [text]);
+  // A tagged payload that is not valid stays hex.
+  for (const hex of [prefix, encode('long\u0000text'), encode('x'.repeat(257))]) assert.deepEqual(coinbaseMessages(hex), []);
+  assert.deepEqual(coinbaseMessages('012100'), []);
 });
