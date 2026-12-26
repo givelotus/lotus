@@ -38,13 +38,12 @@ var accountMetrics = []accountMetric{
 		LEFT JOIN citizens.accounts a ON (a.created_at AT TIME ZONE 'UTC')::date = d::date GROUP BY 1`},
 	{"signed_in_accounts", "Accounts with a session that has not expired.", "",
 		`SELECT count(DISTINCT account_id) FROM citizens.sessions WHERE expires_at > now()`},
-	{"recent_sign_ins", "Accounts whose unexpired session began in the last day, week and month.", "window",
-		`SELECT w.name, count(DISTINCT s.account_id) FROM (VALUES ('1d', interval '1 day'), ('7d', interval '7 days'), ('30d', interval '30 days')) w(name, span)
-		LEFT JOIN citizens.sessions s ON s.created_at > now() - w.span AND s.expires_at > now() GROUP BY 1`},
+	{"sign_ins_last_day", "Accounts that signed in during the last day and have not signed out.", "",
+		`SELECT count(DISTINCT account_id) FROM citizens.sessions WHERE created_at > now() - interval '1 day' AND expires_at > now()`},
 	{"vase_accounts", "Accounts that sign in with a Vase wallet.", "",
 		`SELECT count(DISTINCT account_id) FROM citizens.vase_identities`},
 	{"wallet_link_accounts", "Accounts with a linked wallet address, by network.", "network",
-		`SELECT CASE WHEN address LIKE 'txpi1%' THEN 'testnet' ELSE 'mainnet' END, count(DISTINCT account_id) FROM citizens.wallet_links GROUP BY 1`},
+		`SELECT CASE WHEN address LIKE 'txpi1%' THEN 'testnet' ELSE 'mainnet' END, count(DISTINCT account_id) FROM citizens.wallet_links WHERE address IS NOT NULL GROUP BY 1`},
 	{"passkey_accounts", "Accounts with a passkey.", "",
 		`SELECT count(DISTINCT account_id) FROM citizens.passkeys`},
 	{"handles", "Claimed handles, by network.", "network",
@@ -60,10 +59,11 @@ var accountMetrics = []accountMetric{
 }
 
 type accountMetricsHandler struct {
-	pool *pgxpool.Pool
-	mu   sync.Mutex
-	text string
-	at   time.Time
+	pool   *pgxpool.Pool
+	mu     sync.Mutex
+	text   string
+	at     time.Time
+	failed map[string]bool // metrics whose failure is already logged
 }
 
 func (h *accountMetricsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -71,29 +71,35 @@ func (h *accountMetricsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request
 	defer h.mu.Unlock()
 	if time.Since(h.at) >= accountMetricsEvery {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 8*time.Second)
-		h.text, h.at = readAccountMetrics(ctx, h.pool), time.Now()
+		h.text, h.at = h.read(ctx), time.Now()
 		cancel()
 	}
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(h.text))
 }
 
-// readAccountMetrics leaves out a metric it cannot read, so the dashboard
-// shows a gap instead of a false zero.
-func readAccountMetrics(ctx context.Context, pool *pgxpool.Pool) string {
+// read leaves out a metric it cannot read, so the dashboard shows a gap
+// instead of a false zero.
+func (h *accountMetricsHandler) read(ctx context.Context) string {
 	var out strings.Builder
+	failed := map[string]bool{}
 	for _, metric := range accountMetrics {
-		samples, err := metric.read(ctx, pool)
+		samples, err := metric.read(ctx, h.pool)
 		if err != nil {
-			// 42P01: a feature this deployment has not migrated has no table.
-			var problem *pgconn.PgError
-			if !errors.As(err, &problem) || problem.Code != "42P01" {
-				log.Printf("Citizens account metric %s could not be read", metric.name)
+			failed[metric.name] = true
+			if !h.failed[metric.name] {
+				var problem *pgconn.PgError
+				code := "none"
+				if errors.As(err, &problem) {
+					code = problem.Code
+				}
+				log.Printf("Citizens account metric %s could not be read: PostgreSQL code %s", metric.name, code)
 			}
 			continue
 		}
 		fmt.Fprintf(&out, "# HELP citizens_%[1]s %[2]s\n# TYPE citizens_%[1]s gauge\n%[3]s", metric.name, metric.help, samples)
 	}
+	h.failed = failed
 	return out.String()
 }
 

@@ -28,6 +28,12 @@ func TestAccountMetricsPostgreSQL(t *testing.T) {
 	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
+	for _, migration := range []string{walletLinkNetworksMigration, patreonLinkMigration, citizenProfileMigration,
+		cardOrdersMigration, citizenProfileV2Migration, vaseAuthMigration, handleBindingMigration} {
+		if _, err := pool.Exec(ctx, migration); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// Other tests share this database: compare totals before and after.
 	if _, err := pool.Exec(ctx, "DELETE FROM citizens.accounts WHERE email LIKE '%@metrics.example.test'"); err != nil {
 		t.Fatal(err)
@@ -51,7 +57,7 @@ func TestAccountMetricsPostgreSQL(t *testing.T) {
 		return 0
 	}
 	for _, metric := range accountMetrics {
-		if _, err := metric.read(ctx, pool); err != nil && !strings.Contains(err.Error(), "42P01") {
+		if _, err := metric.read(ctx, pool); err != nil {
 			t.Errorf("%s: %v", metric.name, err)
 		}
 	}
@@ -83,6 +89,13 @@ func TestAccountMetricsPostgreSQL(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// One linked address and one the person removed, which keeps its row.
+	for i, address := range []any{"txpi1p" + strings.Repeat("q", 60), nil} {
+		if _, err := pool.Exec(ctx, `INSERT INTO citizens.wallet_links(account_id, profile_id, checkpoint, address, revision)
+			VALUES ($1, $2, repeat('a', 64), $3, 1)`, signedIn, []string{"linked", "removed"}[i], address); err != nil {
+			t.Fatal(err)
+		}
+	}
 	after := read()
 	for series, want := range map[string]int64{
 		`citizens_accounts{email="verified"}`:   2,
@@ -91,8 +104,10 @@ func TestAccountMetricsPostgreSQL(t *testing.T) {
 		`citizens_signups{window="7d"}`:         2,
 		`citizens_signups{window="30d"}`:        2,
 		`citizens_signups_on_day{day="` + time.Now().Add(-3*24*time.Hour).UTC().Format(time.DateOnly) + `"}`: 1,
-		`citizens_signed_in_accounts`:           1,
-		`citizens_recent_sign_ins{window="1d"}`: 1,
+		`citizens_signed_in_accounts`:                      1,
+		`citizens_sign_ins_last_day`:                       1,
+		`citizens_wallet_link_accounts{network="testnet"}`: 1,
+		`citizens_wallet_link_accounts{network="mainnet"}`: 0,
 	} {
 		if got := value(after, series) - value(before, series); got != want {
 			t.Errorf("%s grew by %d, want %d", series, got, want)
