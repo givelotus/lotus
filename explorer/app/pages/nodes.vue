@@ -89,7 +89,7 @@ onBeforeUnmount(() => {
         </table>
       </UiCard>
       <p class="explorer-muted">
-        Nodes connected to this network's seed, and others it can reach. A node connected only to other nodes is not listed.
+        Nodes connected to this network's seed, and others it has heard of. A node the seed has not heard of is not listed.
         <a href="https://db-ip.com">IP Geolocation by DB-IP</a>
       </p>
     </template>

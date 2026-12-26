@@ -3,10 +3,14 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
+	"slices"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -22,14 +26,16 @@ func getNodes(t *testing.T, cfg webConfig, method string) (int, map[string]any) 
 	return rec.Code, reply
 }
 
-func nodesOrigin(t *testing.T, status int, body string) *url.URL {
+// nodeRPC is a node that accepts the explorer's login on the relay's path.
+func nodeRPC(t *testing.T, body string) *url.URL {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/nodes" {
-			w.WriteHeader(http.StatusNotFound)
+		user, password, _ := r.BasicAuth()
+		sent, _ := io.ReadAll(r.Body)
+		if r.Method != http.MethodPost || r.URL.Path != "/rpc" || user != "explorer" || password != "secret" || string(sent) != nodesRequest {
+			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		w.WriteHeader(status)
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
@@ -37,46 +43,90 @@ func nodesOrigin(t *testing.T, status int, body string) *url.URL {
 	return u
 }
 
-func TestNodesCarryTheirCountry(t *testing.T) {
-	origin := nodesOrigin(t, http.StatusOK, fmt.Sprintf(`{"observed_at":%d,"nodes":[
-		{"address":"8.8.8.8","name":"seed.example","version":"Lotus:20.0.0","connected_since":1798181778},
-		{"address":"2600::1"},{"address":"203.0.113.9","version":"Lotus:20.0.1"}]}`, time.Now().Unix()))
-	code, reply := getNodes(t, webConfig{chronikOrigin: origin}, http.MethodGet)
-	if code != http.StatusOK {
-		t.Fatalf("%d %v", code, reply)
+const nodesAnswer = `[
+	{"id":2,"error":null,"result":[{"address":"seed.example"},{"address":"open.example"},{"address":"connected.example"},
+		{"address":"impostor.example"},{"address":"private.example"},{"address":"gone.example"},{"address":"1.0.0.1"}]},
+	{"id":0,"error":null,"result":{"subversion":"/Lotus:20.0.0/","localaddresses":[{"address":"seed.example"}]}},
+	{"id":1,"error":null,"result":[
+		{"addr":"8.8.8.8:5","subver":"/Lotus:20.0.1/","services":"0000000000000409","conntime":200},
+		{"addr":"8.8.8.8:6","subver":"/Lotus:20.0.1/","services":"0000000000000409","conntime":100},
+		{"addr":"[2600::1]:7","subver":"/Lotus:20.0.2/","services":"0000000000000409","conntime":300},
+		{"addr":"dialed.example:10605","subver":"/Lotus:20.0.1/","services":"0000000000000409","conntime":400},
+		{"addr":"1.1.1.1:8","subver":"/Wallet:1/","services":"0000000000000400","conntime":1},
+		{"addr":"1.0.0.2:8","subver":"","services":"0000000000000409","conntime":1},
+		{"addr":"10.70.0.11:9","subver":"/Lotus:20.0.0/","services":"0000000000000409","conntime":1}]}]`
+
+func TestNodesFromTheSeed(t *testing.T) {
+	reader := newNodesReader(nodeRPC(t, nodesAnswer), "secret")
+	names := map[string]string{"seed.example": "9.9.9.9", "open.example": "4.4.4.4", "connected.example": "8.8.8.8",
+		"impostor.example": "9.9.9.9", "private.example": "10.0.0.1", "dialed.example": "4.2.2.2"}
+	reader.lookup = func(_ context.Context, host string) ([]netip.Addr, error) {
+		if address, ok := names[host]; ok {
+			return []netip.Addr{netip.MustParseAddr(address)}, nil
+		}
+		return nil, errors.New("no such host")
 	}
-	nodes := reply["data"].(map[string]any)["nodes"].([]any)
-	first, second, third := nodes[0].(map[string]any), nodes[1].(map[string]any), nodes[2].(map[string]any)
-	if first["country"] != "US" || first["name"] != "seed.example" || first["version"] != "Lotus:20.0.0" || first["connected_since"] != 1798181778.0 {
-		t.Fatalf("first: %v", first)
+	list, err := reader.read(context.Background())
+	if err != nil {
+		t.Fatal(err)
 	}
-	if second["country"] != "US" || second["version"] != nil {
-		t.Fatalf("second: %v", second)
+	for i := range list.Nodes {
+		if list.Nodes[i].Country == "" {
+			t.Errorf("no country for %s", list.Nodes[i].Address)
+		}
+		list.Nodes[i].Country = ""
 	}
-	// A documentation address is in no country: it is listed without one.
-	if third["address"] != "203.0.113.9" || third["country"] != nil {
-		t.Fatalf("third: %v", third)
+	want := []networkNode{
+		{Address: "9.9.9.9", Name: "seed.example", Version: "Lotus:20.0.0"},
+		{Address: "8.8.8.8", Name: "connected.example", Version: "Lotus:20.0.1", ConnectedSince: 100},
+		{Address: "2600::1", Version: "Lotus:20.0.2", ConnectedSince: 300},
+		{Address: "4.2.2.2", Version: "Lotus:20.0.1", ConnectedSince: 400},
+		{Address: "4.4.4.4", Name: "open.example"},
+		{Address: "1.0.0.1"},
+	}
+	if !slices.Equal(list.Nodes, want) {
+		t.Fatalf("got %+v", list.Nodes)
 	}
 }
 
-func TestNodesUnavailable(t *testing.T) {
-	for _, origin := range []*url.URL{
-		nodesOrigin(t, http.StatusNotFound, ``),
-		nodesOrigin(t, http.StatusOK, `not json`),
-		nodesOrigin(t, http.StatusOK, `{"observed_at":1}`),
-		nodesOrigin(t, http.StatusOK, fmt.Sprintf(`{"observed_at":%d,"nodes":[{"address":"<b>"}]}`, time.Now().Unix())),
-		nodesOrigin(t, http.StatusOK, fmt.Sprintf(`{"observed_at":%d,"nodes":[]}`, time.Now().Add(-11*time.Minute).Unix())),
-	} {
-		code, reply := getNodes(t, webConfig{chronikOrigin: origin}, http.MethodGet)
-		if code != http.StatusServiceUnavailable || reply["error"].(map[string]any)["code"] != "nodes_unavailable" {
-			t.Fatalf("%d %v", code, reply)
+func TestNodesStalledNamesDoNotHideOthers(t *testing.T) {
+	reader := newNodesReader(nil, "")
+	reader.lookup = func(ctx context.Context, host string) ([]netip.Addr, error) {
+		if host == "good.example" {
+			return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+		}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	entries := slices.Repeat([]advertised{{"stalled.example"}}, nodesLookups)
+	found := reader.resolve(context.Background(), append(entries, advertised{"good.example"}))
+	if !found[nodesLookups].IsValid() {
+		t.Fatal("a name after the stalled ones was not looked up")
+	}
+}
+
+func TestNodesRoute(t *testing.T) {
+	empty := `[{"id":0,"result":{"subversion":"","localaddresses":[]}},{"id":1,"result":[]},{"id":2,"result":[]}]`
+	cfg := webConfig{chronikOrigin: nodeRPC(t, empty), nodesRPCPassword: "secret"}
+	if code, reply := getNodes(t, cfg, http.MethodGet); code != http.StatusOK || reply["data"].(map[string]any)["nodes"] == nil {
+		t.Fatalf("%d %v", code, reply)
+	}
+	if code, _ := getNodes(t, cfg, http.MethodPost); code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST: %d", code)
+	}
+	cfg.nodesRPCPassword = "wrong"
+	if code, reply := getNodes(t, cfg, http.MethodGet); code != http.StatusServiceUnavailable || reply["error"].(map[string]any)["code"] != "nodes_unavailable" {
+		t.Fatalf("refused login: %d %v", code, reply)
+	}
+	for _, body := range []string{`not json`, `[]`, `[{"id":0,"result":{}},{"id":0,"result":{}},{"id":2,"result":[]}]`,
+		`[{"id":0,"result":{}},{"id":1,"result":null,"error":{"code":-32601}},{"id":2,"result":[]}]`} {
+		if code, _ := getNodes(t, webConfig{chronikOrigin: nodeRPC(t, body), nodesRPCPassword: "secret"}, http.MethodGet); code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: %d", body, code)
 		}
 	}
-	if code, _ := getNodes(t, webConfig{}, http.MethodGet); code != http.StatusNotFound {
+	// Without a login for this network there is no list to serve.
+	if code, _ := getNodes(t, webConfig{chronikOrigin: cfg.chronikOrigin}, http.MethodGet); code != http.StatusNotFound {
 		t.Fatalf("unconfigured: %d", code)
-	}
-	if code, _ := getNodes(t, webConfig{chronikOrigin: nodesOrigin(t, http.StatusOK, `{}`)}, http.MethodPost); code != http.StatusMethodNotAllowed {
-		t.Fatalf("POST: %d", code)
 	}
 }
 
@@ -88,7 +138,7 @@ func TestNodesFailureIsShared(t *testing.T) {
 	}))
 	defer srv.Close()
 	origin, _ := url.Parse(srv.URL)
-	reader, now := newNodesReader(origin), time.Now()
+	reader, now := newNodesReader(origin, "secret"), time.Now()
 	reader.now = func() time.Time { return now }
 	for i := 0; i < 3; i++ {
 		if _, err := reader.read(context.Background()); err == nil {

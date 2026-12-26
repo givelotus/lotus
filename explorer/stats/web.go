@@ -116,6 +116,7 @@ type webConfig struct {
 	chronikAPIPrefix string
 	statsOrigin      *url.URL
 	poolOrigin       *url.URL
+	nodesRPCPassword string
 	staticDir        string
 	profileRegistry  string
 	statsDatabaseURL string
@@ -292,6 +293,7 @@ func parseWebConfig(args []string, getenv func(string) string, staticFS fs.FS) (
 		cfg.poolOrigin = u
 	}
 
+	cfg.nodesRPCPassword = getenv("NODES_RPC_PASSWORD")
 	cfg.statsDatabaseURL = getenv("STATS_DATABASE_URL")
 	cfg.managedSuffix = getenv("STATS_MANAGED_ROLE_SUFFIX")
 	liveEnv := strings.ToLower(strings.TrimSpace(getenv("EXPLORER_LIVE_TRAFFIC")))
@@ -775,7 +777,9 @@ func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handl
 	}
 	if cfg.chronikOrigin != nil {
 		srv.proxy = newChronikProxy(cfg, statsRead)
-		srv.nodes = newNodesReader(cfg.chronikOrigin)
+		if cfg.nodesRPCPassword != "" {
+			srv.nodes = newNodesReader(cfg.chronikOrigin, cfg.nodesRPCPassword)
+		}
 	}
 	if cfg.poolOrigin != nil {
 		srv.pool = newPoolReader(cfg.poolOrigin)

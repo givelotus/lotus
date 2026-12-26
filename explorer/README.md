@@ -160,8 +160,11 @@ e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 s
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
 route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable.
 `/nodes` lists the nodes each network's seed knows with their full IP address, country and
-version, from `GET /api/v1/explorer/nodes` ([stats/nodes.go](stats/nodes.go)): the server reads
-`<CHRONIK_ORIGIN>/nodes`, a file the seed's private relay serves, and looks up each country in
+version, from `GET /api/v1/explorer/nodes` ([stats/nodes.go](stats/nodes.go)): the server asks the
+seed's node over RPC, at `<CHRONIK_ORIGIN>/rpc` on its private relay, with the login `explorer`
+and the password in `NODES_RPC_PASSWORD` (per network, e.g. `TESTNET_NODES_RPC_PASSWORD`). The node
+lets that login call only `getnetworkinfo`, `getpeerinfo` and `getnodeaddresses`. Without a
+password the route answers `404` and the page says Unavailable. The server looks up each country in
 `stats/country.mmdb.gz`. That file is DB-IP's free monthly
 [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database (CC BY 4.0; the page
 must link to db-ip.com). It is kept here because the publisher deletes old months; to update it, replace
