@@ -408,12 +408,17 @@ describe('index status page', () => {
     await router.isReady();
     const wrapper = mount(StatusPage, { global: { plugins: [router] } });
     await settle();
-    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
-    expect(rows).toMatchObject({ Status: 'Ready', 'Indexed height': '11', 'Node height': '11', Coverage: 'Blocks 0–11 · Complete', Generation: '21' });
-    expect(rows.Enabled).toContain('Blocks');
-    expect(rows.Disabled).toContain('Price oracle');
-    expect(wrapper.findAll('h3').map(h3 => h3.text())).toEqual(['Index', 'Network', 'Limits']);
-    expect(wrapper.text()).not.toContain('Node tip');
+    const tiles = Object.fromEntries(wrapper.findAll('.stat-tile').map(tile => [tile.find('.stat-tile__label').text(),
+      [tile.find('.stat-tile__value').text(), tile.find('.stat-tile__detail').text()]]));
+    expect(tiles).toEqual({ Status: ['Ready', 'Up to date with the node'], 'Latest block': ['11', ''],
+      History: ['Complete', 'Blocks 0–11'], 'Next block can hold': ['32.00 MB', ''] });
+    const features = wrapper.findAll('.status-feature').map(f => f.text());
+    expect(features[0]).toBe('Blocks');
+    expect(features).toContain('Price oracle · off');
+    const details = wrapper.find('[data-testid="status-details"]');
+    expect(details.attributes('open')).toBeUndefined();
+    expect(details.text()).toContain('synthetic-epoch');
+    expect(details.text()).not.toContain('Node block hash');
     expect(wrapper.find('[data-testid="status-loading"]').exists()).toBe(false);
     wrapper.unmount();
   });
@@ -431,15 +436,17 @@ describe('index status page', () => {
     release(Response.json(status({ ready: false, reason: 'catching_up', indexed_anchor: anchor('9'),
       coverage: { from_height: '0', through_height: '9', complete: false, scope: 'canonical_confirmed' } })));
     await settle();
-    const rows = Object.fromEntries(wrapper.findAll('dt').map(dt => [dt.text(), (dt.element.nextElementSibling as HTMLElement).textContent]));
-    expect(rows).toMatchObject({ Status: 'Not ready · Catching up', 'Indexed height': '9', 'Node height': '11', Coverage: 'Blocks 0–9 · Incomplete' });
+    const text = wrapper.find('.stat-grid').text();
+    expect(text).toContain('Not ready');
+    expect(text).toContain('Catching up · 2 blocks behind the node');
+    expect(text).toContain('Incomplete');
     wrapper.unmount();
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 500 })));
     const failed = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
     await settle();
     expect(useExplorer().state.notice?.error).toBe(true);
-    expect(failed.find('.explorer-records').exists()).toBe(false);
+    expect(failed.find('.stat-grid').exists()).toBe(false);
     expect(failed.find('[data-testid="status-loading"]').exists()).toBe(false);
     failed.unmount();
   });

@@ -49,6 +49,9 @@ function submitConnect() {
           <span>Lotus Explorer</span>
         </NuxtLink>
         <UiBadge class="explorer-network" :label="config.networkLabel" outline rounded data-testid="network-label" />
+        <UiButton class="explorer-support" href="https://lotus.net/donate/" outline rounded no-caps aria-label="Support Lotus">
+          ♥<span class="explorer-support__text">&nbsp;Support Lotus</span>
+        </UiButton>
         <NetworkSelector />
         <ExplorerSearch />
       </div>
@@ -62,7 +65,6 @@ function submitConnect() {
         >
           {{ item.label }}
         </NuxtLink>
-        <a href="https://lotus.net/donate/" class="explorer-nav__link explorer-nav__link--external">Support</a>
       </nav>
       <form v-if="!config.pinned" class="explorer-connect" @submit.prevent="submitConnect">
         <UiInput v-model="base" type="url" label="Configured Chronik API origin" dense hide-bottom-space />
@@ -93,6 +95,7 @@ function submitConnect() {
 
     <footer class="explorer-footer">
       <div class="explorer-footer__links">
+        <a href="https://lotus.net/donate/">Support Lotus</a>
         <a href="https://lotus.net/">Back to Lotus.net</a>
         <a href="https://wallet.lotus.net/live.html">Vase wallet</a>
       </div>

@@ -218,7 +218,8 @@ export function buildCloudScene(data: MempoolCloudData, options: MempoolCloudOpt
     const angle = rng() * Math.PI * 2;
     const speed = (compact ? 0.016 : 0.02) * (0.65 + rng() * 0.7);
     const toneRoll = rng();
-    const tone: ParticleTone = toneRoll < 0.18 ? 'emerald' : (toneRoll < 0.52 ? 'rose' : 'pink');
+    // Green means Snowstorm has agreed on a transaction. Totals do not say that, so no dot is green here.
+    const tone: ParticleTone = toneRoll < 0.52 ? 'rose' : 'pink';
     const radius = compact
       ? 1.35 + rng() * 1.15 + densityBoost * 0.35
       : 1.85 + rng() * 1.75 + densityBoost * 0.65;
@@ -231,7 +232,7 @@ export function buildCloudScene(data: MempoolCloudData, options: MempoolCloudOpt
       phase: rng() * Math.PI * 2,
       radius,
       tone,
-      frozen: tone === 'emerald',
+      frozen: false,
     });
   }
 
@@ -321,43 +322,6 @@ function drawScene(
   emeraldNebula.addColorStop(1, 'rgba(74, 222, 128, 0)');
   ctx.fillStyle = emeraldNebula;
   ctx.fillRect(0, 0, width, height);
-
-  if (scene.mode === 'empty') {
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const baseRadius = Math.min(width, height) * (compact ? 0.26 : 0.24);
-    const pulse = (Math.sin(elapsedSec * 1.45) + 1) * 0.5;
-
-    // Calm expanding single-ring idle pulse
-    const ringRadius = baseRadius + pulse * (compact ? 5 : 11);
-    ctx.beginPath();
-    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(244, 114, 182, ${(0.34 - pulse * 0.2).toFixed(3)})`;
-    ctx.lineWidth = compact ? 1 : 1.25;
-    ctx.stroke();
-
-    // Inner steady ring
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius * 0.62, 0, Math.PI * 2);
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.22)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // Soft center glow & core
-    const coreGlow = ctx.createRadialGradient(cx, cy, 0, cx, cy, baseRadius * 0.9);
-    coreGlow.addColorStop(0, 'rgba(244, 114, 182, 0.38)');
-    coreGlow.addColorStop(1, 'rgba(244, 114, 182, 0)');
-    ctx.fillStyle = coreGlow;
-    ctx.beginPath();
-    ctx.arc(cx, cy, baseRadius * 0.9, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(cx, cy, compact ? 2 : 2.6, 0, Math.PI * 2);
-    ctx.fillStyle = PALETTE.pink.core;
-    ctx.fill();
-    return;
-  }
 
   const positions = scene.particles.map((p) => particlePosition(p, elapsedSec, width, height, compact));
 
