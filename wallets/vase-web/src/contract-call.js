@@ -790,12 +790,13 @@ function isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) {
     coin.paths.length === 1 &&
     coin.paths[0].length === 2 &&
     coin.paths[0][0] === 0 &&
-    coin.paths[0][1] === 1 &&
-    ownsRoot(coin.branches[1]) &&
-    (coin.branches[0] === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ||
-      coin.branches[0] === tokenRulesByTokenId?.get(coin.tokenId))
+    coin.paths[0][1] === 1
   ) {
-    return true;
+    const knownRules = tokenRulesByTokenId?.get(coin.tokenId.toLowerCase())?.toLowerCase();
+    if (!knownRules) return false;
+    const b0 = coin.branches[0]?.toLowerCase();
+    const b1 = coin.branches[1]?.toLowerCase();
+    return (ownsRoot(b0) && b1 === knownRules) || (ownsRoot(b1) && b0 === knownRules);
   }
   return false;
 }
@@ -822,6 +823,8 @@ function computeTransactionAccounting({
   const unsignedTokenEntries = new Map();
   let unsignedUnbudgetedNative = 0n;
   const unsignedUnbudgetedToken = new Map();
+  const ruledInputTokenIds = new Set();
+  const unruledTokenIds = new Set();
 
   for (const pi of preparedInputs) {
     const coin = pi.coin;
@@ -842,11 +845,26 @@ function computeTransactionAccounting({
       signedContractInputCount += 1;
     }
     const isUnsignedContractInput = !hasWalletSig;
-    const inputExclusions = [];
+    const coinRules = coin.tokenId
+      ? tokenRulesByTokenId?.get(coin.tokenId.toLowerCase())?.toLowerCase()
+      : undefined;
     if (coin.tokenId) {
-      const rules = tokenRulesByTokenId?.get(coin.tokenId);
-      if (rules) inputExclusions.push(rules);
+      const tid = coin.tokenId.toLowerCase();
+      const hasKnownRules =
+        Boolean(coinRules) &&
+        Array.isArray(pi.path) &&
+        pi.path.some((idx) => coin.branches?.[idx]?.toLowerCase() === coinRules);
+      if (hasKnownRules) {
+        ruledInputTokenIds.add(tid);
+      } else {
+        unruledTokenIds.add(tid);
+      }
     }
+    // Keep transfer-rules roots inside executedInputRoots so a continuation output
+    // carrying a transfer-rules branch can ONLY draw budget from inputs that themselves
+    // carried that rules branch (prevents a 1-atom ruled input from poisoning an unruled
+    // token's continuation budget).
+    const inputExclusions = [];
     for (const idx of pi.path ?? []) {
       const b = coin.branches?.[idx];
       if (typeof b === 'string' && ownsRoot(b)) inputExclusions.push(b);
@@ -855,7 +873,8 @@ function computeTransactionAccounting({
       [{ branches: coin.branches, spendPath: pi.path }],
       inputExclusions,
     );
-    if (executedInputRoots.size > 0 && coin.value > 0n) {
+    const hasNonRulesContractRoot = [...executedInputRoots].some((r) => r !== coinRules);
+    if (hasNonRulesContractRoot && coin.value > 0n) {
       const entry = { executedRoots: executedInputRoots, remainingAtoms: coin.value };
       if (coin.tokenId) {
         let tokenEntries = remainingTokenBudget.get(coin.tokenId);
@@ -892,18 +911,40 @@ function computeTransactionAccounting({
 
   for (const coin of walletCoins) {
     if (coin.tokenId) {
+      const tid = coin.tokenId.toLowerCase();
+      const knownRules = tokenRulesByTokenId?.get(tid)?.toLowerCase();
+      if (knownRules && coin.transferRulesRoot?.toLowerCase() === knownRules) {
+        ruledInputTokenIds.add(tid);
+      } else {
+        unruledTokenIds.add(tid);
+      }
       tokenDeltaMap.set(coin.tokenId, (tokenDeltaMap.get(coin.tokenId) ?? 0n) - coin.value);
     } else {
       walletInNative += coin.value;
     }
   }
 
+  // Only treat a 2-branch [rulesRoot, walletRoot] token output as wallet-owned when
+  // ALL spent inputs of that tokenId were verified to carry rulesRoot (never when any
+  // spent input of that tokenId was unruled).
+  const verifiedOutputTokenRules = new Map();
+  if (tokenRulesByTokenId) {
+    for (const [tid, rules] of tokenRulesByTokenId.entries()) {
+      const lowerTid = tid.toLowerCase();
+      if (!unruledTokenIds.has(lowerTid) && ruledInputTokenIds.has(lowerTid)) {
+        verifiedOutputTokenRules.set(lowerTid, rules.toLowerCase());
+      }
+    }
+  }
+
   for (const out of allOutputs) {
-    const toWallet = isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId);
+    const toWallet = isWalletOwnedCoin(out, ownsRoot, verifiedOutputTokenRules);
     const excludedContractRoots = [];
-    if (out.tokenId) {
-      const tokenRules = tokenRulesByTokenId?.get(out.tokenId);
-      if (tokenRules) excludedContractRoots.push(tokenRules);
+    const tokenRules = out.tokenId
+      ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
+      : undefined;
+    if (tokenRules) {
+      excludedContractRoots.push(tokenRules);
     }
     for (const b of out.branches ?? []) {
       if (typeof b === 'string' && ownsRoot(b)) {
@@ -921,10 +962,23 @@ function computeTransactionAccounting({
     const toContract = outContractRoots.size > 0;
     let unbackedContinuation = 0n;
     if (toContract) {
+      const budgetBackingRoots = new Set(outContractRoots);
+      if (out.tokenId && tokenRules) {
+        const carriesTokenRules =
+          Array.isArray(out.paths) &&
+          out.paths.some(
+            (p) =>
+              Array.isArray(p) &&
+              p.some((idx) => out.branches?.[idx]?.toLowerCase() === tokenRules),
+          );
+        if (carriesTokenRules) {
+          budgetBackingRoots.add(tokenRules);
+        }
+      }
       const budgetEntries = out.tokenId
         ? (remainingTokenBudget.get(out.tokenId) ?? [])
         : remainingNativeBudget;
-      unbackedContinuation = drawContinuationBudget(outContractRoots, out.value, budgetEntries);
+      unbackedContinuation = drawContinuationBudget(budgetBackingRoots, out.value, budgetEntries);
     }
     if (out.tokenId) {
       if (toWallet) {
