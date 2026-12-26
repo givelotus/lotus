@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "Pelajari lebih dalam",
       "whyLotus": "Mengapa Lotus? (desain lengkap dan kompromi jujur)",
-      "essay": "Baca esai Shammah Chancellor tentang Bitcoin dan pembayaran sehari-hari",
+      "essay": "Baca esai kami tentang Bitcoin dan pembayaran sehari-hari",
       "research": "Jelajahi makalah riset di balik Lotus",
       "developers": "Telusuri spesifikasi protokol & alat pengembang Lotus"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "Tulisan",
-    "metaDescription": "Esai-esai Shammah Chancellor tentang uang yang etis, mata uang fiat, Bitcoin, Lotus, dan Rapture.",
+    "metaDescription": "Esai-esai tentang uang yang etis, mata uang fiat, Bitcoin, Lotus, dan Rapture.",
     "heading": "Tulisan",
     "lead": "Kebanyakan orang tidak pernah berpikir bahwa mereka punya pilihan soal uang yang digunakan. Ada dolar, dan seolah hanya itu saja. Esai-esai ini mengurai mengapa uang adalah keputusan etis, di mana Bitcoin menemui batasnya, dan mengapa kami membangun Lotus serta Rapture.",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Lotusia adalah komunitas di balik Lotus. Namanya berasal dari Kerajaan Surga dalam Alkitab, yang dipahami di sini sebagai kebiasaan sehari-hari alih-alih janji yang jauh: perhatikan dampak pilihan ekonomi Anda terhadap orang-orang di sekitar Anda, dan bangun alat yang lebih baik dengan apa yang ada di tangan Anda.",
       "p2": "Kami membagikan koin awal kepada pendatang baru dan membayar imbalan yang adil untuk pekerjaan pada kode terbuka. Anda tidak perlu memiliki keyakinan yang sama untuk ikut serta. Siapa pun yang ingin membangun atau berdagang dengan Lotus dipersilakan bergabung.",
       "quote": "“Aturan yang lebih baik melayani komunitas; aturan tidak menciptakan hati yang setia.”",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "Baca Money, Allegiance, and the Kingdom of Heaven"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "Klaim halaman ",
     "introAfter": " opsional sehingga memindai kode QR di bagian belakang kartu Anda memungkinkan orang membayar Anda dalam XPI, membuka Vase, dan mengunjungi tautan Anda. Bersifat privat sampai Anda memublikasikannya.",
     "handleLabel": "Handle (3–24 karakter)",
-    "handlePlaceholder": "mis. shammah",
+    "handlePlaceholder": "mis. lily",
     "displayNameLabel": "Nama tampilan di kartu",
     "displayNamePlaceholder": "Citizen Lotusia",
     "cityLabel": "Kota atau cabang lokal",
@@ -3782,7 +3782,7 @@
       "namingNever": "Jangan tambahkan awalan \"V2\" atau \"v2\" pada Lotus maupun alat atau paket Lotus mana pun.",
       "namingUntranslated": "Biarkan Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, dan Lotusia tetap tanpa diterjemahkan di setiap bahasa.",
       "trademarkTitle": "Atribusi Merek Dagang",
-      "trademarkBody": "\"Lotus\" adalah merek dagang milik Shammah Chancellor. Semua repositori dan distribusi resmi di bawah givelotus/ menggunakan merek ini dengan izin.",
+      "trademarkBody": "\"Lotus\" adalah merek dagang. Semua repositori dan distribusi resmi di bawah givelotus/ menggunakan merek ini dengan izin.",
       "usageNote": "Direktori pihak ketiga, dompet, bursa, dan media pers dapat menggunakan aset ini untuk merujuk secara akurat kepada Lotus (XPI)."
     },
     "press": {

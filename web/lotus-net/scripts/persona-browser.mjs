@@ -222,7 +222,7 @@ const personas = [
     name: 'First-time reader following the Bitcoin reading trail', width: 390,
     async visit(page) {
       await follow(page, 'Learn', '/learn/');
-      await follow(page, 'Read Shammah Chancellor’s essay on Bitcoin and everyday payments', '/writing/bitcoins-real-breakthrough/');
+      await follow(page, 'Read our essay on Bitcoin and everyday payments', '/writing/bitcoins-real-breakthrough/');
       await page.getByRole('heading', { name: /Bitcoin.s Real Breakthrough/ }).waitFor();
       assert.equal(await page.locator('time').getAttribute('datetime'), '2026-01-17');
       assert.equal(await page.locator('main a[href*="substack.com"]').count(), 0);

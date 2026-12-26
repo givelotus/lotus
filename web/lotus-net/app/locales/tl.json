@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "Palalimin ang kaalaman",
       "whyLotus": "Bakit Lotus? (buong disenyo at tapat na mga kompromiso)",
-      "essay": "Basahin ang sanaysay ni Shammah Chancellor tungkol sa Bitcoin at pang-araw-araw na pagbabayad",
+      "essay": "Basahin ang aming sanaysay tungkol sa Bitcoin at pang-araw-araw na pagbabayad",
       "research": "Tuklasin ang mga research paper sa likod ng Lotus",
       "developers": "Tingnan ang mga espesipikasyon ng Lotus protocol at mga developer tool"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "Mga Sulatin",
-    "metaDescription": "Mga sanaysay ni Shammah Chancellor tungkol sa etikal na pera, fiat currency, Bitcoin, Lotus, at Rapture.",
+    "metaDescription": "Mga sanaysay tungkol sa etikal na pera, fiat currency, Bitcoin, Lotus, at Rapture.",
     "heading": "Mga Sulatin",
     "lead": "Karamihan sa mga tao ay hindi kailanman nag-iisip na may pagpipilian sila sa perang ginagamit nila. May dolyar, at parang hanggang doon na lang. Tinatalakay ng mga sanaysay na ito kung bakit isang etikal na desisyon ang pera, saan umabot sa hangganan ang Bitcoin, at bakit namin binuo ang Lotus at Rapture.",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Ang Lotusia ang komunidad sa likod ng Lotus. Galing ang pangalan sa Kaharian ng Langit sa Bibliya, na inuunawa rito bilang araw-araw na gawi sa halip na malayong pangako: tingnan kung ano ang epekto ng iyong mga pasyang pang-ekonomiya sa mga tao sa paligid mo, at bumuo ng mas mahusay na kasangkapan gamit ang nasa kamay mo.",
       "p2": "Nagbibigay kami ng panimulang coin sa mga baguhan at nagbabayad nang patas para sa trabaho sa open code. Hindi mo kailangang kapareho namin ng pananampalataya para sumali. Bukas ito sa sinumang gustong bumuo o makipagkalakalan gamit ang Lotus.",
       "quote": "“Ang mas mabuting mga panuntunan ay naglilingkod sa komunidad; hindi sila lumilikha ng tapat na puso.”",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "Basahin ang Pera, Katapatan, at ang Kaharian ng Langit"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "Kumuha ng opsyonal na pahinang ",
     "introAfter": " upang kapag na-scan ang QR code sa likod ng iyong card ay mabayaran ka ng mga tao sa XPI, mabuksan ang Vase, at mabisita ang iyong mga link. Pribado hanggang sa ilathala mo.",
     "handleLabel": "Handle (3–24 na karakter)",
-    "handlePlaceholder": "hal. shammah",
+    "handlePlaceholder": "hal. lily",
     "displayNameLabel": "Pangalang ipapakita sa card",
     "displayNamePlaceholder": "Lotusia Citizen",
     "cityLabel": "Lungsod o lokal na chapter",
@@ -3782,7 +3782,7 @@
       "namingNever": "Huwag maglagay ng unlaping \"V2\" o \"v2\" sa Lotus o sa alinmang tool o package ng Lotus.",
       "namingUntranslated": "Panatilihing hindi isinasalin ang Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, at Lotusia sa bawat wika.",
       "trademarkTitle": "Atribusyon ng Trademark",
-      "trademarkBody": "Ang \"Lotus\" ay isang trademark na pagmamay-ari ni Shammah Chancellor. Lahat ng repositoryo at opisyal na distribusyon sa ilalim ng givelotus/ ay gumagamit ng marka nang may pahintulot.",
+      "trademarkBody": "Ang \"Lotus\" ay isang trademark. Lahat ng repositoryo at opisyal na distribusyon sa ilalim ng givelotus/ ay gumagamit ng marka nang may pahintulot.",
       "usageNote": "Maaaring gamitin ng mga third-party na direktoryo, wallet, exchange, at press outlet ang mga asset na ito upang tumpak na tukuyin ang Lotus (XPI)."
     },
     "press": {

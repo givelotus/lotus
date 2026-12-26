@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "더 깊이 알아보기",
       "whyLotus": "왜 Lotus인가? (전체 설계와 솔직한 트레이드오프)",
-      "essay": "비트코인과 일상 결제에 관한 Shammah Chancellor의 에세이 읽기",
+      "essay": "비트코인과 일상 결제에 관한 에세이 읽기",
       "research": "Lotus의 바탕이 된 연구 논문 살펴보기",
       "developers": "Lotus 프로토콜 명세 및 개발자 도구 둘러보기"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "아티클",
-    "metaDescription": "윤리적 화폐, 법정화폐, Bitcoin, Lotus, Rapture에 관한 Shammah Chancellor의 에세이 모음.",
+    "metaDescription": "윤리적 화폐, 법정화폐, Bitcoin, Lotus, Rapture에 관한 에세이 모음.",
     "heading": "아티클",
     "lead": "대부분의 사람은 자신이 쓸 돈을 선택할 수 있다고 생각해 본 적이 없습니다. 달러가 있고, 그게 전부인 듯 보이니까요. 이 에세이들은 화폐가 왜 윤리적 선택인지, Bitcoin이 어디서 한계에 부딪혔는지, 그리고 우리가 왜 Lotus와 Rapture를 만들었는지 차근차근 짚어 나갑니다.",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Lotusia는 Lotus를 이끄는 커뮤니티입니다. 이름은 성경의 하늘나라에서 왔지만, 여기서는 먼 약속이 아니라 일상의 습관으로 받아들입니다. 나의 경제적 선택이 주변 사람들에게 어떤 영향을 미치는지 살피고, 지금 손에 쥔 것으로 더 나은 도구를 만드는 것입니다.",
       "p2": "우리는 새로 온 이들에게 입문용 코인을 나누고 오픈 코드 작업에 공정한 대가를 지급합니다. 참여하기 위해 우리의 신앙을 공유할 필요는 없습니다. Lotus로 만들거나 거래하고 싶은 누구나 환영합니다.",
       "quote": "“더 나은 규칙은 공동체를 섬길 뿐, 신실한 마음을 만들어 내지는 못한다.”",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "돈, 충성, 그리고 천국 읽기"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "선택적으로 ",
     "introAfter": " 페이지를 만들어 카드 뒷면의 QR 코드를 스캔한 사람들이 회원님께 XPI로 결제하고, Vase를 열고, 회원님의 링크를 방문할 수 있게 하세요. 공개하기 전까지는 비공개로 유지됩니다.",
     "handleLabel": "핸들 (3–24자)",
-    "handlePlaceholder": "예: shammah",
+    "handlePlaceholder": "예: lily",
     "displayNameLabel": "카드 표시 이름",
     "displayNamePlaceholder": "Lotusia Citizen",
     "cityLabel": "도시 또는 지역 지부",
@@ -3782,7 +3782,7 @@
       "namingNever": "Lotus나 어떤 Lotus 도구·패키지에도 \"V2\" 또는 \"v2\" 접두사를 붙이지 마세요.",
       "namingUntranslated": "모든 언어에서 Lotus, XPI, Vase, Rapture, Explorer, Snowstorm, Lotusia는 번역하지 않고 그대로 표기하세요.",
       "trademarkTitle": "상표권 표시",
-      "trademarkBody": "\"Lotus\"는 Shammah Chancellor가 소유한 상표입니다. givelotus/ 아래의 모든 저장소와 공식 배포판은 허가를 받아 이 상표를 사용합니다.",
+      "trademarkBody": "\"Lotus\"는 상표입니다. givelotus/ 아래의 모든 저장소와 공식 배포판은 허가를 받아 이 상표를 사용합니다.",
       "usageNote": "외부 디렉터리, 지갑, 거래소 및 언론 매체는 이 자산을 사용하여 Lotus (XPI)를 정확하게 지칭할 수 있습니다."
     },
     "press": {
