@@ -60,6 +60,12 @@ import {
   refundExpiredResponderSwaps,
 } from '../src/cross-chain-rpc.js';
 import {
+  SUPPORTED_METHODS as EXTENSION_SUPPORTED_METHODS,
+  canAttemptSilentFulfill,
+  createBackgroundController,
+  validateBrowserConnectRequest,
+} from '../extension/background.js';
+import {
   applyVasePairingBundleData,
   buildVaseStateBundleBytes,
   collectLocalWalletState,
@@ -1682,4 +1688,217 @@ test('A4-Vase: CrossChainApproval.vue displays refund date in plain English befo
   assert.match(approvalSrc, /formatPlainEnglishDate/);
   assert.match(approvalSrc, /formatPlainEnglishDurationFromNow/);
   assert.match(approvalSrc, /stays locked until/);
+});
+
+test('extension background SUPPORTED_METHODS & validateBrowserConnectRequest accept all cross-chain methods and reject invalid params/unknown methods', () => {
+  const coreCrossChainMethods = [
+    'lotus_getMultiChainAccounts',
+    'lotus_htlcPrepareSecret',
+    'lotus_htlcCreateLock',
+    'lotus_htlcClaim',
+    'lotus_htlcRefund',
+    'lotus_htlcGetStatus',
+  ];
+  for (const method of coreCrossChainMethods) {
+    assert.ok(
+      EXTENSION_SUPPORTED_METHODS.includes(method),
+      `SUPPORTED_METHODS must include ${method}`,
+    );
+    const validated = validateBrowserConnectRequest({
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: `req-${method}`,
+      method,
+      params: { chain: 'bitcoin' },
+    });
+    assert.equal(validated.protocol, BROWSER_CONNECT_PROTOCOL);
+    assert.equal(validated.id, `req-${method}`);
+    assert.equal(validated.method, method);
+    assert.deepEqual(validated.params, { chain: 'bitcoin' });
+
+    // Never routed to silent offscreen fulfillment — must require interactive approval.
+    assert.equal(
+      canAttemptSilentFulfill(validated, 'https://padmaswap.example', {}, Date.now()),
+      false,
+    );
+  }
+
+  // Omitted params and 1-element array params normalize cleanly; optional caip2 is validated.
+  const omittedParams = validateBrowserConnectRequest({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: 'req-omitted',
+    method: 'lotus_getMultiChainAccounts',
+  });
+  assert.deepEqual(omittedParams.params, {});
+
+  const arrayParams = validateBrowserConnectRequest({
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    id: 'req-array',
+    method: 'lotus_htlcGetStatus',
+    caip2: 'lotus:regtest',
+    params: [{ swapId: 'sw_1' }],
+  });
+  assert.equal(arrayParams.caip2, 'lotus:regtest');
+  assert.deepEqual(arrayParams.params, { swapId: 'sw_1' });
+
+  // Invalid params shapes, invalid caip2, unexpected envelope fields, and unknown methods are rejected.
+  for (const badParams of [null, 'bad', 42, true, ['not-an-object'], [{}, {}]]) {
+    assert.throws(
+      () =>
+        validateBrowserConnectRequest({
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: 'req-bad-params',
+          method: 'lotus_htlcCreateLock',
+          params: badParams,
+        }),
+      (err) => err?.code === 'invalid_request',
+    );
+  }
+  assert.throws(
+    () =>
+      validateBrowserConnectRequest({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'req-bad-caip2',
+        method: 'lotus_getMultiChainAccounts',
+        caip2: 'not-a-caip2',
+        params: {},
+      }),
+    (err) => err?.code === 'invalid_request',
+  );
+  assert.throws(
+    () =>
+      validateBrowserConnectRequest({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'req-extra-field',
+        method: 'lotus_htlcPrepareSecret',
+        params: {},
+        extraEvilField: true,
+      }),
+    (err) => err?.code === 'invalid_request',
+  );
+  assert.throws(
+    () =>
+      validateBrowserConnectRequest({
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'req-unknown',
+        method: 'lotus_nonExistentCrossChainMethod',
+        params: {},
+      }),
+    (err) => err?.code === 'unsupported_method',
+  );
+});
+
+test('extension background controller routes cross-chain RPC interactively and ignores hostile params.network in approval window URL', async () => {
+  const listeners = { onConnect: null };
+  const createdWindows = [];
+  const makePort = (name, sender) => {
+    const msgListeners = [];
+    const discListeners = [];
+    const sent = [];
+    return {
+      name,
+      sender,
+      sent,
+      disconnected: false,
+      onMessage: { addListener: (fn) => msgListeners.push(fn) },
+      onDisconnect: { addListener: (fn) => discListeners.push(fn) },
+      postMessage: (m) => sent.push(m),
+      disconnect() {
+        this.disconnected = true;
+        for (const fn of discListeners) fn();
+      },
+      emit(m) {
+        for (const fn of msgListeners) fn(m);
+      },
+    };
+  };
+
+  const api = {
+    runtime: {
+      id: 'ext-test-id',
+      getURL: (p) => `chrome-extension://ext-test-id/${p}`,
+      onConnect: { addListener: (fn) => { listeners.onConnect = fn; } },
+      onMessage: { addListener: () => {} },
+    },
+    windows: {
+      create: async (opts) => {
+        createdWindows.push(opts);
+        return { id: 77, tabs: [{ id: 88, windowId: 77 }] };
+      },
+      remove: async () => {},
+      onRemoved: { addListener: () => {} },
+    },
+    tabs: {
+      onRemoved: { addListener: () => {} },
+      onReplaced: { addListener: () => {} },
+      onUpdated: { addListener: () => {} },
+    },
+    storage: {
+      local: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+      session: { get: async () => ({}), set: async () => {}, remove: async () => {} },
+    },
+  };
+
+  const controller = createBackgroundController(api);
+  await controller.restored;
+
+  const pagePort = makePort('vase-browser-connect', {
+    id: 'ext-test-id',
+    origin: 'https://padmaswap.example',
+    frameId: 0,
+    tab: { id: 10 },
+  });
+  listeners.onConnect(pagePort);
+  await new Promise((r) => setTimeout(r, 0));
+
+  pagePort.emit({
+    type: 'handshake-init',
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    origin: 'https://padmaswap.example',
+    isTopFrame: true,
+  });
+  assert.equal(pagePort.sent[0]?.type, 'handshake-ack');
+  assert.ok(pagePort.sent[0].methods.includes('lotus_getMultiChainAccounts'));
+  assert.ok(pagePort.sent[0].methods.includes('lotus_htlcCreateLock'));
+
+  pagePort.emit({
+    type: 'request',
+    request: {
+      protocol: BROWSER_CONNECT_PROTOCOL,
+      id: 'cc-1',
+      method: 'lotus_getMultiChainAccounts',
+      params: { chains: ['lotus', 'bitcoin'], network: 'mainnet' },
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(createdWindows.length, 1);
+  assert.equal(
+    createdWindows[0].url,
+    'chrome-extension://ext-test-id/index.html?extMode=approval',
+    'hostile params.network must not inject #chains= into the extension approval window URL',
+  );
+  const pending = controller.getPendingRequests();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].request.method, 'lotus_getMultiChainAccounts');
+  assert.equal(pending[0].origin, 'https://padmaswap.example');
+
+  const approvalPort = makePort('vase-approval', {
+    id: 'ext-test-id',
+    frameId: 0,
+    tab: { id: 88, windowId: 77 },
+  });
+  listeners.onConnect(approvalPort);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(approvalPort.sent[0]?.type, 'pending-requests');
+  assert.equal(approvalPort.sent[0].requests[0].request.method, 'lotus_getMultiChainAccounts');
+
+  approvalPort.emit({
+    id: 'cc-1',
+    approved: true,
+    result: { accounts: [{ chain: 'lotus', address: 'lotusR123' }] },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  const reply = pagePort.sent.find((m) => m.id === 'cc-1');
+  assert.deepEqual(reply?.result, { accounts: [{ chain: 'lotus', address: 'lotusR123' }] });
 });

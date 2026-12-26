@@ -1,3 +1,4 @@
+import { CROSS_CHAIN_RPC_METHODS } from '@givelotus/browser-connect/wallet';
 import { deserializeRuntimePayload, serializeRuntimePayload } from './runtime-adapter.js';
 
 export const EXTENSION_RELOADED_MESSAGE =
@@ -42,6 +43,7 @@ export function formatConnectUnavailableMessage(err, api) {
     'wallet_signMessage',
     'wallet_deriveAppSecret',
     'wallet_signDataSig',
+    ...Object.values(CROSS_CHAIN_RPC_METHODS),
   ];
   if (!localOrigin) {
     SUPPORTED_METHODS.unshift(
