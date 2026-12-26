@@ -737,8 +737,7 @@ export function createLiveGateway({
 
     const path = nodeUrl.slice('/api/v1/chronik'.length);
     const read = request.method === 'GET' &&
-      ((!hosted && /^\/block\/[01]$/.test(path))
-        || /^\/(?:tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
+      (/^\/(?:block\/(?:[0-9]{1,10}|[0-9a-f]{64})|blocks\/[0-9]{1,10}\/[0-9]{1,10}|tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
         || /^\/explorer\/transactions\/by-id\/[0-9a-f]{64}(?:\/outputs)?\?snapshot_token=[A-Za-z0-9_-]{1,2048}(?:&page_size=\d+)?$/.test(path));
     const query = request.method === 'POST'
       && /^\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?$/.test(path);
