@@ -1125,12 +1125,18 @@ class ChronikV2Client {
     pb.TxStatus status,
     int tipHeight,
   ) {
-    if (record.flags != 0 ||
+    final hasState = record.flags & V2OutputFlags.hasState != 0;
+    if ((record.flags != 0 && record.flags != V2OutputFlags.hasState) ||
         record.hasToken ||
-        record.hasState ||
+        record.hasState != hasState ||
         record.isBurn ||
         record.isLegacy ||
         record.hasSpend()) {
+      return null;
+    }
+    if (hasState &&
+        (record.stateRoot.length != 32 ||
+            record.stateRoot.every((byte) => byte == 0))) {
       return null;
     }
     if (record.paths.length != 1 ||
@@ -1142,9 +1148,14 @@ class ChronikV2Client {
             record.tokenId.any((byte) => byte != 0))) {
       return null;
     }
-    final output = V2Output.payment(
-      _confirmedOutputValue(record),
-      HEX.decode(root),
+    final output = V2Output(
+      flags: record.flags,
+      value: _confirmedOutputValue(record),
+      stateRoot: hasState ? Uint8List.fromList(record.stateRoot) : null,
+      branches: [HEX.decode(root)],
+      paths: const [
+        [0],
+      ],
     );
     if (status == pb.TxStatus.TX_STATUS_CONFIRMED &&
         (record.creation.height.toInt() > tipHeight ||
@@ -1157,9 +1168,12 @@ class ChronikV2Client {
   static V2ChronikUtxo? _utxo(li.LotusOutputRecord record, pb.TxStatus status) {
     final flags = record.flags;
     final hasToken = flags & V2OutputFlags.hasToken != 0;
+    final hasState = flags & V2OutputFlags.hasState != 0;
     if (record.isLegacy ||
-        record.hasState ||
-        (flags & V2OutputFlags.hasState != 0) ||
+        record.hasState != hasState ||
+        (hasState &&
+            (record.stateRoot.length != 32 ||
+                record.stateRoot.every((byte) => byte == 0))) ||
         (!hasToken &&
             (record.hasToken || record.tokenId.any((byte) => byte != 0)))) {
       return null;
@@ -1168,6 +1182,7 @@ class ChronikV2Client {
       flags: flags,
       value: _confirmedOutputValue(record),
       tokenId: hasToken ? Uint8List.fromList(record.tokenId) : null,
+      stateRoot: hasState ? Uint8List.fromList(record.stateRoot) : null,
       branches: [for (final b in record.branches) Uint8List.fromList(b)],
       paths: [for (final p in record.paths) p.indices.toList()],
     );
@@ -1206,7 +1221,12 @@ class ChronikV2Client {
       ? BigInt.parse(record.expiryHeight.toStringUnsigned())
       : null;
 
-  /// `GET /tx/:txid` for a digest-order [txid].
+  /// `GET /tx/:txid` for an internal wire/digest-order 32-byte [txid].
+  ///
+  /// The HTTP URL path uses [nodeHashOrder] (node JSON-RPC / display byte order)
+  /// while the protobuf response `tx.txid` is verified against the raw digest bytes.
+  /// Callers holding a canonical node JSON-RPC / `browser-connect/1` hex txid
+  /// should use [txByRpcId].
   Future<V2ChronikTx> tx(List<int> txid) async {
     final requested = List<int>.of(txid, growable: false);
     final t = pb.Tx.fromBuffer(
@@ -1249,6 +1269,11 @@ class ChronikV2Client {
       ),
     );
   }
+
+  /// `GET /tx/:txid` for a canonical node JSON-RPC / `browser-connect/1`
+  /// hex [rpcTxid] (converted to internal wire/digest bytes via [nodeHashOrder]).
+  Future<V2ChronikTx> txByRpcId(String rpcTxid) =>
+      tx(nodeHashOrder.parseDigest(rpcTxid));
 
   /// `POST /broadcast-tx`. Returns the node's unverified digest-order TxID.
   /// Use [VerifiedChronikBroadcast.broadcastVerified] when signing a payment.

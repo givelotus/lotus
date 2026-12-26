@@ -771,3 +771,245 @@ LotusAuthRequest parseLotusAuthUri(
     requiredFields: requiredFields,
   );
 }
+
+/// Canonical MAST root of `StandardTransferRules` (edition 2026.2, optimizer v1).
+const String universalStandardTransferRulesRootHex =
+    '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
+
+/// A spent contract input's on-chain branches and chosen executed spend path.
+class ExecutedContractSpendInput {
+  /// On-chain coin branch roots (32-byte hex strings).
+  final List<String> branches;
+
+  /// Chosen spend path indices into [branches] that actually execute in this
+  /// transaction.
+  final List<int> spendPath;
+
+  const ExecutedContractSpendInput({
+    required this.branches,
+    required this.spendPath,
+  });
+}
+
+/// Collect the canonical set of spent contract branch roots whose code ACTUALLY
+/// EXECUTES in this transaction.
+///
+/// Security invariant (F5):
+/// - Only roots indexed by each spent input's verified [spendPath] on its
+///   on-chain coin are included.
+/// - Unexecuted branches on spent coins, top-level intent artifact roots not
+///   spent by any input, and roots in [excludedRoots] (token transfer-rules
+///   roots and wallet-owned roots) are NEVER included.
+Set<String> collectExecutedSpentContractRoots(
+  Iterable<ExecutedContractSpendInput> spentInputs, {
+  Iterable<String> excludedRoots = const <String>[],
+}) {
+  final excluded = <String>{
+    for (final r in excludedRoots)
+      if (r.isNotEmpty) r.toLowerCase(),
+  };
+  final executed = <String>{};
+  for (final input in spentInputs) {
+    if (input.branches.isEmpty || input.spendPath.isEmpty) continue;
+    for (final branchIdx in input.spendPath) {
+      if (branchIdx < 0 || branchIdx >= input.branches.length) continue;
+      final root = input.branches[branchIdx];
+      if (root.isNotEmpty) {
+        final lower = root.toLowerCase();
+        if (!excluded.contains(lower)) {
+          executed.add(lower);
+        }
+      }
+    }
+  }
+  return executed;
+}
+
+/// Return the set of spent contract roots (excluding [excludedRoots]) that MUST
+/// be co-present on a spent contract input for it to back the output as a valid
+/// contract continuation:
+/// - it is not a burn output,
+/// - it has non-empty [branches] and [paths],
+/// - EVERY spend path in [paths] is non-empty, has valid branch indices,
+///   contains at least one non-excluded spent contract root, and contains NO
+///   unknown/third-party branch (every branch on every path must be either in
+///   [spentContractRoots] or in [excludedRoots]), and
+/// - the intersection of non-excluded spent contract roots across all spend
+///   paths is non-empty (closing Variant H `[[0], [1]]`).
+///
+/// Security invariant (A1-Union — closes Variant H, H-Ransom, and
+/// H-Ransom-Disjunction):
+/// Returns the **UNION** of non-excluded spent contract roots across ALL spend
+/// paths (`⋃_{p ∈ P} nonExcludedRoots(p)`). [drawContinuationBudget] then
+/// requires `union ⊆ executedRoots(input)` for any backing input, preventing a
+/// 1-atom attacker input (or split-ransom pair `[[0, 1], [0, 2]]`) from adding
+/// new attacker branches onto a victim's contract funds.
+Set<String> collectContinuationBackingContractRoots({
+  required bool burn,
+  required List<String> branches,
+  required List<List<int>> paths,
+  required Iterable<String> spentContractRoots,
+  Iterable<String> excludedRoots = const <String>[],
+}) {
+  if (burn) return <String>{};
+  if (branches.isEmpty || paths.isEmpty) return <String>{};
+
+  final excluded = <String>{
+    for (final r in excludedRoots)
+      if (r.isNotEmpty) r.toLowerCase(),
+  };
+  final contractRoots = <String>{
+    for (final r in spentContractRoots)
+      if (r.isNotEmpty && !excluded.contains(r.toLowerCase())) r.toLowerCase(),
+  };
+  if (contractRoots.isEmpty) return <String>{};
+
+  Set<String>? common;
+  final union = <String>{};
+  for (final path in paths) {
+    if (path.isEmpty) return <String>{};
+    final onPath = <String>{};
+    for (final branchIdx in path) {
+      if (branchIdx < 0 || branchIdx >= branches.length) {
+        return <String>{};
+      }
+      final root = branches[branchIdx];
+      if (root.isEmpty) return <String>{};
+      final lower = root.toLowerCase();
+      if (contractRoots.contains(lower)) {
+        onPath.add(lower);
+        union.add(lower);
+      } else if (!excluded.contains(lower)) {
+        // Unknown / third-party branch on spend path (e.g. [attacker, orderRoot] [[0,1]]):
+        // either attacker can spend or attacker co-signature is required, locking funds.
+        return <String>{};
+      }
+    }
+    if (onPath.isEmpty) return <String>{};
+    common = common == null ? onPath : common.intersection(onPath);
+    if (common.isEmpty) return <String>{};
+  }
+  return (common != null && common.isNotEmpty) ? union : <String>{};
+}
+
+/// Return true iff an output is a genuine contract continuation backed by at
+/// least one spent contract root that executes on EVERY spend path.
+bool isContractContinuationOutput({
+  required bool burn,
+  required List<String> branches,
+  required List<List<int>> paths,
+  required Iterable<String> spentContractRoots,
+  Iterable<String> excludedRoots = const <String>[],
+}) {
+  return collectContinuationBackingContractRoots(
+    burn: burn,
+    branches: branches,
+    paths: paths,
+    spentContractRoots: spentContractRoots,
+    excludedRoots: excludedRoots,
+  ).isNotEmpty;
+}
+
+/// Per-input remaining continuation budget entry for [drawContinuationBudget].
+class ContinuationBudgetEntry {
+  ContinuationBudgetEntry({
+    required this.executedRoots,
+    required this.remainingAtoms,
+  });
+
+  /// Lowercased non-excluded contract roots executed on this spent input
+  /// (from [collectExecutedSpentContractRoots] for that single input).
+  final Set<String> executedRoots;
+
+  /// Remaining unallocated value (in atoms) from this spent contract input.
+  BigInt remainingAtoms;
+}
+
+/// Draw up to [outputValue] atoms of continuation backing budget for an output
+/// whose required spent contract roots are [backingRoots] (from
+/// [collectContinuationBackingContractRoots]).
+///
+/// Security invariant (A1 / Variant H-Ransom):
+/// A continuation output with required roots `S_out` may draw budget ONLY from
+/// spent contract inputs whose own [ContinuationBudgetEntry.executedRoots]
+/// ALREADY contain EVERY root in `S_out`. An attacker cannot attach a 1-atom
+/// `RansomLock` input and re-lock a victim's `orderRoot` funds under a new
+/// conjunction `[orderRoot, ransomRoot]` (`paths: [[0, 1]]`) that was not
+/// already co-present on the victim's spent input.
+///
+/// Eligible inputs are consumed in ascending order of `executedRoots.length`
+/// (most-specific match first) and mutated in place so a single input's value
+/// can never be double-counted across multiple outputs or multiple roots.
+///
+/// Returns the unbacked remainder (`BigInt.zero` when fully backed).
+BigInt drawContinuationBudget({
+  required Iterable<String> backingRoots,
+  required BigInt outputValue,
+  required List<ContinuationBudgetEntry> budgetEntries,
+}) {
+  if (outputValue <= BigInt.zero) return BigInt.zero;
+  final requiredSet = <String>{
+    for (final r in backingRoots)
+      if (r.isNotEmpty) r.toLowerCase(),
+  };
+  if (requiredSet.isEmpty) return outputValue;
+
+  final eligible = <ContinuationBudgetEntry>[];
+  for (final entry in budgetEntries) {
+    if (entry.remainingAtoms <= BigInt.zero) continue;
+    var coversAll = true;
+    for (final r in requiredSet) {
+      if (!entry.executedRoots.contains(r)) {
+        coversAll = false;
+        break;
+      }
+    }
+    if (coversAll) eligible.add(entry);
+  }
+  if (eligible.isEmpty) return outputValue;
+
+  eligible.sort(
+    (a, b) => a.executedRoots.length.compareTo(b.executedRoots.length),
+  );
+
+  var needed = outputValue;
+  for (final entry in eligible) {
+    if (entry.remainingAtoms <= BigInt.zero) continue;
+    final take = entry.remainingAtoms < needed ? entry.remainingAtoms : needed;
+    entry.remainingAtoms -= take;
+    needed -= take;
+    if (needed == BigInt.zero) break;
+  }
+  return needed;
+}
+
+/// Infer a token's transfer-rules branch root from a 2-branch single-path
+/// `[0, 1]` token coin ONLY when the wallet owns the other branch or one
+/// branch matches [universalStandardTransferRulesRootHex].
+///
+/// Security invariant (B9): NEVER blindly trust `branches[0]` of an arbitrary
+/// unowned page-supplied input coin as the token's transfer rules.
+String? inferTokenTransferRulesRoot({
+  required bool hasToken,
+  required List<String> branches,
+  required List<List<int>> paths,
+  required bool Function(String rootHex) ownsRoot,
+  required String universalStandardTransferRulesRootHex,
+}) {
+  if (!hasToken) return null;
+  if (branches.length != 2) return null;
+  if (paths.length != 1 ||
+      paths.single.length != 2 ||
+      paths.single[0] != 0 ||
+      paths.single[1] != 1) {
+    return null;
+  }
+  final b0 = branches[0].toLowerCase();
+  final b1 = branches[1].toLowerCase();
+  final universal = universalStandardTransferRulesRootHex.toLowerCase();
+  if (ownsRoot(b0) && !ownsRoot(b1)) return b1;
+  if (ownsRoot(b1) && !ownsRoot(b0)) return b0;
+  if (b0 == universal) return b0;
+  if (b1 == universal) return b1;
+  return null;
+}
