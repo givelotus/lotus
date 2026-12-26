@@ -2146,6 +2146,246 @@ test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER
       idSecret.fill(0);
     }
 
+    // --- 1c. Bypass 1: 1-atom ruled poison input + 500k unruled order -> [R, orderRoot] MUST be refused ---
+    // --- 1d. Bypass 2: 500k unruled order -> [R, payoutRoot] MUST be refused ---
+    // --- 1e. Bypass 2b: 1-atom ruled poison input + 500k unruled order -> [R, payoutRoot] MUST be refused ---
+    {
+      const stdRulesSource = `pragma edition "2026.2";
+pragma optimizer "v1";
+contract StandardTransferRules {
+  function transfer() {
+    for output in tx.outputs {
+      if output.token_id == this.coin.token_id {
+        require(output.requires_branch(this.root));
+        require(!output.exclusive_branch(this.root));
+      }
+    }
+  }
+}`;
+      const stdRulesArt = compileContract(stdRulesSource, {
+        contract: 'StandardTransferRules',
+        bindings: {},
+      });
+      const vaultArt = compileContract(
+        `pragma edition "2026.2";
+contract PoisonVault {
+  function poke(x: Int) { require(x == 7); }
+}`,
+        { contract: 'PoisonVault', bindings: { PoisonVault: {} } },
+      );
+      const vaultRoot = vaultArt.policy.root.toLowerCase();
+
+      const cases = [
+        {
+          id: 'v5b-bypass1-poison-continuation',
+          label: 'Bypass 1 (1-atom ruled poison + 500k unruled order -> [R, orderRoot])',
+          withPoisonInput: true,
+          makeOutputs: ({ unruledTokenCaip19, orderRoot }) => [
+            {
+              value: '500000',
+              asset: unruledTokenCaip19,
+              branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot],
+              paths: [[0, 1]],
+            },
+            {
+              value: '1',
+              asset: unruledTokenCaip19,
+              branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, vaultRoot],
+              paths: [[0, 1]],
+            },
+          ],
+        },
+        {
+          id: 'v5b-bypass2-unruled-payout',
+          label: 'Bypass 2 (500k unruled order -> [R, payoutRoot])',
+          withPoisonInput: false,
+          makeOutputs: ({ unruledTokenCaip19, payoutRoot }) => [
+            {
+              value: '500000',
+              asset: unruledTokenCaip19,
+              branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, payoutRoot],
+              paths: [[0, 1]],
+            },
+          ],
+        },
+        {
+          id: 'v5b-bypass2b-poison-payout',
+          label: 'Bypass 2b (1-atom ruled poison + 500k unruled order -> [R, payoutRoot])',
+          withPoisonInput: true,
+          makeOutputs: ({ unruledTokenCaip19, payoutRoot }) => [
+            {
+              value: '500000',
+              asset: unruledTokenCaip19,
+              branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, payoutRoot],
+              paths: [[0, 1]],
+            },
+            {
+              value: '1',
+              asset: unruledTokenCaip19,
+              branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, vaultRoot],
+              paths: [[0, 1]],
+            },
+          ],
+        },
+      ];
+
+      for (const [caseIdx, tc] of cases.entries()) {
+        const txOutputsByTxid = new Map();
+        const ctx = await createFundedWallet(mods, {
+          nativeCoins: [2_000_000n],
+          seedByte: 80 + caseIdx,
+          txOutputsByTxid,
+        });
+        await ctx.wallet.watchOriginIdentity(origin);
+        const identity = deriveSlip13Identity(ctx.seed, origin, 0);
+        const idPub = identity.pubkey;
+        const idSecret = Uint8Array.from(identity.secret);
+        identity.dispose();
+        const payoutRoot = uint8ToHex(
+          lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(idPub))),
+        );
+        const unruledTokenId = 'ef'.repeat(32);
+        const unruledTokenCaip19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, unruledTokenId);
+        const orderArt = compileIndexedLimitOrder(compileContract, {
+          maker: idPub,
+          maker_payout: payoutRoot,
+          quote_token: '00'.repeat(32),
+          price_num: 1n,
+          price_den: 1n,
+          min_fill: 1000n,
+        });
+        const orderRoot = orderArt.policy.root.toLowerCase();
+        const coinRpcTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].rpcTxid;
+        const coinWireTxid = TXID_BYTE_ORDER_VECTORS.vectors[0].wireTxid;
+        const poisonRpcTxid = 'f2'.repeat(32);
+        const poisonWireTxid = rpcTxidToWireHex(poisonRpcTxid);
+        txOutputsByTxid.set(coinWireTxid, [
+          {
+            outIdx: 0,
+            value: 500_000n,
+            tokenId: unruledTokenId,
+            branches: [orderRoot],
+            paths: [[0]],
+            spent: false,
+          },
+        ]);
+        txOutputsByTxid.set(poisonWireTxid, [
+          {
+            outIdx: 0,
+            value: 1n,
+            tokenId: unruledTokenId,
+            branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, vaultRoot],
+            paths: [[0, 1]],
+            spent: false,
+          },
+        ]);
+        const originSigner = {
+          pubkey: idPub,
+          sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)),
+        };
+        const allowanceStore = createSessionAllowanceStore();
+        allowanceStore.grantAllowance(origin, {
+          caip2: LOTUS_REGTEST_CAIP2,
+          maxPerTxAtoms: 1n,
+          maxTotalAtoms: 1n,
+          ttlMs: 60_000,
+          allowedKinds: ['contractCall'],
+          allowedBranchRoots: [orderRoot, vaultRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
+        });
+
+        const contractInputs = [
+          {
+            prevTxid: coinRpcTxid,
+            prevIndex: 0,
+            spend: {
+              path: [0],
+              witnesses: [{ artifact: orderArt, method: 'cancel', args: { maker_sig: null } }],
+            },
+          },
+        ];
+        if (tc.withPoisonInput) {
+          contractInputs.push({
+            prevTxid: poisonRpcTxid,
+            prevIndex: 0,
+            spend: {
+              path: [0, 1],
+              witnesses: [
+                { artifact: stdRulesArt, method: 'transfer', args: {} },
+                { artifact: vaultArt, method: 'poke', args: { x: 7n } },
+              ],
+            },
+          });
+        }
+
+        const intent = {
+          kind: 'contractCall',
+          artifact: orderArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs,
+          outputs: tc.makeOutputs({ unruledTokenCaip19, orderRoot, payoutRoot }),
+        };
+
+        let allowancePrompts = 0;
+        const allowanceAttack = await handleFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: `${tc.id}-allowance`,
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            broadcast: false,
+            intent,
+          },
+          { verifiedOrigin: origin },
+          {
+            expectedCaip2: LOTUS_REGTEST_CAIP2,
+            allowanceStore,
+            getWallet: async () => ctx.wallet,
+            getOriginSigner: async () => originSigner,
+            approve: async () => {
+              allowancePrompts++;
+              return { approved: true };
+            },
+          },
+        );
+        assert.ok(
+          allowanceAttack.error,
+          `${tc.label} MUST be refused under allowance, got ${JSON.stringify(allowanceAttack.result)}`,
+        );
+        assert.match(allowanceAttack.error.message, /outputs pay a third party 500000 token atoms/i);
+        assert.equal(allowancePrompts, 0, `${tc.label} allowance must never prompt`);
+
+        let interactivePrompts = 0;
+        const interactiveAttack = await handleFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: `${tc.id}-interactive`,
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            broadcast: false,
+            intent,
+          },
+          { verifiedOrigin: origin },
+          {
+            expectedCaip2: LOTUS_REGTEST_CAIP2,
+            getWallet: async () => ctx.wallet,
+            getOriginSigner: async () => originSigner,
+            approve: async () => {
+              interactivePrompts++;
+              return { approved: true };
+            },
+          },
+        );
+        assert.ok(
+          interactiveAttack.error,
+          `${tc.label} MUST be refused interactively, got ${JSON.stringify(interactiveAttack.result)}`,
+        );
+        assert.match(interactiveAttack.error.message, /outputs pay a third party 500000 token atoms/i);
+        assert.equal(interactivePrompts, 0, `${tc.label} interactive must never prompt`);
+        idSecret.fill(0);
+      }
+    }
+
     // --- 2. Control: ruled-token continuation with [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot] still succeeds ---
     {
       const txOutputsByTxid = new Map();
