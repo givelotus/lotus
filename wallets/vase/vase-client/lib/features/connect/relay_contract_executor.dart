@@ -1489,11 +1489,7 @@ class RelayContractCallExecutor {
             spendPath: coin.paths[pi.pathIndex],
           ),
         ],
-        excludedRoots: <String>{
-          if (coin.hasToken) universalStandardTransferRulesRootHex,
-          ...walletOwnedRoots,
-          ?coinRules,
-        },
+        excludedRoots: <String>{...walletOwnedRoots, ?coinRules},
       );
       if (executedInputRoots.isNotEmpty && coin.value > BigInt.zero) {
         final entry = ContinuationBudgetEntry(
@@ -1542,11 +1538,7 @@ class RelayContractCallExecutor {
       final tokenRules = out.hasToken
           ? tokenRulesByTokenId[HEX.encode(out.tokenId!).toLowerCase()]
           : null;
-      final excludedContractRoots = <String>{
-        if (out.hasToken) universalStandardTransferRulesRootHex,
-        ...walletOwnedRoots,
-        ?tokenRules,
-      };
+      final excludedContractRoots = <String>{...walletOwnedRoots, ?tokenRules};
       final outContractRoots = (!out.isBurn && !toWallet)
           ? collectContinuationBackingContractRoots(
               burn: out.isBurn,

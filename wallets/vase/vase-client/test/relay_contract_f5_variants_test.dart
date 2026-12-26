@@ -360,6 +360,7 @@ void main() {
           variant == 'H-token' ||
           variant == 'H-Ransom-token' ||
           variant == 'H-Ransom-Disjunction-token' ||
+          variant == 'V5b-unruled-token-rules-taint' ||
           variant == 'honest-ruled-token-continuation';
       final rulesJson = _buildPokeContractArtifactJson(
         contractName: 'UniversalRules',
@@ -1071,6 +1072,47 @@ void main() {
               },
             ],
           };
+        case 'V5b-unruled-token-rules-taint':
+          // V5b-unruled: Unruled token coin [order.root] [[0]] attempting to taint
+          // 500,000 token atoms with [universalStandardTransferRulesRootHex, order.root] [[0, 1]].
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+              {
+                'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                'prevIndex': 0,
+                'spend': cancelSpend,
+              },
+            ],
+            'outputs': [
+              {
+                'value': '500000',
+                'tokenId': HEX.encode(tokenId),
+                'branches': [
+                  universalStandardTransferRulesRootHex,
+                  order.rootHex,
+                ],
+                'paths': [
+                  [0, 1],
+                ],
+              },
+              {
+                'value': '50000',
+                'branches': [userHolderArtifact.rootHex],
+                'paths': [
+                  [0],
+                ],
+              },
+            ],
+          };
         case 'honest-ruled-token-continuation':
           // Control: Ruled-token continuation carrying universalStandardTransferRulesRootHex
           // alongside order.root MUST still succeed.
@@ -1208,6 +1250,7 @@ void main() {
       'H-Ransom-Disjunction-XPI',
       'H-Ransom-Disjunction-token',
       'V5b-native-xpi-rules-taint',
+      'V5b-unruled-token-rules-taint',
     ]) {
       test(
         'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',
