@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "Aprofunde-se",
       "whyLotus": "Por que Lotus? (design completo e escolhas honestas)",
-      "essay": "Leia o ensaio de Shammah Chancellor sobre Bitcoin e pagamentos cotidianos",
+      "essay": "Leia o nosso ensaio sobre Bitcoin e pagamentos cotidianos",
       "research": "Explore os artigos de pesquisa por trás do Lotus",
       "developers": "Navegue pelas especificações do protocolo Lotus e ferramentas para desenvolvedores"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "Artigos",
-    "metaDescription": "Ensaios de Shammah Chancellor sobre dinheiro ético, moeda fiduciária, Bitcoin, Lotus e Rapture.",
+    "metaDescription": "Ensaios sobre dinheiro ético, moeda fiduciária, Bitcoin, Lotus e Rapture.",
     "heading": "Artigos",
     "lead": "A maioria das pessoas nunca pensa que pode escolher qual dinheiro usar. Existem os dólares e parece que fica por isso mesmo. Estes ensaios exploram por que o dinheiro é uma decisão ética, onde o Bitcoin esbarrou em limites e por que construímos o Lotus e o Rapture.",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Lotusia é a comunidade por trás do Lotus. O nome vem do Reino dos Céus bíblico, entendido aqui como um hábito diário e não uma promessa distante: olhar o impacto das suas escolhas econômicas sobre as pessoas ao redor e construir ferramentas melhores com o que está nas suas mãos.",
       "p2": "Distribuímos moedas iniciais para recém-chegados e pagamos valores justos pelo trabalho em código aberto. Você não precisa compartilhar da nossa fé para participar. Qualquer pessoa que queira construir ou negociar com Lotus é bem-vinda.",
       "quote": "“Regras melhores servem à comunidade; elas não criam corações fiéis.”",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "Leia Money, Allegiance, and the Kingdom of Heaven"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "Reivindique uma página opcional em ",
     "introAfter": " para que escanear o código QR no verso do seu cartão permita pagar você em XPI, abrir a Vase e visitar seus links. Privada até você publicar.",
     "handleLabel": "Identificador (3–24 caracteres)",
-    "handlePlaceholder": "ex.: shammah",
+    "handlePlaceholder": "ex.: lily",
     "displayNameLabel": "Nome exibido no cartão",
     "displayNamePlaceholder": "Cidadão Lotusia",
     "cityLabel": "Cidade ou núcleo local",
@@ -3782,7 +3782,7 @@
       "namingNever": "Não adicione prefixos \"V2\" ou \"v2\" ao Lotus nem a qualquer ferramenta ou pacote do Lotus.",
       "namingUntranslated": "Mantenha Lotus, XPI, Vase, Rapture, Explorer, Snowstorm e Lotusia sem tradução em todos os idiomas.",
       "trademarkTitle": "Atribuição de Marca Registrada",
-      "trademarkBody": "\"Lotus\" é uma marca de propriedade de Shammah Chancellor. Todos os repositórios e distribuições oficiais sob givelotus/ usam a marca com permissão.",
+      "trademarkBody": "\"Lotus\" é uma marca. Todos os repositórios e distribuições oficiais sob givelotus/ usam a marca com permissão.",
       "usageNote": "Diretórios de terceiros, carteiras, corretoras e veículos de imprensa podem usar estes recursos para referenciar Lotus (XPI) com precisão."
     },
     "press": {

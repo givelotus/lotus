@@ -1475,7 +1475,7 @@
     "furtherReading": {
       "heading": "深入了解",
       "whyLotus": "为什么选择 Lotus？（完整设计与坦诚权衡）",
-      "essay": "阅读 Shammah Chancellor 关于比特币与日常支付的文章",
+      "essay": "阅读我们关于比特币与日常支付的文章",
       "research": "探索 Lotus 背后的研究论文",
       "developers": "浏览 Lotus 协议规范与开发者工具"
     }
@@ -1527,7 +1527,7 @@
   },
   "writingPage": {
     "metaTitle": "文章",
-    "metaDescription": "Shammah Chancellor 关于伦理货币、法定货币、Bitcoin、Lotus 与 Rapture 的随笔文集。",
+    "metaDescription": "关于伦理货币、法定货币、Bitcoin、Lotus 与 Rapture 的随笔文集。",
     "heading": "文章",
     "lead": "大多数人从未想过自己还能选择用什么钱——世界上有美元，似乎也就仅此而已。这组随笔一步步拆解为什么货币是伦理选择、Bitcoin 遇到了哪些瓶颈，以及我们为何打造 Lotus 和 Rapture。",
     "sections": {
@@ -1579,7 +1579,7 @@
       "p1": "Lotusia 是 Lotus 背后的社区。这个名字源自圣经中的天国，但在这里我们把它理解为一种日常习惯，而非遥远的许诺：留意自己的经济选择如何影响身边的人，并用手头现有的条件打造更好的工具。",
       "p2": "我们向新人赠送起步币，也为开源代码工作支付公道报酬。参与其中无需认同我们的信仰；任何愿意用 Lotus 建设或交易的人都受欢迎。",
       "quote": "“更好的规则服务于社区，但规则本身不能造就忠信之心。”",
-      "quoteAuthor": "Shammah Chancellor",
+      "quoteAuthor": "Give Lotus",
       "quoteLink": "阅读《货币、效忠与天国》"
     },
     "tryToday": {
@@ -2383,7 +2383,7 @@
     "introBefore": "申领一个可选的 ",
     "introAfter": " 页面，这样别人扫描你卡片背面的二维码时，就能直接用 XPI 向你付款、打开 Vase 并访问你的链接。在点击发布前保持私密。",
     "handleLabel": "用户名（3–24 个字符）",
-    "handlePlaceholder": "例如：shammah",
+    "handlePlaceholder": "例如：lily",
     "displayNameLabel": "卡片显示名称",
     "displayNamePlaceholder": "Lotusia Citizen",
     "cityLabel": "所在城市或本地分会",
@@ -3782,7 +3782,7 @@
       "namingNever": "不要在 Lotus 或任何 Lotus 工具、软件包前添加“V2”或“v2”前缀。",
       "namingUntranslated": "在所有语种中均保持 Lotus、XPI、Vase、Rapture、Explorer、Snowstorm 与 Lotusia 不翻译。",
       "trademarkTitle": "商标归属说明",
-      "trademarkBody": "“Lotus”为 Shammah Chancellor 拥有的注册商标。givelotus/ 下的所有代码库与官方发行版均经授权使用该商标。",
+      "trademarkBody": "“Lotus”为商标。givelotus/ 下的所有代码库与官方发行版均经授权使用该商标。",
       "usageNote": "第三方导航目录、钱包、交易平台与新闻媒体均可使用这些素材准确指代 Lotus (XPI)。"
     },
     "press": {
