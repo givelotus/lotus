@@ -376,7 +376,6 @@ function drawScene(
 
     for (let i = 0; i < positions.length; i++) {
       const a = positions[i]!;
-      const pa = scene.particles[i]!;
       for (let j = i + 1; j < positions.length; j++) {
         const b = positions[j]!;
         const dx = b.x - a.x;
@@ -385,14 +384,10 @@ function drawScene(
         if (distSq > thresholdSq) continue;
         const dist = Math.sqrt(distSq);
         const alpha = (1 - dist / threshold) * (compact ? 0.28 : 0.34);
-        const pb = scene.particles[j]!;
-        const rgb = pa.tone === 'emerald' && pb.tone === 'emerald'
-          ? PALETTE.emerald.rgb
-          : PALETTE.pink.rgb;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
-        ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${PALETTE.pink.rgb}, ${alpha.toFixed(3)})`;
         ctx.stroke();
       }
     }

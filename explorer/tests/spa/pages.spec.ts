@@ -411,7 +411,7 @@ describe('index status page', () => {
     const tiles = Object.fromEntries(wrapper.findAll('.stat-tile').map(tile => [tile.find('.stat-tile__label').text(),
       [tile.find('.stat-tile__value').text(), tile.find('.stat-tile__detail').text()]]));
     expect(tiles).toEqual({ Status: ['Ready', 'Up to date with the node'], 'Latest block': ['11', ''],
-      History: ['Complete', 'Blocks 0–11'], 'Next block can hold': ['32.00 MB', ''] });
+      History: ['Complete', 'Blocks 0–11'], 'Next block can hold': ['32.00 MB', '32,000,000 bytes'] });
     const features = wrapper.findAll('.status-feature').map(f => f.text());
     expect(features[0]).toBe('Blocks');
     expect(features).toContain('Price oracle · off');
@@ -441,6 +441,12 @@ describe('index status page', () => {
     expect(text).toContain('Catching up · 2 blocks behind the node');
     expect(text).toContain('Incomplete');
     wrapper.unmount();
+
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(status({ ready: false, reason: 'initializing', indexed_anchor: null, coverage: null }))));
+    const starting = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
+    await settle();
+    expect(starting.find('.stat-grid').text()).toContain('Node is at block 11, nothing indexed yet');
+    starting.unmount();
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 500 })));
     const failed = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });

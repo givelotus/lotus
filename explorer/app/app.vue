@@ -49,11 +49,11 @@ function submitConnect() {
           <span>Lotus Explorer</span>
         </NuxtLink>
         <UiBadge class="explorer-network" :label="config.networkLabel" outline rounded data-testid="network-label" />
+        <NetworkSelector />
+        <ExplorerSearch />
         <UiButton class="explorer-support" href="https://lotus.net/donate/" outline rounded no-caps aria-label="Support Lotus">
           ♥<span class="explorer-support__text">&nbsp;Support Lotus</span>
         </UiButton>
-        <NetworkSelector />
-        <ExplorerSearch />
       </div>
       <nav class="explorer-nav" aria-label="Primary">
         <NuxtLink

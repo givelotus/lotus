@@ -100,10 +100,12 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   color: var(--ui-accent-text);
   box-shadow: inset 0 0 0 1px var(--ui-accent-border);
 }
-.explorer-support { order: 1; margin-inline-start: auto; }
-/* On a phone it sits beside the name, where a heart is all that fits. */
+.explorer-support { margin-inline-start: auto; }
+/* On small screens it sits beside the name; on a phone a heart is all that fits. */
+@media (max-width: 48rem) {
+  .explorer-brand, .explorer-network, .explorer-support { order: -1; }
+}
 @media (max-width: 34rem) {
-  .explorer-support { order: 0; }
   .explorer-support__text { display: none; }
 }
 .explorer-subnav { padding-inline: 0; margin-block: .25rem .75rem; }

@@ -21,7 +21,8 @@ const view = computed(() => {
   const indexed = part(s.indexed_anchor), node = part(s.authoritative_anchor), coverage = part(s.coverage);
   const binding = part(s.binding)!, limits = part(s.limits)!, blockSize = part(s.block_size_limit);
   const behind = indexed && node ? BigInt(String(node.height)) - BigInt(String(indexed.height)) : null;
-  const sync = behind === null ? 'Node height unknown'
+  const sync = !node ? 'Node height unknown'
+    : behind === null ? 'Node is at block ' + count(node.height) + ', nothing indexed yet'
     : behind > 0n ? count(String(behind)) + (behind === 1n ? ' block' : ' blocks') + ' behind the node'
     : indexed!.block_id === node!.block_id ? 'Up to date with the node' : 'On a different block than the node';
   const technical: Fact[] = [
@@ -40,6 +41,7 @@ const view = computed(() => {
     history: coverage ? (coverage.complete === true ? 'Complete' : 'Incomplete') : 'Unknown',
     historyDetail: coverage ? 'Blocks ' + count(coverage.from_height) + '–' + count(coverage.through_height) : undefined,
     blockSize: blockSize ? formatBytes(blockSize.limit) : undefined,
+    blockSizeDetail: blockSize ? count(blockSize.limit) + ' bytes' : undefined,
     genesis: String(binding.genesis),
     network: [
       { label: 'Chain ID', value: String(binding.chain_id), mono: true },
@@ -49,11 +51,11 @@ const view = computed(() => {
       .sort((a, b) => Number(b.on) - Number(a.on)),
     technical,
     limits: [
-      { label: 'Request', value: formatBytes(limits.request_bytes) },
-      { label: 'Response', value: formatBytes(limits.response_bytes) },
+      { label: 'Request', value: count(limits.request_bytes) + ' bytes' },
+      { label: 'Response', value: count(limits.response_bytes) + ' bytes' },
       { label: 'Page', value: count(limits.page_size) + ' records' },
-      { label: 'Page cursor', value: formatBytes(limits.cursor_bytes) },
-      { label: 'Raw transaction chunk', value: formatBytes(limits.wire_chunk_bytes) },
+      { label: 'Page cursor', value: count(limits.cursor_bytes) + ' bytes' },
+      { label: 'Raw transaction chunk', value: count(limits.wire_chunk_bytes) + ' bytes' },
       { label: 'Records read per request', value: count(limits.examined_records) },
       { label: 'Key reads per request', value: count(limits.key_reads) },
     ] satisfies Fact[],
@@ -70,7 +72,7 @@ const view = computed(() => {
         <StatTile label="Status" :value="view.ready" :detail="view.readyDetail" />
         <StatTile label="Latest block" :value="view.height" :to="view.heightTo" />
         <StatTile label="History" :value="view.history" :detail="view.historyDetail" />
-        <StatTile v-if="view.blockSize" label="Next block can hold" :value="view.blockSize" />
+        <StatTile v-if="view.blockSize" label="Next block can hold" :value="view.blockSize" :detail="view.blockSizeDetail" />
       </div>
       <UiCard class="explorer-panel" bordered flat>
         <h3 class="explorer-panel__title">Network</h3>

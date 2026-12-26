@@ -219,7 +219,6 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
   const card = link('/live', '');
   card.className = 'block-strip-card block-strip-mempool';
   card.dataset.mempoolCard = 'true';
-  card.setAttribute('aria-label', 'Next block (Mempool)');
 
   const top = node('div');
   top.className = 'block-strip-top';
@@ -260,7 +259,6 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
   const card = link('/live', '');
   card.className = 'analytics-card mempool-overview-card';
   card.dataset.mempoolOverview = 'true';
-  card.setAttribute('aria-label', 'Next block (Mempool)');
 
   const head = node('div');
   head.className = 'mempool-overview-head';

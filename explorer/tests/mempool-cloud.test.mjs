@@ -60,7 +60,8 @@ test('buildCloudScene clamps aggregate txCount (0, small, large) and is determin
     assert.ok(p.x >= 0 && p.x <= 1);
     assert.ok(p.y >= 0 && p.y <= 1);
     assert.ok(p.radius > 0);
-    assert.ok(['pink', 'rose', 'emerald'].includes(p.tone));
+    assert.ok(['pink', 'rose'].includes(p.tone));
+    assert.equal(p.frozen, false);
   }
 
   const large = buildCloudScene({ txCount: 420, bytes: 950000, minFeePerKbAtoms: '2500' });
