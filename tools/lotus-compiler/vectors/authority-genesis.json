@@ -1,0 +1,163 @@
+{
+  "description": "Canonical test vectors for verifyAuthorityGenesis (acyclic std AMM, capped-supply token, NFT collection).",
+  "seedTxid": "1111111111111111111111111111111111111111111111111111111111111111",
+  "seedVout": 0,
+  "authorityTokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+  "controllerRoot": "3333333333333333333333333333333333333333333333333333333333333333",
+  "attackerRoot": "4444444444444444444444444444444444444444444444444444444444444444",
+  "cases": [
+    {
+      "name": "valid_genesis_zero_state_single_branch",
+      "expectOk": true,
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        }
+      ]
+    },
+    {
+      "name": "reject_extra_bypass_path",
+      "expectOk": false,
+      "expectReasonMatch": "exactly 1 branch",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": [
+            "3333333333333333333333333333333333333333333333333333333333333333",
+            "4444444444444444444444444444444444444444444444444444444444444444"
+          ],
+          "paths": [[0], [1]]
+        }
+      ]
+    },
+    {
+      "name": "reject_nonzero_state_at_genesis",
+      "expectOk": false,
+      "expectReasonMatch": "HAS_STATE",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 5,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]],
+          "stateRoot": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "reject_value_not_one",
+      "expectOk": false,
+      "expectReasonMatch": "value must be 1",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "2",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        }
+      ]
+    },
+    {
+      "name": "reject_missing_seed_spend",
+      "expectOk": false,
+      "expectReasonMatch": "seed outpoint",
+      "inputs": [
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        }
+      ]
+    },
+    {
+      "name": "reject_missing_authority_mint",
+      "expectOk": false,
+      "expectReasonMatch": "authority token must be minted",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        }
+      ]
+    },
+    {
+      "name": "reject_duplicate_authority_output",
+      "expectOk": false,
+      "expectReasonMatch": "only in output 0",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        },
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "8fd4487fe212008ae3102edf5b7874faec2a73f9a6bccbb5f20bd0c42f6bc40b",
+          "branches": ["4444444444444444444444444444444444444444444444444444444444444444"],
+          "paths": [[0]]
+        }
+      ]
+    },
+    {
+      "name": "reject_forged_authority_token_id",
+      "expectOk": false,
+      "expectReasonMatch": "AuthorityToken",
+      "authorityTokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+      "inputs": [
+        { "kind": "spend", "prevTxid": "1111111111111111111111111111111111111111111111111111111111111111", "prevIndex": 0 },
+        { "kind": "mint", "tokenId": "2222222222222222222222222222222222222222222222222222222222222222" }
+      ],
+      "outputs": [
+        {
+          "flags": 1,
+          "value": "1",
+          "tokenId": "2222222222222222222222222222222222222222222222222222222222222222",
+          "branches": ["3333333333333333333333333333333333333333333333333333333333333333"],
+          "paths": [[0]]
+        }
+      ]
+    }
+  ]
+}
