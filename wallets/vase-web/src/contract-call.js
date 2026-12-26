@@ -844,7 +844,6 @@ function computeTransactionAccounting({
     const isUnsignedContractInput = !hasWalletSig;
     const inputExclusions = [];
     if (coin.tokenId) {
-      inputExclusions.push(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
       const rules = tokenRulesByTokenId?.get(coin.tokenId);
       if (rules) inputExclusions.push(rules);
     }
@@ -903,7 +902,6 @@ function computeTransactionAccounting({
     const toWallet = isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId);
     const excludedContractRoots = [];
     if (out.tokenId) {
-      excludedContractRoots.push(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
       const tokenRules = tokenRulesByTokenId?.get(out.tokenId);
       if (tokenRules) excludedContractRoots.push(tokenRules);
     }
@@ -1635,18 +1633,12 @@ export async function prepareVerifiedContractCall({
 
   // Also check wallet's known token coins for transferRulesRoot so outputs with `{ recipient, asset }`
   // obey the token-output rule even when the token comes solely from wallet funding coins.
+  // NEVER infer transfer rules from attacker-supplied intent.outputs[].branches.
   for (const rawOut of intent.outputs ?? []) {
     const rawAsset = rawOut?.asset ?? rawOut?.tokenId;
     if (!rawAsset) continue;
     const tid = parseLotusTokenAsset(rawAsset, caip2).tokenId;
-    if (
-      Array.isArray(rawOut.branches) &&
-      rawOut.branches.length === 2 &&
-      rawOut.branches[0]?.toLowerCase() === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT &&
-      !tokenRulesByTokenId.has(tid)
-    ) {
-      tokenRulesByTokenId.set(tid, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
-    } else if (!rawOut.branches && rawOut.recipient && !tokenRulesByTokenId.has(tid)) {
+    if (!rawOut.branches && rawOut.recipient && !tokenRulesByTokenId.has(tid)) {
       if (typeof wallet.resolveTokenTransferRulesRoot === 'function') {
         const walletRules = await wallet.resolveTokenTransferRulesRoot(tid);
         if (walletRules) tokenRulesByTokenId.set(tid, walletRules.toLowerCase());
