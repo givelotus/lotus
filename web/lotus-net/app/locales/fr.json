@@ -126,7 +126,7 @@
     "ecosystem": "Écosystème",
     "faq": "FAQ",
     "support": "Soutenir",
-    "donate": "Faire un don",
+    "supportLotus": "Soutenir Lotus",
     "socialLinks": "Réseaux et soutien",
     "tour": "Visite guidée",
     "useGroup": "Utiliser",
@@ -2346,7 +2346,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "15 $ / mois",
+        "priceLabel": "25 $ / mois",
         "edition": "Bronze Bruni",
         "sealLabel": "Atelier taille-douce · Intendant des communs",
         "altMaterial": "Carte bronze bruni chaleureux avec guillochis double anneau au tour et médaillon lotus en taille-douce",
@@ -4102,7 +4102,29 @@
     },
     "tiersHeading": "Choisissez un niveau",
     "join": "Rejoindre sur Patreon ↗",
-    "closing": "Utilisez Lotus gratuitement. Soutenez-le si vous le pouvez."
+    "closing": "Utilisez Lotus gratuitement. Soutenez-le si vous le pouvez.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "15 $ / mois",
+        "summary": "Un suivi technique plus proche : analyses approfondies du protocole, aperçus en avant-première et un lot de 50 cartes brillantes recto-verso financé par Lotus tous les 6 mois."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "250 $ / mois",
+        "summary": "Aidez Lotus à rester indépendant et open source, avec des points réguliers du fondateur et les mêmes lots de cartes que Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "500 $ / mois",
+        "summary": "Soutenez la recherche sur le protocole, le compilateur et l’infrastructure publique, avec des dossiers techniques approfondis et les mêmes lots de cartes que Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "1 000 $ / mois",
+        "summary": "Le plus haut niveau de soutien à l’ensemble du projet Lotus, avec une mention principale facultative dans les notes de version et les mêmes lots de cartes que Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Spécification",

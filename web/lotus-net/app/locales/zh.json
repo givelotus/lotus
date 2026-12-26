@@ -126,7 +126,7 @@
     "ecosystem": "生态",
     "faq": "常见问题",
     "support": "支持我们",
-    "donate": "捐助",
+    "supportLotus": "支持 Lotus",
     "socialLinks": "社交与支持",
     "tour": "导览",
     "useGroup": "使用",
@@ -2346,7 +2346,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / 月",
+        "priceLabel": "$25 / 月",
         "edition": "抛光古铜",
         "sealLabel": "Copperplate Mint · Commons Steward",
         "altMaterial": "温润抛光古铜质感卡片，饰有双环车削玑镂花纹与铜版莲花徽章",
@@ -4102,7 +4102,29 @@
     },
     "tiersHeading": "选择档位",
     "join": "在 Patreon 加入 ↗",
-    "closing": "免费使用 Lotus。有余力就支持它。"
+    "closing": "免费使用 Lotus。有余力就支持它。",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / 月",
+        "summary": "更深入地了解开发进展：协议深度解析、抢先预览，每 6 个月获赠一盒由 Lotus 付费寄送的 50 张双面亮膜实体卡。"
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / 月",
+        "summary": "帮助 Lotus 保持独立与开源，定期获得创始人简报，并享有与“Benefactor”相同的卡片包。"
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / 月",
+        "summary": "支持协议研究、编译器与公共基础设施，获得深度工程简报，并享有与“Benefactor”相同的卡片包。"
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1,000 / 月",
+        "summary": "对整个 Lotus 项目的最高级别支持，可选择在发布说明中居首致谢，并享有与“Benefactor”相同的卡片包。"
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "规范",

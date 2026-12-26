@@ -126,7 +126,7 @@
     "ecosystem": "इकोसिस्टम",
     "faq": "सामान्य प्रश्न",
     "support": "सहयोग करें",
-    "donate": "दान करें",
+    "supportLotus": "Lotus को सहयोग दें",
     "socialLinks": "सोशल और सहयोग",
     "tour": "टूर",
     "useGroup": "उपयोग",
@@ -2346,7 +2346,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / माह",
+        "priceLabel": "$25 / माह",
         "edition": "बर्निश्ड ब्रॉन्ज़",
         "sealLabel": "कॉपरप्लेट मिंट · कॉमन्स स्टीवर्ड",
         "altMaterial": "डुअल-रिंग लेथ गिलोश और कॉपरप्लेट कमल मेडलियन वाला गर्म बर्निश्ड ब्रॉन्ज़ कार्ड",
@@ -4102,7 +4102,29 @@
     },
     "tiersHeading": "स्तर चुनें",
     "join": "Patreon पर जुड़ें ↗",
-    "closing": "Lotus मुफ़्त में इस्तेमाल करें। हो सके तो सहयोग करें।"
+    "closing": "Lotus मुफ़्त में इस्तेमाल करें। हो सके तो सहयोग करें।",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / माह",
+        "summary": "विकास को और करीब से जानें: प्रोटोकॉल की गहरी जानकारी, शुरुआती झलकियाँ, और हर 6 महीने में Lotus द्वारा भुगतान किए गए 50 ग्लॉसी दो-तरफ़ा कार्ड का पैक।"
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / माह",
+        "summary": "Lotus को स्वतंत्र और ओपन-सोर्स बनाए रखने में मदद करें—संस्थापक की नियमित ब्रीफ़िंग और Benefactor जैसे ही कार्ड पैक के साथ।"
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / माह",
+        "summary": "प्रोटोकॉल शोध, कंपाइलर और सार्वजनिक इंफ़्रास्ट्रक्चर को सहारा दें—विस्तृत तकनीकी ब्रीफ़िंग और Benefactor जैसे ही कार्ड पैक के साथ।"
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1,000 / माह",
+        "summary": "पूरे Lotus प्रोजेक्ट के लिए सर्वोच्च स्तर का सहयोग—रिलीज़ नोट्स में वैकल्पिक प्रमुख उल्लेख और Benefactor जैसे ही कार्ड पैक के साथ।"
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "विनिर्देश",

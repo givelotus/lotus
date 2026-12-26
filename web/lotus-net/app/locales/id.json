@@ -126,7 +126,7 @@
     "ecosystem": "Ekosistem",
     "faq": "FAQ",
     "support": "Dukung",
-    "donate": "Donasi",
+    "supportLotus": "Dukung Lotus",
     "socialLinks": "Sosial & Dukungan",
     "tour": "Tur",
     "useGroup": "Pakai",
@@ -2346,7 +2346,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / bln",
+        "priceLabel": "$25 / bln",
         "edition": "Burnished Bronze",
         "sealLabel": "Copperplate Mint · Penjaga Bersama",
         "altMaterial": "Kartu perunggu mengilap hangat dengan guilloché bubut cincin ganda dan medali teratai pelat tembaga",
@@ -4102,7 +4102,29 @@
     },
     "tiersHeading": "Pilih tingkatan",
     "join": "Gabung di Patreon ↗",
-    "closing": "Pakai Lotus gratis. Dukung jika kamu bisa."
+    "closing": "Pakai Lotus gratis. Dukung jika kamu bisa.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / bln",
+        "summary": "Lebih dekat dengan pengembangan: ulasan mendalam protokol, pratinjau awal, dan paket 50 kartu mengilap 2 sisi yang dibiayai Lotus setiap 6 bulan."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / bln",
+        "summary": "Bantu Lotus tetap independen dan sumber terbuka, dengan pengarahan berkala dari pendiri dan paket kartu yang sama seperti Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / bln",
+        "summary": "Menopang riset protokol, kompiler, dan infrastruktur publik, dengan pengarahan teknis mendalam dan paket kartu yang sama seperti Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1.000 / bln",
+        "summary": "Dukungan tertinggi untuk seluruh proyek Lotus, dengan penyebutan utama opsional di catatan rilis dan paket kartu yang sama seperti Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Spesifikasi",

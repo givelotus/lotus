@@ -2,11 +2,19 @@
 import { useI18n } from 'vue-i18n'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
-import { CITIZEN_TIERS } from '../review/citizen-tiers.js'
 
 const { t } = useI18n({ useScope: 'global' })
-const patreonUrl = 'https://www.patreon.com/c/lotusnet'
-const paidTiers = CITIZEN_TIERS.filter(tier => tier.minCents > 0)
+// The paid tiers on Patreon, in price order. `reward` opens that tier's checkout.
+const paidTiers = [
+  { id: 'supporter', text: 'citizenTiers.tiers.supporter', reward: 30231513 },
+  { id: 'contributor', text: 'donatePage.tiers.contributor', reward: 30231521 },
+  { id: 'steward', text: 'citizenTiers.tiers.steward', reward: 30355336 },
+  { id: 'patron', text: 'citizenTiers.tiers.patron', reward: 30231532 },
+  { id: 'benefactor', text: 'citizenTiers.tiers.benefactor', reward: 30355342 },
+  { id: 'foundingSponsor', text: 'donatePage.tiers.foundingSponsor', reward: 30355386 },
+  { id: 'protocolUnderwriter', text: 'donatePage.tiers.protocolUnderwriter', reward: 30355350 },
+  { id: 'sovereignBacker', text: 'donatePage.tiers.sovereignBacker', reward: 30355356 },
+]
 const reasons = ['bills', 'market', 'treasury', 'time']
 // The headline breaks between its two sentences. The second sentence's first
 // two words are kept together so it never wraps after its first word, unless
@@ -50,16 +58,16 @@ useHead(() => ({
         <li v-for="tier in paidTiers" :key="tier.id">
           <LotusCard as="div" class="donate-tier">
             <h3>
-              {{ t(`citizenTiers.tiers.${tier.id}.name`) }}
-              <LotusBadge variant="accent">{{ t(`citizenTiers.tiers.${tier.id}.priceLabel`) }}</LotusBadge>
+              {{ t(`${tier.text}.name`) }}
+              <LotusBadge variant="accent">{{ t(`${tier.text}.priceLabel`) }}</LotusBadge>
             </h3>
-            <p>{{ t(`citizenTiers.tiers.${tier.id}.summary`) }}</p>
+            <p>{{ t(`${tier.text}.summary`) }}</p>
             <div class="donate-tier-action">
               <LotusButton
-                :href="patreonUrl"
+                :href="`https://www.patreon.com/checkout/lotusnet?rid=${tier.reward}`"
                 external
                 :variant="tier.id === 'patron' ? 'primary' : 'secondary'"
-                :aria-label="t('citizenTiers.joinPatreon', { tier: t(`citizenTiers.tiers.${tier.id}.name`), price: t(`citizenTiers.tiers.${tier.id}.priceLabel`) })"
+                :aria-label="t('citizenTiers.joinPatreon', { tier: t(`${tier.text}.name`), price: t(`${tier.text}.priceLabel`) })"
               >
                 {{ t('donatePage.join') }}
               </LotusButton>

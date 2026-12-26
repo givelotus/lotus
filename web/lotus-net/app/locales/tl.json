@@ -126,7 +126,7 @@
     "ecosystem": "Ecosystem",
     "faq": "FAQ",
     "support": "Suportahan",
-    "donate": "Mag-donate",
+    "supportLotus": "Suportahan ang Lotus",
     "socialLinks": "Sosyal at Suporta",
     "tour": "Tour",
     "useGroup": "Gamitin",
@@ -2346,7 +2346,7 @@
       },
       "steward": {
         "name": "Steward",
-        "priceLabel": "$15 / buwan",
+        "priceLabel": "$25 / buwan",
         "edition": "Burnished Bronze",
         "sealLabel": "Copperplate Mint · Tagapangasiwa ng Komunidad",
         "altMaterial": "Mainit na burnished bronze card na may dual-ring lathe guilloché at copperplate na medalyon ng lotus",
@@ -4102,7 +4102,29 @@
     },
     "tiersHeading": "Pumili ng tier",
     "join": "Sumali sa Patreon ↗",
-    "closing": "Gamitin ang Lotus nang libre. Suportahan kung kaya mo."
+    "closing": "Gamitin ang Lotus nang libre. Suportahan kung kaya mo.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / buwan",
+        "summary": "Mas malapit sa pagbuo: malalimang paliwanag sa protocol, mga maagang preview, at 50-pack ng makintab at 2-sided na card na sagot ng Lotus tuwing 6 na buwan."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / buwan",
+        "summary": "Tulungang manatiling malaya at open source ang Lotus, na may regular na ulat mula sa founder at kaparehong mga card pack ng Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / buwan",
+        "summary": "Itaguyod ang pananaliksik sa protocol, ang compiler, at ang pampublikong imprastruktura, na may malalimang teknikal na ulat at kaparehong mga card pack ng Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1,000 / buwan",
+        "summary": "Pinakamataas na suporta para sa buong proyekto ng Lotus, na may opsyonal na pangunahing pagkilala sa release notes at kaparehong mga card pack ng Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Espesipikasyon",

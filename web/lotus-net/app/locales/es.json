@@ -126,7 +126,7 @@
     "ecosystem": "Ecosistema",
     "faq": "Preguntas frecuentes",
     "support": "Apoyar",
-    "donate": "Donar",
+    "supportLotus": "Apoya a Lotus",
     "socialLinks": "Redes y apoyo",
     "tour": "Recorrido",
     "useGroup": "Usar",
@@ -2346,7 +2346,7 @@
       },
       "steward": {
         "name": "Custodio",
-        "priceLabel": "$15 / mes",
+        "priceLabel": "$25 / mes",
         "edition": "Bronce Bruñido",
         "sealLabel": "Ceca de Calcografía · Custodio del Común",
         "altMaterial": "Tarjeta de bronce bruñido cálido con guilloché de torno en doble anillo y medallón de loto calcográfico",
@@ -4102,7 +4102,29 @@
     },
     "tiersHeading": "Elige un nivel",
     "join": "Unirse en Patreon ↗",
-    "closing": "Usa Lotus gratis. Apóyalo si puedes."
+    "closing": "Usa Lotus gratis. Apóyalo si puedes.",
+    "tiers": {
+      "contributor": {
+        "name": "Contributor",
+        "priceLabel": "$15 / mes",
+        "summary": "Más contexto de ingeniería: análisis a fondo del protocolo, avances anticipados y un paquete de 50 tarjetas satinadas a doble cara pagado por Lotus cada 6 meses."
+      },
+      "foundingSponsor": {
+        "name": "Founding Sponsor",
+        "priceLabel": "$250 / mes",
+        "summary": "Ayuda a que Lotus siga siendo independiente y de código abierto, con informes periódicos del fundador y los mismos paquetes de tarjetas que Benefactor."
+      },
+      "protocolUnderwriter": {
+        "name": "Protocol Underwriter",
+        "priceLabel": "$500 / mes",
+        "summary": "Sostén la investigación del protocolo, el compilador y la infraestructura pública, con informes de ingeniería a fondo y los mismos paquetes de tarjetas que Benefactor."
+      },
+      "sovereignBacker": {
+        "name": "Sovereign Backer",
+        "priceLabel": "$1.000 / mes",
+        "summary": "El mayor nivel de apoyo a todo el proyecto Lotus, con mención principal opcional en las notas de versión y los mismos paquetes de tarjetas que Benefactor."
+      }
+    }
   },
   "specPage": {
     "titleSuffix": "Especificación",
