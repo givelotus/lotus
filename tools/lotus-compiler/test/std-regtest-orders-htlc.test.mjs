@@ -17,6 +17,7 @@ const makerScalar = unhex('00'.repeat(31) + '02');
 const takerKey = hex(schnorr.getPublicKey(takerScalar));
 const makerKey = hex(schnorr.getPublicKey(makerScalar));
 const NONE = '00'.repeat(32); // No transfer rules; also the token ID of native XPI.
+const JUNK_ROOT = 'ab'.repeat(32); // Arbitrary unspendable branch root for hidden-payout attacks.
 const utf8 = text => new TextEncoder().encode(text);
 
 const std = (id, bindings) => {
@@ -27,6 +28,10 @@ const std = (id, bindings) => {
 const wallet = owner => compileContract(
   'contract Payment<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
   { contract: 'Payment', bindings: { Payment: { owner } } },
+);
+const freeTokenContract = () => compileContract(
+  'pragma edition "2026.2";\npragma optimizer "v2";\ntoken Free<tag: Int> { function issue(amount: Amount) { require(amount > 0 && tag == 7); } }',
+  { contract: 'Free', bindings: { Free: { tag: 7n } } },
 );
 // Co-spent attacker coin that authorizes `root` as the state commitment of any output in the tx.
 const stamper = owner => compileContract(
@@ -43,10 +48,23 @@ contract Stamp<owner: PublicKey> {
   { contract: 'Stamp', bindings: { Stamp: { owner } } },
 );
 
+async function assertChronikOutputShape(chronik, payeeRoot, txid, outIdx, expected) {
+  const page = await chronik.branchUtxos({ anyBranch: [payeeRoot], pageSize: 100 });
+  const matches = page.items.map(e => e.record).filter(r => r.txid === txid && r.outIdx === outIdx);
+  assert.equal(matches.length, 1, `expected ${txid}:${outIdx} in Chronik branchUtxos for ${payeeRoot}`);
+  const [record] = matches;
+  assert.equal(record.flags, expected.flags, `flags for ${txid}:${outIdx}`);
+  assert.equal(record.value, expected.value, `value for ${txid}:${outIdx}`);
+  assert.equal(record.hasState, false, `hasState for ${txid}:${outIdx}`);
+  assert.equal(record.isBurn, false, `isBurn for ${txid}:${outIdx}`);
+  assert.deepEqual(record.branches, expected.branches, `branches for ${txid}:${outIdx}`);
+  assert.deepEqual(record.paths, expected.paths, `paths for ${txid}:${outIdx}`);
+}
+
 test('std limit order and HTLC settle on regtest lotusd, and the node refuses each attack',
   { skip: skipWithoutNode, timeout: 300_000 },
   async () => withRegtest(async (rpc, chronikUrl) => {
-    const { sdk, chain, quotedIntent, check, mine: mineTo } = await openRegtestChain(rpc, chronikUrl);
+    const { sdk, chain, chronik, quotedIntent, check, mine: mineTo } = await openRegtestChain(rpc, chronikUrl);
     const taker = wallet(takerKey);
     const maker = wallet(makerKey);
     const stamp = stamper(takerKey);
@@ -57,6 +75,8 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     const metadata = hex(sha256(utf8('std regtest token metadata')));
     const token = std('std/tokens/lrc20', { issuer: makerKey, metadata_hash: metadata, transfer_rules: R });
     const tokenId = token.policy.root;
+    const freeToken = freeTokenContract();
+    const freeTokenId = freeToken.policy.root;
 
     const address = sdk.encodeLotusAddress(chain, 0, unhex(taker.policy.root));
     const mine = final => mineTo(final, address);
@@ -75,18 +95,25 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
         return [request.key, schnorr.sign(unhex(request.digest), scalar, new Uint8Array(32))];
       })));
     }
-    async function refused(final, reason) {
+    async function refused(final, reason, label = 'attack') {
       const { vm, mempool } = await check(final);
-      assert.equal(mempool.allowed, false, JSON.stringify(mempool));
-      if (reason) assert.match(mempool['reject-reason'], reason, JSON.stringify(mempool));
+      assert.equal(
+        mempool.allowed,
+        false,
+        `${label}: expected node to refuse tx, got mempool.allowed=${mempool.allowed} (${JSON.stringify(mempool)})`,
+      );
+      if (reason) assert.match(mempool['reject-reason'], reason, `${label}: ${JSON.stringify(mempool)}`);
       return vm;
     }
     // `failing` names the script that must refuse, as input:witness, and only that script.
-    async function scriptRefused(final, ...failing) {
-      const vm = await refused(final, /mandatory-script-verify/);
-      assert.equal(vm.valid, false, JSON.stringify(vm));
+    async function scriptRefusedNamed(label, final, ...failing) {
+      const vm = await refused(final, /mandatory-script-verify/, label);
+      assert.equal(vm.valid, false, `${label}: ${JSON.stringify(vm)}`);
       const invalid = vm.invocations.filter(run => run.status !== 'success').map(run => `${run.input}:${run.witness}`);
-      assert.deepEqual(invalid, failing, JSON.stringify(vm.invocations));
+      assert.deepEqual(invalid, failing, `${label}: ${JSON.stringify(vm.invocations)}`);
+    }
+    async function scriptRefused(final, ...failing) {
+      return scriptRefusedNamed('script attack', final, ...failing);
     }
     const plan = async (inputs, outputs, extra = {}) => prepareTransactionCall({
       ...await quotedIntent(taker.target), inputs, outputs, change: { output: native(taker, 0n) }, ...extra,
@@ -95,13 +122,14 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     // Coins. A token coin under the standard rules has the branches [R, owner] and the single path [0, 1].
     const native = (owner, value) => ({ flags: 0, value, branches: [owner.policy.root], paths: [[0]] });
     const held = (owner, value) => ({ flags: 1, value, tokenId, branches: [R, owner.policy.root], paths: [[0, 1]] });
+    const bare = (id, owner, value) => ({ flags: 1, value, tokenId: id, branches: [owner.policy.root], paths: [[0]] });
     const withState = (output, stateRoot) => ({ ...output, flags: output.flags | 4, stateRoot });
     const coinAt = (final, prepared, index) => ({ txid: final.txid, index, coin: prepared.intent.outputs[index] });
     const call = (artifact, methodName, args = {}) => ({ artifact, methodName, args });
     const spend = ({ txid, index, coin }, ...witnesses) => ({
       kind: 'spend', prevTxid: txid, prevIndex: index, sequence: sdk.LOTUS_SEQUENCE_FINAL, coin, pathIndex: 0, witnesses,
     });
-    const own = (owner, at) => spend(at, ...(at.coin.flags & 1 ? [call(rules, 'transfer')] : []), call(owner, 'spend', { signature: null }));
+    const own = (owner, at) => spend(at, ...(at.coin.branches[0] === R ? [call(rules, 'transfer')] : []), call(owner, 'spend', { signature: null }));
     const stampSpend = at => spend(at, call(stamp, 'stamp', { signature: null, root: unhex(stampRoot) }));
 
     // Fund: a matured coinbase pays the maker and splits the taker's coins.
@@ -112,21 +140,28 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     assert.ok(unit > 50_000_000n, `coinbase ${reward} is too small for this suite`);
     const coinbaseCoin = { txid: hex(sdk.lotusTransactionIdentities(chain, coinbase).txid), index: 0, coin: native(taker, reward) };
     const fundPlan = await plan([own(taker, coinbaseCoin)], [
-      native(maker, 4n * unit), native(stamp, unit), ...Array.from({ length: 12 }, () => native(taker, unit)),
+      native(maker, 4n * unit), native(stamp, unit), ...Array.from({ length: 20 }, () => native(taker, unit)),
     ]);
     const fund = sign(fundPlan);
     await mine(fund);
     let makerXpi = coinAt(fund, fundPlan, 0);
     const stampCoin = coinAt(fund, fundPlan, 1);
-    const fees = Array.from({ length: 12 }, (_, i) => coinAt(fund, fundPlan, i + 2));
+    const fees = Array.from({ length: 20 }, (_, i) => coinAt(fund, fundPlan, i + 2));
 
-    // Mint a standard-rules token to the maker and the taker.
-    const mintPlan = await plan([own(taker, fees.shift()), { kind: 'mint', ...call(token, 'issue', { commitment: unhex(metadata), signature: null }) }],
-      [held(maker, 100_000n), held(taker, 100_000n)]);
+    // Mint a standard-rules token and a rule-less token.
+    const mintPlan = await plan(
+      [
+        own(taker, fees.shift()),
+        { kind: 'mint', ...call(token, 'issue', { commitment: unhex(metadata), signature: null }) },
+        { kind: 'mint', ...call(freeToken, 'issue') },
+      ],
+      [held(maker, 100_000n), held(taker, 100_000n), bare(freeTokenId, taker, 100_000n)],
+    );
     const minted = sign(mintPlan);
     await mine(minted);
     const makerTokens = coinAt(minted, mintPlan, 0);
     let takerTokens = coinAt(minted, mintPlan, 1);
+    let takerFreeTokens = coinAt(minted, mintPlan, 2);
 
     // Sell orders: the order coin holds the token, so it carries [R, order]; the maker is paid XPI.
     const sellOrder = (price) => std('std/defi/indexed-limit-order', {
@@ -155,23 +190,145 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     const listed = sign(listPlan);
     await mine(listed);
     makerXpi = coinAt(listed, listPlan, 4);
-    const fill = (artifact, at, amount) => spend(at, call(rules, 'transfer'),
-      call(artifact, 'fill', { fill_amount: amount, payout_idx: 0n, remainder_idx: 1n }));
-    const fillAt = (artifact, at, amount, index) => spend(at, call(rules, 'transfer'),
-      call(artifact, 'fill', { fill_amount: amount, payout_idx: 2n * BigInt(index), remainder_idx: 2n * BigInt(index) + 1n }));
+    const fill = (artifact, at, amount, extraArgs = {}) => spend(at, call(rules, 'transfer'),
+      call(artifact, 'fill', { fill_amount: amount, payout_idx: 0n, remainder_idx: 1n, ...extraArgs }));
+    const fillAt = (artifact, at, amount, index, extraArgs = {}) => spend(at, call(rules, 'transfer'),
+      call(artifact, 'fill', { fill_amount: amount, payout_idx: 2n * BigInt(index), remainder_idx: 2n * BigInt(index) + 1n, ...extraArgs }));
 
     // Partial fill: the taker adds a fee input and takes change; the remainder stays on the order.
     const partialOutputs = paid => [native(maker, paid), order(sellA, 18_000n), held(taker, 12_000n)];
     // Attack: a fill below the price.
     await scriptRefused(sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], partialOutputs(1_199_999n))), '0:1');
-    // Attack O21: state-stamping the maker's XPI payout, the remaining order, or both.
+    // Attack B1: maker XPI payout marked burn (no spend paths).
+    await scriptRefusedNamed(
+      'B1 burn XPI payout',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], [
+        { flags: 2, value: 1_200_000n, branches: [maker.policy.root], paths: [] },
+        order(sellA, 18_000n),
+        held(taker, 12_000n),
+      ])),
+      '0:1',
+    );
+    // Attack B2: remainder marked burn.
+    await scriptRefusedNamed(
+      'B2 burn remainder',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], [
+        native(maker, 1_200_000n),
+        { flags: 3, value: 18_000n, tokenId, branches: [R, sellA.policy.root], paths: [] },
+        held(taker, 12_000n),
+      ])),
+      '0:0', '0:1',
+    );
+    // Attack B4: payout omitted (output 0 is the taker's token output only).
+    await scriptRefusedNamed(
+      'B4 omitted payout',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 30_000n), own(taker, fees[0])], [held(taker, 30_000n)])),
+      '0:1',
+    );
+    // Attack C1: two different orders of one maker sharing one payout at output 0 while output 2 underpays.
+    await assert.rejects(
+      () => plan([
+        fillAt(sellA, coinAt(listed, listPlan, 1), 20_000n, 0),
+        fillAt(sellB, coinAt(listed, listPlan, 2), 20_000n, 1),
+        own(taker, fees[0]),
+      ], [native(maker, 4_400_000n), held(taker, 40_000n), native(maker, 0n)]),
+      /dust limit/,
+    );
+    await scriptRefusedNamed(
+      'C1 two orders sharing output 0',
+      sign(await plan([
+        fillAt(sellA, coinAt(listed, listPlan, 1), 20_000n, 0),
+        fillAt(sellB, coinAt(listed, listPlan, 2), 20_000n, 1),
+        own(taker, fees[0]),
+      ], [native(maker, 4_400_000n), held(taker, 40_000n), native(maker, 10_000n)])),
+      '1:1',
+    );
+    // Attack C2: order at input 1 while input 0 is a fee coin, claiming payout_idx 0.
+    await scriptRefusedNamed(
+      'C2 order at input 1 claiming payout_idx 0',
+      sign(await plan([own(taker, fees[0]), fill(sellA, coinAt(listed, listPlan, 0), 30_000n)], [
+        native(maker, 3_000_000n),
+        held(taker, 30_000n),
+      ])),
+      '1:1',
+    );
+    // Attack C3: order 1 tries to reuse order 0's remainder at output 1.
+    await scriptRefusedNamed(
+      'C3 shared remainder index',
+      sign(await plan([
+        fillAt(sellA, coinAt(listed, listPlan, 0), 10_000n, 0),
+        fillAt(sellA, coinAt(listed, listPlan, 1), 10_000n, 1, { remainder_idx: 1n }),
+        own(taker, fees[0]),
+      ], [native(maker, 1_000_000n), order(sellA, 20_000n), native(maker, 1_000_000n), held(taker, 30_000n)])),
+      '1:1',
+    );
+    // Attack O21 / S1 / S2: state-stamping the maker's XPI payout, the remaining order, or both.
     const stampSellInputs = () => [fill(sellA, coinAt(listed, listPlan, 0), 12_000n), stampSpend(stampCoin), own(taker, fees[0])];
-    await scriptRefused(sign(await plan(stampSellInputs(), [withState(native(maker, 1_200_000n), stampRoot), order(sellA, 18_000n), held(taker, 12_000n)])), '0:1');
-    await scriptRefused(sign(await plan(stampSellInputs(), [native(maker, 1_200_000n), withState(order(sellA, 18_000n), stampRoot), held(taker, 12_000n)])), '0:1');
-    await scriptRefused(sign(await plan(stampSellInputs(), [withState(native(maker, 1_200_000n), stampRoot), withState(order(sellA, 18_000n), stampRoot), held(taker, 12_000n)])), '0:1');
+    await scriptRefusedNamed('S1 stamp on XPI payout', sign(await plan(stampSellInputs(), [withState(native(maker, 1_200_000n), stampRoot), order(sellA, 18_000n), held(taker, 12_000n)])), '0:1');
+    await scriptRefusedNamed('S2 stamp on remainder', sign(await plan(stampSellInputs(), [native(maker, 1_200_000n), withState(order(sellA, 18_000n), stampRoot), held(taker, 12_000n)])), '0:1');
+    await scriptRefusedNamed('S1+S2 stamp on both', sign(await plan(stampSellInputs(), [withState(native(maker, 1_200_000n), stampRoot), withState(order(sellA, 18_000n), stampRoot), held(taker, 12_000n)])), '0:1');
+    // Attack A2 / P1 / P2: hidden XPI payout with an extra branch and extra path (passes exclusive_branch alone, invisible to Vase).
+    const hiddenXpiOutputs = payout => [payout, order(sellA, 18_000n), held(taker, 12_000n)];
+    await scriptRefusedNamed(
+      'P1 XPI payout [maker, taker] paths [[0],[0,1]]',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], hiddenXpiOutputs({
+        flags: 0, value: 1_200_000n, branches: [maker.policy.root, taker.policy.root], paths: [[0], [0, 1]],
+      }))),
+      '0:1',
+    );
+    await scriptRefusedNamed(
+      'P1b XPI payout [taker, maker] paths [[0,1],[1]]',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], hiddenXpiOutputs({
+        flags: 0, value: 1_200_000n, branches: [taker.policy.root, maker.policy.root], paths: [[0, 1], [1]],
+      }))),
+      '0:1',
+    );
+    await scriptRefusedNamed(
+      'P1c XPI payout [maker, taker, junk] paths [[0],[0,1],[0,2]]',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], hiddenXpiOutputs({
+        flags: 0, value: 1_200_000n, branches: [maker.policy.root, taker.policy.root, JUNK_ROOT], paths: [[0], [0, 1], [0, 2]],
+      }))),
+      '0:1',
+    );
+    await scriptRefusedNamed(
+      'P2 XPI payout [maker, junk] paths [[0],[0,1]]',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], hiddenXpiOutputs({
+        flags: 0, value: 1_200_000n, branches: [maker.policy.root, JUNK_ROOT], paths: [[0], [0, 1]],
+      }))),
+      '0:1',
+    );
+    // Attack P2b: second order in a two-order sweep given a hidden extra-path XPI payout at output 2.
+    await scriptRefusedNamed(
+      'P2b sweep order 1 hidden XPI payout',
+      sign(await plan([
+        fillAt(sellA, coinAt(listed, listPlan, 1), 20_000n, 0),
+        fillAt(sellB, coinAt(listed, listPlan, 2), 15_000n, 1),
+        own(taker, fees[0]),
+      ], [
+        native(maker, 2_000_000n),
+        held(taker, 20_000n),
+        { flags: 0, value: 1_800_000n, branches: [maker.policy.root, JUNK_ROOT], paths: [[0], [0, 1]] },
+        order(sellB, 5_000n),
+        held(taker, 15_000n),
+      ])),
+      '1:1',
+    );
+    // Attack P5: remainder carrying an extra branch and extra path.
+    await scriptRefusedNamed(
+      'P5 remainder extra path',
+      sign(await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees[0])], [
+        native(maker, 1_200_000n),
+        { flags: 1, value: 18_000n, tokenId, branches: [R, sellA.policy.root, taker.policy.root], paths: [[0, 1], [0, 1, 2]] },
+        held(taker, 12_000n),
+      ])),
+      '0:1',
+    );
     const partialPlan = await plan([fill(sellA, coinAt(listed, listPlan, 0), 12_000n), own(taker, fees.shift())], partialOutputs(1_200_000n));
     const partial = sign(partialPlan);
     await mine(partial);
+    await assertChronikOutputShape(chronik, maker.policy.root, partial.txid, 0, {
+      flags: 0, value: 1_200_000n, branches: [maker.policy.root], paths: [[0]],
+    });
 
     // The remainder is filled again, completely; output 1 is then free for the taker.
     const refillPlan = await plan([fill(sellA, coinAt(partial, partialPlan, 1), 18_000n), own(taker, fees.shift())],
@@ -201,28 +358,51 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     await mine(cancelled);
     makerXpi = coinAt(cancelled, cancelPlan, 1);
 
-    // Buy order: the order coin holds XPI under the order alone; the maker is paid the token as [R, maker].
+    // Buy orders: one for the standard-rules token ([R, maker]), one for the rule-less token ([maker]).
     const buy = std('std/defi/indexed-limit-order', {
       maker: makerKey, maker_payout: maker.policy.root, quote_token: tokenId, quote_rules: R,
+      price_num: 1n, price_den: 100n, min_fill: 10_000n,
+    });
+    const buyFree = std('std/defi/indexed-limit-order', {
+      maker: makerKey, maker_payout: maker.policy.root, quote_token: freeTokenId, quote_rules: NONE,
       price_num: 1n, price_den: 100n, min_fill: 10_000n,
     });
     const bidPlan = prepareTransactionCall({
       ...await quotedIntent(taker.target),
       inputs: [own(maker, makerXpi)],
-      outputs: [native(buy, 3_000_000n)],
+      outputs: [native(buy, 3_000_000n), native(buyFree, 3_000_000n)],
       change: { output: native(maker, 0n) },
     });
     const bid = sign(bidPlan);
     await mine(bid);
-    const buyFill = (at, amount) => spend(at, call(buy, 'fill', { fill_amount: amount, payout_idx: 0n, remainder_idx: 1n }));
+    makerXpi = coinAt(bid, bidPlan, 2);
+    const buyFill = (at, amount, artifact = buy) => spend(at, call(artifact, 'fill', { fill_amount: amount, payout_idx: 0n, remainder_idx: 1n }));
     const buyOutputs = payout => [payout, native(buy, 2_000_000n), held(taker, 90_000n)];
     const buyInputs = () => [buyFill(coinAt(bid, bidPlan, 0), 1_000_000n), own(taker, takerTokens), own(taker, fees[0])];
+    // Attack B3: standard-rules token payout marked burn.
+    await scriptRefusedNamed(
+      'B3 burn standard token payout',
+      sign(await plan(buyInputs(), buyOutputs({ flags: 3, value: 10_000n, tokenId, branches: [R, maker.policy.root], paths: [] }))),
+      '0:0', '1:0',
+    );
     // Attack: the maker's token paid to [R, maker, extra] with a second path the taker can spend.
     const extra = { flags: 1, value: 10_000n, tokenId, branches: [R, maker.policy.root, taker.policy.root], paths: [[0, 1], [0, 2]] };
     await scriptRefused(sign(await plan(buyInputs(), buyOutputs(extra))), '0:0');
+    // Attack P4: [R, maker, extra] with paths [[0, 1], [0, 1, 2]].
+    await scriptRefusedNamed('P4 standard token extra path', sign(await plan(buyInputs(), buyOutputs({ ...extra, paths: [[0, 1], [0, 1, 2]] }))), '0:0');
     // Attack: [R, maker, extra] on the single path [0, 1, 2]; only the branch count refuses it.
     const thirdBranch = { ...extra, paths: [[0, 1, 2]] };
     await scriptRefused(sign(await plan(buyInputs(), buyOutputs(thirdBranch))), '0:0');
+    // Attack P4b/P4c/P4d: swapped branch order [maker, R], solo R path, or solo maker path.
+    await scriptRefusedNamed('P4b swapped [maker, R]', sign(await plan(buyInputs(), buyOutputs({
+      flags: 1, value: 10_000n, tokenId, branches: [maker.policy.root, R], paths: [[0, 1]],
+    }))), '0:0');
+    await scriptRefusedNamed('P4c solo R path [[0],[0,1]]', sign(await plan(buyInputs(), buyOutputs({
+      flags: 1, value: 10_000n, tokenId, branches: [R, maker.policy.root], paths: [[0], [0, 1]],
+    }))), '0:0', '1:0');
+    await scriptRefusedNamed('P4d solo maker path [[0,1],[1]]', sign(await plan(buyInputs(), buyOutputs({
+      flags: 1, value: 10_000n, tokenId, branches: [R, maker.policy.root], paths: [[0, 1], [1]],
+    }))), '0:0', '1:0');
     // No path-count attack exists: consensus requires strictly ordered, distinct paths, so with two
     // branches that every path must require, [[0, 1]] is the only layout the node will decode.
     // Attack: the old payout shape, the token under the maker's branch alone.
@@ -235,10 +415,71 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     fees.shift();
     const bought = sign(boughtPlan);
     await mine(bought);
+    await assertChronikOutputShape(chronik, maker.policy.root, bought.txid, 0, {
+      flags: 1, value: 10_000n, branches: [R, maker.policy.root], paths: [[0, 1]],
+    });
     takerTokens = coinAt(bought, boughtPlan, 2);
     const restPlan = await plan([buyFill(coinAt(bought, boughtPlan, 1), 2_000_000n), own(taker, takerTokens), own(taker, fees.shift())],
       [held(maker, 20_000n), held(taker, 70_000n)]);
     await mine(sign(restPlan));
+
+    // Rule-less token buy order (quote_rules = NONE): attack P3 variants, then honest fill and cancel.
+    const buyFreeInputs = () => [buyFill(coinAt(bid, bidPlan, 1), 1_000_000n, buyFree), own(taker, takerFreeTokens), own(taker, fees[0])];
+    const buyFreeOutputs = payout => [payout, native(buyFree, 2_000_000n), bare(freeTokenId, taker, 90_000n)];
+    await scriptRefusedNamed(
+      'P3 rule-less token payout [maker, taker] paths [[0],[0,1]]',
+      sign(await plan(buyFreeInputs(), buyFreeOutputs({
+        flags: 1, value: 10_000n, tokenId: freeTokenId, branches: [maker.policy.root, taker.policy.root], paths: [[0], [0, 1]],
+      }))),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'P3b rule-less token payout [taker, maker] paths [[0,1],[1]]',
+      sign(await plan(buyFreeInputs(), buyFreeOutputs({
+        flags: 1, value: 10_000n, tokenId: freeTokenId, branches: [taker.policy.root, maker.policy.root], paths: [[0, 1], [1]],
+      }))),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'P3c rule-less token payout [maker, junk] paths [[0],[0,1]]',
+      sign(await plan(buyFreeInputs(), buyFreeOutputs({
+        flags: 1, value: 10_000n, tokenId: freeTokenId, branches: [maker.policy.root, JUNK_ROOT], paths: [[0], [0, 1]],
+      }))),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'P3-burn rule-less token payout marked burn',
+      sign(await plan(buyFreeInputs(), buyFreeOutputs({
+        flags: 3, value: 10_000n, tokenId: freeTokenId, branches: [maker.policy.root], paths: [],
+      }))),
+      '0:0',
+    );
+    const stampBuyFreeInputs = () => [buyFill(coinAt(bid, bidPlan, 1), 1_000_000n, buyFree), own(taker, takerFreeTokens), stampSpend(stampCoin), own(taker, fees[0])];
+    await scriptRefusedNamed(
+      'P3-stamp rule-less token payout with HAS_STATE',
+      sign(await plan(stampBuyFreeInputs(), buyFreeOutputs(withState(bare(freeTokenId, maker, 10_000n), stampRoot)))),
+      '0:0',
+    );
+    const boughtFreePlan = await plan(buyFreeInputs(), buyFreeOutputs(bare(freeTokenId, maker, 10_000n)));
+    fees.shift();
+    const boughtFree = sign(boughtFreePlan);
+    await mine(boughtFree);
+    await assertChronikOutputShape(chronik, maker.policy.root, boughtFree.txid, 0, {
+      flags: 1, value: 10_000n, branches: [maker.policy.root], paths: [[0]],
+    });
+    takerFreeTokens = coinAt(boughtFree, boughtFreePlan, 2);
+    assert.equal(takerFreeTokens.coin.value, 90_000n);
+    const cancelBuyFreePlan = prepareTransactionCall({
+      ...await quotedIntent(taker.target),
+      inputs: [
+        spend(coinAt(boughtFree, boughtFreePlan, 1), call(buyFree, 'cancel', { maker_sig: null })),
+        own(maker, makerXpi),
+      ],
+      outputs: [native(maker, 2_000_000n)],
+      change: { output: native(maker, 0n) },
+    });
+    const cancelledBuyFree = sign(cancelBuyFreePlan, w => (w.methodName === 'cancel' ? makerScalar : signerFor.get(w.artifact.policy.root)));
+    await mine(cancelledBuyFree);
 
     // HTLC: exactly 32-byte SHA-256 preimages; refund by median time past.
     const p32 = sha256(utf8('std regtest htlc secret'));
@@ -288,5 +529,154 @@ test('std limit order and HTLC settle on regtest lotusd, and the node refuses ea
     quote = await quotedIntent(taker.target);
     await scriptRefused(refund(1, refundTime - 1n), '0:0');
     await mine(refund(1, refundTime));
+  }),
+);
+
+test('std royalty transfer rules refuse hidden extra-path royalty payouts on regtest lotusd',
+  { skip: skipWithoutNode, timeout: 300_000 },
+  async () => withRegtest(async (rpc, chronikUrl) => {
+    const { sdk, chain, chronik, quotedIntent, check, mine: mineTo } = await openRegtestChain(rpc, chronikUrl);
+    const taker = wallet(takerKey);
+    const maker = wallet(makerKey);
+    const stamp = stamper(takerKey);
+    const stampRoot = hex(stateHash([unhex('02'.repeat(16))]));
+    const royaltyRules = std('std/nft/royalty-transfer-rules', {
+      creator: makerKey,
+      creator_wallet: maker.policy.root,
+      min_royalty_xpi: 100_000n,
+    });
+    const RR = royaltyRules.policy.root;
+    const address = sdk.encodeLotusAddress(chain, 0, unhex(taker.policy.root));
+    const mine = final => mineTo(final, address);
+    const signerFor = new Map([
+      [taker.policy.root, takerScalar],
+      [maker.policy.root, makerScalar],
+      [stamp.policy.root, takerScalar],
+      [RR, makerScalar],
+    ]);
+    function sign(plan) {
+      return finalizeTransactionCall(plan, Object.fromEntries(plan.requests.map(request => {
+        const input = plan.intent.inputs[request.inputIndex];
+        const witness = input.kind === 'mint' ? input : input.witnesses[request.witnessIndex];
+        const scalar = signerFor.get(witness.artifact.policy.root);
+        assert.ok(scalar, `no test key for ${witness.methodName}`);
+        return [request.key, schnorr.sign(unhex(request.digest), scalar, new Uint8Array(32))];
+      })));
+    }
+    async function scriptRefusedNamed(label, final, ...failing) {
+      const { vm, mempool } = await check(final);
+      assert.equal(
+        mempool.allowed,
+        false,
+        `${label}: expected node to refuse tx, got mempool.allowed=${mempool.allowed} (${JSON.stringify(mempool)})`,
+      );
+      assert.match(mempool['reject-reason'], /mandatory-script-verify/, `${label}: ${JSON.stringify(mempool)}`);
+      assert.equal(vm.valid, false, `${label}: ${JSON.stringify(vm)}`);
+      const invalid = vm.invocations.filter(run => run.status !== 'success').map(run => `${run.input}:${run.witness}`);
+      assert.deepEqual(invalid, failing, `${label}: ${JSON.stringify(vm.invocations)}`);
+    }
+    const plan = async (inputs, outputs, extra = {}) => prepareTransactionCall({
+      ...await quotedIntent(taker.target), inputs, outputs, change: { output: native(taker, 0n) }, ...extra,
+    });
+    const native = (owner, value) => ({ flags: 0, value, branches: [owner.policy.root], paths: [[0]] });
+    const withState = (output, stateRoot) => ({ ...output, flags: output.flags | 4, stateRoot });
+    const coinAt = (final, prepared, index) => ({ txid: final.txid, index, coin: prepared.intent.outputs[index] });
+    const call = (artifact, methodName, args = {}) => ({ artifact, methodName, args });
+    const spend = ({ txid, index, coin }, ...witnesses) => ({
+      kind: 'spend', prevTxid: txid, prevIndex: index, sequence: sdk.LOTUS_SEQUENCE_FINAL, coin, pathIndex: 0, witnesses,
+    });
+    const ownNative = (owner, at) => spend(at, call(owner, 'spend', { signature: null }));
+    const stampSpend = at => spend(at, call(stamp, 'stamp', { signature: null, root: unhex(stampRoot) }));
+
+    const [firstBlock] = await rpc('generatetoaddress', coinbaseMaturity + 1, address);
+    const [{ transaction: coinbase }] = sdk.decodeLotusBlock(chain, unhex(await rpc('getblock', firstBlock, 0))).transactions;
+    const reward = coinbase.outputs[0].value;
+    const unit = reward / 16n;
+    const coinbaseCoin = { txid: hex(sdk.lotusTransactionIdentities(chain, coinbase).txid), index: 0, coin: native(taker, reward) };
+    const fundPlan = await plan([ownNative(taker, coinbaseCoin)], [
+      native(stamp, unit),
+      native(taker, unit),
+      ...Array.from({ length: 6 }, () => native(taker, unit)),
+    ]);
+    const fund = sign(fundPlan);
+    await mine(fund);
+    const stampCoin = coinAt(fund, fundPlan, 0);
+    const seedCoin = coinAt(fund, fundPlan, 1);
+    const fees = Array.from({ length: 6 }, (_, i) => coinAt(fund, fundPlan, i + 2));
+
+    const nftMeta = hex(sha256(utf8('std regtest royalty nft')));
+    const nft = std('std/nft/unique-nft', {
+      seed_txid: fund.txid,
+      seed_vout: 1n,
+      metadata_hash: nftMeta,
+      transfer_rules: RR,
+    });
+    const nftId = nft.policy.root;
+    const nftHeld = owner => ({ flags: 1, value: 1n, tokenId: nftId, branches: [RR, owner.policy.root], paths: [[0, 1]] });
+    const mintPlan = await plan(
+      [ownNative(taker, seedCoin), { kind: 'mint', ...call(nft, 'mint', { commitment: unhex(nftMeta) }) }],
+      [nftHeld(taker)],
+    );
+    const minted = sign(mintPlan);
+    await mine(minted);
+    const nftCoin = coinAt(minted, mintPlan, 0);
+
+    const royaltyTransfer = async (royaltyOutput, extraInputs = [], feeCoin = fees[0]) => plan(
+      [
+        spend(nftCoin, call(royaltyRules, 'transfer_with_royalty'), call(taker, 'spend', { signature: null })),
+        ...extraInputs,
+        ownNative(taker, feeCoin),
+      ],
+      [nftHeld(taker), royaltyOutput],
+    );
+
+    // Attacks: hidden extra-path, state-stamped, and burn royalty outputs must all be refused.
+    await scriptRefusedNamed(
+      'R1 royalty XPI payout [maker, taker] paths [[0],[0,1]]',
+      sign(await royaltyTransfer({ flags: 0, value: 100_000n, branches: [maker.policy.root, taker.policy.root], paths: [[0], [0, 1]] })),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'R2 royalty XPI payout [taker, maker] paths [[0,1],[1]]',
+      sign(await royaltyTransfer({ flags: 0, value: 100_000n, branches: [taker.policy.root, maker.policy.root], paths: [[0, 1], [1]] })),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'R3 royalty XPI payout [maker, junk] paths [[0],[0,1]]',
+      sign(await royaltyTransfer({ flags: 0, value: 100_000n, branches: [maker.policy.root, JUNK_ROOT], paths: [[0], [0, 1]] })),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'R4 royalty XPI payout with HAS_STATE',
+      sign(await royaltyTransfer(withState(native(maker, 100_000n), stampRoot), [stampSpend(stampCoin)])),
+      '0:0',
+    );
+    await scriptRefusedNamed(
+      'R5 royalty XPI payout marked burn',
+      sign(await royaltyTransfer({ flags: 2, value: 100_000n, branches: [maker.policy.root], paths: [] })),
+      '0:0',
+    );
+
+    // Honest royalty transfer mines cleanly and produces a Vase-visible single-branch single-path XPI output.
+    const honestPlan = await royaltyTransfer(native(maker, 100_000n), [], fees.shift());
+    const honest = sign(honestPlan);
+    await mine(honest);
+    await assertChronikOutputShape(chronik, maker.policy.root, honest.txid, 1, {
+      flags: 0, value: 100_000n, branches: [maker.policy.root], paths: [[0]],
+    });
+
+    // Honest creator-exempt transfer still mines cleanly without royalty.
+    const exemptPlan = await plan(
+      [
+        spend(
+          coinAt(honest, honestPlan, 0),
+          call(royaltyRules, 'creator_exempt_transfer', { creator_sig: null }),
+          call(taker, 'spend', { signature: null }),
+        ),
+        ownNative(taker, fees.shift()),
+      ],
+      [nftHeld(maker)],
+    );
+    await mine(sign(exemptPlan));
   }),
 );

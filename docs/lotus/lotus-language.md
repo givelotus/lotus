@@ -466,7 +466,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `out.value` / `out.token_id` / `out.flags` / `out.state_root` | `out: OutputIndex` | `Amount` / `TokenId` / `Int` / `StateRoot` | `OUTPUTVALUE` (`0xe1`) / `OUTPUTTOKENID` (`0xe2`) / `OUTPUTFLAGS` (`0xe0`) / `OUTPUTSTATEROOT` (`0xef`) | Inspects transaction output `out`. |
 | `out.branch(k)` / `branch_count()` / `path(k)` / `path_count()` | `out: OutputIndex` | `Bytes32` / `Int` / `Bytes(8192)` / `Int` | `OUTPUTBRANCH` (`0xe4`) / `OUTPUTBRANCHCOUNT` (`0xe3`) / `OUTPUTPATH` (`0xe6`) / `OUTPUTPATHCOUNT` (`0xe5`) | Inspects output MAST policy structure. |
 | `out.requires_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTREQUIRESBRANCH` (`0xe8`) | True iff every spending path of `out` requires `root` (covenant propagation). |
-| `out.exclusive_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTEXCLUSIVEBRANCH` (`0xe9`) | True iff `out` has `root` as its **sole** branch (`branches == [root], paths == [[0]]`). Prevents ransom-locking payouts with extra unspendable branches. |
+| `out.exclusive_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTEXCLUSIVEBRANCH` (`0xe9`) | True iff every spending path of `out` requires `root` **and** at least one path consists of `root` alone (`[i]`). Pair with `out.branch_count() == 1 && out.path_count() == 1` to force `branches == [root], paths == [[0]]` so extra paths like `[[0], [0, 1]]` cannot hide a payout from standard wallets. |
 | `out.continues_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTCONTINUESBRANCH` (`0xea`) | True iff `out` preserves the policy structure of `this.coin` with the active branch replaced by `root` (and all other paths/branches intact). |
 
 > **Lowered transaction opcodes:** `TXINPUTCOUNT` (`0xc9`) and `TXOUTPUTCOUNT` (`0xca`) are emitted automatically by `for inp in tx.inputs` and `for out in tx.outputs`. Lock-time bounds are enforced via `check_lock` (`CHECKLOCKTIMEVERIFY`) and `check_sequence` (`CHECKSEQUENCEVERIFY`).
@@ -1653,7 +1653,7 @@ token NFTCollectionMint<authority: BranchRoot, transfer_rules: BranchRoot> {
 ```
 
 #### 13. `RoyaltyTransferRules`
-Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires `out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked with an extra branch.
+Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires `out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path.
 
 ```lotus
 pragma edition "2026.2";
@@ -1682,8 +1682,8 @@ contract RoyaltyTransferRules<
                 require(out.requires_branch(this.root));
                 require(!out.exclusive_branch(this.root));
             }
-            // Native XPI (flags == 0) paid exclusively to creator_wallet (no ransom-lock branches).
-            if out.flags == 0 && out.exclusive_branch(creator_wallet) {
+            // Native XPI (flags == 0) paid solely to [creator_wallet] / [[0]] (no extra branches/paths).
+            if out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet) {
                 royalty_paid += out.value;
             }
         }
@@ -1710,12 +1710,12 @@ contract RoyaltyTransferRules<
 #### 14. `IndexedLimitOrder`
 0x-style partial-fill limit order using **Pratt-indexed injective payouts**: input `i = this.input_index` reads `tx.outputs[2 * i]` (maker payout) and `tx.outputs[2 * i + 1]` (order remainder). Because the mapping $i \mapsto (2i, 2i+1)$ is strictly injective, **multiple orders can be filled atomically in a single transaction** with $O(1)$ per-order script cost and zero payout-merge vulnerability. Every other input and output is free, so a taker adds fee inputs, receives the asset and takes change in the same transaction.
 
-The maker is paid by the **token-output rule** (`std/tokens/token-output.lotus`), the one std helper for every contract that pays or holds an asset. `quote_rules` is the transfer-rules root `R` the quote asset's mint demands. A token under rules is paid to exactly the branches `[R, maker_payout]` with the single path `[0, 1]`, because its transfer rules refuse any output that `R` does not guard. Native XPI and rule-less tokens pass 32 zero bytes as `quote_rules` and are paid to `exclusive_branch(maker_payout)`. Both directions use the one contract:
+The maker is paid by the **token-output rule** (`std/tokens/token-output.lotus`), the one std helper for every contract that pays or holds an asset. `quote_rules` is the transfer-rules root `R` the quote asset's mint demands. A token under rules is paid to exactly the branches `[R, maker_payout]` with the single path `[0, 1]`, because its transfer rules refuse any output that `R` does not guard. Native XPI and rule-less tokens pass 32 zero bytes as `quote_rules` and require `branch_count() == 1 && path_count() == 1 && exclusive_branch(maker_payout)` so the output has exact shape `[maker_payout]` / `[[0]]` (preventing extra-path outputs like `[maker_payout, X]` / `[[0], [0, 1]]` that standard wallets ignore). Both directions refuse `HAS_STATE` (flag bit 2) and use the one contract:
 
 - **Sell a token for XPI:** the order coin holds the token as `[R, order]` with path `[0, 1]` (so `StandardTransferRules` runs beside `fill`), `quote_token` and `quote_rules` are zero, and the maker is paid XPI.
 - **Buy a token with XPI:** the order coin holds XPI under the order alone, `quote_token` is the token and `quote_rules` is `R`, and the maker is paid `[R, maker_payout]`.
 
-Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and payouts to `[R, maker, extra]` (with a second path, or on the single path `[0, 1, 2]`) are refused. No separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave `[[0, 1]]` as the only layout.
+Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: both directions (including rule-less tokens), a partial fill and its refill, a two-order sweep with a fee input and change, and royalty transfers are mined; burn-flagged outputs, index/remainder collisions, `HAS_STATE` stamps, extra-path payouts (`[maker, X]` with `[[0], [0, 1]]` or `[X, maker]` with `[[0, 1], [1]]`), a token sent to a covenant-only output, a fill below the price, and payouts to `[R, maker, extra]` (with a second path, or on the single path `[0, 1, 2]`) are refused. For the ruled branch, no separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave `[[0, 1]]` as the only layout.
 
 The std library appends the helper to the contract's source when it compiles it (`readStandardContractSource`), so the listing below is the complete compiled source:
 
@@ -1757,6 +1757,7 @@ contract IndexedLimitOrder<
         if rem > 0 {
             require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
             require(tx.outputs[remainder_idx].value == rem);
+            require((tx.outputs[remainder_idx].flags / 4) % 2 == 0);
             require(tx.outputs[remainder_idx].continues_branch(this.root));
         }
     }
@@ -1771,8 +1772,12 @@ contract IndexedLimitOrder<
 // asset's mint demands no rules (native XPI, or a rule-less token).
 function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
     require(tx.outputs[k].token_id == token);
+    // Refuse HAS_STATE (flag bit 2, value 4): a counterparty must not stamp a state commitment
+    // onto a payment or refund output.
+    require((tx.outputs[k].flags / 4) % 2 == 0);
     // No byte literals: the empty cat widens Bytes32 to Bytes to compare with num2bin's zeros.
     if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+        require(tx.outputs[k].branch_count() == 1 && tx.outputs[k].path_count() == 1);
         require(tx.outputs[k].exclusive_branch(payee));
     } else {
         // Exactly [R, payee], R at slot 0. Both branches on every path, and consensus allows only

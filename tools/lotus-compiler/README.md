@@ -46,13 +46,17 @@ New regtest suites use the same harness.
 
 - `lotusd-regtest.test.mjs` funds a compiled payment from a matured coinbase, then
   mines the payment, a token mint and the wallet's gift template.
-- `std-regtest-orders-htlc.test.mjs` proves the std `IndexedLimitOrder` and `HTLC`
-  with real bindings: both order directions, a partial fill and its refill, and a
-  two-order sweep with a fee input and change are mined, as are an HTLC claim and a
-  refund after the time lock. The node refuses a standard token sent to a
-  covenant-only output, a fill below the price, a payout to `[R, maker, extra]`,
-  31- and 33-byte preimages and an early refund, and the suite checks which script
-  refused each one.
+- `std-regtest-orders-htlc.test.mjs` proves the std `IndexedLimitOrder`,
+  `RoyaltyTransferRules`, and `HTLC` with real bindings: both order directions
+  (standard-rules and rule-less tokens), a partial fill and its refill, a
+  two-order sweep with a fee input and change, royalty and creator-exempt NFT
+  transfers, and an HTLC claim and refund after the time lock are mined, with
+  Chronik UTXO shapes verified for wallet visibility. The node refuses burn-flagged
+  outputs, index/remainder reuse, `HAS_STATE` stamps, hidden extra-path payouts
+  (`[maker, extra]` with `[[0], [0, 1]]` or `[extra, maker]` with `[[0, 1], [1]]`),
+  a standard token sent to a covenant-only output, a fill below the price, payouts
+  to `[R, maker, extra]`, 31- and 33-byte preimages, and an early refund, and the
+  suite checks which script refused each one.
 
 ## Historical schema-1 payment slice
 
