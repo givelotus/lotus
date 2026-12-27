@@ -274,10 +274,10 @@
       "intro": "Lotus (XPI) ist ein UTXO-Geldprotokoll und ein Web-Zahlungsstack, den wir aus ersten Prinzipien entwickelt haben. Code, formale Beweise, Benchmarks und Live-Demos kannst du direkt hier einsehen.",
       "execution": {
         "badge1": "10.000 TPS (Laptop)",
-        "badge2": "<1 s Konsens",
-        "badge3": "<4 s Finalität",
+        "badge2": "Einigung in 2,4–4,2 s (simuliert)",
+        "badge3": "2-Minuten-Blöcke",
         "title": "Ausführung & Durchsatz",
-        "body": "{utxo}-lokalisierter Zustand beseitigt Konflikte um global veränderlichen Zustand, fehlgeschlagene Transaktions-Reverts und verschwendetes Gas, die in kontobasierten VMs (EVM/SVM) angelegt sind. Mit paralleler Transaktionsausführung und gebündelter Signaturprüfung erreichen wir bereits 10.000 TPS im Benchmark auf gewöhnlicher Laptop-Hardware, bei Sub-Sekunden-Vorkonsens und Finalität in unter 4 Sekunden. Der Durchsatz wird durch Hardware, Bandbreite und künftige Code-Optimierungen begrenzt, nicht durch das Protokoll.",
+        "body": "{utxo}-lokalisierter Zustand beseitigt Konflikte um global veränderlichen Zustand, fehlgeschlagene Transaktions-Reverts und verschwendetes Gas, die in kontobasierten VMs (EVM/SVM) angelegt sind. Mit paralleler Transaktionsausführung und gebündelter Signaturprüfung erreichen wir bereits 10.000 TPS im Benchmark auf gewöhnlicher Laptop-Hardware. In der Simulation einigen sich die Knoten mit Snowstorm im Mittel in 2,4 bis 4,2 Sekunden auf eine Zahlung. Das ist Einigung, keine Finalität. Der Durchsatz wird durch Hardware, Bandbreite und künftige Code-Optimierungen begrenzt, nicht durch das Protokoll.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -290,7 +290,7 @@
         "badge2": "Ohne Orakel",
         "badge3": "Formal bewiesen",
         "title": "Konsens & Geldpolitik",
-        "body": "Lotus kombiniert {pos} und {pow}. Stake-gewichtete Abstimmungen liefern schnelle Finalität und Gültigkeit, während Proof-of-Work einen {exothermic} Prozess für {extrinsic} bereitstellt und die Absicherung in physischer Arbeit statt in sozialen Forks verankert. Dasselbe Proof-of-Work dient als orakelfreies Nachfragesignal für eine formal bewiesene, {lyapunov} Geldpolitik – ohne zentralen Stablecoin-Emittenten, Peg-Komitee oder Bankabhängigkeit.",
+        "body": "Lotus kombiniert {pos} und {pow}. Sobald genug Stake teilnimmt, liefern stake-gewichtete Abstimmungen schnelle Finalität, während Proof-of-Work einen {exothermic} Prozess für {extrinsic} bereitstellt und die Absicherung in physischer Arbeit statt in sozialen Forks verankert. Dasselbe Proof-of-Work dient als orakelfreies Nachfragesignal für eine formal bewiesene, {lyapunov} Geldpolitik – ohne zentralen Stablecoin-Emittenten, Peg-Komitee oder Bankabhängigkeit.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",
@@ -930,6 +930,24 @@
     }
   },
   "research": {
+    "snowstorm": {
+      "category": "Vorkonsens & Skalierung",
+      "thesis": "Zwischen den Blöcken vergleichen Knoten ihre Transaktionen, stimmen ab und frieren die Mengen ein, auf die sie sich einigen. Passt ein Block zu einer eingefrorenen Menge, ist die Prüfarbeit bereits erledigt.",
+      "result": "In der Simulation sinkt der Abgleichverkehr pro Transaktion von 4.609 Byte bei 7 Transaktionen pro Sekunde auf 1.016 Byte bei 250, und eine Transaktion gelangt im Mittel in 2,4 bis 4,2 Sekunden in einen vereinbarten Stapel. Die Simulation nutzte eine ältere Fassung der Regeln als der Lotus-Knoten; das Paper nennt die wichtigsten Unterschiede.",
+      "readPdf": "PDF lesen (v0.3, Englisch)",
+      "specLink": "Spezifikation, der der Knoten folgt",
+      "earlier": "Frühere Ausgabe (IPFS-PDF)",
+      "thread": "Delving-Bitcoin-Diskussion",
+      "heading": "Simulationsergebnisse zu Snowstorm",
+      "colRate": "Transaktionen pro Sekunde",
+      "colTraffic": "Abgleichverkehr pro Transaktion",
+      "colTime": "Mittlere Zeit bis zum vereinbarten Stapel",
+      "bytes": "{n} Byte",
+      "seconds": "{n} s",
+      "summary": "So wurde gemessen",
+      "method": "Jede Rate wurde dreimal zehn Minuten lang simuliert, mit 500 ehrlichen Knoten, die je 32 Peers befragen. Den meisten Knoten lag jede neue Transaktion von Anfang an vor, daher ist der Verkehr zum Verteilen der Transaktionen kaum enthalten. Der Lotus-Knoten nutzt neuere Regeln und befragt 37 Peers. Mit diesen Regeln wurden die Messungen nicht wiederholt, und sie messen nicht das laufende Netzwerk.",
+      "paperLink": "Das Paper enthält den vollständigen Aufbau und alle Ergebnisse"
+    },
     "adaptivePow": {
       "category": "Geldpolitik",
       "title": "Adaptives Proof-of-Work & Geldpolitik",
@@ -2151,7 +2169,7 @@
     "preview": {
       "aria": "Kommentierte Aufschlüsselung einer Lotus-Transaktion",
       "eyebrow": "Kommentierte Transaktionsvorschau",
-      "badgeFinal": "Durch Snowstorm finalisiert",
+      "badgeFinal": "In Snowstorm vereinbart",
       "badgeBlock": "Block #{height}",
       "inputsHeading": "Inputs ({count})",
       "utxoSpendTag": "UTXO-Ausgabe",
@@ -2178,7 +2196,7 @@
       "outputsDescAfter": "-Mengen sowie jedes an einen Output gebundene Zustandskommitment. Ausgegebene Outputs verlinken direkt zur Transaktion, die sie verbraucht hat.",
       "witnessesTermBefore": "Öffentliche Witnesses &",
       "witnessesDescBefore": "Prüfe die Witness-Daten, die jeden Zweig entsperrt haben, seine Compute-Unit-Kosten (",
-      "witnessesDescAfter": ") sowie ob Snowstorm oder ein Proof-of-Work-Block ihn finalisiert hat."
+      "witnessesDescAfter": ") sowie ob sich Snowstorm auf ihn geeinigt oder ein Proof-of-Work-Block ihn bestätigt hat."
     },
     "runLocally": {
       "heading": "Explorer lokal gegen Chronik ausführen",

@@ -274,10 +274,10 @@
       "intro": "Lotus (XPI) là giao thức tiền tệ UTXO và nền tảng thanh toán web được chúng tôi xây dựng từ nguyên lý gốc. Bạn có thể tự kiểm tra mã nguồn, các chứng minh hình thức, kết quả benchmark và bản demo chạy thực tế ngay tại đây.",
       "execution": {
         "badge1": "10.000 TPS (laptop)",
-        "badge2": "Đồng thuận <1s",
-        "badge3": "Hoàn tất <4s",
+        "badge2": "Đồng ý sau 2,4–4,2s (mô phỏng)",
+        "badge3": "Khối 2 phút",
         "title": "Thực thi & Thông lượng",
-        "body": "Trạng thái cục bộ theo {utxo} loại bỏ tình trạng tranh chấp trạng thái toàn cục có thể thay đổi, giao dịch thất bại bị hoàn tác và lãng phí gas vốn có ở các máy ảo dựa trên tài khoản (EVM/SVM). Nhờ thực thi giao dịch song song và xác minh chữ ký theo lô, chúng tôi đã đạt mức benchmark 10.000 TPS trên phần cứng laptop phổ thông, cùng tiền đồng thuận dưới 1 giây và hoàn tất dưới 4 giây. Thông lượng chỉ bị giới hạn bởi phần cứng, băng thông và các tối ưu mã nguồn tương lai, chứ không phải bởi giao thức.",
+        "body": "Trạng thái cục bộ theo {utxo} loại bỏ tình trạng tranh chấp trạng thái toàn cục có thể thay đổi, giao dịch thất bại bị hoàn tác và lãng phí gas vốn có ở các máy ảo dựa trên tài khoản (EVM/SVM). Nhờ thực thi giao dịch song song và xác minh chữ ký theo lô, chúng tôi đã đạt mức benchmark 10.000 TPS trên phần cứng laptop phổ thông. Trong mô phỏng, Snowstorm giúp các node đồng ý về một khoản thanh toán trung bình trong 2,4 đến 4,2 giây. Đó là sự đồng ý, chưa phải hoàn tất cuối cùng. Thông lượng chỉ bị giới hạn bởi phần cứng, băng thông và các tối ưu mã nguồn tương lai, chứ không phải bởi giao thức.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -290,7 +290,7 @@
         "badge2": "Không oracle",
         "badge3": "Chứng minh hình thức",
         "title": "Đồng thuận & Chính sách tiền tệ",
-        "body": "Lotus kết hợp {pos} và {pow}. Bỏ phiếu theo tỷ trọng cổ phần mang lại tốc độ hoàn tất nhanh và tính hợp lệ, trong khi Proof-of-Work cung cấp một quá trình {exothermic} cho {extrinsic}, neo tuyến phòng thủ cuối cùng vào công sức vật lý thay vì các đợt chia tách xã hội. Chính Proof-of-Work đó đóng vai trò là tín hiệu nhu cầu không cần oracle để vận hành chính sách tiền tệ {lyapunov} đã được chứng minh hình thức, không có bên phát hành stablecoin tập trung, ủy ban neo giá hay sự phụ thuộc ngân hàng.",
+        "body": "Lotus kết hợp {pos} và {pow}. Khi có đủ cổ phần tham gia, bỏ phiếu theo tỷ trọng cổ phần mang lại sự hoàn tất nhanh, trong khi Proof-of-Work cung cấp một quá trình {exothermic} cho {extrinsic}, neo tuyến phòng thủ cuối cùng vào công sức vật lý thay vì các đợt chia tách xã hội. Chính Proof-of-Work đó đóng vai trò là tín hiệu nhu cầu không cần oracle để vận hành chính sách tiền tệ {lyapunov} đã được chứng minh hình thức, không có bên phát hành stablecoin tập trung, ủy ban neo giá hay sự phụ thuộc ngân hàng.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",
@@ -930,6 +930,24 @@
     }
   },
   "research": {
+    "snowstorm": {
+      "category": "Tiền đồng thuận & mở rộng",
+      "thesis": "Giữa các khối, các node so sánh những giao dịch mình đang giữ, bỏ phiếu và đóng băng các tập mà chúng đồng ý. Khi một khối khớp với một tập đã đóng băng, việc kiểm tra tập đó đã xong từ trước.",
+      "result": "Trong mô phỏng, lưu lượng so sánh trên mỗi giao dịch giảm từ 4.609 byte ở mức 7 giao dịch mỗi giây xuống 1.016 byte ở mức 250, và một giao dịch vào được lô đã đồng ý sau trung bình 2,4 đến 4,2 giây. Mô phỏng dùng phiên bản quy tắc cũ hơn phiên bản mà node Lotus đang chạy; bài báo liệt kê các khác biệt chính.",
+      "readPdf": "Đọc PDF (v0.3, tiếng Anh)",
+      "specLink": "Đặc tả mà node tuân theo",
+      "earlier": "Bản trước (PDF trên IPFS)",
+      "thread": "Thảo luận trên Delving Bitcoin",
+      "heading": "Kết quả mô phỏng Snowstorm",
+      "colRate": "Giao dịch mỗi giây",
+      "colTraffic": "Lưu lượng so sánh trên mỗi giao dịch",
+      "colTime": "Thời gian trung bình để vào lô đã đồng ý",
+      "bytes": "{n} byte",
+      "seconds": "{n} giây",
+      "summary": "Cách đo",
+      "method": "Mỗi mức được mô phỏng ba lần, mỗi lần mười phút, với 500 node trung thực, mỗi node hỏi 32 node khác. Phần lớn node bắt đầu với giao dịch mới đã được gửi tới sẵn, nên lưu lượng lan truyền giao dịch hầu như không được tính. Node Lotus chạy bộ quy tắc mới hơn và hỏi 37 node khác. Các phép đo này chưa được lặp lại với bộ quy tắc đó và không phản ánh mạng đang chạy.",
+      "paperLink": "Bài báo có đầy đủ thiết lập và kết quả"
+    },
     "adaptivePow": {
       "category": "Chính sách tiền tệ",
       "title": "Bằng chứng công việc thích ứng và chính sách tiền tệ",
@@ -2151,7 +2169,7 @@
     "preview": {
       "aria": "Phân tích chi tiết một giao dịch Lotus có chú thích",
       "eyebrow": "Xem trước giao dịch có chú thích",
-      "badgeFinal": "Đã hoàn tất Snowstorm",
+      "badgeFinal": "Snowstorm đã đồng ý",
       "badgeBlock": "Khối #{height}",
       "inputsHeading": "Đầu vào ({count})",
       "utxoSpendTag": "Chi tiêu UTXO",
@@ -2178,7 +2196,7 @@
       "outputsDescAfter": "gốc và mọi cam kết trạng thái gắn với đầu ra. Các đầu ra đã chi tiêu liên kết thẳng tới giao dịch đã tiêu thụ chúng.",
       "witnessesTermBefore": "Dữ liệu nhân chứng công khai &",
       "witnessesDescBefore": "Kiểm tra dữ liệu witness đã mở khóa từng nhánh, chi phí đơn vị tính toán (",
-      "witnessesDescAfter": ") của nó, và liệu Snowstorm hay một khối Proof-of-Work đã hoàn tất giao dịch đó."
+      "witnessesDescAfter": ") của nó, và liệu Snowstorm đã đồng ý hay một khối Proof-of-Work đã xác nhận giao dịch đó."
     },
     "runLocally": {
       "heading": "Chạy Explorer cục bộ kết nối với Chronik",

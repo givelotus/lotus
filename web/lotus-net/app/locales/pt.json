@@ -274,10 +274,10 @@
       "intro": "Lotus (XPI) é um protocolo monetário UTXO e uma pilha de pagamentos web construídos a partir de primeiros princípios. Você pode inspecionar o código, as provas formais, os benchmarks e as demos ao vivo aqui mesmo.",
       "execution": {
         "badge1": "10.000 TPS (notebook)",
-        "badge2": "Consenso <1s",
-        "badge3": "Finalidade <4s",
+        "badge2": "Acordo em 2,4–4,2 s (simulado)",
+        "badge3": "Blocos de 2 minutos",
         "title": "Execução e desempenho",
-        "body": "O estado localizado em {utxo} elimina a contenção de estado mutável global, as reversões de transações com falha e o gas desperdiçado presentes em VMs baseadas em contas (EVM/SVM). Com execução paralela de transações e verificação de assinaturas em lote, já atingimos 10.000 TPS em benchmark em um notebook comum, junto com pré-consenso abaixo de 1 segundo e finalidade em menos de 4 segundos. A vazão é limitada por hardware, largura de banda e futuras otimizações de código, não pelo protocolo.",
+        "body": "O estado localizado em {utxo} elimina a contenção de estado mutável global, as reversões de transações com falha e o gas desperdiçado presentes em VMs baseadas em contas (EVM/SVM). Com execução paralela de transações e verificação de assinaturas em lote, já atingimos 10.000 TPS em benchmark em um notebook comum. Em simulação, o Snowstorm leva os nós a concordar sobre um pagamento em 2,4 a 4,2 segundos, em média. Isso é acordo, não finalidade. A vazão é limitada por hardware, largura de banda e futuras otimizações de código, não pelo protocolo.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -290,7 +290,7 @@
         "badge2": "Sem oráculos",
         "badge3": "Formalmente comprovado",
         "title": "Consenso e política monetária",
-        "body": "Lotus combina {pos} e {pow}. A votação ponderada por participação oferece finalidade e validade rápidas, enquanto o Proof-of-Work fornece um processo {exothermic} para a {extrinsic}, ancorando o lastro de segurança em trabalho físico em vez de forks sociais. Esse mesmo Proof-of-Work atua como um sinal de demanda sem oráculos que conduz uma política monetária {lyapunov} formalmente comprovada, sem emissor centralizado de stablecoin, comitê de paridade ou dependência bancária.",
+        "body": "Lotus combina {pos} e {pow}. Quando há stake suficiente participando, a votação ponderada oferece finalidade rápida, enquanto o Proof-of-Work fornece um processo {exothermic} para a {extrinsic}, ancorando o lastro de segurança em trabalho físico em vez de forks sociais. Esse mesmo Proof-of-Work atua como um sinal de demanda sem oráculos que conduz uma política monetária {lyapunov} formalmente comprovada, sem emissor centralizado de stablecoin, comitê de paridade ou dependência bancária.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",
@@ -930,6 +930,24 @@
     }
   },
   "research": {
+    "snowstorm": {
+      "category": "Pré-consenso e escalabilidade",
+      "thesis": "Entre blocos, os nós comparam as transações que têm, votam e congelam os conjuntos em que concordam. Quando um bloco corresponde a um conjunto congelado, o trabalho de verificá-lo já está feito.",
+      "result": "Em simulação, o tráfego de comparação por transação cai de 4.609 bytes a 7 transações por segundo para 1.016 bytes a 250, e uma transação entra em um lote acordado em 2,4 a 4,2 segundos, em média. A simulação usou uma versão das regras anterior à que o nó da Lotus executa; o artigo lista as principais diferenças.",
+      "readPdf": "Ler PDF (v0.3, em inglês)",
+      "specLink": "Especificação que o nó segue",
+      "earlier": "Edição anterior (PDF no IPFS)",
+      "thread": "Discussão no Delving Bitcoin",
+      "heading": "Resultados da simulação do Snowstorm",
+      "colRate": "Transações por segundo",
+      "colTraffic": "Tráfego de comparação por transação",
+      "colTime": "Tempo médio até entrar em um lote acordado",
+      "bytes": "{n} bytes",
+      "seconds": "{n} s",
+      "summary": "Como foi medido",
+      "method": "Cada taxa foi simulada três vezes por dez minutos, com 500 nós honestos que consultam 32 pares cada. A maioria dos nós começava com cada nova transação já entregue, então o tráfego para espalhar transações quase não é contado. O nó da Lotus executa regras mais novas e consulta 37 pares. Estas medições não foram repetidas com essas regras e não medem a rede em operação.",
+      "paperLink": "O artigo traz a configuração e os resultados completos"
+    },
     "adaptivePow": {
       "category": "Política monetária",
       "title": "Proof-of-Work adaptativo e política monetária",
@@ -2151,7 +2169,7 @@
     "preview": {
       "aria": "Detalhamento comentado de transação Lotus",
       "eyebrow": "Prévia comentada da transação",
-      "badgeFinal": "Finalizada pelo Snowstorm",
+      "badgeFinal": "Acordada no Snowstorm",
       "badgeBlock": "Bloco #{height}",
       "inputsHeading": "Entradas ({count})",
       "utxoSpendTag": "Gasto de UTXO",
@@ -2178,7 +2196,7 @@
       "outputsDescAfter": "e qualquer compromisso de estado vinculado a uma saída. Saídas gastas levam direto à transação que as consumiu.",
       "witnessesTermBefore": "Testemunhas públicas e",
       "witnessesDescBefore": "Inspecione os dados de testemunha que destravaram cada ramo, seu custo em unidades de computação (",
-      "witnessesDescAfter": ") e se a finalização veio do Snowstorm ou de um bloco Proof-of-Work."
+      "witnessesDescAfter": ") e se o Snowstorm já chegou a um acordo sobre ela ou se um bloco Proof-of-Work a confirmou."
     },
     "runLocally": {
       "heading": "Execute o Explorer localmente contra o Chronik",

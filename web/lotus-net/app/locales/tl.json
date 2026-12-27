@@ -274,10 +274,10 @@
       "intro": "Ang Lotus (XPI) ay isang UTXO monetary protocol at web payment stack na itinayo namin mula sa mga pangunahing prinsipyo. Maaari mong siyasatin ang code, mga pormal na patunay, mga benchmark, at mga live na demo dito mismo.",
       "execution": {
         "badge1": "10,000 TPS (laptop)",
-        "badge2": "<1s na konsensus",
-        "badge3": "<4s na pinalidad",
+        "badge2": "2.4–4.2s na kasunduan (simulation)",
+        "badge3": "2-minutong mga block",
         "title": "Pagpapatupad at Throughput",
-        "body": "Inaalis ng estadong nakalokalisa sa {utxo} ang tunggalian sa pandaigdigang nababagong estado, mga nabibigong transaksyong binabawi, at nasasayang na gas na likas sa mga VM na nakabatay sa account (EVM/SVM). Sa pamamagitan ng sabayang pagpapatupad ng transaksyon at maramihang beripikasyon ng lagda, nakapag-benchmark na kami ng 10,000 TPS sa karaniwang laptop, kasama ang wala pang isang segundong pre-consensus at wala pang 4 na segundong pinalidad. Ang throughput ay nililimitahan lamang ng hardware, bandwidth, at mga pagpapahusay sa code sa hinaharap, hindi ng protocol.",
+        "body": "Inaalis ng estadong nakalokalisa sa {utxo} ang tunggalian sa pandaigdigang nababagong estado, mga nabibigong transaksyong binabawi, at nasasayang na gas na likas sa mga VM na nakabatay sa account (EVM/SVM). Sa pamamagitan ng sabayang pagpapatupad ng transaksyon at maramihang beripikasyon ng lagda, nakapag-benchmark na kami ng 10,000 TPS sa karaniwang laptop. Sa simulation, napagkakasunduan ng mga node sa Snowstorm ang isang bayad sa loob ng 2.4 hanggang 4.2 segundo sa karaniwan. Kasunduan iyon, hindi pinalidad. Ang throughput ay nililimitahan lamang ng hardware, bandwidth, at mga pagpapahusay sa code sa hinaharap, hindi ng protocol.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -290,7 +290,7 @@
         "badge2": "Walang Oracle",
         "badge3": "Pormal na napatunayan",
         "title": "Konsensus at Patakarang Pinansyal",
-        "body": "Pinagsasama ng Lotus ang {pos} at {pow}. Ang pagbotong nakabatay sa stake ay nagbibigay ng mabilis na pinalidad at balidasyon, habang ang Proof-of-Work ay nagbibigay ng prosesong {exothermic} para sa {extrinsic}, na nag-aangkla sa huling depensa sa pisikal na trabaho sa halip na mga social fork. Ang parehong Proof-of-Work na iyon ay nagsisilbing senyales ng demand na walang oracle upang patakbuhin ang pormal na napatunayang patakarang pinansyal na {lyapunov}, nang walang sentralisadong nag-iisyu ng stablecoin, komite ng peg, o pagdepende sa bangko.",
+        "body": "Pinagsasama ng Lotus ang {pos} at {pow}. Kapag sapat na ang stake na lumalahok, nagbibigay ng mabilis na pinalidad ang pagbotong nakabatay sa stake, habang ang Proof-of-Work ay nagbibigay ng prosesong {exothermic} para sa {extrinsic}, na nag-aangkla sa huling depensa sa pisikal na trabaho sa halip na mga social fork. Ang parehong Proof-of-Work na iyon ay nagsisilbing senyales ng demand na walang oracle upang patakbuhin ang pormal na napatunayang patakarang pinansyal na {lyapunov}, nang walang sentralisadong nag-iisyu ng stablecoin, komite ng peg, o pagdepende sa bangko.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",
@@ -930,6 +930,24 @@
     }
   },
   "research": {
+    "snowstorm": {
+      "category": "Pre-Consensus at Scaling",
+      "thesis": "Sa pagitan ng mga block, pinaghahambing ng mga node ang hawak nilang transaksyon, bumoboto, at pini-freeze ang mga set na napagkasunduan. Kapag tumugma ang isang block sa naka-freeze na set, tapos na ang trabaho ng pagsuri rito.",
+      "result": "Sa simulation, bumababa ang trapiko ng paghahambing sa bawat transaksyon mula 4,609 byte sa 7 transaksyon bawat segundo hanggang 1,016 byte sa 250, at napapasama ang isang transaksyon sa napagkasunduang batch sa loob ng 2.4 hanggang 4.2 segundo sa karaniwan. Mas naunang bersyon ng mga tuntunin ang ginamit sa simulation kaysa sa pinapatakbo ng Lotus node; nakalista sa papel ang mga pangunahing pagkakaiba.",
+      "readPdf": "Basahin ang PDF (v0.3, Ingles)",
+      "specLink": "Specification na sinusunod ng node",
+      "earlier": "Naunang edisyon (PDF sa IPFS)",
+      "thread": "Thread sa Delving Bitcoin",
+      "heading": "Mga resulta ng simulation ng Snowstorm",
+      "colRate": "Transaksyon bawat segundo",
+      "colTraffic": "Trapiko ng paghahambing bawat transaksyon",
+      "colTime": "Karaniwang oras bago mapasama sa napagkasunduang batch",
+      "bytes": "{n} byte",
+      "seconds": "{n} s",
+      "summary": "Paano ito sinukat",
+      "method": "Tatlong beses na sinimulate ang bawat bilis, tig-sampung minuto, gamit ang 500 tapat na node na nagtatanong sa tig-32 peer. Karamihan sa mga node ay mayroon na ng bawat bagong transaksyon sa simula, kaya halos hindi kasama sa bilang ang trapiko ng pagkakalat ng transaksyon. Mas bagong tuntunin ang pinapatakbo ng Lotus node at 37 peer ang tinatanong nito. Hindi pa naulit ang mga sukat na ito gamit ang mga tuntuning iyon, at hindi ito sukat ng live na network.",
+      "paperLink": "Nasa papel ang buong setup at mga resulta"
+    },
     "adaptivePow": {
       "category": "Patakarang Pananalapi",
       "title": "Adaptive na Proof-of-Work at Patakarang Pananalapi",
@@ -2151,7 +2169,7 @@
     "preview": {
       "aria": "Detalyadong paghimay ng transaksyon sa Lotus",
       "eyebrow": "Detalyadong preview ng transaksyon",
-      "badgeFinal": "Pinal ng Snowstorm",
+      "badgeFinal": "Napagkasunduan sa Snowstorm",
       "badgeBlock": "Block #{height}",
       "inputsHeading": "Mga Input ({count})",
       "utxoSpendTag": "Paggastos ng UTXO",
@@ -2178,7 +2196,7 @@
       "outputsDescAfter": ", at anumang state commitment na nakakabit sa isang output. Direktang nakalink ang mga nagastos nang output sa transaksyong gumamit sa mga ito.",
       "witnessesTermBefore": "Mga pampublikong witness at",
       "witnessesDescBefore": "Suriin ang witness data na nagbukas sa bawat branch, ang gastos nito sa compute-unit (",
-      "witnessesDescAfter": "), at kung Snowstorm o isang Proof-of-Work block ang nagpinal nito."
+      "witnessesDescAfter": "), at kung napagkasunduan na ito sa Snowstorm o nakumpirma na ng isang Proof-of-Work block."
     },
     "runLocally": {
       "heading": "Patakbuhin ang Explorer nang lokal laban sa Chronik",
