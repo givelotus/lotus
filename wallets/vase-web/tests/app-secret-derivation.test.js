@@ -473,8 +473,8 @@ test('P2: wallet_signDataSig on a verified origin NEVER acts as a silent signing
   assert.ok(domainUnpaired.result?.signature);
 });
 
-test('P1b: buildAppSecretApprovalPrompt and MessageSignApproval.vue show human-readable origin and clear plain-English warning', async () => {
-  const unverifiedPrompt = buildAppSecretApprovalPrompt(
+test('P1b: buildAppSecretApprovalPrompt and MessageSignApproval.vue show human-readable origin, truthful capability copy, and clear plain-English warning', async () => {
+  const unverifiedDataSigPrompt = buildAppSecretApprovalPrompt(
     {
       method: 'wallet_signDataSig',
       origin: 'https://xpi.win',
@@ -484,17 +484,20 @@ test('P1b: buildAppSecretApprovalPrompt and MessageSignApproval.vue show human-r
     },
     { network: 'mainnet' },
   );
-  assert.equal(unverifiedPrompt.origin, 'https://xpi.win');
-  assert.equal(unverifiedPrompt.unverifiedOrigin, true);
-  assert.equal(unverifiedPrompt.address, 'https://xpi.win — parlor/ludo/dice');
-  assert.equal(unverifiedPrompt.subjectLabel, 'Claimed site & purpose');
-  assert.match(unverifiedPrompt.message, /WARNING: Unverified site/);
-  assert.match(unverifiedPrompt.message, /https:\/\/xpi\.win/);
-  assert.match(unverifiedPrompt.message, /pretending to be xpi\.win/);
-  assert.match(unverifiedPrompt.message, /separate temporary key/);
-  assert.match(unverifiedPrompt.message, /cannot.*spend your coins/i);
+  assert.equal(unverifiedDataSigPrompt.origin, 'https://xpi.win');
+  assert.equal(unverifiedDataSigPrompt.unverifiedOrigin, true);
+  assert.equal(unverifiedDataSigPrompt.address, 'https://xpi.win — parlor/ludo/dice');
+  assert.equal(unverifiedDataSigPrompt.subjectLabel, 'Claimed site & purpose');
+  assert.match(unverifiedDataSigPrompt.message, /WARNING: Unverified site/);
+  assert.match(unverifiedDataSigPrompt.message, /https:\/\/xpi\.win/);
+  assert.match(unverifiedDataSigPrompt.message, /pretending to be xpi\.win/);
+  assert.match(unverifiedDataSigPrompt.message, /separate temporary key/);
+  assert.match(unverifiedDataSigPrompt.message, /authorize actions tied to this temporary session key/i);
+  assert.doesNotMatch(unverifiedDataSigPrompt.message, /cannot move funds or spend your coins/i);
+  assert.doesNotMatch(unverifiedDataSigPrompt.notice, /cannot move funds or spend your coins/i);
+  assert.match(unverifiedDataSigPrompt.notice, /temporary session key/i);
 
-  const verifiedPrompt = buildAppSecretApprovalPrompt(
+  const verifiedDataSigPrompt = buildAppSecretApprovalPrompt(
     {
       method: 'wallet_signDataSig',
       origin: 'https://xpi.win',
@@ -504,15 +507,95 @@ test('P1b: buildAppSecretApprovalPrompt and MessageSignApproval.vue show human-r
     },
     { network: 'mainnet' },
   );
-  assert.equal(verifiedPrompt.unverifiedOrigin, false);
-  assert.equal(verifiedPrompt.subjectLabel, 'Verified site & purpose');
-  assert.match(verifiedPrompt.message, /Verified site: https:\/\/xpi\.win/);
-  assert.match(verifiedPrompt.message, /cannot move funds or spend your coins/i);
-  assert.doesNotMatch(verifiedPrompt.message, /WARNING: Unverified site/);
+  assert.equal(verifiedDataSigPrompt.unverifiedOrigin, false);
+  assert.equal(verifiedDataSigPrompt.subjectLabel, 'Verified site & purpose');
+  assert.match(verifiedDataSigPrompt.message, /Verified site: https:\/\/xpi\.win/);
+  assert.match(verifiedDataSigPrompt.message, /your xpi\.win account key to sign raw data/i);
+  assert.match(verifiedDataSigPrompt.message, /authorize on-chain game rules, settlements, or moving coins locked to your xpi\.win account/i);
+  assert.match(verifiedDataSigPrompt.notice, /authorize settlements or move coins locked to your xpi\.win account/i);
+  assert.doesNotMatch(verifiedDataSigPrompt.message, /cannot move funds or spend your coins/i);
+  assert.doesNotMatch(verifiedDataSigPrompt.notice, /cannot move funds or spend your coins/i);
+  assert.doesNotMatch(verifiedDataSigPrompt.message, /WARNING: Unverified site/);
+
+  const verifiedAppSecretPrompt = buildAppSecretApprovalPrompt(
+    {
+      method: 'wallet_deriveAppSecret',
+      origin: 'https://xpi.win',
+      domain: 'parlor/ludo-dice/v1',
+      context: 'table-root-1:turn-0:seat-0:roller',
+      unverifiedOrigin: false,
+    },
+    { network: 'mainnet' },
+  );
+  assert.equal(verifiedAppSecretPrompt.unverifiedOrigin, false);
+  assert.equal(verifiedAppSecretPrompt.title, 'Approve app secret request');
+  assert.match(verifiedAppSecretPrompt.message, /Verified site: https:\/\/xpi\.win/);
+  assert.match(verifiedAppSecretPrompt.message, /separate app key/i);
+  assert.match(verifiedAppSecretPrompt.message, /cannot move funds or spend your coins/i);
+  assert.match(verifiedAppSecretPrompt.notice, /cannot move funds or spend your coins/i);
+  assert.doesNotMatch(verifiedAppSecretPrompt.message, /WARNING: Unverified site/);
+
+  const unverifiedAppSecretPrompt = buildAppSecretApprovalPrompt(
+    {
+      method: 'wallet_deriveAppSecret',
+      origin: 'https://xpi.win',
+      domain: 'parlor/ludo-dice/v1',
+      context: 'table-root-1:turn-0:seat-0:roller',
+      unverifiedOrigin: true,
+    },
+    { network: 'mainnet' },
+  );
+  assert.equal(unverifiedAppSecretPrompt.unverifiedOrigin, true);
+  assert.match(unverifiedAppSecretPrompt.message, /WARNING: Unverified site/);
+  assert.match(unverifiedAppSecretPrompt.message, /separate temporary key/);
+  assert.match(unverifiedAppSecretPrompt.message, /cannot access xpi\.win's real account, move funds, or spend your coins/i);
+  assert.match(unverifiedAppSecretPrompt.notice, /cannot move funds or spend your coins/i);
+
+  // Consumer-facing approval copy must remain plain English (no crypto/dev jargon or banned terms).
+  for (const prompt of [
+    unverifiedDataSigPrompt,
+    verifiedDataSigPrompt,
+    verifiedAppSecretPrompt,
+    unverifiedAppSecretPrompt,
+  ]) {
+    const combined = `${prompt.title}\n${prompt.subjectLabel}\n${prompt.message}\n${prompt.notice}`;
+    assert.doesNotMatch(combined, /SLIP-?13|OP_CHECKDATASIG|sighash|Schnorr|HMAC|UTXO|index\s*=\s*0|blind[\s-]sign/i);
+  }
 
   const msgVue = await fs.readFile(new URL('../src/MessageSignApproval.vue', import.meta.url), 'utf8');
   assert.match(msgVue, /data-testid="unverified-origin-warning"/);
   assert.match(msgVue, /Vase could not verify that this request really comes from/);
+});
+
+test('S7 compatibility: existing Parlor app-secret and index-0 dataSig derivations remain byte-identical', () => {
+  const derived = deriveOriginAppSecret({
+    seed: SEED_A,
+    origin: 'https://xpi.win',
+    domain: 'parlor/ludo-dice/v1',
+    context: 'table-root-1:turn-0:seat-0:roller',
+  });
+  assert.deepEqual(derived, {
+    secretHex: 'ecb2c49c59e6e60ccd143b3acc39d9faa040bd1b7f6a6957007c90043bfdd8eb',
+    pubkey: '5e0dba3012147b8dc057570e74a0d136ba2eec41ee270dc9a2e5eff79b9998e7',
+    origin: 'https://xpi.win',
+    domain: 'parlor/ludo-dice/v1',
+    scheme: LOTUS_APP_SECRET_SCHEME,
+  });
+
+  const signed = signOriginDataSig({
+    seed: SEED_A,
+    origin: 'https://xpi.win',
+    digestHex: DIGEST_1,
+    domain: 'parlor/sra/v1',
+  });
+  assert.deepEqual(signed, {
+    signature:
+      'add6d8e6d3f689db99610e2c10a678377830aa97241b70ff20a201ec4ad6b97e1684483e18bf5a969cfc62c7397725ed3f44f16b88670d4e0b81c439d11e547e',
+    pubkey: '27a4e235f6ab27e237ba2ff44ba02b6c5e3f70899538435f2628426ea2fd3380',
+    digestHex: DIGEST_1,
+    origin: 'https://xpi.win',
+    scheme: LOTUS_DATA_SIG_SCHEME,
+  });
 });
 
 test('P3: switching wallets immediately cancels all pending approval promises and clears approval UI', async () => {

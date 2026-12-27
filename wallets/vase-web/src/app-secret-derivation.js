@@ -113,32 +113,40 @@ export function buildAppSecretApprovalPrompt(approval, { network = 'testnet' } =
     ? [
         `WARNING: Unverified site — Vase could not verify that this request really comes from ${origin}. It may be pretending to be ${hostLabel}.`,
         `Claimed site: ${origin}`,
-        `Requested action: ${isDataSig ? 'Sign app data' : 'Create app secret'}${domain ? ` (${domain})` : ''}`,
+        `Requested action: ${isDataSig ? 'Sign raw site data' : 'Create app secret'}${domain ? ` (${domain})` : ''}`,
         isDataSig
           ? `Verification code: ${shortCode || 'not provided'}`
           : `Context: ${context || 'not provided'}`,
-        `If you approve, Vase will use a separate temporary key for this session only. It cannot access ${hostLabel}'s real account or spend your coins.`,
+        isDataSig
+          ? `If you approve, Vase will sign this code using a separate temporary key for this session only. It cannot access ${hostLabel}'s real account or spend coins from your main wallet, but it could authorize actions tied to this temporary session key.`
+          : `If you approve, Vase will create an app secret using a separate temporary key for this session only. It cannot access ${hostLabel}'s real account, move funds, or spend your coins.`,
       ]
     : [
         `Verified site: ${origin}`,
-        `Requested action: ${isDataSig ? 'Sign app data' : 'Create app secret'}${domain ? ` (${domain})` : ''}`,
+        `Requested action: ${isDataSig ? 'Sign raw site data' : 'Create app secret'}${domain ? ` (${domain})` : ''}`,
         isDataSig
           ? `Verification code: ${shortCode || 'not provided'}`
           : `Context: ${context || 'not provided'}`,
-        `This approval only applies to app data on ${hostLabel}. It cannot move funds or spend your coins.`,
+        isDataSig
+          ? `This uses your ${hostLabel} account key to sign raw data. It can authorize on-chain game rules, settlements, or moving coins locked to your ${hostLabel} account. Only approve if you expect this action on ${hostLabel}.`
+          : `This creates a site-specific secret for ${hostLabel} using a separate app key. It cannot move funds or spend your coins.`,
       ];
 
   return {
     origin,
     unverifiedOrigin: isUnverified,
-    title: isDataSig ? 'Approve app data signature' : 'Approve app secret request',
+    title: isDataSig ? 'Approve site data signature' : 'Approve app secret request',
     subjectLabel: isUnverified ? 'Claimed site & purpose' : 'Verified site & purpose',
     address: domain ? `${origin} — ${domain}` : origin,
     network: String(network || 'testnet'),
     message: lines.join('\n'),
     notice: isUnverified
-      ? `Only approve if you opened ${hostLabel} yourself. This uses an isolated session key and cannot move funds or spend your coins.`
-      : `Approving only signs app data for ${hostLabel}. It cannot move funds or spend your coins.`,
+      ? (isDataSig
+          ? `Only approve if you opened ${hostLabel} yourself. This signs with a temporary session key — it cannot access your real ${hostLabel} account or main wallet, but could authorize actions tied to that temporary key.`
+          : `Only approve if you opened ${hostLabel} yourself. This uses a separate temporary session key to create an app secret and cannot move funds or spend your coins.`)
+      : (isDataSig
+          ? `Approving signs raw data with your ${hostLabel} account key. It can authorize settlements or move coins locked to your ${hostLabel} account, though it cannot spend coins from your main wallet.`
+          : `Approving creates a site-specific secret for ${hostLabel} on a separate key. It cannot move funds or spend your coins.`),
   };
 }
 
