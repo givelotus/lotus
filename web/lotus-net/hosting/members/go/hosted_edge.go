@@ -161,6 +161,11 @@ func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
 	if len(origins) == 0 && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 		return visitor, true
 	}
+	// A phone answering a Sign in with Vase QR code is not a browser and has no
+	// Origin. Its signature is the proof, and it gets no session.
+	if len(origins) == 0 && r.Method == http.MethodPost && r.URL.Path == vaseAuthVerifyPath {
+		return visitor, true
+	}
 	if len(origins) == 1 && edge.originAllowedForPath(origins[0], r.URL.Path) {
 		return visitor, true
 	}

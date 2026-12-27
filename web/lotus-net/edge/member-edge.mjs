@@ -600,6 +600,24 @@ const WALLET_NETWORK_ROUTES = new Set([
 const HANDLE_LOOKUP_PATH = '/api/v1/citizens/handles'
 const HANDLE_LOOKUP_NAME_PATTERN = /^(?:@|%40)?[A-Za-z0-9][A-Za-z0-9_-]{1,22}[A-Za-z0-9]$/
 const HANDLE_LOOKUP_ADDRESS_PATTERN = /^[A-Za-z0-9]{1,8}1[A-Za-z0-9]{50,80}$/
+// Where a wallet posts its answer to a Sign in with Vase QR code. The wallet is
+// on another device: the app sends no Origin, and Vase in a browser sends its
+// own. The answer carries no cookies and signs in only the browser that shows
+// the code.
+const VASE_VERIFY_PATH = '/api/member/vase-auth/verify'
+const WALLET_ORIGIN = 'https://wallet.lotus.net'
+const WALLET_CORS_HEADERS = {
+  'access-control-allow-origin': WALLET_ORIGIN,
+  'access-control-allow-methods': 'POST',
+  'access-control-allow-headers': 'content-type',
+  'access-control-max-age': '600',
+  vary: 'Origin',
+}
+
+function isWalletAnswer(request, url) {
+  return url.pathname === VASE_VERIFY_PATH && request.headers.get('origin') === WALLET_ORIGIN
+}
+
 const HANDLE_LOOKUP_CORS_HEADERS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, OPTIONS',
@@ -778,6 +796,11 @@ function buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin) {
   for (const name of ['accept', 'origin', 'content-type', 'user-agent']) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
+  }
+  // The account service takes an answer without an Origin as another device's.
+  if (isWalletAnswer(request, new URL(request.url))) {
+    headers.delete('origin')
+    return headers
   }
   // Safari may send `Origin: null` on same-origin POSTs; the edge has verified
   // Sec-Fetch-Site: same-origin, so present the canonical site origin upstream.
@@ -1130,6 +1153,10 @@ export default {
       return handleNetworkPulse(request, env, url, ctx)
     }
 
+    if (request.method === 'OPTIONS' && isWalletAnswer(request, url)) {
+      return new Response(null, { status: 204, headers: { ...Object.fromEntries(apiHeaders()), ...WALLET_CORS_HEADERS } })
+    }
+
     const matched = matchAllowedRoute(url, request.method, env)
     if (!matched) {
       return jsonError(404, 'Account route unavailable.')
@@ -1152,7 +1179,7 @@ export default {
       if (isVaseAuthRoute(matched) && extractVasePollCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid Vase poll cookie.')
       const origin = request.headers.get('origin')
       if (request.method !== 'GET') {
-        const allowNativeCrossDevice = matched.route === 'POST /api/member/vase-auth/verify' && origin === null
+        const allowNativeCrossDevice = url.pathname === VASE_VERIFY_PATH && (origin === null || origin === WALLET_ORIGIN)
         const safariSameOrigin = (origin === null || origin === 'null') && request.headers.get('sec-fetch-site') === 'same-origin'
         if ((!allowNativeCrossDevice && origin !== siteOrigin && !safariSameOrigin) || mediaType(request.headers.get('content-type')) !== 'application/json') {
           return jsonError(403, 'Use lotus.net to make this change.')
@@ -1201,7 +1228,11 @@ export default {
         redirect: 'manual',
         body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
       })
-      return buildApiResponse(response, url, siteOrigin, matched)
+      const reply = buildApiResponse(response, url, siteOrigin, matched)
+      if (isWalletAnswer(request, url)) {
+        for (const [name, value] of Object.entries(WALLET_CORS_HEADERS)) reply.headers.set(name, value)
+      }
+      return reply
     } catch {
       return jsonError(502, 'The account service is temporarily unavailable.')
     }

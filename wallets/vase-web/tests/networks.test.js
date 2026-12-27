@@ -289,15 +289,15 @@ test('gateway resolves hosted mining pool defaults and includes all offered netw
 
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet' }),
-    "'self' https://testnet.lotus.net",
+    "'self' https://lotus.net/api/member/vase-auth/verify https://testnet.lotus.net",
   );
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet,mainnet', known: afterLaunch }),
-    "'self' https://testnet.lotus.net https://mainnet.lotus.net",
+    "'self' https://lotus.net/api/member/vase-auth/verify https://testnet.lotus.net https://mainnet.lotus.net",
   );
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: '', hosted: true, miningPoolDisabled: true, networks: 'testnet,mainnet', known: afterLaunch }),
-    "'self'",
+    "'self' https://lotus.net/api/member/vase-auth/verify",
   );
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: '', hosted: false, networks: 'testnet' }),

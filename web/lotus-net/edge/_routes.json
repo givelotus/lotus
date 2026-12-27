@@ -31,6 +31,7 @@
     "/hi",
     "/hi/",
     "/api/network-pulse",
+    "/api/member/vase-auth/verify",
     "/citizens/@*",
     "/samples/games",
     "/samples/games/*"
