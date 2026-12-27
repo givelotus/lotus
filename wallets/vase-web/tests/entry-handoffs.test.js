@@ -257,6 +257,7 @@ test('direct /auth universal link with responseMode=post submits signed proof vi
   assert.equal(posted.length, 1);
   assert.equal(posted[0].url, callback);
   assert.equal(posted[0].method, 'POST');
+  assert.equal(posted[0].body.protocol, 'browser-connect/1');
   assert.equal(posted[0].body.status, 'ok');
   assert.equal(posted[0].body.state, state);
   assert.equal(posted[0].body.result.origin, origin);

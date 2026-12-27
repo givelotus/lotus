@@ -125,8 +125,21 @@ func TestCrossDeviceQRVaseAuthFlow(t *testing.T) {
 		listen:    "127.0.0.1:8080",
 		vaseStore: store,
 	}
-	mux := http.NewServeMux()
-	s.registerVaseAuth(mux)
+	// As in production, every request arrives through lotus.net's edge.
+	secret := tokenEncoding.EncodeToString([]byte(strings.Repeat("s", 32)))
+	edge, err := newHostedEdge(origin.String(), "citizens-origin.lotus.net", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.edge = edge
+	routes := http.NewServeMux()
+	s.registerVaseAuth(routes)
+	mux := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r.Host = "citizens-origin.lotus.net"
+		r.Header.Set(hostedEdgeHeader, secret)
+		r.Header.Set(hostedVisitorHeader, "192.0.2.7")
+		routes.ServeHTTP(w, r)
+	})
 
 	// 1. Desktop creates challenge.
 	chReq := httptest.NewRequest(http.MethodPost, "https://lotus.net/api/member/vase-auth/challenge", strings.NewReader(`{"action":"login"}`))

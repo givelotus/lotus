@@ -45,7 +45,7 @@ async function withMockFetch(handler, fn) {
   }
 }
 
-test('_routes.json only intercepts homepages, /api/network-pulse, /citizens/@*, and /samples/games routes', async () => {
+test('_routes.json only intercepts homepages, /api/network-pulse, the Vase sign-in answer, /citizens/@*, and /samples/games routes', async () => {
   const routes = JSON.parse(await readFile(new URL('./_routes.json', import.meta.url), 'utf8'))
   const locales = ['en', 'es', 'vi', 'th', 'tl', 'zh', 'ja', 'ko', 'id', 'pt', 'ru', 'fr', 'de', 'hi']
   assert.equal(routes.version, 1)
@@ -53,6 +53,7 @@ test('_routes.json only intercepts homepages, /api/network-pulse, /citizens/@*, 
     '/',
     ...locales.flatMap(code => [`/${code}`, `/${code}/`]),
     '/api/network-pulse',
+    '/api/member/vase-auth/verify',
     '/citizens/@*',
     '/samples/games',
     '/samples/games/*',
@@ -1147,6 +1148,45 @@ test('forwards GET /api/member/vase-auth/status with poll cookie and allows nati
     assert.equal(res.status, 200)
     assert.equal(capturedVerifyHeaders.get('origin'), null)
   })
+
+  // Vase in a browser posts from wallet.lotus.net after a preflight. Upstream sees no Origin or cookies.
+  const walletOrigin = 'https://wallet.lotus.net'
+  const verifyUrl = `${SITE_ORIGIN}/api/member/vase-auth/verify`
+  const preflight = await worker.fetch(new Request(verifyUrl, { method: 'OPTIONS', headers: { origin: walletOrigin } }), env)
+  assert.equal(preflight.status, 204)
+  assert.equal(preflight.headers.get('access-control-allow-origin'), walletOrigin)
+  assert.equal(preflight.headers.get('access-control-allow-headers'), 'content-type')
+  await withMockFetch(async (_url, init) => {
+    const headers = new Headers(init.headers)
+    assert.equal(headers.get('origin'), null)
+    assert.equal(headers.get('cookie'), null)
+    assert.equal(headers.get('content-type'), 'application/json')
+    return Response.json({ authenticated: true, crossDevice: true })
+  }, async () => {
+    const res = await worker.fetch(new Request(verifyUrl, {
+      method: 'POST',
+      headers: { origin: walletOrigin, 'content-type': 'application/json', cookie: '__Host-lotus.citizens_session=x', 'cf-connecting-ip': '203.0.113.44' },
+      body: '{}',
+    }), env)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('access-control-allow-origin'), walletOrigin)
+    assert.equal(res.headers.get('access-control-allow-credentials'), null)
+  })
+  // The wallet can read a failure too.
+  const failed = await worker.fetch(new Request(verifyUrl, {
+    method: 'POST', headers: { origin: walletOrigin, 'content-type': 'application/json' }, body: '{}',
+  }), configuredEnv({ LOTUS_CITIZENS_EDGE_SECRET: undefined }))
+  assert.equal(failed.status, 503)
+  assert.equal(failed.headers.get('access-control-allow-origin'), walletOrigin)
+  // The wallet's origin opens no other account route.
+  const otherRes = await worker.fetch(new Request(`${SITE_ORIGIN}/api/member/vase-auth/challenge`, {
+    method: 'POST',
+    headers: { origin: walletOrigin, 'content-type': 'application/json', 'cf-connecting-ip': '203.0.113.45' },
+    body: '{}',
+  }), env)
+  assert.equal(otherRes.status, 403)
+  const otherPreflight = await worker.fetch(new Request(verifyUrl, { method: 'OPTIONS', headers: { origin: 'https://evil.example' } }), env)
+  assert.equal(otherPreflight.headers.get('access-control-allow-origin'), null)
 
   // Foreign browser Origin on POST /api/member/vase-auth/verify is still rejected with 403.
   const evilRes = await worker.fetch(

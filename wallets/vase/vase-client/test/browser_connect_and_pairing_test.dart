@@ -8,13 +8,19 @@ import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lotus_dart/v2.dart';
+import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/theme.dart';
 import 'package:vase/features/connect/browser_connect.dart';
+import 'package:vase/features/connect/browser_connect_sheet.dart';
 import 'package:vase/features/pairing/pairing_page.dart';
 import 'package:vase/features/pairing/vase_pairing.dart';
+import 'package:vase/features/wallet/wallet_model.dart';
 import 'package:vase/utils/payment.dart';
+import 'package:vase/wallet/keys.dart';
+import 'package:vase/wallet/wallet.dart';
 
+import 'support/fake_chronik.dart';
 import 'support/v2_fixture.dart';
 
 void main() {
@@ -71,6 +77,80 @@ void main() {
         auxRand: Uint8List(32),
       );
       expect(sig, expectedSig);
+    });
+
+    testWidgets('signs in with the key for that site, not a payment key', (tester) async {
+      // The 64-byte seed and lotus.net key published in browser-connect.md.
+      final fixture = fixtureKeys();
+      final keys = Keys(
+        'vase-bip32-seed-v1:${HEX.encode(List.generate(64, (i) => i))}',
+        null,
+        fixture.rootKey,
+        fixture.keys,
+      );
+      final model = WalletModel(null, initialize: false)
+        ..wallet = Wallet(
+          keys,
+          chronik: FakeChronik().client,
+          socketFactory: (_) async => FakeSocket(),
+        );
+      addTearDown(model.dispose);
+      late BuildContext context;
+      await tester.pumpWidget(
+        ChangeNotifierProvider<WalletModel>.value(
+          value: model,
+          child: MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder: (c) {
+                  context = c;
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+
+      Map<String, dynamic>? sent;
+      final done = showBrowserConnectSheet(
+        context,
+        BrowserConnectRequest(
+          action: BrowserConnectAction.login,
+          origin: 'https://lotus.net',
+          callbackUri: Uri.parse('https://lotus.net/api/member/vase-auth/verify'),
+          responseMode: BrowserConnectResponseMode.post,
+          requestedChains: const <String>[],
+          nonce: '0123456789abcdef0123456789abcdef',
+          issuedAt: '2026-12-08T00:00:00Z',
+          expiresAt: '2026-12-08T00:05:00Z',
+        ),
+        httpClient: MockClient((request) async {
+          sent = jsonDecode(request.body) as Map<String, dynamic>;
+          return http.Response('{}', 200);
+        }),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Approve Sign-In'));
+      await tester.pumpAndSettle();
+      expect(await done, isTrue);
+
+      final result = sent!['result'] as Map<String, dynamic>;
+      expect(
+        result['pubkey'],
+        '879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a',
+      );
+      expect(
+        verifyAuthChallenge(
+          pubkey: result['pubkey'] as String,
+          signature: result['signature'] as String,
+          origin: 'https://lotus.net',
+          nonce: '0123456789abcdef0123456789abcdef',
+          issuedAt: '2026-12-08T00:00:00Z',
+          expiresAt: '2026-12-08T00:05:00Z',
+        ),
+        isTrue,
+      );
     });
 
     test('parses lotus-auth:// Sign in with Vase link with default post responseMode', () {

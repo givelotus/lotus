@@ -600,6 +600,24 @@ const WALLET_NETWORK_ROUTES = new Set([
 const HANDLE_LOOKUP_PATH = '/api/v1/citizens/handles'
 const HANDLE_LOOKUP_NAME_PATTERN = /^(?:@|%40)?[A-Za-z0-9][A-Za-z0-9_-]{1,22}[A-Za-z0-9]$/
 const HANDLE_LOOKUP_ADDRESS_PATTERN = /^[A-Za-z0-9]{1,8}1[A-Za-z0-9]{50,80}$/
+// Where a wallet posts its answer to a Sign in with Vase QR code. The wallet is
+// on another device: the app sends no Origin, and Vase in a browser sends its
+// own. The answer carries no cookies and signs in only the browser that shows
+// the code.
+const VASE_VERIFY_PATH = '/api/member/vase-auth/verify'
+const WALLET_ORIGIN = 'https://wallet.lotus.net'
+const WALLET_CORS_HEADERS = {
+  'access-control-allow-origin': WALLET_ORIGIN,
+  'access-control-allow-methods': 'POST',
+  'access-control-allow-headers': 'content-type',
+  'access-control-max-age': '600',
+  vary: 'Origin',
+}
+
+function isWalletAnswer(request, url) {
+  return url.pathname === VASE_VERIFY_PATH && request.headers.get('origin') === WALLET_ORIGIN
+}
+
 const HANDLE_LOOKUP_CORS_HEADERS = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, OPTIONS',
@@ -778,6 +796,11 @@ function buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin) {
   for (const name of ['accept', 'origin', 'content-type', 'user-agent']) {
     const value = request.headers.get(name)
     if (value) headers.set(name, value)
+  }
+  // The account service takes an answer without an Origin as another device's.
+  if (isWalletAnswer(request, new URL(request.url))) {
+    headers.delete('origin')
+    return headers
   }
   // Safari may send `Origin: null` on same-origin POSTs; the edge has verified
   // Sec-Fetch-Site: same-origin, so present the canonical site origin upstream.
@@ -1104,106 +1127,114 @@ function handleSamplesGamesRedirect(env, url) {
 export default {
   async fetch(request, env = {}, ctx = null) {
     const url = new URL(request.url)
+    if (!isWalletAnswer(request, url)) return handleRequest(request, env, ctx, url)
+    const reply = request.method === 'OPTIONS'
+      ? new Response(null, { status: 204, headers: apiHeaders() })
+      : await handleRequest(request, env, ctx, url)
+    for (const [name, value] of Object.entries(WALLET_CORS_HEADERS)) reply.headers.set(name, value)
+    return reply
+  },
+}
 
-    if (url.pathname === '/samples/games' || url.pathname.startsWith('/samples/games/')) {
-      return handleSamplesGamesRedirect(env, url)
+async function handleRequest(request, env, ctx, url) {
+  if (url.pathname === '/samples/games' || url.pathname.startsWith('/samples/games/')) {
+    return handleSamplesGamesRedirect(env, url)
+  }
+
+  if (url.pathname === '/citizens' || url.pathname.startsWith('/citizens/')) {
+    return handleCitizensPage(request, env, url)
+  }
+
+  if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
+    const homepageLocale = matchHomepageLocale(url.pathname)
+    if (homepageLocale && request.method === 'GET') {
+      return handleHomepagePulseSsr(request, env, ctx, homepageLocale)
     }
+    return env.ASSETS.fetch(request)
+  }
 
-    if (url.pathname === '/citizens' || url.pathname.startsWith('/citizens/')) {
-      return handleCitizensPage(request, env, url)
-    }
+  const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
+  if (!siteOrigin || url.origin !== siteOrigin) {
+    return jsonError(404, 'Account route unavailable.')
+  }
 
-    if (url.pathname !== '/api' && !url.pathname.startsWith('/api/')) {
-      const homepageLocale = matchHomepageLocale(url.pathname)
-      if (homepageLocale && request.method === 'GET') {
-        return handleHomepagePulseSsr(request, env, ctx, homepageLocale)
-      }
-      return env.ASSETS.fetch(request)
-    }
+  if (url.pathname === '/api/network-pulse') {
+    return handleNetworkPulse(request, env, url, ctx)
+  }
 
-    const siteOrigin = parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN)
-    if (!siteOrigin || url.origin !== siteOrigin) {
-      return jsonError(404, 'Account route unavailable.')
-    }
+  const matched = matchAllowedRoute(url, request.method, env)
+  if (!matched) {
+    return jsonError(404, 'Account route unavailable.')
+  }
 
-    if (url.pathname === '/api/network-pulse') {
-      return handleNetworkPulse(request, env, url, ctx)
-    }
+  if (matched.kind === 'handle-lookup' && request.method === 'OPTIONS') {
+    const headers = apiHeaders()
+    for (const [name, value] of Object.entries(HANDLE_LOOKUP_CORS_HEADERS)) headers.set(name, value)
+    headers.set('cache-control', 'public, max-age=600')
+    return new Response(null, { status: 204, headers })
+  }
 
-    const matched = matchAllowedRoute(url, request.method, env)
-    if (!matched) {
-      return jsonError(404, 'Account route unavailable.')
-    }
+  const upstream = citizensUpstream(env, siteOrigin)
+  if (!upstream) {
+    return jsonError(503, 'The account service is temporarily unavailable.')
+  }
 
-    if (matched.kind === 'handle-lookup' && request.method === 'OPTIONS') {
-      const headers = apiHeaders()
-      for (const [name, value] of Object.entries(HANDLE_LOOKUP_CORS_HEADERS)) headers.set(name, value)
-      headers.set('cache-control', 'public, max-age=600')
-      return new Response(null, { status: 204, headers })
-    }
-
-    const upstream = citizensUpstream(env, siteOrigin)
-    if (!upstream) {
-      return jsonError(503, 'The account service is temporarily unavailable.')
-    }
-
-    if (matched.kind === 'browser') {
-      if (isPasskeyRoute(matched) && extractPasskeyCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid passkey ceremony cookie.')
-      if (isVaseAuthRoute(matched) && extractVasePollCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid Vase poll cookie.')
-      const origin = request.headers.get('origin')
-      if (request.method !== 'GET') {
-        const allowNativeCrossDevice = matched.route === 'POST /api/member/vase-auth/verify' && origin === null
-        const safariSameOrigin = (origin === null || origin === 'null') && request.headers.get('sec-fetch-site') === 'same-origin'
-        if ((!allowNativeCrossDevice && origin !== siteOrigin && !safariSameOrigin) || mediaType(request.headers.get('content-type')) !== 'application/json') {
-          return jsonError(403, 'Use lotus.net to make this change.')
-        }
-      } else if (origin !== null && origin !== siteOrigin) {
+  if (matched.kind === 'browser') {
+    if (isPasskeyRoute(matched) && extractPasskeyCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid passkey ceremony cookie.')
+    if (isVaseAuthRoute(matched) && extractVasePollCookie(request.headers.get('cookie')).invalid) return jsonError(403, 'Invalid Vase poll cookie.')
+    const origin = request.headers.get('origin')
+    if (request.method !== 'GET') {
+      const allowNativeCrossDevice = url.pathname === VASE_VERIFY_PATH && (origin === null || origin === WALLET_ORIGIN)
+      const safariSameOrigin = (origin === null || origin === 'null') && request.headers.get('sec-fetch-site') === 'same-origin'
+      if ((!allowNativeCrossDevice && origin !== siteOrigin && !safariSameOrigin) || mediaType(request.headers.get('content-type')) !== 'application/json') {
         return jsonError(403, 'Use lotus.net to make this change.')
       }
-    } else if (matched.kind === 'resend-webhook') {
-      if (
-        mediaType(request.headers.get('content-type')) !== 'application/json'
-        || !request.headers.get('svix-id')
-        || !request.headers.get('svix-timestamp')
-        || !request.headers.get('svix-signature')
-      ) {
-        return jsonError(400, 'An authenticated Resend webhook event is required.')
-      }
-    } else if (matched.kind === 'stripe-webhook') {
-      const signature = request.headers.get('stripe-signature')
-      if (
-        !signature
-        || signature.length > 2048
-        || mediaType(request.headers.get('content-type')) !== 'application/json'
-      ) {
-        return jsonError(400, 'An authenticated Stripe webhook event is required.')
-      }
-    } else if (matched.kind === 'pairing') {
-      if (
-        request.method === 'POST'
-        && url.pathname !== '/api/v1/pair/sessions'
-        && mediaType(request.headers.get('content-type')) !== 'application/json'
-      ) {
-        return jsonError(400, 'Pairing envelopes must use application/json.')
-      }
+    } else if (origin !== null && origin !== siteOrigin) {
+      return jsonError(403, 'Use lotus.net to make this change.')
     }
-
-    const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
-
-    const target = new URL(upstream.origin)
-    target.pathname = url.pathname
-    target.search = url.search
-
-    try {
-      const response = await fetch(target, {
-        method: request.method,
-        headers: buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin),
-        redirect: 'manual',
-        body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
-      })
-      return buildApiResponse(response, url, siteOrigin, matched)
-    } catch {
-      return jsonError(502, 'The account service is temporarily unavailable.')
+  } else if (matched.kind === 'resend-webhook') {
+    if (
+      mediaType(request.headers.get('content-type')) !== 'application/json'
+      || !request.headers.get('svix-id')
+      || !request.headers.get('svix-timestamp')
+      || !request.headers.get('svix-signature')
+    ) {
+      return jsonError(400, 'An authenticated Resend webhook event is required.')
     }
-  },
+  } else if (matched.kind === 'stripe-webhook') {
+    const signature = request.headers.get('stripe-signature')
+    if (
+      !signature
+      || signature.length > 2048
+      || mediaType(request.headers.get('content-type')) !== 'application/json'
+    ) {
+      return jsonError(400, 'An authenticated Stripe webhook event is required.')
+    }
+  } else if (matched.kind === 'pairing') {
+    if (
+      request.method === 'POST'
+      && url.pathname !== '/api/v1/pair/sessions'
+      && mediaType(request.headers.get('content-type')) !== 'application/json'
+    ) {
+      return jsonError(400, 'Pairing envelopes must use application/json.')
+    }
+  }
+
+  const clientIp = request.headers.get('cf-connecting-ip')?.trim() ?? ''
+
+  const target = new URL(upstream.origin)
+  target.pathname = url.pathname
+  target.search = url.search
+
+  try {
+    const response = await fetch(target, {
+      method: request.method,
+      headers: buildUpstreamHeaders(request, env, matched, clientIp, siteOrigin),
+      redirect: 'manual',
+      body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+    })
+    return buildApiResponse(response, url, siteOrigin, matched)
+  } catch {
+    return jsonError(502, 'The account service is temporarily unavailable.')
+  }
 }

@@ -339,9 +339,14 @@ Future<bool> showBrowserConnectSheet(
   String? publicKeyHex;
   String? signatureHex;
   if (wantsSignature) {
-    publicKeyHex = HEX.encode(receiveKey.key.xOnlyPublicKey);
+    final siteKey = browserConnectSiteKey(
+      wallet.keys.seed!,
+      wallet.keys.password ?? '',
+      request.origin,
+    );
+    publicKeyHex = HEX.encode(siteKey.xOnlyPublicKey);
     signatureHex = signBrowserConnectChallenge(
-      receiveKey.key,
+      siteKey,
       origin: request.origin,
       nonce: request.nonce ?? '',
       issuedAt: resolvedIssuedAt,

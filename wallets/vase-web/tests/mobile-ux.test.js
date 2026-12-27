@@ -19,6 +19,13 @@ test('LiveWallet.vue never renders Scanner on History/Ledger and collapses Scann
   assert.match(src, /data-testid="recipient-scan-btn"/);
 });
 
+test('the Send scanner opens a scanned Sign in with Vase code', () => {
+  const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  assert.match(live, /intent\.kind === 'auth'\) \{\s*sendScannerOpen\.value = false;\s*emit\('connect-intent', intent\);/);
+  assert.match(access, /intent\?\.kind === 'auth'\) \{[\s\S]{0,80}pendingAuthEntry\.value = intent;/);
+});
+
 test('Scanner.vue supports autoStart for single-tap scanning and emits close on cancel', () => {
   const src = readFileSync(resolve(APP_DIR, 'src/Scanner.vue'), 'utf8');
   assert.match(src, /autoStart:\s*\{\s*type:\s*Boolean,\s*default:\s*false\s*\}/);

@@ -232,11 +232,12 @@ export async function completeDirectAuthRequest(
         await fetchImpl(authRequest.callback, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          credentials: 'omit',
           body: JSON.stringify({
+            protocol: 'browser-connect/1',
             ...(authRequest.state ? { state: authRequest.state } : {}),
             status: 'error',
-            code: 'USER_REJECTED',
-            message: 'Sign-in cancelled.',
+            error: { code: 'USER_REJECTED', message: 'Sign-in cancelled.' },
           }),
         });
       } catch {
@@ -258,7 +259,9 @@ export async function completeDirectAuthRequest(
     const res = await fetchImpl(authRequest.callback, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
       body: JSON.stringify({
+        protocol: 'browser-connect/1',
         ...(authRequest.state ? { state: authRequest.state } : {}),
         status: 'ok',
         result,
