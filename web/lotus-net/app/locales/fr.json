@@ -274,10 +274,10 @@
       "intro": "Lotus (XPI) est un protocole monétaire UTXO et une pile de paiement web conçus à partir des premiers principes. Vous pouvez inspecter le code, les preuves formelles, les benchmarks et les démos en direct ici même.",
       "execution": {
         "badge1": "10 000 TPS (ordinateur portable)",
-        "badge2": "Consensus <1 s",
-        "badge3": "Finalité <4 s",
+        "badge2": "Accord en 2,4–4,2 s (simulé)",
+        "badge3": "Blocs de 2 minutes",
         "title": "Exécution et débit",
-        "body": "L’état localisé par {utxo} élimine la contention d’état mutable global, les annulations de transactions en échec et le gaz gaspillé inhérents aux machines virtuelles à comptes (EVM/SVM). Grâce à l’exécution parallèle des transactions et à la vérification de signatures par lots, nous mesurons déjà 10 000 TPS sur un ordinateur portable grand public, avec un pré-consensus sous la seconde et une finalité en moins de 4 secondes. Le débit est borné par le matériel, la bande passante et les futures optimisations de code, plutôt que par le protocole.",
+        "body": "L’état localisé par {utxo} élimine la contention d’état mutable global, les annulations de transactions en échec et le gaz gaspillé inhérents aux machines virtuelles à comptes (EVM/SVM). Grâce à l’exécution parallèle des transactions et à la vérification de signatures par lots, nous mesurons déjà 10 000 TPS sur un ordinateur portable grand public. En simulation, Snowstorm met les nœuds d’accord sur un paiement en 2,4 à 4,2 secondes en moyenne. C’est un accord, pas une finalité. Le débit est borné par le matériel, la bande passante et les futures optimisations de code, plutôt que par le protocole.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -930,6 +930,24 @@
     }
   },
   "research": {
+    "snowstorm": {
+      "category": "Pré-consensus et passage à l’échelle",
+      "thesis": "Entre deux blocs, les nœuds comparent les transactions qu’ils détiennent, votent et figent les ensembles sur lesquels ils s’accordent. Quand un bloc correspond à un ensemble figé, le travail de vérification est déjà fait.",
+      "result": "En simulation, le trafic de comparaison par transaction passe de 4 609 octets à 7 transactions par seconde à 1 016 octets à 250, et une transaction entre dans un lot convenu en 2,4 à 4,2 secondes en moyenne. La simulation utilisait une version des règles antérieure à celle du nœud Lotus ; l’article énumère les principales différences.",
+      "readPdf": "Lire le PDF (v0.3, en anglais)",
+      "specLink": "Spécification suivie par le nœud",
+      "earlier": "Édition précédente (PDF IPFS)",
+      "thread": "Fil Delving Bitcoin",
+      "heading": "Résultats de simulation de Snowstorm",
+      "colRate": "Transactions par seconde",
+      "colTraffic": "Trafic de comparaison par transaction",
+      "colTime": "Temps moyen pour entrer dans un lot convenu",
+      "bytes": "{n} octets",
+      "seconds": "{n} s",
+      "summary": "Méthode de mesure",
+      "method": "Chaque débit a été simulé trois fois pendant dix minutes, avec 500 nœuds honnêtes qui interrogent chacun 32 pairs. La plupart des nœuds disposaient déjà de chaque nouvelle transaction au départ : le trafic de diffusion des transactions n’est donc presque pas compté. Le nœud Lotus applique des règles plus récentes et interroge 37 pairs. Ces mesures n’ont pas été refaites avec ces règles et ne décrivent pas le réseau en service.",
+      "paperLink": "L’article donne la configuration et les résultats complets"
+    },
     "adaptivePow": {
       "category": "Politique monétaire",
       "title": "Preuve de Travail adaptative et politique monétaire",
@@ -2151,7 +2169,7 @@
     "preview": {
       "aria": "Détail annoté d’une transaction Lotus",
       "eyebrow": "Aperçu annoté d’une transaction",
-      "badgeFinal": "Finalisée par Snowstorm",
+      "badgeFinal": "Accord Snowstorm",
       "badgeBlock": "Bloc #{height}",
       "inputsHeading": "Entrées ({count})",
       "utxoSpendTag": "Dépense UTXO",
@@ -2178,7 +2196,7 @@
       "outputsDescAfter": "et tout engagement d’état attaché à une sortie. Les sorties dépensées pointent directement vers la transaction qui les a consommées.",
       "witnessesTermBefore": "Témoins publics et",
       "witnessesDescBefore": "Inspectez les données témoins qui ont déverrouillé chaque branche, son coût en unités de calcul (",
-      "witnessesDescAfter": ") et si la finalisation provient de Snowstorm ou d’un bloc Proof-of-Work."
+      "witnessesDescAfter": ") et si Snowstorm a trouvé un accord à son sujet ou si un bloc Proof-of-Work l’a confirmée."
     },
     "runLocally": {
       "heading": "Exécuter Explorer en local avec Chronik",

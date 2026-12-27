@@ -23,4 +23,5 @@
 /c/* https://wallet.lotus.net/claim/:splat 302
 /developers/specs/00505898/* /developers/specs/:splat 301
 /developers/specs/177e6e4a/* /developers/specs/:splat 301
+/research/papers/snowstorm-0.2.pdf /research/papers/snowstorm-0.3.pdf 301
 /legacy/specs/00505898/* /legacy/specs/:splat 301

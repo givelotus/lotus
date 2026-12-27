@@ -274,10 +274,10 @@
       "intro": "Lotus (XPI) is a UTXO monetary protocol and web payment stack we built from first principles. You can inspect the code, formal proofs, benchmarks, and live demos right here.",
       "execution": {
         "badge1": "10,000 TPS (laptop)",
-        "badge2": "<1s consensus",
-        "badge3": "<4s finality",
+        "badge2": "2.4–4.2 s agreement (simulated)",
+        "badge3": "2-minute blocks",
         "title": "Execution & Throughput",
-        "body": "{utxo}-localized state eliminates the global mutable-state contention, failed-transaction reverts, and wasted gas built into account-based VMs (EVM/SVM). With parallel transaction execution and batched signature verification, we already benchmark 10,000 TPS on consumer laptop hardware, alongside sub-second pre-consensus and under-4-second finality. Throughput is bounded by hardware, bandwidth, and future code optimizations rather than by the protocol.",
+        "body": "{utxo}-localized state eliminates the global mutable-state contention, failed-transaction reverts, and wasted gas built into account-based VMs (EVM/SVM). With parallel transaction execution and batched signature verification, we already benchmark 10,000 TPS on consumer laptop hardware. In simulation, Snowstorm brings nodes to agreement on a payment in 2.4 to 4.2 seconds on average. That is agreement, not finality. Throughput is bounded by hardware, bandwidth, and future code optimizations rather than by the protocol.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -930,6 +930,24 @@
     }
   },
   "research": {
+    "snowstorm": {
+      "category": "Pre-Consensus & Scaling",
+      "thesis": "Between blocks, nodes compare the transactions they hold, vote, and freeze the sets they agree on. When a block matches a frozen set, the work of checking it is already done.",
+      "result": "In simulation, comparison traffic per transaction falls from 4,609 bytes at 7 transactions per second to 1,016 bytes at 250, and a transaction joins an agreed batch in 2.4 to 4.2 seconds on average. The simulation used an earlier version of the rules than the Lotus node runs; the paper lists the main differences.",
+      "readPdf": "Read PDF (v0.3)",
+      "specLink": "Specification the node follows",
+      "earlier": "Earlier edition (IPFS PDF)",
+      "thread": "Delving Bitcoin thread",
+      "heading": "Snowstorm simulation results",
+      "colRate": "Transactions per second",
+      "colTraffic": "Comparison traffic per transaction",
+      "colTime": "Average time to join an agreed batch",
+      "bytes": "{n} bytes",
+      "seconds": "{n} s",
+      "summary": "How this was measured",
+      "method": "Each rate was simulated three times for ten minutes, with 500 honest nodes that each poll 32 peers. Most nodes started with each new transaction already delivered, so the traffic for spreading transactions is mostly not counted. The Lotus node runs newer rules and polls 37 peers. These measurements have not been repeated with those rules, and they are not a measure of the live network.",
+      "paperLink": "The paper has the full setup and results"
+    },
     "adaptivePow": {
       "category": "Monetary Policy",
       "title": "Adaptive Proof-of-Work & Monetary Policy",
@@ -2151,7 +2169,7 @@
     "preview": {
       "aria": "Annotated Lotus transaction breakdown",
       "eyebrow": "Annotated transaction preview",
-      "badgeFinal": "Snowstorm Finalized",
+      "badgeFinal": "Snowstorm Agreed",
       "badgeBlock": "Block #{height}",
       "inputsHeading": "Inputs ({count})",
       "utxoSpendTag": "UTXO Spend",
@@ -2178,7 +2196,7 @@
       "outputsDescAfter": "counts, and any state commitment attached to an output. Spent outputs link straight to the transaction that consumed them.",
       "witnessesTermBefore": "Public witnesses &",
       "witnessesDescBefore": "Inspect the witness data that unlocked each branch, its compute-unit (",
-      "witnessesDescAfter": ") cost, and whether Snowstorm or a Proof-of-Work block finalized it."
+      "witnessesDescAfter": ") cost, and whether Snowstorm has agreed on it or a Proof-of-Work block has confirmed it."
     },
     "runLocally": {
       "heading": "Run Explorer locally against Chronik",

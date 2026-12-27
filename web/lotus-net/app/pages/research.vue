@@ -1,7 +1,18 @@
 <script setup>
 import { useI18n } from "vue-i18n"
 
-const { t } = useI18n({ useScope: "global" })
+const { t, n } = useI18n({ useScope: "global" })
+
+const SNOWSTORM_PAPER = '/research/papers/snowstorm-0.3.pdf'
+
+// Table 1 of the paper: transactions per second, bytes per committed
+// transaction, mean seconds to inclusion.
+const SNOWSTORM_RESULTS = [
+  [7, 4609, 2.44],
+  [25, 3372, 2.81],
+  [100, 1833, 3.46],
+  [250, 1016, 4.15],
+]
 
 useHead({
   title: 'Research',
@@ -13,17 +24,19 @@ useHead({
 
 const papers = computed(() => [
   {
-    category: 'Pre-Consensus & Scaling',
-    title: 'Snowball to Snowstorm (v0.2)',
+    category: t('research.snowstorm.category'),
+    title: 'Snowball to Snowstorm (v0.3)',
     authors: 'Team Twerp',
-    thesis: 'Reconcile mempool candidate sets across peers before the next block arrives, so nodes reuse validated work and converge on transaction ordering in parallel with proof-of-work.',
-    result: 'Cuts set-reconciliation traffic by 70% (71 KB → 21 KB) and round trips from 5 to 2; scales reconciliation overhead down from 4,609 B/tx at 7 TPS to 1,016 B/tx at 250 TPS.',
-    primaryHref: '/research/papers/snowstorm-0.2.pdf',
-    primaryLabel: 'Read PDF (v0.2)',
+    thesisLabel: t('research.adaptivePow.thesisLabel'),
+    thesis: t('research.snowstorm.thesis'),
+    resultLabel: t('research.adaptivePow.resultLabel'),
+    result: t('research.snowstorm.result'),
+    primaryHref: SNOWSTORM_PAPER,
+    primaryLabel: t('research.snowstorm.readPdf'),
     links: [
-      { href: 'https://github.com/givelotus/lotus/blob/main/docs/lotus/research/snowstorm-pseudo-consensus-spec.md#8-benchmark-summary', label: 'Protocol benchmark table' },
-      { href: 'https://beige-worrying-unicorn-969.mypinata.cloud/ipfs/bafybeigsbdid4znwtmoqh55yid2etxkujci33dzqt3ia6bt5vwsnllfqym', label: 'Earlier edition (IPFS PDF)' },
-      { href: 'https://delvingbitcoin.org/t/snowball-to-snowstorm/3014', label: 'Delving Bitcoin thread' },
+      { href: 'https://github.com/givelotus/lotus/blob/main/docs/lotus/snowstorm-core.md', label: t('research.snowstorm.specLink') },
+      { href: 'https://beige-worrying-unicorn-969.mypinata.cloud/ipfs/bafybeigsbdid4znwtmoqh55yid2etxkujci33dzqt3ia6bt5vwsnllfqym', label: t('research.snowstorm.earlier') },
+      { href: 'https://delvingbitcoin.org/t/snowball-to-snowstorm/3014', label: t('research.snowstorm.thread') },
     ],
   },
   {
@@ -93,53 +106,30 @@ const papers = computed(() => [
       miners search for the next block, allowing nodes to reuse validated work the instant a block lands.
     </p>
 
-    <h3 id="snowstorm">Snowstorm benchmark summary</h3>
+    <h3 id="snowstorm">{{ t('research.snowstorm.heading') }}</h3>
     <div class="table-wrap">
       <table class="bench-table">
         <thead>
           <tr>
-            <th scope="col">Benchmark</th>
-            <th scope="col">Baseline</th>
-            <th scope="col">Snowstorm</th>
-            <th scope="col">Improvement</th>
+            <th scope="col">{{ t('research.snowstorm.colRate') }}</th>
+            <th scope="col">{{ t('research.snowstorm.colTraffic') }}</th>
+            <th scope="col">{{ t('research.snowstorm.colTime') }}</th>
           </tr>
         </thead>
         <tbody>
-          <tr>
-            <th scope="row">Set reconciliation round trips<br><span class="sub">10,000-tx batch (600 missing, 25 extra)</span></th>
-            <td>5 RTT (tree-walk)</td>
-            <td><strong>2 RTT</strong></td>
-            <td><strong>60% fewer round trips</strong></td>
-          </tr>
-          <tr>
-            <th scope="row">Reconciliation wire overhead<br><span class="sub">10,000-tx batch (600 missing, 25 extra)</span></th>
-            <td>71,084 B (~71 KB)</td>
-            <td><strong>20,980 B (~21 KB)</strong></td>
-            <td><strong>70% less traffic</strong></td>
-          </tr>
-          <tr>
-            <th scope="row">Throughput scaling (7 &rarr; 250 TPS)<br><span class="sub">Reconciliation bytes per committed tx</span></th>
-            <td>4,609 B / tx @ 7 TPS</td>
-            <td><strong>1,016 B / tx @ 250 TPS</strong></td>
-            <td><strong>4.5&times; lower overhead at load</strong></td>
-          </tr>
-          <tr>
-            <th scope="row">Mean time to candidate set<br><span class="sub">7 &rarr; 250 TPS offered load</span></th>
-            <td>2.44 s @ 7 TPS</td>
-            <td><strong>4.15 s @ 250 TPS</strong></td>
-            <td>Sub-5 s pre-consensus</td>
+          <tr v-for="[rate, bytes, seconds] in SNOWSTORM_RESULTS" :key="rate">
+            <th scope="row">{{ n(rate) }}</th>
+            <td>{{ t('research.snowstorm.bytes', { n: n(bytes) }) }}</td>
+            <td>{{ t('research.snowstorm.seconds', { n: n(seconds) }) }}</td>
           </tr>
         </tbody>
       </table>
     </div>
     <details class="methodology">
-      <summary>Simulation methodology &amp; scope</summary>
+      <summary>{{ t('research.snowstorm.summary') }}</summary>
       <p>
-        Each throughput rate was run three times for ten minutes in the Snowstorm simulator, with
-        most peers starting with incoming transactions already delivered (raw transaction propagation
-        bandwidth is excluded). Reconciliation figures measure the pre-block diff exchange across
-        four peers; measuring sustained public-network capacity requires multi-host deployment under
-        live load. <a href="https://github.com/givelotus/lotus/blob/main/docs/lotus/research/snowstorm-pseudo-consensus-spec.md#8-benchmark-summary">View the full benchmark setup in the Snowstorm protocol reference</a>.
+        {{ t('research.snowstorm.method') }}
+        <a :href="SNOWSTORM_PAPER">{{ t('research.snowstorm.paperLink') }}</a>
       </p>
     </details>
 
@@ -224,13 +214,6 @@ const papers = computed(() => [
 
 .bench-table tbody th {
   font-weight: 700;
-}
-
-.bench-table .sub {
-  display: block;
-  font-weight: 400;
-  font-size: .82rem;
-  color: #5b4660;
 }
 
 .methodology {
