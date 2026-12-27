@@ -7,7 +7,10 @@
 // - With rules: output k has exactly the branches [R, payee], R at slot 0, and the single path [0, 1].
 //   The standard transfer rules refuse a token output that R does not guard, so `exclusive_branch`
 //   is never used for such a token.
-// - Without rules: output k is guarded by `payee` alone (`exclusive_branch`).
+// - Without rules: output k has exactly the sole branch [payee] and the single path [[0]].
+//   `exclusive_branch(payee)` alone permits extra branches/paths such as [payee, X] with [[0], [0, 1]],
+//   which standard wallets ignore when computing balances; requiring `branch_count() == 1 && path_count() == 1`
+//   closes that hidden-payment shape.
 function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
   require(tx.outputs[k].token_id == token);
   // Refuse HAS_STATE (flag bit 2, value 4): a counterparty must not stamp a state commitment
@@ -16,6 +19,7 @@ function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: Bra
   // "rules is 32 zero bytes". The language has no byte literals and num2bin yields Bytes, so the
   // empty cat widens the Bytes32 to Bytes for the comparison.
   if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+    require(tx.outputs[k].branch_count() == 1 && tx.outputs[k].path_count() == 1);
     require(tx.outputs[k].exclusive_branch(payee));
   } else {
     require(tx.outputs[k].branch_count() == 2);

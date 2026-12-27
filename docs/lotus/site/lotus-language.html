@@ -1324,7 +1324,7 @@ contract EthereumSigner {
 <td><code>out: OutputIndex</code>, <code>root: BranchRoot</code></td>
 <td><code>Bool</code></td>
 <td><code>OUTPUTEXCLUSIVEBRANCH</code> (<code>0xe9</code>)</td>
-<td>True iff <code>out</code> has <code>root</code> as its <strong>sole</strong> branch (<code>branches == [root], paths == [[0]]</code>). Prevents ransom-locking payouts with extra unspendable branches.</td>
+<td>True iff every spending path of <code>out</code> requires <code>root</code> <strong>and</strong> at least one path consists of <code>root</code> alone (<code>[i]</code>). Pair with <code>out.branch_count() == 1 &amp;&amp; out.path_count() == 1</code> to force <code>branches == [root], paths == [[0]]</code> so extra paths like <code>[[0], [0, 1]]</code> cannot hide a payout from standard wallets.</td>
 </tr>
 <tr>
 <td><code>out.continues_branch(root)</code></td>
@@ -3035,7 +3035,7 @@ token NFTCollectionMint&lt;authority: BranchRoot, transfer_rules: BranchRoot&gt;
     }
 }</code></pre>
 <h4 id="13-royaltytransferrules">13. <code>RoyaltyTransferRules</code></h4>
-<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires <code>out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked with an extra branch.</p>
+<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires <code>out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
 
@@ -3062,8 +3062,8 @@ contract RoyaltyTransferRules&lt;
                 require(out.requires_branch(this.root));
                 require(!out.exclusive_branch(this.root));
             }
-            // Native XPI (flags == 0) paid exclusively to creator_wallet (no ransom-lock branches).
-            if out.flags == 0 &amp;&amp; out.exclusive_branch(creator_wallet) {
+            // Native XPI (flags == 0) paid solely to [creator_wallet] / [[0]] (no extra branches/paths).
+            if out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet) {
                 royalty_paid += out.value;
             }
         }
@@ -3085,12 +3085,12 @@ contract RoyaltyTransferRules&lt;
 <h3 id="8-4-defi-primitives">8.4 DeFi Primitives</h3>
 <h4 id="14-indexedlimitorder">14. <code>IndexedLimitOrder</code></h4>
 <p>0x-style partial-fill limit order using <strong>Pratt-indexed injective payouts</strong>: input <code>i = this.input_index</code> reads <code>tx.outputs[2 * i]</code> (maker payout) and <code>tx.outputs[2 * i + 1]</code> (order remainder). Because the mapping <span class="math-inline">$i \mapsto (2i, 2i+1)$</span> is strictly injective, <strong>multiple orders can be filled atomically in a single transaction</strong> with <span class="math-inline">$O(1)$</span> per-order script cost and zero payout-merge vulnerability. Every other input and output is free, so a taker adds fee inputs, receives the asset and takes change in the same transaction.</p>
-<p>The maker is paid by the <strong>token-output rule</strong> (<code>std/tokens/token-output.lotus</code>), the one std helper for every contract that pays or holds an asset. <code>quote_rules</code> is the transfer-rules root <code>R</code> the quote asset's mint demands. A token under rules is paid to exactly the branches <code>[R, maker_payout]</code> with the single path <code>[0, 1]</code>, because its transfer rules refuse any output that <code>R</code> does not guard. Native XPI and rule-less tokens pass 32 zero bytes as <code>quote_rules</code> and are paid to <code>exclusive_branch(maker_payout)</code>. Both directions use the one contract:</p>
+<p>The maker is paid by the <strong>token-output rule</strong> (<code>std/tokens/token-output.lotus</code>), the one std helper for every contract that pays or holds an asset. <code>quote_rules</code> is the transfer-rules root <code>R</code> the quote asset's mint demands. A token under rules is paid to exactly the branches <code>[R, maker_payout]</code> with the single path <code>[0, 1]</code>, because its transfer rules refuse any output that <code>R</code> does not guard. Native XPI and rule-less tokens pass 32 zero bytes as <code>quote_rules</code> and require <code>branch_count() == 1 &amp;&amp; path_count() == 1 &amp;&amp; exclusive_branch(maker_payout)</code> so the output has exact shape <code>[maker_payout]</code> / <code>[[0]]</code> (preventing extra-path outputs like <code>[maker_payout, X]</code> / <code>[[0], [0, 1]]</code> that standard wallets ignore). Both directions refuse <code>HAS_STATE</code> (flag bit 2) and use the one contract:</p>
 <ul>
 <li><strong>Sell a token for XPI:</strong> the order coin holds the token as <code>[R, order]</code> with path <code>[0, 1]</code> (so <code>StandardTransferRules</code> runs beside <code>fill</code>), <code>quote_token</code> and <code>quote_rules</code> are zero, and the maker is paid XPI.</li>
 <li><strong>Buy a token with XPI:</strong> the order coin holds XPI under the order alone, <code>quote_token</code> is the token and <code>quote_rules</code> is <code>R</code>, and the maker is paid <code>[R, maker_payout]</code>.</li>
 </ul>
-<p>Proven on a real node by <code>test/std-regtest-orders-htlc.test.mjs</code>: both directions, a partial fill and its refill, and a two-order sweep with a fee input and change are mined; a token sent to a covenant-only output, a fill below the price, and payouts to <code>[R, maker, extra]</code> (with a second path, or on the single path <code>[0, 1, 2]</code>) are refused. No separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave <code>[[0, 1]]</code> as the only layout.</p>
+<p>Proven on a real node by <code>test/std-regtest-orders-htlc.test.mjs</code>: both directions (including rule-less tokens), a partial fill and its refill, a two-order sweep with a fee input and change, and royalty transfers are mined; burn-flagged outputs, index/remainder collisions, <code>HAS_STATE</code> stamps, extra-path payouts (<code>[maker, X]</code> with <code>[[0], [0, 1]]</code> or <code>[X, maker]</code> with <code>[[0, 1], [1]]</code>), a token sent to a covenant-only output, a fill below the price, and payouts to <code>[R, maker, extra]</code> (with a second path, or on the single path <code>[0, 1, 2]</code>) are refused. For the ruled branch, no separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave <code>[[0, 1]]</code> as the only layout.</p>
 <p>The std library appends the helper to the contract's source when it compiles it (<code>readStandardContractSource</code>), so the listing below is the complete compiled source:</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
@@ -3129,6 +3129,7 @@ contract IndexedLimitOrder&lt;
         if rem &gt; 0 {
             require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
             require(tx.outputs[remainder_idx].value == rem);
+            require((tx.outputs[remainder_idx].flags / 4) % 2 == 0);
             require(tx.outputs[remainder_idx].continues_branch(this.root));
         }
     }
@@ -3143,8 +3144,12 @@ contract IndexedLimitOrder&lt;
 // asset&#x27;s mint demands no rules (native XPI, or a rule-less token).
 function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
     require(tx.outputs[k].token_id == token);
+    // Refuse HAS_STATE (flag bit 2, value 4): a counterparty must not stamp a state commitment
+    // onto a payment or refund output.
+    require((tx.outputs[k].flags / 4) % 2 == 0);
     // No byte literals: the empty cat widens Bytes32 to Bytes to compare with num2bin&#x27;s zeros.
     if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+        require(tx.outputs[k].branch_count() == 1 &amp;&amp; tx.outputs[k].path_count() == 1);
         require(tx.outputs[k].exclusive_branch(payee));
     } else {
         // Exactly [R, payee], R at slot 0. Both branches on every path, and consensus allows only

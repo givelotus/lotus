@@ -2,8 +2,9 @@ pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
-// Requires exclusive_branch(creator_wallet) native XPI royalty scaled by the number of royalty-bearing
-// inputs in the transaction (preventing both ransom-lock and multi-input batching bypasses).
+// Requires a plain single-branch, single-path native XPI royalty to `creator_wallet` scaled by the
+// number of royalty-bearing inputs in the transaction (preventing ransom-lock, hidden extra-path,
+// and multi-input batching bypasses).
 contract RoyaltyTransferRules<creator: PublicKey, creator_wallet: ContractRootHash, min_royalty_xpi: Amount> {
   function transfer_with_royalty() {
     same_in = 0;
@@ -19,7 +20,7 @@ contract RoyaltyTransferRules<creator: PublicKey, creator_wallet: ContractRootHa
         require(out.requires_branch(this.root));
         require(!out.exclusive_branch(this.root));
       }
-      if out.flags == 0 && out.exclusive_branch(creator_wallet) {
+      if out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet) {
         royalty_paid += out.value;
       }
     }
