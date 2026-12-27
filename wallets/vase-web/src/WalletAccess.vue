@@ -791,6 +791,11 @@ function returnToConnectSite() {
   });
 }
 function handleScannedConnectIntent(intent) {
+  if (intent?.kind === 'auth') {
+    directAuthError.value = '';
+    pendingAuthEntry.value = intent;
+    return;
+  }
   if (!intent || intent.kind !== 'connect') return;
   relayEntryError.value = '';
   const allowInsecureLocalhost =

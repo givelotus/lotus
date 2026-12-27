@@ -211,6 +211,10 @@ func TestCitizensHostedEdgeDirectAPIAndCORS(t *testing.T) {
 	if got := rec.Header().Get("Vary"); !strings.Contains(got, "Origin") {
 		t.Fatalf("Vary = %q, want Origin", got)
 	}
+	// The sign-in page sends this header while it waits for a scanned QR code.
+	if got := rec.Header().Get("Access-Control-Allow-Headers"); !strings.Contains(got, "X-Lotus-Vase-Poll") {
+		t.Fatalf("Access-Control-Allow-Headers = %q, want X-Lotus-Vase-Poll", got)
+	}
 
 	// Disallowed OPTIONS preflight
 	req = httptest.NewRequest(http.MethodOptions, "https://"+directHost+"/api/v1/citizens/genesis/shares", nil)

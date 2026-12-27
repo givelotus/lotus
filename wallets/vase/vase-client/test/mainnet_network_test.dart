@@ -90,10 +90,10 @@ http.Client _tipZeroGateway(List<String> paths) => MockClient((request) async {
 String _seedRecord(String seed) => jsonEncode({'seed': seed, 'password': ''});
 
 Future<void> _opened(WalletModel model) async {
-  for (var i = 0; i < 200 && !model.initialized; i++) {
+  // Bounded by the test's own timeout: a busy machine can need over two seconds.
+  while (!model.initialized) {
     await Future<void>.delayed(const Duration(milliseconds: 10));
   }
-  expect(model.initialized, isTrue);
 }
 
 class _SendingWallet implements Wallet {

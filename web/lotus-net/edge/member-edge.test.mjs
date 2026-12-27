@@ -1172,6 +1172,12 @@ test('forwards GET /api/member/vase-auth/status with poll cookie and allows nati
     assert.equal(res.headers.get('access-control-allow-origin'), walletOrigin)
     assert.equal(res.headers.get('access-control-allow-credentials'), null)
   })
+  // The wallet can read a failure too.
+  const failed = await worker.fetch(new Request(verifyUrl, {
+    method: 'POST', headers: { origin: walletOrigin, 'content-type': 'application/json' }, body: '{}',
+  }), configuredEnv({ LOTUS_CITIZENS_EDGE_SECRET: undefined }))
+  assert.equal(failed.status, 503)
+  assert.equal(failed.headers.get('access-control-allow-origin'), walletOrigin)
   // The wallet's origin opens no other account route.
   const otherRes = await worker.fetch(new Request(`${SITE_ORIGIN}/api/member/vase-auth/challenge`, {
     method: 'POST',

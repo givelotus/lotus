@@ -1697,7 +1697,7 @@ function composeScanned(request) {
 
 function handleScannedIntent(intent) {
   if (!intent || busy.value || unresolved.value) return;
-  if (intent.kind === 'connect') {
+  if (intent.kind === 'connect' || intent.kind === 'auth') {
     sendScannerOpen.value = false;
     emit('connect-intent', intent);
   }
