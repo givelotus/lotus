@@ -132,7 +132,7 @@ useHead(() => ({
     ? [{ name: "robots", content: "noindex,nofollow" }]
     : [{
         name: "keywords",
-        content: "Lotus, XPI, Lotus crypto, Lotus cryptocurrency, XPI coin, peer-to-peer digital cash, Proof-of-Work, Snowstorm finality, Vase wallet, Lotusia",
+        content: "Lotus, XPI, Lotus crypto, Lotus cryptocurrency, XPI coin, peer-to-peer digital cash, Proof-of-Work, Snowstorm agreement, Vase wallet, Lotusia",
       }],
   script: privatePage.value
     ? []

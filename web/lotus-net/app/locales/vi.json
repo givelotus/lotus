@@ -277,7 +277,7 @@
         "badge2": "Đồng ý sau 2,4–4,2s (mô phỏng)",
         "badge3": "Khối 2 phút",
         "title": "Thực thi & Thông lượng",
-        "body": "Trạng thái cục bộ theo {utxo} loại bỏ tình trạng tranh chấp trạng thái toàn cục có thể thay đổi, giao dịch thất bại bị hoàn tác và lãng phí gas vốn có ở các máy ảo dựa trên tài khoản (EVM/SVM). Nhờ thực thi giao dịch song song và xác minh chữ ký theo lô, chúng tôi đã đạt mức benchmark 10.000 TPS trên phần cứng laptop phổ thông. Trong mô phỏng, Snowstorm giúp các node đồng ý về một khoản thanh toán trong trung bình 2,4 đến 4,2 giây. Đó là sự đồng ý, chưa phải hoàn tất cuối cùng. Thông lượng chỉ bị giới hạn bởi phần cứng, băng thông và các tối ưu mã nguồn tương lai, chứ không phải bởi giao thức.",
+        "body": "Trạng thái cục bộ theo {utxo} loại bỏ tình trạng tranh chấp trạng thái toàn cục có thể thay đổi, giao dịch thất bại bị hoàn tác và lãng phí gas vốn có ở các máy ảo dựa trên tài khoản (EVM/SVM). Nhờ thực thi giao dịch song song và xác minh chữ ký theo lô, chúng tôi đã đạt mức benchmark 10.000 TPS trên phần cứng laptop phổ thông. Trong mô phỏng, Snowstorm giúp các node đồng ý về một khoản thanh toán trung bình trong 2,4 đến 4,2 giây. Đó là sự đồng ý, chưa phải hoàn tất cuối cùng. Thông lượng chỉ bị giới hạn bởi phần cứng, băng thông và các tối ưu mã nguồn tương lai, chứ không phải bởi giao thức.",
         "terms": {
           "utxo": "UTXO"
         },
@@ -290,7 +290,7 @@
         "badge2": "Không oracle",
         "badge3": "Chứng minh hình thức",
         "title": "Đồng thuận & Chính sách tiền tệ",
-        "body": "Lotus kết hợp {pos} và {pow}. Bỏ phiếu theo tỷ trọng cổ phần mang lại tốc độ hoàn tất nhanh và tính hợp lệ, trong khi Proof-of-Work cung cấp một quá trình {exothermic} cho {extrinsic}, neo tuyến phòng thủ cuối cùng vào công sức vật lý thay vì các đợt chia tách xã hội. Chính Proof-of-Work đó đóng vai trò là tín hiệu nhu cầu không cần oracle để vận hành chính sách tiền tệ {lyapunov} đã được chứng minh hình thức, không có bên phát hành stablecoin tập trung, ủy ban neo giá hay sự phụ thuộc ngân hàng.",
+        "body": "Lotus kết hợp {pos} và {pow}. Khi có đủ cổ phần tham gia, bỏ phiếu theo tỷ trọng cổ phần mang lại sự hoàn tất nhanh, trong khi Proof-of-Work cung cấp một quá trình {exothermic} cho {extrinsic}, neo tuyến phòng thủ cuối cùng vào công sức vật lý thay vì các đợt chia tách xã hội. Chính Proof-of-Work đó đóng vai trò là tín hiệu nhu cầu không cần oracle để vận hành chính sách tiền tệ {lyapunov} đã được chứng minh hình thức, không có bên phát hành stablecoin tập trung, ủy ban neo giá hay sự phụ thuộc ngân hàng.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",

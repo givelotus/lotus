@@ -290,7 +290,7 @@
         "badge2": "Ohne Orakel",
         "badge3": "Formal bewiesen",
         "title": "Konsens & Geldpolitik",
-        "body": "Lotus kombiniert {pos} und {pow}. Stake-gewichtete Abstimmungen liefern schnelle Finalität und Gültigkeit, während Proof-of-Work einen {exothermic} Prozess für {extrinsic} bereitstellt und die Absicherung in physischer Arbeit statt in sozialen Forks verankert. Dasselbe Proof-of-Work dient als orakelfreies Nachfragesignal für eine formal bewiesene, {lyapunov} Geldpolitik – ohne zentralen Stablecoin-Emittenten, Peg-Komitee oder Bankabhängigkeit.",
+        "body": "Lotus kombiniert {pos} und {pow}. Sobald genug Stake teilnimmt, liefern stake-gewichtete Abstimmungen schnelle Finalität, während Proof-of-Work einen {exothermic} Prozess für {extrinsic} bereitstellt und die Absicherung in physischer Arbeit statt in sozialen Forks verankert. Dasselbe Proof-of-Work dient als orakelfreies Nachfragesignal für eine formal bewiesene, {lyapunov} Geldpolitik – ohne zentralen Stablecoin-Emittenten, Peg-Komitee oder Bankabhängigkeit.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",

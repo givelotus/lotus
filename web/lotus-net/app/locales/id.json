@@ -290,7 +290,7 @@
         "badge2": "Tanpa Oracle",
         "badge3": "Terbukti secara formal",
         "title": "Konsensus & Kebijakan Moneter",
-        "body": "Lotus menggabungkan {pos} dan {pow}. Pemungutan suara berbobot stake menghadirkan finalitas dan validitas yang cepat, sementara Proof-of-Work menyediakan proses {exothermic} untuk {extrinsic}, menambatkan pertahanan terakhir pada kerja fisik alih-alih fork sosial. Proof-of-Work yang sama bertindak sebagai sinyal permintaan tanpa oracle yang menggerakkan kebijakan moneter {lyapunov} yang terbukti secara formal, tanpa penerbit stablecoin terpusat, komite patokan harga, atau ketergantungan pada bank.",
+        "body": "Lotus menggabungkan {pos} dan {pow}. Setelah cukup banyak stake ikut serta, pemungutan suara berbobot stake menghadirkan finalitas yang cepat, sementara Proof-of-Work menyediakan proses {exothermic} untuk {extrinsic}, menambatkan pertahanan terakhir pada kerja fisik alih-alih fork sosial. Proof-of-Work yang sama bertindak sebagai sinyal permintaan tanpa oracle yang menggerakkan kebijakan moneter {lyapunov} yang terbukti secara formal, tanpa penerbit stablecoin terpusat, komite patokan harga, atau ketergantungan pada bank.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",

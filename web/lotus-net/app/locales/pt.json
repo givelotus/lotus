@@ -290,7 +290,7 @@
         "badge2": "Sem oráculos",
         "badge3": "Formalmente comprovado",
         "title": "Consenso e política monetária",
-        "body": "Lotus combina {pos} e {pow}. A votação ponderada por participação oferece finalidade e validade rápidas, enquanto o Proof-of-Work fornece um processo {exothermic} para a {extrinsic}, ancorando o lastro de segurança em trabalho físico em vez de forks sociais. Esse mesmo Proof-of-Work atua como um sinal de demanda sem oráculos que conduz uma política monetária {lyapunov} formalmente comprovada, sem emissor centralizado de stablecoin, comitê de paridade ou dependência bancária.",
+        "body": "Lotus combina {pos} e {pow}. Quando há stake suficiente participando, a votação ponderada oferece finalidade rápida, enquanto o Proof-of-Work fornece um processo {exothermic} para a {extrinsic}, ancorando o lastro de segurança em trabalho físico em vez de forks sociais. Esse mesmo Proof-of-Work atua como um sinal de demanda sem oráculos que conduz uma política monetária {lyapunov} formalmente comprovada, sem emissor centralizado de stablecoin, comitê de paridade ou dependência bancária.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",

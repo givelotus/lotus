@@ -290,7 +290,7 @@
         "badge2": "Walang Oracle",
         "badge3": "Pormal na napatunayan",
         "title": "Konsensus at Patakarang Pinansyal",
-        "body": "Pinagsasama ng Lotus ang {pos} at {pow}. Ang pagbotong nakabatay sa stake ay nagbibigay ng mabilis na pinalidad at balidasyon, habang ang Proof-of-Work ay nagbibigay ng prosesong {exothermic} para sa {extrinsic}, na nag-aangkla sa huling depensa sa pisikal na trabaho sa halip na mga social fork. Ang parehong Proof-of-Work na iyon ay nagsisilbing senyales ng demand na walang oracle upang patakbuhin ang pormal na napatunayang patakarang pinansyal na {lyapunov}, nang walang sentralisadong nag-iisyu ng stablecoin, komite ng peg, o pagdepende sa bangko.",
+        "body": "Pinagsasama ng Lotus ang {pos} at {pow}. Kapag sapat na ang stake na lumalahok, nagbibigay ng mabilis na pinalidad ang pagbotong nakabatay sa stake, habang ang Proof-of-Work ay nagbibigay ng prosesong {exothermic} para sa {extrinsic}, na nag-aangkla sa huling depensa sa pisikal na trabaho sa halip na mga social fork. Ang parehong Proof-of-Work na iyon ay nagsisilbing senyales ng demand na walang oracle upang patakbuhin ang pormal na napatunayang patakarang pinansyal na {lyapunov}, nang walang sentralisadong nag-iisyu ng stablecoin, komite ng peg, o pagdepende sa bangko.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",

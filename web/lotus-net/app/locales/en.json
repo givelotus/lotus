@@ -290,7 +290,7 @@
         "badge2": "Oracle-less",
         "badge3": "Formally proven",
         "title": "Consensus & Monetary Policy",
-        "body": "Lotus combines {pos} and {pow}. Stake-weighted voting delivers fast finality and validity, while Proof-of-Work supplies an {exothermic} process for {extrinsic}, anchoring the backstop in physical work rather than social forks. That same Proof-of-Work acts as an oracle-less demand signal driving a formally proven {lyapunov} monetary policy, with no centralized stablecoin issuer, peg committee, or bank dependency.",
+        "body": "Lotus combines {pos} and {pow}. Once enough stake takes part, stake-weighted voting delivers fast finality, while Proof-of-Work supplies an {exothermic} process for {extrinsic}, anchoring the backstop in physical work rather than social forks. That same Proof-of-Work acts as an oracle-less demand signal driving a formally proven {lyapunov} monetary policy, with no centralized stablecoin issuer, peg committee, or bank dependency.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",

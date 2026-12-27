@@ -290,7 +290,7 @@
         "badge2": "Sans oracle",
         "badge3": "Formellement prouvé",
         "title": "Consensus et politique monétaire",
-        "body": "Lotus combine {pos} et {pow}. Le vote pondéré par la mise assure une finalité et une validité rapides, tandis que le Proof-of-Work fournit un processus {exothermic} garantissant une {extrinsic}, ancrant le filet de sécurité dans le travail physique plutôt que dans des forks sociaux. Ce même Proof-of-Work sert de signal de demande sans oracle pilotant une politique monétaire {lyapunov} formellement démontrée, sans émetteur de stablecoin centralisé, sans comité d’ancrage ni dépendance bancaire.",
+        "body": "Lotus combine {pos} et {pow}. Dès qu’assez de mise participe, le vote pondéré par la mise assure une finalité rapide, tandis que le Proof-of-Work fournit un processus {exothermic} garantissant une {extrinsic}, ancrant le filet de sécurité dans le travail physique plutôt que dans des forks sociaux. Ce même Proof-of-Work sert de signal de demande sans oracle pilotant une politique monétaire {lyapunov} formellement démontrée, sans émetteur de stablecoin centralisé, sans comité d’ancrage ni dépendance bancaire.",
         "terms": {
           "pos": "PoS",
           "pow": "PoW",
