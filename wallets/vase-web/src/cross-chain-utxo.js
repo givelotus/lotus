@@ -727,6 +727,16 @@ export function buildAndSignHtlcLockTx({
     throw new RangeError(`HTLC lock amount (${lockAmount} sats) is below dust (${info.dustSats} sats).`);
   }
 
+  const orderedUtxos = [...utxos].sort((a, b) => {
+    const aConf = a?.confirmed === false ? 0 : 1;
+    const bConf = b?.confirmed === false ? 0 : 1;
+    if (aConf !== bConf) return bConf - aConf;
+    const aVal = toBigIntSats(a?.valueSats ?? a?.value ?? 0, 'utxo.valueSats');
+    const bVal = toBigIntSats(b?.valueSats ?? b?.value ?? 0, 'utxo.valueSats');
+    if (aVal === bVal) return 0;
+    return bVal > aVal ? 1 : -1;
+  });
+
   const selected = [];
   let totalIn = 0n;
   let fee = resolveBoundedForeignFee(info, {
@@ -737,7 +747,7 @@ export function buildAndSignHtlcLockTx({
     feeRateSatPerVbyte,
     feeSats,
   });
-  for (const u of utxos) {
+  for (const u of orderedUtxos) {
     const val = toBigIntSats(u.valueSats ?? u.value, 'utxo.valueSats');
     selected.push({
       txid: u.txid,
@@ -979,9 +989,109 @@ export async function readLotusTipInfo(chronik) {
   return { height: tipHeight, medianTimePast, status };
 }
 
+function isNotFoundChronikError(err) {
+  if (!err || typeof err !== 'object') return false;
+  if (err.status === 404 || err.code === 'not_found') return true;
+  return /\b404\b|not found/i.test(String(err.message ?? ''));
+}
+
+function isStaleSnapshotChronikError(err) {
+  if (!err || typeof err !== 'object') return false;
+  if (err.code === 'snapshot_changed' || err.code === 'stale_snapshot' || err.status === 409) {
+    return true;
+  }
+  return /snapshot|stale/i.test(String(err.message ?? ''));
+}
+
+async function fetchLotusOutputRecord(chronik, txid, vout) {
+  if (typeof chronik?.output !== 'function') return null;
+  try {
+    const resp = await chronik.output(txid, vout);
+    return resp?.output ?? null;
+  } catch (err) {
+    if (isNotFoundChronikError(err)) return null;
+    throw err;
+  }
+}
+
+async function collectAllLotusBranchRecords(chronik, kind, root, { pageSize = 100, stopWhen } = {}) {
+  const queryFn =
+    kind === 'utxos'
+      ? chronik?.branchUtxos?.bind(chronik)
+      : chronik?.branchOutputs?.bind(chronik);
+  if (typeof queryFn !== 'function') {
+    return { confirmed: [], unconfirmed: [] };
+  }
+  const unwrap = (entry) => (entry && typeof entry === 'object' && 'record' in entry ? entry.record : entry);
+
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const confirmed = [];
+    const unconfirmed = [];
+    const seenUnconfirmed = new Set();
+    const seenCursors = new Set();
+    let cursor;
+    let snapshotToken;
+    let stale = false;
+    let foundEarly = false;
+
+    for (;;) {
+      const query = {
+        anyBranch: [root],
+        pageSize,
+        ...(cursor ? { cursor } : {}),
+      };
+      const opts = snapshotToken ? { snapshotToken } : undefined;
+      let resp;
+      try {
+        resp = opts ? await queryFn(query, opts) : await queryFn(query);
+      } catch (err) {
+        if (snapshotToken && isStaleSnapshotChronikError(err) && attempt < 4) {
+          stale = true;
+          break;
+        }
+        throw err;
+      }
+      if (!snapshotToken && typeof resp?.snapshotToken === 'string' && resp.snapshotToken) {
+        snapshotToken = resp.snapshotToken;
+      }
+      for (const entry of resp?.items ?? []) {
+        const rec = unwrap(entry);
+        if (!rec) continue;
+        confirmed.push(rec);
+        if (typeof stopWhen === 'function' && stopWhen(rec)) {
+          foundEarly = true;
+        }
+      }
+      for (const entry of resp?.unconfirmedItems ?? []) {
+        const rec = unwrap(entry);
+        if (!rec) continue;
+        const key = `${String(rec.txid ?? '').toLowerCase()}:${Number(rec.outIdx ?? -1)}`;
+        if (!seenUnconfirmed.has(key)) {
+          seenUnconfirmed.add(key);
+          unconfirmed.push(rec);
+        }
+      }
+      if (foundEarly) break;
+      const nextCursor = typeof resp?.nextCursor === 'string' ? resp.nextCursor : '';
+      if (resp?.exhausted === true || !nextCursor || seenCursors.has(nextCursor)) {
+        break;
+      }
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    }
+
+    if (!stale) {
+      return { confirmed, unconfirmed };
+    }
+  }
+  throw new Error(`Lotus Chronik snapshot changed repeatedly while paging ${kind} for branch ${root}.`);
+}
+
 /**
  * Inspect the Lotus chain via the wallet's own Chronik connection for an
  * unspent exclusive-branch output at `root` matching `expectedAmountAtoms`.
+ * Uses direct `txid:vout` lookup when known and paginates all Chronik pages
+ * so pre-mined dust outputs at `root` can never hide the lock.
  */
 export async function inspectLotusHtlcLock({
   chronik,
@@ -993,9 +1103,9 @@ export async function inspectLotusHtlcLock({
   const expectedValue = expectedAmountAtoms !== undefined ? toBigIntSats(expectedAmountAtoms, 'expectedAmountAtoms') : null;
   const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
   const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
+  const expectedRoot = String(root ?? '').toLowerCase();
 
   const { height: tipHeight, medianTimePast, status } = await readLotusTipInfo(chronik);
-  const resp = await chronik.branchUtxos({ anyBranch: [root], pageSize: 50 });
 
   const isExclusiveNative = (rec) =>
     rec &&
@@ -1006,7 +1116,7 @@ export async function inspectLotusHtlcLock({
     rec.isBurn === false &&
     Array.isArray(rec.branches) &&
     rec.branches.length === 1 &&
-    rec.branches[0] === root &&
+    String(rec.branches[0]).toLowerCase() === expectedRoot &&
     Array.isArray(rec.paths) &&
     rec.paths.length === 1 &&
     Array.isArray(rec.paths[0]) &&
@@ -1022,12 +1132,7 @@ export async function inspectLotusHtlcLock({
     return true;
   };
 
-  const confirmedMatches = (resp.items ?? [])
-    .map((item) => item?.record)
-    .filter(matchesFilter);
-
-  if (confirmedMatches.length > 0) {
-    const rec = confirmedMatches[0];
+  const buildConfirmedResult = async (rec) => {
     const creationHeight = Number(rec.creation?.height ?? 0);
     const confirmations = creationHeight >= 0 && tipHeight >= creationHeight ? tipHeight - creationHeight + 1 : 0;
     let finalized;
@@ -1052,36 +1157,70 @@ export async function inspectLotusHtlcLock({
         coin: {
           flags: 0,
           value: BigInt(rec.value),
-          branches: [root],
+          branches: [expectedRoot],
           paths: [[0]],
         },
       },
     };
+  };
+
+  const buildUnconfirmedResult = (rec) => ({
+    found: true,
+    tipHeight,
+    medianTimePast,
+    status,
+    utxo: {
+      txid: rec.txid.toLowerCase(),
+      vout: Number(rec.outIdx),
+      valueAtoms: BigInt(rec.value),
+      height: 0,
+      confirmations: 0,
+      finalized: false,
+      coin: {
+        flags: 0,
+        value: BigInt(rec.value),
+        branches: [expectedRoot],
+        paths: [[0]],
+      },
+    },
+  });
+
+  // 1. Direct outpoint lookup when txid:vout is known (O(1) regardless of dust count).
+  if (targetTxid !== null && targetVout !== null) {
+    const direct = await fetchLotusOutputRecord(chronik, targetTxid, targetVout);
+    if (direct) {
+      if (!matchesFilter(direct)) {
+        return {
+          found: false,
+          tipHeight,
+          medianTimePast,
+          status,
+          utxo: null,
+        };
+      }
+      if (direct.creation && direct.creation.height !== undefined) {
+        return buildConfirmedResult(direct);
+      }
+      return buildUnconfirmedResult(direct);
+    }
   }
 
-  const unconfirmedMatches = (resp.unconfirmedItems ?? []).filter(matchesFilter);
+  // 2. Full paginated branchUtxos scan across every page.
+  const { confirmed, unconfirmed } = await collectAllLotusBranchRecords(
+    chronik,
+    'utxos',
+    expectedRoot,
+    { stopWhen: matchesFilter },
+  );
+
+  const confirmedMatches = confirmed.filter(matchesFilter);
+  if (confirmedMatches.length > 0) {
+    return buildConfirmedResult(confirmedMatches[0]);
+  }
+
+  const unconfirmedMatches = unconfirmed.filter(matchesFilter);
   if (unconfirmedMatches.length > 0) {
-    const rec = unconfirmedMatches[0];
-    return {
-      found: true,
-      tipHeight,
-      medianTimePast,
-      status,
-      utxo: {
-        txid: rec.txid.toLowerCase(),
-        vout: Number(rec.outIdx),
-        valueAtoms: BigInt(rec.value),
-        height: 0,
-        confirmations: 0,
-        finalized: false,
-        coin: {
-          flags: 0,
-          value: BigInt(rec.value),
-          branches: [root],
-          paths: [[0]],
-        },
-      },
-    };
+    return buildUnconfirmedResult(unconfirmedMatches[0]);
   }
 
   return {
@@ -1116,6 +1255,8 @@ export function extractPreimageFromLotusWire(wireBytes, expectedHashLockHex) {
 
 /**
  * Watch a Lotus HTLC output for spends and extract any revealed 32-byte preimage.
+ * Uses direct `txid:vout` lookup when known and paginates all `branchOutputs`
+ * pages so dust outputs at `root` can never hide the spend or preimage.
  */
 export async function watchLotusHtlcSpend({
   chronik,
@@ -1125,41 +1266,109 @@ export async function watchLotusHtlcSpend({
   expectedHashLockHex = null,
 }) {
   const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
-  const resp = await chronik.branchOutputs({ anyBranch: [root], pageSize: 50 });
-  const records = [...(resp.items ?? []).map((item) => item?.record), ...(resp.unconfirmedItems ?? [])].filter(Boolean);
+  const targetVout = Number.isInteger(Number(vout)) && Number(vout) >= 0 ? Number(vout) : 0;
+  const expectedRoot = typeof root === 'string' ? root.toLowerCase() : '';
+  const confirmedSpendTxidOf = (rec) =>
+    rec?.spend?.transaction?.txid ?? rec?.spend?.txid ?? null;
   const spendTxidOf = (rec) =>
-    rec?.spend?.transaction?.txid ?? rec?.spend?.txid ?? rec?.unconfirmedSpend?.txid ?? null;
-  const match = records.find((rec) => {
-    if (targetTxid && rec.txid?.toLowerCase() !== targetTxid) return false;
-    if (targetTxid && Number(rec.outIdx) !== Number(vout)) return false;
-    return Boolean(spendTxidOf(rec));
-  });
-  const spendTxid = spendTxidOf(match)?.toLowerCase() ?? null;
-  if (!spendTxid) {
-    return { spent: false, spendTxid: null, preimageHex: null };
-  }
+    confirmedSpendTxidOf(rec) ?? rec?.unconfirmedSpend?.txid ?? null;
 
-  let preimageHex = null;
-  if (expectedHashLockHex && HEX_32_RE.test(expectedHashLockHex)) {
-    const reversedId = spendTxid.match(/../g).reverse().join('');
+  const extractPreimageForSpend = async (spendTxid) => {
+    if (!spendTxid || !expectedHashLockHex || !HEX_32_RE.test(expectedHashLockHex)) {
+      return null;
+    }
+    const lower = spendTxid.toLowerCase();
+    const reversedId = lower.match(/../g).reverse().join('');
     const candidates = [
-      typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(spendTxid) : spendTxid,
-      spendTxid,
+      typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(lower) : lower,
+      lower,
       reversedId,
     ];
     for (const lookupId of new Set(candidates)) {
       try {
         const raw = await chronik.rawTx(lookupId);
         if (typeof raw?.rawTx === 'string' && raw.rawTx.length >= 66) {
-          preimageHex = extractPreimageFromLotusWire(hexToBytes(raw.rawTx), expectedHashLockHex);
-          if (preimageHex) break;
+          const found = extractPreimageFromLotusWire(hexToBytes(raw.rawTx), expectedHashLockHex);
+          if (found) return found;
         }
       } catch {
         // try next hash byte order
       }
     }
+    return null;
+  };
+
+  // 1. Direct outpoint lookup when txid:vout is known (O(1) regardless of dust count).
+  if (targetTxid !== null) {
+    const direct = await fetchLotusOutputRecord(chronik, targetTxid, targetVout);
+    if (direct) {
+      const confirmedId = confirmedSpendTxidOf(direct)?.toLowerCase() ?? null;
+      const spendTxid = spendTxidOf(direct)?.toLowerCase() ?? null;
+      if (spendTxid) {
+        const preimageHex = await extractPreimageForSpend(spendTxid);
+        return { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex };
+      }
+      // `GET /outputs/:txid/:vout` is confirmed-index only and may omit mempool
+      // `unconfirmedSpend`; fall through to paginated `branchOutputs` below.
+    }
   }
-  return { spent: true, spendTxid, preimageHex };
+
+  // 2. Full paginated branchOutputs scan across every page.
+  const { confirmed, unconfirmed } = await collectAllLotusBranchRecords(
+    chronik,
+    'outputs',
+    expectedRoot,
+    {
+      stopWhen:
+        targetTxid !== null
+          ? (rec) =>
+              String(rec?.txid ?? '').toLowerCase() === targetTxid &&
+              Number(rec?.outIdx) === targetVout
+          : undefined,
+    },
+  );
+  const records = [...confirmed, ...unconfirmed].filter(Boolean);
+
+  if (targetTxid !== null) {
+    const match = records.find(
+      (rec) =>
+        String(rec.txid ?? '').toLowerCase() === targetTxid &&
+        Number(rec.outIdx) === targetVout &&
+        Boolean(spendTxidOf(rec)),
+    );
+    if (!match) {
+      return { spent: false, confirmed: false, spendTxid: null, preimageHex: null };
+    }
+    const confirmedId = confirmedSpendTxidOf(match)?.toLowerCase() ?? null;
+    const spendTxid = spendTxidOf(match).toLowerCase();
+    const preimageHex = await extractPreimageForSpend(spendTxid);
+    return { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex };
+  }
+
+  // No txid hint: scan spent records preferring one that reveals the expected preimage
+  // (confirmed over unconfirmed) so a spent dust output cannot hide the real claim spend.
+  const spentRecords = records.filter((rec) => Boolean(spendTxidOf(rec)));
+  if (spentRecords.length === 0) {
+    return { spent: false, confirmed: false, spendTxid: null, preimageHex: null };
+  }
+  if (expectedHashLockHex && HEX_32_RE.test(expectedHashLockHex)) {
+    let unconfirmedClaim = null;
+    for (const rec of spentRecords) {
+      const confirmedId = confirmedSpendTxidOf(rec)?.toLowerCase() ?? null;
+      const spendTxid = spendTxidOf(rec).toLowerCase();
+      const preimageHex = await extractPreimageForSpend(spendTxid);
+      if (preimageHex) {
+        const res = { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex };
+        if (confirmedId) return res;
+        unconfirmedClaim ??= res;
+      }
+    }
+    if (unconfirmedClaim) return unconfirmedClaim;
+  }
+  const first = spentRecords[0];
+  const confirmedId = confirmedSpendTxidOf(first)?.toLowerCase() ?? null;
+  const spendTxid = spendTxidOf(first).toLowerCase();
+  return { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex: null };
 }
 
 /**
@@ -1550,10 +1759,140 @@ export function createForeignChainClient({
     return null;
   }
 
+  async function lookupOutpoint({ address, txid, vout, exactSats, minSats, tipHeight }) {
+    let expectedScriptHex;
+    try {
+      expectedScriptHex = bytesToHex(decodeDestinationScript(address, info.descriptor)).toLowerCase();
+    } catch {
+      return { handled: false, utxo: null };
+    }
+
+    let tx;
+    try {
+      tx = await getTx(txid);
+    } catch {
+      return { handled: false, utxo: null };
+    }
+    if (!tx || typeof tx !== 'object') {
+      return { handled: false, utxo: null };
+    }
+
+    if (mode === 'esplora') {
+      if (!Array.isArray(tx.vout)) return { handled: false, utxo: null };
+      const indices = vout !== null ? [vout] : tx.vout.map((_, idx) => idx);
+      for (const idx of indices) {
+        const out = tx.vout[idx];
+        if (!out || typeof out !== 'object') continue;
+        const outScript = typeof out.scriptpubkey === 'string' ? out.scriptpubkey.trim().toLowerCase() : '';
+        const outAddr = typeof out.scriptpubkey_address === 'string' ? out.scriptpubkey_address.trim() : '';
+        if (outScript ? outScript !== expectedScriptHex : outAddr !== address) continue;
+        const val = toBigIntSats(out.value ?? 0, 'vout.value');
+        if (exactSats !== null ? val !== exactSats : val < minSats) continue;
+        let outspend;
+        try {
+          const outspendRes = await request(`/tx/${txid}/outspend/${idx}`, {
+            method: 'GET',
+            headers: { Accept: 'application/json' },
+          });
+          outspend = await readResponseJson(outspendRes);
+        } catch {
+          return { handled: false, utxo: null };
+        }
+        if (outspend?.spent) continue;
+        const confirmed = Boolean(tx.status?.confirmed);
+        const blockHeight = Number(tx.status?.block_height ?? 0);
+        const confirmations =
+          confirmed && blockHeight > 0 && tipHeight >= blockHeight
+            ? tipHeight - blockHeight + 1
+            : 0;
+        return {
+          handled: true,
+          utxo: {
+            txid,
+            vout: idx,
+            valueSats: val.toString(),
+            confirmed,
+            blockHeight: Number.isFinite(blockHeight) ? blockHeight : 0,
+            confirmations,
+          },
+        };
+      }
+      return { handled: true, utxo: null };
+    }
+
+    if (mode === 'chronik') {
+      if (!Array.isArray(tx.outputs)) return { handled: false, utxo: null };
+      const indices = vout !== null ? [vout] : tx.outputs.map((_, idx) => idx);
+      for (const idx of indices) {
+        const out = tx.outputs[idx];
+        if (!out || typeof out !== 'object') continue;
+        const outScript = typeof out.outputScript === 'string' ? out.outputScript.trim().toLowerCase() : '';
+        if (outScript !== expectedScriptHex) continue;
+        if (out.spentBy) continue;
+        const val = toBigIntSats(out.sats ?? out.value ?? 0, 'output.value');
+        if (exactSats !== null ? val !== exactSats : val < minSats) continue;
+        const blockHeight = Number(tx.block?.height ?? 0);
+        const confirmed = blockHeight > 0;
+        const confirmations =
+          confirmed && tipHeight >= blockHeight ? tipHeight - blockHeight + 1 : 0;
+        return {
+          handled: true,
+          utxo: {
+            txid,
+            vout: idx,
+            valueSats: val.toString(),
+            confirmed,
+            blockHeight: Number.isFinite(blockHeight) ? blockHeight : 0,
+            confirmations,
+          },
+        };
+      }
+      return { handled: true, utxo: null };
+    }
+
+    if (mode === 'blockbook') {
+      if (!Array.isArray(tx.vout)) return { handled: false, utxo: null };
+      const indices = vout !== null ? [vout] : tx.vout.map((_, idx) => idx);
+      for (const idx of indices) {
+        const out = tx.vout[idx];
+        if (!out || typeof out !== 'object') continue;
+        const outScript = typeof out.hex === 'string' ? out.hex.trim().toLowerCase() : '';
+        const addrs = Array.isArray(out.addresses) ? out.addresses : [];
+        if (outScript ? outScript !== expectedScriptHex : !addrs.includes(address)) continue;
+        if (out.spent === true || out.spentTxId) continue;
+        const val = toBigIntSats(out.value ?? 0, 'vout.value');
+        if (exactSats !== null ? val !== exactSats : val < minSats) continue;
+        const confirmations = Number(tx.confirmations ?? 0);
+        const blockHeight = Number(tx.blockHeight ?? 0);
+        const confirmed = confirmations > 0 || blockHeight > 0;
+        return {
+          handled: true,
+          utxo: {
+            txid,
+            vout: idx,
+            valueSats: val.toString(),
+            confirmed,
+            blockHeight: Number.isFinite(blockHeight) ? blockHeight : 0,
+            confirmations:
+              Number.isFinite(confirmations) && confirmations >= 0
+                ? confirmations
+                : confirmed && blockHeight > 0 && tipHeight >= blockHeight
+                  ? tipHeight - blockHeight + 1
+                  : 0,
+          },
+        };
+      }
+      return { handled: true, utxo: null };
+    }
+
+    return { handled: false, utxo: null };
+  }
+
   /**
    * Look up UTXOs locked at an HTLC deposit address matching `expectedAmountSats`
    * (exact match) or at least `minAmountSats`, annotated with confirmation depth
-   * and tip lock clock (MTP).
+   * and tip lock clock (MTP). Uses direct `txid:vout` lookup first when known
+   * so dust-flooded or capped address UTXO endpoints cannot hide the lock.
    */
   async function watchHtlcLock({
     address,
@@ -1565,7 +1904,6 @@ export function createForeignChainClient({
   }) {
     const exactSats = expectedAmountSats !== undefined ? toBigIntSats(expectedAmountSats, 'expectedAmountSats') : null;
     const minSats = toBigIntSats(minAmountSats, 'minAmountSats');
-    const utxos = await getUtxos(address);
     let tipHeight = 0;
     let medianTimePast = 0;
     if (includeTipInfo) {
@@ -1574,6 +1912,30 @@ export function createForeignChainClient({
       medianTimePast = tip.medianTimePast;
     }
 
+    const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
+    const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
+
+    if (targetTxid !== null) {
+      const direct = await lookupOutpoint({
+        address,
+        txid: targetTxid,
+        vout: targetVout,
+        exactSats,
+        minSats,
+        tipHeight,
+      });
+      if (direct.handled) {
+        return {
+          funded: Boolean(direct.utxo),
+          utxo: direct.utxo,
+          utxos: direct.utxo ? [direct.utxo] : [],
+          tipHeight,
+          medianTimePast,
+        };
+      }
+    }
+
+    const utxos = await getUtxos(address);
     const enriched = utxos.map((u) => {
       let confirmations = 0;
       if (typeof u.confirmations === 'number' && Number.isSafeInteger(u.confirmations) && u.confirmations >= 0) {
@@ -1584,16 +1946,20 @@ export function createForeignChainClient({
       return { ...u, confirmations };
     });
 
-    const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
-    const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
-
-    const matching = enriched.filter((u) => {
-      const val = BigInt(u.valueSats);
-      if (exactSats !== null ? val !== exactSats : val < minSats) return false;
-      if (targetTxid !== null && u.txid !== targetTxid) return false;
-      if (targetVout !== null && u.vout !== targetVout) return false;
-      return true;
-    });
+    const matching = enriched
+      .filter((u) => {
+        const val = BigInt(u.valueSats);
+        if (exactSats !== null ? val !== exactSats : val < minSats) return false;
+        if (targetTxid !== null && u.txid !== targetTxid) return false;
+        if (targetVout !== null && u.vout !== targetVout) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        const aConf = a.confirmed ? 1 : 0;
+        const bConf = b.confirmed ? 1 : 0;
+        if (aConf !== bConf) return bConf - aConf;
+        return (b.confirmations ?? 0) - (a.confirmations ?? 0);
+      });
 
     return {
       funded: matching.length > 0,
@@ -1611,6 +1977,7 @@ export function createForeignChainClient({
   async function watchHtlcSpend({ txid, vout = 0, expectedHashLockHex = null }) {
     const cleanTxid = txid.toLowerCase();
     let spent = false;
+    let confirmed = false;
     let spendTxid = null;
 
     if (mode === 'esplora') {
@@ -1621,6 +1988,18 @@ export function createForeignChainClient({
       const data = await readResponseJson(res);
       spent = Boolean(data?.spent);
       spendTxid = typeof data?.txid === 'string' ? data.txid.toLowerCase() : null;
+      if (typeof data?.status?.confirmed === 'boolean') {
+        confirmed = data.status.confirmed;
+      } else if (spent && spendTxid) {
+        try {
+          const stx = await getTx(spendTxid);
+          if (typeof stx?.status?.confirmed === 'boolean') {
+            confirmed = stx.status.confirmed;
+          }
+        } catch {
+          confirmed = false;
+        }
+      }
     } else {
       const tx = await getTx(cleanTxid);
       const out = tx?.outputs?.[Number(vout)] ?? tx?.vout?.[Number(vout)];
@@ -1632,6 +2011,18 @@ export function createForeignChainClient({
         spendTxid = String(out.spentTxId).toLowerCase();
       } else if (out?.spent === true) {
         spent = true;
+      }
+      if (spent && spendTxid) {
+        try {
+          const stx = await getTx(spendTxid);
+          confirmed = Boolean(
+            Number(stx?.block?.height ?? 0) > 0 ||
+            Number(stx?.confirmations ?? 0) > 0 ||
+            Number(stx?.blockHeight ?? 0) > 0,
+          );
+        } catch {
+          confirmed = false;
+        }
       }
     }
 
@@ -1652,7 +2043,7 @@ export function createForeignChainClient({
       }
     }
 
-    return { spent, spendTxid, preimageHex };
+    return { spent, confirmed, spendTxid, preimageHex };
   }
 
   /**
