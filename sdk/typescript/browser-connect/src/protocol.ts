@@ -1,6 +1,7 @@
 // browser-connect/1 Core primitive 3: `wallet_authenticate` (`browser-connect-auth/1`)
 // (docs/lotus/browser-connect.md).
 
+import { blake3 } from '@noble/hashes/blake3.js'
 import { sha256 } from '@noble/hashes/sha256.js'
 import {
   LOTUS_REGTEST_CAIP2,
@@ -1096,6 +1097,7 @@ export interface ValidatedContractCallIntent {
   readonly lock?: bigint
   readonly maxFeeAtoms?: bigint
   readonly tradePreview?: ValidatedContractCallTradePreview
+  readonly tokenMetadata?: readonly Record<string, unknown>[]
   readonly memo?: string
   readonly orderId?: string
   readonly expiresAt?: number
@@ -1928,6 +1930,20 @@ export function validateContractCallIntent(
   const tradePreview =
     obj.tradePreview !== undefined ? validateContractCallTradePreview(obj.tradePreview) : undefined
 
+  let tokenMetadata: readonly Record<string, unknown>[] | undefined
+  if (obj.tokenMetadata !== undefined) {
+    if (!Array.isArray(obj.tokenMetadata) || obj.tokenMetadata.length > MAX_CONTRACT_OUTPUTS) {
+      throw invalid(`tokenMetadata must be an array of at most ${MAX_CONTRACT_OUTPUTS} entries.`)
+    }
+    if (obj.tokenMetadata.length > 0) {
+      tokenMetadata = Object.freeze(
+        obj.tokenMetadata.map((entry, idx) =>
+          assertPlainRecord(entry, `Invalid tokenMetadata[${idx}] entry.`),
+        ),
+      )
+    }
+  }
+
   const { memo, orderId, expiresAt } = validateIntentCommonMetadata(obj, 'Contract call', now)
   return Object.freeze({
     kind: 'contractCall',
@@ -1942,6 +1958,7 @@ export function validateContractCallIntent(
     ...(lock !== undefined ? { lock } : {}),
     ...(maxFeeAtoms !== undefined ? { maxFeeAtoms } : {}),
     ...(tradePreview !== undefined ? { tradePreview } : {}),
+    ...(tokenMetadata !== undefined ? { tokenMetadata } : {}),
     ...(memo !== undefined ? { memo } : {}),
     ...(orderId !== undefined ? { orderId } : {}),
     ...(expiresAt !== undefined ? { expiresAt } : {}),
@@ -3410,4 +3427,998 @@ export function inferTokenTransferRulesRoot(
   if (b0 === universal) return b0
   if (b1 === universal) return b1
   return undefined
+}
+
+// ============================================================================
+// Verified Token Metadata & Plain-English Contract Approval Summary (D3)
+// ============================================================================
+
+export interface VerifiedTokenMetadata {
+  readonly name?: string
+  readonly symbol?: string
+  readonly decimals?: number
+  readonly standard?: 'LRC-20' | 'LRC-721'
+  readonly isNft?: boolean
+}
+
+export interface ContractArtifactDescriptor {
+  readonly contract: string
+  readonly methods: readonly string[]
+  readonly bindings: Readonly<Record<string, string | boolean>>
+}
+
+export interface ExecutedContractWitnessDescriptor {
+  readonly contract: string
+  readonly methodName: string
+  readonly root: string
+  readonly methods?: readonly string[]
+  readonly bindings?: Readonly<Record<string, string | boolean>>
+}
+
+export interface MintInputDescriptor {
+  readonly contract: string
+  readonly methodName: string
+  readonly tokenId: string
+}
+
+export interface ContractCallActionDerivationInput {
+  readonly contractName: string
+  readonly methodName: string
+  readonly contractRoot?: string
+  readonly artifact?: ContractArtifactDescriptor
+  readonly executedWitnesses?: readonly ExecutedContractWitnessDescriptor[]
+  readonly mintInputs?: readonly MintInputDescriptor[]
+  readonly contractInputCount?: number
+  readonly mode?: string
+  readonly xpiDeltaAtoms: bigint
+  readonly feeAtoms: bigint
+  readonly contractContinuationAtoms?: bigint
+  readonly tokenDeltas?: readonly { readonly tokenId: string; readonly deltaAtoms: bigint }[]
+  readonly lockedInContractXpiAtoms?: bigint
+  readonly lockedInContractTokens?: readonly { readonly tokenId: string; readonly value: bigint }[]
+  readonly thirdPartyNativeOutAtoms?: bigint
+  readonly thirdPartyTokenOutCount?: number
+  readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
+}
+
+export interface ContractCallActionSummary {
+  readonly actionTitle: string
+  readonly contractDetailLabel: string
+  readonly nftTokenIds: readonly string[]
+}
+
+const TOKEN_SYMBOL_RE = /^[A-Z0-9][A-Z0-9._-]{0,15}$/
+const NATIVE_TICKER_RE = /^[rt]?xpi$/i
+const ZERO_32_HEX = '00'.repeat(32)
+const textEncoder = new TextEncoder()
+
+function bytesToHexLower(bytes: Uint8Array): string {
+  let out = ''
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i]!.toString(16).padStart(2, '0')
+  }
+  return out
+}
+
+function groupDecimalDigits(digits: string): string {
+  return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+function sanitizeDisplayTokenString(value: unknown, minLen: number, maxLen: number): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed || FORBIDDEN_TEXT_RE.test(trimmed)) return undefined
+  const len = [...trimmed].length
+  if (len < minLen || len > maxLen) return undefined
+  return trimmed
+}
+
+/**
+ * Sanitize token metadata obtained from a trusted source (wallet's own Chronik
+ * node or a cryptographically verified token bundle). Returns `null` if no
+ * usable sanitized field is present.
+ */
+export function sanitizeVerifiedTokenMetadata(raw: unknown): VerifiedTokenMetadata | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const obj = raw as Record<string, unknown>
+  const name = sanitizeDisplayTokenString(obj.name, 1, 64)
+  const symbol = sanitizeDisplayTokenString(obj.symbol ?? obj.ticker, 1, 16)
+  let decimals: number | undefined
+  if (obj.decimals !== undefined && obj.decimals !== null) {
+    if (
+      typeof obj.decimals === 'number' &&
+      Number.isInteger(obj.decimals) &&
+      obj.decimals >= 0 &&
+      obj.decimals <= 18
+    ) {
+      decimals = obj.decimals
+    } else {
+      return null
+    }
+  }
+  const standard: 'LRC-20' | 'LRC-721' | undefined =
+    obj.standard === 'LRC-721'
+      ? 'LRC-721'
+      : obj.standard === 'LRC-20'
+        ? 'LRC-20'
+        : undefined
+  const kindStr = typeof obj.kind === 'string' ? obj.kind.trim().toLowerCase() : ''
+  const isNft =
+    obj.isNft === true || standard === 'LRC-721' || kindStr === 'nft'
+  if (standard === 'LRC-721' && decimals !== undefined && decimals !== 0) {
+    return null
+  }
+  if (!name && !symbol && decimals === undefined && !isNft) return null
+  return Object.freeze({
+    ...(name !== undefined ? { name } : {}),
+    ...(symbol !== undefined ? { symbol } : {}),
+    ...(decimals !== undefined ? { decimals } : {}),
+    ...(standard !== undefined ? { standard } : {}),
+    ...(isNft ? { isNft: true } : {}),
+  })
+}
+
+function canonicalTokenMetadataJson(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(canonicalTokenMetadataJson).join(',')}]`
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalTokenMetadataJson(v)}`).join(',')}}`
+}
+
+/**
+ * Cryptographically verify a token metadata bundle against its `tokenId`:
+ * - Verifies `mintArtifact` via `verifyArtifact` (when provided),
+ * - Requires `mintArtifact.policy.root === tokenId` and every method root `=== tokenId`,
+ * - Requires `mintArtifact.bindings` to bind `metadata_hash`, and that 32-byte hash to
+ *   be embedded in a compiled method script (`scriptHex`),
+ * - Recomputes either `lotus/token-metadata/1` (BLAKE3) or `padmaswap/token-metadata/1`
+ *   (SHA-256) commitment hash and requires exact equality with `metadata_hash`.
+ *
+ * Returns `null` on any mismatch or tampered field so forged page metadata is never shown.
+ */
+export function verifyCryptographicTokenMetadataBundle(
+  rawBundle: unknown,
+  options?: {
+    readonly expectedTokenId?: string
+    readonly fallbackMintArtifact?: Record<string, unknown>
+    readonly verifyArtifact?: (artifact: Record<string, unknown>) => void
+  },
+): { readonly tokenId: string; readonly metadata: VerifiedTokenMetadata } | null {
+  if (!rawBundle || typeof rawBundle !== 'object' || Array.isArray(rawBundle)) return null
+  const bundle = rawBundle as Record<string, unknown>
+  if (typeof bundle.tokenId !== 'string' || !HEX_32_BYTES_RE.test(bundle.tokenId)) return null
+  const tokenId = bundle.tokenId.toLowerCase()
+  if (options?.expectedTokenId && options.expectedTokenId.toLowerCase() !== tokenId) {
+    return null
+  }
+
+  const rawArtifact =
+    bundle.mintArtifact && typeof bundle.mintArtifact === 'object' && !Array.isArray(bundle.mintArtifact)
+      ? (bundle.mintArtifact as Record<string, unknown>)
+      : options?.fallbackMintArtifact
+  if (!rawArtifact) return null
+
+  if (options?.verifyArtifact) {
+    try {
+      options.verifyArtifact(rawArtifact)
+    } catch {
+      return null
+    }
+  }
+
+  if (rawArtifact.kind !== 'token') return null
+
+  const policy = rawArtifact.policy
+  if (!policy || typeof policy !== 'object' || Array.isArray(policy)) return null
+  const policyRoot = (policy as Record<string, unknown>).root
+  if (typeof policyRoot !== 'string' || policyRoot.toLowerCase() !== tokenId) return null
+
+  const methods = rawArtifact.methods
+  if (!Array.isArray(methods) || methods.length === 0) return null
+
+  const bindings = rawArtifact.bindings
+  if (!Array.isArray(bindings)) return null
+  let boundHash: string | undefined
+  for (const b of bindings) {
+    if (
+      b &&
+      typeof b === 'object' &&
+      !Array.isArray(b) &&
+      (b as Record<string, unknown>).name === 'metadata_hash' &&
+      typeof (b as Record<string, unknown>).value === 'string' &&
+      HEX_32_BYTES_RE.test((b as Record<string, unknown>).value as string)
+    ) {
+      boundHash = ((b as Record<string, unknown>).value as string).toLowerCase()
+      break
+    }
+  }
+  if (!boundHash) return null
+
+  let hashCommittedInScript = false
+  for (const m of methods) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+    const mObj = m as Record<string, unknown>
+    if (typeof mObj.root !== 'string' || mObj.root.toLowerCase() !== tokenId) return null
+    if (typeof mObj.scriptHex === 'string' && mObj.scriptHex.toLowerCase().includes(boundHash)) {
+      hashCommittedInScript = true
+    }
+  }
+  if (!hashCommittedInScript) return null
+
+  if (bundle.metadataHash !== undefined) {
+    if (
+      typeof bundle.metadataHash !== 'string' ||
+      bundle.metadataHash.toLowerCase() !== boundHash
+    ) {
+      return null
+    }
+  }
+
+  const rawMeta = bundle.metadata
+  if (!rawMeta || typeof rawMeta !== 'object' || Array.isArray(rawMeta)) return null
+  const meta = rawMeta as Record<string, unknown>
+
+  if (meta.schema === 'padmaswap/token-metadata/1') {
+    const name = sanitizeDisplayTokenString(meta.name, 1, 64)
+    const ticker = sanitizeDisplayTokenString(meta.ticker, 1, 16)
+    if (!name || !ticker || /\s/.test(ticker)) return null
+    if (
+      typeof meta.decimals !== 'number' ||
+      !Number.isInteger(meta.decimals) ||
+      meta.decimals < 0 ||
+      meta.decimals > 18
+    ) {
+      return null
+    }
+    const description = typeof meta.description === 'string' ? meta.description : ''
+    const iconHash = typeof meta.iconHash === 'string' ? meta.iconHash : ''
+    const websiteUrl = typeof meta.websiteUrl === 'string' ? meta.websiteUrl : ''
+    const creatorAttestation =
+      typeof meta.creatorAttestation === 'string' ? meta.creatorAttestation : ''
+    const ordered: Record<string, unknown> = {
+      schema: 'padmaswap/token-metadata/1',
+      name,
+      ticker,
+      decimals: meta.decimals,
+      description,
+      iconHash,
+      websiteUrl,
+      creatorAttestation,
+    }
+    if (typeof meta.collection === 'string' && meta.collection.trim()) {
+      ordered.collection = meta.collection.trim()
+    }
+    let isNft = false
+    if (typeof meta.kind === 'string' && meta.kind.trim()) {
+      ordered.kind = meta.kind.trim()
+      if (meta.kind.trim().toLowerCase() === 'nft') isNft = true
+    }
+    const preimage = `padmaswap:genesis-metadata:v1:${JSON.stringify(ordered)}`
+    const computed = bytesToHexLower(sha256(textEncoder.encode(preimage)))
+    if (computed !== boundHash) return null
+    return {
+      tokenId,
+      metadata: Object.freeze({
+        name,
+        symbol: ticker,
+        decimals: meta.decimals,
+        standard: isNft ? 'LRC-721' : 'LRC-20',
+        ...(isNft ? { isNft: true } : {}),
+      }),
+    }
+  }
+
+  // Standard `lotus/token-metadata/1` (BLAKE3 over sorted canonical JSON).
+  if (meta.schema !== undefined && meta.schema !== 'lotus/token-metadata/1') return null
+  const name = sanitizeDisplayTokenString(meta.name, 1, 64)
+  const symbol = sanitizeDisplayTokenString(meta.symbol, 1, 16)
+  if (!name || !symbol || !TOKEN_SYMBOL_RE.test(symbol)) return null
+  if (meta.name !== name || meta.symbol !== symbol) return null
+  if (
+    typeof meta.decimals !== 'number' ||
+    !Number.isInteger(meta.decimals) ||
+    meta.decimals < 0 ||
+    meta.decimals > 18
+  ) {
+    return null
+  }
+  const standard = meta.standard === undefined ? 'LRC-20' : meta.standard
+  if (standard !== 'LRC-20' && standard !== 'LRC-721') return null
+  if (standard === 'LRC-721' && meta.decimals !== 0) return null
+
+  const normalized: Record<string, unknown> = {
+    schema: 'lotus/token-metadata/1',
+    standard,
+    name,
+    symbol,
+    decimals: meta.decimals,
+  }
+  if (meta.description !== undefined) {
+    if (typeof meta.description !== 'string' || meta.description !== meta.description.trim() || FORBIDDEN_TEXT_RE.test(meta.description)) {
+      return null
+    }
+    normalized.description = meta.description
+  }
+  if (meta.website !== undefined) {
+    if (typeof meta.website !== 'string' || !meta.website.startsWith('https://')) return null
+    normalized.website = meta.website
+  }
+  if (meta.iconUri !== undefined) {
+    if (
+      typeof meta.iconUri !== 'string' ||
+      (!meta.iconUri.startsWith('https://') && !meta.iconUri.startsWith('ipfs://'))
+    ) {
+      return null
+    }
+    normalized.iconUri = meta.iconUri
+  }
+  if (meta.iconBlake3 !== undefined) {
+    if (typeof meta.iconBlake3 !== 'string' || !HEX_32_BYTES_RE.test(meta.iconBlake3)) return null
+    normalized.iconBlake3 = meta.iconBlake3
+  }
+  if (meta.authorityPubkey !== undefined) {
+    if (typeof meta.authorityPubkey !== 'string' || !HEX_32_BYTES_RE.test(meta.authorityPubkey)) {
+      return null
+    }
+    normalized.authorityPubkey = meta.authorityPubkey
+  }
+
+  const canonical = canonicalTokenMetadataJson(normalized)
+  if (
+    bundle.canonicalMetadataJson !== undefined &&
+    bundle.canonicalMetadataJson !== canonical
+  ) {
+    return null
+  }
+  const computed = bytesToHexLower(blake3(textEncoder.encode(canonical)))
+  if (computed !== boundHash) return null
+  return {
+    tokenId,
+    metadata: Object.freeze({
+      name,
+      symbol,
+      decimals: meta.decimals,
+      standard,
+      ...(standard === 'LRC-721' ? { isNft: true } : {}),
+    }),
+  }
+}
+
+/**
+ * Exact arbitrary-precision decimal formatter for atomic token/XPI quantities.
+ * Trims trailing fractional zeros; preserves exact precision with thousands grouping.
+ */
+export function formatDecimalTokenAtoms(atoms: bigint, decimals: number): string {
+  const abs = atoms < 0n ? -atoms : atoms
+  const d = Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 ? decimals : 0
+  if (d === 0) return groupDecimalDigits(abs.toString())
+  const scale = 10n ** BigInt(d)
+  const whole = abs / scale
+  const frac = (abs % scale).toString().padStart(d, '0').replace(/0+$/, '')
+  return frac ? `${groupDecimalDigits(whole.toString())}.${frac}` : groupDecimalDigits(whole.toString())
+}
+
+/** Exact compact XPI string for plain-English action headlines (e.g. `4 XPI`, `0.5 XPI`). */
+export function formatExactXpiCompact(absAtoms: bigint): string {
+  return `${formatDecimalTokenAtoms(absAtoms < 0n ? -absAtoms : absAtoms, 6)} XPI`
+}
+
+/** Shortened 64-hex token ID label for fallback display. */
+export function shortTokenIdLabel(tokenId: string): string {
+  if (tokenId.length >= 20) {
+    return `${tokenId.slice(0, 10)}…${tokenId.slice(-8)}`
+  }
+  return tokenId
+}
+
+function disambiguateTokenLabel(label: string, tokenId: string): string {
+  if (NATIVE_TICKER_RE.test(label)) {
+    return `${label} (${shortTokenIdLabel(tokenId)})`
+  }
+  return label
+}
+
+/** Plain-English token quantity using verified metadata when available, never guessing decimals. */
+export function formatTokenAmountPlain(
+  absAtoms: bigint,
+  tokenId: string,
+  metadata?: VerifiedTokenMetadata | null,
+  options?: { readonly isNftContext?: boolean },
+): string {
+  const abs = absAtoms < 0n ? -absAtoms : absAtoms
+  const hasDecimals =
+    metadata !== undefined &&
+    metadata !== null &&
+    typeof metadata.decimals === 'number' &&
+    Number.isInteger(metadata.decimals) &&
+    metadata.decimals >= 0 &&
+    metadata.decimals <= 18
+  const isNft = Boolean(
+    metadata?.isNft ||
+      metadata?.standard === 'LRC-721' ||
+      (options?.isNftContext && (!hasDecimals || metadata?.decimals === 0)),
+  )
+  if (hasDecimals) {
+    const qty = formatDecimalTokenAtoms(abs, metadata!.decimals!)
+    const rawLabel = isNft
+      ? metadata!.name || metadata!.symbol || (abs === 1n ? 'NFT' : 'NFTs')
+      : metadata!.symbol || metadata!.name || shortTokenIdLabel(tokenId)
+    const label = disambiguateTokenLabel(rawLabel, tokenId)
+    return `${qty} ${label}`
+  }
+  if (isNft) {
+    const rawLabel = metadata?.name || metadata?.symbol || (abs === 1n ? 'NFT' : 'NFTs')
+    const label = disambiguateTokenLabel(rawLabel, tokenId)
+    return `${groupDecimalDigits(abs.toString())} ${label}`
+  }
+  if (metadata && (metadata.symbol || metadata.name)) {
+    const label = disambiguateTokenLabel(metadata.symbol || metadata.name!, tokenId)
+    return `${groupDecimalDigits(abs.toString())} units of ${label}`
+  }
+  return `${groupDecimalDigits(abs.toString())} units of ${shortTokenIdLabel(tokenId)}`
+}
+
+/** Plain-English signed token balance delta (e.g. `+40 WK`, `-1 Art #1`, `+400,000 units`). */
+export function formatSignedTokenDeltaPlain(
+  deltaAtoms: bigint,
+  tokenId: string,
+  metadata?: VerifiedTokenMetadata | null,
+  options?: { readonly isNftContext?: boolean },
+): string {
+  if (deltaAtoms === 0n) return '0'
+  const sign = deltaAtoms > 0n ? '+' : '-'
+  const abs = deltaAtoms > 0n ? deltaAtoms : -deltaAtoms
+  const hasDecimals =
+    metadata !== undefined &&
+    metadata !== null &&
+    typeof metadata.decimals === 'number' &&
+    Number.isInteger(metadata.decimals) &&
+    metadata.decimals >= 0 &&
+    metadata.decimals <= 18
+  const isNft = Boolean(
+    metadata?.isNft ||
+      metadata?.standard === 'LRC-721' ||
+      (options?.isNftContext && (!hasDecimals || metadata?.decimals === 0)),
+  )
+  if (hasDecimals) {
+    const qty = formatDecimalTokenAtoms(abs, metadata!.decimals!)
+    const rawLabel = isNft
+      ? metadata!.name || metadata!.symbol || (abs === 1n ? 'NFT' : 'NFTs')
+      : metadata!.symbol || metadata!.name || 'units'
+    const label = rawLabel === 'units' ? rawLabel : disambiguateTokenLabel(rawLabel, tokenId)
+    return `${sign}${qty} ${label}`
+  }
+  if (isNft) {
+    const rawLabel = metadata?.name || metadata?.symbol || (abs === 1n ? 'NFT' : 'NFTs')
+    const label = disambiguateTokenLabel(rawLabel, tokenId)
+    return `${sign}${groupDecimalDigits(abs.toString())} ${label}`
+  }
+  return `${sign}${groupDecimalDigits(abs.toString())} units`
+}
+
+function parseBindingBigInt(bindings: Readonly<Record<string, string | boolean>> | undefined, key: string): bigint | undefined {
+  const val = bindings?.[key]
+  if (typeof val !== 'string' || !/^-?\d+$/.test(val)) return undefined
+  try {
+    return BigInt(val)
+  } catch {
+    return undefined
+  }
+}
+
+function parseBindingHex32(bindings: Readonly<Record<string, string | boolean>> | undefined, key: string): string | undefined {
+  const val = bindings?.[key]
+  if (typeof val !== 'string' || !HEX_32_BYTES_RE.test(val)) return undefined
+  return val.toLowerCase()
+}
+
+function isVerifiedNftAuctionDescriptor(
+  desc: { readonly contract: string; readonly methods?: readonly string[]; readonly bindings?: Readonly<Record<string, string | boolean>> } | undefined,
+): boolean {
+  if (!desc) return false
+  if (desc.contract !== 'NftAuctionLc2' && desc.contract !== 'NftAuction') return false
+  const methods = new Set(desc.methods ?? [])
+  if (!methods.has('bid') || !methods.has('settle') || !methods.has('cancel')) return false
+  const nftToken = parseBindingHex32(desc.bindings, 'nft_token')
+  const sellerPayout = parseBindingHex32(desc.bindings, 'seller_payout')
+  const reserve = parseBindingBigInt(desc.bindings, 'reserve_price')
+  return Boolean(nftToken && nftToken !== ZERO_32_HEX && sellerPayout && reserve !== undefined)
+}
+
+function isVerifiedLimitOrderDescriptor(
+  desc: { readonly contract: string; readonly methods?: readonly string[]; readonly bindings?: Readonly<Record<string, string | boolean>> } | undefined,
+): boolean {
+  if (!desc) return false
+  if (
+    desc.contract !== 'IndexedLimitOrder' &&
+    desc.contract !== 'LimitOrder' &&
+    desc.contract !== 'TokenLimitOrder'
+  ) {
+    return false
+  }
+  const methods = new Set(desc.methods ?? [])
+  if (!methods.has('fill') || !methods.has('cancel')) return false
+  const hasMaker = Boolean(
+    parseBindingHex32(desc.bindings, 'maker_payout') || parseBindingHex32(desc.bindings, 'maker'),
+  )
+  const hasPricing =
+    parseBindingHex32(desc.bindings, 'quote_token') !== undefined ||
+    (parseBindingBigInt(desc.bindings, 'price_num') !== undefined &&
+      parseBindingBigInt(desc.bindings, 'price_den') !== undefined)
+  return hasMaker && hasPricing
+}
+
+/**
+ * Derive plain-English approval wording and a truthful `Details` label solely
+ * from the verified transaction, executed contract artifacts/witnesses, exact
+ * asset deltas, and verified token metadata — NEVER from page words (`memo`,
+ * `orderId`, `tradePreview` text, or unexecuted top-level `intent.method`).
+ */
+export function deriveContractCallActionSummary(
+  input: ContractCallActionDerivationInput,
+): ContractCallActionSummary {
+  const tokenMetaMap = input.tokenMetadataById ?? {}
+  const metaFor = (tokenId: string): VerifiedTokenMetadata | undefined =>
+    tokenMetaMap[tokenId.toLowerCase()]
+  const executed = input.executedWitnesses ?? []
+  const mints = input.mintInputs ?? []
+  const deltas = input.tokenDeltas ?? []
+  const lockedXpi = input.lockedInContractXpiAtoms ?? 0n
+  const lockedTokens = input.lockedInContractTokens ?? []
+  const thirdPartyNative = input.thirdPartyNativeOutAtoms ?? 0n
+  const thirdPartyTokenCount = input.thirdPartyTokenOutCount ?? 0
+  const continuationAtoms = input.contractContinuationAtoms ?? 0n
+  const nftTokenIdSet = new Set<string>()
+
+  // 1. Contract detail label (strictly for the collapsed "Details" section).
+  let contractDetailLabel: string
+  if (mints.length > 0 && executed.length === 0) {
+    const labels = [...new Set(mints.map((m) => `${m.contract}.${m.methodName}()`))]
+    contractDetailLabel = labels.join(', ')
+  } else if (executed.length === 0) {
+    contractDetailLabel = `${input.contractName} (funding)`
+  } else {
+    const uniqueContracts = [...new Set(executed.map((w) => w.contract))]
+    if (uniqueContracts.length === 1) {
+      const orderedMethods = [...new Set(executed.map((w) => w.methodName))].sort((a, b) => {
+        if (a === 'release_bid' && b !== 'release_bid') return 1
+        if (b === 'release_bid' && a !== 'release_bid') return -1
+        return 0
+      })
+      contractDetailLabel = `${uniqueContracts[0]}.${orderedMethods[0]}()${
+        orderedMethods.length > 1
+          ? `, ${orderedMethods.slice(1).map((m) => `${m}()`).join(', ')}`
+          : ''
+      }`
+    } else {
+      contractDetailLabel = [...new Set(executed.map((w) => `${w.contract}.${w.methodName}()`))].join(', ')
+    }
+  }
+
+  // Exact wallet trade/lock deltas (excluding network fee).
+  const nonFeeXpiOut =
+    input.xpiDeltaAtoms < 0n
+      ? -input.xpiDeltaAtoms > input.feeAtoms
+        ? -input.xpiDeltaAtoms - input.feeAtoms
+        : 0n
+      : 0n
+  const xpiReceive =
+    input.xpiDeltaAtoms > 0n
+      ? input.mode === 'spend'
+        ? input.xpiDeltaAtoms
+        : input.xpiDeltaAtoms + input.feeAtoms
+      : input.mode === 'cofund' && input.xpiDeltaAtoms + input.feeAtoms > 0n
+        ? input.xpiDeltaAtoms + input.feeAtoms
+        : 0n
+  const positiveTokens = deltas.filter((d) => d.deltaAtoms > 0n)
+  const negativeTokens = deltas.filter((d) => d.deltaAtoms < 0n)
+
+  // Track any token cryptographically bound as an auction nft_token.
+  if (isVerifiedNftAuctionDescriptor(input.artifact)) {
+    const tid = parseBindingHex32(input.artifact?.bindings, 'nft_token')
+    if (tid && tid !== ZERO_32_HEX) nftTokenIdSet.add(tid)
+  }
+  for (const w of executed) {
+    if (isVerifiedNftAuctionDescriptor(w)) {
+      const tid = parseBindingHex32(w.bindings, 'nft_token')
+      if (tid && tid !== ZERO_32_HEX) nftTokenIdSet.add(tid)
+    }
+  }
+
+  // 2. Minting new tokens (`mintInputs` with no contract spend witnesses).
+  // Require zero non-fee XPI outflow, zero token outflow, and zero third-party outputs so a
+  // mint transaction bundled with a hidden drain never presents itself as a plain mint.
+  if (mints.length > 0 && executed.length === 0) {
+    if (
+      nonFeeXpiOut === 0n &&
+      negativeTokens.length === 0 &&
+      thirdPartyNative === 0n &&
+      thirdPartyTokenCount === 0
+    ) {
+      if (
+        positiveTokens.length === 1 &&
+        (mints.length !== 1 ||
+          positiveTokens[0]!.tokenId.toLowerCase() === mints[0]!.tokenId.toLowerCase())
+      ) {
+        const tok = positiveTokens[0]!
+        const actionTitle = `Mint ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))}`
+        return { actionTitle, contractDetailLabel, nftTokenIds: [...nftTokenIdSet] }
+      }
+      if (
+        mints.length === 1 &&
+        lockedTokens.length === 1 &&
+        lockedTokens[0]!.tokenId.toLowerCase() === mints[0]!.tokenId.toLowerCase()
+      ) {
+        const tok = lockedTokens[0]!
+        const actionTitle = `Mint ${formatTokenAmountPlain(tok.value, tok.tokenId, metaFor(tok.tokenId))}`
+        return { actionTitle, contractDetailLabel, nftTokenIds: [...nftTokenIdSet] }
+      }
+      if (positiveTokens.length > 0 || lockedTokens.length > 0) {
+        return { actionTitle: 'Mint tokens', contractDetailLabel, nftTokenIds: [...nftTokenIdSet] }
+      }
+    }
+    return {
+      actionTitle: 'Approve contract transaction',
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
+    }
+  }
+
+  // 3. Funding a contract (ZERO non-wallet contract witnesses executed!).
+  if (executed.length === 0) {
+    if (thirdPartyNative > 0n || thirdPartyTokenCount > 0) {
+      const hasLocked = lockedXpi > 0n || lockedTokens.length > 0
+      return {
+        actionTitle: hasLocked ? 'Lock funds in a contract' : 'Send funds via contract',
+        contractDetailLabel,
+        nftTokenIds: [...nftTokenIdSet],
+      }
+    }
+
+    // 3a. NFT auction listing: NftAuctionLc2 funded with its exact bound nft_token.
+    if (isVerifiedNftAuctionDescriptor(input.artifact)) {
+      const nftTokenId = parseBindingHex32(input.artifact?.bindings, 'nft_token')!
+      if (
+        lockedXpi === 0n &&
+        lockedTokens.length === 1 &&
+        lockedTokens[0]!.tokenId.toLowerCase() === nftTokenId &&
+        lockedTokens[0]!.value > 0n
+      ) {
+        nftTokenIdSet.add(nftTokenId)
+        const item = formatTokenAmountPlain(lockedTokens[0]!.value, nftTokenId, metaFor(nftTokenId), {
+          isNftContext: true,
+        })
+        return {
+          actionTitle: `Put ${item} up for auction`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    }
+
+    // 3b. Limit order or NFT offer creation (IndexedLimitOrder / LimitOrder).
+    if (isVerifiedLimitOrderDescriptor(input.artifact)) {
+      const quoteToken = parseBindingHex32(input.artifact?.bindings, 'quote_token')
+      const priceNum = parseBindingBigInt(input.artifact?.bindings, 'price_num')
+      const priceDen = parseBindingBigInt(input.artifact?.bindings, 'price_den')
+      const minFill = parseBindingBigInt(input.artifact?.bindings, 'min_fill')
+      const quoteMeta = quoteToken && quoteToken !== ZERO_32_HEX ? metaFor(quoteToken) : undefined
+
+      if (lockedXpi > 0n && lockedTokens.length === 0) {
+        const isOffer = Boolean(
+          quoteMeta?.isNft ||
+            quoteMeta?.standard === 'LRC-721' ||
+            (quoteToken &&
+              quoteToken !== ZERO_32_HEX &&
+              priceNum === 1n &&
+              priceDen !== undefined &&
+              priceDen > 0n &&
+              minFill === priceDen &&
+              lockedXpi % priceDen === 0n),
+        )
+        const noun = isOffer ? 'an offer' : 'a buy order'
+        return {
+          actionTitle: `Lock ${formatExactXpiCompact(lockedXpi)} in ${noun}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+      if (lockedXpi === 0n && lockedTokens.length === 1 && lockedTokens[0]!.value > 0n) {
+        const tok = lockedTokens[0]!
+        const item = formatTokenAmountPlain(tok.value, tok.tokenId, metaFor(tok.tokenId))
+        return {
+          actionTitle: `Lock ${item} in a sell order`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    }
+
+    // 3c. Unknown contract or non-matching outputs in fund mode: never name a wrong action!
+    return {
+      actionTitle: 'Lock funds in a contract',
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
+    }
+  }
+
+  // 4. Executing contract witnesses (`executed.length > 0`).
+  const nonHelperExecuted = executed.filter((w) => w.methodName !== 'release_bid')
+  const primaryList = nonHelperExecuted.length > 0 ? nonHelperExecuted : executed
+
+  // 4a. Verified NFT Auction execution (bid, dutch_buy, settle, cancel).
+  if (primaryList.every((w) => isVerifiedNftAuctionDescriptor(w))) {
+    const primary = primaryList[0]!
+    const nftTokenId = parseBindingHex32(primary.bindings, 'nft_token')!
+    nftTokenIdSet.add(nftTokenId)
+    const nftMeta = metaFor(nftTokenId)
+    const nftLabelRaw = nftMeta?.name || nftMeta?.symbol || 'NFT'
+    const nftLabel = nftLabelRaw === 'NFT' ? nftLabelRaw : disambiguateTokenLabel(nftLabelRaw, nftTokenId)
+
+    if (primary.methodName === 'bid') {
+      if (
+        nonFeeXpiOut > 0n &&
+        nonFeeXpiOut === continuationAtoms &&
+        negativeTokens.length === 0 &&
+        positiveTokens.length === 0
+      ) {
+        return {
+          actionTitle: `Bid ${formatExactXpiCompact(nonFeeXpiOut)} on ${nftLabel}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    } else if (primary.methodName === 'dutch_buy') {
+      const recv = positiveTokens.find((t) => t.tokenId.toLowerCase() === nftTokenId)
+      if (recv && positiveTokens.length === 1 && negativeTokens.length === 0 && nonFeeXpiOut > 0n) {
+        const item = formatTokenAmountPlain(recv.deltaAtoms, nftTokenId, nftMeta, { isNftContext: true })
+        return {
+          actionTitle: `Buy ${item} for ${formatExactXpiCompact(nonFeeXpiOut)}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    } else if (primary.methodName === 'settle') {
+      const recv = positiveTokens.find((t) => t.tokenId.toLowerCase() === nftTokenId)
+      if (recv && positiveTokens.length === 1 && negativeTokens.length === 0 && nonFeeXpiOut === 0n) {
+        const item = formatTokenAmountPlain(recv.deltaAtoms, nftTokenId, nftMeta, { isNftContext: true })
+        return {
+          actionTitle: `Claim ${item} from auction`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+      if (xpiReceive > 0n && positiveTokens.length === 0 && negativeTokens.length === 0 && nonFeeXpiOut === 0n) {
+        return {
+          actionTitle: `Settle auction and receive ${formatExactXpiCompact(xpiReceive)}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+      if (nonFeeXpiOut === 0n && negativeTokens.length === 0 && positiveTokens.length === 0) {
+        return {
+          actionTitle: `Settle auction for ${nftLabel}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    } else if (primary.methodName === 'cancel') {
+      const recv = positiveTokens.find((t) => t.tokenId.toLowerCase() === nftTokenId)
+      if (recv && positiveTokens.length === 1 && negativeTokens.length === 0 && nonFeeXpiOut === 0n) {
+        const item = formatTokenAmountPlain(recv.deltaAtoms, nftTokenId, nftMeta, { isNftContext: true })
+        return {
+          actionTitle: `Cancel auction and reclaim ${item}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    }
+  }
+
+  // 4b. Verified Limit Order / Offer execution (fill, cancel).
+  if (primaryList.every((w) => isVerifiedLimitOrderDescriptor(w))) {
+    const primary = primaryList[0]!
+    const quoteToken = parseBindingHex32(primary.bindings, 'quote_token')
+    const priceNum = parseBindingBigInt(primary.bindings, 'price_num')
+    const priceDen = parseBindingBigInt(primary.bindings, 'price_den')
+    const minFill = parseBindingBigInt(primary.bindings, 'min_fill')
+    const quoteMeta = quoteToken && quoteToken !== ZERO_32_HEX ? metaFor(quoteToken) : undefined
+    const isOfferContract = Boolean(
+      quoteMeta?.isNft ||
+        quoteMeta?.standard === 'LRC-721' ||
+        (quoteToken &&
+          quoteToken !== ZERO_32_HEX &&
+          priceNum === 1n &&
+          priceDen !== undefined &&
+          priceDen > 0n &&
+          minFill === priceDen),
+    )
+
+    if (primaryList.every((w) => w.methodName === 'fill')) {
+      if (nonFeeXpiOut > 0n && positiveTokens.length === 1 && negativeTokens.length === 0) {
+        const tok = positiveTokens[0]!
+        const item = formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))
+        return {
+          actionTitle: `Buy ${item} for ${formatExactXpiCompact(nonFeeXpiOut)}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+      if (xpiReceive > 0n && negativeTokens.length === 1 && positiveTokens.length === 0) {
+        const tok = negativeTokens[0]!
+        const isNftSale = Boolean(isOfferContract && tok.deltaAtoms === -1n)
+        if (isNftSale) nftTokenIdSet.add(tok.tokenId.toLowerCase())
+        const item = formatTokenAmountPlain(-tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId), {
+          isNftContext: isNftSale,
+        })
+        return {
+          actionTitle: `Sell ${item} for ${formatExactXpiCompact(xpiReceive)}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+      if (negativeTokens.length === 1 && positiveTokens.length === 1 && nonFeeXpiOut === 0n) {
+        const payTok = negativeTokens[0]!
+        const recvTok = positiveTokens[0]!
+        return {
+          actionTitle: `Swap ${formatTokenAmountPlain(-payTok.deltaAtoms, payTok.tokenId, metaFor(payTok.tokenId))} for ${formatTokenAmountPlain(recvTok.deltaAtoms, recvTok.tokenId, metaFor(recvTok.tokenId))}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    } else if (primaryList.every((w) => w.methodName === 'cancel')) {
+      const noun = isOfferContract ? 'offer' : 'order'
+      if (xpiReceive > 0n && nonFeeXpiOut === 0n && negativeTokens.length === 0 && positiveTokens.length === 0) {
+        return {
+          actionTitle: `Cancel ${noun} and reclaim ${formatExactXpiCompact(xpiReceive)}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+      if (positiveTokens.length === 1 && nonFeeXpiOut === 0n && negativeTokens.length === 0 && xpiReceive === 0n) {
+        const tok = positiveTokens[0]!
+        return {
+          actionTitle: `Cancel ${noun} and reclaim ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))}`,
+          contractDetailLabel,
+          nftTokenIds: [...nftTokenIdSet],
+        }
+      }
+    }
+  }
+
+  // 4c. Generic asset-flow fallback for any other executed contract (AMM swap, Vault, HTLC, etc.).
+  if (nonFeeXpiOut > 0n && positiveTokens.length === 1 && negativeTokens.length === 0) {
+    const tok = positiveTokens[0]!
+    return {
+      actionTitle: `Buy ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))} for ${formatExactXpiCompact(nonFeeXpiOut)}`,
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
+    }
+  }
+  if (xpiReceive > 0n && negativeTokens.length === 1 && positiveTokens.length === 0) {
+    const tok = negativeTokens[0]!
+    return {
+      actionTitle: `Sell ${formatTokenAmountPlain(-tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))} for ${formatExactXpiCompact(xpiReceive)}`,
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
+    }
+  }
+  if (negativeTokens.length === 1 && positiveTokens.length === 1 && nonFeeXpiOut === 0n) {
+    const payTok = negativeTokens[0]!
+    const recvTok = positiveTokens[0]!
+    return {
+      actionTitle: `Swap ${formatTokenAmountPlain(-payTok.deltaAtoms, payTok.tokenId, metaFor(payTok.tokenId))} for ${formatTokenAmountPlain(recvTok.deltaAtoms, recvTok.tokenId, metaFor(recvTok.tokenId))}`,
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
+    }
+  }
+  if (nonFeeXpiOut === 0n && negativeTokens.length === 0) {
+    if (xpiReceive > 0n && positiveTokens.length === 0) {
+      return {
+        actionTitle: `Receive ${formatExactXpiCompact(xpiReceive)} from contract`,
+        contractDetailLabel,
+        nftTokenIds: [...nftTokenIdSet],
+      }
+    }
+    if (positiveTokens.length === 1 && xpiReceive === 0n) {
+      const tok = positiveTokens[0]!
+      return {
+        actionTitle: `Receive ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))} from contract`,
+        contractDetailLabel,
+        nftTokenIds: [...nftTokenIdSet],
+      }
+    }
+  }
+  if (
+    (nonFeeXpiOut > 0n || negativeTokens.length > 0) &&
+    positiveTokens.length === 0 &&
+    xpiReceive === 0n &&
+    (continuationAtoms > 0n || lockedXpi > 0n || lockedTokens.length > 0)
+  ) {
+    return {
+      actionTitle: 'Lock funds in a contract',
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
+    }
+  }
+  return {
+    actionTitle: 'Approve contract transaction',
+    contractDetailLabel,
+    nftTokenIds: [...nftTokenIdSet],
+  }
+}
+
+/**
+ * Resolve plain-English approval display fields from a `contractCall` summary
+ * object (used by UI approval sheets, including when a summary was constructed
+ * directly without precomputed `actionTitle`).
+ */
+export function resolveContractCallApprovalDisplay(
+  summary: {
+    readonly contractName?: string
+    readonly methodName?: string
+    readonly actionTitle?: string
+    readonly contractDetailLabel?: string
+    readonly contractInputCount?: number
+    readonly mintInputCount?: number
+    readonly mode?: string
+    readonly xpiDeltaAtoms?: bigint
+    readonly feeAtoms?: bigint
+    readonly contractContinuationAtoms?: bigint
+    readonly tokenDeltas?: readonly { readonly tokenId: string; readonly deltaAtoms: bigint }[]
+    readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
+    readonly nftTokenIds?: readonly string[]
+  } | null | undefined,
+): ContractCallActionSummary {
+  if (!summary) {
+    return {
+      actionTitle: 'Approve contract transaction',
+      contractDetailLabel: '',
+      nftTokenIds: [],
+    }
+  }
+  if (typeof summary.actionTitle === 'string' && summary.actionTitle.trim()) {
+    const isFunding =
+      summary.mode === 'fund' ||
+      ((summary.contractInputCount ?? 0) === 0 && (summary.mintInputCount ?? 0) === 0)
+    const fallbackDetail = summary.contractName
+      ? isFunding
+        ? `${summary.contractName} (funding)`
+        : `${summary.contractName}.${summary.methodName ?? ''}()`
+      : ''
+    return {
+      actionTitle: summary.actionTitle.trim(),
+      contractDetailLabel:
+        typeof summary.contractDetailLabel === 'string' && summary.contractDetailLabel.trim()
+          ? summary.contractDetailLabel.trim()
+          : fallbackDetail,
+      nftTokenIds: Array.isArray(summary.nftTokenIds) ? summary.nftTokenIds : [],
+    }
+  }
+  const contractName = summary.contractName ?? 'Contract'
+  const methodName = summary.methodName ?? 'call'
+  const isFunding =
+    summary.mode === 'fund' ||
+    (summary.contractInputCount === 0 && (summary.mintInputCount ?? 0) === 0) ||
+    (summary.contractInputCount === undefined &&
+      (summary.contractContinuationAtoms ?? 0n) > 0n &&
+      (summary.xpiDeltaAtoms ?? 0n) < 0n)
+  return deriveContractCallActionSummary({
+    contractName,
+    methodName,
+    executedWitnesses: isFunding
+      ? []
+      : [{ contract: contractName, methodName, root: '' }],
+    mintInputs: [],
+    contractInputCount: summary.contractInputCount ?? (isFunding ? 0 : 1),
+    mode: summary.mode ?? (isFunding ? 'fund' : 'spend'),
+    xpiDeltaAtoms: summary.xpiDeltaAtoms ?? 0n,
+    feeAtoms: summary.feeAtoms ?? 0n,
+    contractContinuationAtoms: summary.contractContinuationAtoms ?? 0n,
+    tokenDeltas: summary.tokenDeltas ?? [],
+    lockedInContractXpiAtoms: isFunding ? (summary.contractContinuationAtoms ?? 0n) : 0n,
+    tokenMetadataById: summary.tokenMetadataById,
+  })
 }

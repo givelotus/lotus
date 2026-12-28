@@ -16,7 +16,7 @@ import {
   assertContractArtifact,
   encodeCallValue,
 } from '@givelotus/compiler/call-runtime';
-import { compileContract } from '@givelotus/compiler/browser';
+import { compileContract, verifyArtifactSource } from '@givelotus/compiler/browser';
 import { ARG_ENCODING_LENGTHS, checkArgEncoding } from '@givelotus/compiler/client';
 import { feeRequirement, staticInvocationCu } from '@givelotus/compiler/fees';
 import {
@@ -30,11 +30,14 @@ import {
 import {
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
+  deriveContractCallActionSummary,
   drawContinuationBudget,
   inferTokenTransferRulesRoot,
   isContractContinuationOutput,
   parseLotusTokenAsset,
   rpcTxidToWireHex,
+  sanitizeVerifiedTokenMetadata,
+  verifyCryptographicTokenMetadataBundle,
 } from '@givelotus/browser-connect/wallet';
 import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
@@ -807,6 +810,7 @@ function computeTransactionAccounting({
   allOutputs,
   spentContractRoots,
   tokenRulesByTokenId,
+  mintedTokenRulesByTokenId,
   ownsRoot,
 }) {
   let walletInNative = 0n;
@@ -932,6 +936,14 @@ function computeTransactionAccounting({
     for (const [tid, rules] of tokenRulesByTokenId.entries()) {
       const lowerTid = tid.toLowerCase();
       if (!unruledTokenIds.has(lowerTid) && ruledInputTokenIds.has(lowerTid)) {
+        verifiedOutputTokenRules.set(lowerTid, rules.toLowerCase());
+      }
+    }
+  }
+  if (mintedTokenRulesByTokenId) {
+    for (const [tid, rules] of mintedTokenRulesByTokenId.entries()) {
+      const lowerTid = tid.toLowerCase();
+      if (!unruledTokenIds.has(lowerTid) && !verifiedOutputTokenRules.has(lowerTid)) {
         verifiedOutputTokenRules.set(lowerTid, rules.toLowerCase());
       }
     }
@@ -1288,6 +1300,156 @@ function walletCoinToResolvedCoin(coin) {
   };
 }
 
+function artifactDescriptor(artifact) {
+  const bindings = {};
+  for (const b of artifact?.bindings ?? []) {
+    if (b && typeof b.name === 'string' && (typeof b.value === 'string' || typeof b.value === 'boolean')) {
+      bindings[b.name] = b.value;
+    }
+  }
+  return {
+    contract: artifact.contract,
+    methods: (artifact.methods ?? []).map((m) => m.name),
+    bindings,
+  };
+}
+
+async function resolveVerifiedTokenMetadataMap({
+  intent,
+  wallet,
+  tokenIds,
+  mintArtifactsByTokenId = new Map(),
+}) {
+  const result = {};
+  const verifyMintArtifact = (a) => {
+    assertContractArtifact(a);
+    if (a.source) {
+      verifyArtifactSource(a);
+    }
+  };
+
+  if (Array.isArray(intent.tokenMetadata)) {
+    for (const rawBundle of intent.tokenMetadata) {
+      const bundleTid =
+        typeof rawBundle?.tokenId === 'string' ? rawBundle.tokenId.toLowerCase() : undefined;
+      const verified = verifyCryptographicTokenMetadataBundle(rawBundle, {
+        fallbackMintArtifact: bundleTid ? mintArtifactsByTokenId.get(bundleTid) : undefined,
+        verifyArtifact: verifyMintArtifact,
+      });
+      if (verified) {
+        result[verified.tokenId] = verified.metadata;
+      }
+    }
+  }
+
+  if (typeof wallet?.resolveTokenMetadata === 'function') {
+    for (const rawTid of tokenIds) {
+      const tid = typeof rawTid === 'string' ? rawTid.toLowerCase() : '';
+      if (!tid || result[tid] || !/^[0-9a-f]{64}$/.test(tid) || tid === '00'.repeat(32)) {
+        continue;
+      }
+      try {
+        const resolved = await wallet.resolveTokenMetadata(tid);
+        const sanitized = sanitizeVerifiedTokenMetadata(resolved);
+        if (sanitized) {
+          result[tid] = sanitized;
+        }
+      } catch {
+        // Ignore unavailable metadata lookups; never fail a valid tx.
+      }
+    }
+  }
+
+  return result;
+}
+
+function collectContractFundingFlow({
+  outputs,
+  contractRoot,
+  ownsRoot,
+  tokenRulesByTokenId,
+}) {
+  let lockedInContractXpiAtoms = 0n;
+  const lockedTokenMap = new Map();
+  let thirdPartyNativeOutAtoms = 0n;
+  const thirdPartyTokenIds = new Set();
+
+  for (const out of outputs) {
+    if (out.burn) continue;
+    if (isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) continue;
+    const excluded = [];
+    const rules = out.tokenId
+      ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
+      : undefined;
+    if (rules) excluded.push(rules);
+    if (out.tokenId && !rules) {
+      // StandardTransferRules is also excluded when checking whether a newly funded
+      // token output locks into contractRoot under [StandardTransferRules, contractRoot].
+      excluded.push(UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
+    }
+    for (const b of out.branches ?? []) {
+      if (typeof b === 'string' && ownsRoot(b)) excluded.push(b);
+    }
+    const lockedInContract = isContractContinuationOutput(out, [contractRoot], excluded);
+    if (out.tokenId) {
+      const tid = out.tokenId.toLowerCase();
+      if (lockedInContract) {
+        lockedTokenMap.set(tid, (lockedTokenMap.get(tid) ?? 0n) + out.value);
+      } else if (out.value > 0n) {
+        thirdPartyTokenIds.add(tid);
+      }
+    } else if (lockedInContract) {
+      lockedInContractXpiAtoms += out.value;
+    } else if (out.value > 0n) {
+      thirdPartyNativeOutAtoms += out.value;
+    }
+  }
+
+  const lockedInContractTokens = [...lockedTokenMap.entries()]
+    .filter(([, v]) => v > 0n)
+    .map(([tokenId, value]) => ({ tokenId, value }));
+  return {
+    lockedInContractXpiAtoms,
+    lockedInContractTokens,
+    thirdPartyNativeOutAtoms,
+    thirdPartyTokenOutCount: thirdPartyTokenIds.size,
+  };
+}
+
+function collectReferencedTokenIds({
+  artifact,
+  preparedInputs = [],
+  mintInputs = [],
+  outputs = [],
+  tokenDeltas = [],
+}) {
+  const ids = new Set();
+  const addHex32 = (v) => {
+    if (typeof v === 'string' && /^[0-9a-f]{64}$/i.test(v)) {
+      const lower = v.toLowerCase();
+      if (lower !== '00'.repeat(32)) ids.add(lower);
+    }
+  };
+  for (const d of tokenDeltas) addHex32(d.tokenId);
+  for (const o of outputs) addHex32(o.tokenId);
+  for (const m of mintInputs) addHex32(m.tokenId);
+  const addArtifactBindings = (art) => {
+    for (const b of art?.bindings ?? []) {
+      if (b?.type === 'TokenId' || b?.name === 'nft_token' || b?.name === 'quote_token') {
+        addHex32(b.value);
+      }
+    }
+  };
+  addArtifactBindings(artifact);
+  for (const pi of preparedInputs) {
+    addHex32(pi.coin?.tokenId);
+    for (const w of pi.witnesses ?? []) {
+      addArtifactBindings(w.artifact);
+    }
+  }
+  return ids;
+}
+
 /**
  * Prepare and locally verify a `kind: 'contractCall'` intent:
  * 1. Authenticates every `lotus/contract-artifact/2` artifact (top-level, per-input witness, and mintInput).
@@ -1422,6 +1584,42 @@ export async function prepareVerifiedContractCall({
       tokenDeltaMap,
     });
 
+    const fundFlow = collectContractFundingFlow({
+      outputs: resolvedOutputs,
+      contractRoot,
+      ownsRoot,
+      tokenRulesByTokenId: new Map(),
+    });
+    const referencedTokenIds = collectReferencedTokenIds({
+      artifact,
+      outputs: resolvedOutputs,
+      tokenDeltas,
+    });
+    const tokenMetadataById = await resolveVerifiedTokenMetadataMap({
+      intent,
+      wallet,
+      tokenIds: referencedTokenIds,
+    });
+    const actionSummary = deriveContractCallActionSummary({
+      contractName: artifact.contract,
+      methodName,
+      contractRoot,
+      artifact: artifactDescriptor(artifact),
+      executedWitnesses: [],
+      mintInputs: [],
+      contractInputCount: 0,
+      mode: 'fund',
+      xpiDeltaAtoms,
+      feeAtoms: fundPlan.fee,
+      contractContinuationAtoms: fundFlow.lockedInContractXpiAtoms,
+      tokenDeltas,
+      lockedInContractXpiAtoms: fundFlow.lockedInContractXpiAtoms,
+      lockedInContractTokens: fundFlow.lockedInContractTokens,
+      thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
+      thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
+      tokenMetadataById,
+    });
+
     return {
       summary: {
         contractName: artifact.contract,
@@ -1430,20 +1628,19 @@ export async function prepareVerifiedContractCall({
         branchRoots: [contractRoot],
         methods: [methodName],
         contractInputCount: 0,
+        mintInputCount: 0,
         mode: 'fund',
         feeAtoms: fundPlan.fee,
         maxFeeAtoms,
         xpiDeltaAtoms,
         contractSpendAtoms: 0n,
-        contractContinuationAtoms: resolvedOutputs
-          .filter(
-            (o) =>
-              !o.tokenId &&
-              isContractContinuationOutput(o, [contractRoot], []),
-          )
-          .reduce((sum, o) => sum + o.value, 0n),
+        contractContinuationAtoms: fundFlow.lockedInContractXpiAtoms,
         readCount: 0,
         tokenDeltas,
+        tokenMetadataById,
+        actionTitle: actionSummary.actionTitle,
+        contractDetailLabel: actionSummary.contractDetailLabel,
+        nftTokenIds: [...actionSummary.nftTokenIds],
         walletChecks: { total: 0, passed: 0, checks: [] },
         vmVerified: true,
         ...(provenance ? { provenance } : {}),
@@ -2313,12 +2510,27 @@ export async function prepareVerifiedContractCall({
 
   // Step 11: Compute exact net XPI & token changes from the built transaction and enforce
   // third-party output & tradePreview bounds BEFORE showing the approval sheet!
+  const mintedTokenRulesByTokenId = new Map();
+  for (const m of resolvedMintInputs) {
+    const tid = m.tokenId.toLowerCase();
+    const rulesBinding = (m.artifact?.bindings ?? []).find((b) => b?.name === 'transfer_rules');
+    if (
+      rulesBinding &&
+      typeof rulesBinding.value === 'string' &&
+      /^[0-9a-f]{64}$/i.test(rulesBinding.value) &&
+      rulesBinding.value !== '00'.repeat(32)
+    ) {
+      mintedTokenRulesByTokenId.set(tid, rulesBinding.value.toLowerCase());
+    }
+  }
+
   const accounting = computeTransactionAccounting({
     preparedInputs,
     walletCoins: selectedCoins,
     allOutputs: allResolvedOutputs,
     spentContractRoots: allSpentContractRoots,
     tokenRulesByTokenId,
+    mintedTokenRulesByTokenId,
     ownsRoot,
   });
 
@@ -2343,20 +2555,97 @@ export async function prepareVerifiedContractCall({
     tokenDeltaMap: accounting.tokenDeltaMap,
   });
 
-  const summaryContractContinuationAtoms =
-    preparedInputs.length === 0
-      ? allResolvedOutputs
-          .filter(
-            (o) =>
-              !o.tokenId &&
-              isContractContinuationOutput(o, [contractRoot], []),
-          )
-          .reduce((sum, o) => sum + o.value, 0n)
-      : accounting.contractContinuationAtoms;
-
   const { effectiveNativeOut, effectiveTokenOut } = effectiveThirdPartyOutputs({
     accounting,
     feeAtoms,
+  });
+
+  const verifiedSpentTokenRules = new Set([
+    UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    ...[...tokenRulesByTokenId.values()].map((r) => r.toLowerCase()),
+  ]);
+  const executedWitnesses = [];
+  for (const pi of preparedInputs) {
+    for (const w of pi.witnesses) {
+      const lowerRoot = typeof w.root === 'string' ? w.root.toLowerCase() : '';
+      if (
+        (pi.coin.tokenId && verifiedSpentTokenRules.has(lowerRoot)) ||
+        ownsRoot(lowerRoot)
+      ) {
+        continue;
+      }
+      executedWitnesses.push({
+        ...artifactDescriptor(w.artifact),
+        methodName: w.methodName,
+        root: w.root,
+      });
+    }
+  }
+  const mintDescriptors = resolvedMintInputs.map((m) => ({
+    contract: m.artifact.contract,
+    methodName: m.methodName,
+    tokenId: m.tokenId,
+  }));
+  const mintArtifactsByTokenId = new Map(
+    resolvedMintInputs.map((m) => [m.tokenId.toLowerCase(), m.artifact]),
+  );
+  const fundingTokenRulesByTokenId = new Map(tokenRulesByTokenId);
+  for (const [tid, rules] of mintedTokenRulesByTokenId.entries()) {
+    if (!fundingTokenRulesByTokenId.has(tid)) {
+      fundingTokenRulesByTokenId.set(tid, rules);
+    }
+  }
+  for (const coin of selectedCoins) {
+    if (coin.tokenId && coin.transferRulesRoot) {
+      const tid = coin.tokenId.toLowerCase();
+      if (!fundingTokenRulesByTokenId.has(tid)) {
+        fundingTokenRulesByTokenId.set(tid, coin.transferRulesRoot.toLowerCase());
+      }
+    }
+  }
+  const fundFlow = collectContractFundingFlow({
+    outputs: allResolvedOutputs,
+    contractRoot,
+    ownsRoot,
+    tokenRulesByTokenId: fundingTokenRulesByTokenId,
+  });
+  const summaryContractContinuationAtoms =
+    executedWitnesses.length === 0
+      ? fundFlow.lockedInContractXpiAtoms
+      : accounting.contractContinuationAtoms;
+  const effectiveMode =
+    executedWitnesses.length === 0 && resolvedMintInputs.length === 0 ? 'fund' : mode;
+  const referencedTokenIds = collectReferencedTokenIds({
+    artifact,
+    preparedInputs,
+    mintInputs: resolvedMintInputs,
+    outputs: allResolvedOutputs,
+    tokenDeltas: accounting.tokenDeltas,
+  });
+  const tokenMetadataById = await resolveVerifiedTokenMetadataMap({
+    intent,
+    wallet,
+    tokenIds: referencedTokenIds,
+    mintArtifactsByTokenId,
+  });
+  const actionSummary = deriveContractCallActionSummary({
+    contractName: artifact.contract,
+    methodName,
+    contractRoot,
+    artifact: artifactDescriptor(artifact),
+    executedWitnesses,
+    mintInputs: mintDescriptors,
+    contractInputCount: preparedInputs.length,
+    mode: effectiveMode,
+    xpiDeltaAtoms: accounting.xpiDeltaAtoms,
+    feeAtoms,
+    contractContinuationAtoms: summaryContractContinuationAtoms,
+    tokenDeltas: accounting.tokenDeltas,
+    lockedInContractXpiAtoms: fundFlow.lockedInContractXpiAtoms,
+    lockedInContractTokens: fundFlow.lockedInContractTokens,
+    thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
+    thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
+    tokenMetadataById,
   });
 
   const summary = {
@@ -2366,7 +2655,8 @@ export async function prepareVerifiedContractCall({
     branchRoots: [...allSpentContractRoots],
     methods: [...allMethodNames],
     contractInputCount: preparedInputs.length,
-    mode,
+    mintInputCount: resolvedMintInputs.length,
+    mode: effectiveMode,
     feeAtoms,
     maxFeeAtoms,
     xpiDeltaAtoms: accounting.xpiDeltaAtoms,
@@ -2377,6 +2667,10 @@ export async function prepareVerifiedContractCall({
     readCount: normalizedReads.length,
     ...(readsRootHex ? { readsRoot: readsRootHex } : {}),
     tokenDeltas: accounting.tokenDeltas,
+    tokenMetadataById,
+    actionTitle: actionSummary.actionTitle,
+    contractDetailLabel: actionSummary.contractDetailLabel,
+    nftTokenIds: [...actionSummary.nftTokenIds],
     ...(estimatedCu !== undefined ? { estimatedCu } : {}),
     walletChecks: {
       total: verifiedChecks.length,

@@ -401,6 +401,8 @@ export interface ContractCallIntentPayload {
   maxFeeAtoms?: bigint
   /** Optional structured market trade preview metadata rendered by wallet approval sheets. */
   tradePreview?: ContractCallTradePreview
+  /** Optional cryptographically verifiable token metadata bundles (`mintArtifact` + canonical metadata). */
+  tokenMetadata?: readonly Record<string, unknown>[]
   /** Optional off-chain summary (max 140 chars). */
   memo?: string
   /** Optional off-chain reference ID. */
@@ -439,6 +441,8 @@ export interface CallContractOptions {
   maxFeeAtoms?: bigint | string | number
   /** Optional structured market trade preview metadata rendered by wallet approval sheets. */
   tradePreview?: ContractCallTradePreview
+  /** Optional cryptographically verifiable token metadata bundles (`mintArtifact` + canonical metadata). */
+  tokenMetadata?: readonly Record<string, unknown>[]
   /** Optional off-chain summary (max 140 chars). */
   memo?: string
   /** Optional off-chain reference ID. */

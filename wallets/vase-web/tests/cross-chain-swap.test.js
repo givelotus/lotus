@@ -179,7 +179,8 @@ test('CheckoutApproval renders swap and prediction trade previews', async () => 
 
     const plain = await render(undefined);
     assert.doesNotMatch(plain, /trade-preview/);
-    assert.match(plain, /Approve Market\.trade\(\)/);
+    assert.match(plain, /Approve contract transaction/);
+    assert.match(plain, /<details[\s\S]*Market\.trade\(\)[\s\S]*<\/details>/);
   } finally {
     await server.close();
   }

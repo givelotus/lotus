@@ -496,7 +496,8 @@ test('approval sheets pin Approve/Cancel footer in a 100dvh flex column with scr
     assert.match(checkoutHtml, /class="checkout-approval-header"/);
     assert.match(checkoutHtml, /class="checkout-approval-body"/);
     assert.match(checkoutHtml, /class="checkout-approval-footer"/);
-    assert.match(checkoutHtml, /Approve FlappyPot\.start\(\)/);
+    assert.match(checkoutHtml, /Lock funds in a contract/);
+    assert.match(checkoutHtml, /<details[\s\S]*FlappyPot \(funding\)[\s\S]*<\/details>/);
 
     const { default: AuthApproval } = await server.ssrLoadModule('/src/AuthApproval.vue');
     const authHtml = await renderToString(createSSRApp(AuthApproval, {

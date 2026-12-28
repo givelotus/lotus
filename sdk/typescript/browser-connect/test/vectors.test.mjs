@@ -4,7 +4,10 @@ import test from 'node:test'
 import {
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
+  deriveContractCallActionSummary,
   drawContinuationBudget,
+  formatSignedTokenDeltaPlain,
+  formatTokenAmountPlain,
   inferTokenTransferRulesRoot,
   isContractContinuationOutput,
   reverseTxidHex,
@@ -17,6 +20,9 @@ const continuationVectors = JSON.parse(
 )
 const txidByteOrderVectors = JSON.parse(
   fs.readFileSync(new URL('../vectors/txid-byte-order.json', import.meta.url), 'utf8'),
+)
+const approvalDisplayVectors = JSON.parse(
+  fs.readFileSync(new URL('../vectors/contract-approval-display.json', import.meta.url), 'utf8'),
 )
 
 test('shared contract-continuation vectors (F1/F5/A1)', () => {
@@ -150,4 +156,68 @@ test('shared real regtest txid byte-order vectors (S3)', () => {
   }
   assert.throws(() => reverseTxidHex('not-a-txid'))
   assert.throws(() => reverseTxidHex('00'.repeat(31)))
+})
+
+test('shared plain-English approval display and decimal token vectors (D3)', () => {
+  assert.equal(
+    approvalDisplayVectors.schema,
+    'lotus-browser-connect-contract-approval-display-vectors/1',
+  )
+  assert.ok(Array.isArray(approvalDisplayVectors.tokenFormatCases) && approvalDisplayVectors.tokenFormatCases.length > 0)
+  for (const tc of approvalDisplayVectors.tokenFormatCases) {
+    const atoms = BigInt(tc.atoms)
+    assert.equal(
+      formatTokenAmountPlain(atoms, tc.tokenId, tc.metadata, { isNftContext: tc.isNftContext }),
+      tc.expectedPlain,
+      `token format vector "${tc.name}" plain amount`,
+    )
+    assert.equal(
+      formatSignedTokenDeltaPlain(atoms, tc.tokenId, tc.metadata, { isNftContext: tc.isNftContext }),
+      tc.expectedPositiveDelta,
+      `token format vector "${tc.name}" positive delta`,
+    )
+    assert.equal(
+      formatSignedTokenDeltaPlain(-atoms, tc.tokenId, tc.metadata, { isNftContext: tc.isNftContext }),
+      tc.expectedNegativeDelta,
+      `token format vector "${tc.name}" negative delta`,
+    )
+  }
+
+  assert.ok(Array.isArray(approvalDisplayVectors.actionCases) && approvalDisplayVectors.actionCases.length > 0)
+  for (const tc of approvalDisplayVectors.actionCases) {
+    const inp = tc.input
+    const summary = deriveContractCallActionSummary({
+      contractName: inp.contractName,
+      methodName: inp.methodName,
+      artifact: inp.artifact,
+      executedWitnesses: inp.executedWitnesses,
+      mintInputs: inp.mintInputs,
+      mode: inp.mode,
+      xpiDeltaAtoms: BigInt(inp.xpiDeltaAtoms),
+      feeAtoms: BigInt(inp.feeAtoms),
+      contractContinuationAtoms: BigInt(inp.contractContinuationAtoms ?? '0'),
+      tokenDeltas: (inp.tokenDeltas ?? []).map((d) => ({
+        tokenId: d.tokenId,
+        deltaAtoms: BigInt(d.deltaAtoms),
+      })),
+      lockedInContractXpiAtoms: BigInt(inp.lockedInContractXpiAtoms ?? '0'),
+      lockedInContractTokens: (inp.lockedInContractTokens ?? []).map((t) => ({
+        tokenId: t.tokenId,
+        value: BigInt(t.value),
+      })),
+      thirdPartyNativeOutAtoms: BigInt(inp.thirdPartyNativeOutAtoms ?? '0'),
+      thirdPartyTokenOutCount: inp.thirdPartyTokenOutCount ?? 0,
+      tokenMetadataById: inp.tokenMetadataById ?? {},
+    })
+    assert.equal(
+      summary.actionTitle,
+      tc.expectedActionTitle,
+      `action vector "${tc.name}" actionTitle`,
+    )
+    assert.equal(
+      summary.contractDetailLabel,
+      tc.expectedContractDetailLabel,
+      `action vector "${tc.name}" contractDetailLabel`,
+    )
+  }
 })

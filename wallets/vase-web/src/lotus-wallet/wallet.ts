@@ -15,7 +15,12 @@ import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   lotusHolderWalletProgram,
 } from "./transfer-rules.js";
-import { deriveSlip13Identity, normalizeOrigin } from "@givelotus/browser-connect/wallet";
+import {
+  deriveSlip13Identity,
+  normalizeOrigin,
+  sanitizeVerifiedTokenMetadata,
+  type VerifiedTokenMetadata,
+} from "@givelotus/browser-connect/wallet";
 import { schnorr, secp256k1 } from "@noble/curves/secp256k1";
 import { p256 } from "@noble/curves/p256";
 import { ed25519 } from "@noble/curves/ed25519";
@@ -548,6 +553,7 @@ export const ZERO_BURN_COMMITMENT = "00".repeat(32);
 /** Universal BranchRoot of StandardTransferRules (zero-parameter, zero-freeze, zero-tax). */
 export { UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT };
 const HEX32_RE = /^[0-9a-fA-F]{64}$/;
+const ZERO_TOKEN_HEX = "00".repeat(32);
 
 function normalizeTokenIdHex(tokenId: string): string {
   if (typeof tokenId !== "string" || !HEX32_RE.test(tokenId)) {
@@ -2201,6 +2207,22 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       }
     }
     return undefined;
+  }
+
+  /**
+   * Resolve verified token metadata (`name`, `symbol`, `decimals`) for a token ID
+   * from this wallet's own node/Chronik connection, never from an untrusted page.
+   */
+  async resolveTokenMetadata(tokenId: string): Promise<VerifiedTokenMetadata | undefined> {
+    const normalized = typeof tokenId === "string" ? tokenId.trim().toLowerCase() : "";
+    if (!HEX32_RE.test(normalized) || normalized === ZERO_TOKEN_HEX) return undefined;
+    if (typeof this.indexer.getAssetMetadata !== "function") return undefined;
+    try {
+      const raw = await this.indexer.getAssetMetadata(normalized);
+      return sanitizeVerifiedTokenMetadata(raw) ?? undefined;
+    } catch {
+      return undefined;
+    }
   }
 
   /**

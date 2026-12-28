@@ -327,6 +327,7 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
         ...(options.lock !== undefined ? { lock: options.lock } : {}),
         ...(options.maxFeeAtoms !== undefined ? { maxFeeAtoms: options.maxFeeAtoms } : {}),
         ...(options.tradePreview !== undefined ? { tradePreview: options.tradePreview } : {}),
+        ...(options.tokenMetadata !== undefined ? { tokenMetadata: options.tokenMetadata } : {}),
         ...(options.memo !== undefined ? { memo: options.memo } : {}),
         ...(options.orderId !== undefined ? { orderId: options.orderId } : {}),
         ...(options.expiresAt !== undefined ? { expiresAt: options.expiresAt } : {}),
@@ -412,6 +413,9 @@ function buildContractCallIntent(options: CallContractOptions): ContractCallInte
   if (validated.lock !== undefined) intent.lock = validated.lock
   if (validated.maxFeeAtoms !== undefined) intent.maxFeeAtoms = validated.maxFeeAtoms
   if (validated.tradePreview !== undefined) intent.tradePreview = { ...validated.tradePreview }
+  if (validated.tokenMetadata !== undefined) {
+    intent.tokenMetadata = validated.tokenMetadata.map((entry) => ({ ...entry }))
+  }
   if (validated.memo !== undefined) intent.memo = validated.memo
   if (validated.orderId !== undefined) intent.orderId = validated.orderId
   if (validated.expiresAt !== undefined) intent.expiresAt = validated.expiresAt
