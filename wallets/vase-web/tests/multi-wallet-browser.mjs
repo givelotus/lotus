@@ -470,11 +470,14 @@ try {
   const defaultWalletAddr = await readReceiveAddress(pageA);
   console.log('  ✓ Session A auto-downloaded legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
 
-  console.log('QA Step 2: Session A opens Account & Security (NO re-login!), verifies "Default", renames to "Main Wallet" & backs up');
+  console.log('QA Step 2: Session A opens Account & Security (NO re-login!), sees default address as primary key, renames to "Main Wallet" & backs up');
   await openAccountAndSecurity(pageA);
   await pageA.getByTestId('lotus-signed-in-email').filter({ hasText: EMAIL }).waitFor({ timeout: 10000 });
+  const shortAddrRe = /txpi1[a-z0-9]{5}…[a-z0-9]{6}/;
+  await pageA.getByTestId('lotus-cloud-wallets').filter({ hasText: shortAddrRe }).waitFor({ timeout: 15000 });
+  await pageA.getByTestId('lotus-cloud-wallets').filter({ hasText: 'Pay code' }).waitFor({ timeout: 10000 });
   const recordTextA = await pageA.getByTestId('lotus-wallet-record').textContent();
-  assert.match(recordTextA || '', /Wallet “Default”/, `Expected Wallet “Default” in status line, got: ${recordTextA}`);
+  assert.match(recordTextA || '', shortAddrRe, `Expected default address in status line, got: ${recordTextA}`);
 
   // Must ALREADY be signed in without re-entering the Lotus account password!
   const nameInputA = pageA.getByTestId('lotus-wallet-name-input');

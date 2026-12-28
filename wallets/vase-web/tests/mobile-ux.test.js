@@ -127,10 +127,10 @@ test('AccountWalletPanel displays signed-in Lotus email, stays signed in after b
   assert.match(panel, /availableBackups\.value\.length === 1[\s\S]*?props\.perform\('restore'/);
 });
 
-test('AccountWalletPanel defaults existing unnamed wallets to Default for backwards compatibility', () => {
+test('AccountWalletPanel uses default receiving address in lieu of wallet name and falls back to Default', () => {
   const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
   assert.match(panel, /const DEFAULT_WALLET_NAME\s*=\s*'Default'/);
   assert.match(panel, /function walletTitle\(item\)/);
-  assert.match(panel, /return name \|\| DEFAULT_WALLET_NAME/);
+  assert.match(panel, /return name \|\| shortWalletAddress\(item\?\.defaultAddress\) \|\| DEFAULT_WALLET_NAME/);
   assert.match(panel, /activeMatch\?\.walletName \|\| DEFAULT_WALLET_NAME/);
 });

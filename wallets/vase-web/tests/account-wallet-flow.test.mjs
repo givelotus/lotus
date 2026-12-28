@@ -700,12 +700,20 @@ test(name+': multiple named wallets can be backed up, listed with decrypted name
   assert.equal(secondRecord.revision,1);
   assert.equal(pairing.getStoredWalletName(checkpoint),'Mining Rig');
 
-  // 3. Listing cloud wallets with credential returns both decrypted names.
+  // 3. Listing cloud wallets with credential returns decrypted names, default addresses, and payment codes.
   const listed=await flow.inspectCloudWallets(authority,auth,chain,{credential});
   assert.equal(listed.backups.length,2);
   const byId=new Map(listed.backups.map(item=>[item.scope.WalletID,item]));
-  assert.equal(byId.get(firstRecord.scope.WalletID)?.walletName,'Main Wallet');
-  assert.equal(byId.get(secondRecord.scope.WalletID)?.walletName,'Mining Rig');
+  const firstListed=byId.get(firstRecord.scope.WalletID);
+  const secondListed=byId.get(secondRecord.scope.WalletID);
+  assert.equal(firstListed?.walletName,'Main Wallet');
+  assert.equal(secondListed?.walletName,'Mining Rig');
+  assert.match(firstListed?.defaultAddress || '', /^txpi1[a-z0-9]+$/);
+  assert.match(secondListed?.defaultAddress || '', /^txpi1[a-z0-9]+$/);
+  assert.notEqual(firstListed?.defaultAddress, secondListed?.defaultAddress);
+  assert.match(firstListed?.paymentCode || '', /^txpi1z[a-z0-9]+$/);
+  assert.match(secondListed?.paymentCode || '', /^txpi1z[a-z0-9]+$/);
+  assert.notEqual(firstListed?.paymentCode, secondListed?.paymentCode);
 
   // 4. Switch back to the first wallet cleanly.
   const switched=await flow.openAccountWallet({
