@@ -1154,7 +1154,7 @@ async function changeSponsorRecognition(show) {
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article" data-ui-theme="lotus-dark" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
+  <main id="content" tabindex="-1" class="article" :data-ui-theme="publicCitizens && !member ? 'lotus-dark' : undefined" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
     <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Citizens' : 'Your Lotus account' }}</h1>
     <p v-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
