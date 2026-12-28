@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lotus_dart/relay_connect.dart';
-import 'package:lotus_dart/v2.dart' show atomsToXpi;
+import 'package:lotus_dart/v2.dart'
+    show
+        VerifiedTokenMetadata,
+        atomsToXpi,
+        formatSignedTokenDeltaPlain,
+        shortTokenIdLabel;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
@@ -865,9 +870,10 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Review App Action',
-                        style: TextStyle(
+                      Text(
+                        summary.resolvedActionTitle,
+                        key: const ValueKey('relay-contract-title'),
+                        style: const TextStyle(
                           color: LotusTokens.darkInkPrimary,
                           fontSize: LotusTokens.fontSizeLg,
                           fontWeight: FontWeight.w700,
@@ -969,24 +975,88 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                   ),
                   for (final delta in summary.tokenDeltas) ...[
                     const SizedBox(height: LotusTokens.space2),
+                    Builder(
+                      builder: (_) {
+                        final tidLower = delta.tokenId.toLowerCase();
+                        final VerifiedTokenMetadata? meta =
+                            summary.tokenMetadataById[tidLower];
+                        final isNftContext = summary.nftTokenIds
+                            .any((id) => id.toLowerCase() == tidLower);
+                        final rawRowLabel = meta != null
+                            ? ((meta.isNft || meta.standard == 'LRC-721')
+                                  ? (meta.name ??
+                                        meta.symbol ??
+                                        'Token ${_shortTokenLabel(delta.tokenId)}')
+                                  : (meta.symbol ??
+                                        meta.name ??
+                                        'Token ${_shortTokenLabel(delta.tokenId)}'))
+                            : 'Token ${_shortTokenLabel(delta.tokenId)}';
+                        final rowLabel =
+                            RegExp(
+                              r'^[rt]?xpi$',
+                              caseSensitive: false,
+                            ).hasMatch(rawRowLabel)
+                            ? '$rawRowLabel (${shortTokenIdLabel(delta.tokenId)})'
+                            : rawRowLabel;
+                        final deltaText = formatSignedTokenDeltaPlain(
+                          delta.deltaAtoms,
+                          delta.tokenId,
+                          metadata: meta,
+                          isNftContext: isNftContext,
+                        );
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                rowLabel,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: LotusTokens.darkInkSecondary,
+                                  fontSize: LotusTokens.fontSizeSm,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: LotusTokens.space2),
+                            Flexible(
+                              child: Text(
+                                deltaText,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: delta.deltaAtoms.isNegative
+                                      ? LotusTokens.darkSemanticWarningText
+                                      : LotusTokens.darkSemanticSuccessText,
+                                  fontSize: LotusTokens.fontSizeSm,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                  if (summary.contractContinuationAtoms > BigInt.zero) ...[
+                    const SizedBox(height: LotusTokens.space2),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          'Token ${_shortTokenLabel(delta.tokenId)}',
+                          summary.mode == 'fund' ||
+                                  summary.contractInputCount == 0
+                              ? 'Locked in contract'
+                              : 'Kept in contract',
                           style: const TextStyle(
-                            color: LotusTokens.darkInkSecondary,
-                            fontSize: LotusTokens.fontSizeSm,
+                            color: LotusTokens.darkInkMuted,
+                            fontSize: LotusTokens.fontSizeXs,
                           ),
                         ),
                         Text(
-                          '${delta.deltaAtoms.isNegative ? '' : '+'}${delta.deltaAtoms}',
-                          style: TextStyle(
-                            color: delta.deltaAtoms.isNegative
-                                ? LotusTokens.darkSemanticWarningText
-                                : LotusTokens.darkSemanticSuccessText,
-                            fontSize: LotusTokens.fontSizeSm,
-                            fontWeight: FontWeight.w700,
+                          '${atomsToXpi(summary.contractContinuationAtoms)} XPI',
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkSecondary,
+                            fontSize: LotusTokens.fontSizeXs,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
@@ -1017,28 +1087,6 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: LotusTokens.space2),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Action',
-                        style: TextStyle(
-                          color: LotusTokens.darkInkMuted,
-                          fontSize: LotusTokens.fontSizeXs,
-                        ),
-                      ),
-                      Text(
-                        '${summary.contractName}.${summary.methodName}',
-                        key: const ValueKey('relay-contract-action'),
-                        style: const TextStyle(
-                          color: LotusTokens.darkInkSecondary,
-                          fontSize: LotusTokens.fontSizeXs,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ),
                   if (summary.memo != null) ...[
                     const SizedBox(height: LotusTokens.space2),
                     Text(
@@ -1049,6 +1097,103 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                       ),
                     ),
                   ],
+                  const SizedBox(height: LotusTokens.space2),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: Theme(
+                      data: Theme.of(context).copyWith(
+                        dividerColor: Colors.transparent,
+                      ),
+                      child: ExpansionTile(
+                        key: const ValueKey('relay-contract-details'),
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: const EdgeInsets.only(
+                          top: LotusTokens.space1,
+                        ),
+                        dense: true,
+                        title: const Text(
+                          'Details',
+                          style: TextStyle(
+                            color: LotusTokens.darkInkMuted,
+                            fontSize: LotusTokens.fontSizeXs,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Contract',
+                                style: TextStyle(
+                                  color: LotusTokens.darkInkMuted,
+                                  fontSize: LotusTokens.fontSizeXs,
+                                ),
+                              ),
+                              Flexible(
+                                child: Text(
+                                  summary.resolvedContractDetailLabel,
+                                  key: const ValueKey('relay-contract-action'),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkInkSecondary,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (summary.contractRoot.isNotEmpty) ...[
+                            const SizedBox(height: LotusTokens.space1),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Branch root',
+                                  style: TextStyle(
+                                    color: LotusTokens.darkInkMuted,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                  ),
+                                ),
+                                Text(
+                                  shortTokenIdLabel(summary.contractRoot),
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkInkSecondary,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          for (final delta in summary.tokenDeltas) ...[
+                            const SizedBox(height: LotusTokens.space1),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Token ID',
+                                  style: TextStyle(
+                                    color: LotusTokens.darkInkMuted,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                  ),
+                                ),
+                                Text(
+                                  shortTokenIdLabel(delta.tokenId),
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkInkSecondary,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),

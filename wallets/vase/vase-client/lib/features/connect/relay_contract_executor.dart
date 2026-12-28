@@ -55,6 +55,10 @@ class RelayContractCallSummary {
   final BigInt contractSpendAtoms;
   final BigInt contractContinuationAtoms;
   final List<RelayTokenDelta> tokenDeltas;
+  final Map<String, VerifiedTokenMetadata> tokenMetadataById;
+  final String? actionTitle;
+  final String? contractDetailLabel;
+  final List<String> nftTokenIds;
   final bool vmValidated;
   final OriginAttestation originAttestation;
   final String sasDisplay;
@@ -77,12 +81,63 @@ class RelayContractCallSummary {
     required this.contractSpendAtoms,
     required this.contractContinuationAtoms,
     required this.tokenDeltas,
+    this.tokenMetadataById = const <String, VerifiedTokenMetadata>{},
+    this.actionTitle,
+    this.contractDetailLabel,
+    this.nftTokenIds = const <String>[],
     required this.vmValidated,
     required this.originAttestation,
     required this.sasDisplay,
     required this.displayName,
     this.memo,
   });
+
+  ContractCallActionSummary _derivedDisplay() {
+    final isFunding =
+        mode == 'fund' ||
+        (contractInputCount == 0 &&
+            contractContinuationAtoms > BigInt.zero &&
+            xpiDeltaAtoms.isNegative);
+    return deriveContractCallActionSummary(
+      contractName: contractName,
+      methodName: methodName,
+      executedWitnesses: isFunding
+          ? const <ExecutedContractWitnessDescriptor>[]
+          : <ExecutedContractWitnessDescriptor>[
+              ExecutedContractWitnessDescriptor(
+                contract: contractName,
+                methodName: methodName,
+                root: contractRoot,
+              ),
+            ],
+      mode: mode,
+      xpiDeltaAtoms: xpiDeltaAtoms,
+      feeAtoms: feeAtoms,
+      contractContinuationAtoms: contractContinuationAtoms,
+      tokenDeltas: [
+        for (final d in tokenDeltas)
+          (tokenId: d.tokenId, deltaAtoms: d.deltaAtoms),
+      ],
+      lockedInContractXpiAtoms: isFunding
+          ? contractContinuationAtoms
+          : BigInt.zero,
+      tokenMetadataById: tokenMetadataById,
+    );
+  }
+
+  /// Plain-English action headline derived from the checked transaction & contract.
+  String get resolvedActionTitle {
+    final explicit = actionTitle?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return _derivedDisplay().actionTitle;
+  }
+
+  /// Truthful contract label shown strictly inside the collapsed Details section.
+  String get resolvedContractDetailLabel {
+    final explicit = contractDetailLabel?.trim();
+    if (explicit != null && explicit.isNotEmpty) return explicit;
+    return _derivedDisplay().contractDetailLabel;
+  }
 
   /// Net XPI outflow from the wallet (positive when the wallet spends XPI,
   /// zero when the wallet receives or breaks even).
@@ -108,6 +163,10 @@ typedef RelayContractCallApprover =
 /// Fetches a UTXO output directly from Vase's own node/Chronik connection.
 typedef RelayCoinResolver =
     Future<V2Output?> Function(Uint8List txid, int outIdx);
+
+/// Fetches verified on-chain token metadata from Vase's own node/Chronik connection.
+typedef RelayTokenMetadataResolver =
+    Future<VerifiedTokenMetadata?> Function(String tokenIdHex);
 
 /// Broadcasts a finalized raw transaction and verifies its TxID.
 typedef RelayRawBroadcaster =
@@ -144,6 +203,7 @@ class RelayContractCallExecutor {
     required this.getWallet,
     this.approveContractCall,
     this.resolveInputCoin,
+    this.resolveTokenMetadata,
     this.broadcastRaw,
     this.feePolicy,
     this.seedBytesProvider,
@@ -153,6 +213,7 @@ class RelayContractCallExecutor {
   final Wallet? Function() getWallet;
   final RelayContractCallApprover? approveContractCall;
   final RelayCoinResolver? resolveInputCoin;
+  final RelayTokenMetadataResolver? resolveTokenMetadata;
   final RelayRawBroadcaster? broadcastRaw;
   final FeePolicy? feePolicy;
   final Uint8List? Function()? seedBytesProvider;
@@ -440,11 +501,6 @@ class RelayContractCallExecutor {
               : throw const _ContractCallRejection(
                   'contractInputs must be a list.',
                 ));
-    if (contractInputsList.isEmpty) {
-      throw const _ContractCallRejection(
-        'Relayed contractCall requires at least one contractInput.',
-      );
-    }
     if (contractInputsList.length > maxRelayContractInputs) {
       throw const _ContractCallRejection(
         'Contract call exceeds maximum of $maxRelayContractInputs contractInputs.',
@@ -453,6 +509,11 @@ class RelayContractCallExecutor {
 
     // 2. Parse optional read-only inputs.
     final reads = _parseReadInputs(intent['reads']);
+    if (contractInputsList.isEmpty && reads.isNotEmpty) {
+      throw const _ContractCallRejection(
+        'Read-only inputs require spending a contract input.',
+      );
+    }
     if (contractInputsList.length + reads.length > maxV2Inputs) {
       throw const _ContractCallRejection(
         'Total inputs plus read inputs exceeds transaction input limit.',
@@ -821,21 +882,80 @@ class RelayContractCallExecutor {
       tokenDeltaMap: accounting.tokenDeltaMap,
     );
 
-    final summaryContractContinuationAtoms = preparedSpendInputs.isEmpty
-        ? allOutputs
-              .where(
-                (o) =>
-                    !o.hasToken &&
-                    isContractContinuationOutput(
-                      burn: o.isBurn,
-                      branches: [for (final b in o.branches) HEX.encode(b)],
-                      paths: o.paths,
-                      spentContractRoots: <String>[contractRoot],
-                      excludedRoots: const <String>[],
-                    ),
-              )
-              .fold<BigInt>(BigInt.zero, (sum, o) => sum + o.value)
+    final verifiedSpentTokenRules = <String>{
+      universalStandardTransferRulesRootHex,
+      for (final r in tokenRulesByTokenId.values) r.toLowerCase(),
+    };
+    final executedWitnesses = <ExecutedContractWitnessDescriptor>[];
+    for (final pi in preparedSpendInputs) {
+      for (final w in pi.witnesses) {
+        if (w is! ContractWitnessSpec) continue;
+        final wRoot = w.artifact.rootHex.toLowerCase();
+        if ((pi.coin.hasToken && verifiedSpentTokenRules.contains(wRoot)) ||
+            ownsRoot(wRoot)) {
+          continue;
+        }
+        executedWitnesses.add(
+          ExecutedContractWitnessDescriptor(
+            contract: w.artifact.contract,
+            methodName: w.methodName,
+            root: wRoot,
+            methods: [for (final m in w.artifact.methods) m.name],
+            bindings: <String, Object?>{
+              for (final b in w.artifact.bindings) b.name: b.value,
+            },
+          ),
+        );
+      }
+    }
+
+    final fundFlow = _collectContractFundingFlow(
+      allOutputs: allOutputs,
+      contractRoot: contractRoot,
+      ownsRoot: ownsRoot,
+      tokenRulesByTokenId: tokenRulesByTokenId,
+    );
+    final summaryContractContinuationAtoms = executedWitnesses.isEmpty
+        ? fundFlow.lockedXpi
         : accounting.contractContinuationAtoms;
+    final referencedTokenIds = _collectReferencedTokenIds(
+      topArtifact: topArtifact,
+      preparedSpendInputs: preparedSpendInputs,
+      allOutputs: allOutputs,
+      tokenDeltas: accounting.tokenDeltas,
+    );
+    final tokenMetadataById = await _resolveVerifiedTokenMetadataMap(
+      intent: intent,
+      wallet: wallet,
+      tokenIds: referencedTokenIds,
+    );
+    final topArtifactDescriptor = ContractArtifactDescriptor(
+      contract: topArtifact.contract,
+      methods: [for (final m in topArtifact.methods) m.name],
+      bindings: <String, Object?>{
+        for (final b in topArtifact.bindings) b.name: b.value,
+      },
+    );
+    final effectiveMode = executedWitnesses.isEmpty ? 'fund' : mode;
+    final actionSummary = deriveContractCallActionSummary(
+      contractName: topArtifact.contract,
+      methodName: topMethodName,
+      artifact: topArtifactDescriptor,
+      executedWitnesses: executedWitnesses,
+      mode: effectiveMode,
+      xpiDeltaAtoms: accounting.xpiDeltaAtoms,
+      feeAtoms: feeAtoms,
+      contractContinuationAtoms: summaryContractContinuationAtoms,
+      tokenDeltas: [
+        for (final d in accounting.tokenDeltas)
+          (tokenId: d.tokenId, deltaAtoms: d.deltaAtoms),
+      ],
+      lockedInContractXpiAtoms: fundFlow.lockedXpi,
+      lockedInContractTokens: fundFlow.lockedTokens,
+      thirdPartyNativeOutAtoms: fundFlow.thirdPartyNative,
+      thirdPartyTokenOutCount: fundFlow.thirdPartyTokenCount,
+      tokenMetadataById: tokenMetadataById,
+    );
 
     final summary = RelayContractCallSummary(
       contractName: topArtifact.contract,
@@ -845,7 +965,7 @@ class RelayContractCallExecutor {
       methods: List<String>.unmodifiable(allMethodNames),
       contractInputCount: preparedSpendInputs.length,
       readCount: reads.length,
-      mode: mode,
+      mode: effectiveMode,
       feeAtoms: feeAtoms,
       maxFeeAtoms: maxFeeAtoms,
       estimatedCu: feeReq.transactionCostCu,
@@ -853,6 +973,12 @@ class RelayContractCallExecutor {
       contractSpendAtoms: accounting.contractSpendAtoms,
       contractContinuationAtoms: summaryContractContinuationAtoms,
       tokenDeltas: accounting.tokenDeltas,
+      tokenMetadataById: Map<String, VerifiedTokenMetadata>.unmodifiable(
+        tokenMetadataById,
+      ),
+      actionTitle: actionSummary.actionTitle,
+      contractDetailLabel: actionSummary.contractDetailLabel,
+      nftTokenIds: actionSummary.nftTokenIds,
       // Mobile Vase does not execute a local script VM; report honestly so the
       // approval sheet never displays a false "verified on device" badge.
       vmValidated: false,
@@ -955,6 +1081,174 @@ class RelayContractCallExecutor {
       actualSpendAtoms: actualOutflow,
       actualTokenSpendAtoms: actualTokenOutflows,
     );
+  }
+
+  ({
+    BigInt lockedXpi,
+    List<({String tokenId, BigInt value})> lockedTokens,
+    BigInt thirdPartyNative,
+    int thirdPartyTokenCount,
+  })
+  _collectContractFundingFlow({
+    required List<V2Output> allOutputs,
+    required String contractRoot,
+    required bool Function(String rootHex) ownsRoot,
+    required Map<String, String> tokenRulesByTokenId,
+  }) {
+    var lockedXpi = BigInt.zero;
+    final lockedTokenMap = <String, BigInt>{};
+    var thirdPartyNative = BigInt.zero;
+    final thirdPartyTokenIds = <String>{};
+
+    for (final out in allOutputs) {
+      if (out.isBurn) continue;
+      if (_isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) {
+        continue;
+      }
+      final excluded = <String>[];
+      if (out.hasToken && out.tokenId != null) {
+        final tid = HEX.encode(out.tokenId!).toLowerCase();
+        final rules = tokenRulesByTokenId[tid];
+        if (rules != null) {
+          excluded.add(rules);
+        } else {
+          excluded.add(universalStandardTransferRulesRootHex);
+        }
+      }
+      for (final b in out.branches) {
+        final h = HEX.encode(b).toLowerCase();
+        if (ownsRoot(h)) excluded.add(h);
+      }
+      final lockedInContract = isContractContinuationOutput(
+        burn: out.isBurn,
+        branches: [for (final b in out.branches) HEX.encode(b)],
+        paths: out.paths,
+        spentContractRoots: <String>[contractRoot],
+        excludedRoots: excluded,
+      );
+      if (out.hasToken && out.tokenId != null) {
+        final tid = HEX.encode(out.tokenId!).toLowerCase();
+        if (lockedInContract) {
+          lockedTokenMap[tid] = (lockedTokenMap[tid] ?? BigInt.zero) + out.value;
+        } else if (out.value > BigInt.zero) {
+          thirdPartyTokenIds.add(tid);
+        }
+      } else if (lockedInContract) {
+        lockedXpi += out.value;
+      } else if (out.value > BigInt.zero) {
+        thirdPartyNative += out.value;
+      }
+    }
+
+    return (
+      lockedXpi: lockedXpi,
+      lockedTokens: [
+        for (final entry in lockedTokenMap.entries)
+          if (entry.value > BigInt.zero)
+            (tokenId: entry.key, value: entry.value),
+      ],
+      thirdPartyNative: thirdPartyNative,
+      thirdPartyTokenCount: thirdPartyTokenIds.length,
+    );
+  }
+
+  Set<String> _collectReferencedTokenIds({
+    required LotusContractArtifact topArtifact,
+    required List<ContractSpendInput> preparedSpendInputs,
+    required List<V2Output> allOutputs,
+    required List<RelayTokenDelta> tokenDeltas,
+  }) {
+    final ids = <String>{};
+    const zeroHex =
+        '0000000000000000000000000000000000000000000000000000000000000000';
+    void addHex(Object? v) {
+      if (v is String && RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(v)) {
+        final lower = v.toLowerCase();
+        if (lower != zeroHex) ids.add(lower);
+      }
+    }
+
+    for (final d in tokenDeltas) {
+      addHex(d.tokenId);
+    }
+    for (final o in allOutputs) {
+      if (o.hasToken && o.tokenId != null) addHex(HEX.encode(o.tokenId!));
+    }
+    void addArtifact(LotusContractArtifact art) {
+      for (final b in art.bindings) {
+        if (b.type == 'TokenId' ||
+            b.name == 'nft_token' ||
+            b.name == 'quote_token') {
+          addHex(b.value);
+        }
+      }
+    }
+
+    addArtifact(topArtifact);
+    for (final pi in preparedSpendInputs) {
+      if (pi.coin.hasToken && pi.coin.tokenId != null) {
+        addHex(HEX.encode(pi.coin.tokenId!));
+      }
+      for (final w in pi.witnesses) {
+        if (w is ContractWitnessSpec) addArtifact(w.artifact);
+      }
+    }
+    return ids;
+  }
+
+  Future<Map<String, VerifiedTokenMetadata>> _resolveVerifiedTokenMetadataMap({
+    required Map<String, Object?> intent,
+    required Wallet wallet,
+    required Set<String> tokenIds,
+  }) async {
+    final result = <String, VerifiedTokenMetadata>{};
+    final rawBundles = intent['tokenMetadata'];
+    if (rawBundles is List) {
+      for (final rawBundle in rawBundles) {
+        final verified = verifyCryptographicTokenMetadataBundle(rawBundle);
+        if (verified != null) {
+          result[verified.tokenId] = verified.metadata;
+        }
+      }
+    }
+    for (final tid in tokenIds) {
+      if (result.containsKey(tid)) continue;
+      if (resolveTokenMetadata != null) {
+        try {
+          final resolved = await resolveTokenMetadata!(tid);
+          if (resolved != null) {
+            final sanitized = sanitizeVerifiedTokenMetadata(
+              name: resolved.name,
+              symbol: resolved.symbol,
+              decimals: resolved.decimals,
+              standard: resolved.standard,
+              isNft: resolved.isNft,
+            );
+            if (sanitized != null) {
+              result[tid] = sanitized;
+              continue;
+            }
+          }
+        } catch (_) {}
+      }
+      final chronik = wallet.chronik;
+      if (chronik != null) {
+        try {
+          final meta = await chronik.fetchAssetMetadata(tid);
+          if (meta != null) {
+            final sanitized = sanitizeVerifiedTokenMetadata(
+              name: meta.hasName() ? meta.name : null,
+              symbol: meta.hasSymbol() ? meta.symbol : null,
+              decimals: meta.hasDecimals() ? meta.decimals : null,
+            );
+            if (sanitized != null) {
+              result[tid] = sanitized;
+            }
+          }
+        } catch (_) {}
+      }
+    }
+    return result;
   }
 
   RelayCoinResolver? _chronikCoinResolver(Wallet wallet) {
@@ -1992,9 +2286,9 @@ String _parseLotusTokenIdHex(Object raw, String caip2, String label) {
     final suffix = trimmed.substring(prefix.length).toLowerCase();
     if (RegExp(r'^[0-9a-f]{64}$').hasMatch(suffix)) return suffix;
   }
-  // Also accept generic `bip122:<ref>/lotus-token:<64-hex>` matching CAIP-19.
+  // Also accept generic `bip122:<ref>/lotus-token:<64-hex>` or `/lrc20:<64-hex>` matching CAIP-19.
   final match = RegExp(
-    r'^[^/]+/lotus-token:([0-9a-fA-F]{64})$',
+    r'^[^/]+/(?:lotus-token|lrc20):([0-9a-fA-F]{64})$',
   ).firstMatch(trimmed);
   if (match != null) return match.group(1)!.toLowerCase();
   throw _ContractCallRejection('Invalid Lotus token asset at $label.');

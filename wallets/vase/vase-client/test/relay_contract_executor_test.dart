@@ -989,9 +989,12 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('-1.0025 XPI'), findsOneWidget);
-        expect(find.text('+500'), findsOneWidget);
-        expect(find.text('LimitOrder.fill'), findsOneWidget);
+        expect(find.text('+500 units'), findsOneWidget);
         expect(find.text('Fill order #42'), findsOneWidget);
+        expect(find.text('LimitOrder.fill()'), findsNothing);
+        await tester.tap(find.text('Details'));
+        await tester.pumpAndSettle();
+        expect(find.text('LimitOrder.fill()'), findsOneWidget);
 
         await tester.tap(find.byKey(const ValueKey('relay-contract-approve')));
         await tester.pump();
