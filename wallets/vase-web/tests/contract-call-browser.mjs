@@ -641,12 +641,12 @@ try {
   const swapResp = await sendContractCallViaPopup(swapRequest, {
     expectApproval: true,
     inspectApproval: async (popup) => {
-      await popup.getByRole('heading', { name: 'Approve AcyclicController.swap()' }).waitFor();
+      await popup.getByRole('heading', { name: /Buy 400 units of .* for 0\.5 XPI/ }).waitFor();
       swapApprovalText = await popup.locator('.checkout-summary-card').innerText();
       // Assert approval sheet displays both net XPI outflow and net +400 token gain!
       assert.match(swapApprovalText, /Your XPI change/);
       assert.match(swapApprovalText, /-0\.\d+ XPI/);
-      assert.match(swapApprovalText, /\+400 token atoms/);
+      assert.match(swapApprovalText, /\+400 units/);
     },
   });
   assert.ok(swapResp.result?.txid, `Expected 3-input AMM swap success, got ${JSON.stringify(swapResp)}`);
@@ -720,12 +720,12 @@ try {
   const orderResp = await sendContractCallViaPopup(orderFillRequest, {
     expectApproval: true,
     inspectApproval: async (popup) => {
-      await popup.getByRole('heading', { name: 'Approve TokenLimitOrder.fill()' }).waitFor();
+      await popup.getByRole('heading', { name: /Sell 400 units of .* for 0\.5 XPI/ }).waitFor();
       orderApprovalText = await popup.locator('.checkout-summary-card').innerText();
-      // Assert approval sheet displays positive net XPI gain AND -400 token atoms outflow!
+      // Assert approval sheet displays positive net XPI gain AND -400 token outflow!
       assert.match(orderApprovalText, /Your XPI change/);
       assert.match(orderApprovalText, /\+0\.\d+ XPI/);
-      assert.match(orderApprovalText, /-400 token atoms/);
+      assert.match(orderApprovalText, /-400 units/);
     },
   });
   assert.ok(orderResp.result?.txid, `Expected token-funded limit-order fill success, got ${JSON.stringify(orderResp)}`);
@@ -964,7 +964,7 @@ try {
     {
       expectApproval: true,
       inspectApproval: async (popup) => {
-        await popup.getByRole('heading', { name: 'Approve TokenLimitOrder.cancel()' }).waitFor();
+        await popup.getByRole('heading', { name: /Cancel order and reclaim 1\.2 XPI|Receive 1\.\d+ XPI from contract/ }).waitFor();
         cancelApprovalText = await popup.locator('.checkout-summary-card').innerText();
         // HolderWallet<identityPubHex> is wallet-owned: net XPI change is positive (+1.2 XPI - fee)!
         assert.match(cancelApprovalText, /Your XPI change/);
