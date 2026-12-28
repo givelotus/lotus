@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n"
 
 const { t, n } = useI18n({ useScope: "global" })
 
-const SNOWSTORM_PAPER = '/research/papers/snowstorm-0.3.pdf'
+const SNOWSTORM_PAPER = '/research/papers/snowstorm-0.3.1.pdf'
 
 // Table 1 of the paper: transactions per second, bytes per committed
 // transaction, mean seconds to inclusion.

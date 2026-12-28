@@ -230,7 +230,7 @@ useSeoMeta({
             </template>
           </i18n-t>
           <div class="stack-links">
-            <a href="/research/papers/snowstorm-0.3.pdf" target="_blank" rel="noopener noreferrer">{{ t('home.stack.execution.linkSnowstormPaper') }}</a>
+            <a href="/research/papers/snowstorm-0.3.1.pdf" target="_blank" rel="noopener noreferrer">{{ t('home.stack.execution.linkSnowstormPaper') }}</a>
             <NuxtLink :to="lp('/research/#snowstorm')">{{ t('home.stack.execution.linkBenchmarks') }}</NuxtLink>
             <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">{{ t('home.stack.execution.linkSource') }}</a>
           </div>
