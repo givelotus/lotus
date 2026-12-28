@@ -119,11 +119,12 @@ test('Offline unlock does not crash inspectMode and LiveWallet shows indexer-off
   assert.match(live, /cachedCheckpointBalanceSnapshot\(props\.checkpoint\)/);
 });
 
-test('AccountWalletPanel displays signed-in Lotus email and stays signed in after backup', () => {
+test('AccountWalletPanel displays signed-in Lotus email, stays signed in after backup, and auto-downloads single backup', () => {
   const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
   assert.match(panel, /data-testid="lotus-signed-in-email"/);
   assert.match(panel, /async function loadSignedInAccount\(\)/);
-  assert.match(panel, /if \(name === 'backup'\)\s*\{[\s\S]*?confirmBackup\.value = false;/);
+  assert.match(panel, /if \(name === 'backup'\)\s*\{[\s\S]*?void loadSignedInAccount\(\);/);
+  assert.match(panel, /availableBackups\.value\.length === 1[\s\S]*?props\.perform\('restore'/);
 });
 
 test('AccountWalletPanel defaults existing unnamed wallets to Default for backwards compatibility', () => {

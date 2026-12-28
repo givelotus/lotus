@@ -132,8 +132,6 @@ async function backUp(page) {
   await settings(page); await signIn(page);
   const action = page.getByTestId('lotus-wallet-backup');
   await action.waitFor();
-  assert.equal(await action.isEnabled(), false);
-  await page.getByLabel('I choose to upload this encrypted backup to my Lotus account.').check();
   await action.click();
   await page.getByTestId('lotus-wallet-status').filter({ hasText: 'Encrypted backup verified' }).waitFor();
 }
@@ -219,10 +217,7 @@ try {
   const secondAccount = await accountRequest(b.page, 'account');
   assert.equal(secondAccount.status, 200);
   assert.equal(secondAccount.data.accountId, accountId, 'The two devices did not share an account.');
-  const select = b.page.getByLabel('Encrypted wallet to restore');
-  await select.waitFor();
-  assert.equal(await select.locator('option').count(), 1, 'Smoke account must have created exactly one test backup.');
-  await openAccountWalletReady(b.page, 'lotus-wallet-restore');
+  await exact(b.page, 'Receive').waitFor({ timeout: 20000 });
   assert.ok((await receive(b.page)) === identity, 'Restored wallet identity differs.');
   await passkey(b.page, '-B'); await backUp(b.page);
 

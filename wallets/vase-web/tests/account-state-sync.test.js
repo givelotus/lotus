@@ -197,3 +197,131 @@ test('StateCiphertext sync pushes contacts, notes, and pending gift labels and r
     }
   });
 });
+
+test('ensureInitialAccountBackup auto-uploads rev 0, respects deleted flag, and never overwrites a mismatched local seed', async () => {
+  await withVite(async ({ syncMod, envMod, localMod, contactsMod, netMod }) => {
+    installMemoryLocalStorage();
+    const checkpoint = 'cc'.repeat(32);
+    const chainId = '35'.repeat(32);
+    const accountId = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
+    const sessionId = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+    const credential = {
+      kind: 'opaque-export',
+      credentialId: '11111111-1111-4111-a111-111111111111',
+      keyEpoch: 1,
+      secret: new Uint8Array(64).fill(9),
+    };
+    const auth = { accountId, sessionId, credentialId: credential.credentialId, keyEpoch: 1, credentialEpoch: 1 };
+    const chain = { ProfileID: 'lotus-testnet', ChainID: chainId, Genesis: netMod.anyChain, Checkpoint: netMod.anyChain };
+    const seed = new Uint8Array(32).fill(55);
+    const binding = { AccountID: accountId, ...chain };
+    const scope = { ...binding, WalletID: await envMod.deriveAccountWalletId(binding, seed) };
+    const initialEnvelope = await envMod.createWalletEnvelope(scope, seed, credential);
+
+    let remoteRecord = null;
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async (url, init = {}) => {
+      const path = String(url);
+      const method = (init.method || 'GET').toUpperCase();
+      if (method === 'GET' && path.endsWith('/api/v1/backup-profiles')) {
+        return Response.json({ profiles: [chain] });
+      }
+      if (method === 'PUT' && path.includes('/api/v1/backups/')) {
+        const body = JSON.parse(init.body);
+        const currentRev = remoteRecord?.revision ?? 0;
+        if (body.expectedRevision !== currentRev) {
+          return new Response(JSON.stringify({ error: 'conflict' }), { status: 409 });
+        }
+        remoteRecord = { scope, revision: currentRev + 1, credentialEpoch: 1, deleted: false, envelope: body.envelope };
+        return Response.json(remoteRecord);
+      }
+      if (method === 'GET' && path.includes('/api/v1/backups/')) {
+        if (!remoteRecord) return new Response(JSON.stringify({ error: 'not found' }), { status: 404 });
+        return Response.json(remoteRecord);
+      }
+      throw new Error(`Unexpected fetch ${method} ${path}`);
+    };
+
+    try {
+      const authority = {
+        account: async () => auth,
+        assertion: async () => ({ ...auth, token: 'test-assertion-token', expiresAt: new Date(Date.now() + 60_000).toISOString() }),
+      };
+
+      // 1. Unsynced local wallet (revision 0) auto-uploads to rev 1 and embeds local contacts.
+      const unlocked = await localMod.saveAccountWallet(scope, initialEnvelope, credential, {
+        slot: checkpoint,
+        expected: null,
+        revision: 0,
+        synced: false,
+      });
+      const bobAddr = 'txpi1q9x30z7rz52c97jwc2j79w76y7l3ny54nlvd4ew';
+      contactsMod.saveContact(checkpoint, bobAddr, 'Bob');
+
+      const uploaded = await syncMod.ensureInitialAccountBackup({
+        auth,
+        authority,
+        chain,
+        checkpoint,
+        seed: unlocked.seed,
+        dek: unlocked.dek,
+        credential,
+      });
+      assert.equal(uploaded.synced, true);
+      assert.equal(uploaded.revision, 1);
+      assert.equal(localMod.inspectAccountWallet(checkpoint).revision, 1);
+
+      // 2. Explicitly deleted local record must NOT be silently re-uploaded.
+      const current = localMod.inspectAccountWallet(checkpoint);
+      const deletedUnlock = await localMod.saveAccountWallet(scope, current.envelope, credential, {
+        slot: checkpoint,
+        expected: current,
+        revision: 2,
+        synced: true,
+        deleted: true,
+      });
+      const skipped = await syncMod.ensureInitialAccountBackup({
+        auth,
+        authority,
+        chain,
+        checkpoint,
+        seed: deletedUnlock.seed,
+        dek: deletedUnlock.dek,
+        credential,
+      });
+      assert.deepEqual(skipped, { skipped: true, reason: 'deleted' });
+
+      // 3. pullAccountStateFromCloud must refuse a remote envelope whose decrypted seed differs from the local seed.
+      installMemoryLocalStorage();
+      const restoredLocal = await localMod.saveAccountWallet(scope, initialEnvelope, credential, {
+        slot: checkpoint,
+        expected: null,
+        revision: 1,
+        synced: true,
+        deleted: false,
+      });
+      const otherSeed = new Uint8Array(32).fill(99);
+      remoteRecord = { scope, revision: 2, credentialEpoch: 1, deleted: false, envelope: initialEnvelope };
+
+      const mismatch = await syncMod.pullAccountStateFromCloud({
+        auth,
+        authority,
+        chain,
+        checkpoint,
+        seed: otherSeed,
+        credential,
+      });
+      assert.deepEqual(mismatch, { skipped: true, reason: 'seed-mismatch' });
+      assert.equal(localMod.inspectAccountWallet(checkpoint).revision, 1, 'local wallet must never be overwritten on seed mismatch');
+
+      unlocked.seed.fill(0);
+      unlocked.dek.fill(0);
+      deletedUnlock.seed.fill(0);
+      deletedUnlock.dek.fill(0);
+      restoredLocal.seed.fill(0);
+      restoredLocal.dek.fill(0);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
+});

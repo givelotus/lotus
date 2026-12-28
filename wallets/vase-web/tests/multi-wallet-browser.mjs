@@ -465,19 +465,10 @@ try {
   }
   await signInAccountForm(pageA);
 
-  // Restore picker must show "Default (<shortId>) · revision 1"
-  const restoreSelectA = pageA.getByLabel('Encrypted wallet to restore');
-  await restoreSelectA.waitFor({ timeout: 15000 });
-  const restoreLabelA = (await restoreSelectA.textContent())?.trim() || '';
-  assert.match(
-    restoreLabelA,
-    new RegExp(`Default \\(${legacyWalletId.slice(0, 8)}\\) · revision 1`),
-    `Expected legacy unnamed wallet to show as Default, got: ${restoreLabelA}`,
-  );
-  await pageA.getByTestId('lotus-wallet-restore').click();
+  // Single backup in cloud must auto-download and open immediately (no manual restore click!)
   await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
   const defaultWalletAddr = await readReceiveAddress(pageA);
-  console.log('  ✓ Session A restored legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
+  console.log('  ✓ Session A auto-downloaded legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
 
   console.log('QA Step 2: Session A opens Account & Security (NO re-login!), verifies "Default", renames to "Main Wallet" & backs up');
   await openAccountAndSecurity(pageA);
@@ -491,7 +482,6 @@ try {
   assert.equal(await nameInputA.inputValue(), 'Default', 'Name input should pre-fill "Default" for unnamed legacy wallet');
 
   await nameInputA.fill('Main Wallet');
-  await pageA.getByLabel('I choose to upload this encrypted backup to my Lotus account.').check();
   await pageA.getByTestId('lotus-wallet-backup').click();
   await pageA.getByTestId('lotus-wallet-status').filter({ hasText: 'Encrypted backup verified (revision 2)' }).waitFor({ timeout: 15000 });
   // Must stay signed in after backup AND show updated name in the list!

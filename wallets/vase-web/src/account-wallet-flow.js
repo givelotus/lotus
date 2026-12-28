@@ -422,9 +422,29 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       try {
         const binding={AccountID:auth.accountId,...chain};
         const scope={...binding,WalletID:await deriveAccountWalletId(binding,seed)};
-        const envelope=await createWalletEnvelope(scope,seed,credential);
+        const cleanName=normalizeWalletName(walletName || '');
+        const stateBundle=cleanName ? buildVaseStateBundleBytes({checkpoint,walletName:cleanName}) : undefined;
+        let envelope=await createWalletEnvelope(scope,seed,credential,{stateBundle});
+        let revision=0;
+        let synced=false;
+        if(backupNow) {
+          ensureCurrent();
+          try {
+            const remote=await api.put(scope,0,envelope);
+            const readback=await api.get(scope);
+            if(readback.revision===remote.revision && await walletEnvelopeDigest(readback.envelope)===await walletEnvelopeDigest(envelope)) {
+              envelope=readback.envelope;
+              revision=readback.revision;
+              synced=true;
+            }
+          } catch {
+            // Non-fatal: keep the newly created wallet locally (revision 0) and
+            // auto-backup on next online unlock rather than failing wallet creation.
+          }
+        }
         ensureCurrent();
-        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision:0,synced:false,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
+        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision,synced,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
+        if(cleanName) setStoredWalletName(checkpoint,cleanName);
         ensureCurrent();
         return opened;
       } finally {seed.fill(0);}
@@ -436,6 +456,54 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       ensureCurrent();
       opened=await migrateAccountWallet(checkpoint,legacyPassword,scope,credential,legacySeed);
       if(!equalSeed(opened.seed,legacySeed)) throw new Error('Account migration did not preserve the open wallet.');
+      ensureCurrent();
+      if(backupNow) {
+        const migratedRecord=inspectAccountWallet(checkpoint);
+        if(migratedRecord && sameWalletScope(migratedRecord.scope,scope) && migratedRecord.revision===0 && !migratedRecord.deleted) {
+          try {
+            await api.qualify();
+            ensureCurrent();
+            let envelope=migratedRecord.envelope;
+            const localState=collectLocalWalletState(checkpoint);
+            const hasStatePayload=Boolean(localState.walletName)
+              || localState.contactRecords.length > 0 || localState.txNotes.length > 0
+              || localState.pendingGifts.length > 0 || localState.pendingSwaps.length > 0
+              || localState.blockedSenders.length > 0 || Boolean(localState.passwordRecipesVault);
+            if(hasStatePayload) {
+              const stateBytes=buildVaseStateBundleBytes({
+                checkpoint,
+                walletName:localState.walletName,
+                contactRecords:localState.contactRecords,
+                txNotes:localState.txNotes,
+                shippingProfile:localState.shippingProfile,
+                pendingGifts:localState.pendingGifts,
+                pendingSwaps:localState.pendingSwaps,
+                blockedSenders:localState.blockedSenders,
+                preferences:localState.preferences,
+                passwordRecipesVault:localState.passwordRecipesVault,
+              });
+              envelope=await updateWalletEnvelopeState(scope,envelope,opened,stateBytes);
+            }
+            const remote=await api.put(scope,0,envelope);
+            const readback=await api.get(scope);
+            if(readback.revision===remote.revision && await walletEnvelopeDigest(readback.envelope)===await walletEnvelopeDigest(envelope)) {
+              ensureCurrent();
+              const syncedOpened=await saveAccountWallet(scope,readback.envelope,credential,{
+                slot:checkpoint,
+                expected:migratedRecord,
+                revision:readback.revision,
+                synced:true,
+                passkeyCredentials:migratedRecord.passkeyCredentials,
+              });
+              clearUnlocked(opened);
+              opened=syncedOpened;
+            }
+          } catch {
+            // Non-fatal (including 409 if this exact wallet already exists on the
+            // server): preserve the locally migrated wallet untouched.
+          }
+        }
+      }
       ensureCurrent();
       return opened;
     }
@@ -491,7 +559,6 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       return 'Restored the verified server revision '+remote.revision+'.';
     }
     if(action==='backup') {
-      if(!confirm) throw new Error('Choose to back up your encrypted wallet first.');
       await api.qualify();
       ensureCurrent();
       if(walletName !== undefined) {
