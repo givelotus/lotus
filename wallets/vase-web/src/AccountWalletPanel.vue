@@ -30,7 +30,6 @@ const confirmRemoteRecovery=ref(false);
 const confirmUnreadableReplacement=ref(false);
 const confirmRefresh=ref(false);
 const label=ref('');
-const confirmBackup=ref(false);
 const confirmDelete=ref(false);
 const walletNameInput=ref('');
 const newWalletName=ref('');
@@ -108,7 +107,7 @@ function clearCredentials() {
   previousTestnetBackup.value=false;
   password.value=legacyPassword.value=recoveryCode.value=newPassword.value=newPasswordConfirmation.value=signupPassword.value=signupConfirm.value='';
   confirmPasswordChange.value=false;
-  confirmBackup.value=confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
+  confirmDelete.value=confirmRefresh.value=confirmPrevious.value=false;
   confirmRemoteRecovery.value=confirmUnreadableReplacement.value=false;
   confirmCreateNamed.value=confirmSwitchWallet.value=false;
   switchTargetId.value='';
@@ -243,10 +242,27 @@ function authenticate(method) {
         backups.value=found.backups;
         previousTestnetBackup.value=found.previousTestnet;
         selected.value=(recovering.value?backups.value:availableBackups.value)[0]?.scope.WalletID || '';
-        if (!recovering.value && !availableBackups.value.length && !previousTestnetBackup.value && freshPassword.value && !props.legacy) {
-          await props.perform('create', { auth: auth.value, authority, credential: getCredential(), check, busyOwner });
-          check();
-          dispose();
+        if (!recovering.value && !previousTestnetBackup.value && !props.legacy) {
+          if (!availableBackups.value.length && freshPassword.value) {
+            await props.perform('create', { auth: auth.value, authority, credential: getCredential(), check, busyOwner });
+            check();
+            dispose();
+          } else if (availableBackups.value.length === 1) {
+            await props.perform('restore', {
+              auth: auth.value,
+              authority,
+              credential: getCredential(),
+              selected: availableBackups.value[0],
+              check,
+              busyOwner,
+            });
+            check();
+            dispose();
+          } else {
+            status.value = availableBackups.value.length
+              ? 'Choose the encrypted wallet you want to open.'
+              : 'No encrypted backups exist on this network.';
+          }
         } else {
           status.value=(recovering.value?backups.value:availableBackups.value).length
             ? 'Choose the encrypted wallet you want to restore.'
@@ -287,7 +303,7 @@ function action(name) {
       selected:name==='switch-wallet'?switchTargetBackup.value:selectedBackup.value,
       walletName:name==='create-named'?newWalletName.value:name==='backup'?walletNameInput.value:undefined,
       legacyPassword:legacyPassword.value,recoveryCode:recoveryCode.value,
-      confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?confirmBackup.value:name==='delete-backup'?confirmDelete.value:name==='switch-wallet'?confirmSwitchWallet.value:name==='create-named'?(localWallet.value?confirmCreateNamed.value:true):['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
+      confirm:name==='recover-account-server'?confirmRemoteRecovery.value:name==='backup'?true:name==='delete-backup'?confirmDelete.value:name==='switch-wallet'?confirmSwitchWallet.value:name==='create-named'?(localWallet.value?confirmCreateNamed.value:true):['refresh','restore-current'].includes(name)?confirmRefresh.value:name==='recover-previous'?confirmPrevious.value:name==='change-password'?confirmPasswordChange.value:confirmation.value==='REMOVE',
       allowUnreadableReplacement:confirmUnreadableReplacement.value,
       email:email.value,newPassword:newPassword.value,reportProgress:text=>{check();status.value=text;},
       passkey:label.value,removeCredentialId:removeCredentialId.value};
@@ -301,7 +317,6 @@ function action(name) {
         status.value=name==='backup'? 'Encrypted backup verified (revision '+result+').'
           :name==='delete-backup'?'Server backup deleted. Your local wallet remains available.':String(result);
         if (name === 'backup') {
-          confirmBackup.value = false;
           void loadSignedInAccount();
           try {
             const found = await inspectCloudWallets(authority, auth.value, props.chain, { credential: getCredential() });
@@ -688,14 +703,13 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
             <section class="account-card" aria-labelledby="account-card-current">
               <div class="account-card-header">
                 <h3 id="account-card-current" class="account-card-title">This wallet</h3>
-                <span class="account-card-pill">{{ record.revision > 0 && !record.deleted ? `rev ${record.revision}` : 'Not backed up' }}</span>
+                <span class="account-card-pill">{{ record.revision > 0 && !record.deleted ? `Backed up · rev ${record.revision}` : 'Not backed up' }}</span>
               </div>
               <div class="field">
                 <label for="lotus-wallet-name-input">Wallet name (encrypted in backup)</label>
                 <input id="lotus-wallet-name-input" v-model="walletNameInput" data-testid="lotus-wallet-name-input" type="text" maxlength="64" autocomplete="off" data-lpignore="true" data-1p-ignore="true" placeholder="Default (e.g. Main Wallet, Mining, Savings)">
               </div>
-              <label class="backup-consent"><input v-model="confirmBackup" type="checkbox"> <span>I choose to upload this encrypted backup to my Lotus account.</span></label>
-              <button type="button" class="account-card-cta" data-testid="lotus-wallet-backup" :disabled="busy||!confirmBackup" @click="action('backup')">Back up to Lotus account</button>
+              <button type="button" class="account-card-cta" data-testid="lotus-wallet-backup" :disabled="busy" @click="action('backup')">{{ record.revision > 0 && !record.deleted ? 'Save name & sync' : 'Back up to Lotus account' }}</button>
             </section>
 
             <section class="account-card" data-testid="lotus-cloud-wallets" aria-labelledby="account-card-wallets">

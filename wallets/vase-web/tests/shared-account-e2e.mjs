@@ -180,8 +180,6 @@ async function optInBackup(page, identity) {
   await walletPassword(page, identity);
   const button = page.getByTestId('lotus-wallet-backup');
   await button.waitFor();
-  assert.equal(await button.isEnabled(), false, 'Backup must require explicit opt-in.');
-  await page.getByLabel('I choose to upload this encrypted backup to my Lotus account.').check();
   await button.click();
   await page.getByTestId('lotus-wallet-status').filter({ hasText: 'Encrypted backup verified' }).waitFor();
 }
@@ -277,8 +275,8 @@ async function selectUiWalletOption(page, label, walletId) {
   await page.getByLabel(label).click();
   await page.getByRole('option', { name: new RegExp(walletId.slice(0, 8)) }).click();
 }
-  await selectUiWalletOption(b.page, 'Encrypted wallet to restore', scope.WalletID);
-  await openAccountWalletReady(b.page, 'lotus-wallet-restore');
+  // Single cloud backup auto-downloads on sign-in into an empty browser.
+  await exactButton(b.page, 'Receive').waitFor({ timeout: 20000 });
   assert.ok((await address(b.page)) === firstAddress, 'Device B did not restore the same wallet.');
   await addPasskey(b.page, fixture, 'Fixture device B');
   await optInBackup(b.page, fixture);
@@ -473,8 +471,7 @@ async function selectUiWalletOption(page, label, walletId) {
   const changedDevice = await device({ prf: false });
   const trafficChanged = observeWalletTraffic(changedDevice.context, origins, [fixture.password, fixture.newPassword, code]);
   await openWallet(changedDevice.page); await walletPassword(changedDevice.page, changed);
-  await selectUiWalletOption(changedDevice.page, 'Encrypted wallet to restore', scope.WalletID);
-  await openAccountWalletReady(changedDevice.page, 'lotus-wallet-restore');
+  await exactButton(changedDevice.page, 'Receive').waitFor({ timeout: 20000 });
   assert.ok((await address(changedDevice.page)) === firstAddress, 'Password rotation changed recovered wallet identity.');
 
   // Account reset is intentionally not wallet recovery. An account reset
@@ -497,8 +494,6 @@ async function selectUiWalletOption(page, label, walletId) {
   await backupGet(emailDevice.context, path, stableSubject.token, 401);
   const reset = { ...changed, password: resetPassword };
   await openWallet(resetDevice.page); await walletPassword(resetDevice.page, reset);
-  await selectUiWalletOption(resetDevice.page, 'Encrypted wallet to restore', scope.WalletID);
-  await resetDevice.page.getByTestId('lotus-wallet-restore').click();
   await resetDevice.page.locator('.account-wallet-panel [role="alert"]').waitFor();
   assert.equal(await exactButton(resetDevice.page, 'Receive').count(), 0, 'Reset credential must not unlock old ciphertext.');
   await exactButton(resetDevice.page, 'Recover with Recovery Code after account reset').click();

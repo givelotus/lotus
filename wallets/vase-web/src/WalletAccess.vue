@@ -1618,20 +1618,39 @@ async function performAccount(action,args) {
         checkpoint: checkpoint.value,
         dek: new Uint8Array(opened.dek),
       };
-      if (action === 'unlock' && retained?.credential) {
+      if (action === 'unlock' && retained?.credential && accountRecord.value && !accountRecord.value.deleted) {
         const pullSnap = sessionAccountSync;
         const pullSeed = opened.seed;
         const pullCred = retained.credential;
+        const needsInitialBackup = accountRecord.value.revision === 0;
         void loadAccountStateSync()
-          .then(({ pullAccountStateFromCloud }) => pullAccountStateFromCloud({
-            auth: pullSnap.auth,
-            authority: pullSnap.authority,
-            chain: pullSnap.chain,
-            checkpoint: pullSnap.checkpoint,
-            seed: pullSeed,
-            credential: pullCred,
-          }))
-          .then(() => { walletNameVersion.value += 1; })
+          .then(({ ensureInitialAccountBackup, pullAccountStateFromCloud }) => (
+            needsInitialBackup
+              ? ensureInitialAccountBackup({
+                  auth: pullSnap.auth,
+                  authority: pullSnap.authority,
+                  chain: pullSnap.chain,
+                  checkpoint: pullSnap.checkpoint,
+                  seed: pullSeed,
+                  dek: pullSnap.dek,
+                  credential: pullCred,
+                })
+              : pullAccountStateFromCloud({
+                  auth: pullSnap.auth,
+                  authority: pullSnap.authority,
+                  chain: pullSnap.chain,
+                  checkpoint: pullSnap.checkpoint,
+                  seed: pullSeed,
+                  credential: pullCred,
+                })
+          ))
+          .then((res) => {
+            if (res?.synced || res?.pulled) {
+              try { inspectMode(); } catch { /* ignore */ }
+              walletNameVersion.value += 1;
+              if (res.synced) void refreshCloudWallets();
+            }
+          })
           .catch(() => {});
       }
     }

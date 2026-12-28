@@ -5,7 +5,7 @@
 // inside the wallet envelope's AEAD-encrypted StateCiphertext across devices.
 
 import { BackupServiceError, createBackupClient } from './account-backup-client.js';
-import { unlockWalletEnvelope, updateWalletEnvelopeState } from './account-wallet-envelope.js';
+import { unlockWalletEnvelope, updateWalletEnvelopeState, walletEnvelopeDigest } from './account-wallet-envelope.js';
 import { inspectAccountWallet, saveAccountWalletStateRevision } from './account-wallet-local.js';
 import {
   applyVasePairingBundleData,
@@ -105,10 +105,16 @@ export async function syncAccountStateToCloud({
   }
 }
 
+function equalSeed(a, b) {
+  return a instanceof Uint8Array && b instanceof Uint8Array && a.length === b.length
+    && a.every((byte, index) => byte === b[index]);
+}
+
 /**
  * Checks if the cloud backup has a newer revision than the local cached record;
- * if so, fetches it, decrypts `StateCiphertext`, merges it into local storage,
- * and advances the local record revision.
+ * if so, fetches it, verifies the decrypted seed matches the local wallet's seed
+ * (never overwriting a different local wallet), merges `StateCiphertext`, and
+ * advances the local record revision.
  */
 export async function pullAccountStateFromCloud({
   auth,
@@ -123,7 +129,7 @@ export async function pullAccountStateFromCloud({
     return { skipped: true };
   }
   const record = inspectAccountWallet(checkpoint);
-  if (!record || record.deleted || record.revision < 1) {
+  if (!record || record.deleted) {
     return { skipped: true };
   }
 
@@ -135,6 +141,9 @@ export async function pullAccountStateFromCloud({
       return { upToDate: true, revision: record.revision };
     }
     unlocked = await unlockWalletEnvelope(remote.scope, remote.envelope, credential);
+    if (!equalSeed(unlocked.seed, seed)) {
+      return { skipped: true, reason: 'seed-mismatch' };
+    }
     let applied = null;
     if (unlocked.stateBundle instanceof Uint8Array && unlocked.stateBundle.byteLength > 0) {
       applied = await applyEncryptedStateBundle(checkpoint, seed, unlocked.stateBundle, { storage });
@@ -148,6 +157,80 @@ export async function pullAccountStateFromCloud({
   } finally {
     unlocked?.seed?.fill?.(0);
     unlocked?.dek?.fill?.(0);
+    api.close();
+  }
+}
+
+/**
+ * Automatically uploads an initial encrypted backup (CAS expectedRevision = 0)
+ * for an existing Lotus-account wallet that has not been synced yet (revision 0
+ * and not explicitly deleted). On a 409 conflict (server already has a backup
+ * for this exact WalletID), never overwrites the server — safely pulls and
+ * merges instead if the remote seed matches.
+ */
+export async function ensureInitialAccountBackup({
+  auth,
+  authority,
+  chain,
+  checkpoint,
+  seed,
+  dek,
+  credential,
+  storage,
+}) {
+  if (!auth || !authority || !chain || !checkpoint || !(seed instanceof Uint8Array) || !(dek instanceof Uint8Array)) {
+    return { skipped: true, reason: 'missing-session' };
+  }
+  const record = inspectAccountWallet(checkpoint);
+  if (!record || record.deleted || record.revision >= 1) {
+    return { skipped: true, reason: record?.deleted ? 'deleted' : 'already-synced' };
+  }
+
+  let envelope = record.envelope;
+  const localState = collectLocalWalletState(checkpoint, storage);
+  const hasStatePayload = Boolean(localState.walletName)
+    || localState.contactRecords.length > 0 || localState.txNotes.length > 0
+    || localState.pendingGifts.length > 0 || localState.pendingSwaps.length > 0
+    || localState.blockedSenders.length > 0 || Boolean(localState.passwordRecipesVault);
+  if (hasStatePayload) {
+    const stateBytes = buildVaseStateBundleBytes({
+      checkpoint,
+      walletName: localState.walletName,
+      contactRecords: localState.contactRecords,
+      txNotes: localState.txNotes,
+      shippingProfile: localState.shippingProfile,
+      pendingGifts: localState.pendingGifts,
+      pendingSwaps: localState.pendingSwaps,
+      blockedSenders: localState.blockedSenders,
+      preferences: localState.preferences,
+      passwordRecipesVault: localState.passwordRecipesVault,
+    });
+    envelope = await updateWalletEnvelopeState(record.scope, envelope, { seed, dek }, stateBytes);
+  }
+
+  const api = createBackupClient(authority, auth, chain);
+  try {
+    await api.qualify();
+    const saved = await api.put(record.scope, 0, envelope);
+    const readback = await api.get(record.scope);
+    if (readback.revision !== saved.revision || await walletEnvelopeDigest(readback.envelope) !== await walletEnvelopeDigest(envelope)) {
+      return { skipped: true, reason: 'verification-mismatch' };
+    }
+    await saveAccountWalletStateRevision(record.scope, readback.envelope, {
+      slot: checkpoint,
+      expected: record,
+      revision: readback.revision,
+    });
+    return { synced: true, revision: readback.revision };
+  } catch (error) {
+    if (error instanceof BackupServiceError && error.status === 409) {
+      if (credential) {
+        return pullAccountStateFromCloud({ auth, authority, chain, checkpoint, seed, credential, storage });
+      }
+      return { skipped: true, reason: 'conflict' };
+    }
+    throw error;
+  } finally {
     api.close();
   }
 }
