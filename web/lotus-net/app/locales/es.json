@@ -934,7 +934,7 @@
       "category": "Preconsenso y escalabilidad",
       "thesis": "Entre bloques, los nodos comparan las transacciones que tienen, votan y congelan los conjuntos en los que coinciden. Cuando un bloque coincide con un conjunto congelado, el trabajo de comprobarlo ya está hecho.",
       "result": "En simulación, el tráfico de comparación por transacción baja de 4.609 bytes a 7 transacciones por segundo a 1.016 bytes a 250, y una transacción entra en un lote acordado en 2,4 a 4,2 segundos de media. La simulación usó una versión de las reglas anterior a la que ejecuta el nodo de Lotus; el artículo enumera las diferencias principales.",
-      "readPdf": "Leer PDF (v0.3, en inglés)",
+      "readPdf": "Leer PDF (v0.3.1, en inglés)",
       "specLink": "Especificación que sigue el nodo",
       "earlier": "Edición anterior (PDF en IPFS)",
       "thread": "Hilo en Delving Bitcoin",

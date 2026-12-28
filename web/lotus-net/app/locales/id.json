@@ -934,7 +934,7 @@
       "category": "Pra-Konsensus & Penskalaan",
       "thesis": "Di antara blok, node membandingkan transaksi yang mereka pegang, memberi suara, dan membekukan himpunan yang disepakati. Saat sebuah blok cocok dengan himpunan beku, pekerjaan memeriksanya sudah selesai.",
       "result": "Dalam simulasi, lalu lintas pembandingan per transaksi turun dari 4.609 byte pada 7 transaksi per detik menjadi 1.016 byte pada 250, dan sebuah transaksi masuk ke kelompok yang disepakati dalam rata-rata 2,4 hingga 4,2 detik. Simulasi memakai versi aturan yang lebih lama daripada yang dijalankan node Lotus; makalah mencantumkan perbedaan utamanya.",
-      "readPdf": "Baca PDF (v0.3, bahasa Inggris)",
+      "readPdf": "Baca PDF (v0.3.1, bahasa Inggris)",
       "specLink": "Spesifikasi yang diikuti node",
       "earlier": "Edisi sebelumnya (PDF IPFS)",
       "thread": "Utas Delving Bitcoin",

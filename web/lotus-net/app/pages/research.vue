@@ -3,7 +3,7 @@ import { useI18n } from "vue-i18n"
 
 const { t, n } = useI18n({ useScope: "global" })
 
-const SNOWSTORM_PAPER = '/research/papers/snowstorm-0.3.pdf'
+const SNOWSTORM_PAPER = '/research/papers/snowstorm-0.3.1.pdf'
 
 // Table 1 of the paper: transactions per second, bytes per committed
 // transaction, mean seconds to inclusion.
@@ -25,7 +25,7 @@ useHead({
 const papers = computed(() => [
   {
     category: t('research.snowstorm.category'),
-    title: 'Snowball to Snowstorm (v0.3)',
+    title: 'Snowball to Snowstorm (v0.3.1)',
     authors: 'Team Twerp',
     thesisLabel: t('research.adaptivePow.thesisLabel'),
     thesis: t('research.snowstorm.thesis'),

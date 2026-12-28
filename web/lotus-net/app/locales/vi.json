@@ -934,7 +934,7 @@
       "category": "Tiền đồng thuận & mở rộng",
       "thesis": "Giữa các khối, các node so sánh những giao dịch mình đang giữ, bỏ phiếu và đóng băng các tập mà chúng đồng ý. Khi một khối khớp với một tập đã đóng băng, việc kiểm tra tập đó đã xong từ trước.",
       "result": "Trong mô phỏng, lưu lượng so sánh trên mỗi giao dịch giảm từ 4.609 byte ở mức 7 giao dịch mỗi giây xuống 1.016 byte ở mức 250, và một giao dịch vào được lô đã đồng ý sau trung bình 2,4 đến 4,2 giây. Mô phỏng dùng phiên bản quy tắc cũ hơn phiên bản mà node Lotus đang chạy; bài báo liệt kê các khác biệt chính.",
-      "readPdf": "Đọc PDF (v0.3, tiếng Anh)",
+      "readPdf": "Đọc PDF (v0.3.1, tiếng Anh)",
       "specLink": "Đặc tả mà node tuân theo",
       "earlier": "Bản trước (PDF trên IPFS)",
       "thread": "Thảo luận trên Delving Bitcoin",

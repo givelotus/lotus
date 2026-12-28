@@ -934,7 +934,7 @@
       "category": "Pré-consensus et passage à l’échelle",
       "thesis": "Entre deux blocs, les nœuds comparent les transactions qu’ils détiennent, votent et figent les ensembles sur lesquels ils s’accordent. Quand un bloc correspond à un ensemble figé, le travail de vérification est déjà fait.",
       "result": "En simulation, le trafic de comparaison par transaction passe de 4 609 octets à 7 transactions par seconde à 1 016 octets à 250, et une transaction entre dans un lot convenu en 2,4 à 4,2 secondes en moyenne. La simulation utilisait une version des règles antérieure à celle du nœud Lotus ; l’article énumère les principales différences.",
-      "readPdf": "Lire le PDF (v0.3, en anglais)",
+      "readPdf": "Lire le PDF (v0.3.1, en anglais)",
       "specLink": "Spécification suivie par le nœud",
       "earlier": "Édition précédente (PDF IPFS)",
       "thread": "Fil Delving Bitcoin",
