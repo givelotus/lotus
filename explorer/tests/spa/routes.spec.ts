@@ -12,6 +12,7 @@ describe('legacy hash routes map onto Nuxt paths', () => {
     ['/stats?metric=difficulty&range=7d', '/stats?metric=difficulty&range=7d'],
     ['/price?range=30d', '/economics?range=30d'],
     ['/history', '/history'],
+    ['/charts/period-burns?range=30d', '/charts/period-burns?range=30d'],
     ['/blocks', '/blocks'],
     ['/blocks/by-height/12', '/block/12'],
     ['/blocks/' + h, '/block/' + h],
@@ -55,7 +56,7 @@ describe('page parameters map to API routes', () => {
 
 describe('SPA route list stays in sync with both servers', () => {
   it('classifies client routes', () => {
-    for (const path of ['/', '/blocks', '/block/1', '/tx/' + h, '/address/txpi1q', '/mining', '/economics', '/branches']) {
+    for (const path of ['/', '/blocks', '/block/1', '/tx/' + h, '/address/txpi1q', '/mining', '/economics', '/charts/usd', '/branches']) {
       expect(isSpaPath(path), path).toBe(true);
     }
     for (const path of ['/block/', '/api/v1/explorer/status', '/nope', '/_nuxt/x.js']) {
@@ -78,6 +79,7 @@ describe('switching network keeps the visitor on the equivalent view', () => {
     ['/blocks', '/blocks', '/testnet/blocks'],
     ['/stats', '/stats', '/testnet/stats'],
     ['/economics', '/economics', '/testnet/economics'],
+    ['/charts/block-time', '/charts/block-time', '/testnet/charts/block-time'],
     ['/block/12', '/blocks', '/testnet/blocks'],
     ['/block/' + h, '/blocks', '/testnet/blocks'],
     ['/tx/' + h, '/transactions', '/testnet/transactions'],

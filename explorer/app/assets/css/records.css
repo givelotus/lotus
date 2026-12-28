@@ -27,7 +27,6 @@
 .explorer-records .row > input { flex: 1 1 12rem; }
 .explorer-records .table-scroll,
 .tx-grid-section > .explorer-records,
-.explorer-records .analytics-table-details,
 .explorer-records .history-series {
   overflow-x: auto;
   max-inline-size: 100%;
@@ -650,8 +649,9 @@
 .explorer-records .analytics-axis-dates { display: flex; justify-content: space-between; gap: .2rem; grid-column: 2; }
 .explorer-records .analytics-gridline { stroke: var(--line); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .explorer-records .analytics-series-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.explorer-records .analytics-dot { fill: var(--accent-dark); }
-.explorer-records .analytics-provisional-dot { fill: var(--surface); stroke: var(--accent-dark); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.explorer-records .analytics-dot, .explorer-records .analytics-provisional-dot, .explorer-records .analytics-provisional-core { stroke: var(--accent-dark); stroke-width: 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.explorer-records .analytics-provisional-dot { stroke-width: 10; }
+.explorer-records .analytics-provisional-core { stroke: var(--surface); stroke-width: 6; }
 .explorer-records .analytics-cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 /* Hovering, tapping or arrow keys on the plot select a point; the popup sits
  * above it, kept inside the plot at the edges. */
@@ -678,6 +678,16 @@
 .explorer-records .analytics-table th, .explorer-records .analytics-table td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); padding: .32rem; }
 .explorer-records .analytics-table th[scope="row"] { font-weight: 550; }
 .explorer-records .analytics-table th:nth-child(2) { width: 42%; }
+.explorer-records .analytics-table td > span { display: inline-block; min-inline-size: 7.5rem; }
+.explorer-records .analytics-table .analytics-exact { min-inline-size: 0; color: var(--muted); }
+.explorer-records .analytics-table tr:has(+ .analytics-basis) > * { border-block-end: 0; }
+.explorer-records .analytics-table .analytics-basis td { padding-block-start: 0; color: var(--muted); font-size: .82rem; }
+.explorer-records .analytics-chart-link { text-decoration: none; }
+.explorer-records .analytics-chart-link::after { content: ' \2192' / ''; }
+.explorer-records .analytics-chart-link:hover { text-decoration: underline; }
+.explorer-records .analytics-older { display: block; inline-size: fit-content; margin: .9rem auto .3rem; padding: .6rem 1rem; border: 1px solid var(--line); border-radius: var(--ui-radius-pill, 999px); font-weight: 600; text-decoration: none; }
+.explorer-records .analytics-older:hover { border-color: var(--accent); }
+.chart-page .analytics-plot svg { height: clamp(16rem, 42vw, 27rem); }
 .explorer-records .analytics-panel button { min-block-size: 44px; }
 @media (max-width: 42rem) {
 .explorer-records .analytics-grid { grid-template-columns: minmax(0, 1fr); }

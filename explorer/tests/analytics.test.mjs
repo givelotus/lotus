@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { Client } from '../dist/client.js';
-import { analyticsDetail, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
+import { analyticsDetail, chartDetail, chartInfo, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
 import { priceValue, price, stats, envelope, history } from './analytics-fixtures.mjs';
 
 const mount = () => {
@@ -106,7 +106,7 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
   try {
     const view=analyticsDetail('/price?metric=usd&range=7d&window_blocks=12',clientFor(calls,{pageSize:3}),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
-    await wait(()=>main.querySelector('.analytics-table'));
+    await wait(()=>main.querySelector('.analytics-chart'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     const currentRequest=calls.find(c=>c.path==='/price');
     assert.equal(currentRequest.params.get('window_blocks'),'12');
@@ -117,12 +117,8 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     assert.equal(histories[0].params.has('window_blocks'),false);
     assert.equal(histories[1].params.get('snapshot_token'),'fixture-token');
     assert.equal(histories[1].params.get('cursor'),'3');
-    const rows=[...main.querySelectorAll('table tbody tr')];
-    assert.equal(rows.length,7);
-    assert.equal(rows[0].cells[1].textContent,priceValue);
-    assert.match(rows[1].textContent,/No observation returned/);
-    assert.match(rows[2].textContent,/Provisional/);
-    assert.match(rows[3].textContent,/Metric unavailable/);
+    assert.equal(main.querySelector('table'),null,'the values are on the chart\'s own page');
+    assert.equal(main.querySelector('h3 .analytics-chart-link').getAttribute('href'),'/charts/usd?range=7d&window_blocks=12');
     assert.ok(main.querySelector('svg[role=img]'));
     const path=main.querySelector('.analytics-series-line').getAttribute('d');
     assert.equal((path.match(/M /g)||[]).length,1,'one line across the missing and null buckets');
@@ -163,16 +159,16 @@ test('current unavailable does not hide valid history, stale pages never render 
     const calls=[];
     const first=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor(calls,{fail:'/stats'}),controller.signal,technical);
     main.append(...first.elements);first.start();
-    await wait(()=>main.querySelector('.analytics-table'));
+    await wait(()=>main.querySelector('.analytics-chart'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.match(main.textContent,/Temporarily unavailable/);
     assert.ok(main.querySelector('.analytics-panel button'));
-    assert.equal(main.querySelector('table tbody tr').cells[1].textContent,'1.234567');
+    assert.ok(main.querySelector('.analytics-series-line'));
     main.replaceChildren();
     const second=analyticsDetail('/price?range=7d',clientFor([],{pageSize:3,changeRevision:true}),controller.signal,technical);
     main.append(...second.elements);second.start();
     await wait(()=>main.textContent.includes('The indexed snapshot or data revision changed'));
-    assert.equal(main.querySelector('.analytics-table'),null);
+    assert.equal(main.querySelector('.analytics-chart'),null);
     assert.match(main.textContent,/2.78e-14/);
   } finally {controller.abort();await win.happyDOM.close();}
 });
@@ -180,12 +176,12 @@ test('current unavailable does not hide valid history, stale pages never render 
 test('all available shows explicit bounded history with at most four pages',async()=>{
   const win=mount();const controller=new AbortController();const calls=[];
   try {
-    const view=analyticsDetail('/stats?metric=burned&range=all',clientFor(calls),controller.signal,technical);
+    const view=chartDetail('/charts/burned?range=all',clientFor(calls),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.equal(calls.filter(c=>c.path==='/stats/history').length,4);
-    assert.equal(main.querySelectorAll('table tbody tr').length,366);
+    assert.equal(main.querySelectorAll('table tbody tr:not(.analytics-basis)').length,366);
     assert.match(main.textContent,/No available cumulative protocol burns observations/);
     assert.equal(main.querySelector('svg'),null);
   } finally {controller.abort();await win.happyDOM.close();}
@@ -220,27 +216,28 @@ test('partial genesis-known counts cannot establish cumulative native payout or 
 test('unqualified bucket metric coverage cannot turn a partial native burn into a period total',async()=>{
   const win=mount();const controller=new AbortController();
   try {
-    const view=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor([],{partialBurn:true}),controller.signal,technical);
+    const view=chartDetail('/charts/explicit_burn?range=7d',clientFor([],{partialBurn:true}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
-    const first=main.querySelector('table tbody tr');
+    const rows=[...main.querySelectorAll('table tbody tr')].reverse(); // newest first
+    const first=rows[0];
     assert.equal(first.cells[1].textContent,'Unavailable');
     assert.match(first.textContent,/Metric unavailable/);
-    assert.equal(main.querySelectorAll('table tbody tr')[2].cells[1].textContent,'1.234567');
+    assert.equal(rows[2].cells[1].textContent,'1.235 XPI 1.234567 XPI');
   } finally {controller.abort();await win.happyDOM.close();}
 });
 
 test('All available renders valid offline recent-window history without claiming complete coverage',async()=>{
   const win=mount();const calls=[];const controller=new AbortController();
   try{
-    const view=analyticsDetail('/price?metric=usd&range=all',clientFor(calls,{recent:true}),controller.signal,technical);
+    const view=chartDetail('/charts/usd?range=all',clientFor(calls,{recent:true}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     assert.equal(main.textContent.includes('History coverage and source revisions'),false,'no coverage panel');
     assert.ok([...main.querySelectorAll('table tbody tr')].every(r=>!/Reported/.test(r.textContent)),'recent-window rows never read as reported');
-    assert.equal(main.querySelectorAll('table tbody tr').length,4);
+    assert.equal(main.querySelectorAll('table tbody tr:not(.analytics-basis)').length,4);
     assert.equal(calls.find(c=>c.path==='/price/history').params.has('from'),false);
   }finally{controller.abort();await win.happyDOM.close();}
 });
@@ -248,11 +245,11 @@ test('All available renders valid offline recent-window history without claiming
 test('All available accepts bounded adaptive pages with long provenance',async()=>{
   const win=mount();const calls=[];const controller=new AbortController();
   try{
-    const view=analyticsDetail('/price?metric=usd&range=all',clientFor(calls,{pageSize:50}),controller.signal,technical);
+    const view=chartDetail('/charts/usd?range=all',clientFor(calls,{pageSize:50}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-table'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
-    assert.equal(main.querySelectorAll('table tbody tr').length,366);
+    assert.equal(main.querySelectorAll('table tbody tr:not(.analytics-basis)').length,366);
     assert.equal(calls.filter(c=>c.path==='/price/history').length,8);
   }finally{controller.abort();await win.happyDOM.close();}
 });
@@ -262,13 +259,14 @@ test('navigate redraws the chart in place and refuses another area',async()=>{
   try{
     const view=analyticsDetail('/price?metric=usd&range=7d',clientFor(calls),controller.signal,technical);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
-    await wait(()=>main.querySelectorAll('table tbody tr').length===7);
+    await wait(()=>main.querySelector('.analytics-chart'));
     const [, , history]=view.elements;
     assert.equal(view.navigate('/price?metric=avu&range=30d'),true);
-    assert.ok(main.querySelector('.analytics-table'),'previous chart stays while loading');
-    await wait(()=>main.querySelectorAll('table tbody tr').length===30);
+    assert.ok(main.querySelector('.analytics-chart'),'previous chart stays while loading');
+    await wait(()=>main.querySelector('.analytics-plot-area')?.getAttribute('aria-valuemax')==='29');
     assert.equal(view.elements[2],history);
     assert.equal(history.querySelector('h3').textContent,'Energy-spend reference history');
+    assert.equal(history.querySelector('h3 a').getAttribute('href'),'/charts/avu?range=30d','the link keeps the metric and range on show');
     assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'30 days');
     assert.match(history.querySelector('.analytics-observed').textContent,/^UTC range: \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2} \(end exclusive\) · Through block 1000\.$/);
     const [from,to]=[...main.querySelectorAll('.analytics-dates-inline input')].map(input=>input.value);
@@ -284,7 +282,7 @@ test('statistics page has no intro line, and the hashrate chart reads in the hea
     const view=analyticsDetail('/stats?metric=hashrate&range=7d',clientFor([]),controller.signal,technical);
     assert.equal(view.elements.length,2);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
-    await wait(()=>main.querySelector('.analytics-table'));
+    await wait(()=>main.querySelector('.analytics-chart'));
     assert.doesNotMatch(main.textContent,/Current Lotus canonical observations|not measured miner telemetry|Gaps are missing values|Not established by this source/);
     const plot=main.querySelector('.analytics-plot-area');plot.dispatchEvent(new win.FocusEvent('focus'));
     assert.doesNotMatch(plot.querySelector('.analytics-popup').textContent,/Coverage not established/);
@@ -292,4 +290,39 @@ test('statistics page has no intro line, and the hashrate chart reads in the hea
     assert.deepEqual([...main.querySelectorAll('.analytics-axis span')].map(s=>s.textContent),['94 H/s','47 H/s','0 H/s']);
     assert.equal(main.querySelector('.analytics-hero-value').textContent,'94 H/s');
   }finally{controller.abort();await win.happyDOM.close();}
+});
+
+test('a chart page lists every value newest first, readable and exact, and names the way back',async()=>{
+  const win=mount();const calls=[];const controller=new AbortController();
+  try{
+    const route='/charts/usd?range=7d&window_blocks=12';
+    assert.deepEqual(chartInfo(route),{title:'USD energy-spend reference',back:'/economics?metric=usd&range=7d&window_blocks=12',backLabel:'Economics'});
+    const view=chartDetail(route,clientFor(calls,{pageSize:3}),controller.signal);
+    const main=win.document.querySelector('main');main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('table'));
+    assert.equal(main.querySelector('details'),null,'nothing folded');
+    assert.match(main.querySelector('.analytics-warning').textContent,/No real-money use/);
+    assert.deepEqual(calls.map(c=>c.path),['/price/history','/price/history']);
+    const rows=[...main.querySelectorAll('table tbody tr:not(.analytics-basis)')];
+    assert.equal(rows.length,7);
+    assert.match(rows[6].nextElementSibling.textContent,/^Electricity: 0\.0952 USD\/kWh/);
+    const days=rows.map(r=>r.cells[0].textContent);
+    assert.deepEqual(days,[...days].sort().reverse());
+    assert.equal(rows[6].cells[1].textContent,'2.78e-14 USD/XPI '+priceValue+' USD/XPI');
+    assert.match(rows[5].textContent,/Unavailable.*No observation returned/);
+    assert.match(rows[4].textContent,/Provisional/);
+    assert.match(rows[3].textContent,/Metric unavailable/);
+    assert.equal(main.querySelector('select'),null);
+    assert.equal(main.querySelector('.analytics-ranges a').getAttribute('href'),'#/charts/usd?range=24h&window_blocks=12');
+    assert.equal(view.navigate('/charts/usd?range=30d'),true);
+    await wait(()=>main.querySelectorAll('table tbody tr:not(.analytics-basis)').length===30);
+    assert.equal(view.navigate('/charts/avu?range=30d'),false);
+  }finally{controller.abort();await win.happyDOM.close();}
+});
+
+test('chart pages carry custom dates back and refuse unknown charts',()=>{
+  assert.deepEqual(chartInfo('/charts/interval?range=custom&from=2026-12-01&to=2026-12-05'),
+    {title:'Average block interval',back:'/stats?metric=interval&range=custom&from=2026-12-01&to=2026-12-05',backLabel:'Network statistics'});
+  assert.deepEqual(chartInfo('/charts/block-time?blocks=300'),{title:'Block time',back:'/',backLabel:'Network overview'});
+  for(const route of ['/charts/nope','/charts/','/charts/constructor','/stats?metric=interval']) assert.equal(chartInfo(route),null,route);
 });
