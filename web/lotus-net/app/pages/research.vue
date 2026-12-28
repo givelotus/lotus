@@ -25,7 +25,7 @@ useHead({
 const papers = computed(() => [
   {
     category: t('research.snowstorm.category'),
-    title: 'Snowball to Snowstorm (v0.3)',
+    title: 'Snowball to Snowstorm (v0.3.1)',
     authors: 'Team Twerp',
     thesisLabel: t('research.adaptivePow.thesisLabel'),
     thesis: t('research.snowstorm.thesis'),

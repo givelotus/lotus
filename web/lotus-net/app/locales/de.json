@@ -934,7 +934,7 @@
       "category": "Vorkonsens & Skalierung",
       "thesis": "Zwischen den Blöcken vergleichen Knoten ihre Transaktionen, stimmen ab und frieren die Mengen ein, auf die sie sich einigen. Passt ein Block zu einer eingefrorenen Menge, ist die Prüfarbeit bereits erledigt.",
       "result": "In der Simulation sinkt der Abgleichverkehr pro Transaktion von 4.609 Byte bei 7 Transaktionen pro Sekunde auf 1.016 Byte bei 250, und eine Transaktion gelangt im Mittel in 2,4 bis 4,2 Sekunden in einen vereinbarten Stapel. Die Simulation nutzte eine ältere Fassung der Regeln als der Lotus-Knoten; das Paper nennt die wichtigsten Unterschiede.",
-      "readPdf": "PDF lesen (v0.3, Englisch)",
+      "readPdf": "PDF lesen (v0.3.1, Englisch)",
       "specLink": "Spezifikation, der der Knoten folgt",
       "earlier": "Frühere Ausgabe (IPFS-PDF)",
       "thread": "Delving-Bitcoin-Diskussion",

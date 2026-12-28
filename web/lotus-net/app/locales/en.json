@@ -934,7 +934,7 @@
       "category": "Pre-Consensus & Scaling",
       "thesis": "Between blocks, nodes compare the transactions they hold, vote, and freeze the sets they agree on. When a block matches a frozen set, the work of checking it is already done.",
       "result": "In simulation, comparison traffic per transaction falls from 4,609 bytes at 7 transactions per second to 1,016 bytes at 250, and a transaction joins an agreed batch in 2.4 to 4.2 seconds on average. The simulation used an earlier version of the rules than the Lotus node runs; the paper lists the main differences.",
-      "readPdf": "Read PDF (v0.3)",
+      "readPdf": "Read PDF (v0.3.1)",
       "specLink": "Specification the node follows",
       "earlier": "Earlier edition (IPFS PDF)",
       "thread": "Delving Bitcoin thread",

@@ -934,7 +934,7 @@
       "category": "Pre-Consensus at Scaling",
       "thesis": "Sa pagitan ng mga block, pinaghahambing ng mga node ang hawak nilang transaksyon, bumoboto, at pini-freeze ang mga set na napagkasunduan. Kapag tumugma ang isang block sa naka-freeze na set, tapos na ang trabaho ng pagsuri rito.",
       "result": "Sa simulation, bumababa ang trapiko ng paghahambing sa bawat transaksyon mula 4,609 byte sa 7 transaksyon bawat segundo hanggang 1,016 byte sa 250, at napapasama ang isang transaksyon sa napagkasunduang batch sa loob ng 2.4 hanggang 4.2 segundo sa karaniwan. Mas naunang bersyon ng mga tuntunin ang ginamit sa simulation kaysa sa pinapatakbo ng Lotus node; nakalista sa papel ang mga pangunahing pagkakaiba.",
-      "readPdf": "Basahin ang PDF (v0.3, Ingles)",
+      "readPdf": "Basahin ang PDF (v0.3.1, Ingles)",
       "specLink": "Specification na sinusunod ng node",
       "earlier": "Naunang edisyon (PDF sa IPFS)",
       "thread": "Thread sa Delving Bitcoin",

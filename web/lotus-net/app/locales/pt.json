@@ -934,7 +934,7 @@
       "category": "Pré-consenso e escalabilidade",
       "thesis": "Entre blocos, os nós comparam as transações que têm, votam e congelam os conjuntos em que concordam. Quando um bloco corresponde a um conjunto congelado, o trabalho de verificá-lo já está feito.",
       "result": "Em simulação, o tráfego de comparação por transação cai de 4.609 bytes a 7 transações por segundo para 1.016 bytes a 250, e uma transação entra em um lote acordado em 2,4 a 4,2 segundos, em média. A simulação usou uma versão das regras anterior à que o nó da Lotus executa; o artigo lista as principais diferenças.",
-      "readPdf": "Ler PDF (v0.3, em inglês)",
+      "readPdf": "Ler PDF (v0.3.1, em inglês)",
       "specLink": "Especificação que o nó segue",
       "earlier": "Edição anterior (PDF no IPFS)",
       "thread": "Discussão no Delving Bitcoin",
