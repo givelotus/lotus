@@ -473,7 +473,8 @@ contract AcyclicController<
       }),
     );
     assert.match(html, /Your XPI change/);
-    assert.match(html, /\+400 token atoms/);
+    assert.match(html, /\+400 units/);
+    assert.match(html, /Buy 400 units of/);
   });
 });
 
@@ -619,7 +620,8 @@ test('Token-funded limit-order fill uses wallet ruled token coin, builds token c
         contractCall: s,
       }),
     );
-    assert.match(html, /-400 token atoms/);
+    assert.match(html, /-400 units/);
+    assert.match(html, /Sell 400 units of/);
   });
 });
 

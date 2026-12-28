@@ -1950,6 +1950,7 @@ onBeforeUnmount(() => {
       :fee-atoms="connectIntentApproval.feeAtoms"
       :asset="connectIntentApproval.asset || ''"
       :token-id="connectIntentApproval.tokenId || ''"
+      :token-metadata="connectIntentApproval.tokenMetadata || null"
       :commitment-hex="connectIntentApproval.commitmentHex || ''"
       :contract-call="connectIntentApproval.contractCall || null"
       :session-allowance="connectIntentApproval.sessionAllowancePreview || connectIntentApproval.sessionAllowance || null"

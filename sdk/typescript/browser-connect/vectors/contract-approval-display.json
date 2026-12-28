@@ -1,0 +1,379 @@
+{
+  "schema": "lotus-browser-connect-contract-approval-display-vectors/1",
+  "description": "Shared cross-language vectors for D3 plain-English approval wording and decimal token formatting across TypeScript (@givelotus/browser-connect) and Dart (lotus_dart).",
+  "tokenFormatCases": [
+    {
+      "name": "wk_4_decimals_whole",
+      "atoms": "400000",
+      "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+      "metadata": { "name": "Walk Token", "symbol": "WK", "decimals": 4, "standard": "LRC-20" },
+      "isNftContext": false,
+      "expectedPlain": "40 WK",
+      "expectedPositiveDelta": "+40 WK",
+      "expectedNegativeDelta": "-40 WK"
+    },
+    {
+      "name": "wk_4_decimals_fractional_trim",
+      "atoms": "1234500",
+      "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+      "metadata": { "name": "Walk Token", "symbol": "WK", "decimals": 4, "standard": "LRC-20" },
+      "isNftContext": false,
+      "expectedPlain": "123.45 WK",
+      "expectedPositiveDelta": "+123.45 WK",
+      "expectedNegativeDelta": "-123.45 WK"
+    },
+    {
+      "name": "art_nft_lrc721",
+      "atoms": "1",
+      "tokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+      "metadata": { "name": "Art #1", "symbol": "ART1", "decimals": 0, "standard": "LRC-721", "isNft": true },
+      "isNftContext": true,
+      "expectedPlain": "1 Art #1",
+      "expectedPositiveDelta": "+1 Art #1",
+      "expectedNegativeDelta": "-1 Art #1"
+    },
+    {
+      "name": "unverified_token_no_metadata",
+      "atoms": "400000",
+      "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+      "metadata": null,
+      "isNftContext": false,
+      "expectedPlain": "400,000 units of 02385f56a1…f6e8be59",
+      "expectedPositiveDelta": "+400,000 units",
+      "expectedNegativeDelta": "-400,000 units"
+    },
+    {
+      "name": "unverified_nft_context",
+      "atoms": "1",
+      "tokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+      "metadata": null,
+      "isNftContext": true,
+      "expectedPlain": "1 NFT",
+      "expectedPositiveDelta": "+1 NFT",
+      "expectedNegativeDelta": "-1 NFT"
+    },
+    {
+      "name": "high_precision_18_decimals",
+      "atoms": "1000000000000000000001",
+      "tokenId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "metadata": { "name": "Precision", "symbol": "PREC", "decimals": 18, "standard": "LRC-20" },
+      "isNftContext": false,
+      "expectedPlain": "1,000.000000000000000001 PREC",
+      "expectedPositiveDelta": "+1,000.000000000000000001 PREC",
+      "expectedNegativeDelta": "-1,000.000000000000000001 PREC"
+    },
+    {
+      "name": "fake_xpi_ticker_disambiguated",
+      "atoms": "5000000",
+      "tokenId": "deadbeef010000000000000000000000000000000000000000000000cafebabe",
+      "metadata": { "name": "Spoof", "symbol": "XPI", "decimals": 6, "standard": "LRC-20" },
+      "isNftContext": false,
+      "expectedPlain": "5 XPI (deadbeef01…cafebabe)",
+      "expectedPositiveDelta": "+5 XPI (deadbeef01…cafebabe)",
+      "expectedNegativeDelta": "-5 XPI (deadbeef01…cafebabe)"
+    }
+  ],
+  "actionCases": [
+    {
+      "name": "auction_list_fund_with_verified_nft",
+      "input": {
+        "contractName": "NftAuctionLc2",
+        "methodName": "bid",
+        "artifact": {
+          "contract": "NftAuctionLc2",
+          "methods": ["bid", "dutch_buy", "settle", "cancel", "release_bid"],
+          "bindings": {
+            "nft_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+            "seller_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+            "reserve_price": "5000000"
+          }
+        },
+        "executedWitnesses": [],
+        "mintInputs": [],
+        "mode": "fund",
+        "xpiDeltaAtoms": "-49031",
+        "feeAtoms": "49031",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [
+          { "tokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5", "deltaAtoms": "-1" }
+        ],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [
+          { "tokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5", "value": "1" }
+        ],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "8164f67a160000000000000000000000000000000000000000000000c46b1aa5": {
+            "name": "Art #1",
+            "symbol": "ART1",
+            "decimals": 0,
+            "standard": "LRC-721",
+            "isNft": true
+          }
+        }
+      },
+      "expectedActionTitle": "Put 1 Art #1 up for auction",
+      "expectedContractDetailLabel": "NftAuctionLc2 (funding)"
+    },
+    {
+      "name": "offer_make_fund_xpi",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "fill",
+        "artifact": {
+          "contract": "IndexedLimitOrder",
+          "methods": ["fill", "cancel"],
+          "bindings": {
+            "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+            "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+            "price_num": "1",
+            "price_den": "2000000",
+            "min_fill": "2000000"
+          }
+        },
+        "executedWitnesses": [],
+        "mintInputs": [],
+        "mode": "fund",
+        "xpiDeltaAtoms": "-2013912",
+        "feeAtoms": "13912",
+        "contractContinuationAtoms": "2000000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "2000000",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {}
+      },
+      "expectedActionTitle": "Lock 2 XPI in an offer",
+      "expectedContractDetailLabel": "IndexedLimitOrder (funding)"
+    },
+    {
+      "name": "limit_order_partial_fill_buy_wk",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "fill",
+        "executedWitnesses": [
+          {
+            "contract": "IndexedLimitOrder",
+            "methodName": "fill",
+            "root": "2222222222222222222222222222222222222222222222222222222222222222",
+            "methods": ["fill", "cancel"],
+            "bindings": {
+              "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "quote_token": "0000000000000000000000000000000000000000000000000000000000000000",
+              "price_num": "10",
+              "price_den": "1",
+              "min_fill": "250000"
+            }
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-4094968",
+        "feeAtoms": "94968",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [
+          { "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59", "deltaAtoms": "400000" }
+        ],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "02385f56a10000000000000000000000000000000000000000000000f6e8be59": {
+            "name": "Walk Token",
+            "symbol": "WK",
+            "decimals": 4,
+            "standard": "LRC-20"
+          }
+        }
+      },
+      "expectedActionTitle": "Buy 40 WK for 4 XPI",
+      "expectedContractDetailLabel": "IndexedLimitOrder.fill()"
+    },
+    {
+      "name": "unknown_contract_fund_fallback",
+      "input": {
+        "contractName": "FlappyPot",
+        "methodName": "start",
+        "artifact": {
+          "contract": "FlappyPot",
+          "methods": ["start"],
+          "bindings": {}
+        },
+        "executedWitnesses": [],
+        "mintInputs": [],
+        "mode": "fund",
+        "xpiDeltaAtoms": "-5012284",
+        "feeAtoms": "12284",
+        "contractContinuationAtoms": "5000000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "5000000",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {}
+      },
+      "expectedActionTitle": "Lock funds in a contract",
+      "expectedContractDetailLabel": "FlappyPot (funding)"
+    },
+    {
+      "name": "hostile_auction_bid_with_extra_drain_falls_back",
+      "input": {
+        "contractName": "NftAuctionLc2",
+        "methodName": "bid",
+        "executedWitnesses": [
+          {
+            "contract": "NftAuctionLc2",
+            "methodName": "bid",
+            "root": "3333333333333333333333333333333333333333333333333333333333333333",
+            "methods": ["bid", "settle", "cancel", "release_bid"],
+            "bindings": {
+              "nft_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "seller_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "reserve_price": "5000000"
+            }
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-16330260",
+        "feeAtoms": "330260",
+        "contractContinuationAtoms": "6000000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "10000000",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "8164f67a160000000000000000000000000000000000000000000000c46b1aa5": {
+            "name": "Art #1",
+            "symbol": "ART1",
+            "decimals": 0,
+            "standard": "LRC-721",
+            "isNft": true
+          }
+        }
+      },
+      "expectedActionTitle": "Lock funds in a contract",
+      "expectedContractDetailLabel": "NftAuctionLc2.bid()"
+    },
+    {
+      "name": "hostile_mint_with_extra_xpi_drain_falls_back",
+      "input": {
+        "contractName": "MetadataFungibleToken",
+        "methodName": "issue",
+        "executedWitnesses": [],
+        "mintInputs": [
+          {
+            "contract": "MetadataFungibleToken",
+            "methodName": "issue",
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59"
+          }
+        ],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-5040000",
+        "feeAtoms": "40000",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [
+          { "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59", "deltaAtoms": "100000000" }
+        ],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "5000000",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "02385f56a10000000000000000000000000000000000000000000000f6e8be59": {
+            "name": "Walk Token",
+            "symbol": "WK",
+            "decimals": 4,
+            "standard": "LRC-20"
+          }
+        }
+      },
+      "expectedActionTitle": "Approve contract transaction",
+      "expectedContractDetailLabel": "MetadataFungibleToken.issue()"
+    },
+    {
+      "name": "small_price_sell_in_cofund_below_fee",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "fill",
+        "executedWitnesses": [
+          {
+            "contract": "IndexedLimitOrder",
+            "methodName": "fill",
+            "root": "2222222222222222222222222222222222222222222222222222222222222222",
+            "methods": ["fill", "cancel"],
+            "bindings": {
+              "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "price_num": "1",
+              "price_den": "30000",
+              "min_fill": "30000"
+            }
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-20000",
+        "feeAtoms": "50000",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [
+          { "tokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5", "deltaAtoms": "-1" }
+        ],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "8164f67a160000000000000000000000000000000000000000000000c46b1aa5": {
+            "name": "Art #1",
+            "symbol": "ART1",
+            "decimals": 0,
+            "standard": "LRC-721",
+            "isNft": true
+          }
+        }
+      },
+      "expectedActionTitle": "Sell 1 Art #1 for 0.03 XPI",
+      "expectedContractDetailLabel": "IndexedLimitOrder.fill()"
+    },
+    {
+      "name": "offer_cancel_reclaim_xpi",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "cancel",
+        "executedWitnesses": [
+          {
+            "contract": "IndexedLimitOrder",
+            "methodName": "cancel",
+            "root": "2222222222222222222222222222222222222222222222222222222222222222",
+            "methods": ["fill", "cancel"],
+            "bindings": {
+              "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "price_num": "1",
+              "price_den": "2000000",
+              "min_fill": "2000000"
+            }
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "1986088",
+        "feeAtoms": "13912",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {}
+      },
+      "expectedActionTitle": "Cancel offer and reclaim 2 XPI",
+      "expectedContractDetailLabel": "IndexedLimitOrder.cancel()"
+    }
+  ]
+}

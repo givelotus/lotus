@@ -102,7 +102,15 @@ export interface LotusTxOutputSummary {
   readonly spent: boolean;
 }
 
+export interface LotusAssetMetadataRecord {
+  readonly name?: string;
+  readonly symbol?: string;
+  readonly decimals?: number;
+}
+
 export interface LotusIndexer extends LotusCoinReader {
+  /** Return verified on-chain asset metadata when the node publishes it. */
+  getAssetMetadata?(tokenId: string): Promise<LotusAssetMetadataRecord | undefined>;
   /** Return outputs of a confirmed transaction for deterministic contract recovery. */
   listTransactionOutputs?(txid: string): Promise<readonly LotusTxOutputSummary[]>;
   /** Look up an output (confirmed or mempool) by branch root + outpoint. */
@@ -762,6 +770,30 @@ export function chronikLotusIndexer(params: {
     }),
     transactionState,
     transactionStatus,
+    async getAssetMetadata(tokenId) {
+      if (!hash.test(tokenId)) return undefined;
+      try {
+        const response = await chronik.explorerAsset(tokenId);
+        const meta = response.asset?.metadata;
+        if (!meta || !meta.availability || meta.availability === "unknown") {
+          return undefined;
+        }
+        return {
+          ...(typeof meta.name === "string" && meta.name.trim() ? { name: meta.name.trim() } : {}),
+          ...(typeof meta.symbol === "string" && meta.symbol.trim()
+            ? { symbol: meta.symbol.trim() }
+            : {}),
+          ...(typeof meta.decimals === "number" &&
+          Number.isInteger(meta.decimals) &&
+          meta.decimals >= 0 &&
+          meta.decimals <= 18
+            ? { decimals: meta.decimals }
+            : {}),
+        };
+      } catch {
+        return undefined;
+      }
+    },
     async listTransactionOutputs(txid) {
       if (!hash.test(txid)) return [];
       const toSummary = (record: LotusOutputRecord): LotusTxOutputSummary => ({

@@ -5,6 +5,7 @@ import {
   normalizeOrigin,
   originDomain,
   parseLotusTokenAsset,
+  sanitizeVerifiedTokenMetadata,
   successResponse,
   validateCustomerInfo,
   validateFulfillIntentRequest,
@@ -336,6 +337,15 @@ export async function handleFulfillIntentRequest(
           })
         : [];
     if (!allowanceReservation) {
+      let paymentTokenMetadata;
+      if (tokenAsset && typeof wallet.resolveTokenMetadata === 'function') {
+        try {
+          const resolved = await wallet.resolveTokenMetadata(tokenAsset.tokenId);
+          paymentTokenMetadata = sanitizeVerifiedTokenMetadata(resolved) ?? undefined;
+        } catch {
+          paymentTokenMetadata = undefined;
+        }
+      }
       const sessionAllowancePreview = compoundAllowance
         ? {
             origin: allowanceOrigin,
@@ -398,6 +408,7 @@ export async function handleFulfillIntentRequest(
               ...(intent.kind === 'payment' ? { recipient: intent.recipient } : {}),
               ...(intent.asset ? { asset: intent.asset } : {}),
               ...(tokenAsset ? { tokenId: tokenAsset.tokenId } : {}),
+              ...(paymentTokenMetadata ? { tokenMetadata: paymentTokenMetadata } : {}),
               ...(intent.kind === 'burn' && intent.commitmentHex
                 ? { commitmentHex: intent.commitmentHex }
                 : {}),
