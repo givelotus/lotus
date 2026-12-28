@@ -307,4 +307,167 @@ void main() {
       expect(() => wireTxidBytesToRpcHex(Uint8List(31)), throwsArgumentError);
     });
   });
+
+  group('shared plain-English approval display and decimal token vectors (D3)', () {
+    final vectorFile = File(
+      '../typescript/browser-connect/vectors/contract-approval-display.json',
+    );
+    final data =
+        jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
+    final tokenFormatCases = (data['tokenFormatCases'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    final actionCases = (data['actionCases'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+
+    VerifiedTokenMetadata? parseMeta(Object? raw) {
+      if (raw is! Map) return null;
+      return VerifiedTokenMetadata(
+        name: raw['name'] as String?,
+        symbol: raw['symbol'] as String?,
+        decimals: raw['decimals'] as int?,
+        standard: raw['standard'] as String?,
+        isNft: raw['isNft'] as bool? ?? false,
+      );
+    }
+
+    test('approval display vector file matches schema and token formatting parity', () {
+      expect(
+        data['schema'],
+        equals('lotus-browser-connect-contract-approval-display-vectors/1'),
+      );
+      expect(tokenFormatCases, isNotEmpty);
+      for (final tc in tokenFormatCases) {
+        final name = tc['name'] as String;
+        final atoms = BigInt.parse(tc['atoms'] as String);
+        final tokenId = tc['tokenId'] as String;
+        final meta = parseMeta(tc['metadata']);
+        final isNftContext = tc['isNftContext'] as bool? ?? false;
+
+        expect(
+          formatTokenAmountPlain(
+            atoms,
+            tokenId,
+            metadata: meta,
+            isNftContext: isNftContext,
+          ),
+          equals(tc['expectedPlain']),
+          reason: '$name plain amount',
+        );
+        expect(
+          formatSignedTokenDeltaPlain(
+            atoms,
+            tokenId,
+            metadata: meta,
+            isNftContext: isNftContext,
+          ),
+          equals(tc['expectedPositiveDelta']),
+          reason: '$name positive delta',
+        );
+        expect(
+          formatSignedTokenDeltaPlain(
+            -atoms,
+            tokenId,
+            metadata: meta,
+            isNftContext: isNftContext,
+          ),
+          equals(tc['expectedNegativeDelta']),
+          reason: '$name negative delta',
+        );
+      }
+    });
+
+    test('approval display action derivation matches TypeScript vectors byte-for-byte', () {
+      expect(actionCases, isNotEmpty);
+      for (final tc in actionCases) {
+        final name = tc['name'] as String;
+        final inp = tc['input'] as Map<String, dynamic>;
+        final rawArt = inp['artifact'] as Map<String, dynamic>?;
+        final artifact = rawArt == null
+            ? null
+            : ContractArtifactDescriptor(
+                contract: rawArt['contract'] as String,
+                methods: (rawArt['methods'] as List<dynamic>).cast<String>(),
+                bindings: Map<String, Object?>.from(
+                  rawArt['bindings'] as Map? ?? const <String, Object?>{},
+                ),
+              );
+        final executed = [
+          for (final w in (inp['executedWitnesses'] as List<dynamic>? ?? const []))
+            ExecutedContractWitnessDescriptor(
+              contract: (w as Map)['contract'] as String,
+              methodName: w['methodName'] as String,
+              root: w['root'] as String,
+              methods: (w['methods'] as List<dynamic>? ?? const []).cast<String>(),
+              bindings: Map<String, Object?>.from(
+                w['bindings'] as Map? ?? const <String, Object?>{},
+              ),
+            ),
+        ];
+        final mints = [
+          for (final m in (inp['mintInputs'] as List<dynamic>? ?? const []))
+            MintInputDescriptor(
+              contract: (m as Map)['contract'] as String,
+              methodName: m['methodName'] as String,
+              tokenId: m['tokenId'] as String,
+            ),
+        ];
+        final deltas = [
+          for (final d in (inp['tokenDeltas'] as List<dynamic>? ?? const []))
+            (
+              tokenId: (d as Map)['tokenId'] as String,
+              deltaAtoms: BigInt.parse(d['deltaAtoms'] as String),
+            ),
+        ];
+        final lockedTokens = [
+          for (final t in (inp['lockedInContractTokens'] as List<dynamic>? ?? const []))
+            (
+              tokenId: (t as Map)['tokenId'] as String,
+              value: BigInt.parse(t['value'] as String),
+            ),
+        ];
+        final rawMetaMap =
+            (inp['tokenMetadataById'] as Map<String, dynamic>? ?? const {});
+        final metaMap = <String, VerifiedTokenMetadata>{
+          for (final entry in rawMetaMap.entries)
+            if (parseMeta(entry.value) != null)
+              entry.key.toLowerCase(): parseMeta(entry.value)!,
+        };
+
+        final summary = deriveContractCallActionSummary(
+          contractName: inp['contractName'] as String,
+          methodName: inp['methodName'] as String,
+          artifact: artifact,
+          executedWitnesses: executed,
+          mintInputs: mints,
+          mode: inp['mode'] as String? ?? 'cofund',
+          xpiDeltaAtoms: BigInt.parse(inp['xpiDeltaAtoms'] as String),
+          feeAtoms: BigInt.parse(inp['feeAtoms'] as String),
+          contractContinuationAtoms: BigInt.parse(
+            inp['contractContinuationAtoms'] as String? ?? '0',
+          ),
+          tokenDeltas: deltas,
+          lockedInContractXpiAtoms: BigInt.parse(
+            inp['lockedInContractXpiAtoms'] as String? ?? '0',
+          ),
+          lockedInContractTokens: lockedTokens,
+          thirdPartyNativeOutAtoms: BigInt.parse(
+            inp['thirdPartyNativeOutAtoms'] as String? ?? '0',
+          ),
+          thirdPartyTokenOutCount: inp['thirdPartyTokenOutCount'] as int? ?? 0,
+          tokenMetadataById: metaMap,
+        );
+
+        expect(
+          summary.actionTitle,
+          equals(tc['expectedActionTitle']),
+          reason: '$name actionTitle',
+        );
+        expect(
+          summary.contractDetailLabel,
+          equals(tc['expectedContractDetailLabel']),
+          reason: '$name contractDetailLabel',
+        );
+      }
+    });
+  });
 }

@@ -667,6 +667,28 @@ class ChronikV2Client {
   Future<li.LotusStatusResponse> status() async =>
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
 
+  /// `GET /explorer/assets/:token_id` — returns verified on-chain asset
+  /// metadata when published by the connected Chronik node, or `null` when
+  /// unavailable or marked `unknown`.
+  Future<li.LotusAssetMetadata?> fetchAssetMetadata(String tokenIdHex) async {
+    final lower = tokenIdHex.trim().toLowerCase();
+    if (!_hexHash.hasMatch(lower)) return null;
+    try {
+      final urlHash = formatRpcHash(HEX.decode(lower));
+      final resp = li.LotusAssetResponse.fromBuffer(
+        await _protobuf('explorer/assets/$urlHash'),
+      );
+      if (!resp.hasAsset() || !resp.asset.hasMetadata()) return null;
+      final meta = resp.asset.metadata;
+      if (meta.availability.isEmpty || meta.availability == 'unknown') {
+        return null;
+      }
+      return meta;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Read a [ChronikFeeQuote] from one status response.
   /// The quote must match the reported authoritative tip, including its block
   /// ID when provided by the server.

@@ -19,6 +19,8 @@ import 'package:pointycastle/digests/sha256.dart';
 
 import '../multichain/curve.dart' show signSchnorrBip340, verifySchnorrBip340;
 import '../multichain/hd.dart';
+import 'blake3.dart';
+import 'contract_abi.dart' show LotusContractArtifact;
 
 const String browserConnectProtocol = 'browser-connect/1';
 const String browserConnectAuthScheme = 'browser-connect-auth/1';
@@ -1012,4 +1014,1071 @@ String? inferTokenTransferRulesRoot({
   if (b0 == universal) return b0;
   if (b1 == universal) return b1;
   return null;
+}
+
+// ============================================================================
+// Verified Token Metadata & Plain-English Contract Approval Summary (D3)
+// ============================================================================
+
+/// Verified display metadata for a native Lotus token (`LRC-20` or `LRC-721`),
+/// obtained strictly from the wallet's own Chronik node or a cryptographically
+/// verified mint artifact commitment — never from unverified page text.
+class VerifiedTokenMetadata {
+  final String? name;
+  final String? symbol;
+  final int? decimals;
+  final String? standard; // 'LRC-20' | 'LRC-721'
+  final bool isNft;
+
+  const VerifiedTokenMetadata({
+    this.name,
+    this.symbol,
+    this.decimals,
+    this.standard,
+    this.isNft = false,
+  });
+}
+
+/// Structural descriptor of a verified contract artifact for action derivation.
+class ContractArtifactDescriptor {
+  final String contract;
+  final List<String> methods;
+  final Map<String, Object?> bindings;
+
+  const ContractArtifactDescriptor({
+    required this.contract,
+    required this.methods,
+    required this.bindings,
+  });
+}
+
+/// Structural descriptor of an actually executed contract spend witness.
+class ExecutedContractWitnessDescriptor {
+  final String contract;
+  final String methodName;
+  final String root;
+  final List<String> methods;
+  final Map<String, Object?> bindings;
+
+  const ExecutedContractWitnessDescriptor({
+    required this.contract,
+    required this.methodName,
+    required this.root,
+    this.methods = const <String>[],
+    this.bindings = const <String, Object?>{},
+  });
+}
+
+/// Structural descriptor of an executed mint input.
+class MintInputDescriptor {
+  final String contract;
+  final String methodName;
+  final String tokenId;
+
+  const MintInputDescriptor({
+    required this.contract,
+    required this.methodName,
+    required this.tokenId,
+  });
+}
+
+/// Derived plain-English approval title and truthful `Details` label.
+class ContractCallActionSummary {
+  final String actionTitle;
+  final String contractDetailLabel;
+  final List<String> nftTokenIds;
+
+  const ContractCallActionSummary({
+    required this.actionTitle,
+    required this.contractDetailLabel,
+    this.nftTokenIds = const <String>[],
+  });
+}
+
+final RegExp _tokenSymbolPattern = RegExp(r'^[A-Z0-9][A-Z0-9._-]{0,15}$');
+final RegExp _nativeTickerPattern = RegExp(r'^[rt]?xpi$', caseSensitive: false);
+final RegExp _whitespacePattern = RegExp(r'\s');
+final RegExp _decimalIntPattern = RegExp(r'^-?\d+$');
+const String _zero32Hex =
+    '0000000000000000000000000000000000000000000000000000000000000000';
+
+String _groupDigits(String digits) {
+  final buf = StringBuffer();
+  final len = digits.length;
+  for (var i = 0; i < len; i++) {
+    if (i > 0 && (len - i) % 3 == 0) buf.write(',');
+    buf.write(digits[i]);
+  }
+  return buf.toString();
+}
+
+String? _sanitizeDisplayTokenString(Object? value, int minLen, int maxLen) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  if (trimmed.isEmpty || _forbiddenStatementPattern.hasMatch(trimmed)) {
+    return null;
+  }
+  final len = trimmed.runes.length;
+  if (len < minLen || len > maxLen) return null;
+  return trimmed;
+}
+
+/// Sanitize token metadata obtained from a trusted source (Chronik or verified
+/// bundle). Returns `null` if invalid or empty.
+VerifiedTokenMetadata? sanitizeVerifiedTokenMetadata({
+  Object? name,
+  Object? symbol,
+  Object? ticker,
+  Object? decimals,
+  Object? standard,
+  Object? kind,
+  bool isNft = false,
+}) {
+  final cleanName = _sanitizeDisplayTokenString(name, 1, 64);
+  final cleanSymbol = _sanitizeDisplayTokenString(symbol ?? ticker, 1, 16);
+  int? cleanDecimals;
+  if (decimals != null) {
+    if (decimals is int && decimals >= 0 && decimals <= 18) {
+      cleanDecimals = decimals;
+    } else {
+      return null;
+    }
+  }
+  final String? cleanStandard = standard == 'LRC-721'
+      ? 'LRC-721'
+      : standard == 'LRC-20'
+      ? 'LRC-20'
+      : null;
+  final kindStr = kind is String ? kind.trim().toLowerCase() : '';
+  final resolvedIsNft = isNft || cleanStandard == 'LRC-721' || kindStr == 'nft';
+  if (cleanStandard == 'LRC-721' &&
+      cleanDecimals != null &&
+      cleanDecimals != 0) {
+    return null;
+  }
+  if (cleanName == null &&
+      cleanSymbol == null &&
+      cleanDecimals == null &&
+      !resolvedIsNft) {
+    return null;
+  }
+  return VerifiedTokenMetadata(
+    name: cleanName,
+    symbol: cleanSymbol,
+    decimals: cleanDecimals,
+    standard: cleanStandard,
+    isNft: resolvedIsNft,
+  );
+}
+
+String _canonicalMetadataJson(Object? value) {
+  if (value == null || (value is! Map && value is! List)) {
+    return jsonEncode(value);
+  }
+  if (value is List) {
+    return '[${value.map(_canonicalMetadataJson).join(',')}]';
+  }
+  final entries = (value as Map).entries.where((e) => e.value != null).toList()
+    ..sort((a, b) => (a.key as String).compareTo(b.key as String));
+  return '{${entries.map((e) => '${jsonEncode(e.key)}:${_canonicalMetadataJson(e.value)}').join(',')}}';
+}
+
+/// Cryptographically verify a token metadata bundle against its `tokenId`:
+/// - Parses and verifies `mintArtifact` MAST tree and policy root,
+/// - Requires `mintArtifact.rootHex == tokenId`,
+/// - Requires a `metadata_hash` binding committed in a method script bytecode,
+/// - Recomputes `lotus/token-metadata/1` (BLAKE3) or `padmaswap/token-metadata/1`
+///   (SHA-256) and requires exact equality with `metadata_hash`.
+({String tokenId, VerifiedTokenMetadata metadata})?
+verifyCryptographicTokenMetadataBundle(
+  Object? rawBundle, {
+  String? expectedTokenId,
+  Map<String, Object?>? fallbackMintArtifact,
+}) {
+  if (rawBundle is! Map) return null;
+  final rawTid = rawBundle['tokenId'];
+  if (rawTid is! String || !_hex64Pattern.hasMatch(rawTid.toLowerCase())) {
+    return null;
+  }
+  final tokenId = rawTid.toLowerCase();
+  if (expectedTokenId != null && expectedTokenId.toLowerCase() != tokenId) {
+    return null;
+  }
+
+  final rawArtObj = rawBundle['mintArtifact'] is Map
+      ? Map<String, dynamic>.from(rawBundle['mintArtifact'] as Map)
+      : (fallbackMintArtifact != null
+            ? Map<String, dynamic>.from(fallbackMintArtifact)
+            : null);
+  if (rawArtObj == null) return null;
+
+  final LotusContractArtifact mintArtifact;
+  try {
+    mintArtifact = LotusContractArtifact.fromJson(rawArtObj);
+  } catch (_) {
+    return null;
+  }
+  if (mintArtifact.kind != 'token') return null;
+  if (mintArtifact.rootHex.toLowerCase() != tokenId) return null;
+
+  String? boundHash;
+  for (final b in mintArtifact.bindings) {
+    if (b.name == 'metadata_hash' &&
+        b.value is String &&
+        _hex64Pattern.hasMatch((b.value as String).toLowerCase())) {
+      boundHash = (b.value as String).toLowerCase();
+      break;
+    }
+  }
+  if (boundHash == null) return null;
+
+  var hashCommittedInScript = false;
+  for (final m in mintArtifact.methods) {
+    if (HEX.encode(m.root).toLowerCase() != tokenId) return null;
+    if (HEX.encode(m.script).toLowerCase().contains(boundHash)) {
+      hashCommittedInScript = true;
+    }
+  }
+  if (!hashCommittedInScript) return null;
+
+  final rawMetaHash = rawBundle['metadataHash'];
+  if (rawMetaHash != null) {
+    if (rawMetaHash is! String || rawMetaHash.toLowerCase() != boundHash) {
+      return null;
+    }
+  }
+
+  final rawMeta = rawBundle['metadata'];
+  if (rawMeta is! Map) return null;
+
+  if (rawMeta['schema'] == 'padmaswap/token-metadata/1') {
+    final name = _sanitizeDisplayTokenString(rawMeta['name'], 1, 64);
+    final ticker = _sanitizeDisplayTokenString(rawMeta['ticker'], 1, 16);
+    final decimals = rawMeta['decimals'];
+    if (name == null ||
+        ticker == null ||
+        _whitespacePattern.hasMatch(ticker) ||
+        decimals is! int ||
+        decimals < 0 ||
+        decimals > 18) {
+      return null;
+    }
+    final description = rawMeta['description'] is String
+        ? rawMeta['description'] as String
+        : '';
+    final iconHash = rawMeta['iconHash'] is String
+        ? rawMeta['iconHash'] as String
+        : '';
+    final websiteUrl = rawMeta['websiteUrl'] is String
+        ? rawMeta['websiteUrl'] as String
+        : '';
+    final creatorAttestation = rawMeta['creatorAttestation'] is String
+        ? rawMeta['creatorAttestation'] as String
+        : '';
+    final ordered = <String, Object?>{
+      'schema': 'padmaswap/token-metadata/1',
+      'name': name,
+      'ticker': ticker,
+      'decimals': decimals,
+      'description': description,
+      'iconHash': iconHash,
+      'websiteUrl': websiteUrl,
+      'creatorAttestation': creatorAttestation,
+    };
+    final rawCol = rawMeta['collection'];
+    if (rawCol is String && rawCol.trim().isNotEmpty) {
+      ordered['collection'] = rawCol.trim();
+    }
+    var isNft = false;
+    final rawKind = rawMeta['kind'];
+    if (rawKind is String && rawKind.trim().isNotEmpty) {
+      ordered['kind'] = rawKind.trim();
+      if (rawKind.trim().toLowerCase() == 'nft') isNft = true;
+    }
+    final preimage = utf8.encode(
+      'padmaswap:genesis-metadata:v1:${jsonEncode(ordered)}',
+    );
+    final computed = HEX.encode(
+      SHA256Digest().process(Uint8List.fromList(preimage)),
+    );
+    if (computed != boundHash) return null;
+    return (
+      tokenId: tokenId,
+      metadata: VerifiedTokenMetadata(
+        name: name,
+        symbol: ticker,
+        decimals: decimals,
+        standard: isNft ? 'LRC-721' : 'LRC-20',
+        isNft: isNft,
+      ),
+    );
+  }
+
+  // Standard `lotus/token-metadata/1` (BLAKE3 over sorted canonical JSON).
+  if (rawMeta['schema'] != null &&
+      rawMeta['schema'] != 'lotus/token-metadata/1') {
+    return null;
+  }
+  final name = _sanitizeDisplayTokenString(rawMeta['name'], 1, 64);
+  final symbol = _sanitizeDisplayTokenString(rawMeta['symbol'], 1, 16);
+  final decimals = rawMeta['decimals'];
+  if (name == null ||
+      symbol == null ||
+      !_tokenSymbolPattern.hasMatch(symbol) ||
+      rawMeta['name'] != name ||
+      rawMeta['symbol'] != symbol ||
+      decimals is! int ||
+      decimals < 0 ||
+      decimals > 18) {
+    return null;
+  }
+  final rawStandard = rawMeta['standard'];
+  final standard = rawStandard ?? 'LRC-20';
+  if (standard != 'LRC-20' && standard != 'LRC-721') return null;
+  if (standard == 'LRC-721' && decimals != 0) return null;
+
+  final normalized = <String, Object?>{
+    'schema': 'lotus/token-metadata/1',
+    'standard': standard,
+    'name': name,
+    'symbol': symbol,
+    'decimals': decimals,
+  };
+  if (rawMeta['description'] != null) {
+    final desc = rawMeta['description'];
+    if (desc is! String ||
+        desc != desc.trim() ||
+        _forbiddenStatementPattern.hasMatch(desc)) {
+      return null;
+    }
+    normalized['description'] = desc;
+  }
+  if (rawMeta['website'] != null) {
+    final website = rawMeta['website'];
+    if (website is! String || !website.startsWith('https://')) return null;
+    normalized['website'] = website;
+  }
+  if (rawMeta['iconUri'] != null) {
+    final uri = rawMeta['iconUri'];
+    if (uri is! String ||
+        (!uri.startsWith('https://') && !uri.startsWith('ipfs://'))) {
+      return null;
+    }
+    normalized['iconUri'] = uri;
+  }
+  if (rawMeta['iconBlake3'] != null) {
+    final h = rawMeta['iconBlake3'];
+    if (h is! String || !_hex64Pattern.hasMatch(h)) return null;
+    normalized['iconBlake3'] = h;
+  }
+  if (rawMeta['authorityPubkey'] != null) {
+    final pk = rawMeta['authorityPubkey'];
+    if (pk is! String || !_hex64Pattern.hasMatch(pk)) return null;
+    normalized['authorityPubkey'] = pk;
+  }
+
+  final canonical = _canonicalMetadataJson(normalized);
+  if (rawBundle['canonicalMetadataJson'] != null &&
+      rawBundle['canonicalMetadataJson'] != canonical) {
+    return null;
+  }
+  final computed = HEX.encode(blake3(utf8.encode(canonical)));
+  if (computed != boundHash) return null;
+  return (
+    tokenId: tokenId,
+    metadata: VerifiedTokenMetadata(
+      name: name,
+      symbol: symbol,
+      decimals: decimals,
+      standard: standard as String,
+      isNft: standard == 'LRC-721',
+    ),
+  );
+}
+
+/// Exact arbitrary-precision decimal formatter for atomic token/XPI quantities.
+String formatDecimalTokenAtoms(BigInt atoms, int decimals) {
+  final abs = atoms.abs();
+  final d = (decimals >= 0 && decimals <= 18) ? decimals : 0;
+  if (d == 0) return _groupDigits(abs.toString());
+  final scale = BigInt.from(10).pow(d);
+  final whole = abs ~/ scale;
+  final fracRaw = (abs % scale).toString().padLeft(d, '0');
+  final frac = fracRaw.replaceFirst(RegExp(r'0+$'), '');
+  return frac.isEmpty
+      ? _groupDigits(whole.toString())
+      : '${_groupDigits(whole.toString())}.$frac';
+}
+
+/// Exact compact XPI string for plain-English action headlines (e.g. `4 XPI`).
+String formatExactXpiCompact(BigInt absAtoms) =>
+    '${formatDecimalTokenAtoms(absAtoms.abs(), 6)} XPI';
+
+/// Shortened 64-hex token ID label for fallback display.
+String shortTokenIdLabel(String tokenId) {
+  if (tokenId.length >= 20) {
+    return '${tokenId.substring(0, 10)}…${tokenId.substring(tokenId.length - 8)}';
+  }
+  return tokenId;
+}
+
+String _disambiguateTokenLabel(String label, String tokenId) {
+  if (_nativeTickerPattern.hasMatch(label)) {
+    return '$label (${shortTokenIdLabel(tokenId)})';
+  }
+  return label;
+}
+
+/// Plain-English token quantity using verified metadata, never guessing decimals.
+String formatTokenAmountPlain(
+  BigInt absAtoms,
+  String tokenId, {
+  VerifiedTokenMetadata? metadata,
+  bool isNftContext = false,
+}) {
+  final abs = absAtoms.abs();
+  final d = metadata?.decimals;
+  final hasDecimals = d != null && d >= 0 && d <= 18;
+  final isNft =
+      (metadata?.isNft ?? false) ||
+      metadata?.standard == 'LRC-721' ||
+      (isNftContext && (!hasDecimals || d == 0));
+  if (hasDecimals) {
+    final qty = formatDecimalTokenAtoms(abs, d);
+    final rawLabel = isNft
+        ? (metadata!.name ??
+              metadata.symbol ??
+              (abs == BigInt.one ? 'NFT' : 'NFTs'))
+        : (metadata!.symbol ?? metadata.name ?? shortTokenIdLabel(tokenId));
+    final label = _disambiguateTokenLabel(rawLabel, tokenId);
+    return '$qty $label';
+  }
+  if (isNft) {
+    final rawLabel =
+        metadata?.name ??
+        metadata?.symbol ??
+        (abs == BigInt.one ? 'NFT' : 'NFTs');
+    final label = _disambiguateTokenLabel(rawLabel, tokenId);
+    return '${_groupDigits(abs.toString())} $label';
+  }
+  if (metadata != null && (metadata.symbol != null || metadata.name != null)) {
+    final label = _disambiguateTokenLabel(
+      metadata.symbol ?? metadata.name!,
+      tokenId,
+    );
+    return '${_groupDigits(abs.toString())} units of $label';
+  }
+  return '${_groupDigits(abs.toString())} units of ${shortTokenIdLabel(tokenId)}';
+}
+
+/// Plain-English signed token balance delta (e.g. `+40 WK`, `-1 Art #1`).
+String formatSignedTokenDeltaPlain(
+  BigInt deltaAtoms,
+  String tokenId, {
+  VerifiedTokenMetadata? metadata,
+  bool isNftContext = false,
+}) {
+  if (deltaAtoms == BigInt.zero) return '0';
+  final sign = deltaAtoms.isNegative ? '-' : '+';
+  final abs = deltaAtoms.abs();
+  final d = metadata?.decimals;
+  final hasDecimals = d != null && d >= 0 && d <= 18;
+  final isNft =
+      (metadata?.isNft ?? false) ||
+      metadata?.standard == 'LRC-721' ||
+      (isNftContext && (!hasDecimals || d == 0));
+  if (hasDecimals) {
+    final qty = formatDecimalTokenAtoms(abs, d);
+    final rawLabel = isNft
+        ? (metadata!.name ??
+              metadata.symbol ??
+              (abs == BigInt.one ? 'NFT' : 'NFTs'))
+        : (metadata!.symbol ?? metadata.name ?? 'units');
+    final label = rawLabel == 'units'
+        ? rawLabel
+        : _disambiguateTokenLabel(rawLabel, tokenId);
+    return '$sign$qty $label';
+  }
+  if (isNft) {
+    final rawLabel =
+        metadata?.name ??
+        metadata?.symbol ??
+        (abs == BigInt.one ? 'NFT' : 'NFTs');
+    final label = _disambiguateTokenLabel(rawLabel, tokenId);
+    return '$sign${_groupDigits(abs.toString())} $label';
+  }
+  return '$sign${_groupDigits(abs.toString())} units';
+}
+
+BigInt? _bindingBigInt(Map<String, Object?> bindings, String key) {
+  final v = bindings[key];
+  if (v is BigInt) return v;
+  if (v is int) return BigInt.from(v);
+  if (v is String && _decimalIntPattern.hasMatch(v)) return BigInt.tryParse(v);
+  return null;
+}
+
+String? _bindingHex32(Map<String, Object?> bindings, String key) {
+  final v = bindings[key];
+  if (v is String && _hex64Pattern.hasMatch(v.toLowerCase())) {
+    return v.toLowerCase();
+  }
+  return null;
+}
+
+bool _isVerifiedNftAuction(
+  String contract,
+  List<String> methods,
+  Map<String, Object?> bindings,
+) {
+  if (contract != 'NftAuctionLc2' && contract != 'NftAuction') return false;
+  final methodSet = methods.toSet();
+  if (!methodSet.contains('bid') ||
+      !methodSet.contains('settle') ||
+      !methodSet.contains('cancel')) {
+    return false;
+  }
+  final nftToken = _bindingHex32(bindings, 'nft_token');
+  final sellerPayout = _bindingHex32(bindings, 'seller_payout');
+  final reserve = _bindingBigInt(bindings, 'reserve_price');
+  return nftToken != null &&
+      nftToken != _zero32Hex &&
+      sellerPayout != null &&
+      reserve != null;
+}
+
+bool _isVerifiedLimitOrder(
+  String contract,
+  List<String> methods,
+  Map<String, Object?> bindings,
+) {
+  if (contract != 'IndexedLimitOrder' &&
+      contract != 'LimitOrder' &&
+      contract != 'TokenLimitOrder') {
+    return false;
+  }
+  final methodSet = methods.toSet();
+  if (!methodSet.contains('fill') || !methodSet.contains('cancel')) {
+    return false;
+  }
+  final hasMaker =
+      _bindingHex32(bindings, 'maker_payout') != null ||
+      _bindingHex32(bindings, 'maker') != null;
+  final hasPricing =
+      _bindingHex32(bindings, 'quote_token') != null ||
+      (_bindingBigInt(bindings, 'price_num') != null &&
+          _bindingBigInt(bindings, 'price_den') != null);
+  return hasMaker && hasPricing;
+}
+
+/// Derive plain-English approval wording and a truthful `Details` label solely
+/// from verified transaction inputs/outputs, executed artifacts, exact asset
+/// deltas, and verified token metadata — NEVER from page words.
+ContractCallActionSummary deriveContractCallActionSummary({
+  required String contractName,
+  required String methodName,
+  ContractArtifactDescriptor? artifact,
+  List<ExecutedContractWitnessDescriptor> executedWitnesses =
+      const <ExecutedContractWitnessDescriptor>[],
+  List<MintInputDescriptor> mintInputs = const <MintInputDescriptor>[],
+  String mode = 'cofund',
+  required BigInt xpiDeltaAtoms,
+  required BigInt feeAtoms,
+  BigInt? contractContinuationAtoms,
+  List<({String tokenId, BigInt deltaAtoms})> tokenDeltas = const [],
+  BigInt? lockedInContractXpiAtoms,
+  List<({String tokenId, BigInt value})> lockedInContractTokens = const [],
+  BigInt? thirdPartyNativeOutAtoms,
+  int thirdPartyTokenOutCount = 0,
+  Map<String, VerifiedTokenMetadata> tokenMetadataById = const {},
+}) {
+  VerifiedTokenMetadata? metaFor(String tokenId) =>
+      tokenMetadataById[tokenId.toLowerCase()];
+
+  final lockedXpi = lockedInContractXpiAtoms ?? BigInt.zero;
+  final thirdPartyNative = thirdPartyNativeOutAtoms ?? BigInt.zero;
+  final continuationAtoms = contractContinuationAtoms ?? BigInt.zero;
+  final nftTokenIds = <String>{};
+
+  // 1. Contract detail label (strictly for the collapsed "Details" section).
+  final String contractDetailLabel;
+  if (mintInputs.isNotEmpty && executedWitnesses.isEmpty) {
+    final labels = {
+      for (final m in mintInputs) '${m.contract}.${m.methodName}()',
+    };
+    contractDetailLabel = labels.join(', ');
+  } else if (executedWitnesses.isEmpty) {
+    contractDetailLabel = '$contractName (funding)';
+  } else {
+    final uniqueContracts = {for (final w in executedWitnesses) w.contract};
+    if (uniqueContracts.length == 1) {
+      final orderedMethods =
+          {for (final w in executedWitnesses) w.methodName}.toList()
+            ..sort((a, b) {
+              if (a == 'release_bid' && b != 'release_bid') return 1;
+              if (b == 'release_bid' && a != 'release_bid') return -1;
+              return 0;
+            });
+      contractDetailLabel =
+          '${uniqueContracts.first}.${orderedMethods.first}()${orderedMethods.length > 1 ? ', ${orderedMethods.skip(1).map((m) => '$m()').join(', ')}' : ''}';
+    } else {
+      contractDetailLabel = {
+        for (final w in executedWitnesses) '${w.contract}.${w.methodName}()',
+      }.join(', ');
+    }
+  }
+
+  final nonFeeXpiOut = xpiDeltaAtoms.isNegative
+      ? (-xpiDeltaAtoms > feeAtoms ? -xpiDeltaAtoms - feeAtoms : BigInt.zero)
+      : BigInt.zero;
+  final xpiReceive = xpiDeltaAtoms > BigInt.zero
+      ? (mode == 'spend' ? xpiDeltaAtoms : xpiDeltaAtoms + feeAtoms)
+      : (mode == 'cofund' && xpiDeltaAtoms + feeAtoms > BigInt.zero
+            ? xpiDeltaAtoms + feeAtoms
+            : BigInt.zero);
+  final positiveTokens = [
+    for (final d in tokenDeltas)
+      if (d.deltaAtoms > BigInt.zero) d,
+  ];
+  final negativeTokens = [
+    for (final d in tokenDeltas)
+      if (d.deltaAtoms.isNegative) d,
+  ];
+
+  if (artifact != null &&
+      _isVerifiedNftAuction(
+        artifact.contract,
+        artifact.methods,
+        artifact.bindings,
+      )) {
+    final tid = _bindingHex32(artifact.bindings, 'nft_token');
+    if (tid != null && tid != _zero32Hex) nftTokenIds.add(tid);
+  }
+  for (final w in executedWitnesses) {
+    if (_isVerifiedNftAuction(w.contract, w.methods, w.bindings)) {
+      final tid = _bindingHex32(w.bindings, 'nft_token');
+      if (tid != null && tid != _zero32Hex) nftTokenIds.add(tid);
+    }
+  }
+
+  // 2. Minting new tokens.
+  if (mintInputs.isNotEmpty && executedWitnesses.isEmpty) {
+    if (nonFeeXpiOut == BigInt.zero &&
+        negativeTokens.isEmpty &&
+        thirdPartyNative == BigInt.zero &&
+        thirdPartyTokenOutCount == 0) {
+      if (positiveTokens.length == 1 &&
+          (mintInputs.length != 1 ||
+              positiveTokens.single.tokenId.toLowerCase() ==
+                  mintInputs.single.tokenId.toLowerCase())) {
+        final tok = positiveTokens.single;
+        return ContractCallActionSummary(
+          actionTitle:
+              'Mint ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (mintInputs.length == 1 &&
+          lockedInContractTokens.length == 1 &&
+          lockedInContractTokens.single.tokenId.toLowerCase() ==
+              mintInputs.single.tokenId.toLowerCase()) {
+        final tok = lockedInContractTokens.single;
+        return ContractCallActionSummary(
+          actionTitle:
+              'Mint ${formatTokenAmountPlain(tok.value, tok.tokenId, metadata: metaFor(tok.tokenId))}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (positiveTokens.isNotEmpty || lockedInContractTokens.isNotEmpty) {
+        return ContractCallActionSummary(
+          actionTitle: 'Mint tokens',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    }
+    return ContractCallActionSummary(
+      actionTitle: 'Approve contract transaction',
+      contractDetailLabel: contractDetailLabel,
+      nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+    );
+  }
+
+  // 3. Funding a contract (no non-wallet contract witnesses executed).
+  if (executedWitnesses.isEmpty) {
+    if (thirdPartyNative > BigInt.zero || thirdPartyTokenOutCount > 0) {
+      final hasLocked =
+          lockedXpi > BigInt.zero || lockedInContractTokens.isNotEmpty;
+      return ContractCallActionSummary(
+        actionTitle: hasLocked
+            ? 'Lock funds in a contract'
+            : 'Send funds via contract',
+        contractDetailLabel: contractDetailLabel,
+        nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+      );
+    }
+
+    if (artifact != null &&
+        _isVerifiedNftAuction(
+          artifact.contract,
+          artifact.methods,
+          artifact.bindings,
+        )) {
+      final nftTokenId = _bindingHex32(artifact.bindings, 'nft_token')!;
+      if (lockedXpi == BigInt.zero &&
+          lockedInContractTokens.length == 1 &&
+          lockedInContractTokens.single.tokenId.toLowerCase() == nftTokenId &&
+          lockedInContractTokens.single.value > BigInt.zero) {
+        nftTokenIds.add(nftTokenId);
+        final item = formatTokenAmountPlain(
+          lockedInContractTokens.single.value,
+          nftTokenId,
+          metadata: metaFor(nftTokenId),
+          isNftContext: true,
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Put $item up for auction',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    }
+
+    if (artifact != null &&
+        _isVerifiedLimitOrder(
+          artifact.contract,
+          artifact.methods,
+          artifact.bindings,
+        )) {
+      final quoteToken = _bindingHex32(artifact.bindings, 'quote_token');
+      final priceNum = _bindingBigInt(artifact.bindings, 'price_num');
+      final priceDen = _bindingBigInt(artifact.bindings, 'price_den');
+      final minFill = _bindingBigInt(artifact.bindings, 'min_fill');
+      final quoteMeta = quoteToken != null && quoteToken != _zero32Hex
+          ? metaFor(quoteToken)
+          : null;
+
+      if (lockedXpi > BigInt.zero && lockedInContractTokens.isEmpty) {
+        final isOffer =
+            (quoteMeta?.isNft ?? false) ||
+            quoteMeta?.standard == 'LRC-721' ||
+            (quoteToken != null &&
+                quoteToken != _zero32Hex &&
+                priceNum == BigInt.one &&
+                priceDen != null &&
+                priceDen > BigInt.zero &&
+                minFill == priceDen &&
+                lockedXpi % priceDen == BigInt.zero);
+        final noun = isOffer ? 'an offer' : 'a buy order';
+        return ContractCallActionSummary(
+          actionTitle: 'Lock ${formatExactXpiCompact(lockedXpi)} in $noun',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (lockedXpi == BigInt.zero &&
+          lockedInContractTokens.length == 1 &&
+          lockedInContractTokens.single.value > BigInt.zero) {
+        final tok = lockedInContractTokens.single;
+        final item = formatTokenAmountPlain(
+          tok.value,
+          tok.tokenId,
+          metadata: metaFor(tok.tokenId),
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Lock $item in a sell order',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    }
+
+    return ContractCallActionSummary(
+      actionTitle: 'Lock funds in a contract',
+      contractDetailLabel: contractDetailLabel,
+      nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+    );
+  }
+
+  // 4. Executing contract witnesses.
+  final nonHelper = [
+    for (final w in executedWitnesses)
+      if (w.methodName != 'release_bid') w,
+  ];
+  final primaryList = nonHelper.isNotEmpty ? nonHelper : executedWitnesses;
+
+  if (primaryList.every(
+    (w) => _isVerifiedNftAuction(w.contract, w.methods, w.bindings),
+  )) {
+    final primary = primaryList.first;
+    final nftTokenId = _bindingHex32(primary.bindings, 'nft_token')!;
+    nftTokenIds.add(nftTokenId);
+    final nftMeta = metaFor(nftTokenId);
+    final nftLabelRaw = nftMeta?.name ?? nftMeta?.symbol ?? 'NFT';
+    final nftLabel = nftLabelRaw == 'NFT'
+        ? nftLabelRaw
+        : _disambiguateTokenLabel(nftLabelRaw, nftTokenId);
+
+    if (primary.methodName == 'bid') {
+      if (nonFeeXpiOut > BigInt.zero &&
+          nonFeeXpiOut == continuationAtoms &&
+          negativeTokens.isEmpty &&
+          positiveTokens.isEmpty) {
+        return ContractCallActionSummary(
+          actionTitle: 'Bid ${formatExactXpiCompact(nonFeeXpiOut)} on $nftLabel',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    } else if (primary.methodName == 'dutch_buy') {
+      final recv = positiveTokens
+          .where((t) => t.tokenId.toLowerCase() == nftTokenId)
+          .firstOrNull;
+      if (recv != null &&
+          positiveTokens.length == 1 &&
+          negativeTokens.isEmpty &&
+          nonFeeXpiOut > BigInt.zero) {
+        final item = formatTokenAmountPlain(
+          recv.deltaAtoms,
+          nftTokenId,
+          metadata: nftMeta,
+          isNftContext: true,
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Buy $item for ${formatExactXpiCompact(nonFeeXpiOut)}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    } else if (primary.methodName == 'settle') {
+      final recv = positiveTokens
+          .where((t) => t.tokenId.toLowerCase() == nftTokenId)
+          .firstOrNull;
+      if (recv != null &&
+          positiveTokens.length == 1 &&
+          negativeTokens.isEmpty &&
+          nonFeeXpiOut == BigInt.zero) {
+        final item = formatTokenAmountPlain(
+          recv.deltaAtoms,
+          nftTokenId,
+          metadata: nftMeta,
+          isNftContext: true,
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Claim $item from auction',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (xpiReceive > BigInt.zero &&
+          positiveTokens.isEmpty &&
+          negativeTokens.isEmpty &&
+          nonFeeXpiOut == BigInt.zero) {
+        return ContractCallActionSummary(
+          actionTitle:
+              'Settle auction and receive ${formatExactXpiCompact(xpiReceive)}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (nonFeeXpiOut == BigInt.zero &&
+          negativeTokens.isEmpty &&
+          positiveTokens.isEmpty) {
+        return ContractCallActionSummary(
+          actionTitle: 'Settle auction for $nftLabel',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    } else if (primary.methodName == 'cancel') {
+      final recv = positiveTokens
+          .where((t) => t.tokenId.toLowerCase() == nftTokenId)
+          .firstOrNull;
+      if (recv != null &&
+          positiveTokens.length == 1 &&
+          negativeTokens.isEmpty &&
+          nonFeeXpiOut == BigInt.zero) {
+        final item = formatTokenAmountPlain(
+          recv.deltaAtoms,
+          nftTokenId,
+          metadata: nftMeta,
+          isNftContext: true,
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Cancel auction and reclaim $item',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    }
+  }
+
+  if (primaryList.every(
+    (w) => _isVerifiedLimitOrder(w.contract, w.methods, w.bindings),
+  )) {
+    final primary = primaryList.first;
+    final quoteToken = _bindingHex32(primary.bindings, 'quote_token');
+    final priceNum = _bindingBigInt(primary.bindings, 'price_num');
+    final priceDen = _bindingBigInt(primary.bindings, 'price_den');
+    final minFill = _bindingBigInt(primary.bindings, 'min_fill');
+    final quoteMeta = quoteToken != null && quoteToken != _zero32Hex
+        ? metaFor(quoteToken)
+        : null;
+    final isOfferContract =
+        (quoteMeta?.isNft ?? false) ||
+        quoteMeta?.standard == 'LRC-721' ||
+        (quoteToken != null &&
+            quoteToken != _zero32Hex &&
+            priceNum == BigInt.one &&
+            priceDen != null &&
+            priceDen > BigInt.zero &&
+            minFill == priceDen);
+
+    if (primaryList.every((w) => w.methodName == 'fill')) {
+      if (nonFeeXpiOut > BigInt.zero &&
+          positiveTokens.length == 1 &&
+          negativeTokens.isEmpty) {
+        final tok = positiveTokens.single;
+        final item = formatTokenAmountPlain(
+          tok.deltaAtoms,
+          tok.tokenId,
+          metadata: metaFor(tok.tokenId),
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Buy $item for ${formatExactXpiCompact(nonFeeXpiOut)}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (xpiReceive > BigInt.zero &&
+          negativeTokens.length == 1 &&
+          positiveTokens.isEmpty) {
+        final tok = negativeTokens.single;
+        final isNftSale = isOfferContract && tok.deltaAtoms == -BigInt.one;
+        if (isNftSale) nftTokenIds.add(tok.tokenId.toLowerCase());
+        final item = formatTokenAmountPlain(
+          -tok.deltaAtoms,
+          tok.tokenId,
+          metadata: metaFor(tok.tokenId),
+          isNftContext: isNftSale,
+        );
+        return ContractCallActionSummary(
+          actionTitle: 'Sell $item for ${formatExactXpiCompact(xpiReceive)}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (negativeTokens.length == 1 &&
+          positiveTokens.length == 1 &&
+          nonFeeXpiOut == BigInt.zero) {
+        final payTok = negativeTokens.single;
+        final recvTok = positiveTokens.single;
+        return ContractCallActionSummary(
+          actionTitle:
+              'Swap ${formatTokenAmountPlain(-payTok.deltaAtoms, payTok.tokenId, metadata: metaFor(payTok.tokenId))} for ${formatTokenAmountPlain(recvTok.deltaAtoms, recvTok.tokenId, metadata: metaFor(recvTok.tokenId))}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    } else if (primaryList.every((w) => w.methodName == 'cancel')) {
+      final noun = isOfferContract ? 'offer' : 'order';
+      if (xpiReceive > BigInt.zero &&
+          nonFeeXpiOut == BigInt.zero &&
+          negativeTokens.isEmpty &&
+          positiveTokens.isEmpty) {
+        return ContractCallActionSummary(
+          actionTitle:
+              'Cancel $noun and reclaim ${formatExactXpiCompact(xpiReceive)}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+      if (positiveTokens.length == 1 &&
+          nonFeeXpiOut == BigInt.zero &&
+          negativeTokens.isEmpty &&
+          xpiReceive == BigInt.zero) {
+        final tok = positiveTokens.single;
+        return ContractCallActionSummary(
+          actionTitle:
+              'Cancel $noun and reclaim ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))}',
+          contractDetailLabel: contractDetailLabel,
+          nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+        );
+      }
+    }
+  }
+
+  // Generic asset-flow fallback for other contracts.
+  if (nonFeeXpiOut > BigInt.zero &&
+      positiveTokens.length == 1 &&
+      negativeTokens.isEmpty) {
+    final tok = positiveTokens.single;
+    return ContractCallActionSummary(
+      actionTitle:
+          'Buy ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))} for ${formatExactXpiCompact(nonFeeXpiOut)}',
+      contractDetailLabel: contractDetailLabel,
+      nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+    );
+  }
+  if (xpiReceive > BigInt.zero &&
+      negativeTokens.length == 1 &&
+      positiveTokens.isEmpty) {
+    final tok = negativeTokens.single;
+    return ContractCallActionSummary(
+      actionTitle:
+          'Sell ${formatTokenAmountPlain(-tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))} for ${formatExactXpiCompact(xpiReceive)}',
+      contractDetailLabel: contractDetailLabel,
+      nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+    );
+  }
+  if (negativeTokens.length == 1 &&
+      positiveTokens.length == 1 &&
+      nonFeeXpiOut == BigInt.zero) {
+    final payTok = negativeTokens.single;
+    final recvTok = positiveTokens.single;
+    return ContractCallActionSummary(
+      actionTitle:
+          'Swap ${formatTokenAmountPlain(-payTok.deltaAtoms, payTok.tokenId, metadata: metaFor(payTok.tokenId))} for ${formatTokenAmountPlain(recvTok.deltaAtoms, recvTok.tokenId, metadata: metaFor(recvTok.tokenId))}',
+      contractDetailLabel: contractDetailLabel,
+      nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+    );
+  }
+  if (nonFeeXpiOut == BigInt.zero && negativeTokens.isEmpty) {
+    if (xpiReceive > BigInt.zero && positiveTokens.isEmpty) {
+      return ContractCallActionSummary(
+        actionTitle:
+            'Receive ${formatExactXpiCompact(xpiReceive)} from contract',
+        contractDetailLabel: contractDetailLabel,
+        nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+      );
+    }
+    if (positiveTokens.length == 1 && xpiReceive == BigInt.zero) {
+      final tok = positiveTokens.single;
+      return ContractCallActionSummary(
+        actionTitle:
+            'Receive ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))} from contract',
+        contractDetailLabel: contractDetailLabel,
+        nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+      );
+    }
+  }
+  if ((nonFeeXpiOut > BigInt.zero || negativeTokens.isNotEmpty) &&
+      positiveTokens.isEmpty &&
+      xpiReceive == BigInt.zero &&
+      (continuationAtoms > BigInt.zero ||
+          lockedXpi > BigInt.zero ||
+          lockedInContractTokens.isNotEmpty)) {
+    return ContractCallActionSummary(
+      actionTitle: 'Lock funds in a contract',
+      contractDetailLabel: contractDetailLabel,
+      nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+    );
+  }
+  return ContractCallActionSummary(
+    actionTitle: 'Approve contract transaction',
+    contractDetailLabel: contractDetailLabel,
+    nftTokenIds: List<String>.unmodifiable(nftTokenIds),
+  );
 }
