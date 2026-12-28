@@ -39,6 +39,7 @@ export const SWAP_STATES = Object.freeze([
   'created',
   'initiator_locked',
   'responder_locked',
+  'counterparty_claimed',
   'claimed',
   'refunded',
   'failed',

@@ -1355,8 +1355,9 @@ async function checkExpiredCrossChainSwaps(client) {
     (swap) =>
       swap.state === 'initiator_locked' ||
       swap.state === 'responder_locked' ||
+      swap.state === 'counterparty_claimed' ||
       ((swap.state === 'refunded' || swap.state === 'claimed') &&
-        Boolean(swap.lockTxid || swap.lotusHtlcRoot || swap.htlcAddress)),
+        Boolean(swap.lockTxid || swap.lotusHtlcRoot || swap.htlcAddress || swap.counterparty)),
   );
   if (!hasLockedSwaps) {
     crossChainRefundError.value = '';
@@ -1365,7 +1366,7 @@ async function checkExpiredCrossChainSwaps(client) {
   crossChainRefundInFlight = true;
   try {
     const { refundExpiredSwaps, resolveConfiguredForeignEndpoints } = await import('./cross-chain-rpc.js');
-    const { refunded, errors } = await refundExpiredSwaps({
+    const { refunded, claimed = [], errors } = await refundExpiredSwaps({
       seed: props.seed,
       getWallet: async () => client,
       network: currentNetwork()?.id ?? client?.network,
@@ -1374,19 +1375,21 @@ async function checkExpiredCrossChainSwaps(client) {
     if (!mounted) return;
     if (errors.length > 0) {
       for (const entry of errors) {
-        console.error(`[vase] cross-chain auto-refund failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
+        const label = entry.action === 'claim' ? 'auto-claim' : 'auto-refund';
+        console.error(`[vase] cross-chain ${label} failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
       }
       const first = errors[0];
-      crossChainRefundError.value = `Auto-refund failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
+      const prefix = first.action === 'claim' ? 'Auto-claim' : 'Auto-refund';
+      crossChainRefundError.value = `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
     } else {
       crossChainRefundError.value = '';
     }
-    if (refunded.length > 0) {
+    if (refunded.length > 0 || claimed.length > 0) {
       try {
         balance.value = (await client.balance()).spendable;
         await updateHistory();
       } catch (refreshErr) {
-        console.error('[vase] failed to refresh balance after cross-chain auto-refund:', refreshErr);
+        console.error('[vase] failed to refresh balance after cross-chain swap settlement:', refreshErr);
       }
     }
   } catch (err) {

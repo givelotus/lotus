@@ -49,7 +49,9 @@ import {
   createForeignChainClient,
   deriveHtlcContract,
   extractPreimageFromTx,
+  inspectLotusHtlcLock,
   resolveForeignChain,
+  watchLotusHtlcSpend,
 } from '../src/cross-chain-utxo.js';
 import {
   CROSS_CHAIN_RPC_METHODS,
@@ -1901,4 +1903,246 @@ test('extension background controller routes cross-chain RPC interactively and i
 
   const reply = pagePort.sent.find((m) => m.id === 'cc-1');
   assert.deepEqual(reply?.result, { accounts: [{ chain: 'lotus', address: 'lotusR123' }] });
+});
+
+test('A3a unit: Lotus HTLC inspection & spend watcher use direct outpoint lookup and paginate every Chronik page (including stale-snapshot retry)', async () => {
+  const root = 'ab'.repeat(32);
+  const lockTxid = 'cd'.repeat(32);
+  const spendTxid = 'ef'.repeat(32);
+  const dustSpendTxid = '12'.repeat(32);
+  const secret = deriveSwapSecret(seedAlice, 'swap_a3a_unit_pagination');
+  const ZERO_TOKEN = '00'.repeat(32);
+  const mkRec = (txid, outIdx, value, extra = {}) => ({
+    txid,
+    outIdx,
+    flags: 0,
+    value,
+    hasToken: false,
+    tokenId: ZERO_TOKEN,
+    hasState: false,
+    isBurn: false,
+    branches: [root],
+    paths: [[0]],
+    creation: { height: 100n, txIndex: 0, txid, txhash: txid, blockId: '99'.repeat(32) },
+    ...extra,
+  });
+
+  // 1. Direct chronik.output(txid, vout) lookup succeeds without paging branchUtxos.
+  let branchCalls = 0;
+  const directChronik = {
+    status: async () => ({ indexedAnchor: { height: 110n } }),
+    blocks: async () => [{ timestamp: MTP_SAFE }],
+    block: async () => ({ blockInfo: { isFinal: true } }),
+    output: async (txid, vout) => {
+      assert.equal(txid, lockTxid);
+      assert.equal(vout, 2);
+      return { output: mkRec(lockTxid, 2, 1_000_000n) };
+    },
+    branchUtxos: async () => {
+      branchCalls += 1;
+      return { items: [], unconfirmedItems: [], exhausted: true, nextCursor: '' };
+    },
+  };
+  const directRes = await inspectLotusHtlcLock({
+    chronik: directChronik,
+    root,
+    expectedAmountAtoms: 1_000_000n,
+    txid: lockTxid,
+    vout: 2,
+  });
+  assert.equal(directRes.found, true);
+  assert.equal(directRes.utxo.txid, lockTxid);
+  assert.equal(directRes.utxo.vout, 2);
+  assert.equal(branchCalls, 0);
+
+  // 2. Multi-page pagination with stale-snapshot retry finds lock on page 3 (past 100 dust outputs).
+  let staleThrownOnce = false;
+  const pages = [
+    Array.from({ length: 50 }, (_, i) => ({ record: mkRec('01'.repeat(32), i, 20_000n) })),
+    Array.from({ length: 50 }, (_, i) => ({ record: mkRec('02'.repeat(32), i, 20_000n) })),
+    [{ record: mkRec(lockTxid, 0, 1_000_000n) }],
+  ];
+  const pagedChronik = {
+    status: async () => ({ indexedAnchor: { height: 110n } }),
+    blocks: async () => [{ timestamp: MTP_SAFE }],
+    block: async () => ({ blockInfo: { isFinal: false } }),
+    branchUtxos: async (query, opts) => {
+      if (!query.cursor) {
+        return {
+          snapshotToken: staleThrownOnce ? 'snap-2' : 'snap-1',
+          items: pages[0],
+          unconfirmedItems: [],
+          exhausted: false,
+          nextCursor: 'c1',
+        };
+      }
+      if (query.cursor === 'c1') {
+        if (!staleThrownOnce) {
+          staleThrownOnce = true;
+          const err = new Error('Confirmed index snapshot expired');
+          err.status = 409;
+          err.code = 'stale_snapshot';
+          throw err;
+        }
+        assert.equal(opts?.snapshotToken, 'snap-2');
+        return {
+          snapshotToken: 'snap-2',
+          items: pages[1],
+          unconfirmedItems: [],
+          exhausted: false,
+          nextCursor: 'c2',
+        };
+      }
+      assert.equal(query.cursor, 'c2');
+      return {
+        snapshotToken: 'snap-2',
+        items: pages[2],
+        unconfirmedItems: [],
+        exhausted: true,
+        nextCursor: '',
+      };
+    },
+  };
+  const pagedRes = await inspectLotusHtlcLock({
+    chronik: pagedChronik,
+    root,
+    expectedAmountAtoms: 1_000_000n,
+  });
+  assert.equal(pagedRes.found, true);
+  assert.equal(pagedRes.utxo.txid, lockTxid);
+  assert.equal(staleThrownOnce, true);
+
+  // 3. watchLotusHtlcSpend paginates all pages and skips a spent dust output to find the real claim preimage.
+  const preimageWire = bytesToHex(new Uint8Array([0x01, 0x20, ...hexToBytes(secret.preimageHex), 0x00]));
+  const spendChronik = {
+    branchOutputs: async (query) => {
+      if (!query.cursor) {
+        return {
+          snapshotToken: 's1',
+          items: [
+            { record: mkRec('01'.repeat(32), 0, 20_000n, { spend: { transaction: { txid: dustSpendTxid } } }) },
+          ],
+          unconfirmedItems: [],
+          exhausted: false,
+          nextCursor: 'p2',
+        };
+      }
+      return {
+        snapshotToken: 's1',
+        items: [
+          { record: mkRec(lockTxid, 0, 1_000_000n, { spend: { transaction: { txid: spendTxid } } }) },
+        ],
+        unconfirmedItems: [],
+        exhausted: true,
+        nextCursor: '',
+      };
+    },
+    rawTx: async (id) => {
+      if (id === dustSpendTxid) return { rawTx: '00'.repeat(40) };
+      if (id === spendTxid) return { rawTx: preimageWire };
+      throw new Error('404 not found');
+    },
+  };
+  const spendRes = await watchLotusHtlcSpend({
+    chronik: spendChronik,
+    root,
+    expectedHashLockHex: secret.hashLockHex,
+  });
+  assert.equal(spendRes.spent, true);
+  assert.equal(spendRes.confirmed, true);
+  assert.equal(spendRes.spendTxid, spendTxid);
+  assert.equal(spendRes.preimageHex, secret.preimageHex);
+});
+
+test('A3a unit: foreign-chain direct txid:vout lookup works past capped /utxo and rejects wrong locking script; lock funding picks largest UTXOs ahead of dust', async () => {
+  const secret = deriveSwapSecret(seedAlice, 'swap_a3a_btc_direct');
+  const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'swap_a3a_btc_direct', 'regtest');
+  const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', 'swap_a3a_btc_direct', 'regtest');
+  const htlc = deriveHtlcContract({
+    chain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: secret.hashLockHex,
+    recipientPubkeyHex: bobBtc.publicKeyHex,
+    senderPubkeyHex: aliceBtc.publicKeyHex,
+    refundTimeUnix: T_A,
+  });
+  const lockTxid = '55'.repeat(32);
+  const wrongTxid = '66'.repeat(32);
+  const otherScriptHex = bytesToHex(lockingScript(decodeAddress(aliceBtc.address, BTC_REGTEST).value.destination));
+
+  const client = createForeignChainClient({
+    chain: 'bitcoin',
+    network: 'regtest',
+    endpoint: 'https://mock-esplora.local/api',
+    fetchImpl: async (url) => {
+      if (url.endsWith('/blocks/tip/hash')) return new Response('aa'.repeat(32), { status: 200 });
+      if (url.endsWith(`/block/${'aa'.repeat(32)}`)) {
+        return Response.json({ height: 500, timestamp: MTP_SAFE, mediantime: MTP_SAFE });
+      }
+      if (url.endsWith(`/tx/${lockTxid}`)) {
+        return Response.json({
+          txid: lockTxid,
+          vout: [{ value: 100_000, scriptpubkey: htlc.lockingScriptHex, scriptpubkey_address: htlc.address }],
+          status: { confirmed: true, block_height: 495 },
+        });
+      }
+      if (url.endsWith(`/tx/${wrongTxid}`)) {
+        return Response.json({
+          txid: wrongTxid,
+          vout: [{ value: 100_000, scriptpubkey: otherScriptHex, scriptpubkey_address: aliceBtc.address }],
+          status: { confirmed: true, block_height: 495 },
+        });
+      }
+      if (url.includes('/outspend/')) return Response.json({ spent: false });
+      if (url.includes('/utxo')) return Response.json([]); // simulates capped /utxo missing the lock
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  const found = await client.watchHtlcLock({
+    address: htlc.address,
+    expectedAmountSats: 100_000n,
+    txid: lockTxid,
+    vout: 0,
+  });
+  assert.equal(found.funded, true);
+  assert.equal(found.utxo.txid, lockTxid);
+  assert.equal(found.utxo.confirmations, 6);
+
+  const rejected = await client.watchHtlcLock({
+    address: htlc.address,
+    expectedAmountSats: 100_000n,
+    txid: wrongTxid,
+    vout: 0,
+  });
+  assert.equal(rejected.funded, false);
+
+  // Funding selection skips 60 leading dust UTXOs and picks the large UTXO first.
+  const dustInputs = Array.from({ length: 60 }, (_, i) => ({
+    txid: '11'.repeat(32),
+    vout: i,
+    valueSats: 600n,
+    confirmed: true,
+  }));
+  const largeUtxo = { txid: '77'.repeat(32), vout: 0, valueSats: 500_000n, confirmed: true };
+  const lockTx = buildAndSignHtlcLockTx({
+    chain: 'bitcoin',
+    network: 'regtest',
+    utxos: [...dustInputs, largeUtxo],
+    htlcContract: htlc,
+    amountSats: 100_000n,
+    senderSecretKey: aliceBtc.secretKey,
+    changeAddress: aliceBtc.address,
+    feeRateSatPerVbyte: 2n,
+  });
+  const parsed = parseTransaction(hexToBytes(lockTx.rawTxHex), BTC_REGTEST);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.value.inputs.length, 1, 'selected single large UTXO instead of 60 dust inputs');
+});
+
+test('A3b unit: LiveWallet.vue watches counterparty_claimed swaps and handles auto-claim results & errors', () => {
+  const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  assert.match(liveSrc, /counterparty_claimed/);
+  assert.match(liveSrc, /claimed\s*=\s*\[\]/);
+  assert.match(liveSrc, /Auto-claim/);
 });

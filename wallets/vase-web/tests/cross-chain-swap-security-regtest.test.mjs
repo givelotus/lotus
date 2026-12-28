@@ -1,0 +1,1442 @@
+// Permanent regtest security tests for Lotus #958 cross-chain swaps (A3a, A3b):
+//   - A3a: 60+ small dust outputs mined before an HTLC lock must never hide the
+//          lock or its spend/preimage on Lotus or Bitcoin (direct txid:vout
+//          lookup + full pagination across all pages).
+//   - A3b: Once the initiator claims the responder's lock and reveals the
+//          preimage on chain, the responder's wallet automatically claims the
+//          saved counterparty lock in both directions (XPI<->BTC) without
+//          needing the page, and keeps a separate state (`counterparty_claimed`)
+//          until its own claim transaction is actually mined on chain.
+//
+// Runs against real regtest `lotusd` (with Chronik) and real regtest `bitcoind`
+// (Docker `lncm/bitcoind:v27.0`) behind an ephemeral-port Esplora HTTP server.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import http from 'node:http';
+import { createServer as createNetServer } from 'node:net';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
+import { createServer as createViteServer } from 'vite';
+import { ChronikClient } from '@givelotus/chronik-client';
+import { BROWSER_CONNECT_PROTOCOL } from '@givelotus/browser-connect';
+
+function resolveCommonRepoRoot() {
+  try {
+    const commonDir = execFileSync('git', ['rev-parse', '--git-common-dir'], {
+      cwd: dirname(new URL(import.meta.url).pathname),
+      encoding: 'utf8',
+      timeout: 5_000,
+    }).trim();
+    if (commonDir) return resolve(dirname(new URL(import.meta.url).pathname), commonDir, '..');
+  } catch {
+    // ignore outside git worktree
+  }
+  return null;
+}
+
+const COMMON_REPO_ROOT = resolveCommonRepoRoot();
+const LOTUSD_CANDIDATES = [
+  process.env.LOTUS_REGTEST_BIN,
+  process.env.LOTUS_V2_REGTEST_BIN,
+  process.env.LOTUS_BIN,
+  join(homedir(), 'lotus-mainnet-reward-node/bin/lotusd'),
+  join(homedir(), '.agents/cache/lotus-qa/lotusd'),
+  new URL('../../../daemon/.build/v2/src/lotusd', import.meta.url).pathname,
+  COMMON_REPO_ROOT ? join(COMMON_REPO_ROOT, 'daemon/.build/v2/src/lotusd') : null,
+].filter(Boolean);
+const LOTUSD_BIN = LOTUSD_CANDIDATES.find((p) => existsSync(p)) || '';
+const BITCOIND_IMAGE = process.env.BITCOIND_IMAGE || 'lncm/bitcoind:v27.0';
+
+function freePort() {
+  return new Promise((res, rej) => {
+    const srv = createNetServer();
+    srv.once('error', rej);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => res(port));
+    });
+  });
+}
+
+function launchRuleArgs(binary) {
+  const help = execFileSync(binary, ['-help-debug'], { encoding: 'utf8', timeout: 10_000 });
+  return /^[ \t]+-regtestlaunchissuance[ \t]*$/m.test(help) ? ['-regtestlaunchissuance=1'] : [];
+}
+
+function memoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+  };
+}
+
+const J = (v) => JSON.stringify(v, (_k, x) => (typeof x === 'bigint' ? x.toString() : x));
+const errOf = (r) => (r?.error ? `REFUSED ${r.error.message}` : 'ACCEPTED');
+
+async function startRegtestLotusd() {
+  assert.ok(
+    LOTUSD_BIN && existsSync(LOTUSD_BIN),
+    `lotusd binary not found (checked: ${LOTUSD_CANDIDATES.join(', ')})`,
+  );
+  const rpcPort = await freePort();
+  const chronikPort = await freePort();
+  const datadir = mkdtempSync(join(tmpdir(), 'vase-l2-lotusd-'));
+  const logFd = openSync(join(datadir, 'lotusd.log'), 'w');
+  const proc = spawn(
+    LOTUSD_BIN,
+    [
+      '-regtest',
+      `-datadir=${datadir}`,
+      '-server=1',
+      '-listen=0',
+      '-networkactive=0',
+      '-disablewallet=1',
+      '-gbtwithoutpeers=1',
+      ...launchRuleArgs(LOTUSD_BIN),
+      '-acceptnonstdtxn=0',
+      '-chronik=1',
+      `-chronikbind=127.0.0.1:${chronikPort}`,
+      '-rpcbind=127.0.0.1',
+      `-rpcport=${rpcPort}`,
+      '-printtoconsole=1',
+    ],
+    { stdio: ['ignore', logFd, logFd] },
+  );
+  closeSync(logFd);
+  let closed = false;
+  const exited = new Promise((r) => proc.once('close', () => { closed = true; r(); }));
+
+  const cookiePath = join(datadir, 'regtest', '.cookie');
+  const rpc = async (method, params = []) => {
+    const auth = Buffer.from(readFileSync(cookiePath, 'utf8').trim()).toString('base64');
+    const res = await fetch(`http://127.0.0.1:${rpcPort}/`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '1.0', id: method, method, params }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const body = await res.json();
+    if (body.error) throw new Error(`lotusd ${method}: ${body.error.message}`);
+    return body.result;
+  };
+
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline) {
+    if (closed) {
+      throw new Error(`lotusd exited: ${readFileSync(join(datadir, 'lotusd.log'), 'utf8').slice(-800)}`);
+    }
+    try {
+      await rpc('getblockcount');
+      break;
+    } catch {
+      await delay(150);
+    }
+  }
+
+  const chronikUrl = `http://127.0.0.1:${chronikPort}`;
+  const rawChronik = new ChronikClient(chronikUrl);
+  let status;
+  for (let i = 0; i < 100; i += 1) {
+    try {
+      const s = await rawChronik.status();
+      if (s.ready && s.binding) {
+        status = s;
+        break;
+      }
+    } catch {
+      // wait
+    }
+    await delay(100);
+  }
+  assert.ok(status?.ready, 'Lotus Chronik ready');
+
+  const rpcGenesis = await rpc('getblockhash', [0]);
+  const rpcOrder = status.binding.genesis === rpcGenesis ? 'native' : 'reverse-native';
+  const chronik = new ChronikClient({ baseUrl: chronikUrl, coreHashOrder: rpcOrder });
+
+  return {
+    rpc,
+    chronik,
+    chronikUrl,
+    rpcOrder,
+    binding: status.binding,
+    async stop() {
+      if (!closed && proc.pid) proc.kill('SIGTERM');
+      const t = setTimeout(() => { if (!closed && proc.pid) proc.kill('SIGKILL'); }, 5_000);
+      await exited;
+      clearTimeout(t);
+      rmSync(datadir, { recursive: true, force: true });
+    },
+  };
+}
+
+async function startRegtestBitcoindAndEsplora() {
+  const rpcPort = await freePort();
+  const password = randomBytes(16).toString('hex');
+  const containerName = `vase-l2-btc-${process.pid}-${Date.now()}-${randomBytes(3).toString('hex')}`;
+  execFileSync(
+    'docker',
+    [
+      'run', '-d', '--name', containerName,
+      '-p', `127.0.0.1:${rpcPort}:18443`,
+      BITCOIND_IMAGE,
+      '-regtest', '-server', '-txindex=1', '-fallbackfee=0.0001',
+      '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
+      '-rpcuser=regtest', `-rpcpassword=${password}`,
+    ],
+    { stdio: 'pipe', timeout: 30_000 },
+  );
+
+  const auth = Buffer.from(`regtest:${password}`).toString('base64');
+  const rpc = async (method, params = [], wallet = null) => {
+    const url = wallet
+      ? `http://127.0.0.1:${rpcPort}/wallet/${encodeURIComponent(wallet)}`
+      : `http://127.0.0.1:${rpcPort}/`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '1.0', id: method, method, params }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const body = await res.json();
+    if (body.error) throw new Error(`bitcoind ${method}: ${body.error.message}`);
+    return body.result;
+  };
+
+  try {
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline) {
+      try {
+        await rpc('getblockcount');
+        break;
+      } catch {
+        await delay(200);
+      }
+    }
+    await rpc('createwallet', ['miner']);
+    const minerAddr = await rpc('getnewaddress', ['miner', 'bech32'], 'miner');
+    await rpc('generatetoaddress', [101, minerAddr], 'miner');
+
+    const spentOutpoints = new Map(); // `${prevTxid}:${prevVout}` -> spendTxid
+    const state = { maxAddressUtxos: null };
+
+    async function indexTxSpends(txid) {
+      const tx = await rpc('getrawtransaction', [txid, true]);
+      for (const vin of tx.vin || []) {
+        if (vin.txid && vin.vout !== undefined) {
+          spentOutpoints.set(`${vin.txid.toLowerCase()}:${vin.vout}`, tx.txid.toLowerCase());
+        }
+      }
+    }
+
+    async function indexBlockSpends(blockHash) {
+      const blk = await rpc('getblock', [blockHash, 2]);
+      for (const tx of blk.tx || []) {
+        for (const vin of tx.vin || []) {
+          if (vin.txid && vin.vout !== undefined) {
+            spentOutpoints.set(`${vin.txid.toLowerCase()}:${vin.vout}`, tx.txid.toLowerCase());
+          }
+        }
+      }
+    }
+
+    async function txStatusFor(tx) {
+      if (tx.blockhash) {
+        const header = await rpc('getblockheader', [tx.blockhash, true]);
+        return {
+          confirmed: true,
+          block_height: header.height,
+          block_hash: header.hash,
+          block_time: header.time,
+        };
+      }
+      return { confirmed: false };
+    }
+
+    async function getAddressUtxos(address) {
+      const scan = await rpc('scantxoutset', ['start', [`addr(${address})`]]);
+      const utxoMap = new Map();
+      for (const u of scan.unspents || []) {
+        const hash = await rpc('getblockhash', [u.height]);
+        const header = await rpc('getblockheader', [hash, true]);
+        utxoMap.set(`${u.txid}:${u.vout}`, {
+          txid: u.txid,
+          vout: u.vout,
+          value: Math.round(Number(u.amount) * 1e8),
+          status: {
+            confirmed: true,
+            block_height: u.height,
+            block_hash: hash,
+            block_time: header.time,
+          },
+        });
+      }
+      const mempoolTxids = await rpc('getrawmempool', [false]);
+      for (const txid of mempoolTxids) {
+        let tx;
+        try {
+          tx = await rpc('getrawtransaction', [txid, true]);
+        } catch {
+          continue;
+        }
+        for (const vin of tx.vin || []) {
+          if (vin.txid && vin.vout !== undefined) {
+            utxoMap.delete(`${vin.txid}:${vin.vout}`);
+            spentOutpoints.set(`${vin.txid.toLowerCase()}:${vin.vout}`, tx.txid.toLowerCase());
+          }
+        }
+        for (const vout of tx.vout || []) {
+          const addr = vout.scriptPubKey?.address;
+          if (addr === address) {
+            utxoMap.set(`${tx.txid}:${vout.n}`, {
+              txid: tx.txid,
+              vout: vout.n,
+              value: Math.round(Number(vout.value) * 1e8),
+              status: { confirmed: false },
+            });
+          }
+        }
+      }
+      // Sort oldest-first (lowest block_height, then txid, then vout) just like indexed scans.
+      const list = Array.from(utxoMap.values()).sort((a, b) => {
+        const ah = a.status.confirmed ? a.status.block_height : Number.MAX_SAFE_INTEGER;
+        const bh = b.status.confirmed ? b.status.block_height : Number.MAX_SAFE_INTEGER;
+        if (ah !== bh) return ah - bh;
+        if (a.txid !== b.txid) return a.txid.localeCompare(b.txid);
+        return a.vout - b.vout;
+      });
+      if (Number.isInteger(state.maxAddressUtxos) && state.maxAddressUtxos > 0) {
+        return list.slice(0, state.maxAddressUtxos);
+      }
+      return list;
+    }
+
+    const esploraServer = http.createServer(async (req, res) => {
+      const port = esploraServer.address()?.port ?? 0;
+      const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
+      const pathname = url.pathname.replace(/\/+$/, '') || '/';
+      try {
+        if (req.method === 'GET' && pathname === '/blocks/tip/height') {
+          const height = await rpc('getblockcount');
+          res.writeHead(200, { 'content-type': 'text/plain' });
+          res.end(String(height));
+          return;
+        }
+        if (req.method === 'GET' && pathname === '/blocks/tip/hash') {
+          const hash = await rpc('getbestblockhash');
+          res.writeHead(200, { 'content-type': 'text/plain' });
+          res.end(hash);
+          return;
+        }
+        const blockMatch = /^\/block\/([0-9a-fA-F]{64})$/.exec(pathname);
+        if (req.method === 'GET' && blockMatch) {
+          const header = await rpc('getblockheader', [blockMatch[1], true]);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({
+            id: header.hash,
+            height: header.height,
+            timestamp: header.time,
+            mediantime: header.mediantime,
+            previousblockhash: header.previousblockhash ?? null,
+          }));
+          return;
+        }
+        const utxoMatch = /^\/address\/([^/]+)\/utxo$/.exec(pathname);
+        if (req.method === 'GET' && utxoMatch) {
+          const utxos = await getAddressUtxos(decodeURIComponent(utxoMatch[1]));
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(utxos));
+          return;
+        }
+        const txJsonMatch = /^\/tx\/([0-9a-fA-F]{64})$/.exec(pathname);
+        if (req.method === 'GET' && txJsonMatch) {
+          let tx;
+          try {
+            tx = await rpc('getrawtransaction', [txJsonMatch[1].toLowerCase(), true]);
+          } catch {
+            res.writeHead(404, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Transaction not found' }));
+            return;
+          }
+          const status = await txStatusFor(tx);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({
+            txid: tx.txid,
+            vout: (tx.vout || []).map((o) => ({
+              value: Math.round(Number(o.value) * 1e8),
+              scriptpubkey: o.scriptPubKey?.hex ?? '',
+              scriptpubkey_address: o.scriptPubKey?.address ?? null,
+            })),
+            status,
+          }));
+          return;
+        }
+        const txHexMatch = /^\/tx\/([0-9a-fA-F]{64})\/hex$/.exec(pathname);
+        if (req.method === 'GET' && txHexMatch) {
+          const rawHex = await rpc('getrawtransaction', [txHexMatch[1].toLowerCase(), false]);
+          res.writeHead(200, { 'content-type': 'text/plain' });
+          res.end(rawHex);
+          return;
+        }
+        const outspendMatch = /^\/tx\/([0-9a-fA-F]{64})\/outspend\/(\d+)$/.exec(pathname);
+        if (req.method === 'GET' && outspendMatch) {
+          const txid = outspendMatch[1].toLowerCase();
+          const vout = Number(outspendMatch[2]);
+          const key = `${txid}:${vout}`;
+          // Refresh mempool spends so spends broadcast via raw RPC are visible too.
+          const mempoolTxids = await rpc('getrawmempool', [false]);
+          for (const mtxid of mempoolTxids) {
+            try { await indexTxSpends(mtxid); } catch { /* ignore */ }
+          }
+          const spendTxid = spentOutpoints.get(key) ?? null;
+          if (!spendTxid) {
+            res.writeHead(200, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ spent: false }));
+            return;
+          }
+          let status = { confirmed: false };
+          try {
+            const stx = await rpc('getrawtransaction', [spendTxid, true]);
+            status = await txStatusFor(stx);
+          } catch {
+            // evicted from mempool / reorged out -> re-verify unspent
+            const utxo = await rpc('gettxout', [txid, vout, true]);
+            if (utxo) {
+              spentOutpoints.delete(key);
+              res.writeHead(200, { 'content-type': 'application/json' });
+              res.end(JSON.stringify({ spent: false }));
+              return;
+            }
+          }
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ spent: true, txid: spendTxid, status }));
+          return;
+        }
+        if (req.method === 'POST' && pathname === '/tx') {
+          const chunks = [];
+          for await (const chunk of req) chunks.push(chunk);
+          const rawHex = Buffer.concat(chunks).toString('utf8').trim();
+          const txid = await rpc('sendrawtransaction', [rawHex]);
+          await indexTxSpends(txid);
+          res.writeHead(200, { 'content-type': 'text/plain' });
+          res.end(txid);
+          return;
+        }
+        res.writeHead(404, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: `Not found: ${req.method} ${pathname}` }));
+      } catch (err) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : String(err) }));
+      }
+    });
+
+    await new Promise((resolve, reject) => {
+      esploraServer.once('error', reject);
+      esploraServer.listen(0, '127.0.0.1', resolve);
+    });
+    const esploraPort = esploraServer.address().port;
+
+    return {
+      rpc,
+      minerAddr,
+      esploraPort,
+      esploraUrl: `http://127.0.0.1:${esploraPort}`,
+      state,
+      async mine(blocks = 1) {
+        const hashes = await rpc('generatetoaddress', [blocks, minerAddr], 'miner');
+        for (const h of hashes) {
+          await indexBlockSpends(h);
+        }
+        return hashes;
+      },
+      async fundAddress(address, btcAmount = 0.05) {
+        const txid = await rpc('sendtoaddress', [address, btcAmount], 'miner');
+        await this.mine(1);
+        return txid;
+      },
+      async dustAddress(address, count = 60, btcEach = 0.00001) {
+        // Send `count` distinct small outputs paying `address` in batches of 15
+        // (staying under bitcoind's 25-descendant mempool chain limit).
+        let firstOutpoint = null;
+        for (let i = 0; i < count; i += 1) {
+          const txid = await rpc('sendtoaddress', [address, btcEach], 'miner');
+          if (!firstOutpoint) {
+            const tx = await rpc('getrawtransaction', [txid, true]);
+            const vout = tx.vout.find((o) => o.scriptPubKey?.address === address)?.n ?? 0;
+            firstOutpoint = { txid, vout };
+          }
+          if ((i + 1) % 15 === 0 || i + 1 === count) {
+            await this.mine(1);
+          }
+        }
+        return firstOutpoint;
+      },
+      async stop() {
+        await new Promise((resolve) => esploraServer.close(() => resolve()));
+        try {
+          execFileSync('docker', ['rm', '-f', containerName], { stdio: 'ignore', timeout: 15_000 });
+        } catch {
+          // ignore
+        }
+      },
+    };
+  } catch (err) {
+    try {
+      execFileSync('docker', ['rm', '-f', containerName], { stdio: 'ignore', timeout: 15_000 });
+    } catch {
+      // ignore
+    }
+    throw err;
+  }
+}
+
+async function createSwapTestEnv() {
+  const lotus = await startRegtestLotusd();
+  let btc;
+  let vite;
+  let viteCacheDir;
+  const stopAll = async () => {
+    await vite?.close().catch(() => {});
+    if (viteCacheDir) rmSync(viteCacheDir, { recursive: true, force: true });
+    await btc?.stop().catch(() => {});
+    await lotus.stop().catch(() => {});
+  };
+  try {
+    btc = await startRegtestBitcoindAndEsplora();
+    viteCacheDir = mkdtempSync(join(tmpdir(), 'vite-l2-'));
+    vite = await createViteServer({
+      configFile: 'vite.live.config.js',
+      cacheDir: viteCacheDir,
+      server: { middlewareMode: true, watch: null, hmr: false, ws: false },
+      appType: 'custom',
+    });
+    const { LotusWallet } = await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts');
+    const net = await vite.ssrLoadModule('/src/lotus-wallet/network.ts');
+    const { capturedRegtestPaymentChain } = await vite.ssrLoadModule('/src/payment-chain.js');
+    const R = await vite.ssrLoadModule('/src/cross-chain-rpc.js');
+    const S = await vite.ssrLoadModule('/src/cross-chain-swap.js');
+    const U = await vite.ssrLoadModule('/src/cross-chain-utxo.js');
+
+    const miner = net.lotusKeyhashDestination('regtest', net.lotusXOnlyKey(new Uint8Array(32).fill(0x99))).address;
+    const mineL = async (n = 1, to = miner) => {
+      const hs = await lotus.rpc('generatetoaddress', [n, to]);
+      await lotus.rpc('syncwithvalidationinterfacequeue');
+      const tip = BigInt(await lotus.rpc('getblockcount'));
+      for (let i = 0; i < 400; i += 1) {
+        const s = await lotus.chronik.status();
+        if (
+          s.ready &&
+          s.indexedAnchor?.height === tip &&
+          s.authoritativeAnchor?.height === tip &&
+          s.feeRate?.height === tip
+        ) {
+          return hs;
+        }
+        await delay(25);
+      }
+      throw new Error('chronik lag');
+    };
+    const node = (h) => (lotus.rpcOrder === 'native' ? h : h.match(/../g).reverse().join(''));
+    const lUnspent = async (txid, n = 0) => Boolean(await lotus.rpc('gettxout', [node(txid), n, false]));
+    const lMined = async (txid) => {
+      const [h] = await mineL(1);
+      return (await lotus.rpc('getblock', [h, 1])).tx.some((t) => (t.txid ?? t) === node(txid));
+    };
+    const bMined = async (txid) => {
+      const [h] = await btc.mine(1);
+      return (await btc.rpc('getblock', [h, 1])).tx.includes(txid);
+    };
+    const bUnspent = async (txid, n = 0) => Boolean(await btc.rpc('gettxout', [txid, n, false]));
+    const lMtp = async () => (await lotus.rpc('getblockchaininfo')).mediantime;
+    const bMtp = async () => (await btc.rpc('getblockchaininfo')).mediantime;
+    const now = async () => Math.max(await lMtp(), await bMtp());
+    const warp = async (t) => {
+      await lotus.rpc('setmocktime', [t + 1]);
+      for (let i = 0; i < 20 && (await lMtp()) < t; i += 1) await mineL(1);
+      await btc.rpc('setmocktime', [t + 1]);
+      for (let i = 0; i < 20 && (await bMtp()) < t; i += 1) await btc.mine(1);
+      assert.ok((await lMtp()) >= t && (await bMtp()) >= t, 'warp both chains past target MTP');
+    };
+
+    await mineL(1);
+    const checkpoint = { height: 1, hash: await lotus.rpc('getblockhash', [1]) };
+    const disc = await lotus.rpc('getchainconfig');
+    const chain = capturedRegtestPaymentChain({
+      profile: {
+        signing_chain_id_hex: lotus.binding.chainId,
+        genesis_chronik_hex: lotus.binding.genesis,
+        chronik_index_profile_id: lotus.binding.profileId,
+        rpc_genesis_byte_order: lotus.rpcOrder,
+        caip2: `bip122:${(await lotus.rpc('getblockhash', [0])).slice(0, 32)}`,
+        rpc_chain_kind: disc.chain.kind,
+      },
+    });
+    const EP = { bitcoin: { regtest: btc.esploraUrl } };
+
+    const handleX = (req, p, over) =>
+      R.handleCrossChainRpcRequest(
+        req,
+        { verifiedOrigin: 'https://swap.example' },
+        {
+          ...p.common(),
+          getSeed: () => p.seed,
+          approve: async (d) => { p.approvals.push(d); return { approved: true }; },
+          ...over,
+        },
+      );
+
+    const person = async (n, name) => {
+      const st = { text: '' };
+      const p = {
+        name,
+        seed: Uint8Array.from({ length: 32 }, (_, i) => i + n),
+        storage: memoryStorage(),
+        approvals: [],
+      };
+      p.wallet = await LotusWallet.createForPinnedRegtest({
+        profile: { ...chain, indexProfile: lotus.binding.profileId, rpcOrder: lotus.rpcOrder },
+        chronikUrl: lotus.chronikUrl,
+        checkpoint,
+        seed: p.seed,
+        storeFor: () => ({
+          load: () => st.text || undefined,
+          save: (t) => { st.text = t; },
+        }),
+      });
+      p.common = () => ({
+        getWallet: async () => p.wallet,
+        storage: p.storage,
+        endpoints: EP,
+        network: 'regtest',
+        lotusChronik: lotus.chronik,
+      });
+      p.call = (method, params, over = {}) =>
+        handleX(
+          { protocol: BROWSER_CONNECT_PROTOCOL, id: 'x' + randomBytes(4).toString('hex'), method, params },
+          p,
+          over,
+        );
+      p.auto = () => R.refundExpiredSwaps({ seed: p.seed, ...p.common() });
+      p.rec = (id) => S.getSwapRecord(id, { storage: p.storage });
+      const a = (await p.call('lotus_getMultiChainAccounts', { chains: ['lotus', 'bitcoin'] })).result.accounts;
+      p.xpi = a.find((x) => x.chain === 'lotus').publicKeyHex;
+      p.btc = a.find((x) => x.chain === 'bitcoin').publicKeyHex;
+      p.btcAddr = a.find((x) => x.chain === 'bitcoin').address;
+      await mineL(6, p.wallet.localReceiveAddress().raw);
+      for (let i = 0; i < 6; i += 1) await btc.fundAddress(p.btcAddr, 0.01);
+      return p;
+    };
+
+    const A = await person(11, 'attacker');
+    const V = await person(101, 'victim');
+    // Dedicated attacker funding key for deterministic dust-txid grinding
+    // (Chronik branch postings are ordered lexicographically by native txid || out_idx).
+    const dustSecret = new Uint8Array(32).fill(0x42);
+    const dustDest = net.lotusKeyhashDestination('regtest', net.lotusXOnlyKey(dustSecret));
+    const dustCodec = net.bindLotusPaymentCodec(chain);
+    await mineL(6, dustDest.address);
+    await mineL(105);
+    await A.wallet.sync();
+    await V.wallet.sync();
+
+    const key = (p, c) => S.deriveForeignSwapKey(p.seed, c, 'default-account', 'regtest');
+    const secretOf = (p, id) => S.deriveSwapSecret(p.seed, id);
+    const attackerDestRoot = net.lotusKeyhashDestination(
+      'regtest',
+      net.lotusXOnlyKey(new Uint8Array(32).fill(0x77)),
+    ).root;
+    const rawLotusSpend = async (p, terms, txid, value, methodName, preimageHex) => {
+      const c = U.compileLotusHtlcContract({
+        recipientPubkeyHex: terms.recipientPubkeyHex,
+        senderPubkeyHex: terms.senderPubkeyHex,
+        hashLockHex: terms.hashLockHex,
+        refundTimeUnix: terms.refundTimeUnix,
+      });
+      const st = await lotus.chronik.status();
+      const s = U.buildAndSignLotusHtlcSpendTx({
+        artifact: c.artifact,
+        coin: { flags: 0, value: BigInt(value), branches: [c.root], paths: [[0]] },
+        prevTxid: txid,
+        prevIndex: 0,
+        methodName,
+        preimageHex,
+        refundTimeUnix: terms.refundTimeUnix,
+        secretKey: key(p, 'lotus').secretKey,
+        destinationRoot: attackerDestRoot,
+        chainId: st.binding.chainId,
+        feeParameters: {
+          relayAtomsPerKcu: st.feeRate.atomsPerKcu,
+          floorAtomsPerKcu: st.feeRate.floorAtomsPerKcu,
+          dustLimitAtoms: st.dustLimitAtoms,
+        },
+      });
+      await lotus.chronik.broadcastTx(s.wire);
+      return s.txid;
+    };
+
+    const dustLotus = async (_p, root, n = 105, maxTxidHex = '08' + 'f'.repeat(62)) => {
+      // Pick an unspent funding coin owned by dustDest and grind a dust tx whose
+      // native txid sorts strictly before `maxTxidHex` so all `n` outputs precede
+      // the victim's lock in Chronik's `(txid, out_idx)` branch posting index.
+      const page = await lotus.chronik.branchUtxos({ anyBranch: [dustDest.root], pageSize: 100 });
+      const coinRec = (page.items ?? [])
+        .map((i) => i.record)
+        .find((r) => r && !r.spend && BigInt(r.value) >= BigInt(n) * 20_000n + 2_000_000n);
+      assert.ok(coinRec, 'attacker has a mature funding coin for dust');
+      const coinVal = BigInt(coinRec.value);
+      const feeBase = 1_000_000n;
+      const targetUpper = maxTxidHex.toLowerCase();
+      let chosen = null;
+      for (let nonce = 0; nonce < 4096; nonce += 1) {
+        const dustOutputs = Array.from({ length: n }, () => ({ kind: 'spendable', value: 20_000n, root }));
+        const changeVal = coinVal - BigInt(n) * 20_000n - feeBase - BigInt(nonce);
+        const signed = dustCodec.signTransaction({
+          inputs: [{ txid: coinRec.txid, outIdx: Number(coinRec.outIdx), value: coinVal, secret: dustSecret }],
+          outputs: [...dustOutputs, { kind: 'spendable', value: changeVal, root: dustDest.root }],
+        });
+        if (signed.txid < targetUpper) {
+          chosen = signed;
+          break;
+        }
+      }
+      assert.ok(chosen, `found dust txid < ${targetUpper.slice(0, 12)}`);
+      await lotus.chronik.broadcastTx(chosen.raw);
+      const mined = await lMined(chosen.txid);
+      assert.equal(mined, true, `mined ${n} Lotus dust outputs at ${root}`);
+      return chosen.txid;
+    };
+
+    const ensureLotusHiddenOffFirstPage = async (root, lockTxid) => {
+      const check = async () => {
+        const p100 = await lotus.chronik.branchUtxos({ anyBranch: [root], pageSize: 100 });
+        return !p100.items.some((i) => i.record.txid === lockTxid);
+      };
+      if (!(await check())) {
+        await dustLotus(A, root, 105, lockTxid);
+      }
+      const p50 = await lotus.chronik.branchUtxos({ anyBranch: [root], pageSize: 50 });
+      assert.equal(
+        p50.items.some((i) => i.record.txid === lockTxid),
+        false,
+        'precondition: dust outputs push the lock off page 1 (50 items)',
+      );
+      assert.equal(p50.exhausted, false, 'precondition: branchUtxos page 1 (50 items) is not exhausted');
+      const p100 = await lotus.chronik.branchUtxos({ anyBranch: [root], pageSize: 100 });
+      assert.equal(
+        p100.items.some((i) => i.record.txid === lockTxid),
+        false,
+        'precondition: dust outputs push the lock off page 1 (100 items)',
+      );
+      assert.equal(p100.exhausted, false, 'precondition: branchUtxos page 1 (100 items) is not exhausted');
+    };
+
+    const prep = async (p, c) => (await p.call('lotus_htlcPrepareSecret', { chain: c })).result;
+    const lockT = (id, c, H, amt, T, rcpt) => ({
+      terms: {
+        swapId: id,
+        chain: c,
+        hashLockHex: H,
+        amountAtoms: String(amt),
+        refundTimeUnix: T,
+        recipientPubkeyHex: rcpt,
+      },
+    });
+    const cp = (c, H, amt, T, from, to, lockId) => ({
+      chain: c,
+      hashLockHex: H,
+      amountAtoms: String(amt),
+      refundTimeUnix: T,
+      senderPubkeyHex: from,
+      recipientPubkeyHex: to,
+      lockId,
+    });
+
+    return {
+      lotus,
+      btc,
+      A,
+      V,
+      R,
+      S,
+      U,
+      EP,
+      mineL,
+      miner,
+      lUnspent,
+      lMined,
+      bMined,
+      bUnspent,
+      now,
+      warp,
+      key,
+      secretOf,
+      rawLotusSpend,
+      dustLotus,
+      ensureLotusHiddenOffFirstPage,
+      prep,
+      lockT,
+      cp,
+      stopAll,
+    };
+  } catch (err) {
+    await stopAll();
+    throw err;
+  }
+}
+
+const DAY = 86_400;
+
+test(
+  'A3a: hidden HTLC locks and spends behind 60+ dust outputs are found on Lotus and Bitcoin',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { lotus, btc, A, V, U, EP, mineL, lUnspent, lMined, bMined, bUnspent, now, warp, secretOf, rawLotusSpend, dustLotus, ensureLotusHiddenOffFirstPage, prep, lockT, cp } = env;
+
+      // -----------------------------------------------------------------
+      // 1. predust: 105 small outputs mined BEFORE initiator's Lotus lock
+      //    -> automatic refund MUST find the lock and refund it cleanly.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(V, 'lotus');
+        const root = U.compileLotusHtlcContract({
+          recipientPubkeyHex: A.xpi,
+          senderPubkeyHex: V.xpi,
+          hashLockHex: s.hashLockHex,
+          refundTimeUnix: TA,
+        }).root;
+
+        // Pre-dust with 105 small outputs whose txid sorts low, BEFORE the victim locks.
+        await dustLotus(A, root, 105);
+        await V.wallet.sync();
+        const lock = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', s.hashLockHex, 1_000_000, TA, A.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(lock.result, `victim Lotus lock created: ${errOf(lock)}`);
+        assert.equal(await lMined(lock.result.txid), true, 'victim Lotus lock mined');
+
+        // Confirm the lock is genuinely pushed off BOTH 50-item and 100-item first pages!
+        await ensureLotusHiddenOffFirstPage(root, lock.result.txid);
+
+        // Also verify pagination without txid hint finds the lock across pages.
+        const noHint = await U.inspectLotusHtlcLock({
+          chronik: lotus.chronik,
+          root,
+          expectedAmountAtoms: 1_000_000n,
+        });
+        assert.equal(
+          noHint.found,
+          true,
+          `A3a predust pagination: expected inspectLotusHtlcLock without txid hint to find lock past 60 dust outputs, got found=${noHint.found}`,
+        );
+        assert.equal(noHint.utxo.txid, lock.result.txid);
+
+        // Warp to T_A and verify automatic refund succeeds.
+        await warp(TA);
+        await V.wallet.sync();
+        const balBefore = (await V.wallet.balance()).spendable;
+        const auto = await V.auto();
+        const refunded = auto.refunded.find((r) => r.swapId === s.swapId);
+        assert.ok(
+          refunded,
+          `A3a predust: expected automatic refund past 60 dust outputs, got refunded=${auto.refunded.length} errors=${J(auto.errors)}`,
+        );
+        assert.equal(await lMined(refunded.txid), true, 'auto-refund tx mined');
+        assert.equal(await lUnspent(lock.result.txid), false, 'Lotus lock output spent by refund');
+        await V.wallet.sync();
+        const balAfter = (await V.wallet.balance()).spendable;
+        assert.ok(balAfter > balBefore, `victim XPI balance increased after refund (${balAfter - balBefore})`);
+      }
+
+      // -----------------------------------------------------------------
+      // 2. predusttheft: attacker pre-fills 60 dust outputs BEFORE responder
+      //    locks XPI, then claims XPI revealing the secret.
+      //    Victim's lotus_htlcGetStatus AND watchLotusHtlcSpend MUST find the
+      //    spend past all 60 dust outputs and extract the revealed preimage!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'bitcoin');
+        const H = s.hashLockHex;
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await bMined(la.result.txid), true);
+        await btc.mine(6);
+        const cpA = cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId);
+        const vTerms = cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi);
+        const root = U.compileLotusHtlcContract({
+          recipientPubkeyHex: A.xpi,
+          senderPubkeyHex: V.xpi,
+          hashLockHex: H,
+          refundTimeUnix: TB,
+        }).root;
+
+        // Pre-dust with 120 small outputs (2x60) so the lock sits past BOTH a 50-item page AND a 100-item page!
+        await dustLotus(A, root, 60);
+        await dustLotus(A, root, 105);
+        await V.wallet.sync();
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await lMined(lb.result.txid), true);
+        await ensureLotusHiddenOffFirstPage(root, lb.result.txid);
+
+        const claimTxid = await rawLotusSpend(
+          A,
+          vTerms,
+          lb.result.txid,
+          1_000_000,
+          'claim',
+          secretOf(A, s.swapId).preimageHex,
+        );
+        assert.equal(await lMined(claimTxid), true, 'attacker Lotus claim mined');
+
+        const status = await V.call('lotus_htlcGetStatus', { swapId: s.swapId, chain: 'lotus' });
+        assert.equal(
+          status.result?.state,
+          'claimed',
+          `A3a predusttheft: expected status state="claimed" past 60 dust outputs, got state="${status.result?.state}" preimage=${status.result?.revealedPreimageHex ?? null}`,
+        );
+        assert.equal(
+          status.result?.revealedPreimageHex,
+          secretOf(A, s.swapId).preimageHex,
+          `A3a predusttheft: expected revealedPreimageHex to match secret, got ${status.result?.revealedPreimageHex ?? null}`,
+        );
+
+        // Also verify watchLotusHtlcSpend WITHOUT txid hint paginates all pages to find the preimage.
+        const scannedSpend = await U.watchLotusHtlcSpend({
+          chronik: lotus.chronik,
+          root,
+          expectedHashLockHex: H,
+        });
+        assert.equal(scannedSpend.spent, true, 'watchLotusHtlcSpend without txid found spend');
+        assert.equal(
+          scannedSpend.preimageHex,
+          secretOf(A, s.swapId).preimageHex,
+          'watchLotusHtlcSpend without txid extracted preimage across pages',
+        );
+
+        // Victim claims Attacker's BTC lock with the revealed preimage -> BTC lock spent!
+        const claimBtc = await V.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          preimageHex: status.result.revealedPreimageHex,
+          counterparty: cpA,
+        });
+        assert.ok(claimBtc.result, `victim BTC claim succeeded: ${errOf(claimBtc)}`);
+        assert.equal(await bMined(claimBtc.result.txid), true, 'victim BTC claim mined');
+        assert.equal(await bUnspent(la.result.txid), false, 'attacker BTC lock spent by victim');
+      }
+
+      // -----------------------------------------------------------------
+      // 2b. dusttheft (pre-dusted initiator Lotus lock): attacker pre-fills
+      //     his own Lotus lock root with 120 dust outputs BEFORE locking XPI;
+      //     responder MUST verify the dusted lock and claim XPI after secret reveals.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        const root = U.compileLotusHtlcContract({
+          recipientPubkeyHex: V.xpi,
+          senderPubkeyHex: A.xpi,
+          hashLockHex: H,
+          refundTimeUnix: TA,
+        }).root;
+
+        await dustLotus(A, root, 105);
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await ensureLotusHiddenOffFirstPage(root, la.result.txid);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, `responder verified pre-dusted initiator Lotus lock: ${errOf(lb)}`);
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+
+        const ca = await A.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          counterparty: cp('bitcoin', H, 100_000, TB, V.btc, A.btc, lb.result.lockId),
+        });
+        assert.ok(ca.result, errOf(ca));
+        assert.equal(await bMined(ca.result.txid), true);
+
+        const st = await V.call('lotus_htlcGetStatus', { swapId: s.swapId, chain: 'bitcoin' });
+        assert.equal(st.result?.revealedPreimageHex, secretOf(A, s.swapId).preimageHex);
+        const cv = await V.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'lotus',
+          hashLockHex: H,
+          preimageHex: st.result.revealedPreimageHex,
+          counterparty: cpA,
+        });
+        assert.ok(cv.result, `responder claimed pre-dusted initiator Lotus lock: ${errOf(cv)}`);
+        assert.equal(await lMined(cv.result.txid), true);
+        assert.equal(await lUnspent(la.result.txid), false);
+      }
+
+      // -----------------------------------------------------------------
+      // 3. Bitcoin side: 60 small outputs mined to BTC HTLC address BEFORE
+      //    the lock, PLUS a 50-item cap on /address/:addr/utxo -> direct
+      //    txid:vout lookup finds the BTC lock for verification and refund,
+      //    and rejects a spoofed txid:vout from another address.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(V, 'bitcoin');
+        const htlc = U.deriveHtlcContract({
+          chain: 'bitcoin',
+          network: 'regtest',
+          hashLockHex: s.hashLockHex,
+          recipientPubkeyHex: A.btc,
+          senderPubkeyHex: V.btc,
+          refundTimeUnix: TA,
+        });
+
+        // Pre-dust the Bitcoin HTLC P2WSH address with 60 outputs of 1,000 sats BEFORE the lock.
+        const dustOut = await btc.dustAddress(htlc.address, 60, 0.00001);
+        const lock = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', s.hashLockHex, 100_000, TA, A.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(lock.result, `victim BTC lock created: ${errOf(lock)}`);
+        assert.equal(await bMined(lock.result.txid), true);
+        await btc.mine(6);
+
+        // Uncapped /address/:addr/utxo without txid hint finds the 100,000-sat lock among 61 UTXOs.
+        const btcClient = U.createForeignChainClient({
+          chain: 'bitcoin',
+          network: 'regtest',
+          endpoint: EP.bitcoin.regtest,
+        });
+        const uncapped = await btcClient.watchHtlcLock({
+          address: htlc.address,
+          expectedAmountSats: 100_000n,
+        });
+        assert.equal(uncapped.funded, true, 'BTC watchHtlcLock found lock among 61 UTXOs');
+        assert.equal(uncapped.utxo.txid, lock.result.txid);
+
+        // Now cap /address/:addr/utxo at 50 items so the 61st output (the real lock) is NOT in /utxo!
+        btc.state.maxAddressUtxos = 50;
+        try {
+          const cappedPage = await btcClient.getUtxos(htlc.address);
+          assert.equal(cappedPage.length, 50, 'precondition: /address/:addr/utxo capped at 50 items');
+          assert.equal(
+            cappedPage.some((u) => u.txid === lock.result.txid),
+            false,
+            'precondition: real BTC lock is hidden past the 50-item /utxo cap',
+          );
+
+          // Direct txid:vout lookup MUST still find the real BTC lock!
+          const direct = await btcClient.watchHtlcLock({
+            address: htlc.address,
+            expectedAmountSats: 100_000n,
+            txid: lock.result.txid,
+            vout: 0,
+          });
+          assert.equal(
+            direct.funded,
+            true,
+            `A3a bitcoin-predust: expected direct txid:vout lookup to find BTC lock behind 60 dust outputs, got funded=${direct.funded}`,
+          );
+          assert.equal(direct.utxo.txid, lock.result.txid);
+          assert.ok(direct.utxo.confirmations >= 6);
+
+          // Security check: direct txid:vout lookup MUST refuse a txid:vout paying a DIFFERENT address!
+          const otherTxid = await btc.fundAddress(A.btcAddr, 0.001); // 100,000 sats to A.btcAddr, NOT htlc.address
+          const otherTx = await btc.rpc('getrawtransaction', [otherTxid, true]);
+          const otherVout = otherTx.vout.find((o) => Math.round(o.value * 1e8) === 100_000).n;
+          const spoofed = await btcClient.watchHtlcLock({
+            address: htlc.address,
+            expectedAmountSats: 100_000n,
+            txid: otherTxid,
+            vout: otherVout,
+          });
+          assert.equal(
+            spoofed.funded,
+            false,
+            'A3a bitcoin-predust: direct txid:vout lookup MUST reject an output locked to a different script',
+          );
+
+          // Warp to T_A and verify automatic refund succeeds even with /utxo capped at 50!
+          await warp(TA);
+          const auto = await V.auto();
+          const ref = auto.refunded.find((r) => r.swapId === s.swapId);
+          assert.ok(
+            ref,
+            `A3a bitcoin-predust: expected BTC auto-refund past 60 dust outputs, got refunded=${auto.refunded.length} errors=${J(auto.errors)}`,
+          );
+          assert.equal(await bMined(ref.txid), true, 'BTC auto-refund mined');
+          assert.equal(await bUnspent(lock.result.txid), false, 'BTC lock spent by refund');
+          assert.equal(await bUnspent(dustOut.txid, dustOut.vout), true, 'dust outputs untouched');
+        } finally {
+          btc.state.maxAddressUtxos = null;
+        }
+      }
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: responder wallet automatically claims counterparty lock once secret is public and holds separate state until mined',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, U, mineL, lUnspent, lMined, bMined, bUnspent, now, warp, key, secretOf, rawLotusSpend, prep, lockT, cp } = env;
+
+      // -----------------------------------------------------------------
+      // 1. silentpage (XPI -> BTC): Attacker locks XPI, Victim locks BTC,
+      //    Attacker claims BTC revealing secret, page NEVER calls claim.
+      //    Victim's wallet sync MUST claim XPI immediately (before T_B!),
+      //    stay in `counterparty_claimed` until mined, then mark `claimed`.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+        const cpB = cp('bitcoin', H, 100_000, TB, V.btc, A.btc, lb.result.lockId);
+
+        // Attacker claims Victim's BTC lock; secret is now public on Bitcoin.
+        const ca = await A.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          counterparty: cpB,
+        });
+        assert.ok(ca.result, errOf(ca));
+        assert.equal(await bMined(ca.result.txid), true, 'attacker BTC claim mined');
+
+        // Page goes completely silent. Victim's wallet syncs RIGHT AFTER the claim (before T_B!).
+        await V.wallet.sync();
+        const balBefore = (await V.wallet.balance()).spendable;
+        const auto1 = await V.auto();
+        const recAfterBroadcast = V.rec(s.swapId);
+        const autoClaims1 = Array.isArray(auto1.claimed) ? auto1.claimed : [];
+        const ourClaim = autoClaims1.find((c) => c.swapId === s.swapId);
+        assert.ok(
+          ourClaim,
+          `A3b silentpage (XPI->BTC): expected responder auto-claim before T_B, got claimed=${autoClaims1.length} state="${recAfterBroadcast?.state}" xpiLockUnspent=${await lUnspent(la.result.txid)} errors=${J(auto1.errors)}`,
+        );
+        assert.equal(ourClaim.chain, 'lotus');
+        assert.equal(ourClaim.broadcasted, true);
+        assert.notEqual(
+          recAfterBroadcast.state,
+          'claimed',
+          `A3b silentpage: record state must NOT be "claimed" before our own claim is mined, got state="${recAfterBroadcast.state}"`,
+        );
+        assert.equal(recAfterBroadcast.state, 'counterparty_claimed');
+        assert.equal(recAfterBroadcast.pendingClaimTxid, ourClaim.txid);
+
+        // Syncing again while our claim is still in mempool (0 confs) must NOT mark "claimed" or double-claim.
+        const autoMempool = await V.auto();
+        assert.equal(V.rec(s.swapId).state, 'counterparty_claimed');
+        assert.deepEqual(autoMempool.errors, []);
+
+        // Mine our Lotus claim tx -> Attacker's XPI lock is now SPENT and Victim receives XPI!
+        assert.equal(await lMined(ourClaim.txid), true, 'responder automatic Lotus claim mined');
+        assert.equal(await lUnspent(la.result.txid), false, 'counterparty XPI lock spent by our auto-claim');
+        await V.wallet.sync();
+        const balAfter = (await V.wallet.balance()).spendable;
+        assert.ok(
+          balAfter - balBefore > 800_000n && balAfter - balBefore <= 1_000_000n,
+          `victim received claimed XPI in balance (+${balAfter - balBefore} atoms)`,
+        );
+
+        // Next sync observes our mined claim and transitions to final `claimed` state.
+        const auto2 = await V.auto();
+        assert.deepEqual(auto2.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+        assert.equal(V.rec(s.swapId).claimTxid, ourClaim.txid);
+
+        // Reorg check: invalidate the block holding our Lotus claim -> record MUST revert
+        // from `claimed` back to `counterparty_claimed`, then return to `claimed` once re-mined!
+        const claimBlockHash = await env.lotus.rpc('getbestblockhash');
+        await env.lotus.rpc('invalidateblock', [claimBlockHash]);
+        await env.lotus.rpc('generateblock', [env.miner, []]);
+        await env.lotus.rpc('syncwithvalidationinterfacequeue');
+        const reorgTip = BigInt(await env.lotus.rpc('getblockcount'));
+        for (let i = 0; i < 400; i += 1) {
+          const st = await env.lotus.chronik.status();
+          if (st.ready && st.indexedAnchor?.height === reorgTip && st.authoritativeAnchor?.height === reorgTip) break;
+          await delay(25);
+        }
+        const autoReorg = await V.auto();
+        assert.deepEqual(autoReorg.errors, []);
+        assert.equal(
+          V.rec(s.swapId).state,
+          'counterparty_claimed',
+          'reorg unconfirming responder claim MUST revert state from "claimed" to "counterparty_claimed"',
+        );
+        // Re-mine the claim from mempool and confirm `V.auto()` restores `claimed`.
+        await mineL(1);
+        const autoRemined = await V.auto();
+        assert.deepEqual(autoRemined.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+
+        // Even after warping to T_A, attacker CANNOT refund his XPI lock (already spent!).
+        await warp(TA);
+        await assert.rejects(
+          rawLotusSpend(A, cpA, la.result.txid, 1_000_000, 'refund'),
+          /bad-txns-inputs-missingorspent|missing|spent|rejected/i,
+          'attacker cannot refund XPI lock already claimed by victim',
+        );
+      }
+
+      // -----------------------------------------------------------------
+      // 2. silentpage reverse (BTC -> XPI): Attacker locks BTC, Victim
+      //    locks XPI, Attacker claims XPI revealing secret, page is silent.
+      //    Victim's wallet sync MUST claim Attacker's BTC lock automatically!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'bitcoin');
+        const H = s.hashLockHex;
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await bMined(la.result.txid), true);
+        await btc.mine(6);
+        const cpA = cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId);
+        const vTerms = cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi);
+
+        await V.wallet.sync();
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await lMined(lb.result.txid), true);
+
+        const attackerLotusClaim = await rawLotusSpend(
+          A,
+          vTerms,
+          lb.result.txid,
+          1_000_000,
+          'claim',
+          secretOf(A, s.swapId).preimageHex,
+        );
+        assert.equal(await lMined(attackerLotusClaim), true, 'attacker XPI claim mined');
+
+        // Victim syncs right after the claim -> MUST auto-claim Attacker's BTC lock!
+        const auto1 = await V.auto();
+        const ourBtcClaim = (auto1.claimed ?? []).find((c) => c.swapId === s.swapId);
+        assert.ok(
+          ourBtcClaim,
+          `A3b silentpage (BTC->XPI): expected responder auto-claim on Bitcoin, got claimed=${(auto1.claimed ?? []).length} state="${V.rec(s.swapId)?.state}" errors=${J(auto1.errors)}`,
+        );
+        assert.equal(ourBtcClaim.chain, 'bitcoin');
+        assert.equal(V.rec(s.swapId).state, 'counterparty_claimed');
+
+        // Mine our BTC claim -> verify paid to Victim's own derived BTC address!
+        assert.equal(await bMined(ourBtcClaim.txid), true, 'responder automatic BTC claim mined');
+        assert.equal(await bUnspent(la.result.txid), false, 'counterparty BTC lock spent');
+        const btcClaimTx = await btc.rpc('getrawtransaction', [ourBtcClaim.txid, true]);
+        assert.equal(
+          btcClaimTx.vout[0].scriptPubKey.address,
+          V.btcAddr,
+          'BTC auto-claim paid to victim wallet-derived address',
+        );
+
+        const auto2 = await V.auto();
+        assert.deepEqual(auto2.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+        assert.equal(V.rec(s.swapId).claimTxid, ourBtcClaim.txid);
+      }
+
+      // -----------------------------------------------------------------
+      // 3. Late sync + lotus_htlcGetStatus before claim:
+      //    a) Calling lotus_htlcGetStatus on the responder's spent BTC lock
+      //       MUST set state="counterparty_claimed", NEVER "claimed".
+      //    b) Syncing at T_A - 3600 (1h before T_A, past T_B) STILL claims!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+        const cpB = cp('bitcoin', H, 100_000, TB, V.btc, A.btc, lb.result.lockId);
+
+        const ca = await A.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          counterparty: cpB,
+        });
+        assert.ok(ca.result, errOf(ca));
+        assert.equal(await bMined(ca.result.txid), true);
+
+        // Page calls lotus_htlcGetStatus on responder's BTC lock, then vanishes!
+        const st = await V.call('lotus_htlcGetStatus', { swapId: s.swapId, chain: 'bitcoin' });
+        assert.equal(st.result?.state, 'claimed');
+        assert.equal(st.result?.revealedPreimageHex, secretOf(A, s.swapId).preimageHex);
+        assert.equal(
+          V.rec(s.swapId).state,
+          'counterparty_claimed',
+          `A3b lotus_htlcGetStatus must NOT mark responder record "claimed" when only our lock was spent, got "${V.rec(s.swapId).state}"`,
+        );
+
+        // Victim stays offline until 1h before T_A, then syncs -> MUST still claim!
+        await warp(TA - 3600);
+        const autoLate = await V.auto();
+        const lateClaim = (autoLate.claimed ?? []).find((c) => c.swapId === s.swapId);
+        assert.ok(lateClaim, `expected late auto-claim at T_A - 3600, errors=${J(autoLate.errors)}`);
+        assert.equal(await lMined(lateClaim.txid), true);
+        assert.equal(await lUnspent(la.result.txid), false);
+        const autoFinal = await V.auto();
+        assert.deepEqual(autoFinal.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+      }
+
+      // -----------------------------------------------------------------
+      // 4. Counterparty already refunded past T_A before victim synced:
+      //    Wallet MUST NOT save state="claimed"; MUST emit an explicit error!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+        const cpB = cp('bitcoin', H, 100_000, TB, V.btc, A.btc, lb.result.lockId);
+
+        const ca = await A.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          counterparty: cpB,
+        });
+        assert.ok(ca.result, errOf(ca));
+        assert.equal(await bMined(ca.result.txid), true);
+
+        // Victim is offline until past T_A; attacker refunds XPI first!
+        await warp(TA);
+        const attackerRefund = await rawLotusSpend(A, cpA, la.result.txid, 1_000_000, 'refund');
+        assert.equal(await lMined(attackerRefund), true);
+
+        // Victim comes online: MUST NOT falsely save "claimed" and MUST surface an error!
+        const autoMissed = await V.auto();
+        assert.notEqual(
+          V.rec(s.swapId).state,
+          'claimed',
+          'must NEVER mark swap "claimed" when counterparty refunded their lock',
+        );
+        assert.equal(V.rec(s.swapId).state, 'counterparty_claimed');
+        assert.ok(
+          autoMissed.errors.some((e) => e.swapId === s.swapId),
+          `expected explicit error when counterparty refunded before auto-claim, got ${J(autoMissed)}`,
+        );
+      }
+
+      // Silence unused import lint if any
+      assert.equal(typeof U.deriveHtlcContract, 'function');
+      assert.equal(typeof key, 'function');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
