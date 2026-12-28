@@ -1,97 +1,258 @@
 pragma edition "2026.2";
 pragma optimizer "v2";
 
-// Constant-Product AMM Controller using separate-branch STATEHASH commitment (branch 1),
-// MUL128_WIDE (full 256-bit constant-product invariant — no < 2^50 reserve cap), and SQRT
-// for LP share minting. Binds reserve asset custody via reserve_branch and zero admin keys.
+// Constant-Product AMM Controller with acyclic one-way bindings:
+//   AmmReserve/AmmLpToken templates -> AmmPoolV2 (controller_root) -> AuthorityToken (authority_token)
+//
+// Enforced ON CHAIN:
+// - `AuthorityToken<seed_txid, seed_vout, controller_root>` enforces at genesis that a genuine
+//   singleton authority coin (value == 1) is placed exclusively under `[controller_root]` / `[[0]]`
+//   with `flags == 1` and zero initial state (closing F3/V10).
+// - `AmmPoolV2` commits to the canonical `AmmReserve` and `AmmLpToken` bytecode template slices
+//   (`reserve_hash_prefix`, `reserve_suffix`, `lp_hash_prefix`, `lp_suffix` from
+//   `ammPoolTemplateBindings(lpTransferRules)`) as compile-time constructor parameters, and derives
+//   BOTH `reserve_branch = BranchRoot(blake3(reserve_hash_prefix || this.coin.token_id || reserve_suffix))`
+//   and `lp_token = TokenId(blake3(lp_hash_prefix || this.coin.token_id || lp_suffix))` ON CHAIN
+//   from `this.coin.token_id` on every transition — so neither `first_deposit` nor any subsequent
+//   method accepts free `reserve_branch` or `lp_token` arguments (closing F4/V13/V14 without
+//   restricting who may make the first deposit).
+// - `AmmReserve` and `AmmLpToken` require the spent `authority_token` coin to have `value == 1`
+//   (closing A6/V16 0-value authority coin drains).
+//
+// Verified OFF CHAIN (required by wallets, indexers, and counterparties before trusting a pool):
+// - `verifyAuthorityGenesis` recomputes `AuthorityToken<seed_txid, seed_vout, controller_root>`
+//   to reject pools backed by a re-mintable custom token instead of `AuthorityToken` (A7/V15).
+// - `verifyCanonicalControllerRoot` / `deriveCanonicalControllerRoot` recomputes the canonical
+//   `AmmPoolV2` root from `ammPoolTemplateBindings` to reject pools with tampered template slices
+//   (A7/V17).
+//
+// `AmmPoolV2` carries `this.coin.token_id` via ENFORCEOUTPUT (state_mode 1, value EXACT,
+// token EXACT, paths INHERIT), committing `(reserve0, reserve1, total_lp)` in `state_root`.
+// Uses MUL128_WIDE + SUBCARRY for full 256-bit constant-product invariant verification, SQRT/MIN
+// for LP accounting, and the shared token-output rule (`token_output_pays`) for both reserves.
+//
+// Output layout:
+//   outputs[0]: continued controller coin (enforced by continue_stateful_coin)
+//   outputs[1]: reserve0 (token0, token0_rules, reserve_branch)
+//   outputs[2]: reserve1 (token1, token1_rules, reserve_branch)
+//   outputs[3+]: user payouts, LP shares, change
 contract AmmPoolV2<
   token0: TokenId,
+  token0_rules: BranchRoot,
   token1: TokenId,
-  reserve_branch: ContractRootHash,
+  token1_rules: BranchRoot,
   fee_bps: Int,
-  min_liquidity: Amount
+  min_liquidity: Amount,
+  reserve_hash_prefix: Bytes(1024),
+  reserve_suffix: Bytes(1024),
+  lp_hash_prefix: Bytes(1024),
+  lp_suffix: Bytes(1024)
 > {
   function first_deposit(x: Amount, y: Amount) {
+    require(token0 != token1);
     require(fee_bps >= 0 && fee_bps < 10000);
+    require(min_liquidity > 0);
     require(x > 0 && y > 0);
-    require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == bytes32(state_hash(num2bin(0, 16), num2bin(0, 16), num2bin(0, 16))));
-    lp = sqrt(x * y) - min_liquidity;
-    require(lp > 0);
-    seen_in = 0;
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
+    require(this.coin.flags == 1 && this.coin.value >= 1 && this.coin.value <= 1);
+    require(is_zero_state_root(bytes32(this.coin.state_root)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
+    lp_total = sqrt(x * y);
+    require(lp_total > min_liquidity);
+    lp_minted = lp_total - min_liquidity;
+    reserve_in = 0;
     for inp in tx.inputs {
-      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-    }
-    require(seen_in == 1);
-    continued = 0;
-    r0_out = 0;
-    r1_out = 0;
-    for out in tx.outputs {
-      if out.flags == this.coin.flags &&
-         out.value == this.coin.value &&
-         out.continues_branch(this.root) &&
-         out.branch_count() == 2 &&
-         out.branch(1) == bytes32(state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp + min_liquidity, 16))) {
-        continued += 1;
-      }
-      if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == x {
-        r0_out += 1;
-      }
-      if out.token_id == token1 && out.exclusive_branch(reserve_branch) && out.value == y {
-        r1_out += 1;
+      if inp.is_spend && inp.requires_branch(reserve_branch) {
+        reserve_in += 1;
       }
     }
-    require(continued == 1 && r0_out == 1 && r1_out == 1);
+    require(reserve_in == 0);
+    require(token_output_pays(1, token0, token0_rules, reserve_branch));
+    require(tx.outputs[1].value == x);
+    require(token_output_pays(2, token1, token1_rules, reserve_branch));
+    require(tx.outputs[2].value == y);
+    let (lp_in, lp_out) = tx_token_balance(lp_token);
+    require(lp_out - lp_in == lp_minted);
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp_total, 16))));
   }
 
-  function swap_0_for_1(old_x: Amount, old_y: Amount, total_lp: Amount, dx: Amount, dy: Amount, min_out: Amount) {
+  function swap_0_for_1(
+    old_x: Amount,
+    old_y: Amount,
+    total_lp: Amount,
+    dx: Amount,
+    dy: Amount,
+    min_out: Amount
+  ) {
+    require(token0 != token1);
     require(fee_bps >= 0 && fee_bps < 10000);
-    require(old_x > 0 && old_y > 0 && total_lp > 0);
+    require(old_x > 0 && old_y > 0 && total_lp >= min_liquidity);
     require(dx > 0 && dy > 0 && dy >= min_out && dy < old_y);
-    require(this.coin.branch_count() == 2);
-    require(this.coin.branch(1) == bytes32(state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16))));
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
+    require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
     next_x = old_x + dx;
     next_y = old_y - dy;
     let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
     let (rhs_hi, rhs_lo) = mul128_wide(old_x * 10000, old_y * 10000);
-    let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
-    let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
-    require(
-      (lhs_hi != rhs_hi && max_hi == lhs_hi) ||
-      (lhs_hi == rhs_hi && (lhs_lo == rhs_lo || max_lo == lhs_lo))
-    );
-    require(size(min_hi) == 16 && size(min_lo) == 16);
-    seen_in = 0;
+    let (diff_lo, borrow_lo) = sub_carry(lhs_lo, rhs_lo, 0);
+    let (diff_hi, borrow_hi) = sub_carry(lhs_hi, rhs_hi, borrow_lo);
+    require(size(diff_lo) >= 0 && size(diff_hi) >= 0);
+    require(borrow_hi == 0);
+    reserve_in = 0;
     r0_in = 0;
     r1_in = 0;
     for inp in tx.inputs {
-      if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-      if inp.is_spend && inp.coin.token_id == token0 && inp.requires_branch(reserve_branch) && inp.coin.value == old_x {
-        r0_in += 1;
-      }
-      if inp.is_spend && inp.coin.token_id == token1 && inp.requires_branch(reserve_branch) && inp.coin.value == old_y {
-        r1_in += 1;
+      if inp.is_spend && inp.requires_branch(reserve_branch) {
+        reserve_in += 1;
+        if inp.coin.token_id == token0 && inp.coin.value == old_x { r0_in += 1; }
+        if inp.coin.token_id == token1 && inp.coin.value == old_y { r1_in += 1; }
       }
     }
-    require(seen_in == 1 && r0_in == 1 && r1_in == 1);
-    continued = 0;
-    r0_out = 0;
-    r1_out = 0;
-    for out in tx.outputs {
-      if out.flags == this.coin.flags &&
-         out.value == this.coin.value &&
-         out.continues_branch(this.root) &&
-         out.branch_count() == 2 &&
-         out.branch(1) == bytes32(state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))) {
-        continued += 1;
-      }
-      if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == next_x {
-        r0_out += 1;
-      }
-      if out.token_id == token1 && out.exclusive_branch(reserve_branch) && out.value == next_y {
-        r1_out += 1;
+    require(reserve_in == 2 && r0_in == 1 && r1_in == 1);
+    require(token_output_pays(1, token0, token0_rules, reserve_branch));
+    require(tx.outputs[1].value == next_x);
+    require(token_output_pays(2, token1, token1_rules, reserve_branch));
+    require(tx.outputs[2].value == next_y);
+    let (lp_in, lp_out) = tx_token_balance(lp_token);
+    require(lp_out == lp_in);
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))));
+  }
+
+  function swap_1_for_0(
+    old_x: Amount,
+    old_y: Amount,
+    total_lp: Amount,
+    dy: Amount,
+    dx: Amount,
+    min_out: Amount
+  ) {
+    require(token0 != token1);
+    require(fee_bps >= 0 && fee_bps < 10000);
+    require(old_x > 0 && old_y > 0 && total_lp >= min_liquidity);
+    require(dy > 0 && dx > 0 && dx >= min_out && dx < old_x);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
+    require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
+    next_x = old_x - dx;
+    next_y = old_y + dy;
+    let (lhs_hi, lhs_lo) = mul128_wide(next_y * 10000 - dy * fee_bps, next_x * 10000);
+    let (rhs_hi, rhs_lo) = mul128_wide(old_x * 10000, old_y * 10000);
+    let (diff_lo, borrow_lo) = sub_carry(lhs_lo, rhs_lo, 0);
+    let (diff_hi, borrow_hi) = sub_carry(lhs_hi, rhs_hi, borrow_lo);
+    require(size(diff_lo) >= 0 && size(diff_hi) >= 0);
+    require(borrow_hi == 0);
+    reserve_in = 0;
+    r0_in = 0;
+    r1_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(reserve_branch) {
+        reserve_in += 1;
+        if inp.coin.token_id == token0 && inp.coin.value == old_x { r0_in += 1; }
+        if inp.coin.token_id == token1 && inp.coin.value == old_y { r1_in += 1; }
       }
     }
-    require(continued == 1 && r0_out == 1 && r1_out == 1);
+    require(reserve_in == 2 && r0_in == 1 && r1_in == 1);
+    require(token_output_pays(1, token0, token0_rules, reserve_branch));
+    require(tx.outputs[1].value == next_x);
+    require(token_output_pays(2, token1, token1_rules, reserve_branch));
+    require(tx.outputs[2].value == next_y);
+    let (lp_in, lp_out) = tx_token_balance(lp_token);
+    require(lp_out == lp_in);
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))));
+  }
+
+  function add_liquidity(
+    old_x: Amount,
+    old_y: Amount,
+    total_lp: Amount,
+    add_x: Amount,
+    add_y: Amount,
+    min_lp: Amount
+  ) {
+    require(token0 != token1);
+    require(old_x > 0 && old_y > 0 && total_lp >= min_liquidity);
+    require(add_x > 0 && add_y > 0 && min_lp >= 0);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
+    require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
+    reserve_in = 0;
+    r0_in = 0;
+    r1_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(reserve_branch) {
+        reserve_in += 1;
+        if inp.coin.token_id == token0 && inp.coin.value == old_x { r0_in += 1; }
+        if inp.coin.token_id == token1 && inp.coin.value == old_y { r1_in += 1; }
+      }
+    }
+    require(reserve_in == 2 && r0_in == 1 && r1_in == 1);
+    mint_lp = min((add_x * total_lp) / old_x, (add_y * total_lp) / old_y);
+    require(mint_lp > 0 && mint_lp >= min_lp);
+    next_x = old_x + add_x;
+    next_y = old_y + add_y;
+    next_lp = total_lp + mint_lp;
+    require(token_output_pays(1, token0, token0_rules, reserve_branch));
+    require(tx.outputs[1].value == next_x);
+    require(token_output_pays(2, token1, token1_rules, reserve_branch));
+    require(tx.outputs[2].value == next_y);
+    let (lp_in, lp_out) = tx_token_balance(lp_token);
+    require(lp_out - lp_in == mint_lp);
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16))));
+  }
+
+  function remove_liquidity(
+    old_x: Amount,
+    old_y: Amount,
+    total_lp: Amount,
+    burn_lp: Amount,
+    min_x: Amount,
+    min_y: Amount
+  ) {
+    require(token0 != token1);
+    require(old_x > 0 && old_y > 0 && total_lp > 0 && total_lp > min_liquidity);
+    require(burn_lp > 0 && total_lp - burn_lp >= min_liquidity);
+    require(size(reserve_hash_prefix) > 0 && size(lp_hash_prefix) > 0);
+    require(this.coin.flags == 5 && this.coin.value >= 1 && this.coin.value <= 1);
+    require(this.coin.state_root == state_hash(num2bin(old_x, 16), num2bin(old_y, 16), num2bin(total_lp, 16)));
+    let reserve_branch: BranchRoot = BranchRoot(blake3(cat(cat(reserve_hash_prefix, bytes32(this.coin.token_id)), reserve_suffix)));
+    let lp_token: TokenId = TokenId(blake3(cat(cat(lp_hash_prefix, bytes32(this.coin.token_id)), lp_suffix)));
+    require(this.coin.token_id != token0 && this.coin.token_id != token1 && this.coin.token_id != lp_token);
+    reserve_in = 0;
+    r0_in = 0;
+    r1_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(reserve_branch) {
+        reserve_in += 1;
+        if inp.coin.token_id == token0 && inp.coin.value == old_x { r0_in += 1; }
+        if inp.coin.token_id == token1 && inp.coin.value == old_y { r1_in += 1; }
+      }
+    }
+    require(reserve_in == 2 && r0_in == 1 && r1_in == 1);
+    out_x = (burn_lp * old_x) / total_lp;
+    out_y = (burn_lp * old_y) / total_lp;
+    require(out_x > 0 && out_y > 0 && out_x >= min_x && out_y >= min_y);
+    next_x = old_x - out_x;
+    next_y = old_y - out_y;
+    next_lp = total_lp - burn_lp;
+    require(next_x > 0 && next_y > 0);
+    require(token_output_pays(1, token0, token0_rules, reserve_branch));
+    require(tx.outputs[1].value == next_x);
+    require(token_output_pays(2, token1, token1_rules, reserve_branch));
+    require(tx.outputs[2].value == next_y);
+    let (lp_in, lp_out) = tx_token_balance(lp_token);
+    require(lp_in - lp_out == burn_lp);
+    require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16))));
   }
 }
