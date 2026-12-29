@@ -108,6 +108,12 @@ async function verify(page, width, height, slow=false) {
   assert.match(await slider.getAttribute('aria-valuetext'),/Provisional/,'arrow keys step over the empty second bucket');
   assert.ok(await page.locator('.analytics-popup').isVisible(),'focus shows the point popup');
   assert.ok((await slider.boundingBox()).height>=44);
+  // An open popup must not widen the page when the window narrows or turns.
+  const size=page.viewportSize();
+  await page.keyboard.press('End');
+  await page.setViewportSize({width:320,height:size.height});
+  await noOverflow();
+  await page.setViewportSize(size);
   // The title opens the chart's own page, with every value; its way back keeps the range.
   await historyPanel.getByRole('link',{name:'USD energy-spend reference history'}).click();
   await page.waitForURL(/\/charts\/usd\?range=7d$/);

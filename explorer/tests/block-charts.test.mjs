@@ -156,12 +156,21 @@ test('hovering a chart selects the nearest point on the x axis and shows a popup
   assert.equal(popup.textContent, 'Block 104 · 2m');
   assert.equal(plot.getAttribute('aria-valuenow'), '3');
   assert.equal(svg.querySelector('.analytics-cursor').getAttribute('visibility'), 'visible');
-  assert.match(popup.style.left, /%$/);
+  // Shifted back by the same share of its width as its place along the plot,
+  // the popup never passes either edge, whatever the window width.
+  const inside = () => {
+    assert.match(popup.style.left, /^[\d.]+%$/);
+    const left = parseFloat(popup.style.left);
+    assert.ok(left >= 0 && left <= 100);
+    assert.equal(parseFloat(popup.style.getPropertyValue('--shift')), -left);
+    return left;
+  };
+  const middle = inside();
   plot.dispatchEvent(new win.PointerEvent('pointerdown', { clientX: 100 }));
   assert.equal(popup.textContent, 'Block 101 · 2m');
-  assert.equal(popup.dataset.align, 'start');
+  assert.ok(inside() < middle);
   plot.dispatchEvent(new win.PointerEvent('pointermove', { clientX: 700 }));
-  assert.equal(popup.dataset.align, 'end');
+  assert.ok(inside() > middle);
   plot.dispatchEvent(new win.PointerEvent('pointerleave'));
   assert.equal(popup.hidden, true);
   plot.dispatchEvent(new win.FocusEvent('focus'));
