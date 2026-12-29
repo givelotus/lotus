@@ -1244,6 +1244,18 @@ test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpir
   });
   try {
     const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
+    const openVaseNotice = async (role) => /data-testid="cross-chain-open-vase"[^>]*>([\s\S]*?)<\/p>/.exec(await renderToString(
+      createSSRApp(CrossChainApproval, {
+        origin: 'https://padmaswap.com', kind: 'lock', role, chain: 'bitcoin', asset: 'BTC', amountAtoms: '100000',
+        amountFormatted: '0.001 BTC', refundTimeUnix: T_B, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B,
+        counterparty: { verified: true, chain: 'lotus', asset: 'XPI', amountFormatted: '1 XPI' },
+      }),
+    ))?.[1].replace(/<[^>]+>/g, '');
+    const notice = await openVaseNotice('responder');
+    assert.match(notice ?? '', /takes your 1 XPI for you, but only while Vase is open and unlocked/, 'A3b approval: the user must be told to open Vase');
+    const year = (unix) => new Date(unix * 1000).getUTCFullYear();
+    assert.ok(notice.includes(String(year(T_B))) && notice.includes(String(year(T_A))), notice);
+    assert.equal(await openVaseNotice('initiator'), undefined);
     const html = await renderToString(
       createSSRApp(CrossChainApproval, {
         origin: 'https://padmaswap.com',
@@ -1522,6 +1534,81 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
   assert.equal(getSwapRecord(failingSwapId, { storage }).state, 'initiator_locked');
   assert.equal(getSwapRecord(initSwapId, { storage }).state, 'refunded');
   assert.equal(getSwapRecord(respSwapId, { storage }).state, 'refunded');
+});
+
+test('A3b: a failed or stalled wallet refresh, or a hidden page, never stops the check of open swaps', async () => {
+  // Runs the real sync() and poll of LiveWallet.vue; only the server and the page around them are stubs.
+  const src = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
+  const code = [
+    cut('function startBackgroundPoll()', '\nfunction stopBlockSubscription'),
+    cut('async function sync(', '\n/**\n * Refresh funds').replace("await import('./cross-chain-rpc.js')", 'await loadRpc()'),
+  ].join('\n');
+  const checksWhen = async (updateHistory, hidden = false) => {
+    let checks = 0;
+    let poll;
+    let clock = 1_000_000;
+    const ref = (value) => ({ value });
+    const env = {
+      mounted: true, syncInFlight: false, snapshotMisses: 0, paymentRequestConsumed: true, pendingBlockSync: false,
+      initialSyncStarted: false, backgroundPollTimer: undefined, immatureTracker: null, cacheIdentity: null, hostedPayments: false,
+      wallet: { localReceiveAddress: () => ({ raw: '' }), balance: async () => ({ spendable: 1n }), coins: () => [] },
+      busy: ref(false), balanceFresh: ref(true), syncing: ref(false), error: ref(''), syncError: ref(''), miningAddress: ref(''),
+      walletReady: ref(true), paymentCodeAddress: ref(''), balance: ref(0n), immatureBalance: ref(0n), tipHeight: ref(0),
+      miningPayouts: ref([]), screen: ref(''), receipt: ref(null), crossChainRefundError: ref(''),
+      props: { externalBusy: false, seed: new Uint8Array(32) },
+      Date: { now: () => clock }, document: { hidden }, console: { error() {} }, BACKGROUND_POLL_MS: 12_000,
+      setInterval: (fn) => { poll = fn; return 1; },
+      runWithSnapshotRetry: (fn) => fn(), attachImmatureBalanceTracker: () => null, startBlockSubscription() {},
+      scheduleBlockSync() {}, isTransientSnapshotError: () => false, currentNetwork: () => ({ id: 'regtest' }),
+      refreshExpiringFunds: async () => {}, updateHistory, listAllSwaps: () => [{ state: 'responder_locked' }],
+      loadRpc: async () => ({
+        resolveConfiguredForeignEndpoints: () => ({}),
+        refundExpiredSwaps: async () => { checks += 1; return { refunded: [], claimed: [], errors: [] }; },
+      }),
+    };
+    const sync = new Function(...Object.keys(env), `${code}\nreturn sync;`)(...Object.values(env));
+    void sync();
+    for (let i = 0; i < 3; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      clock += 61_000;
+      poll();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    return checks;
+  };
+  assert.ok(await checksWhen(async () => {}) >= 3, 'a healthy server');
+  const failing = await checksWhen(async () => { throw new Error('history 500'); });
+  assert.ok(failing >= 3, `A3b failing refresh: expected a swap check at each poll, got ${failing} of 3`);
+  const stalled = await checksWhen(() => new Promise(() => {}));
+  assert.ok(stalled >= 3, `A3b stalled refresh: expected a swap check at each poll, got ${stalled} of 3`);
+  const hidden = await checksWhen(async () => {}, true);
+  assert.ok(hidden >= 3, `A3b hidden page: expected a swap check at each poll, got ${hidden} of 3`);
+});
+
+test('A3b: the automatic sync gives up on a Lotus server that never answers', async () => {
+  const { refundExpiredSwaps } = await import('../src/cross-chain-rpc.js');
+  const storage = memoryStorage();
+  savePendingSwap({ swapId: 'stalled', role: 'responder', foreignChain: 'bitcoin', lockChain: 'lotus', lotusHtlcRoot: 'ab'.repeat(32), lockTxid: 'cd'.repeat(32), lockVout: 0, locktime: T_B, hashLockHex: 'ef'.repeat(32), amountAtoms: '1000', state: 'responder_locked' }, { storage });
+  const realFetch = globalThis.fetch;
+  const keepAlive = setInterval(() => {}, 1_000);
+  globalThis.fetch = (_url, { signal } = {}) =>
+    new Promise((_resolve, reject) => signal?.addEventListener('abort', () => reject(signal.reason)));
+  try {
+    const result = await Promise.race([
+      refundExpiredSwaps({
+        seed: seedAlice, storage, network: 'regtest', requestTimeoutMs: 50,
+        getWallet: async () => ({ indexer: { paymentCodeApi: { base: 'http://lotus.invalid' } } }),
+      }),
+      new Promise((resolve) => setTimeout(resolve, 5_000, null)),
+    ]);
+    assert.ok(result, 'A3b stalled Lotus server: the sync never ended');
+    assert.equal(result.errors[0]?.swapId, 'stalled');
+    assert.equal(getSwapRecord('stalled', { storage }).state, 'responder_locked');
+  } finally {
+    globalThis.fetch = realFetch;
+    clearInterval(keepAlive);
+  }
 });
 
 test('B3: LiveWallet.vue auto-refund covers initiator_locked & responder_locked, passes endpoints, and surfaces errors without silent catch {}', () => {

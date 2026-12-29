@@ -1260,6 +1260,9 @@ function startBlockSubscription() {
 function startBackgroundPoll() {
   if (backgroundPollTimer === undefined && typeof setInterval === 'function') {
     backgroundPollTimer = setInterval(() => {
+      // An open swap has a deadline. It does not wait for a refresh that fails or never ends, nor
+      // for this page to be in front.
+      if (wallet && Date.now() - lastSwapCheckMs >= SWAP_CHECK_MS) void checkExpiredCrossChainSwaps(wallet);
       if (!mounted || syncInFlight || busy.value || props.externalBusy) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       void sync({ background: true });
@@ -1382,9 +1385,12 @@ async function sync({ background = false } = {}) {
   }
 }
 
+const SWAP_CHECK_MS = 60_000;
+let lastSwapCheckMs = 0;
 let crossChainRefundInFlight = false;
 async function checkExpiredCrossChainSwaps(client) {
   if (crossChainRefundInFlight || !mounted || !(props.seed instanceof Uint8Array)) return;
+  lastSwapCheckMs = Date.now();
   const hasLockedSwaps = listAllSwaps().some(
     (swap) =>
       swap.state === 'initiator_locked' ||
@@ -1409,12 +1415,15 @@ async function checkExpiredCrossChainSwaps(client) {
     if (!mounted) return;
     if (errors.length > 0) {
       for (const entry of errors) {
+        if (entry.action === 'save') continue; // already logged where it failed
         const label = entry.action === 'claim' ? 'auto-claim' : 'auto-refund';
         console.error(`[vase] cross-chain ${label} failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
       }
-      const first = errors[0];
+      const first = errors.find((entry) => entry.action !== 'save') ?? errors[0];
       const prefix = first.action === 'claim' ? 'Auto-claim' : 'Auto-refund';
-      crossChainRefundError.value = `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
+      crossChainRefundError.value = first.action === 'save'
+        ? first.message
+        : `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
     } else {
       crossChainRefundError.value = '';
     }

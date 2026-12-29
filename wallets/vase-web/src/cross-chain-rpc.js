@@ -347,13 +347,14 @@ function lotusChainDescriptorFor(walletNetwork, wallet) {
   return LOTUS_CHAIN_DESCRIPTORS[walletNetwork] ?? LOTUS_MAINNET_DESC;
 }
 
-function resolveLotusChronik({ wallet, lotusChronik, fetchImpl }) {
+function resolveLotusChronik({ wallet, lotusChronik, fetchImpl, timeoutMs }) {
   if (lotusChronik) return lotusChronik;
   const api = wallet?.indexer?.paymentCodeApi;
   if (api?.base) {
     return new ChronikClient({
       baseUrl: api.base,
       ...(fetchImpl ? { fetch: fetchImpl } : {}),
+      ...(timeoutMs ? { timeoutMs } : {}),
     });
   }
   return null;
@@ -921,6 +922,20 @@ async function inspectHtlcLockAndSpendOnChain({
 }
 
 /**
+ * Save a swap state around a claim or refund. A full or blocked browser storage must never stop
+ * the money: the chain, and not the record, decides the next step. Returns null when not saved.
+ */
+function trySaveSwapState(swapId, state, patch, { storage, onSaveError }) {
+  try {
+    return updateSwapState(swapId, state, patch, { storage });
+  } catch (err) {
+    console.error(`[vase] could not save swap ${swapId} as ${state}:`, err);
+    onSaveError?.(swapId, err);
+    return null;
+  }
+}
+
+/**
  * Sign, optionally broadcast, and record a prepared HTLC refund.
  */
 async function executeHtlcRefund(
@@ -936,6 +951,7 @@ async function executeHtlcRefund(
     lotusChronik,
     lotusHtlcHandler,
     makeForeignClient,
+    onSaveError,
   },
 ) {
   let txid;
@@ -1035,7 +1051,7 @@ async function executeHtlcRefund(
 
   if (spendSeenOnChain) {
     if (existing) {
-      updateSwapState(prepared.swapId, 'refunded', { refundTxid: observedSpendTxid }, { storage });
+      trySaveSwapState(prepared.swapId, 'refunded', { refundTxid: observedSpendTxid }, { storage, onSaveError });
     } else {
       savePendingSwap(
         {
@@ -1055,7 +1071,7 @@ async function executeHtlcRefund(
     }
   } else if (existing && broadcasted) {
     // Keep the swap in its refundable locked state until the spend is seen on chain.
-    updateSwapState(prepared.swapId, existing.state, { pendingRefundTxid: txid }, { storage });
+    trySaveSwapState(prepared.swapId, existing.state, { pendingRefundTxid: txid }, { storage, onSaveError });
   }
 
   return {
@@ -1103,6 +1119,7 @@ async function autoClaimCounterpartyLock({
   makeForeignClient,
   lotusChronik,
   lotusHtlcHandler,
+  onSaveError,
 }) {
   if (!swap.counterparty || typeof swap.counterparty !== 'object') {
     throw new WalletConnectError(
@@ -1177,23 +1194,23 @@ async function autoClaimCounterpartyLock({
       (await verifyHtlcPreimage(cpOnChain.preimageHex, swap.hashLockHex));
     if (spendIsClaim) {
       if (cpOnChain.confirmed) {
-        updateSwapState(
+        trySaveSwapState(
           swap.swapId,
           'claimed',
           {
             claimTxid: cpOnChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
             pendingClaimTxid: null,
           },
-          { storage },
+          { storage, onSaveError },
         );
       } else {
-        updateSwapState(
+        trySaveSwapState(
           swap.swapId,
           'counterparty_claimed',
           {
             pendingClaimTxid: cpOnChain.spendTxid ?? swap.pendingClaimTxid ?? null,
           },
-          { storage },
+          { storage, onSaveError },
         );
       }
       return null;
@@ -1205,11 +1222,11 @@ async function autoClaimCounterpartyLock({
       );
     }
     if (cpOnChain.confirmed) {
-      updateSwapState(
+      trySaveSwapState(
         swap.swapId,
         'counterparty_claimed',
         { counterpartyRefundTxid: cpOnChain.spendTxid ?? null },
-        { storage },
+        { storage, onSaveError },
       );
       throw new WalletConnectError(
         'counterparty_already_refunded',
@@ -1329,11 +1346,11 @@ async function autoClaimCounterpartyLock({
               }
             }
             if (verifiedOwnClaim) {
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'counterparty_claimed',
                 { pendingClaimTxid: lower },
-                { storage },
+                { storage, onSaveError },
               );
               return null;
             }
@@ -1399,11 +1416,11 @@ async function autoClaimCounterpartyLock({
             verifiedOwnClaim = false;
           }
           if (verifiedOwnClaim) {
-            updateSwapState(
+            trySaveSwapState(
               swap.swapId,
               'counterparty_claimed',
               { pendingClaimTxid: prevClaimTxid.toLowerCase() },
-              { storage },
+              { storage, onSaveError },
             );
             return null;
           }
@@ -1415,11 +1432,11 @@ async function autoClaimCounterpartyLock({
 
   // Stay in `counterparty_claimed` until our own claim transaction is MINED on chain.
   if (broadcasted) {
-    updateSwapState(
+    trySaveSwapState(
       swap.swapId,
       'counterparty_claimed',
       { pendingClaimTxid: txid },
-      { storage },
+      { storage, onSaveError },
     );
   }
 
@@ -1481,6 +1498,10 @@ async function inspectResponderCounterpartyLock({
   return { cpTerms, onChain };
 }
 
+/** A request of the automatic sync that has no answer after this is given up and sent again at the next sync. */
+const SYNC_REQUEST_TIMEOUT_MS = 60_000;
+const FINISHED_SWAP_CHECK_MS = 120_000;
+
 /**
  * Check all pending locked swaps (`initiator_locked`, `responder_locked`, and
  * `counterparty_claimed`) in the wallet's swap ledger:
@@ -1508,6 +1529,7 @@ export async function refundExpiredSwaps({
   lotusChronik,
   lotusHtlcHandler,
   broadcast = true,
+  requestTimeoutMs = SYNC_REQUEST_TIMEOUT_MS,
   onError,
 } = {}) {
   if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
@@ -1537,19 +1559,35 @@ export async function refundExpiredSwaps({
     normalizeWalletNetwork(typeof getNetwork === 'function' ? await getNetwork() : null) ??
     normalizeWalletNetwork(wallet?.network) ??
     'mainnet';
-  const chronik = resolveLotusChronik({ wallet, lotusChronik });
+  const chronik = resolveLotusChronik({ wallet, lotusChronik, timeoutMs: requestTimeoutMs });
   const makeForeignClient = (chain) =>
     createClient({
       chain,
       network: walletNetwork,
       endpoint: endpoints?.[chain]?.[walletNetwork] ?? endpoints?.[chain],
-      fetchImpl,
+      fetchImpl: (url, init = {}) =>
+        (fetchImpl ?? globalThis.fetch)(url, { ...init, signal: AbortSignal.timeout(requestTimeoutMs) }),
     });
 
   const refunded = [];
   const claimed = [];
   const errors = [];
-  for (const rawSwap of candidates) {
+  const saveFailed = new Set();
+  const onSaveError = (swapId, err) => {
+    if (saveFailed.has(swapId)) return;
+    saveFailed.add(swapId);
+    const entry = {
+      swapId,
+      chain: '',
+      role: '',
+      action: 'save',
+      code: 'storage_unavailable',
+      message: `This browser could not save the progress of swap ${swapId} (${err instanceof Error ? err.message : String(err)}). The swap itself goes on.`,
+    };
+    errors.push(entry);
+    if (typeof onError === 'function') onError(entry);
+  };
+  const settleSwap = async (rawSwap) => {
     let swap = rawSwap;
     const isResponder =
       swap.state === 'responder_locked' ||
@@ -1562,7 +1600,7 @@ export async function refundExpiredSwaps({
       ? (swap.responderRefundUnix ?? swap.locktime)
       : (swap.initiatorRefundUnix ?? swap.locktime);
     if (!Object.hasOwn(SWAP_CHAINS, lockChain) || !Number.isSafeInteger(refundTimeUnix)) {
-      if (swap.state === 'refunded' || swap.state === 'claimed') continue;
+      if (swap.state === 'refunded' || swap.state === 'claimed') return;
       const entry = {
         swapId: swap.swapId,
         chain: String(lockChain ?? ''),
@@ -1572,7 +1610,7 @@ export async function refundExpiredSwaps({
       };
       errors.push(entry);
       if (typeof onError === 'function') onError(entry);
-      continue;
+      return;
     }
 
     const parsedLock = parseLockId(swap.lockId);
@@ -1624,7 +1662,7 @@ export async function refundExpiredSwaps({
               // Reorg dropped our claim while our lock is still spent by counterparty!
               const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
               swap =
-                updateSwapState(
+                trySaveSwapState(
                   swap.swapId,
                   'counterparty_claimed',
                   {
@@ -1632,7 +1670,7 @@ export async function refundExpiredSwaps({
                     pendingClaimTxid: priorClaimTxid,
                     counterpartyClaimTxid: ownNow.spendTxid ?? swap.counterpartyClaimTxid ?? null,
                   },
-                  { storage },
+                  { storage, onSaveError },
                 ) ?? { ...swap, state: 'counterparty_claimed', pendingClaimTxid: priorClaimTxid };
               try {
                 const receipt = await autoClaimCounterpartyLock({
@@ -1646,6 +1684,7 @@ export async function refundExpiredSwaps({
                   makeForeignClient,
                   lotusChronik: chronik,
                   lotusHtlcHandler,
+                  onSaveError,
                 });
                 if (receipt) claimed.push(receipt);
               } catch (claimErr) {
@@ -1660,15 +1699,15 @@ export async function refundExpiredSwaps({
                 errors.push(entry);
                 if (typeof onError === 'function') onError(entry);
               }
-              continue;
+              return;
             }
             if (ownNow.spent && !ownNow.preimageHex && ownNow.spendTxRead !== true) {
               const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'counterparty_claimed',
                 { claimTxid: null, pendingClaimTxid: priorClaimTxid },
-                { storage },
+                { storage, onSaveError },
               );
               const entry = {
                 swapId: swap.swapId,
@@ -1680,19 +1719,19 @@ export async function refundExpiredSwaps({
               };
               errors.push(entry);
               if (typeof onError === 'function') onError(entry);
-              continue;
+              return;
             }
             if (ownNow.unspent) {
               swap =
-                updateSwapState(
+                trySaveSwapState(
                   swap.swapId,
                   'responder_locked',
                   { claimTxid: null, counterpartyClaimTxid: null, pendingClaimTxid: null },
-                  { storage },
+                  { storage, onSaveError },
                 ) ?? { ...swap, state: 'responder_locked' };
               ownOnChainChecked = ownNow;
             } else {
-              continue;
+              return;
             }
           } else if (cpStatus?.onChain?.spent) {
             const spendIsClaim =
@@ -1700,20 +1739,20 @@ export async function refundExpiredSwaps({
               (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex));
             if (spendIsClaim && !cpStatus.onChain.confirmed) {
               // Reorg moved our claim back to mempool: drop back to `counterparty_claimed` until re-mined.
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'counterparty_claimed',
                 {
                   claimTxid: null,
                   pendingClaimTxid: cpStatus.onChain.spendTxid ?? swap.claimTxid ?? null,
                 },
-                { storage },
+                { storage, onSaveError },
               );
-              continue;
+              return;
             }
             if (!spendIsClaim && cpStatus.onChain.spendTxRead === true && cpStatus.onChain.confirmed) {
               // Reorg replaced our claim with the counterparty's refund!
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'counterparty_claimed',
                 {
@@ -1721,7 +1760,7 @@ export async function refundExpiredSwaps({
                   pendingClaimTxid: null,
                   counterpartyRefundTxid: cpStatus.onChain.spendTxid ?? null,
                 },
-                { storage },
+                { storage, onSaveError },
               );
               const entry = {
                 swapId: swap.swapId,
@@ -1733,11 +1772,11 @@ export async function refundExpiredSwaps({
               };
               errors.push(entry);
               if (typeof onError === 'function') onError(entry);
-              continue;
+              return;
             }
-            continue;
+            return;
           } else {
-            continue;
+            return;
           }
         }
 
@@ -1764,7 +1803,7 @@ export async function refundExpiredSwaps({
             (await verifyHtlcPreimage(ownOnChainChecked.preimageHex, swap.hashLockHex))
           ) {
             swap =
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'counterparty_claimed',
                 {
@@ -1772,7 +1811,7 @@ export async function refundExpiredSwaps({
                   counterpartyClaimTxid:
                     ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
                 },
-                { storage },
+                { storage, onSaveError },
               ) ?? { ...swap, state: 'counterparty_claimed', refundTxid: null };
             try {
               const receipt = await autoClaimCounterpartyLock({
@@ -1786,6 +1825,7 @@ export async function refundExpiredSwaps({
                 makeForeignClient,
                 lotusChronik: chronik,
                 lotusHtlcHandler,
+                onSaveError,
               });
               if (receipt) claimed.push(receipt);
             } catch (claimErr) {
@@ -1800,15 +1840,15 @@ export async function refundExpiredSwaps({
               errors.push(entry);
               if (typeof onError === 'function') onError(entry);
             }
-            continue;
+            return;
           }
           if (ownOnChainChecked.unspent) {
             swap =
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'responder_locked',
                 { refundTxid: null, claimTxid: null },
-                { storage },
+                { storage, onSaveError },
               ) ?? { ...swap, state: 'responder_locked', refundTxid: null };
           } else if (ownOnChainChecked.spent && !ownOnChainChecked.preimageHex && ownOnChainChecked.spendTxRead !== true) {
             const lockClock = await readChainLockClock({
@@ -1818,11 +1858,11 @@ export async function refundExpiredSwaps({
               lotusHtlcHandler,
             }).catch(() => null);
             if (lockClock && lockClock.medianTimePast < refundTimeUnix) {
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'responder_locked',
                 { refundTxid: null },
-                { storage },
+                { storage, onSaveError },
               );
               const entry = {
                 swapId: swap.swapId,
@@ -1835,9 +1875,9 @@ export async function refundExpiredSwaps({
               errors.push(entry);
               if (typeof onError === 'function') onError(entry);
             }
-            continue;
+            return;
           } else {
-            continue;
+            return;
           }
         }
 
@@ -1857,16 +1897,16 @@ export async function refundExpiredSwaps({
               cpStatus.onChain.preimageHex &&
               (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex))
             ) {
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'claimed',
                 {
                   claimTxid: cpStatus.onChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
                   pendingClaimTxid: null,
                 },
-                { storage },
+                { storage, onSaveError },
               );
-              continue;
+              return;
             }
           }
 
@@ -1893,14 +1933,14 @@ export async function refundExpiredSwaps({
               // Counterparty spent OUR lock and revealed the secret!
               // Record `counterparty_claimed` (NEVER `claimed`!) and auto-claim their lock!
               swap =
-                updateSwapState(
+                trySaveSwapState(
                   swap.swapId,
                   'counterparty_claimed',
                   {
                     counterpartyClaimTxid:
                       ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
                   },
-                  { storage },
+                  { storage, onSaveError },
                 ) ?? { ...swap, state: 'counterparty_claimed' };
               try {
                 const receipt = await autoClaimCounterpartyLock({
@@ -1914,6 +1954,7 @@ export async function refundExpiredSwaps({
                   makeForeignClient,
                   lotusChronik: chronik,
                   lotusHtlcHandler,
+                  onSaveError,
                 });
                 if (receipt) claimed.push(receipt);
               } catch (claimErr) {
@@ -1964,28 +2005,28 @@ export async function refundExpiredSwaps({
                 errors.push(entry);
                 if (typeof onError === 'function') onError(entry);
               } else if (ownOnChainChecked.confirmed === true) {
-                updateSwapState(
+                trySaveSwapState(
                   swap.swapId,
                   'refunded',
                   {
                     refundTxid:
                       ownOnChainChecked.spendTxid ?? swap.refundTxid ?? swap.pendingRefundTxid ?? null,
                   },
-                  { storage },
+                  { storage, onSaveError },
                 );
               }
             }
-            continue;
+            return;
           }
 
           if (ownOnChainChecked.unspent && swap.state === 'counterparty_claimed') {
             // A reorg or mempool eviction undid the counterparty's spend of our lock.
             swap =
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'responder_locked',
                 { counterpartyClaimTxid: null },
-                { storage },
+                { storage, onSaveError },
               ) ?? { ...swap, state: 'responder_locked' };
           } else if (swap.state === 'counterparty_claimed') {
             // Could not observe the preimage from our lock (e.g. lock chain temporarily unreachable).
@@ -1999,7 +2040,7 @@ export async function refundExpiredSwaps({
             };
             errors.push(entry);
             if (typeof onError === 'function') onError(entry);
-            continue;
+            return;
           } else if (!ownOnChainChecked.unspent && ownOnChainChecked.error) {
             const entry = {
               swapId: swap.swapId,
@@ -2011,7 +2052,7 @@ export async function refundExpiredSwaps({
             };
             errors.push(entry);
             if (typeof onError === 'function') onError(entry);
-            continue;
+            return;
           }
         }
       }
@@ -2040,7 +2081,7 @@ export async function refundExpiredSwaps({
       const refundWindow = isResponder
         ? (deadlines?.responderRefund ?? { chain: lockChain, opensAt: refundTimeUnix })
         : (deadlines?.initiatorRefund ?? { chain: lockChain, opensAt: refundTimeUnix });
-      if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) continue;
+      if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) return;
 
       // Reconcile on-chain spend status:
       // - If previously marked `refunded` or `claimed` but a reorg made the lock
@@ -2063,15 +2104,15 @@ export async function refundExpiredSwaps({
             lotusHtlcHandler,
           }));
         if (!onChain.unspent) {
-          continue;
+          return;
         }
         // Reorg removed the spend: revert back to refundable locked state!
         swap =
-          updateSwapState(
+          trySaveSwapState(
             swap.swapId,
             refundableState,
             { refundTxid: null, claimTxid: null },
-            { storage },
+            { storage, onSaveError },
           ) ?? { ...swap, state: refundableState };
       } else {
         const onChain =
@@ -2091,19 +2132,19 @@ export async function refundExpiredSwaps({
         if (onChain.spent) {
           if (onChain.preimageHex) {
             if (!isResponder) {
-              updateSwapState(
+              trySaveSwapState(
                 swap.swapId,
                 'claimed',
                 { claimTxid: onChain.spendTxid ?? swap.claimTxid ?? swap.pendingClaimTxid ?? null },
-                { storage },
+                { storage, onSaveError },
               );
             }
           } else if (onChain.spendTxRead === true && onChain.confirmed === true) {
-            updateSwapState(
+            trySaveSwapState(
               swap.swapId,
               'refunded',
               { refundTxid: onChain.spendTxid ?? swap.refundTxid ?? swap.pendingRefundTxid ?? null },
-              { storage },
+              { storage, onSaveError },
             );
           } else if (onChain.spendTxRead !== true) {
             const entry = {
@@ -2116,7 +2157,7 @@ export async function refundExpiredSwaps({
             errors.push(entry);
             if (typeof onError === 'function') onError(entry);
           }
-          continue;
+          return;
         }
       }
 
@@ -2144,10 +2185,11 @@ export async function refundExpiredSwaps({
         lotusChronik: chronik,
         lotusHtlcHandler,
         makeForeignClient,
+        onSaveError,
       });
       refunded.push(result);
     } catch (err) {
-      if (swap.state === 'refunded' || swap.state === 'claimed') continue;
+      if (swap.state === 'refunded' || swap.state === 'claimed') return;
       const entry = {
         swapId: swap.swapId,
         chain: lockChain,
@@ -2158,7 +2200,39 @@ export async function refundExpiredSwaps({
       errors.push(entry);
       if (typeof onError === 'function') onError(entry);
     }
+  };
+
+  // One queue per pair of chains, so a server that is down delays only the swaps that need it. In a
+  // queue the open swaps go first. Finished ones are only read again in case of a reorg: newest
+  // first, for as long as FINISHED_SWAP_CHECK_MS allows.
+  const isFinished = (swap) => swap.state === 'claimed' || swap.state === 'refunded';
+  const startedAt = Date.now();
+  const queues = new Map();
+  for (const swap of candidates) {
+    const pair = [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''].sort().join('|');
+    queues.set(pair, [...(queues.get(pair) ?? []), swap]);
   }
+  await Promise.all(
+    [...queues.values()].map(async (queue) => {
+      const finished = queue.filter(isFinished).sort((a, b) => (b.updatedAtMs ?? 0) - (a.updatedAtMs ?? 0));
+      for (const swap of [...queue.filter((s) => !isFinished(s)), ...finished]) {
+        if (isFinished(swap) && Date.now() - startedAt > FINISHED_SWAP_CHECK_MS) break;
+        try {
+          await settleSwap(swap);
+        } catch (err) {
+          const entry = {
+            swapId: swap.swapId,
+            chain: String(swap.lockChain ?? swap.foreignChain ?? ''),
+            role: swap.role ?? '',
+            code: err?.code ?? 'invalid_swap_record',
+            message: err instanceof Error ? err.message : String(err),
+          };
+          errors.push(entry);
+          if (typeof onError === 'function') onError(entry);
+        }
+      }
+    }),
+  );
   return { refunded, claimed, errors };
 }
 
@@ -3321,14 +3395,14 @@ export async function handleCrossChainRpcRequest(
       const isResponderRecord = existing?.role === 'responder' || !isInitiatorClaim;
       if (isResponderRecord && existing) {
         if (claimConfirmedOnChain) {
-          updateSwapState(
+          trySaveSwapState(
             swapId,
             'claimed',
             { claimTxid: observedClaimTxid, pendingClaimTxid: null },
             { storage },
           );
         } else if (broadcasted) {
-          updateSwapState(
+          trySaveSwapState(
             swapId,
             'counterparty_claimed',
             { pendingClaimTxid: txid },
@@ -3337,7 +3411,7 @@ export async function handleCrossChainRpcRequest(
         }
       } else if (claimSeenOnChain) {
         if (existing) {
-          updateSwapState(swapId, 'claimed', { claimTxid: observedClaimTxid }, { storage });
+          trySaveSwapState(swapId, 'claimed', { claimTxid: observedClaimTxid }, { storage });
         } else {
           savePendingSwap(
             {
@@ -3355,7 +3429,7 @@ export async function handleCrossChainRpcRequest(
           );
         }
       } else if (existing && broadcasted) {
-        updateSwapState(swapId, existing.state, { pendingClaimTxid: txid }, { storage });
+        trySaveSwapState(swapId, existing.state, { pendingClaimTxid: txid }, { storage });
       }
 
       return successResponse(id, {

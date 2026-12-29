@@ -839,70 +839,27 @@ export function buildAndSignHtlcLockTx({
 }
 
 /**
- * Scan script pushes / witness items in a raw transaction to extract the 32-byte
- * preimage matching `expectedHashLockHex`.
+ * Find the 32-byte secret of `expectedHashLockHex` anywhere in raw transaction bytes. Every
+ * position is tried: whoever claims our lock chooses how the secret is pushed, and must not be
+ * able to hide it from us.
  */
-export function extractPreimageFromTx({
-  chain,
-  network = 'mainnet',
-  rawTxHex,
-  expectedHashLockHex,
-}) {
-  const info = resolveForeignChain(chain, network);
+function findPreimage(bytes, expectedHashLockHex) {
   if (typeof expectedHashLockHex !== 'string' || !HEX_32_RE.test(expectedHashLockHex)) {
     throw new TypeError('expectedHashLockHex must be a 64-char SHA-256 hex string.');
   }
-  const targetHash = expectedHashLockHex.toLowerCase();
-  const parsed = parseTransaction(hexToBytes(rawTxHex), info.descriptor);
-  if (!parsed.ok) {
-    return null;
-  }
-
-  for (const input of parsed.value.inputs) {
-    if (Array.isArray(input.witness)) {
-      for (const item of input.witness) {
-        if (item.byteLength === 32 && bytesToHex(sha256(item)) === targetHash) {
-          return bytesToHex(item);
-        }
-      }
-    }
-    if (input.scriptSig instanceof Uint8Array && input.scriptSig.byteLength >= 33) {
-      const pushes = parseScriptPushes(input.scriptSig);
-      for (const item of pushes) {
-        if (item.byteLength === 32 && bytesToHex(sha256(item)) === targetHash) {
-          return bytesToHex(item);
-        }
-      }
-    }
+  const target = hexToBytes(expectedHashLockHex);
+  for (let i = 0; i + 32 <= bytes.byteLength; i += 1) {
+    const candidate = bytes.subarray(i, i + 32);
+    const hash = sha256(candidate);
+    if (hash.every((byte, at) => byte === target[at])) return bytesToHex(candidate);
   }
   return null;
 }
 
-function parseScriptPushes(script) {
-  const items = [];
-  let i = 0;
-  while (i < script.byteLength) {
-    const op = script[i++];
-    if (op >= 1 && op <= 75) {
-      if (i + op > script.byteLength) break;
-      items.push(script.subarray(i, i + op));
-      i += op;
-    } else if (op === OP_PUSHDATA1) {
-      if (i >= script.byteLength) break;
-      const len = script[i++];
-      if (i + len > script.byteLength) break;
-      items.push(script.subarray(i, i + len));
-      i += len;
-    } else if (op === OP_PUSHDATA2) {
-      if (i + 2 > script.byteLength) break;
-      const len = script[i] | (script[i + 1] << 8);
-      i += 2;
-      if (i + len > script.byteLength) break;
-      items.push(script.subarray(i, i + len));
-      i += len;
-    }
-  }
-  return items;
+/** Extract the preimage of `expectedHashLockHex` from a raw Bitcoin-family transaction. */
+export function extractPreimageFromTx({ chain, network = 'mainnet', rawTxHex, expectedHashLockHex }) {
+  resolveForeignChain(chain, network);
+  return findPreimage(hexToBytes(rawTxHex), expectedHashLockHex);
 }
 
 // ---------------------------------------------------------------------------
@@ -1239,25 +1196,9 @@ export async function inspectLotusHtlcLock({
   };
 }
 
-/**
- * Scan raw Lotus transaction bytes for a 32-byte length-prefixed witness item
- * whose single SHA-256 equals `expectedHashLockHex`.
- */
+/** Extract the preimage of `expectedHashLockHex` from raw Lotus transaction bytes. */
 export function extractPreimageFromLotusWire(wireBytes, expectedHashLockHex) {
-  if (!(wireBytes instanceof Uint8Array) || wireBytes.byteLength < 33) return null;
-  if (typeof expectedHashLockHex !== 'string' || !HEX_32_RE.test(expectedHashLockHex)) {
-    throw new TypeError('expectedHashLockHex must be a 64-char SHA-256 hex string.');
-  }
-  const target = expectedHashLockHex.toLowerCase();
-  for (let i = 0; i <= wireBytes.byteLength - 33; i += 1) {
-    if (wireBytes[i] === 0x20) {
-      const candidate = wireBytes.subarray(i + 1, i + 33);
-      if (bytesToHex(sha256(candidate)) === target) {
-        return bytesToHex(candidate);
-      }
-    }
-  }
-  return null;
+  return wireBytes instanceof Uint8Array ? findPreimage(wireBytes, expectedHashLockHex) : null;
 }
 
 /**
@@ -1800,7 +1741,7 @@ export function createForeignChainClient({
     throw new Error(`Unsupported foreign chain adapter: ${mode}`);
   }
 
-  async function getTx(txid) {
+  async function getTx(txid, { withSpenders = false } = {}) {
     if (typeof txid !== 'string' || !HEX_32_RE.test(txid)) {
       throw new TypeError(`Invalid txid: ${String(txid)}`);
     }
@@ -1823,7 +1764,8 @@ export function createForeignChainClient({
     }
 
     if (mode === 'blockbook') {
-      const res = await request(`/api/v2/tx/${cleanTxid}`, {
+      // Without its optional extended index, Blockbook names the spender of an output only on request.
+      const res = await request(`/api/v2/tx/${cleanTxid}${withSpenders ? '?spending=true' : ''}`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
@@ -2195,7 +2137,7 @@ export function createForeignChainClient({
         }
       }
     } else {
-      const tx = await getTx(cleanTxid);
+      const tx = await getTx(cleanTxid, { withSpenders: true });
       const out = tx?.outputs?.[voutNum] ?? tx?.vout?.[voutNum];
       if (!out || typeof out !== 'object') {
         return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
@@ -2256,16 +2198,15 @@ export function createForeignChainClient({
           rawHex.length % 2 === 0 &&
           /^[0-9a-fA-F]+$/.test(rawHex)
         ) {
-          const parsed = parseTransaction(hexToBytes(rawHex), info.descriptor);
-          if (parsed.ok) {
-            spendTxRead = true;
-            preimageHex = extractPreimageFromTx({
-              chain: info.chain,
-              network: info.network,
-              rawTxHex: rawHex,
-              expectedHashLockHex,
-            });
-          } else {
+          preimageHex = extractPreimageFromTx({
+            chain: info.chain,
+            network: info.network,
+            rawTxHex: rawHex,
+            expectedHashLockHex,
+          });
+          spendTxRead =
+            preimageHex !== null || parseTransaction(hexToBytes(rawHex), info.descriptor).ok;
+          if (!spendTxRead) {
             spendTxError = `Failed to parse ${info.chain} spend transaction ${spendTxid}.`;
           }
         } else {

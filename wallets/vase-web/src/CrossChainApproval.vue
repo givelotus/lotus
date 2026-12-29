@@ -95,6 +95,14 @@ function formatPlainEnglishDurationFromNow(unixSeconds) {
 const plainRefundDate = computed(() => formatPlainEnglishDate(props.refundTimeUnix));
 const plainRefundDuration = computed(() => formatPlainEnglishDurationFromNow(props.refundTimeUnix));
 
+// From our refund time on it is settled who gets our coins; from the other side's refund time on they
+// can take theirs back. Vase must have been open once in between.
+const openVaseWindow = computed(() => {
+  const from = formatPlainEnglishDate(props.responderRefundTimeUnix);
+  const to = formatPlainEnglishDate(props.initiatorRefundTimeUnix);
+  return from && to ? { from, to } : null;
+});
+
 const timelockMarginText = computed(() => {
   if (
     Number.isSafeInteger(props.initiatorRefundTimeUnix) &&
@@ -144,6 +152,11 @@ const timelockMarginText = computed(() => {
           </div>
           <p class="small cc-notice">
             If this swap does not finish, your {{ amountFormatted }} stays locked until <strong>{{ plainRefundDate }}</strong> ({{ plainRefundDuration }}).
+          </p>
+          <p v-if="role === 'responder' && openVaseWindow" class="small cc-notice" data-testid="cross-chain-open-vase">
+            Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked.
+            Open it and unlock it between <strong>{{ openVaseWindow.from }}</strong> and <strong>{{ openVaseWindow.to }}</strong>.
+            After that the other side can take back their coins, even if they already have yours.
           </p>
         </div>
       </div>

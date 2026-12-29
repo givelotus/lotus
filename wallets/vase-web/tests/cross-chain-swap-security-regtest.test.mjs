@@ -24,6 +24,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { createServer as createViteServer } from 'vite';
 import { ChronikClient } from '@givelotus/chronik-client';
 import { BROWSER_CONNECT_PROTOCOL } from '@givelotus/browser-connect';
+import { BTC_REGTEST, DOGE_TESTNET, decodeAddress, encodeAddress, lockingScript } from '@givelotus/nakamoto';
 
 function resolveCommonRepoRoot() {
   try {
@@ -798,6 +799,66 @@ async function createSwapTestEnv() {
   }
 }
 
+// Dogecoin over regtest bitcoind: legacy P2PKH and P2SH transactions follow the same consensus rules on
+// both, only the address prefix differs. The server answers like Blockbook does by default: a spent
+// output says `spent: true`, and names the spender only with `?spending=true` or an extended index.
+const scriptOf = (addr) => {
+  const d = decodeAddress(addr, DOGE_TESTNET);
+  if (!d.ok) throw new Error('bad doge addr ' + addr);
+  return Buffer.from(lockingScript(d.value.destination)).toString('hex');
+};
+async function startBlockbook(btc, { extendedIndex = false } = {}) {
+  const spends = new Map();
+  const idx = async () => {
+    const tip = await btc.rpc('getblockcount');
+    for (let h = (idx.h ?? 0) + 1; h <= tip; h += 1) {
+      const b = await btc.rpc('getblock', [await btc.rpc('getblockhash', [h]), 2]);
+      for (const tx of b.tx) for (const i of tx.vin) if (i.txid) spends.set(`${i.txid}:${i.vout}`, tx.txid);
+      idx.h = h;
+    }
+    for (const id of await btc.rpc('getrawmempool')) {
+      const tx = await btc.rpc('getrawtransaction', [id, true]);
+      for (const i of tx.vin) if (i.txid) spends.set(`${i.txid}:${i.vout}`, tx.txid);
+    }
+  };
+  const log = [];
+  const srv = http.createServer(async (req, res) => {
+    const u = new URL(req.url, 'http://x');
+    log.push(`${req.method} ${req.url}`);
+    const out = (c, v) => { res.writeHead(c, { 'content-type': 'application/json' }); res.end(JSON.stringify(v)); };
+    try {
+      const p = u.pathname.replace(/\/+$/, '');
+      let m;
+      if (p === '/api/v2') return out(200, { blockbook: { bestHeight: await btc.rpc('getblockcount') } });
+      if ((m = /^\/api\/v2\/block\/(\d+)$/.exec(p))) {
+        const h = await btc.rpc('getblockheader', [await btc.rpc('getblockhash', [Number(m[1])])]);
+        return out(200, { height: h.height, hash: h.hash, time: h.time });
+      }
+      if ((m = /^\/api\/v2\/utxo\/(.+)$/.exec(p))) {
+        const tip = await btc.rpc('getblockcount');
+        const s = await btc.rpc('scantxoutset', ['start', [`raw(${scriptOf(m[1])})`]]);
+        return out(200, s.unspents.map((x) => ({ txid: x.txid, vout: x.vout, value: String(Math.round(x.amount * 1e8)), height: x.height, confirmations: tip - x.height + 1 })));
+      }
+      if ((m = /^\/api\/v2\/tx\/([0-9a-f]{64})$/.exec(p))) {
+        await idx();
+        const tx = await btc.rpc('getrawtransaction', [m[1], true]);
+        const names = extendedIndex || u.searchParams.get('spending') === 'true';
+        const ht = tx.blockhash ? (await btc.rpc('getblockheader', [tx.blockhash])).height : -1;
+        return out(200, { txid: tx.txid, hex: tx.hex, blockHeight: ht, confirmations: tx.confirmations ?? 0,
+          vout: tx.vout.map((o) => { const sp = spends.get(`${tx.txid}:${o.n}`);
+            return { value: String(Math.round(o.value * 1e8)), n: o.n, hex: o.scriptPubKey.hex, addresses: [], isAddress: true,
+              ...(sp ? { spent: true, ...(names ? { spentTxId: sp } : {}) } : {}) }; }) });
+      }
+      if (req.method === 'POST' && p === '/api/v2/sendtx') {
+        const c = []; for await (const x of req) c.push(x);
+        return out(200, { result: await btc.rpc('sendrawtransaction', [Buffer.concat(c).toString(), 0]) });
+      }
+      out(404, { error: 'nf' });
+    } catch (e) { out(400, { error: String(e.message) }); }
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${srv.address().port}`, log, stop: () => new Promise((r) => srv.close(r)) };
+}
 const DAY = 86_400;
 
 test(
@@ -2050,6 +2111,176 @@ test(
         assert.equal(V.rec(sB.swapId).state, 'claimed');
       }
     } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+/** The thief locks 1 XPI, the victim answers on `chain`; the page is silent after that. */
+async function lockBothSides(env, { chain, amount, thiefKey, victimKey, depth }) {
+  const { btc, A, V, mineL, lMined, now, prep, lockT, cp } = env;
+  const t = await now();
+  const TA = t + 6 * DAY;
+  const TB = t + 3 * DAY;
+  const s = await prep(A, 'lotus');
+  const H = s.hashLockHex;
+  await A.wallet.sync();
+  const la = await A.call('lotus_htlcCreateLock', {
+    ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+    responderRefundTimeUnix: TB,
+    responderChain: chain,
+  });
+  assert.ok(la.result, errOf(la));
+  assert.equal(await lMined(la.result.txid), true);
+  await mineL(8);
+  const lb = await V.call('lotus_htlcCreateLock', {
+    ...lockT(s.swapId, chain, H, amount, TB, thiefKey),
+    counterparty: cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId),
+  });
+  assert.ok(lb.result, errOf(lb));
+  await btc.mine(depth);
+  const claimed = await A.call('lotus_htlcClaim', {
+    swapId: s.swapId,
+    chain,
+    hashLockHex: H,
+    counterparty: cp(chain, H, amount, TB, victimKey, thiefKey, lb.result.lockId),
+    broadcast: false,
+  });
+  assert.ok(claimed.result, errOf(claimed));
+  return { swapId: s.swapId, H, TB, xpiLock: la.result.txid, lock: lb.result, terms: cp(chain, H, amount, TB, victimKey, thiefKey, lb.result.lockId) };
+}
+
+async function assertVictimPaid(env, x, label) {
+  const { V, lUnspent, lMined } = env;
+  const auto = await V.auto();
+  const ours = auto.claimed.find((c) => c.swapId === x.swapId);
+  assert.ok(ours, `${label}: expected our XPI claim, got claimed=0 state="${V.rec(x.swapId).state}" errors=${J(auto.errors)}`);
+  assert.equal(await lMined(ours.txid), true);
+  assert.equal(await lUnspent(x.xpiLock), false, `${label}: the thief can no longer take the XPI back`);
+}
+
+test(
+  'A3b: a Dogecoin server that does not name the spender, or an odd push of the secret, never stops the claim',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    let doge;
+    try {
+      const { btc, A, V, S, U, EP, key, prep, now, lockT, cp, lMined, mineL, rawLotusSpend, secretOf } = env;
+      const account = async (p) =>
+        (await p.call('lotus_getMultiChainAccounts', { chains: ['dogecoin'] })).result.accounts[0];
+      const asBtc = (address) => {
+        const decoded = decodeAddress(address, DOGE_TESTNET);
+        return encodeAddress(decoded.value.destination, BTC_REGTEST, 'base58check').value;
+      };
+      doge = await startBlockbook(btc);
+      EP.dogecoin = { regtest: doge.url };
+      const dA = await account(A);
+      const dV = await account(V);
+      for (let i = 0; i < 4; i += 1) await btc.fundAddress(asBtc(dV.address), 5);
+      const swap = { chain: 'dogecoin', amount: 300_000_000, thiefKey: dA.publicKeyHex, victimKey: dV.publicKeyHex, depth: 45 };
+
+      // 1. The server says only "spent".
+      const x = await lockBothSides(env, swap);
+      const claim = await A.call('lotus_htlcClaim', { swapId: x.swapId, chain: 'dogecoin', hashLockHex: x.H, counterparty: x.terms });
+      assert.ok(claim.result, errOf(claim));
+      await btc.mine(1);
+      await assertVictimPaid(env, x, 'A3b Dogecoin spender not named');
+
+      // 2. A miner puts in a claim that pushes the secret with OP_PUSHDATA4.
+      const y = await lockBothSides(env, swap);
+      const secret = S.deriveSwapSecret(A.seed, y.swapId).preimageHex;
+      const htlc = U.deriveHtlcContract({ chain: 'dogecoin', network: 'regtest', hashLockHex: y.H, recipientPubkeyHex: dA.publicKeyHex, senderPubkeyHex: dV.publicKeyHex, refundTimeUnix: y.TB });
+      const raw = U.buildAndSignHtlcClaimTx({ chain: 'dogecoin', network: 'regtest', utxo: { txid: y.lock.txid, vout: 0, valueSats: '300000000' }, htlcScript: htlc.redeemScript, preimageHex: secret, recipientSecretKey: key(A, 'dogecoin').secretKey, destinationAddress: dA.address }).rawTxHex;
+      const lengthAt = 2 * (4 + 1 + 36); // version, input count, outpoint
+      const length = parseInt(raw.slice(lengthAt, lengthAt + 2), 16);
+      assert.ok(length < 249 && raw.includes(`20${secret}`), 'a script with a one-byte length and a plain push');
+      const odd = raw.slice(0, lengthAt) + (length + 4).toString(16) + raw.slice(lengthAt + 2).replace(`20${secret}`, `4e20000000${secret}`);
+      await btc.rpc('generateblock', [btc.minerAddr, [odd]], 'miner');
+      await assertVictimPaid(env, y, 'A3b secret pushed with OP_PUSHDATA4');
+
+      // 3. The user bought DOGE: their mined claim ends as "claimed", with no error left on the screen.
+      const t = await now();
+      const s = await prep(A, 'dogecoin');
+      const H = s.hashLockHex;
+      const TA = t + 6 * DAY;
+      const TB = t + 3 * DAY;
+      const lockAddress = U.deriveHtlcContract({ chain: 'dogecoin', network: 'regtest', hashLockHex: H, recipientPubkeyHex: dV.publicKeyHex, senderPubkeyHex: dA.publicKeyHex, refundTimeUnix: TA }).address;
+      await btc.dustAddress(asBtc(lockAddress), 60);
+      await btc.fundAddress(asBtc(lockAddress), 3);
+      await btc.mine(45);
+      await V.wallet.sync();
+      const lb = await V.call('lotus_htlcCreateLock', {
+        ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi),
+        counterparty: cp('dogecoin', H, 300_000_000, TA, dA.publicKeyHex, dV.publicKeyHex),
+      });
+      assert.ok(lb.result, errOf(lb));
+      assert.equal(await lMined(lb.result.txid), true);
+      await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), lb.result.txid, 1_000_000, 'claim', secretOf(A, s.swapId).preimageHex);
+      await mineL(1);
+      const bought = await V.auto();
+      assert.equal(bought.claimed.length, 1, J(bought));
+      await btc.mine(1);
+      const after = await V.auto();
+      assert.equal(V.rec(s.swapId).state, 'claimed', `A3b bought DOGE: state="${V.rec(s.swapId).state}" errors=${J(after.errors)}`);
+      assert.deepEqual(after.errors, []);
+    } finally {
+      await doge?.stop();
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: full browser storage or the stalled server of another swap never stops the claim',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    const sockets = new Set();
+    const stalled = createNetServer((c) => { sockets.add(c); c.on('error', () => {}); });
+    try {
+      const { btc, A, V, R, S, U, EP, lUnspent, lMined } = env;
+      const swap = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 };
+      const steal = async (x) => {
+        const claim = await A.call('lotus_htlcClaim', { swapId: x.swapId, chain: 'bitcoin', hashLockHex: x.H, counterparty: x.terms });
+        assert.ok(claim.result, errOf(claim));
+        await btc.mine(1);
+      };
+
+      // 1. Every save fails from the moment the secret is public.
+      const x = await lockBothSides(env, swap);
+      await steal(x);
+      const { setItem } = V.storage;
+      V.storage.setItem = () => { throw new DOMException('The quota has been exceeded.', 'QuotaExceededError'); };
+      try {
+        const auto = await V.auto();
+        assert.equal(auto.claimed.length, 1, `A3b full storage: expected our XPI claim, got claimed=${auto.claimed.length} errors=${J(auto.errors)}`);
+        assert.ok(auto.errors.some((e) => e.action === 'save'), 'the user is told that nothing could be saved');
+        assert.equal(await lMined(auto.claimed[0].txid), true);
+      } finally {
+        V.storage.setItem = setItem;
+      }
+      assert.equal(await lUnspent(x.xpiLock), false);
+      assert.deepEqual((await V.auto()).errors, []);
+      assert.equal(V.rec(x.swapId).state, 'claimed');
+
+      // 2. An older swap on another chain, whose server takes the connection and never answers.
+      const y = await lockBothSides(env, swap);
+      await steal(y);
+      await new Promise((r) => stalled.listen(0, '127.0.0.1', r));
+      EP.ecash = { regtest: `http://127.0.0.1:${stalled.address().port}` };
+      const { address } = U.deriveHtlcContract({ chain: 'ecash', network: 'regtest', hashLockHex: y.H, recipientPubkeyHex: A.btc, senderPubkeyHex: V.btc, refundTimeUnix: y.TB });
+      S.mergeSwapRecords([{ ...V.rec(y.swapId), swapId: 'older_swap', foreignChain: 'ecash', lockChain: 'ecash', responderChain: 'ecash', htlcAddress: address, lockTxid: 'ab'.repeat(32), lockId: `${'ab'.repeat(32)}:0`, createdAtMs: 1 }], { storage: V.storage });
+      const sync = R.refundExpiredSwaps({ seed: V.seed, ...V.common(), requestTimeoutMs: 3_000 });
+      const auto = await Promise.race([sync, delay(45_000, null, { ref: false })]);
+      assert.ok(auto, `A3b stalled server: the sync never ended, state="${V.rec(y.swapId).state}"`);
+      assert.ok(auto.claimed.some((c) => c.swapId === y.swapId), J(auto));
+      assert.ok(auto.errors.some((e) => e.swapId === 'older_swap'), 'the stalled swap is reported');
+      assert.equal(await lMined(auto.claimed[0].txid), true);
+      assert.equal(await lUnspent(y.xpiLock), false);
+    } finally {
+      for (const c of sockets) c.destroy();
+      stalled.close();
       await env.stopAll();
     }
   },
