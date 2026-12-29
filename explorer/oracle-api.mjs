@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {
-  DEFAULT_WINDOW_BLOCKS, MAX_WINDOW_BLOCKS, METHODOLOGY_VERSION, computeEnergyPriceSnapshot,
+  DEFAULT_WINDOW_BLOCKS, MAX_BLOCK_POINTS, MAX_WINDOW_BLOCKS, METHODOLOGY_VERSION, blockPoints, computeEnergyPriceSnapshot,
   computeEnergyPriceHistory, computeNetworkStatsSnapshot, computeNetworkStatsHistory, REWARD_SHARE, rewardBasisFields,
 } from './dist/oracle.js';
 import {bundledDatasets,datasets,schedules,qualify,validDate} from './economic-data.mjs';
@@ -50,9 +50,11 @@ function dateTime(value, step) {
   const n=Date.parse(value);
   return Number.isFinite(n)&&new Date(n).toISOString().replace('.000Z','Z')===value&&n%step===0?n:null;
 }
+const INTERVALS='Use 1h or 1d, or block for /stats/history.';
+const validInterval=(route,interval)=>interval==='1h'||interval==='1d'||(interval==='block'&&route==='/stats/history');
 function iso(n){return new Date(n).toISOString().replace('.000Z','Z');}
 function rangeFor(search, interval, cursor, now=Date.now()){
-  const step=interval==='1h'?3600000:day,limit=interval==='1h'?168:366;
+  const step=interval==='1d'?day:3600000,limit={'1h':168,'1d':366,block:366*24}[interval];
   const fromValue=search.get('from'),toValue=search.get('to');
   const upper=toValue!==null?dateTime(toValue,step):cursor?dateTime(cursor.to,step):Math.floor(now/step)*step+step;
   const lower=fromValue!==null?dateTime(fromValue,step):cursor?dateTime(cursor.from,step):upper===null?null:upper-limit*step;
@@ -131,8 +133,10 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   const token=search.get('snapshot_token');
   if(token!==null&&(!token||token.length>2048))return invalid('Invalid snapshot token.');
   const interval=search.get('interval')??'1d';
-  const pageSize=paged?queryValue(search,'page_size',100,100):100;
-  if((interval!=='1h'&&interval!=='1d')||pageSize===null)return invalid('Use 1h or 1d and a page_size in 1..100.');
+  const maxPage=interval==='block'?MAX_BLOCK_POINTS:100;
+  const pageSize=paged?queryValue(search,'page_size',maxPage,maxPage):maxPage;
+  if(!validInterval(route,interval))return invalid(INTERVALS);
+  if(pageSize===null)return invalid(`Use a page_size in 1..${maxPage}.`);
   const cursorRaw=search.get('cursor'),cursor=cursorRaw===null?null:decodeCursor(cursorRaw);
   if(cursorRaw!==null&&(!cursor||!token||cursor.snapshot!==digest(token)))return invalid('Invalid history cursor.');
   const range=history?rangeFor(search,interval,cursor,context.now?.()??Date.now()):null;
@@ -160,8 +164,8 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
   if(windowBlocks===null)return invalid('window_blocks must be in 1..720.');
   const qkey=digest(JSON.stringify({route,interval,range:history?range:null,sourceFrom,sourceTo,allRevisions,asKnownAt,method:METHODOLOGY_VERSION}));
   if(cursor&&cursor.query!==qkey)return invalid('History cursor does not match this query.');
-  // The hashrate in /stats covers a day, whatever the window.
-  const observation=await source.collect({windowBlocks:route==='/stats'?MAX_WINDOW_BLOCKS:windowBlocks,signal});
+  // The hashrate in /stats and /price covers a day, whatever the window.
+  const observation=await source.collect({windowBlocks:route==='/stats'||route==='/price'?MAX_WINDOW_BLOCKS:windowBlocks,signal});
   if(!isVerified(observation,verified))return unavailable('Chronik changed publication while calculating statistics.');
   if(token!==null&&token!==observation.snapshot_token)return stale('The oracle snapshot changed.',observation);
   const basis=rewardBasisFor(testnetReference||context.mainnet===true);
@@ -177,7 +181,7 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
       dataset=validated.sourceData;
       historyRevision=raw.revision;
       items=durableItems(raw,dataset,route,basis,asKnownAt);
-      const step=interval==='1h'?3600000:day;
+      const step=interval==='1d'?day:3600000;
       const earliest=Math.floor(Number(raw.timestamp_from)*1000/step)*step;
       const latest=Math.floor(Number(raw.timestamp_through)*1000/step)*step;
       const rangeObserved=Date.parse(range.from)>=earliest&&Date.parse(range.to)<=latest;
@@ -195,8 +199,13 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
         const range={from:iso(to-day),to:iso(to),interval:'1d',limit:1};
         try{
           const raw=await context.readStats('/api/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),signal);
-          durableSeries(raw,context.identity,observation.snapshot,range);
-          data.accounting={...data.accounting,history_revision:raw.revision,totals:raw.totals??null,scope:'genesis_reconciled_native_facts'};
+          durableSeries(raw,context.identity,observation.snapshot,range,true);
+          if(raw.supply){
+            data.supply=raw.supply;data.rewards=raw.rewards;
+            data.accounting.reason='Supply includes block rewards that cannot be spent yet.';
+          }
+          if(raw.as_of.block_id!==observation.snapshot.tip)data.accounting.history_unavailable=true;
+          else data.accounting={...data.accounting,history_revision:raw.revision,totals:raw.totals??null,scope:'genesis_reconciled_native_facts'};
         }catch(error){
           if(signal.aborted)throw error;
           data.accounting.history_unavailable=true;
@@ -222,12 +231,14 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
           data.source_health=dataset.health;
           if(strict==='true'&&!data.qualification.strict_eligible)return unavailable('Strict verified commercial reference is unavailable.');
         }else{
-          items=route==='/stats/history'?computeNetworkStatsHistory(metrics,{interval}):computeEnergyPriceHistory(metrics,{...options,interval});
-          const step=interval==='1h'?3600000:day;
+          const byBlock=interval==='block',hourly=byBlock?'1h':interval;
+          items=route==='/stats/history'?computeNetworkStatsHistory(metrics,{interval:hourly}):computeEnergyPriceHistory(metrics,{...options,interval});
+          const step=interval==='1d'?day:3600000;
           historyCoverage={scope:'recent_window',
             from:items.length?items[0].bucket_start:null,to:items.length?iso(Date.parse(items.at(-1).bucket_start)+step):null,complete:false,
             reason:'Only a bounded recent canonical block window; not durable date-range history.',
             from_height:metrics[0]?.height.toString()??null,through_height:metrics.at(-1)?.height.toString()??null};
+          if(byBlock)items=blockPoints(metrics);
         }
       }
     }
@@ -285,8 +296,9 @@ export function unpinnedOracleRead(route, search, observation, context = {}) {
   const token = search.get('snapshot_token');
   if (token !== null && (!token || token.length > 2048)) return invalid('Invalid snapshot token.');
   const interval = search.get('interval') ?? '1d';
-  const pageSize = paged ? queryValue(search, 'page_size', 100, 100) : 100;
-  if ((interval !== '1h' && interval !== '1d') || pageSize === null) return invalid('Use 1h or 1d and a page_size in 1..100.');
+  const maxPage = interval === 'block' ? MAX_BLOCK_POINTS : 100;
+  if (!validInterval(route, interval)) return invalid(INTERVALS);
+  if (paged && queryValue(search, 'page_size', maxPage, maxPage) === null) return invalid(`Use a page_size in 1..${maxPage}.`);
   if (search.get('cursor') !== null) return invalid('Invalid history cursor.');
   const now = context.now?.() ?? Date.now();
   const range = history ? rangeFor(search, interval, null, now) : null;
@@ -375,7 +387,6 @@ export function unpinnedOracleRead(route, search, observation, context = {}) {
         miner_atoms: null,
         staker_atoms: null,
         treasury_atoms: null,
-        foundation_atoms: null,
         net_issuance_atoms: null,
         burned_fees_atoms: null,
       },

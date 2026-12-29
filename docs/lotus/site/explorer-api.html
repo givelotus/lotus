@@ -537,8 +537,8 @@
 </tr>
 <tr>
 <td><code>GET /stats/history</code></td>
-<td><code>from</code>, <code>to</code> (aligned UTC timestamps or dates, inclusive/exclusive), <code>interval</code> (<code>&quot;1h&quot;</code> | <code>&quot;1d&quot;</code>), <code>page_size</code>, <code>cursor</code></td>
-<td>Reorg-safe timestamp buckets for qualified network activity, difficulty, estimated hashrate and explicit native output accounting.</td>
+<td><code>from</code>, <code>to</code> (aligned UTC timestamps or dates, inclusive/exclusive), <code>interval</code> (<code>&quot;1h&quot;</code> | <code>&quot;1d&quot;</code> | <code>&quot;block&quot;</code>), <code>page_size</code>, <code>cursor</code></td>
+<td>Reorg-safe timestamp buckets for qualified network activity, difficulty, estimated hashrate and explicit native output accounting. With <code>interval=block</code>, difficulty, estimated hashrate and block interval at real block times (<a href="#block-series">Block series</a>).</td>
 </tr>
 </tbody></table></div>
 <h3 id="get-stats-data-schema"><code>GET /stats</code> data schema</h3>
@@ -555,7 +555,7 @@
 <tr>
 <td><code>window_blocks</code></td>
 <td>u64 string</td>
-<td>Block window used for hashrate and interval averages.</td>
+<td>Block window used for the interval average.</td>
 </tr>
 <tr>
 <td><code>difficulty</code></td>
@@ -565,7 +565,7 @@
 <tr>
 <td><code>hashrate_hs</code></td>
 <td>decimal string | <code>null</code></td>
-<td>Estimated network hashrate in hashes/sec over <code>window_blocks</code>.</td>
+<td>Estimated network hashrate now, in hashes/sec: the work of the last day's blocks (up to 720, whatever the window) over the time from the last block at least a day old to <code>observed_at</code>, so it falls while no block arrives.</td>
 </tr>
 <tr>
 <td><code>avg_block_interval_secs</code></td>
@@ -686,6 +686,10 @@
 <td><code>from</code>, exclusive <code>to</code>, <code>interval=1h|1d</code>, <code>page_size=1..100</code>, <code>cursor</code>, <code>snapshot_token</code>, optional <code>as_known_at</code></td>
 </tr>
 <tr>
+<td><code>/stats/history?interval=block</code></td>
+<td>the same, with <code>page_size=1..720</code> (default 720)</td>
+</tr>
+<tr>
 <td><code>/electricity/history</code>, <code>/mining/efficiency/history</code></td>
 <td>optional paired UTC dates <code>from</code>, exclusive <code>to</code> (up to 20 years, 1900–2200), <code>as_known_at</code>, <code>revisions=all</code> (explicit range up to two years, no cutoff), <code>page_size=1..100</code>, <code>cursor</code>, <code>snapshot_token</code></td>
 </tr>
@@ -711,6 +715,10 @@
 <td>Buckets per bounded range</td>
 <td>at most 168 hourly or 366 daily</td>
 </tr>
+<tr>
+<td>Block series</td>
+<td>hour boundaries, at most 366 days, at most 720 points</td>
+</tr>
 </tbody></table></div>
 <ul>
 <li>Without a date range, the route returns the latest bounded interval ending after the current UTC bucket.</li>
@@ -719,6 +727,37 @@
 <li>Timestamps are header time, which can regress or be forward dated. An empty UTC bucket is not a zero-price observation.</li>
 <li>The recent-window fallback reports the timestamp extent it actually observed, without implying complete date coverage.</li>
 <li>A nonempty bucket identifies its height scope. A current, provisional bucket can change as records arrive.</li>
+</ul>
+<h4 id="block-series">Block series</h4>
+<p><code>/stats/history?interval=block</code> describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty and block interval charts from it.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Field</th>
+<th>Meaning</th>
+</tr></thead><tbody>
+<tr>
+<td><code>time</code></td>
+<td>Timestamp of block <code>through_height</code>, in Unix seconds</td>
+</tr>
+<tr>
+<td><code>from_height</code>, <code>through_height</code>, <code>block_count</code></td>
+<td>The blocks the item covers</td>
+</tr>
+<tr>
+<td><code>avg_difficulty</code></td>
+<td>Mean difficulty of those blocks</td>
+</tr>
+<tr>
+<td><code>avg_block_interval_secs</code></td>
+<td>Mean time per block from the block before <code>from_height</code> to <code>through_height</code>. Negative when timestamps go backwards; null for the genesis block</td>
+</tr>
+<tr>
+<td><code>hashrate_hs</code></td>
+<td>The <code>/stats</code> hashrate as of <code>time</code>: the work of the day of blocks up to <code>through_height</code> (up to 720) over the time they took. Null while there is less than a day of blocks before it</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Items are in height order; <code>time</code> can go backwards.</li>
+<li>In the <code>1h</code> and <code>1d</code> buckets of <code>/stats/history</code> and <code>/price/history</code>, <code>hashrate_hs</code> is the same figure as of the bucket's last block. <code>/price</code> reports the <code>/stats</code> hashrate.</li>
 </ul>
 <h4 id="envelope-paging-and-errors">Envelope, paging and errors</h4>
 <ul>
@@ -825,7 +864,7 @@ type PriceReference = {
 };</code></pre>
 <ul>
 <li>Price history items keep the earlier fields and add block count, a provisional flag, the applicable observation IDs, and qualified payout and coverage when durable.</li>
-<li>Stats history items include counts, difficulty and interval estimate, gross payout and explicit native burn where proved.</li>
+<li>Stats history buckets include counts, difficulty and interval estimate, gross payout and explicit native burn where proved. A block series has only the <a href="#block-series">fields above</a>.</li>
 <li>Full supply, issuance, protocol burns and fund allocations stay null unless qualified. A gross native coinbase sum is never relabelled as supply.</li>
 <li><code>/stats</code> may carry an accounting subobject with genesis-reconciled totals and reason and coverage, distinct from the earlier unknown supply fields.</li>
 </ul>

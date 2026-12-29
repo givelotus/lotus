@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +81,14 @@ type economicFixture struct {
 	enabled       bool
 	hashOrder     string
 	coinbaseAtOne []uint64
+	// money answers a block's totals and what its coinbase paid; false is a
+	// node that does not answer.
+	money func(block) (blockMoney, bool)
+}
+
+type blockMoney struct {
+	spent, sent, burned int64
+	paid                []paidOutput
 }
 
 func (f *economicFixture) urlHash(digestHex string) string {
@@ -87,6 +97,20 @@ func (f *economicFixture) urlHash(digestHex string) string {
 		order = defaultNodeHashOrder
 	}
 	return convertNodeHash(digestHex, order)
+}
+
+func (f *economicFixture) paidBy(b block) []paidOutput {
+	if f.money == nil {
+		return nil
+	}
+	m, _ := f.money(b)
+	return m.paid
+}
+
+func (f *economicFixture) setMoney(money func(block) (blockMoney, bool)) {
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	f.money = money
 }
 
 func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
@@ -124,6 +148,27 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if height, ok := strings.CutPrefix(r.URL.Path, "/block/"); ok {
+		for _, b := range f.fake.blocks {
+			if f.money == nil || strconv.FormatInt(b.height, 10) != height {
+				continue
+			}
+			if m, ok := f.money(b); ok {
+				var paid int64
+				for _, o := range m.paid {
+					paid += o.amount
+				}
+				writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
+					Hash: mustHex(b.hash), Height: int32(b.height), NBits: fixtureBits,
+					SumInputSats: strconv.FormatInt(m.spent, 10), SumNormalOutputSats: strconv.FormatInt(m.sent, 10),
+					SumCoinbaseOutputSats: strconv.FormatInt(paid, 10), SumBurnedSats: strconv.FormatInt(m.burned, 10),
+				}})
+				return
+			}
+		}
+		http.NotFound(w, r)
+		return
+	}
 	if r.URL.Query().Get("snapshot_token") != token {
 		http.Error(w, "stale", 409)
 		return
@@ -154,6 +199,9 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				rec := jsonTxSummaryToPB(fixtureTx(b, idx, tip.height))
 				if idx == 0 && b.height == 1 && len(f.coinbaseAtOne) > 0 {
 					rec.OutputCount = uint32(len(f.coinbaseAtOne))
+				}
+				if paid := f.paidBy(b); idx == 0 && paid != nil {
+					rec.OutputCount = uint32(len(paid))
 				}
 				items = append(items, rec)
 			}
@@ -210,6 +258,17 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					for i, value := range f.coinbaseAtOne {
 						out := proto.Clone(rec).(*chronikpb.LotusOutputRecord)
 						out.OutIdx, out.Value = uint32(i), value
+						items = append(items, out)
+					}
+				}
+				if paid := f.paidBy(b); idx == 0 && paid != nil {
+					items = make([]*chronikpb.LotusOutputRecord, 0, len(paid))
+					for i, o := range paid {
+						out := proto.Clone(rec).(*chronikpb.LotusOutputRecord)
+						out.OutIdx, out.Value = uint32(i), uint64(o.amount)
+						if o.branch != "" {
+							out.Branches = [][]byte{mustHex(o.branch)}
+						}
 						items = append(items, out)
 					}
 				}
@@ -683,7 +742,7 @@ func assertDecimal(t *testing.T, got *string, want string) {
 
 func TestEconomicQueryLimits(t *testing.T) {
 	good := "from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d"
-	for _, raw := range []string{good, good + "&revision=1", good + "&source_revision=1", good + "&as_known_at=2026-11-28T00:00:00Z"} {
+	for _, raw := range []string{good, good + "&revision=1", good + "&source_revision=1", good + "&as_known_at=2026-11-28T00:00:00Z", "from=2026-11-28T07:00:00Z&to=2027-02-28T00:00:00Z&interval=block"} {
 		q, _ := url.ParseQuery(raw)
 		if _, err := parseEconomicQuery(q); err != nil {
 			t.Fatalf("valid query failed: %v", err)
@@ -764,6 +823,25 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	mismatched.sourceRevision = "2"
 	if _, err := db.economicHistory(ctx, mismatched); !errors.Is(err, errEconomicRevision) {
 		t.Fatalf("dataset revision not guarded: %v", err)
+	}
+	blockQuery := q
+	blockQuery.interval = intervalBlock
+	perBlock, err := db.economicHistory(ctx, blockQuery)
+	if err != nil || len(perBlock.Items) != 0 || len(perBlock.Points) != 4 {
+		t.Fatalf("bad block points: %+v %v", perBlock, err)
+	}
+	for i, b := range testChain() {
+		if p := perBlock.Points[i]; p.Time != fmt.Sprint(b.timestamp) || p.ThroughHeight != fmt.Sprint(b.height) || (p.Hashrate == nil) != (i < 3) {
+			t.Fatalf("block point %d: %+v", i, p)
+		}
+	}
+	if first.Items[0].Hashrate != nil || first.Items[1].Hashrate == nil || first.Items[1].Hashrate != perBlock.Points[3].Hashrate {
+		t.Fatalf("bucket hashrate differs from its last block: %+v", first.Items)
+	}
+	// The blocks before a range still count towards its first point.
+	blockQuery.from = time.Unix(testChain()[3].timestamp, 0).UTC().Truncate(time.Hour)
+	if later, err := db.economicHistory(ctx, blockQuery); err != nil || len(later.Points) == 0 || !reflect.DeepEqual(later.Points[len(later.Points)-1], perBlock.Points[3]) {
+		t.Fatalf("block points in a shorter range: %+v %v", later.Points, err)
 	}
 	if first.Totals.NonCoinbaseTxCount != "11" || first.Items[0].NonCoinbaseTxCount != "4" {
 		t.Fatalf("bad tx counts: %+v", first)

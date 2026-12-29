@@ -66,7 +66,7 @@ try{
       // Every network counts its node's mempool; a dash means the read failed.
       for(const at of new Set(['/',network||'/'])){
         await page.goto(base+at);
-        await page.locator('.stat-tile a[href$="/live"]',{hasText:/^\s*[0-9]+ txs/}).waitFor();
+        await page.locator('.stat-tile a[href$="/live"]',{hasText:/^\s*[0-9][0-9,]* txs?\b/}).waitFor();
       }
       const card=page.locator('.analytics-card[href="#/price?metric=usd&range=7d"]');
       await card.waitFor();

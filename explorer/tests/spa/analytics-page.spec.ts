@@ -36,7 +36,7 @@ describe('chart range changes', () => {
     await router.push('/stats?metric=difficulty&range=7d');
     await router.isReady();
     const wrapper = mount(StatsPage, { global: { plugins: [router] } });
-    await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('6'));
+    await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('5'));
     const section = wrapper.findAll('.analytics-panel')[1]!.element;
     expect(wrapper.find('.analytics-hero-label').text()).toBe('Difficulty');
     expect(calls.filter(path => path === '/stats')).toHaveLength(1);
@@ -45,7 +45,7 @@ describe('chart range changes', () => {
     await flushPromises();
     // The previous chart stays in place while the new range loads.
     expect(wrapper.element.contains(section)).toBe(true);
-    await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('23'));
+    await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('22'));
     expect(wrapper.element.contains(section)).toBe(true);
     expect(wrapper.find('.analytics-ranges [aria-current]').text()).toBe('24 hours');
     expect(calls.filter(path => path === '/stats')).toHaveLength(1);
@@ -69,11 +69,15 @@ describe('chart range changes', () => {
     await router.push('/charts/difficulty?range=7d');
     await router.isReady();
     const wrapper = mount(ChartPage, { global: { plugins: [router] } });
-    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(7));
+    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(6));
     expect(wrapper.find('h2').text()).toBe('Difficulty');
+    expect(wrapper.findAll('.analytics-table thead th').map(th => th.text())).toEqual(['Block', 'Value', 'Time (UTC)']);
+    expect(wrapper.find('.analytics-table tbody a').attributes('href')).toBe('/block/7');
+    expect(wrapper.find('.analytics-table tbody td:last-child').text()).toMatch(/ 00:37:21$/);
+    expect(wrapper.find('.analytics-meta-row').text()).toContain('Each point is one block, at that block’s time.');
     expect(wrapper.find('.chart-page__back').text()).toBe('← Network statistics');
     await router.push('/charts/difficulty?range=24h');
-    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(24));
+    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(23));
     expect(wrapper.find('.chart-page__back').attributes('href')).toBe('/stats?metric=difficulty&range=24h');
     wrapper.unmount();
 
