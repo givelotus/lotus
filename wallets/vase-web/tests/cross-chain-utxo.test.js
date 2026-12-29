@@ -1448,6 +1448,26 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     if (u.includes(`/address/${failHtlc.address}/utxo`)) {
       return new Response('upstream esplora unavailable', { status: 503 });
     }
+    if (u.endsWith(`/tx/${'a1'.repeat(32)}`)) {
+      return new Response(
+        JSON.stringify({
+          txid: 'a1'.repeat(32),
+          vout: [{ value: 100_000, scriptpubkey: initHtlc.lockingScriptHex, scriptpubkey_address: initHtlc.address }],
+          status: { confirmed: true, block_height: 190 },
+        }),
+        { status: 200 },
+      );
+    }
+    if (u.endsWith(`/tx/${'b2'.repeat(32)}`)) {
+      return new Response(
+        JSON.stringify({
+          txid: 'b2'.repeat(32),
+          vout: [{ value: 100_000, scriptpubkey: respHtlc.lockingScriptHex, scriptpubkey_address: respHtlc.address }],
+          status: { confirmed: true, block_height: 190 },
+        }),
+        { status: 200 },
+      );
+    }
     const outspendMatch = /\/tx\/([0-9a-f]{64})\/outspend\/(\d+)$/.exec(u);
     if (outspendMatch) {
       const spendTxid = spentOutpoints.get(`${outspendMatch[1]}:${outspendMatch[2]}`);
@@ -2145,4 +2165,189 @@ test('A3b unit: LiveWallet.vue watches counterparty_claimed swaps and handles au
   assert.match(liveSrc, /counterparty_claimed/);
   assert.match(liveSrc, /claimed\s*=\s*\[\]/);
   assert.match(liveSrc, /Auto-claim/);
+});
+
+test('A3a/A3b unit: watchLotusHtlcSpend and foreign watchHtlcSpend reject spoofed outpoints and report spendTxRead=false on 503', async () => {
+  const root = 'ab'.repeat(32);
+  const otherRoot = 'cd'.repeat(32);
+  const lockTxid = '11'.repeat(32);
+  const otherTxid = '22'.repeat(32);
+  const dustTxid = '33'.repeat(32);
+  const spendTxid = '44'.repeat(32);
+  const secret = deriveSwapSecret(seedAlice, 'swap_unit_spoof_and_503');
+  const ZERO_TOKEN = '00'.repeat(32);
+
+  const mkRec = (txid, outIdx, value, branchRoot, extra = {}) => ({
+    txid,
+    outIdx,
+    flags: 0,
+    value,
+    hasToken: false,
+    tokenId: ZERO_TOKEN,
+    hasState: false,
+    isBurn: false,
+    branches: [branchRoot],
+    paths: [[0]],
+    creation: { height: 100n, txIndex: 0, txid, txhash: txid, blockId: '99'.repeat(32) },
+    ...extra,
+  });
+
+  // 1. Lotus: direct lookup rejects unrelated coin (wrong root) AND dust coin (wrong value).
+  const lotusChronik = {
+    output: async (txid) => {
+      if (txid === otherTxid) {
+        return { output: mkRec(otherTxid, 0, 1_000_000n, otherRoot, { spend: { transaction: { txid: spendTxid } } }) };
+      }
+      if (txid === dustTxid) {
+        return { output: mkRec(dustTxid, 0, 20_000n, root, { spend: { transaction: { txid: spendTxid } } }) };
+      }
+      if (txid === lockTxid) {
+        return { output: mkRec(lockTxid, 0, 1_000_000n, root, { spend: { transaction: { txid: spendTxid } } }) };
+      }
+      return { output: null };
+    },
+    branchOutputs: async () => ({ items: [], unconfirmedItems: [], exhausted: true, nextCursor: '' }),
+    rawTx: async () => {
+      const err = new Error('503 Service Unavailable');
+      err.status = 503;
+      throw err;
+    },
+  };
+
+  const wrongRootRes = await watchLotusHtlcSpend({
+    chronik: lotusChronik,
+    root,
+    txid: otherTxid,
+    vout: 0,
+    expectedHashLockHex: secret.hashLockHex,
+  });
+  assert.equal(wrongRootRes.spent, false);
+
+  const wrongAmountRes = await watchLotusHtlcSpend({
+    chronik: lotusChronik,
+    root,
+    txid: dustTxid,
+    vout: 0,
+    expectedHashLockHex: secret.hashLockHex,
+    expectedAmountAtoms: 1_000_000n,
+  });
+  assert.equal(wrongAmountRes.spent, false);
+
+  // 2. Lotus: transient 503 on rawTx yields spent=true, preimageHex=null, spendTxRead=false.
+  const flakyLotusRes = await watchLotusHtlcSpend({
+    chronik: lotusChronik,
+    root,
+    txid: lockTxid,
+    vout: 0,
+    expectedHashLockHex: secret.hashLockHex,
+    expectedAmountAtoms: 1_000_000n,
+  });
+  assert.equal(flakyLotusRes.spent, true);
+  assert.equal(flakyLotusRes.preimageHex, null);
+  assert.equal(flakyLotusRes.spendTxRead, false);
+
+  // 3. Bitcoin Esplora: watchHtlcSpend rejects unrelated address / wrong amount and returns spendTxRead=false on 503.
+  const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'swap_unit_spoof_btc', 'regtest');
+  const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', 'swap_unit_spoof_btc', 'regtest');
+  const htlc = deriveHtlcContract({
+    chain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: secret.hashLockHex,
+    recipientPubkeyHex: bobBtc.publicKeyHex,
+    senderPubkeyHex: aliceBtc.publicKeyHex,
+    refundTimeUnix: T_A,
+  });
+  const otherScriptHex = bytesToHex(lockingScript(decodeAddress(aliceBtc.address, BTC_REGTEST).value.destination));
+
+  const btcClient = createForeignChainClient({
+    chain: 'bitcoin',
+    network: 'regtest',
+    endpoint: 'https://mock-esplora.local/api',
+    fetchImpl: async (url) => {
+      if (url.endsWith(`/tx/${otherTxid}/outspend/0`)) {
+        return Response.json({ spent: true, txid: spendTxid, status: { confirmed: true } });
+      }
+      if (url.endsWith(`/tx/${otherTxid}`)) {
+        return Response.json({
+          txid: otherTxid,
+          vout: [{ value: 100_000, scriptpubkey: otherScriptHex, scriptpubkey_address: aliceBtc.address }],
+          status: { confirmed: true, block_height: 400 },
+        });
+      }
+      if (url.endsWith(`/tx/${dustTxid}/outspend/0`)) {
+        return Response.json({ spent: true, txid: spendTxid, status: { confirmed: true } });
+      }
+      if (url.endsWith(`/tx/${dustTxid}`)) {
+        return Response.json({
+          txid: dustTxid,
+          vout: [{ value: 1_000, scriptpubkey: htlc.lockingScriptHex, scriptpubkey_address: htlc.address }],
+          status: { confirmed: true, block_height: 400 },
+        });
+      }
+      if (url.endsWith(`/tx/${lockTxid}/outspend/0`)) {
+        return Response.json({ spent: true, txid: spendTxid, status: { confirmed: true } });
+      }
+      if (url.endsWith(`/tx/${lockTxid}`)) {
+        return Response.json({
+          txid: lockTxid,
+          vout: [{ value: 100_000, scriptpubkey: htlc.lockingScriptHex, scriptpubkey_address: htlc.address }],
+          status: { confirmed: true, block_height: 400 },
+        });
+      }
+      if (url.endsWith(`/tx/${spendTxid}/hex`)) {
+        return new Response('503 upstream', { status: 503 });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    },
+  });
+
+  const spoofBtcAddr = await btcClient.watchHtlcSpend({
+    txid: otherTxid,
+    vout: 0,
+    address: htlc.address,
+    expectedAmountSats: 100_000n,
+    expectedHashLockHex: secret.hashLockHex,
+  });
+  assert.equal(spoofBtcAddr.spent, false);
+
+  const spoofBtcAmt = await btcClient.watchHtlcSpend({
+    txid: dustTxid,
+    vout: 0,
+    address: htlc.address,
+    expectedAmountSats: 100_000n,
+    expectedHashLockHex: secret.hashLockHex,
+  });
+  assert.equal(spoofBtcAmt.spent, false);
+
+  const flakyBtc = await btcClient.watchHtlcSpend({
+    txid: lockTxid,
+    vout: 0,
+    address: htlc.address,
+    expectedAmountSats: 100_000n,
+    expectedHashLockHex: secret.hashLockHex,
+  });
+  assert.equal(flakyBtc.spent, true);
+  assert.equal(flakyBtc.preimageHex, null);
+  assert.equal(flakyBtc.spendTxRead, false);
+
+  // 4. inspectLotusHtlcLock without amount or txid hint picks largest output over 20,000-atom dust.
+  const dustVsLockChronik = {
+    status: async () => ({ indexedAnchor: { height: 110n } }),
+    blocks: async () => [{ timestamp: MTP_SAFE }],
+    block: async () => ({ blockInfo: { isFinal: false } }),
+    branchUtxos: async () => ({
+      snapshotToken: 's1',
+      items: [
+        { record: mkRec(dustTxid, 0, 20_000n, root) },
+        { record: mkRec(lockTxid, 0, 1_000_000n, root) },
+      ],
+      unconfirmedItems: [],
+      exhausted: true,
+      nextCursor: '',
+    }),
+  };
+  const largest = await inspectLotusHtlcLock({ chronik: dustVsLockChronik, root });
+  assert.equal(largest.found, true);
+  assert.equal(largest.utxo.txid, lockTxid);
+  assert.equal(largest.utxo.valueAtoms, 1_000_000n);
 });

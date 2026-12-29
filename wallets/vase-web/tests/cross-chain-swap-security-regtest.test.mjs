@@ -225,7 +225,7 @@ async function startRegtestBitcoindAndEsplora() {
     await rpc('generatetoaddress', [101, minerAddr], 'miner');
 
     const spentOutpoints = new Map(); // `${prevTxid}:${prevVout}` -> spendTxid
-    const state = { maxAddressUtxos: null };
+    const state = { maxAddressUtxos: null, failTxHexForTxid: null };
 
     async function indexTxSpends(txid) {
       const tx = await rpc('getrawtransaction', [txid, true]);
@@ -380,7 +380,14 @@ async function startRegtestBitcoindAndEsplora() {
         }
         const txHexMatch = /^\/tx\/([0-9a-fA-F]{64})\/hex$/.exec(pathname);
         if (req.method === 'GET' && txHexMatch) {
-          const rawHex = await rpc('getrawtransaction', [txHexMatch[1].toLowerCase(), false]);
+          const requestedTxid = txHexMatch[1].toLowerCase();
+          if (state.failTxHexForTxid && requestedTxid === state.failTxHexForTxid) {
+            state.failTxHexForTxid = null;
+            res.writeHead(503, { 'content-type': 'application/json' });
+            res.end(JSON.stringify({ error: 'transient esplora 503' }));
+            return;
+          }
+          const rawHex = await rpc('getrawtransaction', [requestedTxid, false]);
           res.writeHead(200, { 'content-type': 'text/plain' });
           res.end(rawHex);
           return;
@@ -1435,6 +1442,613 @@ test(
       // Silence unused import lint if any
       assert.equal(typeof U.deriveHtlcContract, 'function');
       assert.equal(typeof key, 'function');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3a: spoofed outpoint hints cannot falsify Lotus or Bitcoin HTLC lock spends',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { lotus, btc, A, V, U, EP, mineL, lUnspent, lMined, bMined, bUnspent, now, secretOf, rawLotusSpend, prep, lockT, cp } = env;
+
+      // -----------------------------------------------------------------
+      // 1. Lotus spoofed outpoint hint (a2):
+      //    watchLotusHtlcSpend(root=real lock root, txid=unrelated spent coin)
+      //    MUST return spent=false, and lotus_htlcGetStatus with that lockId
+      //    MUST NOT mark the swap "refunded" while the real lock is unspent.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'bitcoin');
+        const H = s.hashLockHex;
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await bMined(la.result.txid), true);
+        await btc.mine(6);
+        const cpA = cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId);
+
+        await V.wallet.sync();
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await lMined(lb.result.txid), true);
+
+        const recBefore = V.rec(s.swapId);
+        const root = recBefore.lotusHtlcRoot;
+        assert.equal(recBefore.state, 'responder_locked');
+        assert.equal(await lUnspent(lb.result.txid), true);
+
+        // Find the funding coin that V spent to create lb (an unrelated spent Lotus coin at V's keyhash root).
+        const nodeTxid = lotus.rpcOrder === 'native'
+          ? lb.result.txid
+          : lb.result.txid.match(/../g).reverse().join('');
+        const lockBlockHash = await lotus.rpc('getbestblockhash');
+        const lockRawTx = await lotus.rpc('getrawtransaction', [nodeTxid, true, lockBlockHash]);
+        const fundingVin = lockRawTx.vin[0];
+        const unrelatedSpentTxid = lotus.rpcOrder === 'native'
+          ? fundingVin.txid
+          : fundingVin.txid.match(/../g).reverse().join('');
+        const unrelatedSpentVout = Number(fundingVin.vout);
+
+        const spoofLotusSpend = await U.watchLotusHtlcSpend({
+          chronik: lotus.chronik,
+          root,
+          txid: unrelatedSpentTxid,
+          vout: unrelatedSpentVout,
+          expectedHashLockHex: H,
+          expectedAmountAtoms: 1_000_000n,
+        });
+        assert.equal(
+          spoofLotusSpend.spent,
+          false,
+          `A3a spoofed hint (Lotus): expected watchLotusHtlcSpend to reject unrelated spent coin not at lock root, got spent=${spoofLotusSpend.spent} spendTxid=${spoofLotusSpend.spendTxid}`,
+        );
+
+        const spoofStatus = await V.call('lotus_htlcGetStatus', {
+          swapId: s.swapId,
+          chain: 'lotus',
+          lockId: `${unrelatedSpentTxid}:${unrelatedSpentVout}`,
+        });
+        assert.ok(spoofStatus.result, errOf(spoofStatus));
+        assert.notEqual(
+          spoofStatus.result.state,
+          'refunded',
+          `A3a spoofed hint (Lotus): lotus_htlcGetStatus must not report "refunded" for unrelated spent coin, got ${J(spoofStatus.result)}`,
+        );
+        assert.equal(
+          V.rec(s.swapId).state,
+          'responder_locked',
+          `A3a spoofed hint (Lotus): swap record must stay "responder_locked", got "${V.rec(s.swapId).state}"`,
+        );
+        assert.equal(V.rec(s.swapId).refundTxid, undefined);
+
+        // Also verify a mempool claim of the real Lotus lock is seen immediately by lotus_htlcGetStatus
+        // (not masked as "open" by confirmed-only /outputs lookup), while keeping responder record in counterparty_claimed.
+        const vTerms = cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi);
+        const mempoolClaimTxid = await rawLotusSpend(
+          A,
+          vTerms,
+          lb.result.txid,
+          1_000_000,
+          'claim',
+          secretOf(A, s.swapId).preimageHex,
+        );
+        const mempoolStatus = await V.call('lotus_htlcGetStatus', {
+          swapId: s.swapId,
+          chain: 'lotus',
+          lockId: lb.result.lockId,
+        });
+        assert.ok(mempoolStatus.result, errOf(mempoolStatus));
+        assert.equal(
+          mempoolStatus.result.state,
+          'claimed',
+          `A3a mempool claim status: expected "claimed" while claim sits in mempool, got ${J(mempoolStatus.result)}`,
+        );
+        assert.equal(mempoolStatus.result.claimTxid, mempoolClaimTxid);
+        assert.equal(mempoolStatus.result.revealedPreimageHex, secretOf(A, s.swapId).preimageHex);
+        assert.equal(V.rec(s.swapId).state, 'counterparty_claimed');
+        assert.equal(await lMined(mempoolClaimTxid), true);
+      }
+
+      // -----------------------------------------------------------------
+      // 2. Bitcoin spoofed outpoint hint:
+      //    watchHtlcSpend(address=real HTLC address, txid=unrelated spent BTC coin)
+      //    MUST return spent=false, and lotus_htlcGetStatus with that lockId
+      //    MUST NOT mark the swap "refunded" while the real BTC lock is unspent.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+        assert.equal(await bUnspent(lb.result.txid), true);
+
+        const recBefore = V.rec(s.swapId);
+        const btcLockTx = await btc.rpc('getrawtransaction', [lb.result.txid, true]);
+        const unrelatedBtcTxid = btcLockTx.vin[0].txid;
+        const unrelatedBtcVout = Number(btcLockTx.vin[0].vout);
+
+        const btcClient = U.createForeignChainClient({
+          chain: 'bitcoin',
+          network: 'regtest',
+          endpoint: EP.bitcoin.regtest,
+        });
+        const spoofBtcSpend = await btcClient.watchHtlcSpend({
+          txid: unrelatedBtcTxid,
+          vout: unrelatedBtcVout,
+          address: recBefore.htlcAddress,
+          expectedAmountSats: 100_000n,
+          expectedHashLockHex: H,
+        });
+        assert.equal(
+          spoofBtcSpend.spent,
+          false,
+          `A3a spoofed hint (Bitcoin): expected watchHtlcSpend to reject unrelated spent BTC coin, got ${J(spoofBtcSpend)}`,
+        );
+
+        const spoofBtcStatus = await V.call('lotus_htlcGetStatus', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          lockId: `${unrelatedBtcTxid}:${unrelatedBtcVout}`,
+        });
+        assert.ok(spoofBtcStatus.result, errOf(spoofBtcStatus));
+        assert.notEqual(
+          spoofBtcStatus.result.state,
+          'refunded',
+          `A3a spoofed hint (Bitcoin): lotus_htlcGetStatus must not report "refunded" for unrelated spent BTC coin, got ${J(spoofBtcStatus.result)}`,
+        );
+        assert.equal(
+          V.rec(s.swapId).state,
+          'responder_locked',
+          `A3a spoofed hint (Bitcoin): swap record must stay "responder_locked", got "${V.rec(s.swapId).state}"`,
+        );
+        assert.equal(V.rec(s.swapId).refundTxid, undefined);
+      }
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: auto-claim survives hostile status probes, transient 503 server errors, and stale refunded records',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { lotus, btc, A, V, R, S, mineL, lUnspent, lMined, bMined, bUnspent, now, warp, secretOf, rawLotusSpend, prep, lockT, cp } = env;
+
+      // -----------------------------------------------------------------
+      // 1. Hostile page lotus_htlcGetStatus (BTC -> XPI, b3):
+      //    Page passes victim's spent funding coin as lockId; responder
+      //    record MUST NOT flip to "refunded", and auto-claim MUST claim BTC.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'bitcoin');
+        const H = s.hashLockHex;
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await bMined(la.result.txid), true);
+        await btc.mine(6);
+        const cpA = cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId);
+        const vTerms = cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi);
+
+        await V.wallet.sync();
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await lMined(lb.result.txid), true);
+
+        const nodeTxid = lotus.rpcOrder === 'native'
+          ? lb.result.txid
+          : lb.result.txid.match(/../g).reverse().join('');
+        const lockBlockHash = await lotus.rpc('getbestblockhash');
+        const lockRawTx = await lotus.rpc('getrawtransaction', [nodeTxid, true, lockBlockHash]);
+        const fundingVin = lockRawTx.vin[0];
+        const unrelatedCoin = `${lotus.rpcOrder === 'native' ? fundingVin.txid : fundingVin.txid.match(/../g).reverse().join('')}:${fundingVin.vout}`;
+
+        await V.call('lotus_htlcGetStatus', {
+          swapId: s.swapId,
+          chain: 'lotus',
+          lockId: unrelatedCoin,
+        });
+        assert.equal(
+          V.rec(s.swapId).state,
+          'responder_locked',
+          `A3b hostile status (Lotus, b3): hostile lotus_htlcGetStatus flipped responder record to "${V.rec(s.swapId).state}" (refundTxid=${V.rec(s.swapId).refundTxid})`,
+        );
+
+        const attackerClaim = await rawLotusSpend(
+          A,
+          vTerms,
+          lb.result.txid,
+          1_000_000,
+          'claim',
+          secretOf(A, s.swapId).preimageHex,
+        );
+        assert.equal(await lMined(attackerClaim), true);
+
+        const auto1 = await V.auto();
+        const btcClaim = (auto1.claimed ?? []).find((c) => c.swapId === s.swapId);
+        assert.ok(
+          btcClaim,
+          `A3b hostile status (Lotus, b3): expected responder auto-claim on BTC, got ${J(auto1)} state="${V.rec(s.swapId)?.state}"`,
+        );
+        assert.equal(await bMined(btcClaim.txid), true);
+        assert.equal(await bUnspent(la.result.txid), false);
+        const auto2 = await V.auto();
+        assert.deepEqual(auto2.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+      }
+
+      // -----------------------------------------------------------------
+      // 2. Hostile page lotus_htlcGetStatus (XPI -> BTC, b4):
+      //    Page passes unrelated spent BTC coin as lockId; responder
+      //    record MUST NOT flip to "refunded", and auto-claim MUST claim XPI.
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+        const cpB = cp('bitcoin', H, 100_000, TB, V.btc, A.btc, lb.result.lockId);
+
+        const btcLockTx = await btc.rpc('getrawtransaction', [lb.result.txid, true]);
+        const unrelatedBtcCoin = `${btcLockTx.vin[0].txid}:${btcLockTx.vin[0].vout}`;
+
+        await V.call('lotus_htlcGetStatus', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          lockId: unrelatedBtcCoin,
+        });
+        assert.equal(
+          V.rec(s.swapId).state,
+          'responder_locked',
+          `A3b hostile status (Bitcoin, b4): hostile lotus_htlcGetStatus flipped responder record to "${V.rec(s.swapId).state}" (refundTxid=${V.rec(s.swapId).refundTxid})`,
+        );
+
+        const ca = await A.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          counterparty: cpB,
+        });
+        assert.ok(ca.result, errOf(ca));
+        assert.equal(await bMined(ca.result.txid), true);
+
+        const auto1 = await V.auto();
+        const xpiClaim = (auto1.claimed ?? []).find((c) => c.swapId === s.swapId);
+        assert.ok(
+          xpiClaim,
+          `A3b hostile status (Bitcoin, b4): expected responder auto-claim on XPI, got ${J(auto1)} state="${V.rec(s.swapId)?.state}"`,
+        );
+        assert.equal(await lMined(xpiClaim.txid), true);
+        assert.equal(await lUnspent(la.result.txid), false);
+        const auto2 = await V.auto();
+        assert.deepEqual(auto2.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+      }
+
+      // -----------------------------------------------------------------
+      // 3. Flaky Lotus server (b7, before T_B):
+      //    One transient 503 on chronik.rawTx right after attacker's Lotus
+      //    claim MUST NOT save "refunded"; next healthy sync MUST claim BTC!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'bitcoin');
+        const H = s.hashLockHex;
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await bMined(la.result.txid), true);
+        await btc.mine(6);
+        const cpA = cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId);
+        const vTerms = cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi);
+
+        await V.wallet.sync();
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await lMined(lb.result.txid), true);
+
+        const attackerClaim = await rawLotusSpend(
+          A,
+          vTerms,
+          lb.result.txid,
+          1_000_000,
+          'claim',
+          secretOf(A, s.swapId).preimageHex,
+        );
+        assert.equal(await lMined(attackerClaim), true);
+
+        // One sync where chronik.rawTx returns HTTP 503 for every byte order.
+        const flakyChronik = new Proxy(lotus.chronik, {
+          get(target, prop) {
+            if (prop === 'rawTx') {
+              return async () => {
+                const err = new Error('503 Service Unavailable');
+                err.status = 503;
+                throw err;
+              };
+            }
+            const val = Reflect.get(target, prop, target);
+            return typeof val === 'function' ? val.bind(target) : val;
+          },
+        });
+        const autoFlaky = await R.refundExpiredSwaps({
+          seed: V.seed,
+          ...V.common(),
+          lotusChronik: flakyChronik,
+        });
+        assert.notEqual(
+          V.rec(s.swapId).state,
+          'refunded',
+          `A3b flaky server (Lotus, b7): transient rawTx 503 must NOT save responder swap as "refunded" (refundTxid=${V.rec(s.swapId).refundTxid})`,
+        );
+        assert.equal(V.rec(s.swapId).refundTxid, undefined);
+        assert.ok(
+          autoFlaky.errors.some((e) => e.swapId === s.swapId && e.code === 'preimage_unavailable'),
+          `A3b flaky server (Lotus, b7): expected explicit preimage_unavailable error, got ${J(autoFlaky)}`,
+        );
+
+        // Next healthy sync BEFORE T_B MUST auto-claim attacker's BTC lock!
+        const autoHealthy = await V.auto();
+        const btcClaim = (autoHealthy.claimed ?? []).find((c) => c.swapId === s.swapId);
+        assert.ok(
+          btcClaim,
+          `A3b flaky server (Lotus, b7): healthy sync after 503 must auto-claim BTC, got ${J(autoHealthy)} state="${V.rec(s.swapId)?.state}"`,
+        );
+        assert.equal(await bMined(btcClaim.txid), true);
+        assert.equal(await bUnspent(la.result.txid), false);
+        const autoFinal = await V.auto();
+        assert.deepEqual(autoFinal.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+      }
+
+      // -----------------------------------------------------------------
+      // 4. Flaky Bitcoin server (Esplora /tx/:id/hex 503 before T_B):
+      //    MUST NOT save "refunded"; next healthy sync MUST claim XPI!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+        const s = await prep(A, 'lotus');
+        const H = s.hashLockHex;
+        await A.wallet.sync();
+        const la = await A.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, V.xpi),
+          responderRefundTimeUnix: TB,
+          responderChain: 'bitcoin',
+        });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const cpA = cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId);
+
+        const lb = await V.call('lotus_htlcCreateLock', {
+          ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, A.btc),
+          counterparty: cpA,
+        });
+        assert.ok(lb.result, errOf(lb));
+        assert.equal(await bMined(lb.result.txid), true);
+        await btc.mine(6);
+        const cpB = cp('bitcoin', H, 100_000, TB, V.btc, A.btc, lb.result.lockId);
+
+        const ca = await A.call('lotus_htlcClaim', {
+          swapId: s.swapId,
+          chain: 'bitcoin',
+          hashLockHex: H,
+          counterparty: cpB,
+        });
+        assert.ok(ca.result, errOf(ca));
+        assert.equal(await bMined(ca.result.txid), true);
+
+        btc.state.failTxHexForTxid = ca.result.txid.toLowerCase();
+        const autoFlakyBtc = await V.auto();
+        assert.notEqual(
+          V.rec(s.swapId).state,
+          'refunded',
+          `A3b flaky server (Bitcoin): transient /tx/:id/hex 503 must NOT save responder swap as "refunded"`,
+        );
+        assert.ok(
+          autoFlakyBtc.errors.some((e) => e.swapId === s.swapId && e.code === 'preimage_unavailable'),
+          `A3b flaky server (Bitcoin): expected explicit preimage_unavailable error, got ${J(autoFlakyBtc)}`,
+        );
+
+        const autoHealthyBtc = await V.auto();
+        const xpiClaim = (autoHealthyBtc.claimed ?? []).find((c) => c.swapId === s.swapId);
+        assert.ok(xpiClaim, `A3b flaky server (Bitcoin): healthy sync must auto-claim XPI, got ${J(autoHealthyBtc)}`);
+        assert.equal(await lMined(xpiClaim.txid), true);
+        assert.equal(await lUnspent(la.result.txid), false);
+        const autoFinalBtc = await V.auto();
+        assert.deepEqual(autoFinalBtc.errors, []);
+        assert.equal(V.rec(s.swapId).state, 'claimed');
+      }
+
+      // -----------------------------------------------------------------
+      // 5. Flaky Lotus server AFTER T_B + recovery from stale "refunded":
+      //    a) Even when MTP >= T_B, a 503 on rawTx MUST NOT save "refunded";
+      //       the next healthy sync MUST still auto-claim BTC before T_A.
+      //    b) If a responder record in storage is in state "refunded" while
+      //       on chain our lock was actually spent by a claim revealing the
+      //       secret, V.auto() MUST still recover and auto-claim BTC!
+      // -----------------------------------------------------------------
+      {
+        const t = await now();
+        const TA = t + 6 * DAY;
+        const TB = t + 3 * DAY;
+
+        // Swap 5a: 503 on rawTx AFTER T_B
+        const sA = await prep(A, 'bitcoin');
+        const HA = sA.hashLockHex;
+        const laA = await A.call('lotus_htlcCreateLock', {
+          ...lockT(sA.swapId, 'bitcoin', HA, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(laA.result, errOf(laA));
+        assert.equal(await bMined(laA.result.txid), true);
+        await btc.mine(6);
+        const cpAA = cp('bitcoin', HA, 100_000, TA, A.btc, V.btc, laA.result.lockId);
+        const vTermsA = cp('lotus', HA, 1_000_000, TB, V.xpi, A.xpi);
+
+        await V.wallet.sync();
+        const lbA = await V.call('lotus_htlcCreateLock', {
+          ...lockT(sA.swapId, 'lotus', HA, 1_000_000, TB, A.xpi),
+          counterparty: cpAA,
+        });
+        assert.ok(lbA.result, errOf(lbA));
+        assert.equal(await lMined(lbA.result.txid), true);
+
+        // Swap 5b: stale "refunded" responder record while attacker claimed our XPI
+        const sB = await prep(A, 'bitcoin');
+        const HB = sB.hashLockHex;
+        const laB = await A.call('lotus_htlcCreateLock', {
+          ...lockT(sB.swapId, 'bitcoin', HB, 100_000, TA, V.btc),
+          responderRefundTimeUnix: TB,
+          responderChain: 'lotus',
+        });
+        assert.ok(laB.result, errOf(laB));
+        assert.equal(await bMined(laB.result.txid), true);
+        await btc.mine(6);
+        const cpAB = cp('bitcoin', HB, 100_000, TA, A.btc, V.btc, laB.result.lockId);
+        const vTermsB = cp('lotus', HB, 1_000_000, TB, V.xpi, A.xpi);
+
+        await V.wallet.sync();
+        const lbB = await V.call('lotus_htlcCreateLock', {
+          ...lockT(sB.swapId, 'lotus', HB, 1_000_000, TB, A.xpi),
+          counterparty: cpAB,
+        });
+        assert.ok(lbB.result, errOf(lbB));
+        assert.equal(await lMined(lbB.result.txid), true);
+
+        // Warp PAST T_B (well before T_A) and have attacker claim both XPI locks!
+        await warp(TB + 60);
+        const claimA = await rawLotusSpend(A, vTermsA, lbA.result.txid, 1_000_000, 'claim', secretOf(A, sA.swapId).preimageHex);
+        assert.equal(await lMined(claimA), true);
+        const claimB = await rawLotusSpend(A, vTermsB, lbB.result.txid, 1_000_000, 'claim', secretOf(A, sB.swapId).preimageHex);
+        assert.equal(await lMined(claimB), true);
+
+        // Corrupt sB into "refunded" (as if from a stale backup or reorg replacing a refund with a claim).
+        S.updateSwapState(sB.swapId, 'refunded', { refundTxid: claimB }, { storage: V.storage });
+        assert.equal(V.rec(sB.swapId).state, 'refunded');
+
+        // 503 sync after T_B must NOT mark sA as "refunded".
+        const flakyChronik = new Proxy(lotus.chronik, {
+          get(target, prop) {
+            if (prop === 'rawTx') {
+              return async () => {
+                const err = new Error('503 Service Unavailable');
+                err.status = 503;
+                throw err;
+              };
+            }
+            const val = Reflect.get(target, prop, target);
+            return typeof val === 'function' ? val.bind(target) : val;
+          },
+        });
+        await R.refundExpiredSwaps({ seed: V.seed, ...V.common(), lotusChronik: flakyChronik });
+        assert.notEqual(
+          V.rec(sA.swapId).state,
+          'refunded',
+          'A3b flaky server after T_B: 503 on rawTx must NOT mark responder swap "refunded"',
+        );
+
+        // Healthy sync MUST auto-claim BOTH sA AND sB (even though sB was marked "refunded")!
+        const autoBoth = await V.auto();
+        const btcClaimA = (autoBoth.claimed ?? []).find((c) => c.swapId === sA.swapId);
+        const btcClaimB = (autoBoth.claimed ?? []).find((c) => c.swapId === sB.swapId);
+        assert.ok(btcClaimA, `A3b after-T_B 503 recovery: expected BTC auto-claim for sA, got ${J(autoBoth)}`);
+        assert.ok(btcClaimB, `A3b stale-refunded recovery: expected BTC auto-claim for sB, got ${J(autoBoth)}`);
+        const [claimBlk] = await btc.mine(1);
+        const claimBlkTxs = (await btc.rpc('getblock', [claimBlk, 1])).tx;
+        assert.ok(claimBlkTxs.includes(btcClaimA.txid), 'btcClaimA mined');
+        assert.ok(claimBlkTxs.includes(btcClaimB.txid), 'btcClaimB mined');
+        assert.equal(await bUnspent(laA.result.txid), false);
+        assert.equal(await bUnspent(laB.result.txid), false);
+
+        // Warp to T_A -> Attacker CANNOT refund either BTC lock!
+        await warp(TA);
+        const attackerAuto = await A.auto();
+        assert.equal(
+          attackerAuto.refunded.some((r) => r.swapId === sA.swapId || r.swapId === sB.swapId),
+          false,
+          'attacker must NOT be able to refund either claimed BTC lock at T_A',
+        );
+        const autoDone = await V.auto();
+        assert.deepEqual(autoDone.errors, []);
+        assert.equal(V.rec(sA.swapId).state, 'claimed');
+        assert.equal(V.rec(sB.swapId).state, 'claimed');
+      }
     } finally {
       await env.stopAll();
     }
