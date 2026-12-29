@@ -561,6 +561,22 @@ try {
   assert.equal(reloadedAddr, miningWalletAddr, 'Reloaded Session B must unlock into switched Mining Rig wallet');
   console.log('  ✓ Session B persisted "Mining Rig" cleanly across full page reload');
 
+  console.log('QA Step 7: Session B opens dedicated Wallets page, enables Merged wallet view, and sets "Main Wallet" as default receive');
+  await pageB.getByTestId('rail-wallets-btn').click();
+  await pageB.getByTestId('rail-wallets-page-btn').click();
+  await pageB.getByTestId('wallets-manager').waitFor({ timeout: 15000 });
+  await pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Main Wallet' }).waitFor({ timeout: 15000 });
+  await pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
+  await pageB.getByTestId('merged-wallet-toggle').click();
+  const mainRow = pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Main Wallet' });
+  await mainRow.getByTestId('wallet-set-default-receive').click();
+  await mainRow.getByTestId('wallet-default-receive-badge').waitFor({ timeout: 10000 });
+  await pageB.getByRole('button', { name: 'History', exact: true }).click();
+  await pageB.getByTestId('merged-view-badge').waitFor({ timeout: 15000 });
+  const receiveAddrAfterDefault = await readReceiveAddress(pageB);
+  assert.equal(receiveAddrAfterDefault, defaultWalletAddr, 'Receive screen must display the chosen default receive wallet (Main Wallet)');
+  console.log('  ✓ Session B enabled Merged wallet view and set "Main Wallet" as default receive wallet');
+
   assert.deepEqual(errorsA, [], `Uncaught page errors in Session A: ${errorsA.join('; ')}`);
   assert.deepEqual(errorsB, [], `Uncaught page errors in Session B: ${errorsB.join('; ')}`);
 
