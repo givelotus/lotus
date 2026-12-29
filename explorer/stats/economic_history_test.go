@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -683,7 +685,7 @@ func assertDecimal(t *testing.T, got *string, want string) {
 
 func TestEconomicQueryLimits(t *testing.T) {
 	good := "from=2026-11-28T00:00:00Z&to=2027-02-28T00:00:00Z&interval=1d"
-	for _, raw := range []string{good, good + "&revision=1", good + "&source_revision=1", good + "&as_known_at=2026-11-28T00:00:00Z"} {
+	for _, raw := range []string{good, good + "&revision=1", good + "&source_revision=1", good + "&as_known_at=2026-11-28T00:00:00Z", "from=2026-11-28T07:00:00Z&to=2027-02-28T00:00:00Z&interval=block"} {
 		q, _ := url.ParseQuery(raw)
 		if _, err := parseEconomicQuery(q); err != nil {
 			t.Fatalf("valid query failed: %v", err)
@@ -764,6 +766,22 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 	mismatched.sourceRevision = "2"
 	if _, err := db.economicHistory(ctx, mismatched); !errors.Is(err, errEconomicRevision) {
 		t.Fatalf("dataset revision not guarded: %v", err)
+	}
+	blockQuery := q
+	blockQuery.interval = intervalBlock
+	perBlock, err := db.economicHistory(ctx, blockQuery)
+	if err != nil || len(perBlock.Items) != 0 || len(perBlock.Points) != 4 {
+		t.Fatalf("bad block points: %+v %v", perBlock, err)
+	}
+	for i, b := range testChain() {
+		if p := perBlock.Points[i]; p.Time != fmt.Sprint(b.timestamp) || p.ThroughHeight != fmt.Sprint(b.height) || (p.Hashrate == nil) != (i < 3) {
+			t.Fatalf("block point %d: %+v", i, p)
+		}
+	}
+	// The blocks before a range still count towards its first point.
+	blockQuery.from = time.Unix(testChain()[3].timestamp, 0).UTC().Truncate(time.Hour)
+	if later, err := db.economicHistory(ctx, blockQuery); err != nil || len(later.Points) == 0 || !reflect.DeepEqual(later.Points[len(later.Points)-1], perBlock.Points[3]) {
+		t.Fatalf("block points in a shorter range: %+v %v", later.Points, err)
 	}
 	if first.Totals.NonCoinbaseTxCount != "11" || first.Items[0].NonCoinbaseTxCount != "4" {
 		t.Fatalf("bad tx counts: %+v", first)

@@ -30,7 +30,7 @@ export function durableSeries(series, identity, snapshot, range) {
       !Array.isArray(series.items) || series.items.length > range.limit) throw new Error('Durable chain history is not qualified at the live anchor');
   const earliest=integer(series.timestamp_from), latest=integer(series.timestamp_through);
   if(earliest>latest||latest>281474976710655n)throw new Error('Invalid durable timestamp coverage');
-  const step=range.interval==='1h'?3600:86400;
+  const step=range.interval==='1d'?86400:3600;
   let last = '';
   for (const b of series.items) {
     const time=Date.parse(b.bucket_start);
@@ -50,6 +50,11 @@ export function durableSeries(series, identity, snapshot, range) {
     }
     integer(b.non_coinbase_tx_count);
   }
+  if((range.interval==='block')!==(series.points!==undefined))throw new Error('Invalid block series');
+  for(const p of series.points??[]){
+    if(integer(p.from_height)>integer(p.through_height)||integer(p.through_height)>BigInt(snapshot.height)||
+      integer(p.time)<earliest||integer(p.time)>latest)throw new Error('Invalid block point');
+  }
   const totals=series.totals;
   if(!totals||integer(totals.block_count)!==BigInt(snapshot.height)+1n||integer(totals.priced_block_count)!==BigInt(snapshot.height))throw new Error('Invalid lifetime native coverage');
   validateMetricCoverage(totals,integer(totals.block_count),integer(totals.priced_block_count));
@@ -60,6 +65,7 @@ export function durableSeries(series, identity, snapshot, range) {
 }
 // basis is rewardBasisFor() from oracle-api.mjs.
 export function durableItems(series, sourceData, route, basis, asKnownAt) {
+  if(series.interval==='block')return series.points;
   const options = {...schedules(sourceData,asKnownAt),...basis};
   const usesPayout = basis.rewardBasis!=='verified_miner_reward';
   return series.items.map(b=>{

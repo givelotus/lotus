@@ -1362,12 +1362,13 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
       };
     }
     const interval = urlObj.searchParams.get('interval') ?? '1d';
-    if (isHistory && interval !== '1h' && interval !== '1d') {
+    const byBlock = sub === '/stats/history' && interval === 'block';
+    if (isHistory && !byBlock && interval !== '1h' && interval !== '1d') {
       return {
         status: 400,
         json: {
           api_version: '1',
-          error: { code: 'invalid_request', meaning: 'interval must be 1h or 1d' },
+          error: { code: 'invalid_request', meaning: 'interval must be 1h or 1d, or block for /stats/history' },
           snapshot: ctx.snapshot,
           coverage: ctx.coverage,
         },
@@ -1417,6 +1418,10 @@ async function handleRpcExplorerFallback(primary, sub, urlObj, ctx) {
         status: 200,
         json: wrapEnvelope(ctx, oracle.computeNetworkStatsSnapshot(metrics, { windowBlocks, mempool, miningPool: null })),
       };
+    }
+    if (byBlock) {
+      const at = name => urlObj.searchParams.has(name) ? Date.parse(urlObj.searchParams.get(name)) / 1000 : undefined;
+      return { status: 200, json: wrapEnvelope(ctx, { items: oracle.blockPoints(metrics, at('from'), at('to')), next_cursor: null, exhausted: true }) };
     }
     const items = oracle.computeNetworkStatsHistory(metrics, { interval });
     return { status: 200, json: wrapEnvelope(ctx, { items: items.slice(-100), next_cursor: null, exhausted: true }) };

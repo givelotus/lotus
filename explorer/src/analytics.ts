@@ -1,25 +1,27 @@
 import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
 import { nativeTicker, networkBase } from './network-base.js';
-import { TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
+import { MAX_BLOCK_POINTS, TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
 type Range = PresetRange | 'custom';
 type Technical = (data: ObjectValue) => HTMLElement;
-type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string };
+type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string; perBlock?: boolean };
 type DateRange = { from: string; to: string };
 type Selection = { area: Area; metric: Metric; range: Range; window: string | null; note: string | null; custom?: DateRange };
-type Point = { time: number; value: string | null; status: string; provisional: boolean; provenance: string };
-type RangeRequest = { route: string; from: number | null; to: number | null; interval: '1h' | '1d' };
+// Counts are per hour or day. A metric of the blocks themselves (`perBlock`) is
+// drawn at their own times instead.
+type Interval = '1h' | '1d' | 'block';
+type RangeRequest = { route: string; from: number | null; to: number | null; interval: Interval };
 
 const hour = 3_600_000;
 const day = 24 * hour;
 const rangeLabels: Record<PresetRange, string> = { '24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All available' };
 const statsMetrics: readonly Metric[] = [
-  { id: 'hashrate', label: 'Estimated hashrate', unit: 'H/s', current: ['hashrate_hs'], history: 'hashrate_hs' },
-  { id: 'difficulty', label: 'Difficulty', unit: '', current: ['difficulty'], history: 'avg_difficulty' },
-  { id: 'interval', label: 'Average block interval', unit: 's', current: ['avg_block_interval_secs'], history: 'avg_block_interval_secs' },
+  { id: 'hashrate', label: 'Estimated hashrate', unit: 'H/s', current: ['hashrate_hs'], history: 'hashrate_hs', perBlock: true },
+  { id: 'difficulty', label: 'Difficulty', unit: '', current: ['difficulty'], history: 'avg_difficulty', perBlock: true },
+  { id: 'interval', label: 'Average block interval', unit: 's', current: ['avg_block_interval_secs'], history: 'avg_block_interval_secs', perBlock: true },
   { id: 'transactions', label: 'Transactions (excluding block rewards)', unit: 'transactions', current: ['activity', 'non_coinbase_tx_count'], history: 'non_coinbase_tx_count' },
   { id: 'blocks', label: 'Blocks', unit: 'blocks', current: ['window_blocks'], history: 'block_count' },
   { id: 'height', label: 'Indexed height', unit: 'blocks', current: [], history: 'through_height' },
@@ -176,15 +178,15 @@ export function selectionFor(route: string): Selection {
   return { area, metric, range, window, note, ...(range === 'custom' && custom ? { custom } : {}) };
 }
 export function rangeRequest(selection: Selection, now = Date.now()): RangeRequest {
-  const interval = selection.range === '24h' ? '1h' : '1d';
-  const step = interval === '1h' ? hour : day;
+  const step = selection.range === '24h' ? hour : day;
+  const interval = selection.metric.perBlock ? 'block' : step === hour ? '1h' : '1d';
   const to = selection.custom ? dateBound(selection.custom.to)! : Math.floor(now / step) * step + step;
   const n = selection.range === '24h' ? 24 : selection.range === 'all' || selection.range === 'custom' ? null : Number(selection.range.slice(0, -1));
   const from = selection.custom ? dateBound(selection.custom.from)! : n === null ? null : to - n * step;
-  const params = new URLSearchParams({ interval, page_size: '100' });
+  const params = new URLSearchParams({ interval, page_size: String(interval === 'block' ? MAX_BLOCK_POINTS : 100) });
   if (from !== null) {
-    params.set('from', interval === '1d' ? utcIso(from).slice(0, 10) : utcIso(from));
-    params.set('to', interval === '1d' ? utcIso(to).slice(0, 10) : utcIso(to));
+    params.set('from', step === day ? utcIso(from).slice(0, 10) : utcIso(from));
+    params.set('to', step === day ? utcIso(to).slice(0, 10) : utcIso(to));
   }
   return { route: '/' + selection.area + '/history?' + params, from, to: from === null ? null : to, interval };
 }
@@ -440,13 +442,14 @@ function chartOptions(selection: Selection, ownPage: boolean) {
   if (selection.note) controls.append(statusText(selection.note));
   return { controls, showDates };
 }
-// "2026-12-22 07:00 UTC" for hourly charts, "2026-12-22" for daily ones.
+// "2026-12-22 07:00 UTC" for a range of hours, "2026-12-22" for one of days.
 function rangeText(series: Series): string {
-  const at = (t: number) => series.interval === '1h' ? utcIso(t).slice(0, 16).replace('T', ' ') : utcIso(t).slice(0, 10);
-  return 'UTC range: ' + at(series.from) + ' to ' + at(series.to) + (series.interval === '1h' ? ' UTC' : '') + ' (end exclusive)';
+  const hours = series.interval === '1h' || series.from % day !== 0 || series.to % day !== 0;
+  const at = (t: number) => hours ? utcIso(t).slice(0, 16).replace('T', ' ') : utcIso(t).slice(0, 10);
+  return 'UTC range: ' + at(series.from) + ' to ' + at(series.to) + (hours ? ' UTC' : '') + ' (end exclusive)';
 }
 
-type Series = { points: Point[]; rows: Map<number, ObjectValue>; anchor: Envelope; from: number; to: number; interval: '1h' | '1d' };
+type Series = { points: ChartPoint[]; rows: ObjectValue[]; anchor: Envelope; from: number; to: number; interval: Interval; axis?: [number, number] };
 async function fetchSeries(client: Client, signal: AbortSignal, selection: Selection, now = Date.now()): Promise<Series> {
   const query = rangeRequest(selection, now);
   const pinned = new PinnedView(client, signal);
@@ -455,10 +458,10 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
   let env = await pinned.get(query.route);
   const first = env;
   const coverage = record(first.data.history_coverage);
-  const step = query.interval === '1h' ? hour : day;
+  const step = query.interval === '1d' ? day : hour;
   const from = dateBound(coverage?.from) ?? query.from;
   const to = dateBound(coverage?.to) ?? query.to;
-  if (from === null || to === null || from >= to || from % step !== 0 || to % step !== 0 || (to - from) / step > (query.interval === '1h' ? 168 : 366)) {
+  if (from === null || to === null || from >= to || from % step !== 0 || to % step !== 0 || to - from > (query.interval === '1h' ? 7 : 366) * day) {
     throw new Error('History range or coverage is not established.');
   }
   if ((query.from !== null && from !== query.from) || (query.to !== null && to !== query.to)) throw new Error('History response changed the requested range.');
@@ -470,7 +473,7 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     if (JSON.stringify(env.data.history_coverage) !== JSON.stringify(first.data.history_coverage) ||
       env.data.dataset_revision !== first.data.dataset_revision || env.data.history_revision !== first.data.history_revision) throw new ApiError(409, 'stale_snapshot', 'History revision changed.');
     rows.push(...env.data.items.map(object));
-    if (rows.length > 366) throw new Error('History row bound exceeded.');
+    if (rows.length > (query.interval === 'block' ? MAX_BLOCK_POINTS : 366)) throw new Error('History row bound exceeded.');
     const cursor = env.data.next_cursor;
     if (cursor === null && env.data.exhausted === true) break;
     if (typeof cursor !== 'string' || env.data.exhausted !== false || env.data.items.length===0 || seen.has(cursor)) throw new Error('Invalid history continuation.');
@@ -479,13 +482,15 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     url.searchParams.set('cursor', cursor);
     env = await pinned.get(url.pathname + url.search);
   }
+  const series = { rows, anchor: first, from, to, interval: query.interval };
+  if (query.interval === 'block') return { ...series, ...blockSeries(rows, selection.metric, from, to, coverage?.timestamp_from, now) };
   const byTime = new Map<number, ObjectValue>();
   for (const row of rows) {
     const time = dateBound(row.bucket_start);
     if (time === null || time < from || time >= to || time % step !== 0 || byTime.has(time)) throw new Error('Invalid or duplicated history bucket.');
     byTime.set(time, row);
   }
-  const points: Point[] = [];
+  const points: ChartPoint[] = [];
   for (let time = from; time < to; time += step) {
     const row = byTime.get(time);
     const value = historyValue(row, selection.metric);
@@ -499,9 +504,38 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
       hardware !== null ? 'Hardware: ' + hardware + ' J per billion Lotus trials' + (row.energy_assumption_status==='scenario'?' · declared scenario':row.energy_assumption_status==='measured'?' · measured device':'') + '.' : 'Hardware input unavailable.',
       basis === 'native_coinbase_payout_share' ? shareBasis(row) : basis === 'verified_miner_reward' ? 'Verified miner reward basis.' : '',
     ].filter(Boolean).join(' ') : '';
-    points.push({ time, value, status, provisional, provenance });
+    const label = step === hour ? utcIso(time).slice(0, 16).replace('T', ' ') + ' UTC' : utcIso(time).slice(0, 10);
+    points.push({ key: label, label, tick: step === hour ? label.slice(11, 16) : label.slice(5), value, status, provisional, provenance });
   }
-  return { points, rows: byTime, anchor: first, from, to, interval: query.interval };
+  return { ...series, points };
+}
+// The blocks of a range at their own times, in time order: timestamps can go
+// backwards from one block to the next. The axis leaves out the time before the
+// chain's first block and after now.
+function blockSeries(rows: ObjectValue[], metric: Metric, from: number, to: number, chainStart: unknown, now: number): { points: ChartPoint[]; axis: [number, number] } {
+  const timed = rows.map(row => ({ row, time: Number(row.time) * 1000 })).sort((a, b) => a.time - b.time || Number(a.row.through_height) - Number(b.row.through_height));
+  if (timed.some(p => p.time < from || p.time >= to)) throw new Error('Block outside the requested range.');
+  const start = typeof chainStart === 'string' ? Math.max(from, Number(chainStart) * 1000) : from;
+  const end = Math.max(Math.min(to, now), timed.at(-1)?.time ?? 0);
+  const points = timed.map(({ row, time }): ChartPoint => {
+    const height = String(row.through_height), at = blockTimeText(String(row.time));
+    return {
+      key: row.from_height === height ? height : String(row.from_height) + ' to ' + height, path: '/block/' + height,
+      label: 'Block ' + height + ' · ' + at.replace(/:\d\d UTC$/, ' UTC'), tick: '', value: historyValue(row, metric), status: at.replace(/ UTC$/, ''),
+      provisional: false, provenance: '', at: end > start ? (time - start) / (end - start) : 1,
+    };
+  });
+  return { points, axis: [start, end] };
+}
+// What a point of a per-block chart stands for, in one or two sentences.
+function pointText(metric: Metric, rows: ObjectValue[]): string {
+  const size = Number(rows.at(-1)?.block_count);
+  if (!size) return '';
+  const each = size === 1 ? 'Each point is one block, at that block’s time' : 'Each point covers ' + size + ' blocks in a row, at the time of the last one';
+  const value = metric.id === 'hashrate' ? 'Hashrate is the work of the day of blocks up to that time, divided by the time they took.' + (rows.some(row => row.hashrate_hs === null) ? ' Blocks without a full day before them have no estimate.' : '')
+    : metric.id === 'interval' ? (size === 1 ? 'The interval is the time since the block before it.' : 'The interval is their average.')
+      : size === 1 ? '' : 'The difficulty is their average.';
+  return (each + '. ' + value).trim();
 }
 
 const svgNs = 'http://www.w3.org/2000/svg';
@@ -510,32 +544,29 @@ function svgPart(tag: string, attrs: Record<string, string | number>) {
   for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
   return el;
 }
-function bucketLabel(point: Point, interval: Series['interval']) {
-  return interval === '1h' ? utcIso(point.time).slice(0, 16).replace('T', ' ') + ' UTC' : utcIso(point.time).slice(0, 10);
-}
 // One plotted value. `key` heads its table row (linked to `path`), `label`
-// names it in the readout and `tick` is its short axis label.
-type ChartPoint = { key: string; path?: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string };
+// names it in the readout and `tick` is its short axis label. `at` places it on a
+// time axis, from 0 to 1; without it the points are evenly spaced.
+type ChartPoint = { key: string; path?: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string; at?: number };
 type ChartSpec = {
   name: string; unit: string; keyHeader: string; valueHeader: string; statusHeader: string; inspect: string; empty: string;
   text: (value: string) => string; cell?: (value: string) => string; axis: (n: number, max: number) => string;
-  bars?: boolean; reference?: number;
+  bars?: boolean; reference?: number; ticks?: string[];
 };
-function metricSpec(metric: Metric, interval: Series['interval']): ChartSpec {
+function metricSpec(metric: Metric, { interval, axis }: Series): ChartSpec {
   const unit = metricUnit(metric);
+  const perBlock = interval === 'block';
   return {
-    name: metric.label, unit, keyHeader: interval === '1h' ? 'Hour' : 'Date', valueHeader: 'Value', statusHeader: 'Status', inspect: 'Inspect chart point',
+    name: metric.label, unit, keyHeader: perBlock ? 'Block' : interval === '1h' ? 'Hour' : 'Date', valueHeader: 'Value', statusHeader: perBlock ? 'Time (UTC)' : 'Status', inspect: 'Inspect chart point',
     empty: 'No available ' + metric.label.toLowerCase() + ' observations in this range.',
     text: value => numberWithUnit(value, metric),
     axis: (n, max) => unit === 'H/s' ? hashrateText(String(n), hashrateStep(max)) : unit === 's' ? durationText(n) : significant(String(n)),
+    ...(axis ? { ticks: axisTicks(...axis) } : {}),
   };
 }
-function seriesPoints(series: Series): ChartPoint[] {
-  return series.points.map(p => {
-    const label = bucketLabel(p, series.interval);
-    const tick = series.interval === '1h' ? utcIso(p.time).slice(11, 16) : utcIso(p.time).slice(5, 10);
-    return { key: label, label, tick, value: p.value, status: p.status, provisional: p.provisional, provenance: p.provenance };
-  });
+/** The labels at the start, middle and end of a time axis. */
+function axisTicks(start: number, end: number): string[] {
+  return [start, (start + end) / 2, end].map(t => end - start <= 2 * day ? utcIso(t).slice(11, 16) : utcIso(t).slice(5, 10));
 }
 // Every value of a chart, newest first: the readable value, then the exact one
 // where the readable one is rounded or in other units.
@@ -597,7 +628,7 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
   // Bars keep a margin of half a bar so the outermost ones are not clipped.
   const barWidth = spec.bars ? Math.min(48, (width - 12) / n * 0.72) : 0;
   const pad = spec.bars ? Math.max(6, barWidth / 2 + 1) : 6;
-  const x = (i: number) => n === 1 && spec.bars ? width / 2 : pad + i / Math.max(1, n - 1) * (width - 2 * pad);
+  const x = (i: number) => n === 1 && spec.bars ? width / 2 : pad + (points[i]!.at ?? i / Math.max(1, n - 1)) * (width - 2 * pad);
   const y = (v: number) => height - 6 - (v - min) / span * (height - 12);
   const plot = svgPart('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-hidden': 'true', preserveAspectRatio: 'none' });
   for (const v of [min, (min + max) / 2, max]) plot.append(svgPart('line', { x1: 0, x2: width, y1: y(v), y2: y(v), class: 'analytics-gridline' }));
@@ -612,7 +643,8 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
     // One line from each known point straight to the next, across empty buckets.
     const path = known.map((i, k) => (k ? ' L ' : 'M ') + x(i) + ' ' + y(Number(points[i]!.value))).join('');
     plot.append(svgPart('path', { d: path, class: 'analytics-series-line' }));
-    points.forEach((p, i) => {
+    // Dots closer together than their own size would only thicken the line.
+    if (known.length <= 180) points.forEach((p, i) => {
       if (p.value === null || !Number.isFinite(Number(p.value))) return;
       // A round-capped stroke of no length: a circle however the plot is stretched.
       const dot = (name: string) => plot.append(svgPart('path', { d: 'M ' + x(i) + ' ' + y(Number(p.value)) + ' h .001', class: name }));
@@ -634,7 +666,8 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
   for (const v of [max, (max + min) / 2, min]) axis.append(node('span', spec.axis(v, scale)));
   const dates = node('div');
   dates.className = 'analytics-axis-dates';
-  for (const i of new Set([0, Math.floor((n - 1) / 2), n - 1])) dates.append(node('span', points[i]!.tick));
+  const ticks = spec.ticks ?? [...new Set([0, Math.floor((n - 1) / 2), n - 1])].map(i => points[i]!.tick);
+  for (const tick of ticks) dates.append(node('span', tick));
   // Pointer, touch and arrow keys select the nearest point with a value; a
   // popup at the point shows its time and value.
   const area = node('div');
@@ -777,7 +810,7 @@ export function blockCharts(blocks: ObjectValue[]): HTMLElement[] {
 export async function lastDayActivity(client: Client, signal: AbortSignal): Promise<{ blocks: bigint; transactions: bigint }> {
   const series = await fetchSeries(client, signal, selectionFor('/stats?metric=blocks&range=24h'));
   let blocks = 0n, transactions = 0n;
-  for (const row of series.rows.values()) {
+  for (const row of series.rows) {
     const count = amount(row.block_count), txs = amount(row.non_coinbase_tx_count);
     if (count === null || txs === null || count.includes('.') || txs.includes('.')) throw new Error('Invalid history bucket counts.');
     blocks += BigInt(count);
@@ -819,8 +852,9 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, o
       scrollChartIntoView = false;
       queueMicrotask(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
-    const points = seriesPoints(series), spec = metricSpec(shown.metric, series.interval);
-    return [metaRow, plotChart(points, spec), ...(ownPage ? [valueTable(points, spec)] : [])];
+    if (series.interval === 'block') metaRow.append(node('span', pointText(shown.metric, series.rows)));
+    const spec = metricSpec(shown.metric, series);
+    return [metaRow, plotChart(series.points, spec), ...(ownPage ? [valueTable(series.points, spec)] : [])];
   });
   const label = () => {
     const name = selection.metric.label + ' history';

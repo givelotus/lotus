@@ -611,7 +611,7 @@
 .explorer-records .analytics-popup {
   position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, calc(-100% - .5rem));
   padding: .2rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
-  font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; inline-size: max-content; max-inline-size: 100%; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
 }
 .explorer-records .analytics-popup[data-align="start"] { transform: translate(-.5rem, calc(-100% - .5rem)); }
 .explorer-records .analytics-popup[data-align="end"] { transform: translate(calc(-100% + .5rem), calc(-100% - .5rem)); }

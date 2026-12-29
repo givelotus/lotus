@@ -172,7 +172,7 @@ function exactDifficulty(bits: bigint): string {
   const target=compactBitsToTarget(bits);
   return target>0n ? decimalText(rational(DIFF1_TARGET,target)) : '0';
 }
-function averageDifficulty(blocks: readonly BlockMetricInput[]): string {
+function averageDifficulty(blocks: readonly Pick<BlockMetricInput, 'bits'>[]): string {
   return decimalText(rational(blocks.reduce((sum,b)=>sum+scaledDifficulty(b.bits),0n),
     BigInt(blocks.length)*DIFFICULTY_SCALE));
 }
@@ -434,22 +434,82 @@ export function computeEnergyPriceHistory(
   });
 }
 
+type ChainBlock = Pick<BlockMetricInput, 'height' | 'time' | 'bits'>;
+
 /**
  * Hashrate now: the work of the last day's blocks over the time they took,
- * up to `now`, so the estimate falls while no block arrives. It counts from
- * the last block at least a day old and always covers at least one block.
+ * up to `now`, so the estimate falls while no block arrives.
  * Mirrors recentHashrate in stats/oracle_web.go.
  */
-export function recentHashrate(blocksAsc: readonly { time: number; bits: bigint }[], now: number): string | null {
-  if (blocksAsc.length < 2) return null;
-  const tip = blocksAsc[blocksAsc.length - 1]!;
-  const end = Math.max(now, tip.time);
-  let start = blocksAsc.length - 2;
-  while (start > 0 && blocksAsc[start]!.time > end - 86_400) start--;
+export function recentHashrate(blocksAsc: readonly Pick<ChainBlock, 'time' | 'bits'>[], now: number): string | null {
+  return hashrateAt(blocksAsc, workSums(blocksAsc), blocksAsc.length - 1, now);
+}
+
+/** For each block, the work of the blocks up to and including it. */
+function workSums(blocksAsc: readonly Pick<ChainBlock, 'bits'>[]): bigint[] {
+  let sum = 0n;
+  return blocksAsc.map(b => sum += expectedHashesPerBlock(b.bits));
+}
+
+/**
+ * recentHashrate as of block `i`. It counts from the last block at least a day
+ * old, among the MAX_WINDOW_BLOCKS blocks up to `i`, and always covers at least
+ * one block.
+ */
+function hashrateAt(blocksAsc: readonly Pick<ChainBlock, 'time'>[], sums: readonly bigint[], i: number, now: number): string | null {
+  if (i < 1) return null;
+  const end = Math.max(now, blocksAsc[i]!.time);
+  const first = Math.max(0, i - MAX_WINDOW_BLOCKS + 1);
+  let start = i - 1;
+  while (start > first && blocksAsc[start]!.time > end - 86_400) start--;
   const span = BigInt(end - blocksAsc[start]!.time);
   if (span <= 0n) return null;
-  const work = blocksAsc.slice(start + 1).reduce((sum, b) => sum + expectedHashesPerBlock(b.bits), 0n);
-  return ((2n * work + span) / (2n * span)).toString();
+  return ((2n * (sums[i]! - sums[start]!) + span) / (2n * span)).toString();
+}
+
+/** The most points a block series has: the blocks of a day at the target interval. */
+export const MAX_BLOCK_POINTS = 720;
+
+/**
+ * The series of the blocks with a timestamp in [from, to), in UNIX seconds. Each
+ * point is one block, or the same number of consecutive blocks when there are
+ * more than MAX_BLOCK_POINTS, at the time of the last of them. Runs count back
+ * from the newest block, so only the oldest can be shorter. Hashrate is
+ * recentHashrate as of the point's block, once there is a day of blocks to measure. Earlier blocks in `blocksAsc` only
+ * supply that day and the previous timestamp.
+ * Mirrors blockPoints in stats/oracle_web.go.
+ */
+export function blockPoints(blocksAsc: readonly ChainBlock[], from = 0, to = Infinity) {
+  const inRange = (b: ChainBlock) => b.time >= from && b.time < to;
+  const first = blocksAsc.findIndex(inRange);
+  if (first < 0) return [];
+  let last = blocksAsc.length - 1;
+  while (!inRange(blocksAsc[last]!)) last--;
+  const sums = workSums(blocksAsc);
+  const size = Math.ceil((last - first + 1) / MAX_BLOCK_POINTS);
+  const points = [];
+  for (let i = first + (last - first) % size; i <= last; i += size) {
+    const block = blocksAsc[i]!;
+    if (!inRange(block)) continue;
+    const start = Math.max(first, i - size + 1);
+    // Without the whole day before it a block has no hashrate: the first
+    // block or two of a chain would otherwise draw a spike.
+    const dayKnown = i >= MAX_WINDOW_BLOCKS - 1 || blocksAsc[0]!.time <= block.time - 86_400;
+    // Timestamps can go backwards, so an interval can be negative.
+    const previous = Math.max(0, start - 1);
+    const elapsed = block.time - blocksAsc[previous]!.time;
+    points.push({
+      time: String(block.time),
+      from_height: blocksAsc[start]!.height.toString(),
+      through_height: block.height.toString(),
+      block_count: String(i - start + 1),
+      avg_difficulty: averageDifficulty(blocksAsc.slice(start, i + 1)),
+      hashrate_hs: dayKnown ? hashrateAt(blocksAsc, sums, i, block.time) : null,
+      avg_block_interval_secs: i > previous
+        ? (elapsed < 0 ? '-' : '') + decimalText(rational(BigInt(Math.abs(elapsed)), BigInt(i - previous))) : null,
+    });
+  }
+  return points;
 }
 
 export function computeNetworkStatsSnapshot(

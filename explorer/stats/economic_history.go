@@ -17,6 +17,7 @@ const (
 	maxHistoryHours = 168
 	maxHistoryDays  = 366
 	economicLayout  = "2006-01-02T15:04:05Z"
+	intervalBlock   = "block"
 )
 
 var errEconomicRevision = errors.New("economic revision changed")
@@ -49,6 +50,7 @@ type economicSeries struct {
 	TimestampThrough string           `json:"timestamp_through"`
 	Accounting       string           `json:"accounting"`
 	Items            []economicBucket `json:"items"`
+	Points           []blockPoint     `json:"points,omitzero"` // interval=block only
 	Totals           economicTotals   `json:"totals"`
 }
 
@@ -99,7 +101,7 @@ type economicQuery struct {
 
 func parseEconomicQuery(query url.Values) (economicQuery, error) {
 	var q economicQuery
-	fail := errors.New("use aligned RFC3339 UTC from (1970–2200) and exclusive to, interval 1h (168 hours max) or 1d (366 days max), optional positive revision, source_revision and UTC as_known_at")
+	fail := errors.New("use aligned RFC3339 UTC from (1970–2200) and exclusive to, interval 1h (168 hours max), 1d (366 days max) or block (hour-aligned, 366 days max), optional positive revision, source_revision and UTC as_known_at")
 	for k, v := range query {
 		if len(v) != 1 || (k != "from" && k != "to" && k != "interval" && k != "revision" && k != "source_revision" && k != "as_known_at") {
 			return q, fail
@@ -116,9 +118,13 @@ func parseEconomicQuery(query url.Values) (economicQuery, error) {
 	}
 	q.interval = query.Get("interval")
 	step, limit := time.Hour, maxHistoryHours
-	if q.interval == "1d" {
+	switch q.interval {
+	case "1h":
+	case "1d":
 		step, limit = 24*time.Hour, maxHistoryDays
-	} else if q.interval != "1h" {
+	case intervalBlock:
+		limit = 24 * maxHistoryDays
+	default:
 		return q, fail
 	}
 	if !q.from.Truncate(step).Equal(q.from) || !q.to.Truncate(step).Equal(q.to) || q.to.After(q.from.Add(step*time.Duration(limit))) {
@@ -192,42 +198,14 @@ FROM lotus_stats.economic_totals WHERE slot=$1`, v.activeSlot).Scan(&t.BlockCoun
 		if t.BlockCount != strconv.FormatInt(v.tipHeight+1, 10) {
 			return errors.New("economic aggregates do not cover published height")
 		}
-		width := int64(1)
-		if q.interval == "1d" {
-			width = 24
+		if q.interval == intervalBlock {
+			result.Points, err = readBlockPoints(ctx, tx, v.activeSlot, q.from.Unix(), q.to.Unix())
+		} else {
+			err = readBuckets(ctx, tx, v.activeSlot, q, now, &result)
 		}
-		rows, err := tx.Query(ctx, `
-SELECT (utc_hour/$4)*$4 AS bucket,
-       min(first_height)::text,max(last_height)::text,
-       (array_agg(first_time ORDER BY first_height))[1]::text,
-       (array_agg(last_time ORDER BY last_height DESC))[1]::text,
-       sum(blocks)::text,sum(priced_blocks)::text,sum(work_known)::text,sum(payout_known)::text,sum(burn_known)::text,
-       CASE WHEN sum(priced_blocks)>0 AND sum(work_known)=sum(priced_blocks) THEN sum(expected_work)::text END,
-       CASE WHEN sum(priced_blocks)>0 AND sum(payout_known)=sum(priced_blocks) THEN sum(gross_payout_atoms)::text END,
-       CASE WHEN sum(burn_known)=sum(blocks) THEN sum(explicit_burn_atoms)::text END,
-       CASE WHEN sum(difficulty_known)=sum(blocks) THEN sum(difficulty_scaled)::text END,
-       sum(non_coinbase_txs)::text
-FROM lotus_stats.economic_hourly WHERE slot=$1 AND utc_hour >=$2 AND utc_hour <$3
-GROUP BY bucket ORDER BY bucket`, v.activeSlot, q.from.Unix()/3600, q.to.Unix()/3600, width)
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var bucket economicBucket
-			var hour int64
-			if err := rows.Scan(&hour, &bucket.FirstHeight, &bucket.LastHeight, &bucket.FirstTime, &bucket.LastTime, &bucket.BlockCount, &bucket.PricedBlockCount, &bucket.WorkKnownBlocks, &bucket.PayoutKnownBlocks, &bucket.BurnKnownBlocks, &bucket.ExpectedWork, &bucket.GrossCoinbasePayoutAtoms, &bucket.ExplicitBurnAtoms, &bucket.SumDifficultyScaled, &bucket.NonCoinbaseTxCount); err != nil {
-				return err
-			}
-			start := time.Unix(hour*3600, 0).UTC()
-			bucket.BucketStart = start.Format(economicLayout)
-			bucket.Provisional = !result.Fresh || start.Add(time.Duration(width)*time.Hour).After(now)
-			result.Items = append(result.Items, bucket)
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		rows.Close()
 		// Read both source datasets inside the same repeatable-read transaction
 		// as chain facts. Rate and efficiency apply on UTC dates; include the
 		// entire final day for an hourly range ending mid-day.
@@ -257,6 +235,62 @@ GROUP BY bucket ORDER BY bucket`, v.activeSlot, q.from.Unix()/3600, q.to.Unix()/
 		return nil
 	})
 	return result, err
+}
+
+func readBuckets(ctx context.Context, tx pgx.Tx, slot int16, q economicQuery, now time.Time, result *economicSeries) error {
+	width := int64(1)
+	if q.interval == "1d" {
+		width = 24
+	}
+	rows, err := tx.Query(ctx, `
+SELECT (utc_hour/$4)*$4 AS bucket,
+       min(first_height)::text,max(last_height)::text,
+       (array_agg(first_time ORDER BY first_height))[1]::text,
+       (array_agg(last_time ORDER BY last_height DESC))[1]::text,
+       sum(blocks)::text,sum(priced_blocks)::text,sum(work_known)::text,sum(payout_known)::text,sum(burn_known)::text,
+       CASE WHEN sum(priced_blocks)>0 AND sum(work_known)=sum(priced_blocks) THEN sum(expected_work)::text END,
+       CASE WHEN sum(priced_blocks)>0 AND sum(payout_known)=sum(priced_blocks) THEN sum(gross_payout_atoms)::text END,
+       CASE WHEN sum(burn_known)=sum(blocks) THEN sum(explicit_burn_atoms)::text END,
+       CASE WHEN sum(difficulty_known)=sum(blocks) THEN sum(difficulty_scaled)::text END,
+       sum(non_coinbase_txs)::text
+FROM lotus_stats.economic_hourly WHERE slot=$1 AND utc_hour >=$2 AND utc_hour <$3
+GROUP BY bucket ORDER BY bucket`, slot, q.from.Unix()/3600, q.to.Unix()/3600, width)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var bucket economicBucket
+		var hour int64
+		if err := rows.Scan(&hour, &bucket.FirstHeight, &bucket.LastHeight, &bucket.FirstTime, &bucket.LastTime, &bucket.BlockCount, &bucket.PricedBlockCount, &bucket.WorkKnownBlocks, &bucket.PayoutKnownBlocks, &bucket.BurnKnownBlocks, &bucket.ExpectedWork, &bucket.GrossCoinbasePayoutAtoms, &bucket.ExplicitBurnAtoms, &bucket.SumDifficultyScaled, &bucket.NonCoinbaseTxCount); err != nil {
+			return err
+		}
+		start := time.Unix(hour*3600, 0).UTC()
+		bucket.BucketStart = start.Format(economicLayout)
+		bucket.Provisional = !result.Fresh || start.Add(time.Duration(width)*time.Hour).After(now)
+		result.Items = append(result.Items, bucket)
+	}
+	return rows.Err()
+}
+
+// readBlockPoints reads the blocks of a time range, and before them the ones the
+// first point's hashrate looks back over.
+func readBlockPoints(ctx context.Context, tx pgx.Tx, slot int16, from, to int64) ([]blockPoint, error) {
+	rows, err := tx.Query(ctx, `
+SELECT height,timestamp_seconds,bits FROM lotus_stats.blocks,
+ (SELECT min(height) AS low,max(height) AS high FROM lotus_stats.blocks WHERE slot=$1 AND timestamp_seconds>=$2 AND timestamp_seconds<$3) AS shown
+WHERE slot=$1 AND height BETWEEN low-$4::bigint AND high ORDER BY height`, slot, from, to, oracleMaxWindow-1)
+	if err != nil {
+		return nil, err
+	}
+	blocks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (b oracleBlockMetric, err error) {
+		err = row.Scan(&b.height, &b.time, &b.bits)
+		return b, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return blockPoints(blocks, from, to), nil
 }
 
 func (s store) serveEconomic(w http.ResponseWriter, r *http.Request, active chan struct{}) {

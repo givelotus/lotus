@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import {
+import { blockPoints,
   compactBitsToTarget,
   expectedHashesPerBlock,
   difficultyFromBits,
@@ -248,4 +248,30 @@ test('hashrate covers the last day and falls while no block arrives', () => {
   assert.equal(recentHashrate(blocks, tip + day / 4 + 1), want(3, day + 1));
   assert.equal(recentHashrate(blocks, tip + 2 * day), want(1, day / 4 + 2 * day), 'it still covers the last block');
   assert.equal(recentHashrate(blocks.slice(0, 1), tip), null);
+});
+
+// The same cases as TestBlockPoints in stats/nodes_test.go.
+test('block points sit at real block times and use the current hashrate method', () => {
+  const bits = 0x1c00ffffn, day = 86_400, work = expectedHashesPerBlock(bits);
+  const chain = (...times) => times.map((time, i) => ({height: BigInt(i), time, bits}));
+  const rate = (n, span) => ((2n * work * BigInt(n) + BigInt(span)) / (2n * BigInt(span))).toString();
+  const brief = points => points.map(p => [p.time, p.hashrate_hs, p.avg_block_interval_secs]);
+
+  // The chain's first day, then an hour with one block and two blocks 37 seconds apart.
+  assert.deepEqual(brief(blockPoints(chain(0, 1848, day, day + 7200, day + 7237))), [
+    ['0', null, null], ['1848', null, '1848'], ['86400', rate(2, day), '84552'], ['93600', rate(2, day + 5352), '7200'], ['93637', rate(3, day + 5389), '37']]);
+  // A timestamp that goes backwards.
+  assert.deepEqual(brief(blockPoints(chain(0, day + 100, day)))[2], ['86400', rate(2, day), '-100']);
+  // A range keeps the blocks before it for the day and the interval.
+  const spaced = chain(0, day / 2, day, 3 * day / 2, 2 * day);
+  assert.deepEqual(brief(blockPoints(spaced, 3 * day / 2, 2 * day)), [[String(3 * day / 2), rate(2, day), '43200']]);
+  assert.deepEqual(blockPoints(spaced, 3 * day, 4 * day), []);
+  assert.equal(blockPoints(spaced).at(-1).hashrate_hs, recentHashrate(spaced, 2 * day), 'the end agrees with the current figure');
+  // More blocks than points: runs of the same length, at the last block of each.
+  const many = chain(...Array.from({length: 7201}, (_, i) => i * 120)), points = blockPoints(many);
+  assert.equal(points.length, 655);
+  assert.deepEqual([points[0].from_height, points[0].block_count], ['0', '7']);
+  assert.deepEqual({...points.at(-1), avg_difficulty: null}, {time: String(7200 * 120), from_height: '7190', through_height: '7200', block_count: '11',
+    avg_difficulty: null, hashrate_hs: rate(719, 719 * 120), avg_block_interval_secs: '120'});
+  validateRoute('/stats/history?interval=block', {items: points, exhausted: true, next_cursor: null});
 });

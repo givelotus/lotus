@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1014,9 +1016,11 @@ func decodeOracleCursor(raw string) (*oracleCursor, bool) {
 func parseOracleRange(q url.Values, interval string, cursor *oracleCursor, now time.Time) (string, string, int, bool) {
 	step := 24 * time.Hour
 	limit := 366
-	if interval == "1h" {
-		step = time.Hour
-		limit = 168
+	switch interval {
+	case "1h":
+		step, limit = time.Hour, maxHistoryHours
+	case intervalBlock:
+		step, limit = time.Hour, 24*maxHistoryDays
 	}
 	parseDT := func(v string) (time.Time, bool) {
 		if len(v) == 10 {
@@ -1113,15 +1117,18 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 	if q.Has("interval") {
 		interval = q.Get("interval")
 	}
-	if interval != "1h" && interval != "1d" {
-		return oracleEnvelopeErr(http.StatusBadRequest, "invalid_request", "Use 1h or 1d and a page_size in 1..100.", nil)
+	if interval != "1h" && interval != "1d" && (interval != intervalBlock || route != "/stats/history") {
+		return oracleEnvelopeErr(http.StatusBadRequest, "invalid_request", "Use 1h or 1d, or block for /stats/history.", nil)
 	}
 
 	pageSize := 100
+	if interval == intervalBlock {
+		pageSize = maxBlockPoints
+	}
 	if paged && q.Has("page_size") {
 		n, err := strconv.Atoi(q.Get("page_size"))
-		if err != nil || !digits.MatchString(q.Get("page_size")) || n < 1 || n > 100 {
-			return oracleEnvelopeErr(http.StatusBadRequest, "invalid_request", "Use 1h or 1d and a page_size in 1..100.", nil)
+		if err != nil || !digits.MatchString(q.Get("page_size")) || n < 1 || n > pageSize {
+			return oracleEnvelopeErr(http.StatusBadRequest, "invalid_request", fmt.Sprintf("Use a page_size in 1..%d.", pageSize), nil)
 		}
 		pageSize = n
 	}
@@ -1506,7 +1513,7 @@ func validateDurableSeries(s economicSeries, id identity, snap snapshot, from, t
 
 func buildDurableHistoryCoverage(s economicSeries, from, to, interval string) map[string]any {
 	step := int64(86400)
-	if interval == "1h" {
+	if interval != "1d" {
 		step = 3600
 	}
 	tFrom, _ := strconv.ParseInt(s.TimestampFrom, 10, 64)
@@ -1536,6 +1543,9 @@ func buildDurableItems(series economicSeries, ds oracleDataset, route string, ba
 	elecSched := selectSchedule(ds.electricity, asKnownAt)
 	effSched := selectSchedule(ds.efficiency, asKnownAt)
 	out := make([]any, 0, len(series.Items))
+	for _, p := range series.Points {
+		out = append(out, p)
+	}
 	scale := big.NewInt(difficultyScale)
 	for _, b := range series.Items {
 		count, _ := new(big.Int).SetString(b.BlockCount, 10)
@@ -1715,29 +1725,117 @@ func formatEfficiencyObs(effs []sourceRecord) []map[string]any {
 
 // recentHashrate estimates the hashrate now: the work of the last day's blocks
 // over the time they took, up to now, so the estimate falls while no block
-// arrives. It counts from the last block at least a day old and always covers
-// at least one block. Mirrors recentHashrate in src/oracle.ts.
+// arrives. Mirrors recentHashrate in src/oracle.ts.
 func recentHashrate(blocksAsc []oracleBlockMetric, now int64) any {
-	if len(blocksAsc) < 2 {
+	return hashrateAt(blocksAsc, workSums(blocksAsc), len(blocksAsc)-1, now)
+}
+
+// workSums returns, for each block, the work of the blocks up to and including it.
+func workSums(blocksAsc []oracleBlockMetric) []*big.Int {
+	sums := make([]*big.Int, len(blocksAsc))
+	sum := new(big.Int)
+	for i, b := range blocksAsc {
+		if w, _, err := targetFacts(b.bits); err == nil {
+			sum = new(big.Int).Add(sum, w)
+		}
+		sums[i] = sum
+	}
+	return sums
+}
+
+// hashrateAt is recentHashrate as of block i. It counts from the last block at
+// least a day old, among the oracleMaxWindow blocks up to i, and always covers
+// at least one block.
+func hashrateAt(blocksAsc []oracleBlockMetric, sums []*big.Int, i int, now int64) any {
+	if i < 1 {
 		return nil
 	}
-	end := max(now, blocksAsc[len(blocksAsc)-1].time)
-	start := len(blocksAsc) - 2
-	for start > 0 && blocksAsc[start].time > end-86400 {
+	end := max(now, blocksAsc[i].time)
+	first := max(0, i-oracleMaxWindow+1)
+	start := i - 1
+	for start > first && blocksAsc[start].time > end-86400 {
 		start--
 	}
 	span := end - blocksAsc[start].time
 	if span <= 0 {
 		return nil
 	}
-	work := new(big.Int)
-	for _, b := range blocksAsc[start+1:] {
-		if w, _, err := targetFacts(b.bits); err == nil {
-			work.Add(work, w)
-		}
-	}
+	work := new(big.Int).Sub(sums[i], sums[start])
 	work.Add(work.Lsh(work, 1), big.NewInt(span))
 	return work.Quo(work, big.NewInt(2*span)).String()
+}
+
+// maxBlockPoints is the most points a block series has. A day at the target
+// block interval has this many blocks, so it shows each one.
+const maxBlockPoints = 720
+
+// blockPoint is a run of consecutive blocks, placed at the time of its last one.
+type blockPoint struct {
+	Time          string `json:"time"`
+	FromHeight    string `json:"from_height"`
+	ThroughHeight string `json:"through_height"`
+	BlockCount    string `json:"block_count"`
+	Difficulty    any    `json:"avg_difficulty"`
+	Hashrate      any    `json:"hashrate_hs"`
+	Interval      any    `json:"avg_block_interval_secs"`
+}
+
+// blockPoints is the series of the blocks with a timestamp in [from, to). Each
+// point is one block, or the same number of consecutive blocks when there are
+// more than maxBlockPoints. Runs count back from the newest block, so only the
+// oldest can be shorter. Hashrate is recentHashrate as of the point's block, once
+// there is a day of blocks to measure.
+// Earlier blocks in blocksAsc only supply that day and the previous timestamp.
+// Mirrors blockPoints in src/oracle.ts.
+func blockPoints(blocksAsc []oracleBlockMetric, from, to int64) []blockPoint {
+	points := []blockPoint{}
+	inRange := func(b oracleBlockMetric) bool { return b.time >= from && b.time < to }
+	first := slices.IndexFunc(blocksAsc, inRange)
+	if first < 0 {
+		return points
+	}
+	last := len(blocksAsc) - 1
+	for !inRange(blocksAsc[last]) {
+		last--
+	}
+	sums := workSums(blocksAsc)
+	size := (last - first + maxBlockPoints) / maxBlockPoints
+	for i := first + (last-first)%size; i <= last; i += size {
+		b := blocksAsc[i]
+		if !inRange(b) {
+			continue
+		}
+		start := max(first, i-size+1)
+		count := int64(i - start + 1)
+		p := blockPoint{
+			Time:          strconv.FormatInt(b.time, 10),
+			FromHeight:    strconv.FormatUint(blocksAsc[start].height, 10),
+			ThroughHeight: strconv.FormatUint(b.height, 10),
+			BlockCount:    strconv.FormatInt(count, 10),
+		}
+		difficulty := new(big.Int)
+		for _, covered := range blocksAsc[start : i+1] {
+			if _, d, err := targetFacts(covered.bits); err == nil {
+				difficulty.Add(difficulty, d)
+			}
+		}
+		p.Difficulty = decimalTextRat(new(big.Rat).SetFrac(difficulty, new(big.Int).Mul(big.NewInt(count), big.NewInt(difficultyScale))), 24)
+		// Without the whole day before it a block has no hashrate: the first
+		// block or two of a chain would otherwise draw a spike.
+		if i >= oracleMaxWindow-1 || blocksAsc[0].time <= b.time-86400 {
+			p.Hashrate = hashrateAt(blocksAsc, sums, i, b.time)
+		}
+		// Timestamps can go backwards, so an interval can be negative.
+		if previous := max(0, start-1); i > previous {
+			elapsed := big.NewRat(b.time-blocksAsc[previous].time, int64(i-previous))
+			p.Interval = decimalTextRat(new(big.Rat).Abs(elapsed), 24)
+			if elapsed.Sign() < 0 {
+				p.Interval = "-" + decimalTextRat(new(big.Rat).Abs(elapsed), 24)
+			}
+		}
+		points = append(points, p)
+	}
+	return points
 }
 
 func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, observedAt string) map[string]any {
@@ -2031,7 +2129,7 @@ func qualifyOracleSnapshot(data map[string]any, testnet bool, basis rewardBasis,
 
 func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval string, basis rewardBasis, elecSched, effSched []sourceRecord) ([]any, map[string]any) {
 	step := int64(86400)
-	if interval == "1h" {
+	if interval != "1d" {
 		step = 3600
 	}
 	buckets := make(map[int64][]oracleBlockMetric)
@@ -2094,6 +2192,12 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 				"electricity_observations": assump["electricity_observations"],
 				"efficiency_observations":  assump["efficiency_observations"],
 			})
+		}
+	}
+	if interval == intervalBlock {
+		items = items[:0]
+		for _, p := range blockPoints(blocksAsc, 0, math.MaxInt64) {
+			items = append(items, p)
 		}
 	}
 	var fromCov, toCov, fromH, throughH any
