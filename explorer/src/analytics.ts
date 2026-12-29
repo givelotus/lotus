@@ -903,12 +903,10 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
   const intro = selection.area === 'price' ? node('p', networkNotice()) : null;
   if (intro) intro.className = 'analytics-warning';
   // Under the chart: how the price is worked out, and a link to the exact figures.
-  const footer = node('section'), raw = node('a', 'Raw data') as HTMLAnchorElement;
+  const footer = node(selection.area === 'price' ? 'section' : 'div'), raw = node('a', 'Raw data') as HTMLAnchorElement;
   footer.className = 'analytics-footer';
   if (selection.area === 'price') {
-    const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-    method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-    footer.append(node('h3', 'How this is worked out'), node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`), method);
+    footer.append(node('h3', 'How this is worked out'), node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
   }
   footer.append(raw);
   const currentPath = () => '/' + selection.area + (selection.window ? '?window_blocks=' + selection.window : '');
