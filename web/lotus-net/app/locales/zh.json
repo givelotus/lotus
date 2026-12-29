@@ -2435,7 +2435,9 @@
     "publishPrefix": "将我的 Citizen 链接主页发布于 ",
     "showReceiveAddressLabel": "展示我绑定的 Lotus 收款地址（显示“使用 XPI 付款”与“在 Vase 中打开”按钮）",
     "saving": "正在保存…",
-    "saveButton": "保存链接主页",
+    "cardGroup": "卡片上显示",
+    "pageGroup": "公开主页上显示",
+    "saveButton": "保存卡片和主页",
     "openPublicPage": "打开我的公开主页 ↗",
     "status": {
       "savedPublic": "已保存！现在扫描你的卡片二维码即可打开 {url}",
