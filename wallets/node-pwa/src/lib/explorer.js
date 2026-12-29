@@ -1,11 +1,17 @@
-// Public pages for a transaction. Only the Lotus networks have one here; a
-// private network never does.
+// The public page for a transaction. It is only a link: nothing is requested
+// until the user opens it. Test networks without a page, and private networks,
+// have none.
 
-const LOTUS_EXPLORER = 'https://explorer.lotus.net';
-const PATHS = Object.freeze({ main: '/tx/', test: '/testnet/tx/' });
+const PAGES = Object.freeze({
+  lotus: Object.freeze({
+    main: 'https://explorer.lotus.net/tx/',
+    test: 'https://explorer.lotus.net/testnet/tx/',
+  }),
+  ecash: Object.freeze({ main: 'https://explorer.e.cash/tx/' }),
+});
 
 /** @returns {string|null} */
 export function explorerTxUrl(profile, txid) {
-  if (profile?.network.kind !== 'lotus' || !Object.hasOwn(PATHS, profile.chain) || !/^[0-9a-f]{64}$/.test(txid)) return null;
-  return LOTUS_EXPLORER + PATHS[profile.chain] + txid;
+  const page = PAGES[profile?.network.kind]?.[profile?.chain];
+  return page && /^[0-9a-f]{64}$/.test(txid) ? page + txid : null;
 }

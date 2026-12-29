@@ -107,7 +107,7 @@ function TxDetail({ app, state, txid, onClose }) {
       ${tx.error ? html`<p class="error">${describeError(tx.error)}</p>` : !t ? html`<${Spinner} />` : html`
         <dl class="details" data-testid="tx-detail">
           <dt>Transaction ID</dt><dd class="mono wrap">${t.txid} <${CopyButton} text=${t.txid} toast=${app.toast} />
-            ${explorer ? html` <a href=${explorer} target="_blank" rel="noopener noreferrer">View on Explorer</a>` : null}</dd>
+            ${explorer ? html` <a href=${explorer} target="_blank" rel="noopener noreferrer">View on ${new URL(explorer).host}</a>` : null}</dd>
           <dt>Status</dt><dd>${Number(t.confirmations) > 0 ? `${t.confirmations} confirmation${t.confirmations === 1 ? '' : 's'}`
             : Number(t.confirmations) < 0 ? `conflicted (${t.confirmations})` : abandoned ? 'abandoned' : 'unconfirmed'}</dd>
           <dt>Date</dt><dd>${formatTime(t.time)}</dd>
