@@ -16,9 +16,10 @@ export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
  * on all coins of their token.
  *
  * Coins without rules and coins under the standard rules are both the user's to spend. One kind pays
- * when it can: first the kind that `fits` the call, then the kind of the largest coin. Together they
- * pay only under the standard rules, which every output of the token must then carry. That comes
- * before a kind that does not fit.
+ * when it can: first a kind that `fits` the call, of those the one that needs the fewest coins, then
+ * the kind of the largest coin. (Every coin costs a fee and one of the 256 inputs, and anybody can send
+ * the wallet hundreds of small ones.) Together they pay only under the standard rules, which every
+ * output of the token must then carry. That comes before a kind that does not fit.
  *
  * @template {{ readonly value: bigint, readonly transferRulesRoot?: string }} Coin
  * @param {readonly Coin[]} coins unspent coins of one token
@@ -31,7 +32,11 @@ export function chooseTokenCoins(coins, needed = 0n, fits = () => true) {
     .filter((coin) => coin.value > 0n)
     .sort((a, b) => (b.value > a.value ? 1 : b.value < a.value ? -1 : 0));
   const under = (rules) => ({ rules, coins: held.filter((coin) => coin.transferRulesRoot === rules) });
-  const total = (list) => list.reduce((sum, coin) => sum + coin.value, 0n);
+  const coinsNeeded = (list) => {
+    let total = 0n;
+    const last = list.findIndex((coin) => (total += coin.value) >= needed);
+    return last < 0 ? Infinity : last;
+  };
   const kinds = [...new Set(held.map((coin) => coin.transferRulesRoot))];
   const plain = kinds.filter((rules) => !rules || rules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
   if (plain.length === 0) {
@@ -42,13 +47,18 @@ export function chooseTokenCoins(coins, needed = 0n, fits = () => true) {
     rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
     coins: held.filter((coin) => plain.includes(coin.transferRulesRoot)),
   };
+  const fewestFirst = (kindsOfCoins) =>
+    kindsOfCoins
+      .map((rules) => ({ choice: under(rules), count: coinsNeeded(under(rules).coins) }))
+      .sort((a, b) => (a.count === b.count ? 0 : a.count - b.count))
+      .map(({ choice }) => choice);
   const choices = [
-    ...plain.filter(fits).map(under),
+    ...fewestFirst(plain.filter((rules) => fits(rules))),
     ...(fits(together.rules) ? [together] : []),
-    ...plain.filter((rules) => !fits(rules)).map(under),
+    ...fewestFirst(plain.filter((rules) => !fits(rules))),
   ];
   return (
-    choices.find((choice) => total(choice.coins) >= needed) ??
+    choices.find((choice) => coinsNeeded(choice.coins) < Infinity) ??
     (plain.length === 1 ? under(plain[0]) : together)
   );
 }

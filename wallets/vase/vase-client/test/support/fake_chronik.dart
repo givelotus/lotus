@@ -34,6 +34,14 @@ class FakeCoin {
   final LotusUnconfirmedSpend? unconfirmedSpend;
 }
 
+/// The transaction that minted a token: the mint script and the coins it made.
+class FakeAssetMint {
+  final Uint8List txid;
+  final Uint8List script;
+  final List<V2Output> outputs;
+  FakeAssetMint(this.txid, this.script, this.outputs);
+}
+
 /// An in-memory Chronik with the bare-root `/status`, `/branches/outputs`,
 /// `/branches/utxos`, `/tx/:txid`, and `/broadcast-tx` binary Protobuf routes
 /// the wallet uses. Broadcast decodes the wire with the SDK, so a malformed
@@ -46,6 +54,9 @@ class FakeChronik {
   final requestedRoots = <Set<String>>[];
   final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
+
+  /// By token ID.
+  final assetMints = <String, FakeAssetMint>{};
   FakeChronik({V2Network? network})
     : network = network ?? constants.activeNetwork;
   final V2Network network;
@@ -191,6 +202,41 @@ class FakeChronik {
         exhausted: true,
       );
       return http.Response.bytes(resp.writeToBuffer(), 200);
+    }
+
+    for (final MapEntry(key: id, value: mint) in assetMints.entries) {
+      if (path == '/explorer/assets/${formatRpcHash(HEX.decode(id))}/events') {
+        LotusAssetEvent event(List<int> txid, String units) => LotusAssetEvent(
+          tokenId: HEX.decode(id),
+          location: LotusTxLocation(txid: txid),
+          mintedUnits: units,
+          hasMintInput: units != '0',
+        );
+        // The first page holds a copy with value 0, made before the mint.
+        final first = !req.url.queryParameters.containsKey('cursor');
+        return http.Response.bytes(
+          LotusAssetEventsResponse(
+            snapshotToken: 'aabb',
+            items: [
+              first ? event(List.filled(32, 1), '0') : event(mint.txid, '8000'),
+            ],
+            nextCursor: first ? 'next' : '',
+            exhausted: !first,
+          ).writeToBuffer(),
+          200,
+        );
+      }
+      if (path == '/tx/${formatRpcHash(mint.txid)}') {
+        final tx = pbTx(mint.txid, mint.outputs, const [], height: 10);
+        tx.inputs.add(
+          TxInput(
+            prevOut: OutPoint(txid: HEX.decode(id)),
+            inputScript: mint.script,
+            isMint: true,
+          ),
+        );
+        return http.Response.bytes(tx.writeToBuffer(), 200);
+      }
     }
 
     if (path.startsWith('/tx/')) {

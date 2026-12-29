@@ -793,6 +793,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly chainIdentifier: string;
   readonly networkId: string;
   private coinList: LotusCoin[] = [];
+  /** Transfer rules that tokens were minted under, by token ID. A token ID commits to its mint. */
+  private readonly mintRules = new Map<string, string>();
   private pendingPaymentCodeWatchRoots: readonly string[] = [];
   private coinSnapshotIdentity?: string;
   private unresolved: NativeTransactionSubmissionError | undefined;
@@ -2153,11 +2155,29 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     // The view that also funds the payment. A cached list can miss the wallet's newest coins and
     // leave only the stranger's.
     const { coins } = await this.readPaymentView();
-    return chooseTokenCoins(
+    const { rules } = chooseTokenCoins(
       coins.filter((coin) => coin.state === "unspent" && coin.tokenId === normalized),
       needed,
       fits
-    ).rules;
+    );
+    return rules && (await this.tokenHasTransferRules(normalized, rules)) ? rules : undefined;
+  }
+
+  /**
+   * Whether coins of `tokenId` really carry the transfer rules `rulesRoot`. A coin does not prove it:
+   * the holder of any coin without rules can move it under a branch of their own next to the user's.
+   * The mint proves it. A token that is minted under rules keeps them, or upgrades them as they allow;
+   * the standard rules allow no other. The standard rules need nobody's signature, so they are always
+   * safe to use.
+   */
+  async tokenHasTransferRules(tokenId: string, rulesRoot: string): Promise<boolean> {
+    const rules = rulesRoot.toLowerCase();
+    if (rules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT) return true;
+    const normalized = normalizeTokenIdHex(tokenId);
+    const minted = this.mintRules.get(normalized) ?? (await this.indexer.tokenMintRules?.(normalized));
+    if (!minted) return false;
+    this.mintRules.set(normalized, minted);
+    return minted === rules || minted !== UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
   }
 
   /**

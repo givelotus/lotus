@@ -1024,6 +1024,11 @@ BigInt drawContinuationBudget({
 /// unowned page-supplied input coin as the token's transfer rules. A coin with
 /// [value] 0 is ignored too: anybody can make one for any token, with any
 /// branches. Pass [value] whenever the coin is known.
+///
+/// Rules other than the universal ones are only a guess: the holder of any coin
+/// without rules can move it under a branch of their own next to the user's.
+/// Use them for the user's outputs only if the token's mint demands them
+/// (`ChronikV2Client.tokenMintRules`).
 String? inferTokenTransferRulesRoot({
   required bool hasToken,
   required List<String> branches,

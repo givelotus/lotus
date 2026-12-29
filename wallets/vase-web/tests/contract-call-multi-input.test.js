@@ -104,7 +104,7 @@ async function withViteModules(fn) {
   }
 }
 
-function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map()) {
+function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = new Map()) {
   const broadcasted = [];
   return {
     broadcasted,
@@ -130,6 +130,9 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map()) {
     async listTransactionOutputs(txid) {
       return txOutputsByTxid.get(txid) ?? [];
     },
+    async tokenMintRules(tokenId) {
+      return mintRules.get(tokenId);
+    },
     async transactionState(txid) {
       return txOutputsByTxid.has(txid) ? 'confirmed' : 'unknown';
     },
@@ -141,12 +144,12 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map()) {
 
 async function createFundedWallet(
   { walletMod, networkMod },
-  { nativeCoins = [5_000_000n], tokenCoins = [], seedByte = 7, txOutputsByTxid = new Map() } = {},
+  { nativeCoins = [5_000_000n], tokenCoins = [], seedByte = 7, txOutputsByTxid = new Map(), mintRules } = {},
 ) {
   const seed = new Uint8Array(64).fill(seedByte);
   const checkpoint = { height: 1, hash: '11'.repeat(32) };
   const utxosByRoot = new Map();
-  const indexer = makeMockIndexer(utxosByRoot, txOutputsByTxid);
+  const indexer = makeMockIndexer(utxosByRoot, txOutputsByTxid, mintRules);
   const store = walletMod.memoryLotusWalletStore();
 
   const wallet = await walletMod.LotusWallet.create({
@@ -1922,7 +1925,8 @@ token Ruled<rules: BranchRoot> {
       const txOutputsByTxid = new Map([
         [shopTxid, [{ outIdx: 0, value: 400n, tokenId, branches: [shop.policy.root], paths: [[0]] }]],
       ]);
-      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid });
+      const mintRules = new Map([[ruled.policy.root, custom]]);
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid, mintRules });
       const { prepareVerifiedContractCall } = contractCallMod;
       const prepared = await prepareVerifiedContractCall({
         intent: {
@@ -2014,7 +2018,8 @@ contract OwnRules<version: Bytes32> {
       const txOutputsByTxid = new Map([
         [shopTxid, [{ outIdx: 0, value, tokenId: T, branches: [buyUnder, shop.policy.root], paths: [[0, 1]] }]],
       ]);
-      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid });
+      const mintRules = new Map(buyUnder ? [[T, OLD]] : []);
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid, mintRules });
       const prepared = await contractCallMod.prepareVerifiedContractCall({
         intent: {
           artifact: shop,
@@ -2152,5 +2157,175 @@ test('A stranger\'s larger token coin never stops the user from filling an order
       run({ orders: [[A, 'c9'.repeat(32)]], tokenCoins: [coin(A, 200n), coin(A, 201n, R)] }),
       /Contract VM execution failed at input 0 .*IndexedLimitOrder\.fill/,
     );
+  });
+});
+
+// A9 / L6. A shop holds real tokens under rules of its own, and sends the user 1 atom under the same rules.
+test('A shop\'s own rules on a token coin never decide who signs for the tokens the user buys', async () => {
+  await withViteModules(async (mods) => {
+    const { contractCallMod, compilerGenericMod } = mods;
+    const compile = (contract, body) =>
+      compilerGenericMod.compileContract(
+        `pragma edition "2026.2";\npragma optimizer "v2";\ncontract ${contract} { ${body} }`,
+        { contract, bindings: {} },
+      );
+    const shop = compile('Shop', 'function take(n: Int) { require(n > 0); }');
+    const toll = compile('Toll', 'function sell() { require(this.coin.value > 0); } function release(n: Int) { require(n > 5); }');
+    const TOLL = toll.policy.root;
+    const T = 'c8'.repeat(32);
+    const asset = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, T);
+
+    const run = async ({ held, listed, mintedUnder }) => {
+      const lockTxid = 'e3'.repeat(32);
+      const baitTxid = 'e4'.repeat(32);
+      const txOutputsByTxid = new Map([
+        [lockTxid, [{ outIdx: 0, value: 7000n, tokenId: T, branches: [TOLL, shop.policy.root], paths: [[0, 1]] }]],
+      ]);
+      const f = await createFundedWallet(mods, {
+        nativeCoins: [50_000_000n],
+        tokenCoins: held.map(([value, rules]) => ({ value, tokenId: T, ...(rules ? { transferRulesRoot: rules } : {}) })),
+        txOutputsByTxid,
+        mintRules: new Map(mintedUnder ? [[T, mintedUnder]] : []),
+      });
+      const origin = 'https://shop.test';
+      await f.wallet.watchOriginIdentity(origin);
+      const identity = deriveSlip13Identity(f.seed, origin, 0);
+      const holder = compilerGenericMod.compileContract(
+        'pragma edition "2026.2";\npragma optimizer "v2";\ncontract HolderWallet<owner: PublicKey> { function spend(signature: Signature) { require(checksig(signature, owner)); } }',
+        { contract: 'HolderWallet', bindings: { HolderWallet: { owner: identity.pubkey } } },
+      );
+      txOutputsByTxid.set(baitTxid, [
+        { outIdx: 0, value: 1n, tokenId: T, branches: [TOLL, holder.policy.root], paths: [[0, 1]] },
+      ]);
+      const sell = { artifact: toll, method: 'sell', args: {} };
+      const prepared = await contractCallMod.prepareVerifiedContractCall({
+        intent: {
+          artifact: shop,
+          method: 'take',
+          args: { n: 1 },
+          contractInputs: [
+            { prevTxid: lockTxid, prevIndex: 0, spend: { path: [0, 1], witnesses: [sell, { artifact: shop, method: 'take', args: { n: 1 } }] } },
+            ...(listed
+              ? [{ prevTxid: baitTxid, prevIndex: 0, spend: { path: [0, 1], witnesses: [sell, { artifact: holder, method: 'spend', args: { signature: null } }] } }]
+              : []),
+          ],
+          outputs: [{ value: listed ? 7001n : 7000n, asset, recipient: f.firstAddr }],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: f.wallet,
+        originSigner: { pubkey: identity.pubkey, sign: (d) => schnorr.sign(d, identity.secret, new Uint8Array(32)) },
+        requestingOrigin: origin,
+      });
+      await prepared.execute({ broadcast: true });
+      const tx = decodeLotusTransaction({ ...LOTUS_REGTEST, chainId: f.wallet.chainId }, hexToUint8(f.indexer.broadcasted.at(-1)));
+      return tx.outputs.filter((o) => o.tokenId).map((o) => (o.branches.length === 1 ? 'none' : uint8ToHex(o.branches[0])));
+    };
+
+    const R = mods.walletMod.UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+    const cases = [
+      ['the user holds only the bait', { held: [[1n, TOLL]] }, 'none'],
+      ['the page lists the bait as an input', { held: [[1000n]], listed: true }, 'none'],
+      ['a token minted under the standard rules', { held: [[1n, TOLL]], mintedUnder: R }, 'none'],
+      ['a token that is minted under these rules', { held: [[1n, TOLL]], mintedUnder: TOLL }, TOLL],
+      ['a token that upgraded to these rules', { held: [[1n, TOLL]], mintedUnder: 'c9'.repeat(32) }, TOLL],
+      ['such a token, the coin is listed as an input', { held: [[1n, TOLL]], listed: true, mintedUnder: TOLL }, TOLL],
+    ];
+    const got = [];
+    for (const [label, input, wanted] of cases) {
+      const rules = await run(input).catch((e) => [`refused: ${e.message}`]);
+      if (wanted === 'none') assert.ok(!rules.includes(TOLL), `${label}: the shop must sign for the user's tokens`);
+      got.push([label, rules]);
+    }
+    assert.deepEqual(got, cases.map(([label, , wanted]) => [label, [wanted]]));
+  });
+});
+
+test('A stranger\'s coins of several tokens never stop a contract that takes them all', async () => {
+  await withViteModules(async (mods) => {
+    const { contractCallMod, compilerGenericMod, networkMod } = mods;
+    const R = mods.walletMod.UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+    const ids = ['a8', 'b8', 'c8'].map((b) => b.repeat(32));
+    const run = async ({ attacked, joint }) => {
+      const txOutputsByTxid = new Map();
+      const f = await createFundedWallet(mods, {
+        nativeCoins: [50_000_000n],
+        tokenCoins: ids.flatMap((tokenId, i) => [
+          { value: 1000n, tokenId },
+          ...(attacked.includes(i) ? [{ value: 1001n, tokenId, transferRulesRoot: R }] : []),
+        ]),
+        txOutputsByTxid,
+      });
+      const maker = networkMod.lotusAddressRoot('regtest', f.thirdPartyAddr);
+      const plain = (i) => `tx.outputs[${i}].exclusive_branch(maker)`;
+      const bundle = compilerGenericMod.compileContract(
+        `pragma edition "2026.2";\npragma optimizer "v2";\ncontract Bundle<maker: BranchRoot> { function buy(n: Int) { require(n > 0); ${
+          joint ? `ok = 0; ${ids.map((_, i) => `if ${plain(i)} { ok += 1; }`).join(' ')} require(ok == 3);` : ids.map((_, i) => `require(${plain(i)});`).join(' ')
+        } } }`,
+        { contract: 'Bundle', bindings: { Bundle: { maker } } },
+      );
+      const txid = 'e5'.repeat(32);
+      txOutputsByTxid.set(txid, [{ outIdx: 0, value: 4_000_000n, branches: [bundle.policy.root], paths: [[0]] }]);
+      const prepared = await contractCallMod.prepareVerifiedContractCall({
+        intent: {
+          artifact: bundle,
+          method: 'buy',
+          args: { n: 1 },
+          contractInputs: [{ prevTxid: txid, prevIndex: 0 }],
+          outputs: [
+            ...ids.map((id) => ({ value: 400n, asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, id), recipient: f.thirdPartyAddr })),
+            { value: 4_000_000n, recipient: f.firstAddr },
+          ],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: f.wallet,
+        originSigner: null,
+        requestingOrigin: 'https://shop.test',
+      });
+      return prepared.summary.tokenDeltas.map((d) => d.deltaAtoms);
+    };
+    for (const joint of [false, true]) {
+      for (const attacked of [[], [1], [0, 1], [0, 2], [0, 1, 2]]) {
+        const label = `coins of ${attacked.length} tokens, the contract checks ${joint ? 'them at once' : 'one by one'}`;
+        const deltas = await run({ attacked, joint }).catch((e) => assert.fail(`${label}: the user is stopped: ${e.message}`));
+        assert.deepEqual(deltas, [-400n, -400n, -400n], label);
+      }
+    }
+  });
+});
+
+test('A stranger\'s many small token coins never stop a payment or raise its fee', async () => {
+  await withViteModules(async (mods) => {
+    const R = mods.walletMod.UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+    const T = 'c6'.repeat(32);
+    const own = [600n, 600n, 600n].map((value) => ({ value, tokenId: T }));
+    const small = (count, value) => [
+      { value: 601n, tokenId: T, transferRulesRoot: R },
+      ...Array.from({ length: count }, () => ({ value, tokenId: T, transferRulesRoot: R })),
+    ];
+    const run = async (tokenCoins) => {
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins });
+      const shop = mods.compilerGenericMod.compileContract(
+        'pragma edition "2026.2";\npragma optimizer "v2";\ncontract Shop { function take(n: Int) { require(n > 0); } }',
+        { contract: 'Shop', bindings: {} },
+      );
+      const prepared = await mods.contractCallMod.prepareVerifiedContractCall({
+        intent: {
+          artifact: shop,
+          method: 'take',
+          contractInputs: [],
+          outputs: [{ value: 1500n, asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, T), recipient: f.thirdPartyAddr }],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: f.wallet,
+        originSigner: null,
+        requestingOrigin: 'https://shop.test',
+      });
+      return prepared.summary.feeAtoms;
+    };
+    const fee = await run(own);
+    for (const [label, coins] of [['80 coins of 12', small(80, 12n)], ['300 coins of 3', small(300, 3n)]]) {
+      const got = await run([...coins, ...own]).catch((e) => assert.fail(`${label}: the user is stopped: ${e.message}`));
+      assert.equal(got, fee, `${label}: the user pays a higher fee`);
+    }
   });
 });

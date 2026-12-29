@@ -689,6 +689,71 @@ class ChronikV2Client {
     }
   }
 
+  /// The transfer rules root that a mined mint of [tokenIdHex] demands on every
+  /// coin, or `null` when the mint demands none or no mint is known. A token ID
+  /// commits to its mint script, so this proves the rules; a coin does not.
+  Future<String?> tokenMintRules(String tokenIdHex) async {
+    final id = tokenIdHex.toLowerCase();
+    if (!_hexHash.hasMatch(id)) return null;
+    final path = 'explorer/assets/${formatRpcHash(HEX.decode(id))}/events';
+    li.LotusAssetEventsResponse? page;
+    li.LotusAssetEvent? mint;
+    try {
+      // Copies with value 0 are events too, and anybody can make them before
+      // the first mint.
+      do {
+        final query = Uri(
+          queryParameters: {
+            'page_size': '100',
+            if (page != null) 'snapshot_token': page.snapshotToken,
+            if (page != null) 'cursor': page.nextCursor,
+          },
+        ).query;
+        page = li.LotusAssetEventsResponse.fromBuffer(
+          await _protobuf('$path?$query'),
+        );
+        mint = page.items
+            .where((event) => event.hasMintInput && event.mintedUnits != '0')
+            .firstOrNull;
+      } while (mint == null && page.nextCursor.isNotEmpty);
+    } on ChronikV2Exception catch (error) {
+      if (error.statusCode == 404) return null;
+      rethrow;
+    }
+    if (mint == null) return null;
+    final minted = await tx(mint.location.txid);
+    final script = minted.inputs
+        .where((input) => input.isMint && HEX.encode(input.prevOut.txid) == id)
+        .map((input) => HEX.encode(input.inputScript))
+        .firstOrNull;
+    final coins = [
+      for (final output in minted.outputs)
+        if (output != null &&
+            output.hasToken &&
+            !output.isBurn &&
+            output.value > BigInt.zero &&
+            HEX.encode(output.tokenId!) == id)
+          output,
+    ];
+    if (script == null || coins.isEmpty) return null;
+    // The minter may put any branch on the first coins. Only one that the mint
+    // script names is a rule.
+    return coins.first.branches
+        .map(HEX.encode)
+        .where(
+          (root) =>
+              script.contains(root) &&
+              coins.every(
+                (coin) => coin.paths.every(
+                  (path) =>
+                      path.length > 1 &&
+                      path.any((i) => HEX.encode(coin.branches[i]) == root),
+                ),
+              ),
+        )
+        .firstOrNull;
+  }
+
   /// Read a [ChronikFeeQuote] from one status response.
   /// The quote must match the reported authoritative tip, including its block
   /// ID when provided by the server.

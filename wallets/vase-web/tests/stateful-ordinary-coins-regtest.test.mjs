@@ -605,6 +605,78 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
         assert.deepEqual(all.tokenDeltas.map((d) => d.deltaAtoms), [-value], `${label}: the approval shows what the user pays`);
       }
     }
+
+    // The stranger sells real tokens that lie under the stranger's own rules, and first sends the user a few
+    // under them. Only the mint tells whether those are the token's rules.
+    const toll = compileContract(
+      `pragma edition "2026.2";
+pragma optimizer "v2";
+contract Toll<boss: PublicKey, shop: BranchRoot> {
+  function sell() { require(this.coin.branch(1) == bytes32(shop)); }
+  function release(signature: Signature) { require(checksig(signature, boss)); }
+}`,
+      { contract: 'Toll', bindings: { Toll: { boss: uint8ToHex(schnorr.getPublicKey(secret)), shop: shop.policy.root } } },
+    );
+    const TOLL = toll.policy.root;
+    const ruledSource = `pragma edition "2026.2";
+pragma optimizer "v2";
+token Ruled<rules: BranchRoot> {
+  function mint(amount: Amount) {
+    require(amount > 9);
+    for out in tx.outputs { if out.token_id == this.root { require(out.requires_branch(rules)); } }
+  }
+}`;
+    const openToken = compileContract(OPEN_MINT_TOKEN_SRC.replace('amount > 0', 'amount > 7'), { contract: 'TestA5Token', bindings: {} });
+    const ruledToken = compileContract(ruledSource, { contract: 'Ruled', bindings: { Ruled: { rules: TOLL } } });
+    for (const [i, [label, token, wanted]] of [
+      ['a token without rules', openToken, 1],
+      ['a token minted under these rules', ruledToken, 2],
+    ].entries()) {
+      const tokenId = token.policy.root;
+      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
+      const wallet = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: new Uint8Array(32).fill(80 + i),
+        checkpoint: { height: 1, hash: await rpc('getblockhash', [1]) },
+        indexer,
+        storeFor: () => memoryLotusWalletStore(),
+      });
+      wallets.push(wallet);
+      const addr = (await wallet.getReceiveAddress()).raw;
+      const root = net.lotusAddressRoot('regtest', addr);
+      await send([out(tokenId, 0n, [stranger])]); // an event of the token before its first mint
+      const lock = await send([out(null, 50_000_000n, [root]), out(tokenId, 7_000n, [TOLL, shop.policy.root])], token);
+      await send([out(tokenId, 10n, [TOLL, root])], token);
+      const prepared = await prepareVerifiedContractCall({
+        intent: {
+          artifact: shop,
+          method: 'take',
+          args: { n: 1 },
+          contractInputs: [
+            {
+              prevTxid: lock.rpcTxid,
+              prevIndex: 1,
+              spend: { path: [0, 1], witnesses: [{ artifact: toll, method: 'sell', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] },
+            },
+          ],
+          outputs: [
+            { value: 7_000n, asset: `${LOTUS_REGTEST_CAIP2}/lrc20:${tokenId}`, recipient: addr },
+            { value: 4_000_000n, recipient: strangerAddr },
+          ],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet,
+        originSigner: null,
+        requestingOrigin: 'https://shop.test',
+      });
+      assert.deepEqual(prepared.summary.tokenDeltas.map((d) => d.deltaAtoms), [7_000n], `${label}: the approval shows what the user buys`);
+      const sent = await prepared.execute({ broadcast: true });
+      await mine();
+      const mined = await rpc('getrawtransaction', [wireTxidToRpcHex(sent.txid), true]);
+      assert.ok(mined.confirmations >= 1);
+      const [bought] = decodeLotusTransaction(chain, hexToUint8(mined.hex)).outputs;
+      assert.equal(bought.branches.length, wanted, `${label}: the shop must sign for the ${bought.value} tokens the user paid for`);
+    }
   } finally {
     for (const wallet of wallets) wallet.dispose?.();
     await vite.close();

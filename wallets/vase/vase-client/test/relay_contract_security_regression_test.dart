@@ -282,6 +282,15 @@ void main() {
 
   setUp(() {
     fakeChronik = FakeChronik();
+    fakeChronik.assetMints[statefulMint.rootHex] =
+        FakeAssetMint(_hex('b3' * 32), statefulMint.methods.single.script, [
+          V2Output.token(
+            value: BigInt.from(1000),
+            tokenId: statefulMint.root,
+            ownerBranch: fixtureKey(66).branchRoot,
+            transferRulesBranch: statefulRules.root,
+          ),
+        ]);
     wallet = Wallet(
       fixtureKeys(),
       chronik: fakeChronik.client,

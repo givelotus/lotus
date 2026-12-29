@@ -21,6 +21,7 @@ import { createServer, request as httpRequest } from 'node:http';
 import { Readable } from 'node:stream';
 import { chronikOrigin, mainnetNode } from '../scripts/chronik-node.mjs';
 import { attachChronikWsProxy } from '../scripts/chronik-ws-proxy.mjs';
+import { ChronikClient } from '@givelotus/chronik-client';
 import { createLiveGateway, deploymentNetworkSetting } from '../scripts/live-server.mjs';
 import { hostedGatewayIdentity } from './connect-fixture.js';
 import { linkNetworkId, requestChainsHash } from '../src/link-network.js';
@@ -367,6 +368,27 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
   }
   assert.deepEqual(asked, [], 'and reaches no node');
   assert.equal((await request(without, '/node-profile')).status, 200);
+});
+
+test('the gateway serves the asset events that prove the transfer rules of a token', async () => {
+  const asked = [];
+  const gateway = createLiveGateway({ output: 'dist-live', hosted: true, networks: 'testnet', testnetProfileId: 'lotus-testnet',
+    paymentMarker: '<meta>', readIdentity: async () => ({ network: 'test' }),
+    fetchChronik: async path => { asked.push(path); return new Response('events'); } });
+  const statuses = [];
+  const client = new ChronikClient({ baseUrl: 'http://chronik.test', fetch: async url => {
+    const { pathname, search } = new URL(String(url));
+    statuses.push((await request(gateway, '/api/v1/chronik' + pathname + search)).status);
+    throw new Error('The answer is not needed.');
+  } });
+  for (const page of [{ pageSize: 100 }, { pageSize: 100, snapshotToken: 'aZ_-9', cursor: 'ab'.repeat(174) }]) {
+    await assert.rejects(client.explorerAssetEvents('ab'.repeat(32), page));
+  }
+  assert.deepEqual([...new Set(statuses)], [200], 'the wallet cannot read the mint of a token');
+  assert.match(asked.at(-1), /cursor=(?:ab){174}/);
+  for (const path of [asked[0] + '&other=1', asked[0].replace('/events', '/../x'), asked[0] + '/x']) {
+    assert.equal((await request(gateway, '/api/v1/chronik' + path)).status, 404, path);
+  }
 });
 
 test('one built wallet waits on testnet, opens mainnet by itself when its node answers, and never mixes the two', async () => {

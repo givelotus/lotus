@@ -3401,6 +3401,10 @@ export interface TokenRulesCoinLike {
  * Security invariant (B9): NEVER blindly trust `branches[0]` of an arbitrary
  * unowned page-supplied input coin as the token's transfer rules. A coin with
  * value 0 is ignored too: anybody can make one for any token, with any branches.
+ *
+ * Rules other than the universal ones are only a guess: the holder of any coin
+ * without rules can move it under a branch of their own next to the user's. Use
+ * them for the user's outputs only if the token's mint demands them.
  */
 export function inferTokenTransferRulesRoot(
   coin: TokenRulesCoinLike | null | undefined,

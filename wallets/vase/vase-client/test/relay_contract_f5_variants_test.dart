@@ -1769,6 +1769,171 @@ void main() {
     );
 
     test(
+      "A9: a shop's own rules on a 1-atom bait never encumber the tokens a user buys",
+      () async {
+        final shopJson = _buildPokeContractArtifactJson(
+          contractName: 'Shop',
+          scriptBytes: const [0x75, 0x51],
+        );
+        final shop = LotusContractArtifact.fromJson(shopJson);
+        final tollJson = _buildPokeContractArtifactJson(
+          contractName: 'Toll',
+          scriptBytes: const [0x75, 0x55, 0x51],
+        );
+        final toll = LotusContractArtifact.fromJson(tollJson);
+        final holderJson = _buildHolderWalletArtifactJson(
+          HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
+        );
+        final holder = LotusContractArtifact.fromJson(holderJson);
+        // The mint of a token without rules, and of one that demands `toll`.
+        final plainMint = Uint8List.fromList(const [0x75, 0x51]);
+        final ruledMint = Uint8List.fromList([0x20, ...toll.root, 0x75, 0x51]);
+
+        fakeChronik.confirmed.add(
+          FakeCoin(
+            _hex('99' * 32),
+            0,
+            V2Output.payment(
+              BigInt.from(500000),
+              wallet.keys.receiveKey.key.branchRoot,
+            ),
+            10,
+            0,
+          ),
+        );
+        await wallet.updateUtxosChronik();
+
+        for (final (label, mint, mintedUnder, wanted) in [
+          ('a token without rules', plainMint, null, 1),
+          ('an open mint used by the shop', plainMint, toll.root, 1),
+          ('a token with these rules', ruledMint, toll.root, 2),
+        ]) {
+          final tokenId = branchLeaf(mint);
+          V2Output coin(int value, List<Uint8List> branches) => V2Output(
+            flags: 1,
+            value: BigInt.from(value),
+            tokenId: tokenId,
+            branches: branches,
+            paths: [
+              [for (var i = 0; i < branches.length; i++) i],
+            ],
+          );
+          final lockTxid = _hex('b1' * 32);
+          final baitTxid = _hex('b2' * 32);
+          final chain = <String, V2Output>{
+            '${HEX.encode(lockTxid)}:0': coin(7000, [toll.root, shop.root]),
+            '${HEX.encode(baitTxid)}:0': coin(1, [toll.root, holder.root]),
+          };
+          fakeChronik.assetMints[HEX.encode(tokenId)] = FakeAssetMint(
+            _hex((identical(mint, plainMint) ? 'b3' : 'b4') * 32),
+            mint,
+            [
+              coin(8000, [?mintedUnder, fixtureKey(66).branchRoot]),
+            ],
+          );
+          Uint8List? wire;
+          final executor = RelayContractCallExecutor(
+            getWallet: () => wallet,
+            feePolicy: testFeePolicy,
+            seedBytesProvider: () => testSeedBytes,
+            resolveInputCoin: (t, i) async => chain['${HEX.encode(t)}:$i'],
+            broadcastRaw: (w, t) async {
+              wire = w;
+              return t;
+            },
+            approveContractCall: (s, summary) async => true,
+          );
+          final relay = _InMemoryRelay();
+          final manager = RelaySessionManager(
+            clientFactory: ({required bool allowLocalhost}) =>
+                RelaySessionClient(
+                  role: RelayRole.wallet,
+                  allowLocalhost: allowLocalhost,
+                  webSocketFactory: relay.connect,
+                ),
+          )..setRequestExecutor(executor.execute);
+          final established = await _establishSession(
+            relay: relay,
+            manager: manager,
+          );
+          Map<String, Object?> poke(Map<String, Object?> artifact) => {
+            'artifact': artifact,
+            'method': 'poke',
+            'args': {'x': '1'},
+          };
+          final outcome = await manager.handleIncomingRequest(
+            established.session,
+            {
+              'jsonrpc': '2.0',
+              'id': 'a9-bait',
+              'method': 'wallet_fulfillIntent',
+              'params': {
+                'caip2': constants.walletProfileId(wallet.network),
+                'broadcast': true,
+                'intent': {
+                  'kind': 'contractCall',
+                  'artifact': shopJson,
+                  'method': 'poke',
+                  'args': {'x': '1'},
+                  'contractInputs': [
+                    {
+                      'prevTxid': wireTxidBytesToRpcHex(lockTxid),
+                      'prevIndex': 0,
+                      'spend': {
+                        'path': [0, 1],
+                        'witnesses': [poke(tollJson), poke(shopJson)],
+                      },
+                    },
+                    {
+                      'prevTxid': wireTxidBytesToRpcHex(baitTxid),
+                      'prevIndex': 0,
+                      'spend': {
+                        'path': [0, 1],
+                        'witnesses': [
+                          poke(tollJson),
+                          {
+                            'artifact': holderJson,
+                            'method': 'spend',
+                            'args': {'sig': null},
+                          },
+                        ],
+                      },
+                    },
+                  ],
+                  'outputs': [
+                    {
+                      'value': '7001',
+                      'tokenId': HEX.encode(tokenId),
+                      'recipient': wallet.keys.receiveKey.key
+                          .address(wallet.network)
+                          .encode(),
+                    },
+                  ],
+                },
+              },
+            },
+          );
+          expect(
+            outcome.isOk,
+            isTrue,
+            reason: '$label: ${outcome.errorMessage}',
+          );
+          final bought = V2Transaction.decode(
+            wire!,
+          ).outputs.firstWhere((o) => o.hasToken);
+          expect(
+            bought.branches,
+            hasLength(wanted),
+            reason:
+                "$label: the shop must sign for ${bought.value} of the user's tokens",
+          );
+          await established.dapp.close();
+          await manager.revokeAll();
+        }
+      },
+    );
+
+    test(
       'A1 regtest: real lotusd v20.0.0 refuses Variant H under 1-atom allowance and mines honest cancel',
       () async {
         final candidates = <String>[

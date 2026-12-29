@@ -1474,39 +1474,61 @@ function collectReferencedTokenIds({
  *
  * A token without rules can also be held under the standard rules, and anybody can send the user
  * such coins. Which of the two forms a payment takes is this wallet's choice, but a contract may accept
- * only one of them. So when a contract refuses the call, each such token is tried in the other form,
- * for as long as that gets the call past the contract that refused.
+ * only one of them. So when a contract refuses the call, the tokens are tried in the other form: one of
+ * them, then two, and so on. What gets the call further is kept.
  */
 export async function prepareVerifiedContractCall(call) {
-  const wantedTokenRules = new Map();
-  const attempt = async () => {
+  let wantedTokenRules = new Map();
+  let combinationsLeft = MAX_TOKEN_COMBINATIONS;
+  const attempt = async (wanted) => {
     const chosenTokenRules = new Map();
     try {
-      return { prepared: await prepareContractCall({ ...call, wantedTokenRules, chosenTokenRules }) };
+      return { prepared: await prepareContractCall({ ...call, wantedTokenRules: wanted, chosenTokenRules }) };
     } catch (error) {
       return { error, chosenTokenRules, refusedAt: error?.refusedAt };
     }
   };
-  const first = await attempt();
+  const first = await attempt(wantedTokenRules);
   let last = first;
   let progress = true;
-  while (last.refusedAt !== undefined && progress) {
+  while (last.refusedAt && progress) {
     progress = false;
-    for (const [tokenId, rules] of last.chosenTokenRules) {
-      const before = new Map(wantedTokenRules);
-      wantedTokenRules.set(tokenId, rules ? undefined : UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
-      const next = await attempt();
-      if (next.prepared || next.refusedAt > last.refusedAt) {
+    for (const tokens of subsetsBySize([...last.chosenTokenRules])) {
+      if (tokens.length > 1 && combinationsLeft-- <= 0) break;
+      const wanted = new Map(wantedTokenRules);
+      for (const [tokenId, rules] of tokens) {
+        wanted.set(tokenId, rules ? undefined : UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
+      }
+      const next = await attempt(wanted);
+      if (next.prepared || (next.refusedAt && isFurther(next.refusedAt, last.refusedAt))) {
+        wantedTokenRules = wanted;
         last = next;
         progress = true;
         break;
       }
-      wantedTokenRules.clear();
-      for (const [tid, wanted] of before) wantedTokenRules.set(tid, wanted);
     }
   }
   if (last.prepared) return last.prepared;
   throw first.error;
+}
+
+/** Every combination of six tokens. A page whose contract always refuses must not hang the wallet. */
+const MAX_TOKEN_COMBINATIONS = 64;
+
+function* subsetsBySize(items) {
+  const pick = function* (from, size) {
+    if (size === 0) yield [];
+    for (let i = from; i <= items.length - size && size > 0; i++) {
+      for (const rest of pick(i + 1, size - 1)) yield [items[i], ...rest];
+    }
+  };
+  for (let size = 1; size <= items.length; size++) yield* pick(0, size);
+}
+
+/** Compares two `refusedAt`: [contract run, input, witness, byte of the script]. */
+function isFurther(a, b) {
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && a[i] > b[i];
 }
 
 /**
@@ -1745,6 +1767,9 @@ async function prepareContractCall({
   const preparedInputs = [];
   const allMethodNames = new Set();
   const tokenRulesByTokenId = new Map();
+  const tokenHasRules = async (tokenId, rules) =>
+    rules.toLowerCase() === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ||
+    (typeof wallet.tokenHasTransferRules === 'function' && (await wallet.tokenHasTransferRules(tokenId, rules)));
 
   for (let i = 0; i < contractInputs.length; i++) {
     const rawInput = contractInputs[i];
@@ -1882,13 +1907,14 @@ async function prepareContractCall({
     }
 
     // Track token transfer rules root only when wallet owns the other branch or one
-    // branch is UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT (shared B9 rule).
+    // branch is UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT (shared B9 rule), and the token's mint agrees:
+    // the page can send the user a coin under rules of its own and list it here.
     const inferredTokenRules = inferTokenTransferRulesRoot(
       resolvedCoin,
       ownsRoot,
       UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
     );
-    if (inferredTokenRules) {
+    if (inferredTokenRules && (await tokenHasRules(resolvedCoin.tokenId, inferredTokenRules))) {
       tokenRulesByTokenId.set(resolvedCoin.tokenId, inferredTokenRules);
     }
 
@@ -2281,7 +2307,12 @@ async function prepareContractCall({
 
   // Record any transfer rules roots discovered on selected wallet token coins.
   for (const sc of selectedCoins) {
-    if (sc.tokenId && sc.transferRulesRoot && !tokenRulesByTokenId.has(sc.tokenId)) {
+    if (
+      sc.tokenId &&
+      sc.transferRulesRoot &&
+      !tokenRulesByTokenId.has(sc.tokenId) &&
+      (await tokenHasRules(sc.tokenId, sc.transferRulesRoot))
+    ) {
       tokenRulesByTokenId.set(sc.tokenId, sc.transferRulesRoot.toLowerCase());
     }
   }
@@ -2412,7 +2443,7 @@ async function prepareContractCall({
           const detail = err instanceof Error ? err.message : String(err);
           throw Object.assign(
             new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`, { cause: err }),
-            { refusedAt: i },
+            { refusedAt: [0, i, j, err?.byteOffset ?? 0] },
           );
         }
         verifiedChecks.push({ id: check.id, kind: check.kind, passed: true });
@@ -2532,7 +2563,7 @@ async function prepareContractCall({
               { cause: err },
             ),
             // Every wallet check runs before the first contract.
-            { refusedAt: preparedInputs.length + i },
+            { refusedAt: [1, i, j, err?.byteOffset ?? 0] },
           );
         }
       } finally {

@@ -115,6 +115,8 @@ export interface LotusAssetMetadataRecord {
 export interface LotusIndexer extends LotusCoinReader {
   /** Return verified on-chain asset metadata when the node publishes it. */
   getAssetMetadata?(tokenId: string): Promise<LotusAssetMetadataRecord | undefined>;
+  /** The transfer rules root that a mined mint of the token demands on every coin, if it does. */
+  tokenMintRules?(tokenId: string): Promise<string | undefined>;
   /** Return outputs of a confirmed transaction for deterministic contract recovery. */
   listTransactionOutputs?(txid: string): Promise<readonly LotusTxOutputSummary[]>;
   /** Look up an output (confirmed or mempool) by branch root + outpoint. */
@@ -904,6 +906,38 @@ export function chronikLotusIndexer(params: {
       } catch {
         return undefined;
       }
+    },
+    async tokenMintRules(tokenId) {
+      if (!hash.test(tokenId)) return undefined;
+      let page: Awaited<ReturnType<typeof chronik.explorerAssetEvents>> | undefined;
+      let mint: string | undefined;
+      try {
+        // Copies with value 0 are events too, and anybody can make them before the first mint.
+        do {
+          page = await chronik.explorerAssetEvents(tokenId, {
+            pageSize: 100,
+            ...(page?.nextCursor ? { snapshotToken: page.snapshotToken, cursor: page.nextCursor } : {}),
+          });
+          mint = page.items.find((event) => event.hasMintInput && event.mintedUnits !== "0")?.location?.txid;
+        } while (!mint && page.nextCursor);
+      } catch (error) {
+        if (error instanceof ChronikHttpError && error.status === 404) return undefined;
+        throw error;
+      }
+      if (!mint) return undefined;
+      const [tx, outputs] = await Promise.all([
+        chronik.tx(chronik.coreHashFromDigest(mint)),
+        this.listTransactionOutputs!(mint),
+      ]);
+      const mintId = chronik.coreHashFromDigest(tokenId);
+      const script = tx.inputs.find((input) => input.isMint && input.prevOut.txid === mintId)?.inputScript;
+      const coins = outputs.filter((o) => o.tokenId === tokenId && o.value > 0n && !o.burn);
+      // The minter may put any branch on the first coins. Only one that the mint script names is a rule.
+      return coins[0]?.branches.find(
+        (root) =>
+          script?.includes(root) &&
+          coins.every((o) => o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === root)))
+      );
     },
     async listTransactionOutputs(txid) {
       if (!hash.test(txid)) return [];
