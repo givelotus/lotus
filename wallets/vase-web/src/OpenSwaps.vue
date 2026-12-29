@@ -21,26 +21,36 @@ const openSwaps = ref(openSwapNotice(listAllSwaps(), props));
 let mounted = true;
 let timer;
 let lastSwapCheckMs = 0;
-let opening;
+// The Lotus wallet, and every opening of it that still runs.
+let lotusWallet;
+let lastOpeningMs = 0;
+const openings = new Set();
 // What the last check of each pair of chains found. A pair whose check still runs is not in here.
 const swapChecksRunning = new Set();
 const swapErrors = new Map();
 
-/** The Lotus wallet, for the swaps that need it. One that does not open in time is tried again at the next check. */
-function openWallet() {
+/** Whether `ms` went by since `then`, also when the clock of the computer was put back in between. */
+const isOver = (then, ms) => Math.abs(Date.now() - then) >= ms;
+
+/**
+ * The Lotus wallet, for the swaps that need it. A check waits a minute for it, but the opening goes on:
+ * a slow server needs longer, and a later check uses what it opened. One that hangs is not the last:
+ * another one starts after 1, 2, 4, ... minutes.
+ */
+async function openWallet() {
+  if (lotusWallet) return lotusWallet;
+  if (openings.size === 0 || isOver(lastOpeningMs, SWAP_CHECK_MS * 2 ** (openings.size - 1))) {
+    lastOpeningMs = Date.now();
+    const opening = import('./live-wallet.js').then(({ openVaseWallet }) => openVaseWallet(props.seed, ({ checkpoint }) => {
+      if (!mounted || checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
+    })).then((opened) => (lotusWallet ??= opened)).finally(() => openings.delete(opening));
+    openings.add(opening);
+  }
   let giveUp;
-  opening ??= Promise.race([
-    import('./live-wallet.js').then(({ openVaseWallet }) => openVaseWallet(props.seed, ({ checkpoint }) => {
-      if (checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
-    })),
-    new Promise((_, reject) => {
-      giveUp = setTimeout(() => reject(new Error('The Lotus network does not answer. Vase tries again.')), SWAP_CHECK_MS);
-    }),
-  ]).catch((err) => {
-    opening = undefined;
-    throw err;
-  }).finally(() => clearTimeout(giveUp));
-  return opening;
+  const noAnswer = new Promise((_, reject) => {
+    giveUp = setTimeout(() => reject(new Error('The Lotus network does not answer. Vase tries again.')), SWAP_CHECK_MS);
+  });
+  return Promise.race([...openings, noAnswer]).finally(() => clearTimeout(giveUp));
 }
 
 /** Each pair of chains is checked by itself: a server that never comes to an end holds up only its own swaps. */
@@ -109,7 +119,7 @@ async function checkSwapsOfPair(onlyPair) {
 }
 
 function tick() {
-  if (Date.now() - lastSwapCheckMs >= SWAP_CHECK_MS) void checkExpiredCrossChainSwaps();
+  if (isOver(lastSwapCheckMs, SWAP_CHECK_MS)) void checkExpiredCrossChainSwaps();
   else showSwaps();
 }
 function onLedgerChanged(event) {

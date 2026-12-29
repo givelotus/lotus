@@ -5,7 +5,8 @@ import { openSwapNotice, swapPair } from '../src/open-swaps.js';
 /**
  * The page of an unlocked Vase: the real check of the open swaps and what it shows, with a clock of
  * its own. Only the chain code (`rpc`), the ledger and the Lotus wallet are given. `lotusWallet` is a
- * promise, so one that never settles is a Lotus server that never answers.
+ * promise, so one that never settles is a Lotus server that never answers; or a function of `wait`,
+ * called for each opening, where `wait(ms)` lasts so long by the clock of the page.
  */
 export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes = 0 }) {
   // The check was on the home page (LiveWallet.vue) before it got a component of its own.
@@ -22,17 +23,20 @@ export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes
     : cut('const SWAP_CHECK_MS', '\n</script>');
   let clock = Date.now();
   let tick;
+  let timers = [];
+  const wait = (ms) => new Promise((done) => timers.push({ at: clock + ms, fn: done }));
   const checks = [];
   const env = {
     props: { seed, checkpoint: '', lockMinutes }, listAllSwaps, swapPair, openSwapNotice, ref: (value) => ({ value }), console: { error() {} },
-    currentNetwork: () => ({ id: 'regtest' }), liveWallet: Promise.resolve({ openVaseWallet: () => lotusWallet }),
+    currentNetwork: () => ({ id: 'regtest' }), liveWallet: Promise.resolve({ openVaseWallet: () => (typeof lotusWallet === 'function' ? lotusWallet(wait) : lotusWallet) }),
     rpc: { resolveConfiguredForeignEndpoints: () => ({}), ...rpc, refundExpiredSwaps: (options) => {
       const check = rpc.refundExpiredSwaps(options);
       checks.push(check);
       return check;
     } },
     Date: { now: () => clock }, document: { hidden: false }, setInterval: (fn) => { tick = fn; }, clearInterval() {},
-    setTimeout: (fn, ms) => setTimeout(fn, ms).unref(), // never keeps the test running
+    setTimeout: (fn, ms) => { timers.push({ at: clock + ms, fn }); return fn; },
+    clearTimeout: (fn) => { timers = timers.filter((timer) => timer.fn !== fn); },
     onMounted: (fn) => fn(), onBeforeUnmount() {}, window: { addEventListener() {} }, SWAP_LEDGER_STORAGE_KEY: '', WALLET_STATE_DIRTY_EVENT: '',
     balance: { value: 0n }, updateHistory: async () => {}, BACKGROUND_POLL_MS: 12_000, busy: { value: false },
   };
@@ -46,12 +50,18 @@ export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes
     minutes: async (n = 1, patience = 60_000) => {
       for (let i = 0; i < n * 6; i += 1) {
         clock += 12_000;
+        const due = timers.filter((timer) => timer.at <= clock);
+        timers = timers.filter((timer) => timer.at > clock);
+        for (const { fn } of due) fn();
+        await delay(0);
         tick();
         await delay(5);
       }
       await Promise.race([Promise.allSettled(checks), delay(patience, undefined, { ref: false })]);
       await delay(5);
     },
+    /** The clock of the computer is put `ms` ahead, or back. */
+    putClock: (ms) => { clock += ms; },
     notice: () => page.open.value,
     problem: () => page.shown.value,
   };

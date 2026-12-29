@@ -24,6 +24,7 @@ import {
   CROSS_CHAIN_RPC_METHODS as SDK_CROSS_CHAIN_RPC_METHODS,
   buildBitcoinFamilyHtlcScript,
   computeSwapDeadlines,
+  isSwapStepOpen,
   getMultiChainAccounts,
   htlcClaim,
   htlcCreateLock,
@@ -2656,6 +2657,53 @@ test('A3b: who started a swap is told to claim on the site, because Vase does no
   const untilTb = openSwapNotice([started], early);
   assert.ok(untilTb.includes(`claim them on the site where you started the swap, before ${at(T_B)} UTC`) && !/Vase finishes/.test(untilTb), `A3b who started it is told that Vase does it: ${untilTb}`);
   assert.doesNotMatch(openSwapNotice([started], { now: () => (T_B + 60) * 1000 }), /on the site/);
+});
+
+test('A3b: until the time that Vase names, it takes the claim of who started the swap', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  for (const responderChain of ['bitcoin', 'dogecoin', 'lotus']) {
+    const initiatorChain = responderChain === 'lotus' ? 'bitcoin' : 'lotus';
+    const swap = { swapId: 'a', role: 'initiator', state: 'initiator_locked', lockChain: initiatorChain, initiatorChain, responderChain, initiatorRefundUnix: T_A, responderRefundUnix: T_B };
+    const notice = openSwapNotice([swap], { now: () => (T_B - 86_400) * 1000 });
+    const named = Date.parse(`${/started the swap, before (.*?) UTC/.exec(notice)[1].replace(' ', 'T')}Z`) / 1000;
+    const { initiatorClaim } = computeSwapDeadlines({ initiatorChain, responderChain, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B });
+    // The clock of a chain is never ahead of the clock on the wall.
+    assert.ok(isSwapStepOpen(initiatorClaim, named - 1), `A3b ${responderChain}: Vase says to claim before ${named} and refuses it from ${initiatorClaim.closesAt} on`);
+    assert.ok(initiatorClaim.closesAt - named < 60);
+  }
+});
+
+test('A3b: a clock that is put back never stops the reading of the account copy, nor the session of the extension', () => {
+  // Without the copy this device does not know a swap that another one locked; without the session Vase locks itself.
+  const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const DAY_MS = 86_400_000;
+  const skips = new Function('force', 'cloudReconcileInFlight', 'now', 'lastCloudReconcileAt', `return ${/if \((!force && .*)\) return null;/.exec(access)[1]};`);
+  assert.equal(skips(false, false, 5 * DAY_MS, 5 * DAY_MS - 1_000), true);
+  assert.equal(skips(false, false, 4 * DAY_MS, 5 * DAY_MS), false, 'A3b clock put back a day: the account copy is not read for a day');
+  const touches = new Function('isExtensionOrigin', 'currentMs', 'lastExtensionSessionTouchMs', 'EXTENSION_SESSION_TOUCH_THROTTLE_MS', `return ${/if \((isExtensionOrigin && .*)\) \{\n\s*lastExtensionSessionTouchMs = currentMs/.exec(access)[1]};`);
+  assert.equal(touches(true, 5 * DAY_MS, 5 * DAY_MS - 1, 1_000), false);
+  assert.equal(touches(true, 4 * DAY_MS, 5 * DAY_MS, 1_000), true, 'A3b clock put back a day: the session of the extension ends');
+});
+
+test('A3b: with several open swaps Vase names a time that is right for all of them', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const HOUR = 3600;
+  const swap = (from, to, more) => ({ swapId: `${from}`, role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: from, initiatorRefundUnix: to, ...more });
+  const long = swap(T_B, T_B + 96 * HOUR);
+  const short = swap(T_B + 6 * HOUR, T_B + 12 * HOUR);
+  const early = { now: () => (T_B - HOUR) * 1000 };
+  for (const swaps of [[long, short], [short, long]]) {
+    assert.ok(openSwapNotice(swaps, early).includes(`between ${at(T_B)} UTC and ${at(T_B + 12 * HOUR)} UTC`), `A3b several swaps: ${openSwapNotice(swaps, early)}`);
+    assert.ok(openSwapNotice(swaps, { ...early, locked: true }).includes(`After ${at(T_B + 12 * HOUR)} UTC the other side`));
+  }
+  // One is due now, and the time of the other one ends first.
+  assert.ok(openSwapNotice([long, short], { now: () => (T_B + HOUR) * 1000 }).includes(`After ${at(T_B + 12 * HOUR)} UTC the other side`));
+  // A swap of the user's own start has no such end; one whose end is over says nothing about the others.
+  const own = swap(0, 0, { role: 'initiator', state: 'initiator_locked', initiatorRefundUnix: T_B - 2 * HOUR, responderRefundUnix: T_B - 24 * HOUR });
+  const over = swap(T_B - 48 * HOUR, T_B - 24 * HOUR);
+  for (const swaps of [[own, short], [over, short]]) assert.ok(openSwapNotice(swaps, early).includes(`After ${at(T_B + 12 * HOUR)} UTC the other side`), openSwapNotice(swaps, early));
+  assert.ok(openSwapNotice([over], early).includes(`After ${at(T_B - 24 * HOUR)} UTC the other side`));
 });
 
 test('A3b: Vase says that our coins are still locked when the other side took theirs back', async () => {

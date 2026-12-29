@@ -1,8 +1,23 @@
 // What Vase shows and checks while coins of the user are in an open cross-chain swap.
+import { computeSwapDeadlines } from '@givelotus/browser-connect/wallet';
 
 /** The two chains of a swap. Swaps of one pair are checked one after the other. */
 export function swapPair(swap) {
   return [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''].sort().join('|');
+}
+
+/** Until when the claim of the user who started the swap is taken: earlier than the refund of the other side. */
+function claimCloses(swap) {
+  try {
+    return computeSwapDeadlines({
+      initiatorChain: swap.initiatorChain,
+      responderChain: swap.responderChain,
+      initiatorRefundTimeUnix: swap.initiatorRefundUnix,
+      responderRefundTimeUnix: swap.responderRefundUnix,
+    }).initiatorClaim.closesAt;
+  } catch {
+    return swap.responderRefundUnix; // a record of an older Vase without the two chains
+  }
 }
 
 /** The swaps in which coins of the user wait for Vase, the most urgent one first. */
@@ -18,7 +33,7 @@ function waitingSwaps(swaps, now) {
       // From here on the other side can take back the coins that Vase claims for the user.
       const to = (isResponder ? s.initiatorRefundUnix : isClaiming && s.counterparty?.refundTimeUnix) || Infinity;
       // The user who started the swap claims on the site. Vase does not know the lock of the other side before that.
-      const claimBefore = !isResponder && !isNow && !s.counterparty ? (s.responderRefundUnix ?? from) : 0;
+      const claimBefore = !isResponder && !isNow && !s.counterparty ? (claimCloses(s) ?? from) : 0;
       return { from, to, isNow, claimBefore: claimBefore * 1000 > now() ? claimBefore : 0 };
     })
     .sort((a, b) => Number(b.isNow) - Number(a.isNow) || (a.isNow ? a.to - b.to : a.from - b.from));
@@ -39,7 +54,10 @@ export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = D
   const date = (unix) => `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
   const open = waitingSwaps(swaps, now);
   if (open.length === 0) return '';
-  const [{ from, to, isNow, claimBefore }] = open;
+  const [{ from, isNow, claimBefore }] = open;
+  // One time for all of them: it ends with the first swap whose other coins can be taken back.
+  const ends = open.map((s) => s.to).filter((end) => end * 1000 > now());
+  const to = ends.length > 0 ? Math.min(...ends) : open[0].to;
   const [subject, them] = open.length === 1 ? ['an open swap', 'it'] : [`${open.length} open swaps`, 'them'];
   const toClaim = Math.min(...open.map((s) => s.claimBefore || Infinity));
   return [

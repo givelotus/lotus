@@ -1314,7 +1314,7 @@ async function reconcileCloudAccountState({ force = false } = {}) {
   const rec = accountRecord.value;
   if (!snap || !sess?.credential || !activeSeed || !rec || rec.deleted) return null;
   const now = Date.now();
-  if (!force && (cloudReconcileInFlight || now - lastCloudReconcileAt < 30_000)) return null;
+  if (!force && (cloudReconcileInFlight || Math.abs(now - lastCloudReconcileAt) < 30_000)) return null;
   cloudReconcileInFlight = true;
   lastCloudReconcileAt = now;
   try {
@@ -1478,7 +1478,7 @@ function resetTimer() {
     const currentMs = Date.now();
     const currentTimeout = activeAutoLockTimeoutMs();
     deadline = currentMs + currentTimeout;
-    if (isExtensionOrigin && currentMs - lastExtensionSessionTouchMs >= EXTENSION_SESSION_TOUCH_THROTTLE_MS) {
+    if (isExtensionOrigin && Math.abs(currentMs - lastExtensionSessionTouchMs) >= EXTENSION_SESSION_TOUCH_THROTTLE_MS) {
       lastExtensionSessionTouchMs = currentMs;
       void touchExtensionVaultSession({
         checkpoint: checkpoint.value,

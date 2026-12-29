@@ -2211,11 +2211,11 @@ test(
 );
 
 /** The thief locks 1 XPI, the victim answers on `chain`; the page is silent after that. */
-async function lockBothSides(env, { chain, amount, thiefKey, victimKey, depth, relock = async (txid) => txid }) {
+async function lockBothSides(env, { chain, amount, thiefKey, victimKey, depth, relock = async (txid) => txid, ourDays = 3, theirDays = 6 }) {
   const { btc, A, V, mineL, lMined, now, prep, lockT, cp } = env;
   const t = await now();
-  const TA = t + 6 * DAY;
-  const TB = t + 3 * DAY;
+  const TA = t + theirDays * DAY;
+  const TB = t + ourDays * DAY;
   const s = await prep(A, 'lotus');
   const H = s.hashLockHex;
   await A.wallet.sync();
@@ -3154,6 +3154,91 @@ test(
       assert.equal(await lUnspent(x.xpiLock), false, 'the thief can no longer take the XPI back');
     } finally {
       chronik?.stop();
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: with two open swaps, who opens Vase in the time that it names gets the coins of both',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, warp, mineL, lUnspent, lMined } = env;
+      const swap = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 };
+      const long = await lockBothSides(env, { ...swap, ourDays: 3, theirDays: 7 });
+      const short = await lockBothSides(env, { ...swap, ourDays: 3.25, theirDays: 4 });
+      const vase = openVase(env, V);
+      await vase.minutes(1);
+      const [, from, to] = /unlock it between (.*?) UTC and (.*?) UTC/.exec(vase.notice()).map((date) => Date.parse(`${date.replace(' ', 'T')}Z`) / 1000);
+      assert.ok(from < to);
+
+      // Both locks are taken, and the user comes back an hour before the end of the time that Vase named.
+      await thiefClaims(env, long);
+      await thiefClaims(env, short);
+      if (to > short.TA) {
+        await warp(short.TA);
+        const { refunded } = await A.auto();
+        assert.equal(await lMined(refunded.find((r) => r.swapId === short.swapId).txid), true);
+      }
+      await warp(to - 3600);
+      await openVase(env, V).minutes(2);
+      await mineL(1);
+      await openVase(env, V).minutes(2);
+      assert.deepEqual([long, short].map((x) => V.rec(x.swapId).state), ['claimed', 'claimed'], `A3b two swaps, one time named: the thief took our BTC and their own XPI back. Vase said "${vase.notice()}"`);
+      assert.equal(await lUnspent(long.xpiLock), false);
+      assert.equal(await lUnspent(short.xpiLock), false);
+      assert.equal((await btc.rpc('getrawmempool')).length, 0);
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: an open Vase goes on checking its swaps when the clock of the computer is put back',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V, mineL, lUnspent } = env;
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      const vase = openVase(env, V);
+      await vase.minutes(1);
+      const before = vase.checks.length;
+      vase.putClock(-DAY * 1000);
+      await thiefClaims(env, x);
+      await vase.minutes(3);
+      await mineL(1);
+      assert.equal(await lUnspent(x.xpiLock), false, `A3b clock put back a day: our XPI is not claimed, ${vase.checks.length - before} checks in 3 minutes`);
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: a Lotus wallet that needs longer than one check to open is used as soon as it is open',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V, mineL, lUnspent } = env;
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      await thiefClaims(env, x);
+      let openings = 0;
+      const vase = openVase(env, V, async (wait) => {
+        openings += 1;
+        if (openings === 1) return new Promise(() => {}); // the first one hangs for ever
+        await wait(200_000);
+        return V.wallet;
+      });
+      await vase.minutes(8);
+      await mineL(1);
+      assert.equal(await lUnspent(x.xpiLock), false, `A3b slow Lotus wallet: opened ${openings} times in 8 minutes and never used, our XPI is not claimed`);
+      assert.ok(openings <= 4, `a slow server is not asked for more and more wallets at once, got ${openings}`);
+    } finally {
       await env.stopAll();
     }
   },
