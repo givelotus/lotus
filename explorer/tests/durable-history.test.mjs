@@ -14,7 +14,7 @@ const good={...identity,from:range.from,to:range.to,interval:range.interval,econ
   revision:'1',source_revision:'1',as_of:{height:snapshot.height,block_id:snapshot.tip},last_observed_source_tip:{height:snapshot.height,block_id:snapshot.tip},
   fresh:true,coverage:{from_height:'0',through_height:'1',complete:true,scope:'canonical_confirmed'},timestamp_from:timestamp,timestamp_through:timestamp,
   totals:{...facts,block_count:'2',burn_known_blocks:'2'},
-  items:[{...facts,block_count:'1',burn_known_blocks:'1',first_height:'1',last_height:'1',first_time:timestamp,last_time:timestamp,bucket_start:'2026-12-03T00:00:00Z',sum_difficulty_scaled:'100',provisional:false}],
+  items:[{...facts,block_count:'1',burn_known_blocks:'1',first_height:'1',last_height:'1',first_time:timestamp,last_time:timestamp,bucket_start:'2026-12-03T00:00:00Z',sum_difficulty_scaled:'100',hashrate_hs:null,provisional:false}],
   sources:{electricity:{revision:'1',observations:baseline.electricity,health},efficiency:{revision:'1',observations:baseline.efficiency,health:{status:'baseline',fresh:false,failures:'0'}}}};
 test('durable adapter verifies exact canonical bucket geometry and nonzero revision',()=>{
   const check=series=>durableSeries(series,identity,snapshot,range);

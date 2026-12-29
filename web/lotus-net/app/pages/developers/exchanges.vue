@@ -137,6 +137,7 @@ const networkPins = computed(() => [
       <li>{{ t('exchangesPage.readiness.item2') }}</li>
       <li>{{ t('exchangesPage.readiness.item3') }}</li>
       <li>{{ t('exchangesPage.readiness.item4') }}</li>
+      <li>{{ t('exchangesPage.readiness.item5') }} <a href="/developers/specs/monetary/#coin-expiry">{{ t('whyLotus.builtHere.expiry.link') }}</a></li>
     </ul>
   </main>
 </template>

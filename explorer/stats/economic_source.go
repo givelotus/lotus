@@ -41,23 +41,32 @@ type economicFact struct {
 func decimal(n *big.Int) *string { s := n.String(); return &s }
 
 func compactTarget(bits uint32) (*big.Int, error) {
+	target := new(big.Int)
+	if err := setCompactTarget(target, new(big.Int), bits); err != nil {
+		return nil, err
+	}
+	return target, nil
+}
+
+// setCompactTarget decodes bits into target. encoded is scratch space.
+func setCompactTarget(target, encoded *big.Int, bits uint32) error {
 	exponent := int(bits >> 24)
 	mantissa := bits & 0x7fffff
 	if mantissa == 0 || bits&0x800000 != 0 {
-		return nil, errors.New("invalid native compact target")
+		return errors.New("invalid native compact target")
 	}
-	target := new(big.Int).SetUint64(uint64(mantissa))
+	target.SetUint64(uint64(mantissa))
 	if exponent <= 3 {
 		target.Rsh(target, uint(8*(3-exponent)))
 	} else {
 		target.Lsh(target, uint(8*(exponent-3)))
 	}
 	if target.Sign() <= 0 || target.BitLen() > 256 {
-		return nil, errors.New("invalid native compact target")
+		return errors.New("invalid native compact target")
 	}
 	// Require canonical compact representation, as native target decoding does.
 	length := (target.BitLen() + 7) / 8
-	encoded := new(big.Int).Set(target)
+	encoded.Set(target)
 	if length <= 3 {
 		encoded.Lsh(encoded, uint(8*(3-length)))
 	} else {
@@ -69,20 +78,45 @@ func compactTarget(bits uint32) (*big.Int, error) {
 		length++
 	}
 	if word|uint32(length)<<24 != bits {
-		return nil, errors.New("noncanonical native compact target")
+		return errors.New("noncanonical native compact target")
 	}
-	return target, nil
+	return nil
 }
 
 func targetFacts(bits uint32) (*big.Int, *big.Int, error) {
-	target, err := compactTarget(bits)
-	if err != nil {
+	var m targetMath
+	if err := m.set(bits); err != nil {
 		return nil, nil, err
 	}
-	diffOne, _ := compactTarget(0x1d00ffff)
-	work := new(big.Int).Quo(new(big.Int).Lsh(big.NewInt(1), 256), new(big.Int).Add(target, big.NewInt(1)))
-	difficulty := new(big.Int).Quo(new(big.Int).Mul(diffOne, big.NewInt(difficultyScale)), target)
-	return work, difficulty, nil
+	return &m.work, &m.difficulty, nil
+}
+
+var (
+	twoTo256            = new(big.Int).Lsh(big.NewInt(1), 256)
+	difficultyNumerator = func() *big.Int {
+		one, _ := compactTarget(0x1d00ffff)
+		return one.Mul(one, big.NewInt(difficultyScale))
+	}()
+	bigOne = big.NewInt(1)
+)
+
+// targetMath works out a target's expected work and scaled difficulty. Reusing
+// one for many blocks allocates nothing.
+type targetMath struct {
+	work, difficulty   big.Int
+	target, a, scratch big.Int
+}
+
+// set leaves both at zero for an invalid target.
+func (m *targetMath) set(bits uint32) error {
+	if err := setCompactTarget(&m.target, &m.scratch, bits); err != nil {
+		m.work.SetInt64(0)
+		m.difficulty.SetInt64(0)
+		return err
+	}
+	m.work.QuoRem(twoTo256, m.a.Add(&m.target, bigOne), &m.scratch)
+	m.difficulty.QuoRem(difficultyNumerator, &m.target, &m.scratch)
+	return nil
 }
 
 func (s source) checkPinnedEnvelope(obs observation, token string, pbSnap *chronikpb.LotusSnapshot, pbCov *chronikpb.LotusCoverage) error {

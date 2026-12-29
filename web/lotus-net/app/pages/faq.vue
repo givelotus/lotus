@@ -22,6 +22,7 @@ const faqItems = computed(() => [
   { id: 'vs-stablecoins', question: t('getStarted.faq.vsStablecoins.question') },
   { id: 'mining-safety', question: t('getStarted.faq.miningSafety.question') },
   { id: 'scams-and-recovery', question: t('getStarted.faq.scamsAndRecovery.question') },
+  { id: 'coin-expiry', question: t('getStarted.faq.coinExpiry.question') },
   { id: 'official-domains', question: t('getStarted.faq.officialDomains.question') },
   { id: 'cash-out', question: t('getStarted.faq.cashOut.question') },
   { id: 'lotus-legacy', question: t('getStarted.faq.lotusLegacy.question') },
@@ -65,6 +66,14 @@ const faqStructuredData = computed(() => ({
       acceptedAnswer: {
         '@type': 'Answer',
         text: t('getStarted.faq.whichWallet.body'),
+      },
+    },
+    {
+      '@type': 'Question',
+      name: t('getStarted.faq.coinExpiry.question'),
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: ['lead', 'why', 'who', 'keep'].map(part => t(`getStarted.faq.coinExpiry.${part}`)).join(' '),
       },
     },
     {
@@ -195,6 +204,11 @@ useSeoMeta({
 
       <template #scams-and-recovery>
         <p>{{ t('getStarted.faq.scamsAndRecovery.body') }}</p>
+      </template>
+
+      <template #coin-expiry>
+        <p v-for="part in ['lead', 'why', 'who', 'keep']" :key="part">{{ t(`getStarted.faq.coinExpiry.${part}`) }}</p>
+        <p><a href="/developers/specs/monetary/#coin-expiry">{{ t('whyLotus.builtHere.expiry.link') }} →</a></p>
       </template>
 
       <template #official-domains>

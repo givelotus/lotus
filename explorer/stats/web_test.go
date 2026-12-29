@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -651,7 +652,12 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		case "/api/v1/stats/economic":
 			q := r.URL.Query()
 			baseline, _ := readBundledSources()
+			var points []blockPoint
+			if q.Get("interval") == intervalBlock {
+				points = blockPoints([]oracleBlockMetric{{time: 1763999963, bits: fixtureBits}, {height: 1, time: 1764000000, bits: fixtureBits}}, 0, math.MaxInt64)
+			}
 			_ = json.NewEncoder(w).Encode(economicSeries{
+				Points:           points,
 				Profile:          dispID.Profile,
 				Genesis:          dispID.Binding.Genesis,
 				SigningChain:     dispID.Binding.ChainID,
@@ -827,6 +833,26 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		var env map[string]any
 		if json.Unmarshal(w.Body.Bytes(), &env) != nil || env["api_version"] != "1" || env["data"] == nil {
 			t.Errorf("GET %s: invalid oracle envelope: %s", route, w.Body.String())
+		}
+	}
+
+	// 7b. A block series carries each block at its own time.
+	rec = doCanon(http.MethodGet, "/api/v1/explorer/stats/history?interval=block&from=2025-11-24T00:00:00Z&to=2025-11-25T00:00:00Z", nil)
+	var perBlock struct {
+		Data struct {
+			Items     []blockPoint `json:"items"`
+			Exhausted bool         `json:"exhausted"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &perBlock); err != nil || rec.Code != http.StatusOK || !perBlock.Data.Exhausted || len(perBlock.Data.Items) != 2 {
+		t.Fatalf("block series: %d %v %s", rec.Code, err, rec.Body.String())
+	}
+	if p := perBlock.Data.Items[1]; p.Time != "1764000000" || p.Interval != "37" || p.Hashrate != nil {
+		t.Fatalf("block series point: %+v", p)
+	}
+	for _, bad := range []string{"/price/history?interval=block", "/stats/history?interval=block&page_size=721", "/stats/history?interval=1d&page_size=101"} {
+		if w := doCanon(http.MethodGet, "/api/v1/explorer"+bad, nil); w.Code != http.StatusBadRequest {
+			t.Fatalf("GET %s: expected 400, got %d", bad, w.Code)
 		}
 	}
 

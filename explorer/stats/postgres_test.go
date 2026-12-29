@@ -134,7 +134,7 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 GRANT USAGE ON SCHEMA lotus_stats TO lotus_stats_ingest, lotus_stats_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON lotus_stats.state, lotus_stats.blocks, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_ingest;
 GRANT SELECT ON lotus_stats.state, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_reader;
-GRANT SELECT (slot, timestamp_seconds) ON lotus_stats.blocks TO lotus_stats_reader;
+GRANT SELECT (slot, height, timestamp_seconds, bits) ON lotus_stats.blocks TO lotus_stats_reader;
 GRANT SELECT ON lotus_stats.source_state, lotus_stats.source_observations, lotus_stats.source_health TO lotus_stats_reader;
 `); err != nil {
 		t.Fatal(err)
@@ -427,6 +427,11 @@ func TestPostgresManagedRoles(t *testing.T) {
 	series, err := reader.economicHistory(ctx, q)
 	if err != nil || series.SourceRevision != "1" || series.Revision != "1" {
 		t.Fatalf("managed reader cannot read initialized history+sources: %+v %v", series, err)
+	}
+	perBlock := q
+	perBlock.interval = intervalBlock
+	if points, err := reader.economicHistory(ctx, perBlock); err != nil || len(points.Points) != 4 {
+		t.Fatalf("managed reader cannot read block points: %+v %v", points.Points, err)
 	}
 	if _, err := sources.db.Exec(ctx, `UPDATE lotus_stats.source_observations SET last_verified_at=last_verified_at WHERE false`); err != nil {
 		t.Fatal("source writer verification permission", err)
