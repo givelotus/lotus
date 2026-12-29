@@ -2443,7 +2443,9 @@
     "publishPrefix": "Publier ma page de liens Citizen à l’adresse ",
     "showReceiveAddressLabel": "Afficher mon adresse de réception Lotus liée (boutons Payer en XPI et Ouvrir dans Vase)",
     "saving": "Enregistrement…",
-    "saveButton": "Enregistrer la page de liens",
+    "cardGroup": "Sur votre carte",
+    "pageGroup": "Sur votre page publique",
+    "saveButton": "Enregistrer la carte et la page",
     "openPublicPage": "Ouvrir ma page publique ↗",
     "status": {
       "savedPublic": "Enregistré ! Scanner le QR de votre carte ouvre désormais {url}",

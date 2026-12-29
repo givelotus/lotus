@@ -2443,7 +2443,9 @@
     "publishPrefix": "मेरा Citizen लिंक पेज यहाँ प्रकाशित करें ",
     "showReceiveAddressLabel": "मेरा लिंक किया गया Lotus रिसीविंग पता दिखाएं (XPI में भुगतान करें और Vase में खोलें बटन)",
     "saving": "सहेजा जा रहा है…",
-    "saveButton": "लिंक पेज सहेजें",
+    "cardGroup": "आपके कार्ड पर",
+    "pageGroup": "आपके सार्वजनिक पेज पर",
+    "saveButton": "कार्ड और पेज सहेजें",
     "openPublicPage": "मेरा सार्वजनिक पेज खोलें ↗",
     "status": {
       "savedPublic": "सहेजा गया! आपके कार्ड का QR स्कैन करने पर अब खुलेगा {url}",

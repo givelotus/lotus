@@ -2443,7 +2443,9 @@
     "publishPrefix": "Ilathala ang aking Citizen link page sa ",
     "showReceiveAddressLabel": "Ipakita ang aking nakakonektang Lotus receiving address (mga button na Magbayad sa XPI at Buksan sa Vase)",
     "saving": "Sine-save…",
-    "saveButton": "I-save ang link page",
+    "cardGroup": "Sa iyong card",
+    "pageGroup": "Sa iyong pampublikong page",
+    "saveButton": "I-save ang card at page",
     "openPublicPage": "Buksan ang aking pampublikong pahina ↗",
     "status": {
       "savedPublic": "Na-save! Kapag na-scan ang QR ng card mo, magbubukas na ang {url}",

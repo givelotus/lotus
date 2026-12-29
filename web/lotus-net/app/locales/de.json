@@ -2443,7 +2443,9 @@
     "publishPrefix": "Meine Citizen-Linkseite veröffentlichen unter ",
     "showReceiveAddressLabel": "Meine verknüpfte Lotus-Empfangsadresse anzeigen (Schaltflächen „In XPI bezahlen“ & „In Vase öffnen“)",
     "saving": "Wird gespeichert…",
-    "saveButton": "Linkseite speichern",
+    "cardGroup": "Auf deiner Karte",
+    "pageGroup": "Auf deiner öffentlichen Seite",
+    "saveButton": "Karte und Seite speichern",
     "openPublicPage": "Meine öffentliche Seite öffnen ↗",
     "status": {
       "savedPublic": "Gespeichert! Das Scannen deines Karten-QR-Codes öffnet jetzt {url}",

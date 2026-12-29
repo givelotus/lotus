@@ -2443,7 +2443,9 @@
     "publishPrefix": "Citizen リンクページを公開する URL：",
     "showReceiveAddressLabel": "連携済みの Lotus 受取アドレスを表示する（XPI で支払う・Vase で開くボタン）",
     "saving": "保存中…",
-    "saveButton": "リンクページを保存",
+    "cardGroup": "カードに表示",
+    "pageGroup": "公開ページに表示",
+    "saveButton": "カードとページを保存",
     "openPublicPage": "公開ページを開く ↗",
     "status": {
       "savedPublic": "保存しました！カードの QR をスキャンすると {url} が開きます",
