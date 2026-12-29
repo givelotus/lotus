@@ -591,7 +591,7 @@
 <li>Work older than 128 pool blocks is dropped if all its recipient has unpaid is still worth less than the dust limit.</li>
 <li>Total unpaid weight stays below 2^62.</li>
 </ul>
-<p>Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. If a miner leaves and the pool goes on, its unpaid work still counts: the pool's blocks keep paying it as they pay every other recipient, those owed most first when a block has no room for all, and only the small-amount rule above can drop it. The miners of a pool that ends lose its unpaid work.</p>
+<p>Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. If a miner leaves and the pool goes on, its unpaid work still counts: the pool's blocks keep paying it as they pay every other recipient, those owed most first when a block has no room for all, and only the small-amount and 16,384-recipient rules above can drop it. The miners of a pool that ends lose its unpaid work.</p>
 <h2 id="real-time-targeting">Real-time targeting</h2>
 <p>A node with a finalized tip holds every new block to a real-time target as well as to the network target: the block's hash must not exceed a target that starts far below the network's and grows with the seconds since the node received the block's parent. A block that arrives too soon for its hash is parked.</p>
 <ul>

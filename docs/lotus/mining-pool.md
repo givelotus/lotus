@@ -206,7 +206,7 @@ What is kept is bounded:
   is still worth less than the dust limit.
 - Total unpaid weight stays below 2^62.
 
-Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. If a miner leaves and the pool goes on, its unpaid work still counts: the pool's blocks keep paying it as they pay every other recipient, those owed most first when a block has no room for all, and only the small-amount rule above can drop it. The miners of a pool that ends lose its unpaid work.
+Unpaid shares are a claim on blocks the pool has yet to find. If the pool stops finding blocks, they are never paid: there is nothing to pay them from. If a miner leaves and the pool goes on, its unpaid work still counts: the pool's blocks keep paying it as they pay every other recipient, those owed most first when a block has no room for all, and only the small-amount and 16,384-recipient rules above can drop it. The miners of a pool that ends lose its unpaid work.
 
 ## Real-time targeting
 
