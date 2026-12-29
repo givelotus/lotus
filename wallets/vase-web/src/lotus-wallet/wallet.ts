@@ -1651,6 +1651,230 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     );
   }
 
+  /**
+   * Quote a native XPI payment across multiple unlocked LotusWallet instances
+   * (e.g. merged wallet view). Supports both keyhash addresses and Type-2
+   * payment codes without mutating any wallet state.
+   */
+  static async quoteMultiSeed(
+    wallets: readonly LotusWallet[],
+    changeWallet: LotusWallet,
+    params: {
+      readonly recipient: ChainAddress;
+      readonly value: bigint;
+    }
+  ): Promise<{
+    readonly fee: bigint;
+    readonly change?: bigint;
+    readonly inputCount: number;
+    readonly walletCount: number;
+  }> {
+    if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
+    const uniqueWallets = Array.from(new Set(wallets));
+    if (!uniqueWallets.length) throw new Error("At least one wallet is required");
+    const parsed = changeWallet.parseRecipientOrThrow(params.recipient.raw);
+    const { rate } = await changeWallet.readPaymentView();
+    const coinOwner = new Map<string, LotusWallet>();
+    const pooled: LotusCoin[] = [];
+    for (const wallet of uniqueWallets) {
+      for (const coin of wallet.coinList) {
+        const key = `${coin.txid}:${coin.outIdx}`;
+        if (coinOwner.has(key)) continue;
+        coinOwner.set(key, wallet);
+        pooled.push(coin);
+      }
+    }
+    const plan = parsed.paymentCode
+      ? planLotusOutputs(
+          pooled,
+          changeWallet.paymentCodeOutputSpecs(parsed.paymentCode, params.value),
+          rate,
+          undefined,
+          changeWallet.chain
+        )
+      : planLotusSend(pooled, params.value, rate);
+    const contributing = new Set<LotusWallet>();
+    for (const input of plan.inputs) {
+      const owner = coinOwner.get(`${input.txid}:${input.outIdx}`);
+      if (owner) contributing.add(owner);
+    }
+    return {
+      fee: plan.fee,
+      change: plan.change,
+      inputCount: plan.inputs.length,
+      walletCount: contributing.size,
+    };
+  }
+
+  /**
+   * Build, sign, and broadcast a single native XPI transaction spending coins
+   * across multiple unlocked LotusWallet instances (each input signed with its
+   * owning wallet's HD or payment-code key, ephemeral secrets wiped immediately,
+   * change routed to `changeWallet`).
+   */
+  static async sendMultiSeed(
+    wallets: readonly LotusWallet[],
+    changeWallet: LotusWallet,
+    params: {
+      readonly recipient: ChainAddress;
+      readonly value: bigint;
+      readonly maxFee?: bigint;
+      readonly expectedFee?: bigint;
+      readonly broadcast?: boolean;
+      readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+    }
+  ): Promise<ChainTransaction> {
+    if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
+    const uniqueWallets = Array.from(new Set(wallets));
+    if (!uniqueWallets.length) throw new Error("At least one wallet is required");
+    if (uniqueWallets.length === 1 && uniqueWallets[0] === changeWallet) {
+      return changeWallet.sendNative(params);
+    }
+    const parsed = changeWallet.parseRecipientOrThrow(params.recipient.raw);
+    let paymentOutputs: readonly LotusOutputSpec[] | null = null;
+    if (parsed.paymentCode) {
+      const ephemeral = randomBytes(32);
+      try {
+        paymentOutputs = changeWallet.paymentCodeOutputSpecs(parsed.paymentCode, params.value, ephemeral);
+      } finally {
+        ephemeral.fill(0);
+      }
+    }
+    for (const wallet of uniqueWallets) {
+      await wallet.finishPending();
+    }
+    const { rate, snapshotIdentity } = await changeWallet.readPaymentView();
+    const coinOwner = new Map<string, LotusWallet>();
+    const pooled: LotusCoin[] = [];
+    // Prefer changeWallet's own coins first so single-wallet sends stay single-seed when possible.
+    const orderedWallets = [
+      changeWallet,
+      ...uniqueWallets.filter((w) => w !== changeWallet),
+    ];
+    for (const wallet of orderedWallets) {
+      for (const coin of wallet.coinList) {
+        const key = `${coin.txid}:${coin.outIdx}`;
+        if (coinOwner.has(key)) continue;
+        coinOwner.set(key, wallet);
+        pooled.push(coin);
+      }
+    }
+
+    const signed = await changeWallet.exclusive(async () => {
+      if (snapshotIdentity !== changeWallet.coinSnapshotIdentity) throw new LotusSnapshotExpired();
+      const plan = paymentOutputs
+        ? planLotusOutputs(pooled, paymentOutputs, rate, params.expectedFee, changeWallet.chain)
+        : planLotusSend(pooled, params.value, rate, params.expectedFee);
+      if (params.expectedFee !== undefined && plan.fee !== params.expectedFee) {
+        throw new LotusFeeChangedError(plan.fee);
+      }
+      if (params.maxFee !== undefined && plan.fee > params.maxFee) {
+        throw new NativeFeeExceededError(plan.fee);
+      }
+      const changeIndex = changeWallet.state.changeIndex;
+      const ephemeralSecrets: Uint8Array[] = [];
+      let tx: { readonly txid: string; readonly raw: string };
+      try {
+        const resolvedInputs = plan.inputs.map((coin) => {
+          const owner = coinOwner.get(`${coin.txid}:${coin.outIdx}`);
+          if (!owner) {
+            throw new Error(`Coin ${coin.txid}:${coin.outIdx} has no owning wallet`);
+          }
+          if (coin.origin === "payment-code") {
+            if (!coin.paymentCodeMeta) {
+              throw new Error("Payment-code coin is missing public derivation metadata");
+            }
+            const recovered = recoverLotusPaymentCodeSpendKey(
+              owner.chain,
+              owner.paymentCodeBinding(),
+              owner.paymentCode,
+              owner.paymentCodeScanSecret,
+              owner.paymentCodeSpendSecret,
+              fromHex(coin.paymentCodeMeta.ephemeralPublicKeyHex, 32)
+            );
+            ephemeralSecrets.push(recovered.bytes);
+            const root = owner.paymentCodec.keyhashDestination(
+              lotusXOnlyKey(recovered.bytes)
+            ).root;
+            if (root !== coin.paymentCodeMeta.destinationRoot) {
+              throw new Error("Recovered Lotus payment-code key does not match its output root");
+            }
+            return {
+              txid: coin.txid,
+              outIdx: coin.outIdx,
+              value: coin.value,
+              ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
+              secret: recovered.bytes,
+            };
+          }
+          if (!coin.secret) {
+            throw new Error(`Coin ${coin.txid}:${coin.outIdx} is missing its signing secret`);
+          }
+          return {
+            txid: coin.txid,
+            outIdx: coin.outIdx,
+            value: coin.value,
+            ...(coin.tokenId ? { tokenId: coin.tokenId } : {}),
+            secret: coin.secret,
+          };
+        });
+
+        if (paymentOutputs) {
+          const outputs: LotusOutputSpec[] = [...paymentOutputs];
+          if (plan.change !== undefined) {
+            outputs.push({ kind: "spendable", value: plan.change, root: changeWallet.rootAt(1, changeIndex) });
+          }
+          tx = changeWallet.paymentCodec.signTransaction({ inputs: resolvedInputs, outputs });
+        } else {
+          const outputs = [{ value: params.value, root: parsed.root! }];
+          if (plan.change !== undefined) {
+            outputs.push({ value: plan.change, root: changeWallet.rootAt(1, changeIndex) });
+          }
+          tx = changeWallet.paymentCodec.signPayment({ inputs: resolvedInputs, outputs });
+        }
+      } finally {
+        for (const secret of ephemeralSecrets) secret.fill(0);
+      }
+
+      changeWallet.persist({
+        ...changeWallet.state,
+        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
+        pending: [
+          ...changeWallet.state.pending,
+          {
+            txid: tx.txid,
+            raw: tx.raw,
+            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+          },
+        ],
+        sends: [
+          ...changeWallet.state.sends,
+          {
+            txid: tx.txid,
+            recipient: parsed.raw,
+            value: params.value.toString(),
+            fee: plan.fee.toString(),
+            recordedAt: Date.now(),
+          },
+        ],
+      });
+      changeWallet.inFlight.add(tx.txid);
+      for (const wallet of uniqueWallets) {
+        wallet.markClaims();
+      }
+      return tx;
+    });
+
+    if (params.broadcast === false) {
+      return changeWallet.finalizeUnbroadcastSigned(signed, params.onSigned);
+    }
+    return changeWallet.broadcastSigned(signed, params.onSigned, (coins, rate) =>
+      paymentOutputs
+        ? planLotusOutputs(coins, paymentOutputs, rate, undefined, changeWallet.chain).fee
+        : planLotusSend(coins, params.value, rate).fee
+    );
+  }
+
   /** Plan a native LRC-20 token payment (token outputs + XPI fee). */
   async planTokenSend(params: {
     readonly recipient: ChainAddress;

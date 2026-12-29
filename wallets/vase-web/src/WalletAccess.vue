@@ -2153,6 +2153,8 @@ onBeforeUnmount(() => {
     <LiveWallet :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy || walletSwitching"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
       :account-wallets="cloudWallets"
+      :account-session="unlockedAccountSession"
+      :account-chain="accountChain"
       :active-wallet-id="accountRecord?.scope?.WalletID || ''"
       :active-wallet-name="activeWalletName"
       :can-quick-switch="Boolean(unlockedAccountSession && accountRecord)"
