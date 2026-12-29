@@ -111,6 +111,12 @@ A wallet created or opened here is added to the node's own load-on-startup list,
 it is open again after the node restarts; closing it here takes it off. The browser
 remembers which wallets it opened, and leaves that setting alone for all others.
 
+Backup, restore and encryption use the node's `backupwallet`, `restorewallet` and
+`encryptwallet`. Backup files are read and written by the node on its own computer;
+the suggested place is the folder of the node's debug log. Passphrases go straight
+to the node and are never stored. Encrypting makes a new seed, so the screen asks
+for a new backup afterwards.
+
 ## Development
 
 Requirements: Node 22 or later, and a running node with RPC enabled. Tests

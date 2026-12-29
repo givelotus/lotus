@@ -1,4 +1,4 @@
-// Wallets: create, open (load), close (unload), select.
+// Wallets: create, open (load), close (unload), select, back up, encrypt, restore.
 //
 // A wallet created or opened here is also added to the node's load-on-startup
 // list, so it is open again after the node restarts. Closing it here takes it
@@ -108,8 +108,116 @@ export function WalletsView({ app, state }) {
           </ul>`}
         </div>
       </section>
+      ${state.wallet !== null && loaded.includes(state.wallet) ? html`
+        <${ProtectWallet} key=${state.wallet} app=${app} name=${state.wallet} busy=${busy} act=${act} />` : null}
       <${CreateWallet} app=${app} busy=${busy} act=${act} defaultExists=${defaultExists} defaultReady=${Boolean(dir.value)} createDefault=${createDefault} />
+      <${RestoreWallet} app=${app} busy=${busy} act=${act} />
     </div>`;
+}
+
+/** A backup file beside the node's log: the one folder the node tells us about. */
+export function suggestBackupPath(logpath, name, now = new Date()) {
+  const folder = /^(.*[\\/])[^\\/]*$/.exec(logpath ?? '')?.[1];
+  if (!folder) return '';
+  const stamp = now.toISOString().slice(0, 19).replace('T', '-').replaceAll(':', '');
+  return `${folder}${(name || 'default').replace(/[^\w.-]+/g, '_')}-backup-${stamp}.dat`;
+}
+
+/** Back up and encrypt the selected wallet. */
+function ProtectWallet({ app, name, busy, act }) {
+  const info = useAsync(() => app.rpc.call('getwalletinfo', [], { wallet: name }), [name]);
+  const node = useAsync(() => app.rpc.call('getrpcinfo'), []);
+  const [path, setPath] = useState(null);
+  const [saved, setSaved] = useState('');
+  const [pass, setPass] = useState('');
+  const [pass2, setPass2] = useState('');
+  const [passError, setPassError] = useState(null);
+  const [encrypted, setEncrypted] = useState(false);
+  const destination = path ?? suggestBackupPath(node.value?.logpath, name);
+  const canEncrypt = info.value && info.value.unlocked_until === undefined && info.value.private_keys_enabled !== false;
+
+  const backup = async (e) => {
+    e.preventDefault();
+    const target = destination.trim();
+    setSaved('');
+    const ok = await act(() => app.rpc.call('backupwallet', [target], { ...SLOW, wallet: name }));
+    if (ok) { setSaved(target); setEncrypted(false); setPath(null); node.reload(); }
+  };
+  const encrypt = async (e) => {
+    e.preventDefault();
+    if (pass !== pass2) { setPassError('The passphrases do not match.'); return; }
+    setPassError(null);
+    if (!confirm(`Encrypt ${walletLabel(name)}? Without the passphrase nobody can spend its coins, and it cannot be reset.`)) return;
+    const secret = pass;
+    setPass('');
+    setPass2('');
+    const ok = await act(() => app.rpc.call('encryptwallet', [secret], { ...SLOW, wallet: name }), `Encrypted ${walletLabel(name)}`);
+    if (ok) { setSaved(''); setEncrypted(true); }
+    info.reload();
+  };
+  return html`
+    <section class="card" aria-labelledby="protect-title">
+      <h2 id="protect-title">Back up and encrypt: ${walletLabel(name)}</h2>
+      ${encrypted ? html`<p class="banner warn" role="alert" data-testid="backup-again">The wallet is encrypted and now makes new addresses from a new seed.
+        Make a new backup now: older backups do not cover new addresses.</p>` : null}
+      <form onSubmit=${backup}>
+        <h3>Back up</h3>
+        <p>The backup is a file on the computer that runs the node, not in this browser. Anyone who has it can spend the coins
+          ${canEncrypt ? ', because this wallet is not encrypted' : ' if they also know the passphrase'}. Copy it to another device and keep it safe.</p>
+        <${Field} label="Backup file on the node's computer" id="backup-path" hint="An existing file with this name is replaced.">
+          <input id="backup-path" class="mono" value=${destination} onInput=${(e) => setPath(e.currentTarget.value)} autocomplete="off" spellcheck=${false} required />
+        <//>
+        <div class="actions"><button type="submit" disabled=${busy || !destination.trim()}>Back up wallet</button></div>
+        ${saved ? html`<p role="status">Backup saved: <span class="mono wrap">${saved}</span></p>` : null}
+      </form>
+      ${canEncrypt ? html`<form onSubmit=${encrypt}>
+        <h3>Encrypt</h3>
+        <p>A passphrase will be needed for every payment. Write it down: if you lose it, the coins are lost. Backups made before this stay unencrypted.</p>
+        <div class="wallet-create-fields">
+        <${Field} label="New passphrase" id="encrypt-pass">
+          <input id="encrypt-pass" type="password" value=${pass} onInput=${(e) => setPass(e.currentTarget.value)} autocomplete="new-password" required />
+        <//>
+        <${Field} label="Repeat new passphrase" id="encrypt-pass2" error=${passError}>
+          <input id="encrypt-pass2" type="password" value=${pass2} onInput=${(e) => setPass2(e.currentTarget.value)} autocomplete="new-password" required />
+        <//>
+        </div>
+        <div class="actions"><button type="submit" disabled=${busy || !pass || !pass2}>Encrypt wallet</button></div>
+      </form>` : null}
+    </section>`;
+}
+
+function RestoreWallet({ app, busy, act }) {
+  const [name, setName] = useState('');
+  const [file, setFile] = useState('');
+  const submit = async (e) => {
+    e.preventDefault();
+    const n = name.trim();
+    const ok = await act(async () => {
+      const r = await app.rpc.call('restorewallet', [n, file.trim(), true], SLOW);
+      rememberOpened(r.name);
+      app.selectWallet(r.name);
+      return r;
+    }, `Restored ${walletLabel(n)}`);
+    if (ok) { setName(''); setFile(''); }
+  };
+  return html`
+    <form class="card" onSubmit=${submit} aria-labelledby="restore-title">
+      <h2 id="restore-title">Restore a backup</h2>
+      <p>The backup is opened as a new wallet; your other wallets do not change. The file must be on the computer that runs the node.
+        If the backup is encrypted, you still need its passphrase to spend.</p>
+      <div class="wallet-create-fields">
+      <${Field} label="Name for the restored wallet" id="restore-name">
+        <input id="restore-name" value=${name} onInput=${(e) => setName(e.currentTarget.value)} autocomplete="off" required />
+      <//>
+      <${Field} label="Backup file to restore" id="restore-file" hint="Full path on the node's computer">
+        <input id="restore-file" class="mono" value=${file} onInput=${(e) => setFile(e.currentTarget.value)} autocomplete="off" spellcheck=${false} required />
+      <//>
+      </div>
+      <div class="actions">
+        <button type="submit" disabled=${busy || !name.trim() || !file.trim()}>Restore wallet</button>
+        ${busy ? html`<span class="muted" aria-live="polite">Working… reading the chain for a restored wallet can take several minutes.</span>` : null}
+      </div>
+    </form>`;
 }
 
 function CreateWallet({ app, busy, act, defaultExists, defaultReady, createDefault }) {
