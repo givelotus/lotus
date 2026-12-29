@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"math"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -618,6 +619,7 @@ func TestPinnedProxyInProcessStatsAndOracle(t *testing.T) {
 }
 
 func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
+	var behind atomic.Bool
 	id, headerWire, cbTxID := testBindingAndHeader(t)
 	dispID := displayIdentity(id, order)
 	chronik := makeSyntheticChronik(t, id, headerWire, cbTxID, order)
@@ -651,21 +653,32 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		case "/api/v1/stats/economic":
 			q := r.URL.Query()
 			baseline, _ := readBundledSources()
+			var points []blockPoint
+			if q.Get("interval") == intervalBlock {
+				points = blockPoints([]oracleBlockMetric{{time: 1763999963, bits: fixtureBits}, {height: 1, time: 1764000000, bits: fixtureBits}}, 0, math.MaxInt64)
+			}
+			asOf := anchor{Hash: dispID.BlockOne, Height: "1"}
+			if behind.Load() {
+				asOf = anchor{Hash: dispID.Binding.Genesis, Height: "0"}
+			}
 			_ = json.NewEncoder(w).Encode(economicSeries{
+				Supply:           &chainSupply{ThroughHeight: asOf.Height, CirculatingAtoms: "95", CumulativeBurnedAtoms: "5", GrossIssuanceAtoms: "100"},
+				Rewards:          &blockRewards{Height: asOf.Height, TotalSubsidyAtoms: "100", NetIssuanceAtoms: "95", BurnedFeesAtoms: "5"},
+				Points:           points,
 				Profile:          dispID.Profile,
 				Genesis:          dispID.Binding.Genesis,
 				SigningChain:     dispID.Binding.ChainID,
 				IndexProfile:     dispID.Binding.IndexProfile,
 				BlockOne:         dispID.BlockOne,
-				AsOf:             anchor{Hash: dispID.BlockOne, Height: "1"},
-				SourceTip:        anchor{Hash: dispID.BlockOne, Height: "1"},
+				AsOf:             asOf,
+				SourceTip:        asOf,
 				Revision:         "1",
 				DifficultyScale:  "1000000000000000000",
 				EconomicVersion:  "1",
 				SourceRevision:   "1",
 				Availability:     "current",
 				Fresh:            true,
-				Coverage:         coverage{From: "0", Through: "1", Complete: true, Scope: "canonical_confirmed"},
+				Coverage:         coverage{From: "0", Through: asOf.Height, Complete: true, Scope: "canonical_confirmed"},
 				From:             q.Get("from"),
 				To:               q.Get("to"),
 				Interval:         q.Get("interval"),
@@ -830,6 +843,59 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 		}
 	}
 
+	// 7b. A block series carries each block at its own time.
+	rec = doCanon(http.MethodGet, "/api/v1/explorer/stats/history?interval=block&from=2025-11-24T00:00:00Z&to=2025-11-25T00:00:00Z", nil)
+	var perBlock struct {
+		Data struct {
+			Items     []blockPoint `json:"items"`
+			Exhausted bool         `json:"exhausted"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &perBlock); err != nil || rec.Code != http.StatusOK || !perBlock.Data.Exhausted || len(perBlock.Data.Items) != 2 {
+		t.Fatalf("block series: %d %v %s", rec.Code, err, rec.Body.String())
+	}
+	if p := perBlock.Data.Items[1]; p.Time != "1764000000" || p.Interval != "37" || p.Hashrate != nil {
+		t.Fatalf("block series point: %+v", p)
+	}
+	for _, bad := range []string{"/price/history?interval=block", "/stats/history?interval=block&page_size=721", "/stats/history?interval=1d&page_size=101"} {
+		if w := doCanon(http.MethodGet, "/api/v1/explorer"+bad, nil); w.Code != http.StatusBadRequest {
+			t.Fatalf("GET %s: expected 400, got %d", bad, w.Code)
+		}
+	}
+
+	// 7c. The supply names its own block, so /stats keeps it while the
+	// statistics follow a new one; the lifetime totals and history wait.
+	for _, late := range []bool{false, true} {
+		behind.Store(late)
+		var stats struct {
+			Data struct {
+				Supply     chainSupply    `json:"supply"`
+				Rewards    blockRewards   `json:"rewards"`
+				Accounting map[string]any `json:"accounting"`
+			} `json:"data"`
+		}
+		rec = doCanon(http.MethodGet, "/api/v1/explorer/stats?window_blocks=1", nil)
+		if err := json.Unmarshal(rec.Body.Bytes(), &stats); err != nil {
+			t.Fatal(err)
+		}
+		want := "1"
+		if late {
+			want = "0"
+		}
+		if d := stats.Data; d.Supply.CirculatingAtoms != "95" || d.Supply.ThroughHeight != want || d.Rewards.Height != want ||
+			(d.Accounting["totals"] == nil) != late || (d.Accounting["history_unavailable"] == true) != late {
+			t.Fatalf("behind=%v: %s", late, rec.Body)
+		}
+		history := http.StatusOK
+		if late {
+			history = http.StatusServiceUnavailable
+		}
+		if w := doCanon(http.MethodGet, "/api/v1/explorer/stats/history?interval=1d&from=2025-11-24&to=2025-11-25", nil); w.Code != history {
+			t.Fatalf("behind=%v: history %d %s", late, w.Code, w.Body)
+		}
+	}
+	behind.Store(false)
+
 	// 8. Strict price rejects noncommercial testnet reference with 503.
 	if w := doCanon(http.MethodGet, "/api/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected strict=true to return 503, got %d", w.Code)
@@ -941,5 +1007,23 @@ func TestEmbedDirectiveIncludesUnderscoreAssets(t *testing.T) {
 	}
 	if !strings.Contains(string(src), "//go:embed all:webui") {
 		t.Fatalf("embed.go must use //go:embed all:webui so Nuxt _nuxt/ assets are embedded")
+	}
+}
+
+func TestHistoryItemSupply(t *testing.T) {
+	miner := "71"
+	bucket := economicBucket{BucketStart: "2026-11-28T00:00:00Z", FirstHeight: "1", LastHeight: "1", FirstTime: "1", LastTime: "1", BlockCount: "1", PricedBlockCount: "1"}
+	known := bucket
+	known.Supply = &bucketSupply{IssuanceAtoms: "100", BurnedAtoms: "5", NetIssuanceAtoms: "-2", MinerAtoms: &miner,
+		CumulativeIssuanceAtoms: "200", CumulativeBurnedAtoms: "6", CirculatingAtoms: "190"}
+	items := buildDurableItems(economicSeries{Items: []economicBucket{bucket, known}}, oracleDataset{}, "/stats/history", rewardBasis{}, time.Time{})
+	for name, want := range map[string]any{
+		"issuance_atoms": "100", "burned_atoms": "5", "net_issuance_atoms": "-2", "miner_atoms": "71", "treasury_atoms": nil,
+		"cumulative_issuance_atoms": "200", "cumulative_burned_atoms": "6", "circulating_atoms": "190",
+	} {
+		unknown, present := items[0].(map[string]any)[name]
+		if got := items[1].(map[string]any)[name]; got != want || !present || unknown != nil {
+			t.Errorf("%s: %v (unknown bucket %v), want %v", name, got, unknown, want)
+		}
 	}
 }

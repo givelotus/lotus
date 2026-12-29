@@ -56,7 +56,10 @@ test('route ranges are bounded, UTC-aligned and separate from current window',()
   assert.equal(request.route,'/price/history?interval=1h&page_size=100&from=2026-11-23T13%3A00%3A00Z&to=2026-11-24T13%3A00%3A00Z');
   const daily=rangeRequest(selectionFor('/stats?metric=hashrate&range=90d'),now);
   assert.equal(daily.to-daily.from,90*86400000);
-  assert.equal(rangeRequest(selectionFor('/stats?range=all'),now).route,'/stats/history?interval=1d&page_size=100');
+  assert.equal(daily.route,'/stats/history?interval=block&page_size=720&from=2026-08-27&to=2026-11-25');
+  assert.equal(rangeRequest(selectionFor('/stats?metric=interval&range=24h'),now).route,'/stats/history?interval=block&page_size=720&from=2026-11-23T13%3A00%3A00Z&to=2026-11-24T13%3A00%3A00Z');
+  for(const id of ['blocks','transactions'])assert.match(rangeRequest(selectionFor('/stats?metric='+id+'&range=24h'),now).route,/interval=1h&/);
+  assert.equal(rangeRequest(selectionFor('/stats?metric=blocks&range=all'),now).route,'/stats/history?interval=1d&page_size=100');
   const custom=selectionFor('/stats?metric=explicit_burn&range=custom&from=2026-10-01&to=2026-10-04');
   assert.equal(rangeRequest(custom,now).route,'/stats/history?interval=1d&page_size=100&from=2026-10-01&to=2026-10-04');
   assert.match(selectionFor('/stats?range=custom&from=2026-02-30&to=2026-03-01').note,/unsupported/);
@@ -182,7 +185,7 @@ test('all available shows explicit bounded history with at most four pages',asyn
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.equal(calls.filter(c=>c.path==='/stats/history').length,4);
     assert.equal(main.querySelectorAll('table tbody tr:not(.analytics-basis)').length,366);
-    assert.match(main.textContent,/No available cumulative protocol burns observations/);
+    assert.match(main.textContent,/No available protocol burns, total observations/);
     assert.equal(main.querySelector('svg'),null);
   } finally {controller.abort();await win.happyDOM.close();}
 });
@@ -197,6 +200,35 @@ test('aborted navigation ignores late results',async()=>{
     controller.abort();release();
     await new Promise(r=>setTimeout(r,25));
     assert.equal(main.querySelector('.analytics-hero-value'),null);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('supply and reward cards name their block, tell the two burns apart and say what the supply counts',async()=>{
+  const win=mount();const controller=new AbortController();
+  try {
+    const known={...stats,
+      supply:{through_height:'999',circulating_atoms:'1186469496804567',cumulative_burned_atoms:'41873',gross_issuance_atoms:'1186469496846440',annualized_inflation_pct:null},
+      rewards:{height:'999',total_subsidy_atoms:'10702713423447',miner_atoms:'8027035067586',staker_atoms:'0',treasury_atoms:'2675678355861',net_issuance_atoms:'10702713423447',burned_fees_atoms:'0',coinbase_payout_atoms:'10702713423447'}};
+    const main=win.document.querySelector('main');
+    const view=networkAnalytics(clientFor([],{stats:known}),controller.signal);
+    main.append(...view.elements);view.start();
+    const card=id=>main.querySelector('a[href="#/stats?metric='+id+'&range=7d"]');
+    await wait(()=>card('supply'));
+    const shown=id=>[...card(id).children].map(e=>e.textContent);
+    assert.deepEqual(shown('supply'),['Supply','1,186,000,000 XPI','Through block 999 · Includes block rewards that cannot be spent yet · View chart']);
+    assert.equal(card('supply').querySelector('strong').title,'1186469496.804567');
+    assert.deepEqual(shown('burned'),['Protocol burns, total','0.04187 XPI','Through block 999 · View chart']);
+    assert.deepEqual(shown('period-burns'),['Protocol burns, latest block','0 XPI','Block 999 · View chart']);
+    assert.deepEqual(shown('issuance').slice(1),['1,186,000,000 XPI','Through block 999 · View chart']);
+    assert.deepEqual(shown('net-issuance').slice(1),['10,700,000 XPI','Block 999 · View chart']);
+    assert.deepEqual(shown('miner').slice(0,2),['Miner reward','8,027,000 XPI']);
+    assert.deepEqual(shown('treasury').slice(0,2),['Treasury share','2,676,000 XPI']);
+    assert.doesNotMatch(main.textContent,/Foundation/);
+    main.replaceChildren();
+    const detail=analyticsDetail('/stats?metric=supply&range=7d',clientFor([],{stats:known}),controller.signal,technical);
+    main.append(...detail.elements);detail.start();
+    await wait(()=>main.querySelector('.analytics-hero-context'));
+    assert.equal(main.querySelector('.analytics-hero-context').textContent,'Through block 999. Includes block rewards that cannot be spent yet.');
   } finally {controller.abort();await win.happyDOM.close();}
 });
 
@@ -325,4 +357,49 @@ test('chart pages carry custom dates back and refuse unknown charts',()=>{
     {title:'Average block interval',back:'/stats?metric=interval&range=custom&from=2026-12-01&to=2026-12-05',backLabel:'Network statistics'});
   assert.deepEqual(chartInfo('/charts/block-time?blocks=300'),{title:'Block time',back:'/',backLabel:'Network overview'});
   for(const route of ['/charts/nope','/charts/','/charts/constructor','/stats?metric=interval']) assert.equal(chartInfo(route),null,route);
+});
+
+// A chart page over the given per-block rows of one day.
+async function blockPage(metric,rows,check){
+  const win=mount();const controller=new AbortController();
+  try{
+    const from=Date.parse('2026-12-28T00:00:00Z');
+    const client=new Client('http://127.0.0.1:9090',async()=>Response.json(envelope({items:rows,next_cursor:null,exhausted:true,dataset_revision:'d',history_revision:'h',
+      history_coverage:{scope:'canonical_timestamp_buckets',from:'2026-12-28T00:00:00Z',to:'2026-12-29T00:00:00Z',complete:true,timestamp_from:String(from/1000)}})),{backoffMs:[]});
+    const view=chartDetail('/charts/'+metric+'?range=custom&from=2026-12-28&to=2026-12-29',client,controller.signal);
+    const main=win.document.querySelector('main');main.append(...view.elements);await view.start();
+    await check(main,win);
+  }finally{controller.abort();await win.happyDOM.close();}
+}
+const blockRow=(height,seconds,more={})=>({time:String(Date.parse('2026-12-28T00:00:00Z')/1000+seconds),from_height:String(height),through_height:String(height),block_count:'1',
+  avg_difficulty:'1',hashrate_hs:'1000',avg_block_interval_secs:'60',...more});
+
+test('a per-block chart draws each block at its own time, in time order',async()=>{
+  // Two blocks 37 seconds apart, one alone, and a timestamp that goes backwards.
+  const rows=[blockRow(1,21600,{avg_block_interval_secs:null,hashrate_hs:null}),blockRow(2,21637,{avg_block_interval_secs:'37'}),blockRow(3,64800,{avg_block_interval_secs:'43163'}),blockRow(4,64700,{avg_block_interval_secs:'-100'})];
+  await blockPage('interval',rows,main=>{
+    const xs=[...main.querySelectorAll('.analytics-dot')].map(d=>Number(d.getAttribute('d').split(' ')[1]));
+    const at=s=>6+s/86400*588;
+    assert.equal(xs.length,3);
+    [21637,64700,64800].forEach((s,i)=>assert.ok(Math.abs(xs[i]-at(s))<1e-6,xs[i]+' is not at '+s+' s'));
+    assert.deepEqual([...main.querySelectorAll('.analytics-axis-dates span')].map(s=>s.textContent),['00:00','12:00','00:00']);
+    assert.deepEqual([...main.querySelectorAll('tbody tr')].map(r=>[...r.children].map(c=>c.textContent)),[
+      ['3','11h 59m 43163 s','2026-12-28 18:00:00'],['4','-1m 40s -100 s','2026-12-28 17:58:20'],['2','37s 37 s','2026-12-28 06:00:37'],['1','Unavailable','2026-12-28 06:00:00']]);
+    assert.match(main.querySelector('.analytics-meta-row').textContent,/Each point is one block, at that block’s time\. The interval is the time since the block before it\./);
+    assert.match(main.querySelector('.analytics-popup').textContent,/^Block 3 · 2026-12-28 18:00 UTC · 11h 59m$/);
+  });
+});
+
+test('a per-block chart of many blocks says how many each point covers',async()=>{
+  const rows=[blockRow(1,60),blockRow(6,900,{from_height:'2',block_count:'5'}),blockRow(11,1800,{from_height:'7',block_count:'5'})];
+  for(const [metric,text] of [['hashrate','Hashrate is the work of the day of blocks up to that time, divided by the time they took.'],['difficulty','The difficulty is their average.'],['interval','The interval is their average.']]){
+    await blockPage(metric,rows,main=>{
+      assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point covers 5 blocks in a row, at the time of the last one. '+text));
+      assert.deepEqual([...main.querySelectorAll('tbody th')].map(t=>t.textContent),['7 to 11','2 to 6','1']);
+      assert.equal(main.querySelector('tbody a').getAttribute('href'),'/block/11');
+    });
+  }
+  await blockPage('hashrate',[blockRow(1,60,{hashrate_hs:null}),blockRow(2,900)],main=>assert.match(main.querySelector('.analytics-meta-row').textContent,/ Blocks without a full day before them have no estimate\.$/));
+  await blockPage('hashrate',[],main=>assert.match(main.textContent,/No available estimated hashrate observations/));
+  await blockPage('hashrate',[blockRow(1,86400)],main=>assert.match(main.textContent,/Unable to load/));
 });

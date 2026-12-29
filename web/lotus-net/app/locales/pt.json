@@ -870,6 +870,13 @@
         "question": "Como evito golpes e o que acontece se eu limpar o navegador ou perder o celular?",
         "body": "Anote seu Código de Recuperação no papel e mantenha-o em sigilo. Ignore mensagens diretas oferecendo «suporte» ou retornos garantidos, e pratique restaurar sua carteira antes de guardar saldos reais. Como a Vase guarda as chaves localmente no armazenamento do navegador, faça backup desse código antes de limpar dados do site ou trocar de dispositivo."
       },
+      "coinExpiry": {
+        "question": "As moedas de Lotus expiram? E quem fica com elas?",
+        "lead": "Sim. Uma moeda que ninguém gasta expira 262.980 blocos depois de criada, cerca de um ano. Uma taxa maior no pagamento que a cria compra uma vida mais longa, até cerca de 80 anos. Em dezembro de 2026, cada ano a mais custava cerca de 0,83 XPI por moeda, e o preço varia com a rede. Gastar uma moeda encerra essa moeda, e as novas moedas criadas pelo pagamento começam de novo do zero.",
+        "why": "Cada nó precisa guardar todas as moedas não gastas. Sem expiração, moedas cujas chaves se perderam ficariam para sempre nessa lista, que só cresceria.",
+        "who": "Nada é tirado de você na data de expiração. A partir dela, qualquer pessoa pode reivindicar a moeda, minerando ou não, e fica com o valor quem tiver a reivindicação incluída primeiro em um bloco. O Snowstorm não entrega moedas expiradas a ninguém. Você ainda pode gastar a moeda enquanto outra pessoa não a tiver gastado.",
+        "keep": "Abra e desbloqueie a Vase Web pelo menos uma vez a cada seis meses. Ela envia de volta para você as moedas que estão envelhecendo, por uma taxa pequena, e avisa sobre tokens e valores muito pequenos, que ela não renova. Outras carteiras podem não fazer isso, e um Código de Recuperação no papel não renova nada. Nesses casos, envie suas moedas para você mesmo antes de completar um ano."
+      },
       "officialDomains": {
         "question": "Qual é o site oficial do Lotus (XPI)? givelotus.org, lotusia.network, lotusia.org ou tokens ERC-20 LOTUS são oficiais?",
         "body": "lotus.net (incluindo wallet.lotus.net, explorer.lotus.net e samples.lotus.net), github.com/givelotus, {'@'}givelotus no X/Twitter e {'@'}TheLotusNetwork no Telegram são os únicos endereços oficiais do Lotus (XPI). O Lotus (XPI) é uma blockchain UTXO nativa de Proof-of-Work — sem relação com tokens ERC-20 da Ethereum chamados LOTUS (como White Lotus). O antigo domínio givelotus.org expirou e é controlado por terceiros sem afiliação, e lotusia.network é um fork hostil sem afiliação — nunca baixe software, instale carteiras nem insira Códigos de Recuperação ou chaves em nenhum desses sites. Separadamente, lotusia.org e LotusiaStewardship são projetos mantidos pela comunidade que dão continuidade à cadeia anterior Lotus Legacy (v1) (endereços lotus_), distinta da rede atual do Lotus (xpi1...) em lotus.net.",
@@ -2150,7 +2157,8 @@
       "item1After": "estritamente separados.",
       "item2": "Execute um depósito e um saque de teste completos de ponta a ponta e repita o ciclo após reiniciar tanto o nó quanto o Chronik.",
       "item3": "Simule um evento duplicado do Chronik e uma reorganização de blocos para verificar crédito idempotente e reversão.",
-      "item4": "Confirme que o manual operacional consegue interromper créditos/saques e conciliar saldos a partir do estado da blockchain."
+      "item4": "Confirme que o manual operacional consegue interromper créditos/saques e conciliar saldos a partir do estado da blockchain.",
+      "item5": "Acompanhe a altura de expiração de cada moeda sob sua guarda. Uma moeda deixada em armazenamento frio pode ser reivindicada por qualquer pessoa cerca de um ano depois de criada, a menos que a taxa tenha comprado uma vida mais longa. Mova as reservas para novas saídas antes disso."
     }
   },
   "explorerPage": {

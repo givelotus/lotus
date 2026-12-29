@@ -1,0 +1,383 @@
+{
+ "schema": "lotus/issuance-vectors/1",
+ "default_treasury": {
+  "key_hash": "df19a6d0f98cf579c49c1c12b6861b79abddfcb3ed844a326b1b01c3a927a958",
+  "branch_root": "06415db4080236962a19bded2a14d32fc4c9502553f21e84344050607669f055"
+ },
+ "chains": [
+  {
+   "name": "mainnet",
+   "note": "From the genesis block, through harder and easier blocks.",
+   "start": {
+    "bits": 438831152,
+    "bootstrap_reserve": "42000000000000000000",
+    "ref_work_acc": "943718736305032527872"
+   },
+   "blocks": [
+    {
+     "bits": 438831152,
+     "subsidy": "12413580322265",
+     "bootstrap_reserve": "41999989986419677735",
+     "ref_work_acc": "943718736305032527872"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "12413577934842",
+     "bootstrap_reserve": "41999979972841742893",
+     "ref_work_acc": "943718736305032527872"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "12413575547419",
+     "bootstrap_reserve": "41999969959266195474",
+     "ref_work_acc": "943718736305032527872"
+    },
+    {
+     "bits": 423624704,
+     "subsidy": "12413573159996",
+     "bootstrap_reserve": "41999959945693035478",
+     "ref_work_acc": "944005166680542788671"
+    },
+    {
+     "bits": 423624704,
+     "subsidy": "40378962573521",
+     "bootstrap_reserve": "41999949932122262904",
+     "ref_work_acc": "944291596509730464345"
+    },
+    {
+     "bits": 423624704,
+     "subsidy": "40374354504089",
+     "bootstrap_reserve": "41999939918553877751",
+     "ref_work_acc": "944578025792596596921"
+    },
+    {
+     "bits": 423624704,
+     "subsidy": "40369748538505",
+     "bootstrap_reserve": "41999929904987880019",
+     "ref_work_acc": "944864454529142228425"
+    },
+    {
+     "bits": 405276720,
+     "subsidy": "40365144675171",
+     "bootstrap_reserve": "41999919891424269707",
+     "ref_work_acc": "1062827494381345789985"
+    },
+    {
+     "bits": 405276720,
+     "subsidy": "588963624085124",
+     "bootstrap_reserve": "41999909877863046815",
+     "ref_work_acc": "1180790309236906567039"
+    },
+    {
+     "bits": 405276720,
+     "subsidy": "559283844987840",
+     "bootstrap_reserve": "41999899864304211342",
+     "ref_work_acc": "1298752899096253706625"
+    },
+    {
+     "bits": 405276720,
+     "subsidy": "533745701979601",
+     "bootstrap_reserve": "41999889850747763287",
+     "ref_work_acc": "1416715263959816354963"
+    },
+    {
+     "bits": 453059397,
+     "subsidy": "511467680230201",
+     "bootstrap_reserve": "41999879837193702650",
+     "ref_work_acc": "1416712809181352663086"
+    },
+    {
+     "bits": 453059397,
+     "subsidy": "10739737285957",
+     "bootstrap_reserve": "41999869823642029430",
+     "ref_work_acc": "1416710354407571089555"
+    },
+    {
+     "bits": 453059397,
+     "subsidy": "10739735527681",
+     "bootstrap_reserve": "41999859810092743627",
+     "ref_work_acc": "1416707899638471625440"
+    },
+    {
+     "bits": 453059397,
+     "subsidy": "10739733769406",
+     "bootstrap_reserve": "41999849796545845240",
+     "ref_work_acc": "1416705444874054261811"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "10739732011132",
+     "bootstrap_reserve": "41999839783001334269",
+     "ref_work_acc": "1416704542723502334204"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "11972354715745",
+     "bootstrap_reserve": "41999829769459210713",
+     "ref_work_acc": "1416703640574671122218"
+    }
+   ]
+  },
+  {
+   "name": "testnet",
+   "note": "From the genesis block, through harder and easier blocks.",
+   "start": {
+    "bits": 486866944,
+    "bootstrap_reserve": "42000000000000000000",
+    "ref_work_acc": "450359962632192"
+   },
+   "blocks": [
+    {
+     "bits": 486866944,
+     "subsidy": "12413580322265",
+     "bootstrap_reserve": "41999989986419677735",
+     "ref_work_acc": "450359962632192"
+    },
+    {
+     "bits": 486866944,
+     "subsidy": "12413577934842",
+     "bootstrap_reserve": "41999979972841742893",
+     "ref_work_acc": "450359962632192"
+    },
+    {
+     "bits": 486866944,
+     "subsidy": "12413575547419",
+     "bootstrap_reserve": "41999969959266195474",
+     "ref_work_acc": "450359962632192"
+    },
+    {
+     "bits": 473956352,
+     "subsidy": "12413573159996",
+     "bootstrap_reserve": "41999959945693035478",
+     "ref_work_acc": "450376283507916"
+    },
+    {
+     "bits": 473956352,
+     "subsidy": "20746502592313",
+     "bootstrap_reserve": "41999949932122262904",
+     "ref_work_acc": "450392604352511"
+    },
+    {
+     "bits": 473956352,
+     "subsidy": "20746305736019",
+     "bootstrap_reserve": "41999939918553877751",
+     "ref_work_acc": "450408925165976"
+    },
+    {
+     "bits": 473956352,
+     "subsidy": "20746108896542",
+     "bootstrap_reserve": "41999929904987880019",
+     "ref_work_acc": "450425245948312"
+    },
+    {
+     "bits": 453312512,
+     "subsidy": "20745912061388",
+     "bootstrap_reserve": "41999919891424269707",
+     "ref_work_acc": "506719382172466"
+    },
+    {
+     "bits": 453312512,
+     "subsidy": "589238611884035",
+     "bootstrap_reserve": "41999909877863046815",
+     "ref_work_acc": "563013411024077"
+    },
+    {
+     "bits": 453312512,
+     "subsidy": "559518655029328",
+     "bootstrap_reserve": "41999899864304211342",
+     "ref_work_acc": "619307332503349"
+    },
+    {
+     "bits": 453312512,
+     "subsidy": "533949246771583",
+     "bootstrap_reserve": "41999889850747763287",
+     "ref_work_acc": "675601146610487"
+    },
+    {
+     "bits": 503391045,
+     "subsidy": "511646330518644",
+     "bootstrap_reserve": "41999879837193702650",
+     "ref_work_acc": "675599872749243"
+    },
+    {
+     "bits": 503391045,
+     "subsidy": "10270285922391",
+     "bootstrap_reserve": "41999869823642029430",
+     "ref_work_acc": "675598598890429"
+    },
+    {
+     "bits": 503391045,
+     "subsidy": "10270283777044",
+     "bootstrap_reserve": "41999859810092743627",
+     "ref_work_acc": "675597325034045"
+    },
+    {
+     "bits": 503391045,
+     "subsidy": "10270281631599",
+     "bootstrap_reserve": "41999849796545845240",
+     "ref_work_acc": "675596051180090"
+    },
+    {
+     "bits": 486866944,
+     "subsidy": "10270279486254",
+     "bootstrap_reserve": "41999839783001334269",
+     "ref_work_acc": "675595621576345"
+    },
+    {
+     "bits": 486866944,
+     "subsidy": "11973053168651",
+     "bootstrap_reserve": "41999829769459210713",
+     "ref_work_acc": "675595191973419"
+    }
+   ]
+  },
+  {
+   "name": "regtest",
+   "note": "From the genesis block, through harder and easier blocks.",
+   "start": {
+    "bits": 545259519,
+    "bootstrap_reserve": "42000000000000000000",
+    "ref_work_acc": "1048576"
+   },
+   "blocks": [
+    {
+     "bits": 545259519,
+     "subsidy": "12413580322265",
+     "bootstrap_reserve": "41999989986419677735",
+     "ref_work_acc": "1048576"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "12413577934842",
+     "bootstrap_reserve": "41999979972841742893",
+     "ref_work_acc": "1048576"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "12413575547419",
+     "bootstrap_reserve": "41999969959266195474",
+     "ref_work_acc": "1048576"
+    },
+    {
+     "bits": 524288000,
+     "subsidy": "12413573159996",
+     "bootstrap_reserve": "41999959945693035478",
+     "ref_work_acc": "1049597"
+    },
+    {
+     "bits": 524288000,
+     "subsidy": "64292848586487",
+     "bootstrap_reserve": "41999949932122262904",
+     "ref_work_acc": "1050618"
+    },
+    {
+     "bits": 524288000,
+     "subsidy": "64292846199066",
+     "bootstrap_reserve": "41999939918553877751",
+     "ref_work_acc": "1051639"
+    },
+    {
+     "bits": 524288000,
+     "subsidy": "64292843811645",
+     "bootstrap_reserve": "41999929904987880019",
+     "ref_work_acc": "1052660"
+    },
+    {
+     "bits": 511705087,
+     "subsidy": "64292841424225",
+     "bootstrap_reserve": "41999919891424269707",
+     "ref_work_acc": "1183730"
+    },
+    {
+     "bits": 511705087,
+     "subsidy": "624413561222892",
+     "bootstrap_reserve": "41999909877863046815",
+     "ref_work_acc": "1314800"
+    },
+    {
+     "bits": 511705087,
+     "subsidy": "624413558835473",
+     "bootstrap_reserve": "41999899864304211342",
+     "ref_work_acc": "1445870"
+    },
+    {
+     "bits": 511705087,
+     "subsidy": "624413556448055",
+     "bootstrap_reserve": "41999889850747763287",
+     "ref_work_acc": "1576940"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "511669053382631",
+     "bootstrap_reserve": "41999879837193702650",
+     "ref_work_acc": "1576939"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "11973143467446",
+     "bootstrap_reserve": "41999869823642029430",
+     "ref_work_acc": "1576938"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "11973141080029",
+     "bootstrap_reserve": "41999859810092743627",
+     "ref_work_acc": "1576937"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "11973138692613",
+     "bootstrap_reserve": "41999849796545845240",
+     "ref_work_acc": "1576936"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "11973136305197",
+     "bootstrap_reserve": "41999839783001334269",
+     "ref_work_acc": "1576935"
+    },
+    {
+     "bits": 545259519,
+     "subsidy": "11973133917782",
+     "bootstrap_reserve": "41999829769459210713",
+     "ref_work_acc": "1576934"
+    }
+   ]
+  },
+  {
+   "name": "reserve-runs-out",
+   "note": "The bootstrap reserve pays at least 1 atom until it is empty.",
+   "start": {
+    "bits": 438831152,
+    "bootstrap_reserve": "2",
+    "ref_work_acc": "943718736305032527872"
+   },
+   "blocks": [
+    {
+     "bits": 438831152,
+     "subsidy": "2400000000001",
+     "bootstrap_reserve": "1",
+     "ref_work_acc": "943718736305032527872"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "2400000000001",
+     "bootstrap_reserve": "0",
+     "ref_work_acc": "943718736305032527872"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "2400000000000",
+     "bootstrap_reserve": "0",
+     "ref_work_acc": "943718736305032527872"
+    },
+    {
+     "bits": 438831152,
+     "subsidy": "2400000000000",
+     "bootstrap_reserve": "0",
+     "ref_work_acc": "943718736305032527872"
+    }
+   ]
+  }
+ ]
+}

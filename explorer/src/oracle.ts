@@ -73,7 +73,6 @@ export interface BlockMetricInput {
   stakerRewardAtoms?: bigint | null;
   /** Treasury share in atoms (0n if none). */
   treasuryRewardAtoms?: bigint | null;
-  foundationRewardAtoms?: bigint | null;
   /** Protocol-burned native XPI in this block (50% base fee burn + explicit native burn + expiry sweeps), in atoms. */
   burnedAtoms?: bigint | null;
   /** Number of non-coinbase transactions in this block. */
@@ -172,19 +171,10 @@ function exactDifficulty(bits: bigint): string {
   const target=compactBitsToTarget(bits);
   return target>0n ? decimalText(rational(DIFF1_TARGET,target)) : '0';
 }
-function averageDifficulty(blocks: readonly BlockMetricInput[]): string {
+function averageDifficulty(blocks: readonly Pick<BlockMetricInput, 'bits'>[]): string {
   return decimalText(rational(blocks.reduce((sum,b)=>sum+scaledDifficulty(b.bits),0n),
     BigInt(blocks.length)*DIFFICULTY_SCALE));
 }
-function estimatedHashrate(blocks:readonly BlockMetricInput[], work:bigint):string|null {
-  if(blocks.length<2)return null;
-  const span=blocks.at(-1)!.time-blocks[0]!.time;
-  if(!Number.isSafeInteger(span)||span<=0)return null;
-  const denominator=BigInt(span)*BigInt(blocks.length);
-  const numerator=work*BigInt(blocks.length-1);
-  return ((2n*numerator+denominator)/(2n*denominator)).toString();
-}
-
 export function selectScheduleEntry<T extends { effectiveUnix: number }>(
   schedule: readonly T[],
   unixTime: number,
@@ -288,7 +278,7 @@ export function computeReference(groups: readonly WorkGroup[], options: OracleSc
   };
 }
 
-function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: OracleScheduleOptions) {
+function snapshotForWindow(windowSlice: readonly BlockMetricInput[], hashrate: string | null, options: OracleScheduleOptions) {
   const tip = windowSlice[windowSlice.length - 1]!;
   const basis = options.rewardBasis ?? 'verified_miner_reward';
   const payoutBasis = basis !== 'verified_miner_reward';
@@ -300,14 +290,12 @@ function snapshotForWindow(windowSlice: readonly BlockMetricInput[], options: Or
     payoutAtoms: payoutBasis ? b.coinbasePayoutAtoms ?? null : b.minerRewardAtoms,
   }));
   const reference = computeReference(groups, options);
-  const totalExpectedHashes = windowSlice.reduce((sum,b) => sum + expectedHashesPerBlock(b.bits), 0n);
   const count = BigInt(windowSlice.length);
   const priceCount = BigInt(groups.length);
   const pricedWork=groups.reduce((sum,g)=>sum+(g.work??0n),0n);
   const avgExpectedHashes = priceCount>0n?pricedWork/priceCount:0n;
   const minerReward = sumKnown(windowSlice.map(b => b.minerRewardAtoms));
   const grossPayout = sumKnown(groups.map(g => g.payoutAtoms));
-  const hashrate = estimatedHashrate(windowSlice,totalExpectedHashes);
   const eff = reference.efficiencies.length === 1 ? reference.efficiencies[0]! : null;
   const rate = reference.rates.length === 1 ? reference.rates[0]! : null;
   return {
@@ -361,7 +349,7 @@ export function computeEnergyPriceSnapshot(
   if (!Number.isInteger(reqWindow) || reqWindow < 1 || reqWindow > MAX_WINDOW_BLOCKS) {
     throw new Error(`window_blocks must be in 1..${MAX_WINDOW_BLOCKS}`);
   }
-  return snapshotForWindow(blocksAsc.slice(-reqWindow), options);
+  return snapshotForWindow(blocksAsc.slice(-reqWindow), recentHashrate(blocksAsc, observedUnix(blocksAsc, options.observedAt)), options);
 }
 
 export type HistoryInterval = '1h' | '1d';
@@ -373,18 +361,18 @@ function bucketSeconds(interval: HistoryInterval): number {
 function groupIntoBuckets(
   blocksAsc: readonly BlockMetricInput[],
   interval: HistoryInterval,
-): { bucketStart: number; blocks: BlockMetricInput[] }[] {
+): { bucketStart: number; blocks: BlockMetricInput[]; hashrate: string | null }[] {
   const step = bucketSeconds(interval);
-  const buckets = new Map<number, BlockMetricInput[]>();
-  for (const b of blocksAsc) {
-    const start = Math.floor(b.time / step) * step;
-    const list = buckets.get(start);
-    if (list) list.push(b);
-    else buckets.set(start, [b]);
-  }
-  return [...buckets.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([bucketStart, blocks]) => ({ bucketStart, blocks }));
+  const sums = workSums(blocksAsc);
+  const buckets = new Map<number, { bucketStart: number; blocks: BlockMetricInput[]; hashrate: string | null }>();
+  blocksAsc.forEach((b, i) => {
+    const bucketStart = Math.floor(b.time / step) * step;
+    const bucket = buckets.get(bucketStart) ?? { bucketStart, blocks: [], hashrate: null };
+    bucket.blocks.push(b);
+    bucket.hashrate = historicHashrate(blocksAsc, sums, i); // as of its last block
+    buckets.set(bucketStart, bucket);
+  });
+  return [...buckets.values()].sort((a, b) => a.bucketStart - b.bucketStart);
 }
 
 export function computeEnergyPriceHistory(
@@ -393,10 +381,10 @@ export function computeEnergyPriceHistory(
 ) {
   const effSchedule = options.efficiencySchedule ?? DEFAULT_EFFICIENCY_SCHEDULE;
   const rateSchedule = options.electricitySchedule ?? DEFAULT_ELECTRICITY_RATE_SCHEDULE;
-  return groupIntoBuckets(blocksAsc, options.interval).map(({ bucketStart, blocks }) => {
+  return groupIntoBuckets(blocksAsc, options.interval).map(({ bucketStart, blocks, hashrate }) => {
     const first = blocks[0]!;
     const last = blocks[blocks.length - 1]!;
-    const snap = snapshotForWindow(blocks, {
+    const snap = snapshotForWindow(blocks, hashrate, {
       efficiencySchedule: effSchedule,
       electricitySchedule: rateSchedule,
       ...(options.rewardBasis ? { rewardBasis: options.rewardBasis } : {}),
@@ -434,22 +422,92 @@ export function computeEnergyPriceHistory(
   });
 }
 
+type ChainBlock = Pick<BlockMetricInput, 'height' | 'time' | 'bits'>;
+
 /**
  * Hashrate now: the work of the last day's blocks over the time they took,
- * up to `now`, so the estimate falls while no block arrives. It counts from
- * the last block at least a day old and always covers at least one block.
+ * up to `now`, so the estimate falls while no block arrives.
  * Mirrors recentHashrate in stats/oracle_web.go.
  */
-export function recentHashrate(blocksAsc: readonly { time: number; bits: bigint }[], now: number): string | null {
-  if (blocksAsc.length < 2) return null;
-  const tip = blocksAsc[blocksAsc.length - 1]!;
-  const end = Math.max(now, tip.time);
-  let start = blocksAsc.length - 2;
-  while (start > 0 && blocksAsc[start]!.time > end - 86_400) start--;
+export function recentHashrate(blocksAsc: readonly Pick<ChainBlock, 'time' | 'bits'>[], now: number): string | null {
+  return hashrateAt(blocksAsc, workSums(blocksAsc), blocksAsc.length - 1, now);
+}
+
+function observedUnix(blocksAsc: readonly BlockMetricInput[], observedAt: string | undefined): number {
+  return observedAt === undefined ? blocksAsc[blocksAsc.length - 1]!.time : Math.floor(Date.parse(observedAt) / 1000);
+}
+
+/** For each block, the work of the blocks up to and including it. */
+function workSums(blocksAsc: readonly Pick<ChainBlock, 'bits'>[]): bigint[] {
+  let sum = 0n;
+  return blocksAsc.map(b => sum += expectedHashesPerBlock(b.bits));
+}
+
+/**
+ * recentHashrate as of block `i`. It counts from the last block at least a day
+ * old, among the MAX_WINDOW_BLOCKS blocks up to `i`, and always covers at least
+ * one block.
+ */
+function hashrateAt(blocksAsc: readonly Pick<ChainBlock, 'time'>[], sums: readonly bigint[], i: number, now: number): string | null {
+  if (i < 1) return null;
+  const end = Math.max(now, blocksAsc[i]!.time);
+  const first = Math.max(0, i - MAX_WINDOW_BLOCKS + 1);
+  let start = i - 1;
+  while (start > first && blocksAsc[start]!.time > end - 86_400) start--;
   const span = BigInt(end - blocksAsc[start]!.time);
   if (span <= 0n) return null;
-  const work = blocksAsc.slice(start + 1).reduce((sum, b) => sum + expectedHashesPerBlock(b.bits), 0n);
-  return ((2n * work + span) / (2n * span)).toString();
+  return ((2n * (sums[i]! - sums[start]!) + span) / (2n * span)).toString();
+}
+
+/**
+ * recentHashrate as of block `i`, for history. Without the whole day before it a
+ * block has none: the first block or two of a chain would otherwise draw a spike.
+ */
+function historicHashrate(blocksAsc: readonly Pick<ChainBlock, 'time'>[], sums: readonly bigint[], i: number): string | null {
+  const { time } = blocksAsc[i]!;
+  return i < MAX_WINDOW_BLOCKS - 1 && blocksAsc[0]!.time > time - 86_400 ? null : hashrateAt(blocksAsc, sums, i, time);
+}
+
+/** The most points a block series has: the blocks of a day at the target interval. */
+export const MAX_BLOCK_POINTS = 720;
+
+/**
+ * The series of the blocks with a timestamp in [from, to), in UNIX seconds. Each
+ * point is one block, or the same number of consecutive blocks when there are
+ * more than MAX_BLOCK_POINTS, at the time of the last of them. Runs count back
+ * from the newest block, so only the oldest can be shorter. Hashrate is
+ * recentHashrate as of the point's block, once there is a day of blocks to measure. Earlier blocks in `blocksAsc` only
+ * supply that day and the previous timestamp.
+ * Mirrors blockSeries in stats/oracle_web.go.
+ */
+export function blockPoints(blocksAsc: readonly ChainBlock[], from = 0, to = Infinity) {
+  const inRange = (b: ChainBlock) => b.time >= from && b.time < to;
+  const first = blocksAsc.findIndex(inRange);
+  if (first < 0) return [];
+  let last = blocksAsc.length - 1;
+  while (!inRange(blocksAsc[last]!)) last--;
+  const sums = workSums(blocksAsc);
+  const size = Math.ceil((last - first + 1) / MAX_BLOCK_POINTS);
+  const points = [];
+  for (let i = first + (last - first) % size; i <= last; i += size) {
+    const block = blocksAsc[i]!;
+    if (!inRange(block)) continue;
+    const start = Math.max(first, i - size + 1);
+    // Timestamps can go backwards, so an interval can be negative.
+    const previous = Math.max(0, start - 1);
+    const elapsed = block.time - blocksAsc[previous]!.time;
+    points.push({
+      time: String(block.time),
+      from_height: blocksAsc[start]!.height.toString(),
+      through_height: block.height.toString(),
+      block_count: String(i - start + 1),
+      avg_difficulty: averageDifficulty(blocksAsc.slice(start, i + 1)),
+      hashrate_hs: historicHashrate(blocksAsc, sums, i),
+      avg_block_interval_secs: i > previous
+        ? (elapsed < 0 ? '-' : '') + decimalText(rational(BigInt(Math.abs(elapsed)), BigInt(i - previous))) : null,
+    });
+  }
+  return points;
 }
 
 export function computeNetworkStatsSnapshot(
@@ -477,7 +535,7 @@ export function computeNetworkStatsSnapshot(
   for (const b of windowSlice) {
     nonCoinbaseTxCount += b.nonCoinbaseTxCount ?? 0;
   }
-  const hashrateHs = recentHashrate(blocksAsc, extras.observedAt === undefined ? tip.time : Math.floor(Date.parse(extras.observedAt) / 1000));
+  const hashrateHs = recentHashrate(blocksAsc, observedUnix(blocksAsc, extras.observedAt));
   const difficulty = exactDifficulty(tip.bits);
 
   const supply = extras.supply ?? {
@@ -513,7 +571,6 @@ export function computeNetworkStatsSnapshot(
       miner_atoms: atoms(tip.minerRewardAtoms),
       staker_atoms: atoms(tip.stakerRewardAtoms ?? null),
       treasury_atoms: atoms(tip.treasuryRewardAtoms ?? null),
-      foundation_atoms:atoms(tip.foundationRewardAtoms??null),
       net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!==null&&tip.burnedAtoms!==undefined?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
       burned_fees_atoms: atoms(tip.burnedAtoms ?? null),
       ...(tip.coinbasePayoutAtoms !== undefined ? { coinbase_payout_atoms: atoms(tip.coinbasePayoutAtoms) } : {}),
@@ -549,21 +606,18 @@ export function computeNetworkStatsHistory(
     block.height === BigInt(i) && (i === 0 || block.time >= blocksAsc[i-1]!.time));
   let cumulativeIssuance: bigint | null = genesisComplete ? 0n : null;
   let cumulativeBurned: bigint | null = genesisComplete ? 0n : null;
-  return groupIntoBuckets(blocksAsc, options.interval).map(({ bucketStart, blocks }) => {
+  return groupIntoBuckets(blocksAsc, options.interval).map(({ bucketStart, blocks, hashrate }) => {
     const first = blocks[0]!;
     const last = blocks[blocks.length - 1]!;
     const bucketIssuance = sumKnown(blocks.map(b => b.totalSubsidyAtoms));
     const bucketBurned = sumKnown(blocks.map(b => b.burnedAtoms ?? null));
     let bucketNonCoinbaseTx = 0;
-    let totalExpectedHashes = 0n;
     for (const b of blocks) {
       bucketNonCoinbaseTx += b.nonCoinbaseTxCount ?? 0;
-      totalExpectedHashes += expectedHashesPerBlock(b.bits);
     }
     cumulativeIssuance = sumKnown([cumulativeIssuance, bucketIssuance]);
     cumulativeBurned = sumKnown([cumulativeBurned, bucketBurned]);
     const avgIntervalSecs = computeAvgIntervalSecs(blocks);
-    const hashrateHs = estimatedHashrate(blocks,totalExpectedHashes);
     const avgDiff = averageDifficulty(blocks);
     return {
       bucket_start: isoUtc(bucketStart),
@@ -572,14 +626,13 @@ export function computeNetworkStatsHistory(
       through_height: last.height.toString(),
       block_count: String(blocks.length),
       avg_difficulty: avgDiff,
-      hashrate_hs: hashrateHs,
+      hashrate_hs: hashrate,
       avg_block_interval_secs: avgIntervalSecs === null ? null : formatDecimal(avgIntervalSecs,2),
       non_coinbase_tx_count: String(bucketNonCoinbaseTx),
       issuance_atoms: atoms(bucketIssuance),
       net_issuance_atoms:bucketIssuance!==null&&bucketBurned!==null?(bucketIssuance-bucketBurned).toString():null,
       circulating_atoms:null,
       miner_atoms:atoms(sumKnown(blocks.map(b=>b.minerRewardAtoms))),
-      foundation_atoms:atoms(sumKnown(blocks.map(b=>b.foundationRewardAtoms??null))),
       treasury_atoms:atoms(sumKnown(blocks.map(b=>b.treasuryRewardAtoms??null))),
       burned_atoms: atoms(bucketBurned),
       cumulative_issuance_atoms: atoms(cumulativeIssuance),

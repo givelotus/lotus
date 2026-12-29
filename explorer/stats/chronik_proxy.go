@@ -233,6 +233,7 @@ type chronikProxy struct {
 	liveTraffic      bool
 
 	oracle  *oracleService
+	mempool *mempoolReader // The one mempool figure, for /stats and /live.
 	liveHub *liveFeedHub
 }
 
@@ -268,6 +269,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		mountPrefix:      cfg.chronikAPIPrefix,
 		liveTraffic:      cfg.liveTraffic,
 	}
+	p.mempool = &mempoolReader{read: p.readMempool, now: time.Now}
 	if cfg.liveTraffic && cfg.chronikOrigin != nil {
 		p.liveHub = newLiveFeedHub(p)
 	}
@@ -298,7 +300,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 					fresh.state.Indexed.Height == snap.Height
 			},
 		)
-		p.oracle.mempool = &mempoolReader{read: p.readMempool, now: time.Now}
+		p.oracle.mempool = p.mempool
 	}
 	return p
 }

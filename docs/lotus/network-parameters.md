@@ -15,6 +15,8 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 | Block-file magic (`diskMagic`) | `da c6 dd e4` | `f3 9f f4 96` | `8d 99 bf cc` |
 | First peer (`vSeeds`) | `mainnet.lotus.net` | `testnet.lotus.net` | none |
 | Snowstorm sample size K (default) | 37 | 15 | 37 |
+| Shortest coin life ([coin expiry](monetary.md#coin-expiry)) | 262,980 blocks | 262,980 blocks | 1,000 blocks |
+| Longest coin life | 21,024,000 blocks | 21,024,000 blocks | 21,024,000 blocks |
 
 - A chain id is the tagged hash of the network's name, `ChainID = H_chain(ASCII(name))`, that is `B3("Lotus/chain" || 00 || ASCII(name))`. Every network uses this rule, regtest included. The tag is listed in [Serialization formats](serialization.md#tagged-hash-labels).
 - The first peer is a public node, not a DNS seeder. Finding no seeder records under the name, the node keeps the name as a peer address on the default port, syncs from it as an outbound peer, and learns the rest by address gossip.

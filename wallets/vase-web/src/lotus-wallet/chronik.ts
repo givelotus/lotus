@@ -79,6 +79,7 @@ export interface LotusCoinReader extends BaseLotusCoinReader {
   listOutputsMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusIndexedCoin[]>>;
   listAvailableMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>>;
   listObservedOutputsMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>>;
+  hasHistoryMany?(roots: readonly string[]): Promise<ReadonlySet<string>>;
   transactionStatus?(txid: string): Promise<LotusCoinStatus | "unknown">;
   /** Read the current fee only if it applies to this reader's confirmed view. */
   readFeeRate?(): Promise<LotusFeeRate | undefined>;
@@ -178,6 +179,101 @@ export function chronikLotusIndexer(params: {
       view?.genesis === profile.genesis &&
       view?.profileId === profile.indexProfile);
 
+  type ObservedTip = {
+    readonly height: bigint;
+    readonly tip: string;
+    readonly serviceEpoch: string;
+    readonly generation: bigint;
+  };
+  let lastObservedTip: ObservedTip | null = null;
+  const confirmedNativeTxs = new Map<
+    string,
+    { readonly height: bigint; readonly blockId: string; readonly serviceEpoch: string }
+  >();
+  const confirmedTxStatuses = new Map<string, { readonly height?: number }>();
+  const blockHashCache = new Map<number, string>();
+  const blockTimestamps = new Map<number, number>();
+  const inFlightBlockHash = new Map<number, Promise<string>>();
+  const inFlightBlockTimestamp = new Map<number, Promise<number | undefined>>();
+  const inFlightTxStatus = new Map<string, Promise<LotusCoinStatus | "unknown">>();
+  const inFlightNativeConfirmed = new Map<string, Promise<boolean>>();
+  let txOutputsSnapshot: { token: string; at: number } | null = null;
+
+  const invalidateOnReorg = () => {
+    confirmedNativeTxs.clear();
+    confirmedTxStatuses.clear();
+    blockHashCache.clear();
+    blockTimestamps.clear();
+    txOutputsSnapshot = null;
+  };
+
+  const observeTipState = (next: ObservedTip) => {
+    if (lastObservedTip) {
+      const epochChanged = next.serviceEpoch !== lastObservedTip.serviceEpoch;
+      const rolledBack =
+        next.height < lastObservedTip.height || next.generation < lastObservedTip.generation;
+      const sameHeightFork =
+        next.height === lastObservedTip.height && next.tip !== lastObservedTip.tip;
+      const tipChanged = next.tip !== lastObservedTip.tip || next.height !== lastObservedTip.height;
+      if (epochChanged || rolledBack || sameHeightFork) {
+        invalidateOnReorg();
+      } else if (tipChanged) {
+        // Tip advanced: clear block-by-height hash cache and invalidate shallow-reorg window
+        // so neither shallow reorgs across advancing heights nor tip changes leave stale entries.
+        blockHashCache.clear();
+        const safeFloor = lastObservedTip.height > 10n ? lastObservedTip.height - 10n : 0n;
+        const safeFloorNum = Number(safeFloor);
+        for (const height of blockTimestamps.keys()) {
+          if (height >= safeFloorNum) blockTimestamps.delete(height);
+        }
+        for (const [txid, entry] of confirmedNativeTxs) {
+          if (entry.height >= safeFloor) confirmedNativeTxs.delete(txid);
+        }
+        for (const [txid, entry] of confirmedTxStatuses) {
+          if (entry.height === undefined || BigInt(entry.height) >= safeFloor) {
+            confirmedTxStatuses.delete(txid);
+          }
+        }
+      }
+    }
+    if (
+      !lastObservedTip ||
+      next.serviceEpoch !== lastObservedTip.serviceEpoch ||
+      next.height >= lastObservedTip.height ||
+      next.generation !== lastObservedTip.generation
+    ) {
+      lastObservedTip = next;
+    }
+  };
+
+  const observeView = (view: LotusSnapshot) => {
+    observeTipState({
+      height: view.height,
+      tip: view.tip,
+      serviceEpoch: view.serviceEpoch,
+      generation: view.generation,
+    });
+  };
+
+  const withSignal = <T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> => {
+    if (!signal) return promise;
+    if (signal.aborted) return Promise.reject(signal.reason);
+    return new Promise<T>((resolve, reject) => {
+      const onAbort = () => reject(signal.reason);
+      signal.addEventListener("abort", onAbort, { once: true });
+      promise.then(
+        (value) => {
+          signal.removeEventListener("abort", onAbort);
+          resolve(value);
+        },
+        (error) => {
+          signal.removeEventListener("abort", onAbort);
+          reject(error);
+        }
+      );
+    });
+  };
+
   const readyTip = (status: LotusStatusResponse) => {
     const anchor = status.indexedAnchor;
     const tip = status.authoritativeAnchor;
@@ -185,6 +281,14 @@ export function chronikLotusIndexer(params: {
       status.ready !== true || !bound(status.binding) || !anchor || !hash.test(anchor.blockId) ||
       !tip || tip.height !== anchor.height || tip.blockId !== anchor.blockId
     ) return undefined;
+    if (status.serviceEpoch) {
+      observeTipState({
+        height: anchor.height,
+        tip: anchor.blockId,
+        serviceEpoch: status.serviceEpoch,
+        generation: status.generation ?? 0n,
+      });
+    }
     return anchor;
   };
 
@@ -210,6 +314,7 @@ export function chronikLotusIndexer(params: {
     ) {
       throw new Error("Lotus Chronik returned an unbound native snapshot");
     }
+    observeView(view);
     return view;
   };
 
@@ -486,7 +591,6 @@ export function chronikLotusIndexer(params: {
       confirmedOutpoints: confirmedOutpointsByRoot.get(root) ?? new Set<string>(),
     };
   };
-  const blockTimestamps = new Map<number, number>();
   const parseUnixSeconds = (value: unknown): number | undefined => {
     if (typeof value === "bigint") {
       const parsed = Number(value);
@@ -516,20 +620,34 @@ export function chronikLotusIndexer(params: {
   ): Promise<number | undefined> => {
     if (!Number.isSafeInteger(height) || height < 0) return undefined;
     if (blockTimestamps.has(height)) return blockTimestamps.get(height);
-    try {
-      if (profile) {
-        // Display-only block timestamp lookup: do not pin to snapshotToken so a new block
-        // arriving mid-history-fetch cannot abort the entire transfer history with 409 stale_snapshot.
-        const response = await chronik.explorerBlockByHeight(height, {
-          signal: snapshot?.signal,
-        });
-        return cacheBlockTimestamp(height, parseUnixSeconds(response.block?.summary?.time));
+    const existing = inFlightBlockTimestamp.get(height);
+    if (existing) return withSignal(existing, snapshot?.signal);
+    const request = (async () => {
+      try {
+        if (profile) {
+          // Display-only block timestamp lookup: do not pin to snapshotToken so a new block
+          // arriving mid-history-fetch cannot abort the entire transfer history with 409 stale_snapshot.
+          const response = await chronik.explorerBlockByHeight(height);
+          if (
+            response.snapshot &&
+            bound(response.snapshot) &&
+            hash.test(response.snapshot.tip) &&
+            response.snapshot.serviceEpoch
+          ) {
+            observeView(response.snapshot);
+          }
+          return cacheBlockTimestamp(height, parseUnixSeconds(response.block?.summary?.time));
+        }
+        const block = await chronik.block(height);
+        return cacheBlockTimestamp(height, parseUnixSeconds(block?.blockInfo?.timestamp));
+      } catch {
+        return undefined;
+      } finally {
+        inFlightBlockTimestamp.delete(height);
       }
-      const block = await chronik.block(height);
-      return cacheBlockTimestamp(height, parseUnixSeconds(block?.blockInfo?.timestamp));
-    } catch {
-      return undefined;
-    }
+    })();
+    inFlightBlockTimestamp.set(height, request);
+    return withSignal(request, snapshot?.signal);
   };
   const nativeCoins = (snapshot?: Snapshot): Omit<LotusCoinReader, "tipHeight"> => ({
     listUnspent: async (root) => (await listNative("utxos", root, true, snapshot)).confirmed,
@@ -579,47 +697,107 @@ export function chronikLotusIndexer(params: {
       }
       return false;
     },
+    async hasHistoryMany(roots) {
+      const uniqueRoots = [...new Set(roots)];
+      const used = new Set<string>();
+      if (uniqueRoots.length === 0) return used;
+      const chunks: string[][] = [];
+      for (let i = 0; i < uniqueRoots.length; i += NATIVE_BRANCH_BATCH_SIZE) {
+        chunks.push(uniqueRoots.slice(i, i + NATIVE_BRANCH_BATCH_SIZE));
+      }
+      for (let i = 0; i < chunks.length; i += NATIVE_BRANCH_BATCH_CONCURRENCY) {
+        snapshot?.signal?.throwIfAborted();
+        const wave = chunks.slice(i, i + NATIVE_BRANCH_BATCH_CONCURRENCY);
+        await Promise.all(
+          wave.map(async (chunk) => {
+            const chunkSet = new Set(chunk);
+            const foundInChunk = new Set<string>();
+            for await (const page of nativePages("outputs", chunk, 100, snapshot)) {
+              for (const { record } of page.items) {
+                for (const branch of record.branches) {
+                  if (chunkSet.has(branch)) {
+                    foundInChunk.add(branch);
+                    used.add(branch);
+                  }
+                }
+              }
+              if (foundInChunk.size === chunkSet.size) break;
+            }
+          })
+        );
+      }
+      return used;
+    },
     blockTimestamp: (height) => readBlockTimestamp(height, snapshot),
   });
 
-  const nativeBlock = async (height: number, signal?: AbortSignal) => {
-    const response = await chronik.explorerBlockByHeight(height, { signal }).catch(rethrowSnapshot);
-    if (
-      typeof response.snapshotToken !== "string" ||
-      !response.snapshotToken ||
-      response.snapshotToken.length > 2048
-    ) {
-      throw new Error("Lotus Chronik returned an unbound native snapshot");
-    }
-    const view = validateObservation(response.snapshot, response.coverage);
-    const summary = response.block?.summary;
-    const expectedHeight = BigInt(height);
-    if (
-      !summary ||
-      summary.height !== expectedHeight ||
-      !hash.test(summary.blockId) ||
-      summary.status !== "confirmed" ||
-      view.height < expectedHeight ||
-      (view.height === expectedHeight && view.tip !== summary.blockId)
-    ) {
-      throw new Error("Lotus Chronik returned the wrong checkpoint block");
-    }
-    cacheBlockTimestamp(height, parseUnixSeconds(summary.time));
-    return { view, token: response.snapshotToken, summary };
+  type NativeBlockResult = {
+    view: LotusSnapshot;
+    token: string;
+    summary: NonNullable<NonNullable<Awaited<ReturnType<typeof chronik.explorerBlockByHeight>>["block"]>["summary"]>;
   };
+  const inFlightNativeBlock = new Map<number, Promise<NativeBlockResult>>();
 
   const rpcBlockHash = (id: string) => coreHashHex(fromHex(id), profile?.rpcOrder ?? coreHashOrder ?? "reverse-native");
-  let txOutputsSnapshot: { token: string; at: number } | null = null;
+
+  const nativeBlock = async (height: number, signal?: AbortSignal): Promise<NativeBlockResult> => {
+    const existing = inFlightNativeBlock.get(height);
+    if (existing) return withSignal(existing, signal);
+    const request = (async (): Promise<NativeBlockResult> => {
+      try {
+        const response = await chronik.explorerBlockByHeight(height).catch(rethrowSnapshot);
+        if (
+          typeof response.snapshotToken !== "string" ||
+          !response.snapshotToken ||
+          response.snapshotToken.length > 2048
+        ) {
+          throw new Error("Lotus Chronik returned an unbound native snapshot");
+        }
+        const view = validateObservation(response.snapshot, response.coverage);
+        const summary = response.block?.summary;
+        const expectedHeight = BigInt(height);
+        if (
+          !summary ||
+          summary.height !== expectedHeight ||
+          !hash.test(summary.blockId) ||
+          summary.status !== "confirmed" ||
+          view.height < expectedHeight ||
+          (view.height === expectedHeight && view.tip !== summary.blockId)
+        ) {
+          throw new Error("Lotus Chronik returned the wrong checkpoint block");
+        }
+        cacheBlockTimestamp(height, parseUnixSeconds(summary.time));
+        blockHashCache.set(height, rpcBlockHash(summary.blockId));
+        return { view, token: response.snapshotToken, summary };
+      } finally {
+        inFlightNativeBlock.delete(height);
+      }
+    })();
+    inFlightNativeBlock.set(height, request);
+    return withSignal(request, signal);
+  };
 
   const transactionStatus = async (txid: string): Promise<LotusCoinStatus | "unknown"> => {
-    try {
-      const tx = await chronik.tx(chronik.coreHashFromDigest(txid));
-      return tx.txStatus;
-    } catch (error) {
-      if (error instanceof ChronikHttpError && error.status === 404) return "unknown";
-      if (error instanceof Error && /: 404: /.test(error.message)) return "unknown";
-      throw error;
-    }
+    if (confirmedTxStatuses.has(txid)) return "confirmed";
+    const existing = inFlightTxStatus.get(txid);
+    if (existing) return existing;
+    const request = (async (): Promise<LotusCoinStatus | "unknown"> => {
+      try {
+        const tx = await chronik.tx(chronik.coreHashFromDigest(txid));
+        if (tx.txStatus === "confirmed" && (tx.block === undefined || tx.block.height > 0)) {
+          confirmedTxStatuses.set(txid, { height: tx.block?.height });
+        }
+        return tx.txStatus;
+      } catch (error) {
+        if (error instanceof ChronikHttpError && error.status === 404) return "unknown";
+        if (error instanceof Error && /: 404: /.test(error.message)) return "unknown";
+        throw error;
+      } finally {
+        inFlightTxStatus.delete(txid);
+      }
+    })();
+    inFlightTxStatus.set(txid, request);
+    return request;
   };
 
   const transactionState = async (txid: string) => {
@@ -629,48 +807,73 @@ export function chronikLotusIndexer(params: {
 
   const nativeConfirmed = async (txid: string, snapshot: Snapshot): Promise<boolean> => {
     if (!hash.test(txid)) throw new Error("Invalid Lotus transaction ID");
-    try {
-      const response = await chronik.explorerTxById(txid, {
-        snapshotToken: snapshot.token,
-        signal: snapshot.signal,
-      });
-      if (response.snapshotToken !== snapshot.token) {
-        throw new Error("Lotus Chronik returned an unbound native snapshot");
-      }
-      const view = validateObservation(response.snapshot, response.coverage);
-      assertSameView(view, snapshot.view);
-      const summary = response.tx?.summary;
-      const location = summary?.location;
-      if (
-        !summary ||
-        summary.txid !== txid ||
-        summary.status !== "confirmed" ||
-        !location ||
-        !hash.test(location.blockId) ||
-        location.height < 0n ||
-        location.height > view.height ||
-        !Number.isInteger(location.txIndex) ||
-        location.txIndex < 0
-      ) {
-        throw new Error("Lotus Chronik returned an invalid transaction confirmation");
-      }
+    observeView(snapshot.view);
+    const cached = confirmedNativeTxs.get(txid);
+    if (
+      cached &&
+      cached.serviceEpoch === snapshot.view.serviceEpoch &&
+      cached.height > 0n &&
+      cached.height <= snapshot.view.height
+    ) {
       return true;
-    } catch (error) {
-      if (retryableSnapshot(error)) {
-        throw new LotusSnapshotExpired();
-      }
-      if (error instanceof ChronikHttpError && error.status === 404) {
-        if (error.code !== "not_in_covered_chain") {
-          throw new Error("Lotus Chronik confirmation route unavailable", { cause: error });
-        }
-        const details = error.details as
-          | { snapshot?: LotusSnapshot; coverage?: LotusCoverage }
-          | undefined;
-        assertSameView(validateObservation(details?.snapshot, details?.coverage), snapshot.view);
-        return false;
-      }
-      throw error;
     }
+    const inflightKey = `${snapshot.token}:${txid}`;
+    const existing = inFlightNativeConfirmed.get(inflightKey);
+    if (existing) return withSignal(existing, snapshot.signal);
+    const request = (async (): Promise<boolean> => {
+      try {
+        const response = await chronik.explorerTxById(txid, {
+          snapshotToken: snapshot.token,
+        });
+        if (response.snapshotToken !== snapshot.token) {
+          throw new Error("Lotus Chronik returned an unbound native snapshot");
+        }
+        const view = validateObservation(response.snapshot, response.coverage);
+        assertSameView(view, snapshot.view);
+        const summary = response.tx?.summary;
+        const location = summary?.location;
+        if (
+          !summary ||
+          summary.txid !== txid ||
+          summary.status !== "confirmed" ||
+          !location ||
+          !hash.test(location.blockId) ||
+          location.height < 0n ||
+          location.height > view.height ||
+          !Number.isInteger(location.txIndex) ||
+          location.txIndex < 0
+        ) {
+          throw new Error("Lotus Chronik returned an invalid transaction confirmation");
+        }
+        if (location.height > 0n) {
+          confirmedNativeTxs.set(txid, {
+            height: location.height,
+            blockId: location.blockId,
+            serviceEpoch: view.serviceEpoch,
+          });
+        }
+        return true;
+      } catch (error) {
+        if (retryableSnapshot(error)) {
+          throw new LotusSnapshotExpired();
+        }
+        if (error instanceof ChronikHttpError && error.status === 404) {
+          if (error.code !== "not_in_covered_chain") {
+            throw new Error("Lotus Chronik confirmation route unavailable", { cause: error });
+          }
+          const details = error.details as
+            | { snapshot?: LotusSnapshot; coverage?: LotusCoverage }
+            | undefined;
+          assertSameView(validateObservation(details?.snapshot, details?.coverage), snapshot.view);
+          return false;
+        }
+        throw error;
+      } finally {
+        inFlightNativeConfirmed.delete(inflightKey);
+      }
+    })();
+    inFlightNativeConfirmed.set(inflightKey, request);
+    return withSignal(request, snapshot.signal);
   };
 
   const paymentCodeFetcher = (snapshot?: Snapshot): typeof doFetch => async (input, init) => {
@@ -898,11 +1101,24 @@ export function chronikLotusIndexer(params: {
       }
     },
     async blockHash(height) {
-      if (profile) {
-        const { summary } = await nativeBlock(height);
-        return rpcBlockHash(summary.blockId);
-      }
-      return (await chronik.block(height)).blockInfo.hash;
+      if (blockHashCache.has(height)) return blockHashCache.get(height)!;
+      const existing = inFlightBlockHash.get(height);
+      if (existing) return existing;
+      const request = (async () => {
+        try {
+          if (profile) {
+            const { summary } = await nativeBlock(height);
+            return rpcBlockHash(summary.blockId);
+          }
+          const resolved = (await chronik.block(height)).blockInfo.hash;
+          blockHashCache.set(height, resolved);
+          return resolved;
+        } finally {
+          inFlightBlockHash.delete(height);
+        }
+      })();
+      inFlightBlockHash.set(height, request);
+      return request;
     },
     async feeRate() {
       return quotedRate(await chronik.status());

@@ -5,13 +5,17 @@ const MAX_FRAME_BYTES = 65536;
 const BACKOFF_INITIAL_MS = 2000;
 const BACKOFF_MAX_MS = 30000;
 const CIRCUIT_OPEN_MS = 30000;
-const BLOCK_SWEEP_SUPPRESS_MS = 2000;
+const MINED_BATCH_MS = 1000;
+const MAX_ANNOUNCED = 250;
 
 /**
  * Shared upstream Chronik WebSocket -> SSE fanout hub for `/live`.
  * Maintains at most one upstream WS and one cached snapshot poller only while
  * >= 1 SSE client is connected, with strict caps, rolling-bucket TPS, burst
  * sampling, and circuit-broken idle background enrichment.
+ *
+ * The production server (stats/live_feed.go) also reads the node's mempool and
+ * sends it as `waiting`. This one does not: its mempool is always null.
  */
 export function createLiveFeed({
   api,
@@ -30,6 +34,7 @@ export function createLiveFeed({
   maxEnrichLatencyMs = 400,
   enrichMaxTps = 10,
   lruCap = 256,
+  minedBatchMs = MINED_BATCH_MS,
   WebSocketImpl = WebSocket,
   now = () => Date.now(),
 }) {
@@ -48,7 +53,9 @@ export function createLiveFeed({
   let nextAllowedConnectAt = 0;
 
   let cachedSnapshot = null;
-  let lastBlockConnectedAt = 0;
+  // Transactions the clients were told are waiting, and those since confirmed.
+  const announced = new Set();
+  let mined = [];
   let rateSec = -1;
   let sentThisSec = 0;
   let sampledThisSec = false;
@@ -134,6 +141,8 @@ export function createLiveFeed({
     connecting = false;
     connectPromise = null;
     socketEpoch = null;
+    announced.clear();
+    mined = [];
 
     if (socket) {
       const prev = socket;
@@ -165,14 +174,11 @@ export function createLiveFeed({
       const response = await readChronik('/blocks', '?page_size=1', {signal: AbortSignal.timeout(2500)});
       if (response.status !== 200) return cachedSnapshot;
       const tip = response.decoded?.data?.items?.[0] ?? null;
-      const mempool = response.decoded?.data?.mempool ?? null;
       cachedSnapshot = {
         height: tip?.height ?? null,
         block_id: tip?.block_id ?? null,
         block_time: tip?.time ? Number(tip.time) : null,
-        mempool_tx_count: mempool?.tx_count !== undefined ? Number(mempool.tx_count) : null,
-        mempool_bytes: mempool?.bytes !== undefined ? Number(mempool.bytes) : null,
-        min_fee_per_kb_atoms: mempool?.min_fee_per_kb_atoms ?? null,
+        mempool: null,
         tps_10s: rollingTps(10),
         sampled: sampledThisSec,
         server_time_ms: now(),
@@ -224,6 +230,12 @@ export function createLiveFeed({
     }
   }
 
+  // One frame for everything a block confirmed.
+  function announceMined() {
+    if (mined.length) broadcast('mined', {txids: mined, mempool: null});
+    mined = [];
+  }
+
   function handleUpstreamMessage(data) {
     if (clients.size === 0) return;
     if (!(data instanceof ArrayBuffer) && !ArrayBuffer.isView(data)) return;
@@ -242,7 +254,6 @@ export function createLiveFeed({
 
     if (event.kind === 'block') {
       if (event.type === 'connected') {
-        lastBlockConnectedAt = now();
         if (cachedSnapshot) {
           cachedSnapshot = {
             ...cachedSnapshot,
@@ -259,7 +270,8 @@ export function createLiveFeed({
 
     if (event.kind === 'tx') {
       if (event.type === 'added') recordTxRate();
-      if (event.type === 'confirmed' && now() - lastBlockConnectedAt < BLOCK_SWEEP_SUPPRESS_MS) {
+      if (event.type === 'confirmed') {
+        if (announced.delete(event.txid) && mined.push(event.txid) === 1) setTimeout(announceMined, minedBatchMs);
         return;
       }
       const sec = Math.floor(now() / 1000);
@@ -273,6 +285,12 @@ export function createLiveFeed({
         return;
       }
       sentThisSec++;
+      if (event.type === 'added' || event.type === 'status') {
+        announced.add(event.txid);
+        if (announced.size > MAX_ANNOUNCED) announced.delete(announced.values().next().value);
+      } else {
+        announced.delete(event.txid);
+      }
       broadcast('tx', event);
       if (event.type === 'added') void maybeEnrichTx(event.txid);
     }

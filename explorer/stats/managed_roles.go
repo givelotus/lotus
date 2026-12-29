@@ -106,7 +106,7 @@ func grantManagedRoles(ctx context.Context, tx pgx.Tx, suffix string) error {
 		"GRANT UPDATE(last_verified_at) ON lotus_stats.source_observations TO " + sources,
 		"GRANT INSERT, UPDATE ON lotus_stats.source_poll_events TO " + sources,
 		"GRANT SELECT ON lotus_stats.state, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals, lotus_stats.source_state, lotus_stats.source_observations, lotus_stats.source_health TO " + reader,
-		"GRANT SELECT(slot,timestamp_seconds) ON lotus_stats.blocks TO " + reader,
+		"GRANT SELECT(slot,height,timestamp_seconds,utc_hour,bits,gross_payout_atoms,subsidy_atoms,protocol_burn_atoms,output_burn_atoms,miner_atoms,staker_atoms,treasury_atoms,issued_total_atoms,protocol_burned_total_atoms,output_burned_total_atoms) ON lotus_stats.blocks TO " + reader,
 	}
 	for i, query := range statements {
 		if _, err := tx.Exec(ctx, query); err != nil {

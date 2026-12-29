@@ -215,6 +215,10 @@ function mempoolCloud(mempool: MempoolSnapshot, variant: 'overview' | 'strip', h
   }, { variant, height });
 }
 
+export function txCountText(count: string | number): string {
+  return new Intl.NumberFormat('en-US').format(BigInt(count)) + (String(count) === '1' ? ' tx' : ' txs');
+}
+
 export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
   const card = link('/live', '');
   card.className = 'block-strip-card block-strip-mempool';
@@ -228,8 +232,7 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
   pill.className = 'mempool-pill';
   top.append(title, pill);
 
-  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
-  const txLabel = txCount + (mempool.tx_count === '1' ? ' tx' : ' txs');
+  const txLabel = txCountText(mempool.tx_count);
   const meta = node('div');
   meta.className = 'block-strip-meta';
   meta.append(
@@ -268,9 +271,8 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
   pill.className = 'mempool-pill';
   head.append(title, pill);
 
-  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
   const empty = mempool.tx_count === '0';
-  const main = node('strong', empty ? 'No transactions waiting' : txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
+  const main = node('strong', empty ? 'No transactions waiting' : txCountText(mempool.tx_count) + ' · ' + formatBytes(mempool.bytes));
   main.className = 'analytics-card-value';
 
   card.append(head, main);
