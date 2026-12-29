@@ -54,6 +54,13 @@ const server = createServer(async (request, response) => {
     return response.writeHead(200, { 'content-type': types[extname(pathname)] ?? 'application/octet-stream' }).end(file);
   }
   if (pathname === '/node-profile') return json(response, identity);
+  // The node answers this way when its index is busy; the wallet retries it quietly at first.
+  const staleView = () => {
+    fixture.refused += 1;
+    return response.writeHead(409, { 'content-type': 'application/json' })
+      .end(JSON.stringify({ error: { code: 'stale_snapshot', message: 'stale_snapshot' } }));
+  };
+  if (fixture.stale === 'open' && pathname.startsWith('/api/v1/chronik/explorer/')) return staleView();
   if (pathname === '/api/v1/chronik/explorer/blocks/by-height/1') {
     return protoReply(response, LotusProto.LotusBlockResponse.encode({
       ...protoMeta,
@@ -87,6 +94,11 @@ const server = createServer(async (request, response) => {
     const req = LotusProto.BranchQueryRequest.decode(Buffer.concat(chunks));
     const root = toHex(req.anyBranch[0]);
     const pageSize = req.pageSize;
+    if (fixture.stale === 'one' && pathname.endsWith('/utxos')) {
+      fixture.stale = undefined;
+      return staleView();
+    }
+    if (fixture.stale === 'coins' && pathname.endsWith('/utxos')) return staleView();
     const cursor = req.cursor;
     if (pageSize === 1) {
       if (fixture.discovery) {
@@ -111,7 +123,7 @@ const server = createServer(async (request, response) => {
         txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
         stateRoot: new Uint8Array(32), legacyScript: new Uint8Array(0),
         branches: [fromHex(root)], paths: [{ indices: [0] }],
-        creation: { height: 1n, blockId: fromHex(blockOne), txIndex: 1, txid: txidBytes, txhash: txidBytes },
+        creation: { height: 1n, blockId: fromHex(blockOne), txIndex: fixture.coinbase ? 0 : 1, txid: txidBytes, txhash: txidBytes },
       },
       matchingPositions: [0],
     }] : [];
@@ -268,6 +280,47 @@ try {
       fixture.coins.release.resolve();
       fixture.history.release.resolve();
       await page.locator('#live-balance').waitFor();
+
+      // Mining rewards. A refresh that cannot finish keeps the last amount, says so, and
+      // catches up without the person doing anything.
+      const maturing = text => page.locator('#live-immature-balance', { hasText: text }).waitFor({ timeout: 40_000 });
+      const banner = page.getByTestId('indexer-offline-banner');
+      const open = () => {
+        fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [], refused: 0, coinbase: true };
+        fixture.coins.release.resolve();
+        fixture.history.release.resolve();
+      };
+      open();
+      await button('Refresh balance').click();
+      await maturing('6 XPI');
+      // One refused lookup is retried without a word.
+      fixture.coinValue = '4000000';
+      fixture.stale = 'one';
+      await button('Refresh balance').click();
+      await maturing('8 XPI');
+      assert.equal(fixture.refused, 1);
+      assert.equal(await banner.count(), 0);
+      // Every lookup is refused while the wallet is open.
+      fixture.coinValue = '5000000';
+      fixture.stale = 'coins';
+      await button('Refresh balance').click();
+      await banner.waitFor({ timeout: 40_000 });
+      await maturing('8 XPI');
+      fixture.stale = undefined;
+      await maturing('10 XPI');
+      await banner.waitFor({ state: 'detached' });
+      // Every lookup is refused while the wallet is being opened.
+      open();
+      fixture.coinValue = '6000000';
+      fixture.stale = 'open';
+      await page.goto(origin + '/');
+      await page.getByLabel('Wallet password', { exact: true }).fill(password);
+      await button('Unlock wallet').click();
+      await maturing('10 XPI');
+      await banner.waitFor({ timeout: 40_000 });
+      fixture.stale = undefined;
+      await maturing('12 XPI');
+      await banner.waitFor({ state: 'detached' });
       await page.close();
 
       fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
@@ -285,7 +338,7 @@ try {
       assert.match(await untouched.locator('.return-notice').textContent(), /http:\/\/localhost:42733/);
       assert.equal(fixture.broadcasts, 0);
       assert.deepEqual(fixture.unexpected, []);
-      console.log(`${engine.name()}: Cached balance renders before discovery and stays unchanged through partial UTXO reads; Send and Receive open during refresh. Manual navigation safely drops the pending checkout. An untouched checkout retains explicit review and the return origin, with zero broadcasts.`);
+      console.log(`${engine.name()}: Cached balance renders before discovery and stays unchanged through partial UTXO reads; Send and Receive open during refresh. Manual navigation safely drops the pending checkout. An untouched checkout retains explicit review and the return origin, with zero broadcasts. A refresh that keeps failing is shown and recovers by itself.`);
     } finally {
       fixture.coins.release.resolve();
       fixture.history.release.resolve();
