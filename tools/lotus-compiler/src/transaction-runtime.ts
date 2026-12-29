@@ -152,14 +152,17 @@ function u32(n: number) {
 function snapshot(x: unknown) {
   return JSON.stringify(printable(x));
 }
-/** `x` with bigints and bytes as text. An artifact holds neither, and is large: it stays as it is. */
-function printable(x: unknown): unknown {
+/**
+ * `x` with bigints and bytes as text. The artifacts of an intent hold neither, and are large: they stay as
+ * they are. They are known by their place in the intent, because an argument may hold any name or text.
+ */
+function printable(x: unknown, path = ""): unknown {
   if (typeof x === "bigint") return x.toString();
   if (x instanceof Uint8Array) return hex(x);
-  if (Array.isArray(x)) return x.map(printable);
+  if (Array.isArray(x)) return x.map((v) => printable(v, path));
   if (x === null || typeof x !== "object") return x;
-  if ((x as { schema?: unknown }).schema === "lotus/contract-artifact/2") return x;
-  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, printable(v)]));
+  if (path === ".inputs.artifact" || path === ".inputs.witnesses.artifact") return x;
+  return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, printable(v, `${path}.${k}`)]));
 }
 function comparePath(a: number[], b: number[]) {
   for (let i = 0; i < Math.min(a.length, b.length); i++)
