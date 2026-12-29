@@ -117,7 +117,7 @@
     "moreLinks": "Ещё о Lotus",
     "rapture": "Rapture Messenger",
     "research": "Исследования",
-    "writing": "Статьи",
+    "writing": "Блог",
     "history": "История денег и Bitcoin",
     "gameplan": "План развития",
     "community": "Сообщество",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Статьи",
+    "metaTitle": "Блог",
     "metaDescription": "Эссе об этичных деньгах, фиатной валюте, Bitcoin, Lotus и Rapture.",
-    "heading": "Статьи",
+    "heading": "Блог",
     "lead": "Большинство людей никогда не задумывается, что деньги можно выбирать. Есть доллары — и кажется, на этом всё. Эти эссе разбирают, почему выбор денег — этическое решение, где Bitcoin упёрся в пределы и зачем мы создали Lotus и Rapture.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Статья не найдена",
-      "allWriting": "Все статьи",
+      "allWriting": "Все записи блога",
       "originalSource": "Читать оригинал"
     }
   },

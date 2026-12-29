@@ -117,7 +117,7 @@
     "moreLinks": "更多关于 Lotus",
     "rapture": "Rapture 通讯",
     "research": "研究",
-    "writing": "文章",
+    "writing": "博客",
     "history": "货币与 Bitcoin 历史",
     "gameplan": "路线图",
     "community": "社区",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "文章",
+    "metaTitle": "博客",
     "metaDescription": "关于伦理货币、法定货币、Bitcoin、Lotus 与 Rapture 的随笔文集。",
-    "heading": "文章",
+    "heading": "博客",
     "lead": "大多数人从未想过自己还能选择用什么钱——世界上有美元，似乎也就仅此而已。这组随笔一步步拆解为什么货币是伦理选择、Bitcoin 遇到了哪些瓶颈，以及我们为何打造 Lotus 和 Rapture。",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "未找到该文章",
-      "allWriting": "全部文章",
+      "allWriting": "全部博客文章",
       "originalSource": "阅读原文出处"
     }
   },

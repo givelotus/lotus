@@ -117,7 +117,7 @@
     "moreLinks": "Lotus の詳細",
     "rapture": "Rapture Messenger",
     "research": "リサーチ",
-    "writing": "記事",
+    "writing": "ブログ",
     "history": "お金と Bitcoin の歴史",
     "gameplan": "計画",
     "community": "コミュニティ",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "記事",
+    "metaTitle": "ブログ",
     "metaDescription": "倫理的なお金、法定通貨、Bitcoin、Lotus、Rapture についてのエッセイ集。",
-    "heading": "記事",
+    "heading": "ブログ",
     "lead": "どんなお金を使うか選べるなどと、ほとんどの人は考えたこともありません。ドルがあって、それで終わりだと思われているからです。このエッセイ群では、なぜお金が倫理的な選択なのか、Bitcoin はどこで行き詰まったのか、そしてなぜ私たちが Lotus と Rapture をつくったのかを掘り下げます。",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "記事が見つかりません",
-      "allWriting": "すべての記事",
+      "allWriting": "すべてのブログ記事",
       "originalSource": "原文ソースを読む"
     }
   },
