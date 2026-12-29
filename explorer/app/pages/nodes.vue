@@ -31,7 +31,10 @@ function tally(values: string[]) {
 const nodes = computed(() => list.value?.nodes ?? []);
 const countries = computed(() => tally(nodes.value.filter(n => n.country).map(n => countryName(n.country))));
 const versions = computed(() => tally(nodes.value.filter(n => n.version).map(version)));
-const summary = (counts: [string, number][]) => counts.slice(0, 3).map(([name, n]) => name + ' × ' + n).join(' · ');
+const summary = (counts: [string, number][]) => [
+  ...counts.slice(0, 3).map(([name, n]) => name + ' × ' + n),
+  ...(counts.length > 3 ? ['+' + (counts.length - 3) + ' more'] : []),
+].join(' · ');
 
 let controller: AbortController | undefined;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -75,7 +78,7 @@ onBeforeUnmount(() => {
         <StatTile label="Countries" :value="String(countries.length)" :detail="summary(countries)" />
         <StatTile label="Versions" :value="String(versions.length)" :detail="summary(versions)" />
       </div>
-      <UiCard class="explorer-panel" bordered flat>
+      <UiCard class="explorer-panel nodes-panel" bordered flat>
         <table class="nodes-table">
           <thead><tr><th scope="col">Country</th><th scope="col">Version</th><th scope="col">IP address</th><th scope="col">Connected</th></tr></thead>
           <tbody>
@@ -97,12 +100,14 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.nodes-table { inline-size: 100%; border-collapse: collapse; }
+/* The text starts where the tiles' text does, and every row is one line high. */
+.nodes-panel { padding: .45rem 1rem; }
+.nodes-table { inline-size: 100%; table-layout: fixed; border-collapse: collapse; }
 .nodes-table th { color: var(--ui-ink-muted); font-size: .82rem; font-weight: 600; text-align: start; }
-.nodes-table th, .nodes-table td { padding: .55rem .5rem; border-block-end: 1px solid var(--ui-border-default); }
+.nodes-table th, .nodes-table td { padding: .65rem .75rem .65rem 0; border-block-end: 1px solid var(--ui-border-default); }
 .nodes-table tbody tr:last-child td { border-block-end: 0; }
 .nodes-table code { overflow-wrap: anywhere; }
-.nodes-name { display: block; font-size: .82rem; }
+.nodes-name { margin-inline-start: .6rem; font-size: .82rem; }
 @media (max-width: 40rem) {
   .nodes-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .nodes-table tr { display: grid; padding-block: .5rem; border-block-end: 1px solid var(--ui-border-default); }
@@ -110,5 +115,6 @@ onBeforeUnmount(() => {
   .nodes-table td { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); padding: .2rem 0; border: 0; }
   .nodes-table td::before { content: attr(data-label); color: var(--ui-ink-muted); font-size: .82rem; }
   .nodes-table td > * { grid-column: 2; }
+  .nodes-name { margin-inline-start: 0; }
 }
 </style>

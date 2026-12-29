@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { Client } from '../dist/client.js';
-import { blockCharts, durationText, lastDayActivity } from '../dist/analytics.js';
+import { blockCharts, chartDetail, durationText, lastDayActivity } from '../dist/analytics.js';
 import { compactNativeAmount, formatRelativeAge, recentBlockActivity, setBlockReward } from '../dist/records.js';
 import { envelope, history } from './analytics-fixtures.mjs';
 
@@ -52,11 +52,10 @@ test('block charts with a handful of blocks hours apart show one bar per interva
   assert.equal(time.querySelector('h3').textContent, 'Block timeTarget 2m', 'the target legend sits beside the title');
   // The axis reads in durations, not raw seconds.
   assert.equal(time.querySelector('.analytics-axis span').textContent, '1d 6h');
-  assert.deepEqual(rows(time)[0].slice(0, 2), ['1', '110160']);
-  assert.deepEqual(rows(time).map(r => r[1]), gaps.map(String));
+  assert.equal(time.querySelector('table, details'), null, 'the values are on the chart\'s own page');
+  assert.deepEqual([time, txs].map(s => s.querySelector('h3 a').getAttribute('href')), ['/charts/block-time', '/charts/block-transactions']);
   assert.equal(focusPopup(win, time).textContent, 'Block 6 · 1h 54m');
   assert.equal(bars(txs), 7);
-  assert.deepEqual(rows(txs).map(r => r[1]), ['1', '1', '1', '1', '2', '1', '1']);
   assert.equal(focusPopup(win, txs).textContent, 'Block 6 · 1 transaction');
   // Every bar stays inside the plot even when there are only a few.
   for (const rect of time.querySelectorAll('rect')) {
@@ -97,7 +96,7 @@ test('a gap in heights leaves that interval unavailable instead of measuring acr
   list.splice(1, 1); // heights 12 and 10
   const [time] = blockCharts(list);
   assert.equal(bars(time), 0);
-  assert.deepEqual(rows(time).map(r => r[1]), ['Unavailable']);
+  assert.match(time.textContent, /No block times available\./);
 });
 
 test('the latest-blocks table has age, size and reward columns and fills rewards later', () => {
@@ -169,4 +168,65 @@ test('hovering a chart selects the nearest point on the x axis and shows a popup
   plot.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
   assert.equal(plot.getAttribute('aria-valuenow'), '8');
   assert.match(plot.getAttribute('aria-valuetext'), /^Block 109 · 120 s · /);
+});
+
+test('a block chart page tables every block with a link, and adds older blocks down to genesis', async () => {
+  const win = mount();
+  win.document.body.dataset.networkBase = '/testnet';
+  const all = blocks(Array.from({ length: 250 }, (_, i) => 1797888000 + i * 125));
+  const calls = [];
+  let generation = '1', stale = false;
+  const client = new Client('http://127.0.0.1:9090', async url => {
+    const u = new URL(url), start = Number(u.searchParams.get('cursor') ?? 0);
+    calls.push(start);
+    if (stale && start) { stale = false; generation = '2'; }
+    const more = start + 100 < all.length;
+    const reply = envelope({ items: all.slice(start, start + 100), next_cursor: more ? String(start + 100) : null, exhausted: !more });
+    return Response.json({ ...reply, snapshot: { ...reply.snapshot, generation } });
+  });
+  const controller = new AbortController();
+  const until = async done => { for (let i = 0; i < 200 && !done(); i++) await new Promise(r => setTimeout(r, 5)); assert.ok(done()); };
+  try {
+    const view = chartDetail('/charts/block-time', client, controller.signal);
+    const [section] = view.elements;
+    win.document.querySelector('main').append(section);
+    await view.start();
+    assert.deepEqual(calls, [0]);
+    assert.equal(bars(section), 99);
+    assert.deepEqual([...section.querySelectorAll('thead th')].map(th => th.textContent), ['Block', 'Block time', 'Time (UTC)']);
+    assert.deepEqual(rows(section)[0].slice(0, 2), ['249', '2m 5s 125 s']);
+    assert.match(rows(section)[0][2], /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
+    assert.equal(section.querySelector('tbody a').getAttribute('href'), '/testnet/block/' + all[0].block_id);
+    const older = section.querySelector('a.analytics-older');
+    assert.equal(older.getAttribute('href'), '/testnet/charts/block-time?blocks=200');
+    older.focus();
+    assert.equal(view.navigate('/charts/block-time?blocks=200'), true);
+    await until(() => rows(section).length === 199);
+    assert.deepEqual(calls, [0, 100], 'only the older page is read');
+    await until(() => win.document.activeElement.textContent === '150');
+    // A new block makes the snapshot stale: the page reads again from the tip.
+    stale = true;
+    view.navigate('/charts/block-time?blocks=300');
+    await until(() => rows(section).length === 249);
+    assert.deepEqual(calls, [0, 100, 200, 0, 100, 200]);
+    assert.equal(rows(section).at(-1)[0], '1');
+    assert.equal(section.querySelector('a.analytics-older'), null, 'nothing before genesis');
+    // Back to fewer blocks needs no request.
+    view.navigate('/charts/block-time');
+    await until(() => rows(section).length === 99);
+    assert.equal(calls.length, 6);
+    assert.equal(view.navigate('/charts/block-transactions'), false);
+  } finally { controller.abort(); await win.happyDOM.close(); }
+});
+
+test('the transactions page counts each block in a table', async () => {
+  const win = mount();
+  const list = blocks([1000, 1120, 1240], 10, i => ['1', '1234', '2'][i]);
+  const controller = new AbortController();
+  const client = new Client('http://127.0.0.1:9090', async () => Response.json(envelope({ items: list, next_cursor: null, exhausted: true })));
+  try {
+    const view = chartDetail('/charts/block-transactions', client, controller.signal);
+    await view.start();
+    assert.deepEqual(rows(view.elements[0]).map(r => r.slice(0, 2)), [['12', '2'], ['11', '1,234'], ['10', '1']]);
+  } finally { controller.abort(); await win.happyDOM.close(); }
 });
