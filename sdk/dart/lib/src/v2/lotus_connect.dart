@@ -1027,8 +1027,8 @@ BigInt drawContinuationBudget({
 ///
 /// Rules other than the universal ones are only a guess: the holder of any coin
 /// without rules can move it under a branch of their own next to the user's.
-/// Use them for the user's outputs only if the token's mint, or an upgrade that
-/// its rules signed, demands them (`ChronikV2Client.tokenHasTransferRules`).
+/// Use them for the user's outputs only if they refuse the call otherwise and all
+/// coins of the token are under them (`ChronikV2Client.tokenHasTransferRules`).
 String? inferTokenTransferRulesRoot({
   required bool hasToken,
   required List<String> branches,

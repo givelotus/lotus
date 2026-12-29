@@ -275,22 +275,25 @@ void main() {
     ),
   );
 
-  final testSeedBytes = Uint8List.fromList(List<int>.generate(32, (i) => i + 7));
+  final testSeedBytes = Uint8List.fromList(
+    List<int>.generate(32, (i) => i + 7),
+  );
 
   late FakeChronik fakeChronik;
   late Wallet wallet;
 
   setUp(() {
     fakeChronik = FakeChronik();
-    fakeChronik.assetMints[statefulMint.rootHex] =
-        FakeAssetMint(_hex('b3' * 32), statefulMint.methods.single.script, [
-          V2Output.token(
-            value: BigInt.from(1000),
-            tokenId: statefulMint.root,
-            ownerBranch: fixtureKey(66).branchRoot,
-            transferRulesBranch: statefulRules.root,
-          ),
-        ]);
+    fakeChronik.assetMints[statefulMint.rootHex] = [
+      FakeAssetMint(_hex('b3' * 32), statefulMint.methods.single.script, [
+        V2Output.token(
+          value: BigInt.from(1000),
+          tokenId: statefulMint.root,
+          ownerBranch: fixtureKey(66).branchRoot,
+          transferRulesBranch: statefulRules.root,
+        ),
+      ]),
+    ];
     wallet = Wallet(
       fixtureKeys(),
       chronik: fakeChronik.client,

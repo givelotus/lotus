@@ -115,8 +115,8 @@ export interface LotusAssetMetadataRecord {
 export interface LotusIndexer extends LotusCoinReader {
   /** Return verified on-chain asset metadata when the node publishes it. */
   getAssetMetadata?(tokenId: string): Promise<LotusAssetMetadataRecord | undefined>;
-  /** The transfer rules root that a mined mint of the token demands on every coin, if it does. */
-  tokenMintRules?(tokenId: string): Promise<string | undefined>;
+  /** The roots that the mint scripts of the token name and that every minted coin carries. */
+  tokenMintRules?(tokenId: string): Promise<readonly string[]>;
   /** The mined transactions that made coins of the token under these transfer rules, the oldest first when it can. */
   transactionsUnderRules?(tokenId: string, rulesRoot: string): AsyncIterable<Uint8Array>;
   /** Return outputs of a confirmed transaction for deterministic contract recovery. */
@@ -910,36 +910,47 @@ export function chronikLotusIndexer(params: {
       }
     },
     async tokenMintRules(tokenId) {
-      if (!hash.test(tokenId)) return undefined;
+      if (!hash.test(tokenId)) return [];
+      const mintId = chronik.coreHashFromDigest(tokenId);
+      // The minter may put any branch on the coins. Only one that the mint script names can be a rule.
+      const namedByMint = async (txid: string) => {
+        const [tx, outputs] = await Promise.all([
+          chronik.tx(chronik.coreHashFromDigest(txid)),
+          this.listTransactionOutputs!(txid),
+        ]);
+        const script = tx.inputs.find((input) => input.isMint && input.prevOut.txid === mintId)?.inputScript;
+        const coins = outputs.filter((o) => o.tokenId === tokenId && o.value > 0n && !o.burn);
+        return (coins[0]?.branches ?? []).filter(
+          (root) =>
+            script?.includes(root) &&
+            coins.every((o) => o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === root)))
+        );
+      };
+      // A script can also name a branch for some coins only, as for the team's vesting. One mint without it
+      // shows that. So every mint counts, not only the first.
+      let rules: string[] | undefined;
       let page: Awaited<ReturnType<typeof chronik.explorerAssetEvents>> | undefined;
-      let mint: string | undefined;
       try {
-        // Copies with value 0 are events too, and anybody can make them before the first mint.
         do {
           page = await chronik.explorerAssetEvents(tokenId, {
             pageSize: 100,
             ...(page?.nextCursor ? { snapshotToken: page.snapshotToken, cursor: page.nextCursor } : {}),
           });
-          mint = page.items.find((event) => event.hasMintInput && event.mintedUnits !== "0")?.location?.txid;
-        } while (!mint && page.nextCursor);
+          const mints = page.items.flatMap(({ hasMintInput, mintedUnits, location }) =>
+            hasMintInput && mintedUnits !== "0" && location ? [location.txid] : []
+          );
+          for (let i = 0; i < mints.length; i += 10) {
+            for (const named of await Promise.all(mints.slice(i, i + 10).map(namedByMint))) {
+              rules = rules?.filter((root) => named.includes(root)) ?? named;
+            }
+            if (rules?.length === 0) return [];
+          }
+        } while (page.nextCursor);
       } catch (error) {
-        if (error instanceof ChronikHttpError && error.status === 404) return undefined;
+        if (error instanceof ChronikHttpError && error.status === 404) return [];
         throw error;
       }
-      if (!mint) return undefined;
-      const [tx, outputs] = await Promise.all([
-        chronik.tx(chronik.coreHashFromDigest(mint)),
-        this.listTransactionOutputs!(mint),
-      ]);
-      const mintId = chronik.coreHashFromDigest(tokenId);
-      const script = tx.inputs.find((input) => input.isMint && input.prevOut.txid === mintId)?.inputScript;
-      const coins = outputs.filter((o) => o.tokenId === tokenId && o.value > 0n && !o.burn);
-      // The minter may put any branch on the first coins. Only one that the mint script names is a rule.
-      return coins[0]?.branches.find(
-        (root) =>
-          script?.includes(root) &&
-          coins.every((o) => o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === root)))
-      );
+      return rules ?? [];
     },
     async *transactionsUnderRules(tokenId, rulesRoot) {
       if (!hash.test(tokenId) || !hash.test(rulesRoot)) return;

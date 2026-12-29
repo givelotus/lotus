@@ -561,6 +561,9 @@ class RelayContractCallExecutor {
     final seenOutpoints = <String>{};
     final allMethodNames = <String>{};
     final tokenRulesByTokenId = <String, String>{};
+    // Other rules that a coin of the user carries, whether or not they are the
+    // token's.
+    final listedTokenRules = <String, String>{};
 
     for (var i = 0; i < contractInputsList.length; i++) {
       final rawEntry = contractInputsList[i];
@@ -709,9 +712,10 @@ class RelayContractCallExecutor {
       );
       if (inferredTokenRules != null) {
         final tid = HEX.encode(resolvedCoin.tokenId!).toLowerCase();
-        if (await _tokenHasTransferRules(wallet, tid, inferredTokenRules)) {
-          tokenRulesByTokenId[tid] = inferredTokenRules;
-        }
+        (inferredTokenRules == universalStandardTransferRulesRootHex
+                ? tokenRulesByTokenId
+                : listedTokenRules)[tid] =
+            inferredTokenRules;
       }
 
       preparedSpendInputs.add(
@@ -725,6 +729,19 @@ class RelayContractCallExecutor {
         ),
       );
       contractCoins.add(resolvedCoin);
+    }
+
+    for (final MapEntry(key: tid, value: rules) in listedTokenRules.entries) {
+      if (!tokenRulesByTokenId.containsKey(tid) &&
+          await _demandsTokenRules(
+            wallet,
+            tid,
+            rules,
+            preparedSpendInputs,
+            ownsRoot,
+          )) {
+        tokenRulesByTokenId[tid] = rules;
+      }
     }
 
     // Build spentContractRoots ONLY from branches whose code actually executes
@@ -869,6 +886,7 @@ class RelayContractCallExecutor {
       spentContractRoots: allSpentContractRoots,
       walletOwnedRoots: walletOwnedRoots,
       tokenRulesByTokenId: tokenRulesByTokenId,
+      listedTokenRules: listedTokenRules,
       ownsRoot: ownsRoot,
     );
 
@@ -1132,7 +1150,8 @@ class RelayContractCallExecutor {
       if (out.hasToken && out.tokenId != null) {
         final tid = HEX.encode(out.tokenId!).toLowerCase();
         if (lockedInContract) {
-          lockedTokenMap[tid] = (lockedTokenMap[tid] ?? BigInt.zero) + out.value;
+          lockedTokenMap[tid] =
+              (lockedTokenMap[tid] ?? BigInt.zero) + out.value;
         } else if (out.value > BigInt.zero) {
           thirdPartyTokenIds.add(tid);
         }
@@ -1254,19 +1273,52 @@ class RelayContractCallExecutor {
     return result;
   }
 
-  /// Whether coins of [tokenId] really carry the transfer rules [rulesRoot].
-  /// A coin does not prove it: the holder of any coin without rules can move it
-  /// under a branch of their own next to the user's. See
-  /// [ChronikV2Client.tokenHasTransferRules]. The standard rules need nobody's
-  /// signature, so they are always safe to use.
-  Future<bool> _tokenHasTransferRules(
+  /// Whether the user's outputs of [tokenId] must carry the rules [rulesRoot].
+  /// They can keep the tokens from the user: a stranger's rules do, and the
+  /// vesting of the token's team. So the outputs stay free unless the rules look
+  /// at them in this call, and all coins of the token are under the rules
+  /// ([ChronikV2Client.tokenHasTransferRules]) or only the user's own pay.
+  Future<bool> _demandsTokenRules(
     Wallet wallet,
     String tokenId,
     String rulesRoot,
-  ) async =>
-      rulesRoot == universalStandardTransferRulesRootHex ||
-      await (wallet.chronik?.tokenHasTransferRules(tokenId, rulesRoot) ??
-          Future.value(false));
+    List<ContractSpendInput> inputs,
+    bool Function(String rootHex) ownsRoot,
+  ) async {
+    final spent = [
+      for (final input in inputs)
+        if (input.coin.hasToken &&
+            input.coin.value > BigInt.zero &&
+            HEX.encode(input.coin.tokenId!) == tokenId)
+          input,
+    ];
+    if (!spent.every(
+      (input) => input.coin.paths.every(
+        (path) =>
+            path.any((i) => HEX.encode(input.coin.branches[i]) == rulesRoot),
+      ),
+    )) {
+      return false;
+    }
+    if (!spent
+        .expand((input) => input.witnesses)
+        .whereType<ContractWitnessSpec>()
+        .any(
+          (w) =>
+              w.artifact.rootHex.toLowerCase() == rulesRoot &&
+              w.artifact.methods.any(
+                (m) => m.name == w.methodName && readsOutputBranches(m.script),
+              ),
+        )) {
+      return false;
+    }
+    return spent.every(
+          (input) =>
+              _isWalletOwnedCoin(input.coin, ownsRoot, {tokenId: rulesRoot}),
+        ) ||
+        await (wallet.chronik?.tokenHasTransferRules(tokenId, rulesRoot) ??
+            Future.value(false));
+  }
 
   RelayCoinResolver? _chronikCoinResolver(Wallet wallet) {
     final chronik = wallet.chronik;
@@ -1743,6 +1795,7 @@ class RelayContractCallExecutor {
     required Set<String> spentContractRoots,
     required Set<String> walletOwnedRoots,
     required Map<String, String> tokenRulesByTokenId,
+    required Map<String, String> listedTokenRules,
     required bool Function(String rootHex) ownsRoot,
   }) {
     var walletInNative = BigInt.zero;
@@ -1767,11 +1820,9 @@ class RelayContractCallExecutor {
       if (!coin.hasToken) {
         contractSpendAtoms += coin.value;
       }
-      final walletOwned = _isWalletOwnedCoin(
-        coin,
-        ownsRoot,
-        tokenRulesByTokenId,
-      );
+      final walletOwned =
+          _isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) ||
+          _isWalletOwnedCoin(coin, ownsRoot, listedTokenRules);
       if (walletOwned) {
         if (coin.hasToken) {
           final tid = HEX.encode(coin.tokenId!);
@@ -1816,15 +1867,12 @@ class RelayContractCallExecutor {
       // output carrying a transfer-rules branch can ONLY draw budget from
       // inputs that themselves carried that rules branch (prevents a 1-atom
       // ruled input from poisoning an unruled token's continuation budget).
-      final executedInputRoots = collectExecutedSpentContractRoots(
-        [
-          ExecutedContractSpendInput(
-            branches: [for (final b in coin.branches) HEX.encode(b)],
-            spendPath: spendPath,
-          ),
-        ],
-        excludedRoots: walletOwnedRoots,
-      );
+      final executedInputRoots = collectExecutedSpentContractRoots([
+        ExecutedContractSpendInput(
+          branches: [for (final b in coin.branches) HEX.encode(b)],
+          spendPath: spendPath,
+        ),
+      ], excludedRoots: walletOwnedRoots);
       final hasNonRulesContractRoot = executedInputRoots.any(
         (r) => r != coinRules,
       );

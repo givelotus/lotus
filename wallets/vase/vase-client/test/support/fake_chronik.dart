@@ -59,8 +59,8 @@ class FakeChronik {
   final outputHistory = <FakeCoin>[];
   final rawTransactions = <String, Uint8List>{};
 
-  /// By token ID.
-  final assetMints = <String, FakeAssetMint>{};
+  /// The mints of a token in their order, by token ID.
+  final assetMints = <String, List<FakeAssetMint>>{};
   FakeChronik({V2Network? network})
     : network = network ?? constants.activeNetwork;
   final V2Network network;
@@ -211,7 +211,7 @@ class FakeChronik {
       return http.Response.bytes(resp.writeToBuffer(), 200);
     }
 
-    for (final MapEntry(key: id, value: mint) in assetMints.entries) {
+    for (final MapEntry(key: id, value: mints) in assetMints.entries) {
       if (path == '/explorer/assets/${formatRpcHash(HEX.decode(id))}/events') {
         LotusAssetEvent event(List<int> txid, String units) => LotusAssetEvent(
           tokenId: HEX.decode(id),
@@ -219,21 +219,26 @@ class FakeChronik {
           mintedUnits: units,
           hasMintInput: units != '0',
         );
-        // The first page holds a copy with value 0, made before the mint.
-        final first = !req.url.queryParameters.containsKey('cursor');
+        // The first page holds a copy with value 0, made before the first mint.
+        // Every mint has a page of its own.
+        final page = int.parse(req.url.queryParameters['cursor'] ?? '0');
+        final last = page == mints.length;
         return http.Response.bytes(
           LotusAssetEventsResponse(
             snapshotToken: 'aabb',
             items: [
-              first ? event(List.filled(32, 1), '0') : event(mint.txid, '8000'),
+              page == 0
+                  ? event(List.filled(32, 1), '0')
+                  : event(mints[page - 1].txid, '8000'),
             ],
-            nextCursor: first ? 'next' : '',
-            exhausted: !first,
+            nextCursor: last ? '' : '${page + 1}',
+            exhausted: last,
           ).writeToBuffer(),
           200,
         );
       }
-      if (path == '/tx/${formatRpcHash(mint.txid)}') {
+      for (final mint in mints) {
+        if (path != '/tx/${formatRpcHash(mint.txid)}') continue;
         final tx = pbTx(mint.txid, mint.outputs, const [], height: 10);
         tx.inputs.add(
           TxInput(

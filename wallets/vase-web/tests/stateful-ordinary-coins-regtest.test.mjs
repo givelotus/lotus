@@ -424,7 +424,8 @@ test('A5 regtest: stamped ordinary XPI (flags=4) and ruled-token (flags=5) coins
 // A9 / L6. Anybody can send the user a coin [stranger, user] of any token, with value 0. The wallet used
 // to take the stranger's branch for the token's transfer rules, and the next tokens the user bought were
 // mined under a branch that only the stranger can sign for.
-test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Vase user buys or pays with', async () => {
+/** A mined regtest chain with Vase wallets and a stranger who sends coins and sells tokens. */
+async function withStrangerRegtest(run) {
   const node = await startRegtestNodeWithChronik();
   const vite = await createServer({
     configFile: 'vite.live.config.js',
@@ -523,7 +524,53 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       await mine();
       return tx;
     };
+    const newWallet = async (seed) => {
+      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
+      const wallet = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: new Uint8Array(32).fill(seed),
+        checkpoint: { height: 1, hash: await rpc('getblockhash', [1]) },
+        indexer,
+        storeFor: () => memoryLotusWalletStore(),
+      });
+      wallets.push(wallet);
+      const addr = (await wallet.getReceiveAddress()).raw;
+      return { wallet, addr, root: net.lotusAddressRoot('regtest', addr) };
+    };
+    // Rules that need the stranger's signature to let the coins go.
+    const toll = compileContract(
+      `pragma edition "2026.2";
+pragma optimizer "v2";
+contract Toll<boss: PublicKey, shop: BranchRoot> {
+  function sell() { require(this.coin.branch(1) == bytes32(shop)); }
+  function release(signature: Signature) { require(checksig(signature, boss)); }
+}`,
+      { contract: 'Toll', bindings: { Toll: { boss: uint8ToHex(schnorr.getPublicKey(secret)), shop: shop.policy.root } } },
+    );
+    // Its mint names a branch for the coins of the team. Everybody else mints free ones.
+    const teamToken = compileContract(
+      `pragma edition "2026.2";
+pragma optimizer "v2";
+token Team<vesting: BranchRoot> {
+  function mint(amount: Amount) {
+    require(amount > 0);
+    vested = 0;
+    for out in tx.outputs { if out.token_id == this.root { if out.requires_branch(vesting) { vested += 1; } } }
+    require(vested < 5);
+  }
+}`,
+      { contract: 'Team', bindings: { Team: { vesting: toll.policy.root } } },
+    );
+    await run({ rpc, chain, compileContract, compileStandardContract, standardRules, prepareVerifiedContractCall, R, secret, stranger, strangerAddr, friend, friendAddr, mine, shop, toll, teamToken, out, send, newWallet });
+  } finally {
+    for (const wallet of wallets) wallet.dispose?.();
+    await vite.close();
+    await node.stop();
+  }
+}
 
+test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Vase user buys or pays with', () =>
+  withStrangerRegtest(async ({ rpc, chain, compileContract, compileStandardContract, standardRules, prepareVerifiedContractCall, R, secret, stranger, strangerAddr, friend, friendAddr, mine, shop, toll, teamToken, out, send, newWallet }) => {
     const cases = [
       { label: 'no rules, 0-value copy', copy: [stranger, 0n] },
       { label: 'no rules, 1-atom copy', copy: [stranger, 1n] },
@@ -536,17 +583,7 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       const name = `CopyToken${i}`;
       const token = compileContract(OPEN_MINT_TOKEN_SRC.replace('TestA5Token', name), { contract: name, bindings: {} });
       const tokenId = token.policy.root;
-      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
-      const wallet = await LotusWallet.create({
-        chainIdentifier: 'lotus-regtest',
-        seed: new Uint8Array(32).fill(40 + i),
-        checkpoint: { height: 1, hash: await rpc('getblockhash', [1]) },
-        indexer,
-        storeFor: () => memoryLotusWalletStore(),
-      });
-      wallets.push(wallet);
-      const addr = (await wallet.getReceiveAddress()).raw;
-      const root = net.lotusAddressRoot('regtest', addr);
+      const { wallet, addr, root } = await newWallet(40 + i);
       const under = (r) => (rules ? [rules, r] : [r]);
       const offer = await send(
         [out(null, 50_000_000n, [root]), out(tokenId, 7_000n, under(shop.policy.root))],
@@ -623,16 +660,6 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
 
     // The stranger sells real tokens that lie under the stranger's own rules, and first sends the user a few
     // under them. Only the mint tells whether those are the token's rules.
-    const toll = compileContract(
-      `pragma edition "2026.2";
-pragma optimizer "v2";
-contract Toll<boss: PublicKey, shop: BranchRoot> {
-  function sell() { require(this.coin.branch(1) == bytes32(shop)); }
-  function release(signature: Signature) { require(checksig(signature, boss)); }
-}`,
-      { contract: 'Toll', bindings: { Toll: { boss: uint8ToHex(schnorr.getPublicKey(secret)), shop: shop.policy.root } } },
-    );
-    const TOLL = toll.policy.root;
     const ruledSource = `pragma edition "2026.2";
 pragma optimizer "v2";
 token Ruled<rules: BranchRoot> {
@@ -641,6 +668,13 @@ token Ruled<rules: BranchRoot> {
     for out in tx.outputs { if out.token_id == this.root { require(out.requires_branch(rules)); } }
   }
 }`;
+    // Rules that stay on the tokens, as real ones do.
+    const keep = compileContract(
+      `pragma edition "2026.2";
+pragma optimizer "v2";
+contract Keep { function sell() { for o in tx.outputs { if o.token_id == this.coin.token_id { require(o.requires_branch(this.root)); } } } }`,
+      { contract: 'Keep', bindings: {} },
+    );
     // Rules of the token itself that let the coins go: a launch lock, and rules without any condition.
     const launchLock = compileContract(
       `pragma edition "2026.2";
@@ -665,29 +699,20 @@ contract LaunchLock<until: Int> {
       return { script: hexToUint8(scriptHex), siblings: proof.map(hexToUint8), arguments: args.map((a) => values[a.name]) };
     };
     const openToken = compileContract(OPEN_MINT_TOKEN_SRC.replace('amount > 0', 'amount > 7'), { contract: 'TestA5Token', bindings: {} });
-    const ruledToken = compileContract(ruledSource, { contract: 'Ruled', bindings: { Ruled: { rules: TOLL } } });
+    const ruledToken = compileContract(ruledSource, { contract: 'Ruled', bindings: { Ruled: { rules: keep.policy.root } } });
     for (const [i, [label, token, wanted, { minted, next, sold = toll } = {}]] of [
       ['a token without rules', openToken, 1],
-      ['a token minted under these rules', ruledToken, 2],
+      ['a token minted under these rules', ruledToken, 2, { sold: keep }],
       ['a token whose launch lock has ended', null, 1, { minted: launchLock }],
       ['a token that upgraded to rules without any condition', null, 1, { minted: upgradable, next: noRules }],
       ['a token that upgraded to new rules', null, 2, { minted: upgradable, next: upgraded, sold: upgraded }],
+      ['a token whose team has coins under these rules', teamToken, 1],
     ].entries()) {
       const ruled = minted && compileContract(ruledSource.replace('amount > 9', `amount > ${10 + i}`), {
         contract: 'Ruled', bindings: { Ruled: { rules: minted.policy.root } },
       });
       const tokenId = (token ?? ruled).policy.root;
-      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
-      const wallet = await LotusWallet.create({
-        chainIdentifier: 'lotus-regtest',
-        seed: new Uint8Array(32).fill(80 + i),
-        checkpoint: { height: 1, hash: await rpc('getblockhash', [1]) },
-        indexer,
-        storeFor: () => memoryLotusWalletStore(),
-      });
-      wallets.push(wallet);
-      const addr = (await wallet.getReceiveAddress()).raw;
-      const root = net.lotusAddressRoot('regtest', addr);
+      const { wallet, addr, root } = await newWallet(80 + i);
       await send([out(tokenId, 0n, [stranger])]); // an event of the token before its first mint
       const SOLD = sold.policy.root;
       const goods = [out(null, 50_000_000n, [root]), out(tokenId, 7_000n, [SOLD, shop.policy.root])];
@@ -712,7 +737,7 @@ contract LaunchLock<until: Int> {
         );
       } else {
         lock = await send(goods, token);
-        await send([out(tokenId, 10n, [TOLL, root])], token);
+        await send([out(tokenId, 10n, [SOLD, root])], token);
       }
       const prepared = await prepareVerifiedContractCall({
         intent: {
@@ -723,7 +748,7 @@ contract LaunchLock<until: Int> {
             {
               prevTxid: lock.rpcTxid,
               prevIndex: 1,
-              spend: { path: [0, 1], witnesses: [{ artifact: sold, method: sold === toll ? 'sell' : 'transfer', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] },
+              spend: { path: [0, 1], witnesses: [{ artifact: sold, method: sold === upgraded ? 'transfer' : 'sell', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] },
             },
           ],
           outputs: [
@@ -744,9 +769,52 @@ contract LaunchLock<until: Int> {
       const [bought] = decodeLotusTransaction(chain, hexToUint8(mined.hex)).outputs;
       assert.equal(bought.branches.length, wanted, `${label}: the shop must sign for the ${bought.value} tokens the user paid for`);
     }
-  } finally {
-    for (const wallet of wallets) wallet.dispose?.();
-    await vite.close();
-    await node.stop();
-  }
-});
+  }));
+
+test('A9 mint regtest: the branch of a token\'s team never locks the tokens a Vase user mints', () =>
+  withStrangerRegtest(async ({ rpc, chain, prepareVerifiedContractCall, stranger, mine, shop, toll, teamToken, out, send, newWallet }) => {
+    // The user mints. All coins so far are the team's, and the team sent the user one of them.
+    const { wallet, addr, root } = await newWallet(90);
+    const tokenId = teamToken.policy.root;
+    const asset = `${LOTUS_REGTEST_CAIP2}/lrc20:${tokenId}`;
+    const sale = await send(
+      [out(null, 50_000_000n, [root]), out(null, 3_000_000n, [shop.policy.root]), out(tokenId, 9_000n, [toll.policy.root, stranger]), out(tokenId, 1n, [toll.policy.root, root])],
+      teamToken,
+    );
+    const got = [];
+    for (const [label, intent] of [
+      ['mint', { artifact: teamToken, method: 'mint', contractInputs: [] }],
+      ['spend a contract coin and mint', {
+        artifact: shop,
+        method: 'take',
+        args: { n: 1 },
+        contractInputs: [{ prevTxid: sale.rpcTxid, prevIndex: 1, spend: { path: [0], witnesses: [{ artifact: shop, method: 'take', args: { n: 1 } }] } }],
+      }],
+    ]) {
+      try {
+        const prepared = await prepareVerifiedContractCall({
+          intent: {
+            ...intent,
+            mintInputs: [{ artifact: teamToken, method: 'mint', args: {} }],
+            outputs: [{ value: 7_000n, asset, recipient: addr }],
+          },
+          caip2: LOTUS_REGTEST_CAIP2,
+          wallet,
+          originSigner: null,
+          requestingOrigin: 'https://shop.test',
+        });
+        const sent = await prepared.execute({ broadcast: true });
+        await mine();
+        const mined = await rpc('getrawtransaction', [wireTxidToRpcHex(sent.txid), true]);
+        assert.ok(mined.confirmations >= 1);
+        const [minted] = decodeLotusTransaction(chain, hexToUint8(mined.hex)).outputs;
+        got.push([label, String(prepared.summary.tokenDeltas[0]?.deltaAtoms), minted.branches.length === 1 ? 'the user\'s' : 'the team must sign']);
+      } catch (error) {
+        got.push([label, error.message]);
+      }
+    }
+    assert.deepEqual(got, [
+      ['mint', '7000', 'the user\'s'],
+      ['spend a contract coin and mint', '7000', 'the user\'s'],
+    ]);
+  }));

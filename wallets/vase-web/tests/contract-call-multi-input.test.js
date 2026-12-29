@@ -166,7 +166,7 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = n
       return txOutputsByTxid.get(txid) ?? [];
     },
     async tokenMintRules(tokenId) {
-      return mintRules.get(tokenId);
+      return [mintRules.get(tokenId) ?? []].flat();
     },
     async *transactionsUnderRules(tokenId, rules) {
       yield* underRules.get(rules) ?? [];
@@ -1950,29 +1950,45 @@ token Ruled<rules: BranchRoot> {
     require(amount > 0);
     for out in tx.outputs { if out.token_id == this.root { require(out.requires_branch(rules)); } }
   }
+}
+token Team<vesting: BranchRoot> {
+  function mint(amount: Amount) {
+    vested = 0;
+    for out in tx.outputs { if out.token_id == this.root { if out.requires_branch(vesting) { vested += 1; } } }
+    require(vested < 5);
+  }
 }`;
     const plain = compileContract(TOKENS, { contract: 'Plain', bindings: {} });
     const custom = 'c5'.repeat(32);
     const ruled = compileContract(TOKENS, { contract: 'Ruled', bindings: { Ruled: { rules: custom } } });
+    // Its mint names a branch for the team's coins. Everybody else mints free ones.
+    const team = compileContract(TOKENS, { contract: 'Team', bindings: { Team: { vesting: stranger } } });
     const T = plain.policy.root;
     const copy = (value, root = stranger, tokenId = T) => ({ value, tokenId, transferRulesRoot: root });
     const coin = (value, rules, tokenId = T) => ({ value, tokenId, ...(rules ? { transferRulesRoot: rules } : {}) });
 
+    let historyReads = 0;
     const run = async ({ tokenCoins, kind, tokenId = T, artifact }) => {
       const shopTxid = 'e1'.repeat(32);
       const txOutputsByTxid = new Map([
-        [shopTxid, [{ outIdx: 0, value: 400n, tokenId, branches: [shop.policy.root], paths: [[0]] }]],
+        [shopTxid, [{ outIdx: 0, value: 400n, ...(kind === 'buy' ? { tokenId } : {}), branches: [shop.policy.root], paths: [[0]] }]],
       ]);
-      const mintRules = new Map([[ruled.policy.root, custom]]);
+      const mintRules = new Map([[ruled.policy.root, custom], [team.policy.root, stranger]]);
       const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid, mintRules });
+      f.indexer.transactionsUnderRules = async function* () { historyReads += 1; yield* []; };
       const { prepareVerifiedContractCall } = contractCallMod;
       const prepared = await prepareVerifiedContractCall({
         intent: {
           artifact: artifact ?? shop,
           method: artifact ? 'mint' : 'take',
           ...(kind === 'buy' ? { args: { n: 1 } } : {}),
-          contractInputs: kind === 'buy' ? [{ prevTxid: shopTxid, prevIndex: 0 }] : [],
-          ...(kind === 'mint' ? { mintInputs: [{ artifact, method: 'mint', args: {} }] } : {}),
+          contractInputs:
+            kind === 'buy'
+              ? [{ prevTxid: shopTxid, prevIndex: 0 }]
+              : kind === 'spend and mint'
+                ? [{ prevTxid: shopTxid, prevIndex: 0, spend: { path: [0], witnesses: [{ artifact: shop, method: 'take', args: { n: 1 } }] } }]
+                : [],
+          ...(artifact ? { mintInputs: [{ artifact, method: 'mint', args: {} }] } : {}),
           outputs: [
             {
               value: 400n,
@@ -2009,6 +2025,9 @@ token Ruled<rules: BranchRoot> {
       ['buy, the wallet holds only a 1-atom copy', { kind: 'buy', tokenCoins: [copy(1n)] }, ['none'], [400n]],
       ['mint, the wallet holds only a 1-atom copy', { kind: 'mint', artifact: plain, tokenCoins: [copy(1n)] }, ['none'], [400n]],
       ['mint a token with its own rules', { kind: 'mint', artifact: ruled, tokenId: ruled.policy.root, tokenCoins: [copy(0n, stranger, ruled.policy.root), coin(5n, custom, ruled.policy.root)] }, [custom], undefined],
+      ['mint a token that names a branch for its team, the wallet holds 1 atom of the team\'s', { kind: 'mint', artifact: team, tokenId: team.policy.root, tokenCoins: [copy(1n, stranger, team.policy.root)] }, ['none'], [400n]],
+      ['the same in a call that also spends a contract coin', { kind: 'spend and mint', artifact: team, tokenId: team.policy.root, tokenCoins: [copy(1n, stranger, team.policy.root)] }, ['none'], [400n]],
+      ['spend a contract coin and mint a token with its own rules', { kind: 'spend and mint', artifact: ruled, tokenId: ruled.policy.root, tokenCoins: [coin(5n, custom, ruled.policy.root)] }, [custom], undefined],
     ];
     const got = [];
     for (const [label, input, , delta] of cases) {
@@ -2019,7 +2038,7 @@ token Ruled<rules: BranchRoot> {
         `${label}: the stranger must sign for the user's tokens`,
       );
     }
-    assert.deepEqual(got, cases.map(([label, , rules, delta]) => [label, rules, delta]));
+    assert.deepEqual({ got, historyReads }, { got: cases.map(([label, , rules, delta]) => [label, rules, delta]), historyReads: 0 });
   });
 });
 
@@ -2209,19 +2228,22 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
       );
     const shop = compile('Shop', 'function take(n: Int) { require(n > 0); }');
     const toll = compile('Toll', 'function sell() { require(this.coin.value > 0); } function release(n: Int) { require(n > 5); }');
+    // The same, but it refuses a sale unless it stays on the tokens. Real transfer rules do that.
+    const keep = compile('Keep', 'function sell() { for o in tx.outputs { if o.token_id == this.coin.token_id { require(o.requires_branch(this.root)); } } } function release(n: Int) { require(n > 5); }');
     const TOLL = toll.policy.root;
+    const KEEP = keep.policy.root;
     const T = 'c8'.repeat(32);
     const asset = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, T);
 
-    const run = async ({ held, listed, mintedUnder, underRules }) => {
+    const run = async ({ rules = toll, held, listed, mintedUnder, underRules }) => {
       const lockTxid = 'e3'.repeat(32);
       const baitTxid = 'e4'.repeat(32);
       const txOutputsByTxid = new Map([
-        [lockTxid, [{ outIdx: 0, value: 7000n, tokenId: T, branches: [TOLL, shop.policy.root], paths: [[0, 1]] }]],
+        [lockTxid, [{ outIdx: 0, value: 7000n, tokenId: T, branches: [rules.policy.root, shop.policy.root], paths: [[0, 1]] }]],
       ]);
       const f = await createFundedWallet(mods, {
         nativeCoins: [50_000_000n],
-        tokenCoins: held.map(([value, rules]) => ({ value, tokenId: T, ...(rules ? { transferRulesRoot: rules } : {}) })),
+        tokenCoins: held.map(([value, root]) => ({ value, tokenId: T, ...(root ? { transferRulesRoot: root } : {}) })),
         txOutputsByTxid,
         mintRules: new Map(mintedUnder ? [[T, mintedUnder]] : []),
         underRules: new Map(underRules),
@@ -2234,9 +2256,9 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
         { contract: 'HolderWallet', bindings: { HolderWallet: { owner: identity.pubkey } } },
       );
       txOutputsByTxid.set(baitTxid, [
-        { outIdx: 0, value: 1n, tokenId: T, branches: [TOLL, holder.policy.root], paths: [[0, 1]] },
+        { outIdx: 0, value: 1n, tokenId: T, branches: [rules.policy.root, holder.policy.root], paths: [[0, 1]] },
       ]);
-      const sell = { artifact: toll, method: 'sell', args: {} };
+      const sell = { artifact: rules, method: 'sell', args: {} };
       const prepared = await contractCallMod.prepareVerifiedContractCall({
         intent: {
           artifact: shop,
@@ -2263,36 +2285,45 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
     const R = mods.walletMod.UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
     const [old, next] = [await upgradableRules(), await upgradableRules(new Uint8Array(32).fill(78))];
     const [OLD, NEXT] = [old.policy.root, next.policy.root];
-    const letGo = upgradeTransaction(old, T, TOLL, { method: 'transfer' });
+    const other = { secret: new Uint8Array(32).fill(78) };
+    const letGo = (root) => upgradeTransaction(old, T, root, { method: 'transfer' });
     const bait = { held: [[1n, TOLL]], mintedUnder: OLD };
+    const kept = { rules: keep, held: [[1n, KEEP]], mintedUnder: OLD };
     const cases = [
       ['the user holds only the bait', { held: [[1n, TOLL]] }, 'none'],
       ['the page lists the bait as an input', { held: [[1000n]], listed: true }, 'none'],
       ['a token minted under the standard rules', { held: [[1n, TOLL]], mintedUnder: R }, 'none'],
-      ['a token that is minted under these rules', { held: [[1n, TOLL]], mintedUnder: TOLL }, TOLL],
-      ['a token that upgraded to these rules', { ...bait, underRules: [[TOLL, [letGo, upgradeTransaction(old, T, TOLL)]]] }, TOLL],
+      ['a token whose own rules let the coins go', { ...bait, underRules: [[TOLL, [letGo(TOLL)]]] }, 'none'],
+      ['the same, the bait is listed as an input', { ...bait, underRules: [[TOLL, [letGo(TOLL)]]], listed: true }, 'none'],
+      // Every mint so far carries the branch, as when only the team has minted. The branch does not ask for it.
+      ['a branch that the mint only names', { held: [[1n, TOLL]], mintedUnder: TOLL }, 'none'],
+      ['the same, the bait is listed as an input', { held: [[1n, TOLL]], listed: true, mintedUnder: TOLL }, 'none'],
+      ['rules that stay on the tokens, a token minted under them', { ...kept, mintedUnder: KEEP }, KEEP],
+      ['the same, the coin is listed as an input', { ...kept, listed: true, mintedUnder: KEEP }, KEEP],
+      ['a token that upgraded to these rules', { ...kept, underRules: [[KEEP, [letGo(KEEP), upgradeTransaction(old, T, KEEP)]]] }, KEEP],
       ['a token that upgraded to them in two steps', {
-        ...bait,
-        underRules: [
-          [TOLL, [upgradeTransaction(next, T, TOLL, { secret: new Uint8Array(32).fill(78) })]],
-          [NEXT, [upgradeTransaction(old, T, NEXT)]],
-        ],
-      }, TOLL],
-      ['a token whose own rules let the coins go', { ...bait, underRules: [[TOLL, [letGo]]] }, 'none'],
-      ['the same, the bait is listed as an input', { ...bait, underRules: [[TOLL, [letGo]]], listed: true }, 'none'],
+        ...kept,
+        underRules: [[KEEP, [upgradeTransaction(next, T, KEEP, other)]], [NEXT, [upgradeTransaction(old, T, NEXT)]]],
+      }, KEEP],
+      ['rules of the shop that stay on the tokens', { ...kept, mintedUnder: undefined }, 'refused'],
+      ['the same, the bait is listed and the user holds real coins', { ...kept, held: [[1000n]], mintedUnder: undefined, listed: true }, 'refused'],
       ['a token that upgraded to rules that let the coins go', {
-        ...bait,
-        underRules: [[TOLL, [upgradeTransaction(next, T, TOLL, { method: 'transfer' })]], [NEXT, [upgradeTransaction(old, T, NEXT)]]],
-      }, 'none'],
-      ['an upgrade that somebody else signed', { ...bait, underRules: [[TOLL, [upgradeTransaction(old, T, TOLL, { secret: new Uint8Array(32).fill(9) })]]] }, 'none'],
-      ['an upgrade of another token', { ...bait, underRules: [[TOLL, [upgradeTransaction(old, 'c9'.repeat(32), TOLL)]]] }, 'none'],
-      ['rules of the shop that name themselves', { ...bait, underRules: [[TOLL, [upgradeTransaction(next, T, TOLL, { secret: new Uint8Array(32).fill(78) })]]] }, 'none'],
-      ['such a token, the coin is listed as an input', { held: [[1n, TOLL]], listed: true, mintedUnder: TOLL }, TOLL],
+        ...kept,
+        underRules: [[KEEP, [upgradeTransaction(next, T, KEEP, { method: 'transfer' })]], [NEXT, [upgradeTransaction(old, T, NEXT)]]],
+      }, 'refused'],
+      ['an upgrade that somebody else signed', { ...kept, underRules: [[KEEP, [upgradeTransaction(old, T, KEEP, { secret: new Uint8Array(32).fill(9) })]]] }, 'refused'],
+      ['an upgrade of another token', { ...kept, underRules: [[KEEP, [upgradeTransaction(old, 'c9'.repeat(32), KEEP)]]] }, 'refused'],
+      ['rules of the shop that name themselves', { ...kept, underRules: [[KEEP, [upgradeTransaction(next, T, KEEP, other)]]] }, 'refused'],
     ];
     const got = [];
     for (const [label, input, wanted] of cases) {
-      const rules = await run(input).catch((e) => [`refused: ${e.message}`]);
-      if (wanted === 'none') assert.ok(!rules.includes(TOLL), `${label}: the shop must sign for the user's tokens`);
+      const rules = await run(input).catch((e) => {
+        assert.match(e.message, /Contract VM execution failed at input 0 witness 0 \(Keep\.sell\)/, label);
+        return ['refused'];
+      });
+      if (wanted !== KEEP) {
+        assert.ok(!rules.includes(TOLL) && !rules.includes(KEEP), `${label}: the shop must sign for the user's tokens`);
+      }
       got.push([label, rules]);
     }
     assert.deepEqual(got, cases.map(([label, , wanted]) => [label, [wanted]]));

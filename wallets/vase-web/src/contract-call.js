@@ -811,6 +811,7 @@ function computeTransactionAccounting({
   walletTokenChange,
   spentContractRoots,
   tokenRulesByTokenId,
+  listedTokenRules,
   mintedTokenRulesByTokenId,
   ownsRoot,
 }) {
@@ -836,7 +837,8 @@ function computeTransactionAccounting({
     if (!coin.tokenId) {
       contractSpendAtoms += coin.value;
     }
-    const walletOwned = isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId);
+    const walletOwned =
+      isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) || isWalletOwnedCoin(coin, ownsRoot, listedTokenRules);
     if (walletOwned) {
       if (coin.tokenId) {
         tokenDeltaMap.set(coin.tokenId, (tokenDeltaMap.get(coin.tokenId) ?? 0n) - coin.value);
@@ -1476,16 +1478,39 @@ function collectReferencedTokenIds({
  * such coins. Which of the two forms a payment takes is this wallet's choice, but a contract may accept
  * only one of them. So when a contract refuses the call, the tokens are tried in the other form: one of
  * them, then two, and so on. What gets the call further is kept.
+ *
+ * Other transfer rules can keep the tokens from the user: a stranger's, or the vesting of the token's
+ * team. So the first attempt never puts them on the user's tokens. They are the other form of a token
+ * only when they cannot take anything: the user's own coins under these rules pay alone, or the rules
+ * themselves (or the mint) refuse the call without them and all coins of the token are under them.
  */
 export async function prepareVerifiedContractCall(call) {
   let wantedTokenRules = new Map();
   let combinationsLeft = MAX_TOKEN_COMBINATIONS;
+  const proofs = new Map();
+  const tokenHasRules = (tokenId, rules) => {
+    const key = `${tokenId}:${rules}`.toLowerCase();
+    if (!proofs.has(key)) {
+      proofs.set(
+        key,
+        rules.toLowerCase() === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ||
+          (call.wallet.tokenHasTransferRules?.(tokenId, rules) ?? false),
+      );
+    }
+    return proofs.get(key);
+  };
   const attempt = async (wanted) => {
     const chosenTokenRules = new Map();
     try {
-      return { prepared: await prepareContractCall({ ...call, wantedTokenRules: wanted, chosenTokenRules }) };
+      const prepared = await prepareContractCall({ ...call, wantedTokenRules: wanted, chosenTokenRules, tokenHasRules });
+      return { prepared };
     } catch (error) {
-      return { error, chosenTokenRules, refusedAt: error?.refusedAt };
+      const otherForms = [];
+      for (const [tokenId, { rules, own }] of error?.refusedAt ? chosenTokenRules : []) {
+        const useOwn = own && (own.alone || (own.demanded && (await tokenHasRules(tokenId, own.rules))));
+        otherForms.push([tokenId, rules ? undefined : useOwn ? own.rules : UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]);
+      }
+      return { error, otherForms, refusedAt: error?.refusedAt };
     }
   };
   const first = await attempt(wantedTokenRules);
@@ -1493,12 +1518,9 @@ export async function prepareVerifiedContractCall(call) {
   let progress = true;
   while (last.refusedAt && progress) {
     progress = false;
-    for (const tokens of subsetsBySize([...last.chosenTokenRules])) {
+    for (const tokens of subsetsBySize(last.otherForms)) {
       if (tokens.length > 1 && combinationsLeft-- <= 0) break;
-      const wanted = new Map(wantedTokenRules);
-      for (const [tokenId, rules] of tokens) {
-        wanted.set(tokenId, rules ? undefined : UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
-      }
+      const wanted = new Map([...wantedTokenRules, ...tokens]);
       const next = await attempt(wanted);
       if (next.prepared || (next.refusedAt && isFurther(next.refusedAt, last.refusedAt))) {
         wantedTokenRules = wanted;
@@ -1534,7 +1556,9 @@ function isFurther(a, b) {
 /**
  * One attempt of `prepareVerifiedContractCall`. `wantedTokenRules` holds the form to use for a token
  * (`undefined`: without rules). `chosenTokenRules` returns the form used for every token whose
- * outputs this wallet writes. An error of a contract that refused has `refusedAt`: how far the call got.
+ * outputs this wallet writes, as `rules`. `own` holds other rules that the user's coins carry: `alone`
+ * when no other coins of the token are in the call, `demanded` when a script refuses the call without them.
+ * An error of a contract that refused has `refusedAt`: how far the call got.
  */
 async function prepareContractCall({
   intent,
@@ -1544,6 +1568,7 @@ async function prepareContractCall({
   requestingOrigin,
   wantedTokenRules,
   chosenTokenRules,
+  tokenHasRules,
 }) {
   const { artifact, method: methodName } = intent;
 
@@ -1767,9 +1792,8 @@ async function prepareContractCall({
   const preparedInputs = [];
   const allMethodNames = new Set();
   const tokenRulesByTokenId = new Map();
-  const tokenHasRules = async (tokenId, rules) =>
-    rules.toLowerCase() === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ||
-    (typeof wallet.tokenHasTransferRules === 'function' && (await wallet.tokenHasTransferRules(tokenId, rules)));
+  // Other rules on coins that the user owns and the page listed, by token.
+  const listedTokenRules = new Map();
 
   for (let i = 0; i < contractInputs.length; i++) {
     const rawInput = contractInputs[i];
@@ -1907,15 +1931,16 @@ async function prepareContractCall({
     }
 
     // Track token transfer rules root only when wallet owns the other branch or one
-    // branch is UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT (shared B9 rule), and the token's mint agrees:
-    // the page can send the user a coin under rules of its own and list it here.
+    // branch is UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT (shared B9 rule). Other rules are kept apart: the
+    // page can send the user a coin under rules of its own and list it here.
     const inferredTokenRules = inferTokenTransferRulesRoot(
       resolvedCoin,
       ownsRoot,
       UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
     );
-    if (inferredTokenRules && (await tokenHasRules(resolvedCoin.tokenId, inferredTokenRules))) {
-      tokenRulesByTokenId.set(resolvedCoin.tokenId, inferredTokenRules);
+    if (inferredTokenRules) {
+      const standard = inferredTokenRules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+      (standard ? tokenRulesByTokenId : listedTokenRules).set(resolvedCoin.tokenId, inferredTokenRules);
     }
 
     preparedInputs.push({
@@ -1963,17 +1988,15 @@ async function prepareContractCall({
   // obey the token-output rule even when the token comes solely from wallet funding coins.
   // NEVER infer transfer rules from attacker-supplied intent.outputs[].branches.
   // The wallet's coins may all come from a stranger, so this call can prove them wrong: real rules are
-  // on every contract coin of the token that has a value, and in the mint script that demands them.
+  // on every path of every contract coin of the token that has a value, and in the mint script that
+  // demands them.
+  const contractCoinsOf = (tid) =>
+    preparedInputs.map(({ coin }) => coin).filter((coin) => coin.tokenId?.toLowerCase() === tid && coin.value > 0n);
+  const mintsOf = (tid) => resolvedMintInputs.filter((m) => m.tokenId.toLowerCase() === tid);
   const contradictedByThisCall = (tid, rules) =>
-    preparedInputs.some(
-      ({ coin }) =>
-        coin.tokenId?.toLowerCase() === tid &&
-        coin.value > 0n &&
-        !coin.branches.some((b) => b.toLowerCase() === rules),
-    ) ||
-    resolvedMintInputs.some(
-      (m) => m.tokenId.toLowerCase() === tid && !toHex(m.scriptBytes).includes(rules),
-    );
+    contractCoinsOf(tid).some(
+      ({ branches, paths }) => !paths.every((path) => path.some((i) => branches[i]?.toLowerCase() === rules)),
+    ) || mintsOf(tid).some((m) => !toHex(m.scriptBytes).includes(rules));
   const requestedTokenOutputs = (intent.outputs ?? []).flatMap((out) => {
     const rawAsset = out?.asset ?? out?.tokenId;
     return rawAsset ? [{ out, tid: parseLotusTokenAsset(rawAsset, caip2).tokenId }] : [];
@@ -1987,28 +2010,28 @@ async function prepareContractCall({
           (o) => o.tid !== tid || !o.out.branches || o.out.branches.some((b) => b.toLowerCase() === rules),
         )));
   for (const { out: rawOut, tid } of requestedTokenOutputs) {
-    if (!rawOut.branches && rawOut.recipient && !tokenRulesByTokenId.has(tid)) {
-      if (typeof wallet.resolveTokenTransferRulesRoot === 'function') {
-        const requested = requestedTokenOutputs.reduce(
-          (sum, o) => (o.tid === tid ? sum + BigInt(o.out.value) : sum),
-          0n,
-        );
-        const supplied = preparedInputs.reduce(
-          (sum, { coin }) => (coin.tokenId?.toLowerCase() === tid ? sum + coin.value : sum),
-          0n,
-        );
-        const minted = resolvedMintInputs.some((m) => m.tokenId.toLowerCase() === tid);
-        const walletRules = (
-          await wallet.resolveTokenTransferRulesRoot(tid, minted ? 0n : requested - supplied, (rules) =>
-            tokenRulesFit(tid, rules),
-          )
-        )?.toLowerCase();
-        if (walletRules && !contradictedByThisCall(tid, walletRules)) {
-          tokenRulesByTokenId.set(tid, walletRules);
-        }
-        chosenTokenRules.set(tid, tokenRulesByTokenId.get(tid));
+    if (rawOut.branches || !rawOut.recipient || tokenRulesByTokenId.has(tid) || chosenTokenRules.has(tid)) continue;
+    const requested = requestedTokenOutputs.reduce((sum, o) => (o.tid === tid ? sum + BigInt(o.out.value) : sum), 0n);
+    const supplied = contractCoinsOf(tid).reduce((sum, coin) => sum + coin.value, 0n);
+    const missing = mintsOf(tid).length > 0 ? 0n : requested - supplied;
+    const carried = (
+      await wallet.resolveTokenTransferRulesRoot?.(tid, missing, (rules) => tokenRulesFit(tid, rules))
+    )?.toLowerCase();
+    let rules = carried === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ? carried : undefined;
+    let own;
+    if (!rules) {
+      // Coins without rules that pay a part would come under these rules too.
+      const other = missing > 0n ? carried : (listedTokenRules.get(tid) ?? carried);
+      if (other && !contradictedByThisCall(tid, other)) {
+        const asUsers = new Map([[tid, other]]);
+        const alone =
+          mintsOf(tid).length === 0 && contractCoinsOf(tid).every((coin) => isWalletOwnedCoin(coin, ownsRoot, asUsers));
+        own = { rules: other, alone, demanded: false };
+        if (wantedTokenRules.get(tid) === other) rules = other;
       }
     }
+    if (rules && !contradictedByThisCall(tid, rules)) tokenRulesByTokenId.set(tid, rules);
+    chosenTokenRules.set(tid, { rules: tokenRulesByTokenId.get(tid), own });
   }
 
   // Step 2: Resolve requested outputs (applying token-output rule for recipient token outputs).
@@ -2311,7 +2334,7 @@ async function prepareContractCall({
       sc.tokenId &&
       sc.transferRulesRoot &&
       !tokenRulesByTokenId.has(sc.tokenId) &&
-      (await tokenHasRules(sc.tokenId, sc.transferRulesRoot))
+      (chosenTokenRules.get(sc.tokenId)?.own?.alone || (await tokenHasRules(sc.tokenId, sc.transferRulesRoot)))
     ) {
       tokenRulesByTokenId.set(sc.tokenId, sc.transferRulesRoot.toLowerCase());
     }
@@ -2393,13 +2416,202 @@ async function prepareContractCall({
     ...resolvedMintInputs.map(() => undefined),
   ];
 
+  const signMintInputs = (signingTx, resolvedCoinsForSigning, signChain, offset) =>
+    resolvedMintInputs.map((m, mIdx) => {
+      const inputIndex = offset + mIdx;
+      const digestByMode = new Map();
+      const digestForMode = (modeVal) => {
+        if (!digestByMode.has(modeVal)) {
+          digestByMode.set(
+            modeVal,
+            lotusSignatureMessage(signChain, signingTx, resolvedCoinsForSigning, {
+              inputIndex,
+              witnessIndex: 0,
+              mode: modeVal,
+            }),
+          );
+        }
+        return digestByMode.get(modeVal);
+      };
+      const signedArgs = m.methodSpec.args.map((param) => {
+        if (m.coercedArgs[param.name] === null) {
+          return signWalletFilledArg({
+            artifact: m.artifact,
+            methodSpec: m.methodSpec,
+            param,
+            coercedArgs: m.coercedArgs,
+            digestBytes: digestForMode(parseSighashMode(param)),
+            wallet,
+            originSigner,
+            requestingOrigin,
+          });
+        }
+        return encodeCallValue(param.type, m.coercedArgs[param.name], m.artifact.types);
+      });
+      return {
+        kind: 'mint',
+        tokenId: fromHex(m.tokenId, 32),
+        witness: {
+          script: m.scriptBytes,
+          siblings: m.proofBytes,
+          arguments: signedArgs,
+        },
+      };
+    });
+
   // Step 7: Resolve read-only input coins for walletChecks & full VM execution.
   const resolvedReadCoins =
     normalizedReads.length > 0
       ? await resolveReadCoinsForWalletChecks(normalizedReads, wallet)
       : undefined;
 
-  // Step 8: Evaluate EVERY compiled walletCheck locally in P03 VM. Fail closed on any failure!
+  // Step 8: Prepare to run EVERY spent branch in the compiler VM BEFORE approval!
+  // Ephemerally sign contract witness signature slots solely for local VM verification,
+  // wiping those temporary buffers immediately afterward (never exported before approval).
+  // A mint has no coin, and the VM wants one entry for every input.
+  const vmResolvedCoins = [...allResolvedInputCoins.map(toVmOutput), ...resolvedMintInputs.map(() => null)];
+  const vmReadCoins = resolvedReadCoins ? resolvedReadCoins.map(toVmOutput) : undefined;
+  const vmTx = {
+    lock: intent.lock ?? 0n,
+    inputs: unsignedTx.inputs.map((inp) =>
+      inp.kind === 'mint'
+        ? {
+            prevTxid: inp.tokenId,
+            prevIndex: 0,
+            sequence: U32_MAX,
+            flags: 3,
+            witnesses: [{ script: inp.witness.script, siblings: inp.witness.siblings, arguments: inp.witness.arguments }],
+          }
+        : {
+            prevTxid: inp.prevTxid,
+            prevIndex: inp.prevIndex,
+            sequence: inp.sequence,
+            flags: 1,
+            pathIndex: inp.pathIndex,
+            witnesses: inp.witnesses.map((w) => ({
+              script: w.script,
+              siblings: w.siblings,
+              arguments: w.arguments,
+            })),
+          },
+    ),
+    ...(lotusReads.length > 0
+      ? {
+          reads: lotusReads.map((r) => ({
+            prevTxid: r.txid,
+            prevIndex: r.index,
+          })),
+        }
+      : {}),
+    outputs: allResolvedOutputs.map(toVmOutput),
+  };
+
+  const vmContext = (tx, inputIndex, witnessIndex) => {
+    const { invocation, signing } = authenticatedContext(tx, chainIdBytes, vmResolvedCoins, inputIndex, witnessIndex);
+    return { invocation: vmReadCoins ? { ...invocation, reads: vmReadCoins } : invocation, signing };
+  };
+  const runContractWitness = (i, j) => {
+    const w = preparedInputs[i].witnesses[j];
+    const ephemeralSigs = [];
+    try {
+      let evalArgs;
+      if (w.hasWalletFilledSig) {
+        const digestByMode = new Map();
+        const digestForMode = (modeVal) => {
+          if (!digestByMode.has(modeVal)) {
+            digestByMode.set(
+              modeVal,
+              lotusSignatureMessage(activeChain, unsignedTx, allLotusResolvedCoins, {
+                inputIndex: i,
+                witnessIndex: j,
+                mode: modeVal,
+              }),
+            );
+          }
+          return digestByMode.get(modeVal);
+        };
+        evalArgs = w.methodSpec.args.map((param) => {
+          if (w.coercedArgs[param.name] === null) {
+            const sigBytes = signWalletFilledArg({
+              artifact: w.artifact,
+              methodSpec: w.methodSpec,
+              param,
+              coercedArgs: w.coercedArgs,
+              digestBytes: digestForMode(parseSighashMode(param)),
+              wallet,
+              originSigner,
+              requestingOrigin,
+            });
+            ephemeralSigs.push(sigBytes);
+            return sigBytes;
+          }
+          return encodeCallValue(param.type, w.coercedArgs[param.name], w.artifact.types);
+        });
+      } else {
+        evalArgs = w.argStack;
+      }
+      return evaluateScript(w.scriptBytes, evalArgs, vmContext(vmTx, i, j));
+    } finally {
+      for (const sig of ephemeralSigs) sig.fill(0);
+    }
+  };
+  const runFundingRules = (idx) =>
+    evaluateScript(
+      transferRulesByRoot.get(selectedCoins[idx].transferRulesRoot).scriptBytes,
+      [],
+      vmContext(vmTx, preparedInputs.length + idx, 0),
+    );
+  // `outputs` can differ from the signed ones: only what the script demands of them is asked.
+  const runMint = (mIdx, outputs) => {
+    const offset = preparedInputs.length + selectedCoins.length;
+    const { script, arguments: args } = signMintInputs(unsignedTx, allLotusResolvedCoins, activeChain, offset)[mIdx].witness;
+    try {
+      const { invocation, signing } = vmContext(vmTx, offset + mIdx, 0);
+      return evaluateScript(script, args, { invocation: { ...invocation, outputs }, signing });
+    } finally {
+      for (const arg of args) arg.fill(0);
+    }
+  };
+  const refuses = (run) => {
+    try {
+      run();
+      return false;
+    } catch (err) {
+      return !(err instanceof UnsupportedFeature);
+    }
+  };
+
+  // Does a script refuse the call because an output does not carry the other rules of the user's coins?
+  let mintRefusal;
+  for (const [tid, { rules, own }] of chosenTokenRules) {
+    if (!own || own.alone || rules === own.rules) continue;
+    own.demanded =
+      preparedInputs.some(
+        ({ coin, witnesses }, i) =>
+          coin.tokenId?.toLowerCase() === tid &&
+          witnesses.some((w, j) => w.root === own.rules && refuses(() => runContractWitness(i, j))),
+      ) ||
+      selectedCoins.some(
+        (coin, idx) =>
+          coin.tokenId?.toLowerCase() === tid &&
+          coin.transferRulesRoot?.toLowerCase() === own.rules &&
+          refuses(() => runFundingRules(idx)),
+      );
+    const underRules = allResolvedOutputs.map((out, k) => {
+      const spec = intent.outputs?.[k];
+      const ours = out.tokenId?.toLowerCase() === tid && spec && !spec.branches && out.branches.length === 1;
+      return toVmOutput(ours ? { ...out, branches: [own.rules, ...out.branches], paths: [[0, 1]] } : out);
+    });
+    resolvedMintInputs.forEach((m, mIdx) => {
+      if (m.tokenId.toLowerCase() !== tid || refuses(() => runMint(mIdx, underRules))) return;
+      if (refuses(() => runMint(mIdx, vmTx.outputs))) {
+        own.demanded = true;
+        mintRefusal = { refusedAt: [2, mIdx, 0, 0], mint: m };
+      }
+    });
+  }
+
+  // Step 9: Evaluate EVERY compiled walletCheck locally in P03 VM. Fail closed on any failure!
   const vmCheckInputs = [
     ...preparedInputs.map((pi) => ({
       prevTxid: pi.prevTxid,
@@ -2451,154 +2663,53 @@ async function prepareContractCall({
     }
   }
 
-  // Step 9: Run EVERY spent branch in the compiler VM BEFORE approval!
-  // Ephemerally sign contract witness signature slots solely for local VM verification,
-  // wiping those temporary buffers immediately afterward (never exported before approval).
-  const vmResolvedCoins = allResolvedInputCoins.map(toVmOutput);
-  const vmReadCoins = resolvedReadCoins ? resolvedReadCoins.map(toVmOutput) : undefined;
-  const vmTx = {
-    lock: intent.lock ?? 0n,
-    inputs: unsignedTx.inputs.map((inp) =>
-      inp.kind === 'mint'
-        ? {
-            prevTxid: inp.tokenId,
-            prevIndex: 0,
-            sequence: U32_MAX,
-            flags: 3,
-          }
-        : {
-            prevTxid: inp.prevTxid,
-            prevIndex: inp.prevIndex,
-            sequence: inp.sequence,
-            flags: 1,
-            pathIndex: inp.pathIndex,
-            witnesses: inp.witnesses.map((w) => ({
-              script: w.script,
-              siblings: w.siblings,
-              arguments: w.arguments,
-            })),
-          },
-    ),
-    ...(lotusReads.length > 0
-      ? {
-          reads: lotusReads.map((r) => ({
-            prevTxid: r.txid,
-            prevIndex: r.index,
-          })),
-        }
-      : {}),
-    outputs: allResolvedOutputs.map(toVmOutput),
-  };
-
   const allDeferredRecords = [];
   for (let i = 0; i < preparedInputs.length; i++) {
-    const pi = preparedInputs[i];
-    for (let j = 0; j < pi.witnesses.length; j++) {
-      const w = pi.witnesses[j];
-      const ephemeralSigs = [];
+    for (let j = 0; j < preparedInputs[i].witnesses.length; j++) {
+      const w = preparedInputs[i].witnesses[j];
       try {
-        let evalArgs;
-        if (w.hasWalletFilledSig) {
-          const digestByMode = new Map();
-          const digestForMode = (modeVal) => {
-            if (!digestByMode.has(modeVal)) {
-              digestByMode.set(
-                modeVal,
-                lotusSignatureMessage(activeChain, unsignedTx, allLotusResolvedCoins, {
-                  inputIndex: i,
-                  witnessIndex: j,
-                  mode: modeVal,
-                }),
-              );
-            }
-            return digestByMode.get(modeVal);
-          };
-          evalArgs = w.methodSpec.args.map((param) => {
-            if (w.coercedArgs[param.name] === null) {
-              const sigBytes = signWalletFilledArg({
-                artifact: w.artifact,
-                methodSpec: w.methodSpec,
-                param,
-                coercedArgs: w.coercedArgs,
-                digestBytes: digestForMode(parseSighashMode(param)),
-                wallet,
-                originSigner,
-                requestingOrigin,
-              });
-              ephemeralSigs.push(sigBytes);
-              return sigBytes;
-            }
-            return encodeCallValue(param.type, w.coercedArgs[param.name], w.artifact.types);
-          });
-        } else {
-          evalArgs = w.argStack;
+        allDeferredRecords.push(...runContractWitness(i, j).records);
+      } catch (err) {
+        // ML-DSA verification requires an optional post-quantum verifier not bundled in browser.
+        if (
+          err instanceof UnsupportedFeature &&
+          /CHECKDATASIG ML-DSA.*verifier/i.test(err.message)
+        ) {
+          continue;
         }
-
-        const { invocation, signing } = authenticatedContext(
-          vmTx,
-          chainIdBytes,
-          vmResolvedCoins,
-          i,
-          j,
+        const detail = err instanceof Error ? err.message : String(err);
+        throw Object.assign(
+          new Error(
+            `Contract VM execution failed at input ${i} witness ${j} (${w.artifact.contract}.${w.methodName}): ${detail}`,
+            { cause: err },
+          ),
+          // Every wallet check runs before the first contract.
+          { refusedAt: [1, i, j, err?.byteOffset ?? 0] },
         );
-        const evalInvocation = vmReadCoins ? { ...invocation, reads: vmReadCoins } : invocation;
-        try {
-          const vmResult = evaluateScript(w.scriptBytes, evalArgs, {
-            invocation: evalInvocation,
-            signing,
-          });
-          allDeferredRecords.push(...vmResult.records);
-        } catch (err) {
-          // ML-DSA verification requires an optional post-quantum verifier not bundled in browser.
-          if (
-            err instanceof UnsupportedFeature &&
-            /CHECKDATASIG ML-DSA.*verifier/i.test(err.message)
-          ) {
-            continue;
-          }
-          const detail = err instanceof Error ? err.message : String(err);
-          throw Object.assign(
-            new Error(
-              `Contract VM execution failed at input ${i} witness ${j} (${w.artifact.contract}.${w.methodName}): ${detail}`,
-              { cause: err },
-            ),
-            // Every wallet check runs before the first contract.
-            { refusedAt: [1, i, j, err?.byteOffset ?? 0] },
-          );
-        }
-      } finally {
-        for (const sig of ephemeralSigs) sig.fill(0);
       }
     }
   }
 
   // Also run EVERY wallet token funding input's transfer-rules branch in the compiler VM!
   for (let idx = 0; idx < selectedCoins.length; idx++) {
-    const coin = selectedCoins[idx];
-    if (!coin.transferRulesRoot) continue;
-    const rules = transferRulesByRoot.get(coin.transferRulesRoot);
+    if (!selectedCoins[idx].transferRulesRoot) continue;
     const inputIndex = preparedInputs.length + idx;
-    const { invocation, signing } = authenticatedContext(
-      vmTx,
-      chainIdBytes,
-      vmResolvedCoins,
-      inputIndex,
-      0,
-    );
-    const evalInvocation = vmReadCoins ? { ...invocation, reads: vmReadCoins } : invocation;
     try {
-      const vmResult = evaluateScript(rules.scriptBytes, [], {
-        invocation: evalInvocation,
-        signing,
-      });
-      allDeferredRecords.push(...vmResult.records);
+      allDeferredRecords.push(...runFundingRules(idx).records);
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      throw new Error(
-        `Token transfer rules VM check failed at funding input ${inputIndex}: ${detail}`,
-        { cause: err },
+      throw Object.assign(
+        new Error(`Token transfer rules VM check failed at funding input ${inputIndex}: ${detail}`, { cause: err }),
+        { refusedAt: [1, inputIndex, 0, err?.byteOffset ?? 0] },
       );
     }
+  }
+  if (mintRefusal) {
+    const { mint, refusedAt } = mintRefusal;
+    throw Object.assign(
+      new Error(`The mint of token ${mint.tokenId} (${mint.artifact.contract}.${mint.methodName}) demands other transfer rules.`),
+      { refusedAt },
+    );
   }
 
   // Enforce C12a transaction-wide deferred checks (state authorization + joint output claims).
@@ -2660,6 +2771,7 @@ async function prepareContractCall({
     walletTokenChange: tokenChangeOutputs,
     spentContractRoots: allSpentContractRoots,
     tokenRulesByTokenId,
+    listedTokenRules,
     mintedTokenRulesByTokenId,
     ownsRoot,
   });
@@ -2851,49 +2963,6 @@ async function prepareContractCall({
         };
       }),
     }));
-
-  const signMintInputs = (signingTx, resolvedCoinsForSigning, signChain, offset) =>
-    resolvedMintInputs.map((m, mIdx) => {
-      const inputIndex = offset + mIdx;
-      const digestByMode = new Map();
-      const digestForMode = (modeVal) => {
-        if (!digestByMode.has(modeVal)) {
-          digestByMode.set(
-            modeVal,
-            lotusSignatureMessage(signChain, signingTx, resolvedCoinsForSigning, {
-              inputIndex,
-              witnessIndex: 0,
-              mode: modeVal,
-            }),
-          );
-        }
-        return digestByMode.get(modeVal);
-      };
-      const signedArgs = m.methodSpec.args.map((param) => {
-        if (m.coercedArgs[param.name] === null) {
-          return signWalletFilledArg({
-            artifact: m.artifact,
-            methodSpec: m.methodSpec,
-            param,
-            coercedArgs: m.coercedArgs,
-            digestBytes: digestForMode(parseSighashMode(param)),
-            wallet,
-            originSigner,
-            requestingOrigin,
-          });
-        }
-        return encodeCallValue(param.type, m.coercedArgs[param.name], m.artifact.types);
-      });
-      return {
-        kind: 'mint',
-        tokenId: fromHex(m.tokenId, 32),
-        witness: {
-          script: m.scriptBytes,
-          siblings: m.proofBytes,
-          arguments: signedArgs,
-        },
-      };
-    });
 
   return {
     summary,

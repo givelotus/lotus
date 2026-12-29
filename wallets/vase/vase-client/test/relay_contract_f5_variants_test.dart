@@ -451,10 +451,7 @@ void main() {
         flags: 1,
         value: BigInt.one,
         tokenId: tokenId,
-        branches: [
-          _hex(universalStandardTransferRulesRootHex),
-          vault.root,
-        ],
+        branches: [_hex(universalStandardTransferRulesRootHex), vault.root],
         paths: const [
           [0, 1],
         ],
@@ -1781,34 +1778,46 @@ void main() {
           scriptBytes: const [0x75, 0x55, 0x51],
         );
         final toll = LotusContractArtifact.fromJson(tollJson);
+        // The same, but it looks at the branches of the outputs (`0xe8`), as
+        // rules that stay on their tokens do.
+        final keepJson = _buildPokeContractArtifactJson(
+          contractName: 'Keep',
+          scriptBytes: const [0x75, 0xe8, 0x51],
+        );
+        final keep = LotusContractArtifact.fromJson(keepJson);
         final holderJson = _buildHolderWalletArtifactJson(
           HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
         );
         final holder = LotusContractArtifact.fromJson(holderJson);
-        // The mint of a token without rules, and of one that demands `toll`.
+        // The mint of a token without rules, and those that name `keep` or `toll`.
         final plainMint = Uint8List.fromList(const [0x75, 0x51]);
-        final ruledMint = Uint8List.fromList([0x20, ...toll.root, 0x75, 0x51]);
+        final ruledMint = Uint8List.fromList([0x20, ...keep.root, 0x75, 0x51]);
+        final tollMint = Uint8List.fromList([0x20, ...toll.root, 0x75, 0x51]);
         // Rules that let the coins go later, as a launch lock does.
         final lockRules = fixtureKey(67).branchRoot;
         final lockMint = Uint8List.fromList([0x20, ...lockRules, 0x75, 0x51]);
         // Rules that a governance key can replace, and the transaction that
-        // moves the shop's coin of such a token under `toll`.
+        // moves the shop's coin of such a token under `toll` or `keep`.
         final governance = fixtureKey(68);
         final oldScript = Uint8List.fromList([
           ...[0x20, ...governance.xOnlyPublicKey, 0x75, 0x51],
         ]);
         final oldRules = branchLeaf(oldScript);
         final oldMint = Uint8List.fromList([0x20, ...oldRules, 0x75, 0x51]);
-        void replaceRules(Uint8List tokenId, {required bool signed}) {
+        void replaceRules(
+          Uint8List tokenId,
+          LotusContractArtifact rules, {
+          required bool signed,
+        }) {
           final version = Uint8List(16)..[0] = 1;
           final attested = blake3([
-            ...[...tokenId, ...toll.root, ...version.take(8)],
+            ...[...tokenId, ...rules.root, ...version.take(8)],
           ]);
           final moved = V2Output(
             flags: 1,
             value: BigInt.from(7000),
             tokenId: tokenId,
-            branches: [toll.root, shop.root],
+            branches: [rules.root, shop.root],
             paths: [
               [0, 1],
             ],
@@ -1827,7 +1836,7 @@ void main() {
                     script: oldScript,
                     arguments: [
                       if (signed) ...[
-                        toll.root,
+                        rules.root,
                         version,
                         governance.sign(attested, auxRand: Uint8List(32)),
                       ],
@@ -1854,16 +1863,23 @@ void main() {
         );
         await wallet.updateUtxosChronik();
 
-        for (final (label, mint, mintedUnder, signed, wanted) in [
-          ('a token without rules', plainMint, null, false, 1),
-          ('an open mint used by the shop', plainMint, toll.root, false, 1),
-          ('a token with these rules', ruledMint, toll.root, false, 2),
-          ('rules that let the coins go', lockMint, lockRules, false, 1),
-          ('rules left without an upgrade', oldMint, oldRules, false, 1),
-          ('rules that governance replaced', oldMint, oldRules, true, 2),
+        final shownAtoms = <String, String>{};
+        for (final (label, mint, mintedUnder, wanted) in [
+          ('a token without rules', plainMint, <Uint8List?>[null], 1),
+          ('an open mint used by the shop', plainMint, [toll.root], 1),
+          ('a token with these rules', ruledMint, [keep.root, keep.root], 2),
+          ('rules that let the coins go', lockMint, [lockRules], 1),
+          ('rules left without an upgrade', oldMint, [oldRules], 1),
+          ('rules that governance replaced', oldMint, [oldRules], 2),
+          // The mint names the branch for the coins of the team only.
+          ('a branch of the team', tollMint, [toll.root, null], 1),
+          ('one that asks for itself', ruledMint, [keep.root, null], 1),
+          ('only the team has minted so far', tollMint, [toll.root], 1),
         ]) {
+          final asks = mint == ruledMint || wanted == 2;
+          final (rules, rulesJson) = asks ? (keep, keepJson) : (toll, tollJson);
           final tokenId = branchLeaf(mint);
-          replaceRules(tokenId, signed: signed);
+          replaceRules(tokenId, rules, signed: mint == oldMint && wanted == 2);
           V2Output coin(int value, List<Uint8List> branches) => V2Output(
             flags: 1,
             value: BigInt.from(value),
@@ -1876,17 +1892,17 @@ void main() {
           final lockTxid = _hex('b1' * 32);
           final baitTxid = _hex('b2' * 32);
           final chain = <String, V2Output>{
-            '${HEX.encode(lockTxid)}:0': coin(7000, [toll.root, shop.root]),
-            '${HEX.encode(baitTxid)}:0': coin(1, [toll.root, holder.root]),
+            '${HEX.encode(lockTxid)}:0': coin(7000, [rules.root, shop.root]),
+            '${HEX.encode(baitTxid)}:0': coin(1, [rules.root, holder.root]),
           };
-          fakeChronik.assetMints[HEX.encode(tokenId)] = FakeAssetMint(
-            branchLeaf(tokenId),
-            mint,
-            [
-              coin(8000, [?mintedUnder, fixtureKey(66).branchRoot]),
-            ],
-          );
+          fakeChronik.assetMints[HEX.encode(tokenId)] = [
+            for (final (i, under) in mintedUnder.indexed)
+              FakeAssetMint(branchLeaf([...tokenId, 2 + i]), mint, [
+                coin(8000, [?under, fixtureKey(66).branchRoot]),
+              ]),
+          ];
           Uint8List? wire;
+          late RelayContractCallSummary shown;
           final executor = RelayContractCallExecutor(
             getWallet: () => wallet,
             feePolicy: testFeePolicy,
@@ -1896,7 +1912,10 @@ void main() {
               wire = w;
               return t;
             },
-            approveContractCall: (s, summary) async => true,
+            approveContractCall: (s, summary) async {
+              shown = summary;
+              return true;
+            },
           );
           final relay = _InMemoryRelay();
           final manager = RelaySessionManager(
@@ -1936,7 +1955,7 @@ void main() {
                       'prevIndex': 0,
                       'spend': {
                         'path': [0, 1],
-                        'witnesses': [poke(tollJson), poke(shopJson)],
+                        'witnesses': [poke(rulesJson), poke(shopJson)],
                       },
                     },
                     {
@@ -1945,7 +1964,7 @@ void main() {
                       'spend': {
                         'path': [0, 1],
                         'witnesses': [
-                          poke(tollJson),
+                          poke(rulesJson),
                           {
                             'artifact': holderJson,
                             'method': 'spend',
@@ -1982,9 +2001,12 @@ void main() {
             reason:
                 "$label: the shop must sign for ${bought.value} of the user's tokens",
           );
+          shownAtoms[label] = '${shown.tokenDeltas.single.deltaAtoms}';
           await established.dapp.close();
           await manager.revokeAll();
         }
+        // The bait was the user's before.
+        expect(shownAtoms.values.toSet(), {'7000'}, reason: '$shownAtoms');
       },
     );
 

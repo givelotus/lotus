@@ -794,8 +794,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly chainIdentifier: string;
   readonly networkId: string;
   private coinList: LotusCoin[] = [];
-  /** Transfer rules that tokens were minted under, by token ID. A token ID commits to its mint. */
-  private readonly tokenRules = new Map<string, Set<string>>();
   private pendingPaymentCodeWatchRoots: readonly string[] = [];
   private coinSnapshotIdentity?: string;
   private unresolved: NativeTransactionSubmissionError | undefined;
@@ -2145,7 +2143,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   /**
    * The transfer rules root (e.g. StandardTransferRules) that outputs of `tokenId` carry when this
    * wallet pays `needed` of it. `planCoFundedInputs` picks the coins by the same rule. A copy of the
-   * token coin sent by a stranger does not count: see `chooseTokenCoins`.
+   * token coin sent by a stranger does not count: see `chooseTokenCoins`. Rules other than the standard
+   * ones are only what the coins carry: see `tokenHasTransferRules`.
    */
   async resolveTokenTransferRulesRoot(
     tokenId: string,
@@ -2161,13 +2160,13 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       needed,
       fits
     );
-    return rules && (await this.tokenHasTransferRules(normalized, rules)) ? rules : undefined;
+    return rules;
   }
 
   /**
-   * Whether coins of `tokenId` really carry the transfer rules `rulesRoot`. A coin does not prove it:
+   * Whether all coins of `tokenId` are under the transfer rules `rulesRoot`. A coin does not prove it:
    * the holder of any coin without rules can move it under a branch of their own next to the user's.
-   * The mint proves it, and after it a chain of upgrades that the old rules' own key signed
+   * The mints prove it, and after them a chain of upgrades that the old rules' own key signed
    * (`rulesReplacedBy`). Rules of the token that merely let the coins go, as a launch lock does, prove
    * nothing about the next ones. The standard rules need nobody's signature, so they are always safe.
    */
@@ -2175,25 +2174,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const rules = rulesRoot.toLowerCase();
     if (rules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT) return true;
     const normalized = normalizeTokenIdHex(tokenId);
-    let known = this.tokenRules.get(normalized);
-    if (!known) {
-      const minted = await this.indexer.tokenMintRules?.(normalized);
-      if (!minted) return false;
-      known = new Set([minted]);
-      this.tokenRules.set(normalized, known);
-    }
-    const proven = known;
+    const minted = (await this.indexer.tokenMintRules?.(normalized)) ?? [];
+    if (minted.length === 0) return false;
     const seen = new Set<string>();
     const prove = async (root: string): Promise<boolean> => {
-      if (proven.has(root)) return true;
+      if (minted.includes(root)) return true;
       if (seen.has(root) || !this.indexer.transactionsUnderRules) return false;
       seen.add(root);
       for await (const raw of this.indexer.transactionsUnderRules(normalized, root)) {
         const before = rulesReplacedBy(this.chain, raw, normalized, root);
-        if (before && (await prove(before))) {
-          proven.add(root);
-          return true;
-        }
+        if (before && (await prove(before))) return true;
       }
       return false;
     };

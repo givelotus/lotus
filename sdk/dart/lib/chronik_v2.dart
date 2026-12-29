@@ -691,18 +691,17 @@ class ChronikV2Client {
     }
   }
 
-  /// The transfer rules root that a mined mint of [tokenIdHex] demands on every
-  /// coin, or `null` when the mint demands none or no mint is known. A token ID
-  /// commits to its mint script, so this proves the rules; a coin does not.
-  Future<String?> tokenMintRules(String tokenIdHex) async {
+  /// The roots that the mint scripts of [tokenIdHex] name and that every minted
+  /// coin carries. A script can also name a branch for some coins only, as for
+  /// the team's vesting. One mint without it shows that. So every mint counts,
+  /// not only the first.
+  Future<Set<String>> tokenMintRules(String tokenIdHex) async {
     final id = tokenIdHex.toLowerCase();
-    if (!_hexHash.hasMatch(id)) return null;
+    if (!_hexHash.hasMatch(id)) return const {};
     final path = 'explorer/assets/${formatRpcHash(HEX.decode(id))}/events';
+    Set<String>? rules;
     li.LotusAssetEventsResponse? page;
-    li.LotusAssetEvent? mint;
     try {
-      // Copies with value 0 are events too, and anybody can make them before
-      // the first mint.
       do {
         final query = Uri(
           queryParameters: {
@@ -714,16 +713,28 @@ class ChronikV2Client {
         page = li.LotusAssetEventsResponse.fromBuffer(
           await _protobuf('$path?$query'),
         );
-        mint = page.items
-            .where((event) => event.hasMintInput && event.mintedUnits != '0')
-            .firstOrNull;
-      } while (mint == null && page.nextCursor.isNotEmpty);
+        final mints = [
+          for (final event in page.items)
+            if (event.hasMintInput && event.mintedUnits != '0')
+              event.location.txid,
+        ];
+        for (var i = 0; i < mints.length; i += 10) {
+          final named = await Future.wait(
+            mints.skip(i).take(10).map((txid) => _rulesNamedByMint(id, txid)),
+          );
+          rules = [?rules, ...named].reduce((a, b) => a.intersection(b));
+          if (rules.isEmpty) return const {};
+        }
+      } while (page.nextCursor.isNotEmpty);
     } on ChronikV2Exception catch (error) {
-      if (error.statusCode == 404) return null;
+      if (error.statusCode == 404) return const {};
       rethrow;
     }
-    if (mint == null) return null;
-    final minted = await tx(mint.location.txid);
+    return rules ?? const {};
+  }
+
+  Future<Set<String>> _rulesNamedByMint(String id, List<int> txid) async {
+    final minted = await tx(txid);
     final script = minted.inputs
         .where((input) => input.isMint && HEX.encode(input.prevOut.txid) == id)
         .map((input) => HEX.encode(input.inputScript))
@@ -737,40 +748,42 @@ class ChronikV2Client {
             HEX.encode(output.tokenId!) == id)
           output,
     ];
-    if (script == null || coins.isEmpty) return null;
-    // The minter may put any branch on the first coins. Only one that the mint
-    // script names is a rule.
-    return coins.first.branches
-        .map(HEX.encode)
-        .where(
-          (root) =>
-              script.contains(root) &&
-              coins.every(
-                (coin) => coin.paths.every(
-                  (path) =>
-                      path.length > 1 &&
-                      path.any((i) => HEX.encode(coin.branches[i]) == root),
-                ),
-              ),
-        )
-        .firstOrNull;
+    if (script == null || coins.isEmpty) return const {};
+    // The minter may put any branch on the coins. Only one that the mint script
+    // names can be a rule.
+    return {
+      for (final root in coins.first.branches.map(HEX.encode))
+        if (script.contains(root) &&
+            coins.every((coin) => _carries(coin.branches, coin.paths, root)))
+          root,
+    };
   }
 
-  /// Whether coins of [tokenIdHex] really carry the transfer rules [rulesRoot].
-  /// The mint proves it ([tokenMintRules]), and after it a chain of upgrades
-  /// that the old rules' own key signed ([rulesReplacedBy]). Rules of the token
-  /// that merely let the coins go, as a launch lock does, prove nothing about
-  /// the next ones.
+  /// Whether every way to spend a coin needs [root] next to another branch.
+  static bool _carries(
+    List<List<int>> branches,
+    Iterable<List<int>> paths,
+    String root,
+  ) => paths.every(
+    (path) =>
+        path.length > 1 && path.any((i) => HEX.encode(branches[i]) == root),
+  );
+
+  /// Whether all coins of [tokenIdHex] are under the transfer rules
+  /// [rulesRoot]. The mints prove it ([tokenMintRules]), and after them a chain
+  /// of upgrades that the old rules' own key signed ([rulesReplacedBy]). Rules
+  /// of the token that merely let the coins go, as a launch lock does, prove
+  /// nothing about the next ones.
   Future<bool> tokenHasTransferRules(
     String tokenIdHex,
     String rulesRoot,
   ) async {
     final id = tokenIdHex.toLowerCase();
     final minted = await tokenMintRules(id);
-    if (minted == null) return false;
+    if (minted.isEmpty) return false;
     final seen = <String>{};
     Future<bool> prove(String root) async {
-      if (root == minted) return true;
+      if (minted.contains(root)) return true;
       if (!seen.add(root)) return false;
       await for (final wire in _transactionsUnderRules(id, root)) {
         final before = rulesReplacedBy(wire, id, root);
@@ -817,13 +830,7 @@ class ChronikV2Client {
               HEX.encode(coin.tokenId) == id &&
               !coin.value.isZero &&
               !coin.isBurn &&
-              coin.paths.every(
-                (path) =>
-                    path.indices.length > 1 &&
-                    path.indices.any(
-                      (i) => HEX.encode(coin.branches[i]) == root,
-                    ),
-              ))
+              _carries(coin.branches, coin.paths.map((p) => p.indices), root))
             (txid: coin.txid, height: coin.creation.height),
       ]..sort((a, b) => a.height.compareTo(b.height));
       for (final tx in made) {
