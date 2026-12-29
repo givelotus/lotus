@@ -37,6 +37,7 @@ async function mount(page, kind, config = {}) {
     const { fromRpc, toRpc } = await import('/wallet/lib/amount.js');
     const { bytesToHex, taggedBlake3 } = await import('/wallet/lib/mining-hashes.js');
     const { decodeTyped, encode } = await import('/wallet/lib/xpiaddr.js');
+    const { lotusRpcHashOrder } = await import('/wallet/lib/lotus-rpc-hash.js');
     const { MessagesView } = await import('/wallet/views/messages.js');
     const { MiningView } = await import('/wallet/views/mining.js');
     window.calls = [];
@@ -57,6 +58,8 @@ async function mount(page, kind, config = {}) {
     const state = { wallets: config.loaded ?? [], wallet: kind === 'receive' || kind === 'send' || kind === 'mining' || (kind === 'messages' && !config.noWallet) ? '' : null, net: { networkactive: true }, profile };
     const txid = config.txid ?? 'aa'.repeat(32);
     const changeRoot = '44'.repeat(32);
+    // The node writes branch roots in its RPC hash order; the wire has them raw.
+    const rpcRoot = (root) => lotusRpcHashOrder(profile) === 'digest' ? root : root.match(/../g).reverse().join('');
     let templateOutputs;
     let finalized;
     const nativePolicy = (address) => {
@@ -118,11 +121,11 @@ async function mount(page, kind, config = {}) {
         }
         if (method === 'decodepsbt') return {
           chain_id: profile.network.chainid,
-          tx: { version: 7, txid, vout: templateOutputs },
+          tx: { version: 7, txid, vout: templateOutputs.map((out) => ({ ...out, branches: out.branches.map(rpcRoot) })) },
         };
         if (method === 'getaddressinfo' && kind === 'send') {
           const address = encode(profile.address.nativeHrp, new Uint8Array(32).fill(0x44));
-          return { native: true, root: changeRoot, known_policy: true, ismine: params[0] === address && !config.foreignChange, spendable: false, ischange: false };
+          return { native: true, root: rpcRoot(changeRoot), known_policy: true, ismine: params[0] === address && !config.foreignChange, spendable: false, ischange: false };
         }
         if (method === 'walletprocesspsbt') return { psbt: 'signed-psbt', complete: !config.incomplete };
         if (method === 'finalizepsbt') {
@@ -166,6 +169,7 @@ async function mount(page, kind, config = {}) {
           state.wallets = [...state.wallets, params[0]];
           return { name: params[0] };
         }
+        if (method === 'unloadwallet') { state.wallets = state.wallets.filter((w) => w !== params[0]); return {}; }
         if (method === 'setnetworkactive') state.net = { ...state.net, networkactive: params[0] };
       } },
     };
@@ -187,9 +191,22 @@ test('create default wallet passes empty name and selects it', async ({ page }) 
   await mount(page, 'wallets');
   await page.getByRole('button', { name: 'Create default wallet', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.selected)).toBe('');
-  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'createwallet').params)).toEqual(['']);
+  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'createwallet').params)).toEqual(['', false, false, '', false, false, true]);
   expect(await page.evaluate(() => window.refreshed)).toBe(1);
   await expect(page.getByRole('button', { name: 'Create default wallet', exact: true })).toHaveCount(0);
+});
+
+test('only a wallet opened here changes what the node loads at startup', async ({ page }) => {
+  await mount(page, 'wallets', { loaded: ['theirs'], disk: ['theirs', 'mine'] });
+  page.on('dialog', (dialog) => dialog.accept());
+  const calls = (method) => page.evaluate((m) => window.calls.filter((c) => c.method === m).map((c) => c.params), method);
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect.poll(() => calls('loadwallet')).toEqual([['mine', true]]);
+  for (const name of ['theirs', 'mine']) {
+    await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  }
+  expect(await calls('unloadwallet')).toEqual([['theirs'], ['mine', false]]);
 });
 
 test('default created by another tab is opened without recreating', async ({ page }) => {
@@ -197,7 +214,7 @@ test('default created by another tab is opened without recreating', async ({ pag
   await page.getByRole('button', { name: 'Create default wallet', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.selected)).toBe('');
   expect(await page.evaluate(() => window.calls.filter((c) => c.method === 'createwallet'))).toEqual([]);
-  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'loadwallet').params)).toEqual(['']);
+  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'loadwallet').params)).toEqual(['', true]);
 });
 
 test('existing default offers open instead of duplicate creation', async ({ page }) => {

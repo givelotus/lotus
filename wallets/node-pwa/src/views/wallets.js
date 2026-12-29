@@ -1,11 +1,33 @@
 // Wallets: create, open (load), close (unload), select.
+//
+// A wallet created or opened here is also added to the node's load-on-startup
+// list, so it is open again after the node restarts. Closing it here takes it
+// off. Wallets this browser never opened keep whatever setting they have.
 
 import { html, useState } from '../vendor/htm-preact-standalone.mjs';
+import { load as loadSaved, save } from '../lib/storage.js';
 import { useAsync, ErrorText, Field, walletLabel } from '../ui/components.js';
 
 // Creating an encrypted wallet tops up and encrypts the whole keypool, and
 // loading a wallet may rescan; both can take minutes on a real node.
 const SLOW = { timeoutMs: 30 * 60 * 1000 };
+
+const openedHere = () => {
+  const names = loadSaved('openedWallets', []);
+  return Array.isArray(names) ? names : [];
+};
+
+function rememberOpened(name) {
+  save('openedWallets', [...new Set([...openedHere(), name])]);
+}
+
+/** Close a wallet; only one that was opened here also stops loading at startup. */
+async function closeWallet(rpc, name) {
+  const opened = openedHere();
+  const r = await rpc.call('unloadwallet', opened.includes(name) ? [name, false] : [name], SLOW);
+  save('openedWallets', opened.filter((n) => n !== name));
+  return r;
+}
 
 export function WalletsView({ app, state }) {
   const loaded = state.wallets ?? [];
@@ -33,7 +55,8 @@ export function WalletsView({ app, state }) {
   };
 
   const load = (name) => act(async () => {
-    const r = await app.rpc.call('loadwallet', [name], SLOW);
+    const r = await app.rpc.call('loadwallet', [name, true], SLOW);
+    rememberOpened(name);
     app.selectWallet(name);
     return r;
   }, `Opened ${walletLabel(name)}`);
@@ -46,15 +69,17 @@ export function WalletsView({ app, state }) {
       return;
     }
     const disk = await app.rpc.call('listwalletdir');
-    const method = disk.wallets.some((w) => w.name === '') ? 'loadwallet' : 'createwallet';
-    const r = await app.rpc.call(method, [''], SLOW);
+    const r = disk.wallets.some((w) => w.name === '')
+      ? await app.rpc.call('loadwallet', ['', true], SLOW)
+      : await app.rpc.call('createwallet', ['', false, false, '', false, false, true], SLOW);
+    rememberOpened('');
     app.selectWallet('');
     return r;
   }, 'Opened default wallet');
   const unload = (name) => {
     if (!confirm(`Close wallet ${walletLabel(name)}? It stays on disk and can be opened again.`)) return;
     act(async () => {
-      const r = await app.rpc.call('unloadwallet', [name], SLOW);
+      const r = await closeWallet(app.rpc, name);
       if (state.wallet === name) app.selectWallet(null);
       return r;
     }, `Closed ${walletLabel(name)}`);
@@ -101,7 +126,8 @@ function CreateWallet({ app, busy, act, defaultExists, defaultReady, createDefau
     setLocalError(null);
     const n = name.trim();
     const ok = await act(async () => {
-      const r = await app.rpc.call('createwallet', [n, noKeys, blank, pass, false, descriptors], SLOW);
+      const r = await app.rpc.call('createwallet', [n, noKeys, blank, pass, false, descriptors, true], SLOW);
+      rememberOpened(r.name);
       app.selectWallet(r.name);
       return r;
     }, `Created wallet ${walletLabel(n)}`);
