@@ -87,6 +87,7 @@ async function withViteModules(fn) {
     const intentMod = await server.ssrLoadModule('/src/intent-fulfillment.js');
     const compilerGenericMod = await server.ssrLoadModule('@givelotus/compiler/generic');
     const compilerVmMod = await server.ssrLoadModule('@givelotus/compiler/vm');
+    const compilerStdMod = await server.ssrLoadModule('@givelotus/compiler/std');
     const checkoutMod = await server.ssrLoadModule('/src/CheckoutApproval.vue');
     await fn({
       walletMod,
@@ -95,6 +96,7 @@ async function withViteModules(fn) {
       intentMod,
       compilerGenericMod,
       compilerVmMod,
+      compilerStdMod,
       CheckoutApproval: checkoutMod.default,
     });
   } finally {
@@ -2071,5 +2073,84 @@ contract OwnRules<version: Bytes32> {
       got.push([label, r.outputs, r.delta[0]]);
     }
     assert.deepEqual(got, cases.map(([label, , outputs, delta]) => [label, outputs, delta]));
+  });
+});
+
+test('A stranger\'s larger token coin never stops the user from filling an order', async () => {
+  await withViteModules(async (mods) => {
+    const { contractCallMod, compilerStdMod } = mods;
+    const R = compilerStdMod.compileStandardContract('std/tokens/standard-transfer-rules').artifact.policy.root;
+    const NONE = '00'.repeat(32);
+    const [A, B] = ['a7', 'b7'].map((b) => b.repeat(32));
+    const coin = (tokenId, value, rules) => ({ value, tokenId, ...(rules ? { transferRulesRoot: rules } : {}) });
+    const fill = 10_000n;
+
+    // Each order sells 10,000 atoms of XPI for 100 of the token, to be paid under the maker's rules.
+    const run = async ({ tokenCoins, orders }) => {
+      const txOutputsByTxid = new Map();
+      const contractInputs = [];
+      const outputs = [];
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid });
+      const makerRoot = mods.networkMod.lotusAddressRoot('regtest', f.thirdPartyAddr);
+      for (const [i, [tokenId, rules]] of orders.entries()) {
+        const order = compilerStdMod.compileStandardContract('std/defi/indexed-limit-order', {
+          maker: '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+          maker_payout: makerRoot,
+          quote_token: tokenId,
+          quote_rules: rules,
+          price_num: 1n,
+          price_den: 100n,
+          min_fill: 1n,
+        }).artifact;
+        const txid = `e${i}`.repeat(32);
+        txOutputsByTxid.set(txid, [{ outIdx: 0, value: fill, branches: [order.policy.root], paths: [[0]] }]);
+        contractInputs.push({
+          prevTxid: txid,
+          prevIndex: 0,
+          spend: {
+            path: [0],
+            witnesses: [{ artifact: order, method: 'fill', args: { fill_amount: fill, payout_idx: 2 * i, remainder_idx: 2 * i + 1 } }],
+          },
+        });
+        outputs.push(
+          { value: 100n, asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, tokenId), recipient: f.thirdPartyAddr },
+          { value: fill, recipient: f.firstAddr },
+        );
+      }
+      const { artifact } = contractInputs[0].spend.witnesses[0];
+      const prepared = await contractCallMod.prepareVerifiedContractCall({
+        intent: { artifact, method: 'fill', contractInputs, outputs },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: f.wallet,
+        originSigner: null,
+        requestingOrigin: 'https://shop.test',
+      });
+      await prepared.execute({ broadcast: true });
+      const tx = decodeLotusTransaction({ ...LOTUS_REGTEST, chainId: f.wallet.chainId }, hexToUint8(f.indexer.broadcasted.at(-1)));
+      return [
+        orders.map((_, i) => (tx.outputs[2 * i].branches.length === 1 ? NONE : uint8ToHex(tx.outputs[2 * i].branches[0]))),
+        prepared.summary.tokenDeltas.map((d) => d.deltaAtoms),
+      ];
+    };
+
+    const cases = [
+      ['one order', [[A, NONE]], [coin(A, 200n), coin(A, 201n, R)]],
+      ['two orders, two tokens', [[A, NONE], [B, NONE]], [coin(A, 200n), coin(A, 201n, R), coin(B, 200n), coin(B, 201n, R)]],
+      ['the maker demands the standard rules, the larger coin has none', [[A, R]], [coin(A, 200n, R), coin(A, 201n)]],
+      ['the maker demands the standard rules, only coins without rules can pay', [[A, R]], [coin(A, 200n), coin(A, 5n, R)]],
+      ['one maker demands rules, the other none', [[A, R], [B, NONE]], [coin(A, 200n, R), coin(A, 201n), coin(B, 200n), coin(B, 201n, R)]],
+    ];
+    const got = [];
+    for (const [label, orders, tokenCoins] of cases) {
+      const r = await run({ orders, tokenCoins }).catch((e) => [`the user is stopped: ${e.message}`]);
+      got.push([label, ...r]);
+    }
+    assert.deepEqual(got, cases.map(([label, orders]) => [label, orders.map(([, rules]) => rules), orders.map(() => -100n)]));
+
+    // Nobody can pay this one, whatever coins are chosen: the refusal of the contract stays the message.
+    await assert.rejects(
+      run({ orders: [[A, 'c9'.repeat(32)]], tokenCoins: [coin(A, 200n), coin(A, 201n, R)] }),
+      /Contract VM execution failed at input 0 .*IndexedLimitOrder\.fill/,
+    );
   });
 });

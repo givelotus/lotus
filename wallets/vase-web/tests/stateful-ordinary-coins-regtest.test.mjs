@@ -451,7 +451,8 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
     const stranger = uint8ToHex(lotusBranchLeaf(chain, program));
     const strangerAddr = encodeLotusAddress(chain, 0, hexToUint8(stranger));
     const friendProgram = lotusHolderWalletProgram(schnorr.getPublicKey(new Uint8Array(32).fill(6)));
-    const friendAddr = encodeLotusAddress(chain, 0, lotusBranchLeaf(chain, friendProgram));
+    const friend = uint8ToHex(lotusBranchLeaf(chain, friendProgram));
+    const friendAddr = encodeLotusAddress(chain, 0, hexToUint8(friend));
     const mine = async (blocks = 1) => {
       const hashes = await rpc('generatetoaddress', [blocks, strangerAddr]);
       await rpc('syncwithvalidationinterfacequeue');
@@ -514,6 +515,7 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       { label: 'no rules, 1 atom under the standard rules', copy: [R, 1n] },
       { label: 'standard rules, 0-value copy', rules: R, copy: [stranger, 0n] },
       { label: 'no rules, 2000 atoms under the standard rules', copy: [R, 2_000n], payAll: true },
+      { label: 'no rules, 9000 atoms under the standard rules', copy: [R, 9_000n] },
     ];
     for (const [i, { label, rules, copy, payAll }] of cases.entries()) {
       const name = `CopyToken${i}`;
@@ -571,8 +573,27 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       assert.deepEqual(bought.tokenDeltas.map((d) => d.deltaAtoms), [7_000n], `${label}: the approval shows what the user gets`);
       const own = 7_000n + copy[1];
       assert.equal((await wallet.getTokenBalances()).get(tokenId), own, `${label}: balance`);
-      const paid = await call({ outputs: [{ value: 3_000n, asset, recipient: friendAddr }] });
-      assert.deepEqual(paid.tokenDeltas.map((d) => d.deltaAtoms), [-3_000n], `${label}: the approval shows what the user pays`);
+      // A standard limit order: the maker takes the token only as its mint makes it.
+      const order = compileStandardContract('std/defi/indexed-limit-order', {
+        maker: uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(6))),
+        maker_payout: friend,
+        quote_token: tokenId,
+        quote_rules: rules ?? '00'.repeat(32),
+        price_num: 1n,
+        price_den: 1_000n,
+        min_fill: 1n,
+      }).artifact;
+      const sale = await send([out(null, 1_000_000n, [order.policy.root])]);
+      const traded = await call({
+        artifact: order,
+        method: 'fill',
+        args: { fill_amount: 1_000_000n, payout_idx: 0, remainder_idx: 1 },
+        contractInputs: [{ prevTxid: sale.rpcTxid, prevIndex: 0 }],
+        outputs: [{ value: 1_000n, asset, recipient: friendAddr }, { value: 1_000_000n, recipient: addr }],
+      }).catch((e) => assert.fail(`${label}: the user cannot fill an order with own tokens: ${e.message}`));
+      assert.deepEqual(traded.tokenDeltas.map((d) => d.deltaAtoms), [-1_000n], `${label}: the approval shows the price`);
+      const paid = await call({ outputs: [{ value: 2_000n, asset, recipient: friendAddr }] });
+      assert.deepEqual(paid.tokenDeltas.map((d) => d.deltaAtoms), [-2_000n], `${label}: the approval shows what the user pays`);
       await call({ outputs: [{ value: 4_000n, asset, recipient: addr }] });
       if (!payAll) continue;
       // Own coins of 3000 and 1000 with the stranger's 2000 between them: the user pays the 4000, then the rest.

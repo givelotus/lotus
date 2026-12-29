@@ -17,7 +17,8 @@ export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
  *
  * Coins without rules and coins under the standard rules are both the user's to spend. One kind pays
  * when it can: first the kind that `fits` the call, then the kind of the largest coin. Together they
- * pay only under the standard rules, which every output of the token must then carry.
+ * pay only under the standard rules, which every output of the token must then carry. That comes
+ * before a kind that does not fit.
  *
  * @template {{ readonly value: bigint, readonly transferRulesRoot?: string }} Coin
  * @param {readonly Coin[]} coins unspent coins of one token
@@ -37,15 +38,18 @@ export function chooseTokenCoins(coins, needed = 0n, fits = () => true) {
     const own = kinds.length > 1 ? kinds.filter(fits) : kinds;
     return own.length === 1 ? under(own[0]) : { rules: undefined, coins: held };
   }
-  const choices = [...plain.filter(fits), ...plain.filter((rules) => !fits(rules))].map(under);
+  const together = {
+    rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    coins: held.filter((coin) => plain.includes(coin.transferRulesRoot)),
+  };
+  const choices = [
+    ...plain.filter(fits).map(under),
+    ...(fits(together.rules) ? [together] : []),
+    ...plain.filter((rules) => !fits(rules)).map(under),
+  ];
   return (
     choices.find((choice) => total(choice.coins) >= needed) ??
-    (plain.length === 1
-      ? choices[0]
-      : {
-          rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
-          coins: held.filter((coin) => plain.includes(coin.transferRulesRoot)),
-        })
+    (plain.length === 1 ? under(plain[0]) : together)
   );
 }
 

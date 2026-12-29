@@ -1471,13 +1471,57 @@ function collectReferencedTokenIds({
  *    before approval if any check or VM run fails.
  * 5. Computes exact net XPI and token deltas from the built transaction and refuses any
  *    request whose outputs would pay a third party more than the shown net change.
+ *
+ * A token without rules can also be held under the standard rules, and anybody can send the user
+ * such coins. Which of the two forms a payment takes is this wallet's choice, but a contract may accept
+ * only one of them. So when a contract refuses the call, each such token is tried in the other form,
+ * for as long as that gets the call past the contract that refused.
  */
-export async function prepareVerifiedContractCall({
+export async function prepareVerifiedContractCall(call) {
+  const wantedTokenRules = new Map();
+  const attempt = async () => {
+    const chosenTokenRules = new Map();
+    try {
+      return { prepared: await prepareContractCall({ ...call, wantedTokenRules, chosenTokenRules }) };
+    } catch (error) {
+      return { error, chosenTokenRules, refusedAt: error?.refusedAt };
+    }
+  };
+  const first = await attempt();
+  let last = first;
+  let progress = true;
+  while (last.refusedAt !== undefined && progress) {
+    progress = false;
+    for (const [tokenId, rules] of last.chosenTokenRules) {
+      const before = new Map(wantedTokenRules);
+      wantedTokenRules.set(tokenId, rules ? undefined : UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
+      const next = await attempt();
+      if (next.prepared || next.refusedAt > last.refusedAt) {
+        last = next;
+        progress = true;
+        break;
+      }
+      wantedTokenRules.clear();
+      for (const [tid, wanted] of before) wantedTokenRules.set(tid, wanted);
+    }
+  }
+  if (last.prepared) return last.prepared;
+  throw first.error;
+}
+
+/**
+ * One attempt of `prepareVerifiedContractCall`. `wantedTokenRules` holds the form to use for a token
+ * (`undefined`: without rules). `chosenTokenRules` returns the form used for every token whose
+ * outputs this wallet writes. An error of a contract that refused has `refusedAt`: how far the call got.
+ */
+async function prepareContractCall({
   intent,
   caip2,
   wallet,
   originSigner,
   requestingOrigin,
+  wantedTokenRules,
+  chosenTokenRules,
 }) {
   const { artifact, method: methodName } = intent;
 
@@ -1910,11 +1954,12 @@ export async function prepareVerifiedContractCall({
   });
   // Coins under transfer rules can pay only when every output of the token may carry those rules.
   const tokenRulesFit = (tid, rules) =>
-    !rules ||
-    (!contradictedByThisCall(tid, rules) &&
-      requestedTokenOutputs.every(
-        (o) => o.tid !== tid || !o.out.branches || o.out.branches.some((b) => b.toLowerCase() === rules),
-      ));
+    (!wantedTokenRules.has(tid) || wantedTokenRules.get(tid) === rules) &&
+    (!rules ||
+      (!contradictedByThisCall(tid, rules) &&
+        requestedTokenOutputs.every(
+          (o) => o.tid !== tid || !o.out.branches || o.out.branches.some((b) => b.toLowerCase() === rules),
+        )));
   for (const { out: rawOut, tid } of requestedTokenOutputs) {
     if (!rawOut.branches && rawOut.recipient && !tokenRulesByTokenId.has(tid)) {
       if (typeof wallet.resolveTokenTransferRulesRoot === 'function') {
@@ -1935,6 +1980,7 @@ export async function prepareVerifiedContractCall({
         if (walletRules && !contradictedByThisCall(tid, walletRules)) {
           tokenRulesByTokenId.set(tid, walletRules);
         }
+        chosenTokenRules.set(tid, tokenRulesByTokenId.get(tid));
       }
     }
   }
@@ -2364,9 +2410,10 @@ export async function prepareVerifiedContractCall({
           evaluateP03WalletCheck(check.scriptHex, initialStack, vmTxContext);
         } catch (err) {
           const detail = err instanceof Error ? err.message : String(err);
-          throw new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`, {
-            cause: err,
-          });
+          throw Object.assign(
+            new Error(`Contract wallet check "${check.id}" (${check.kind}) failed: ${detail}`, { cause: err }),
+            { refusedAt: i },
+          );
         }
         verifiedChecks.push({ id: check.id, kind: check.kind, passed: true });
       }
@@ -2479,9 +2526,13 @@ export async function prepareVerifiedContractCall({
             continue;
           }
           const detail = err instanceof Error ? err.message : String(err);
-          throw new Error(
-            `Contract VM execution failed at input ${i} witness ${j} (${w.artifact.contract}.${w.methodName}): ${detail}`,
-            { cause: err },
+          throw Object.assign(
+            new Error(
+              `Contract VM execution failed at input ${i} witness ${j} (${w.artifact.contract}.${w.methodName}): ${detail}`,
+              { cause: err },
+            ),
+            // Every wallet check runs before the first contract.
+            { refusedAt: preparedInputs.length + i },
           );
         }
       } finally {
