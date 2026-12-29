@@ -5,6 +5,7 @@ import { html, useState } from '../vendor/htm-preact-standalone.mjs';
 import { Amount, Modal, ErrorText, Spinner, formatTime, txKind, useAsync, shortHash, CopyButton } from '../ui/components.js';
 import { describeError } from '../lib/rpc.js';
 import { stringify } from '../lib/json.js';
+import { explorerTxUrl } from '../lib/explorer.js';
 import { routeHash } from '../router.js';
 import { NoWallet } from './overview.js';
 
@@ -83,6 +84,7 @@ function TxDetail({ app, state, txid, onClose }) {
   const [showRaw, setShowRaw] = useState(false);
   const tx = useAsync(() => app.walletCall('gettransaction', [txid, true, true]), [txid, state.walletInfo?.txcount, state.chain?.bestblockhash]);
   const t = tx.value;
+  const explorer = explorerTxUrl(p, txid);
   const abandoned = t?.details?.some((d) => d.abandoned);
   const canAbandon = t && Number(t.confirmations) < 1 && !abandoned;
   const abandon = async () => {
@@ -104,7 +106,8 @@ function TxDetail({ app, state, txid, onClose }) {
     <${Modal} title="Transaction details" onClose=${onClose} wide=${true}>
       ${tx.error ? html`<p class="error">${describeError(tx.error)}</p>` : !t ? html`<${Spinner} />` : html`
         <dl class="details" data-testid="tx-detail">
-          <dt>Transaction ID</dt><dd class="mono wrap">${t.txid} <${CopyButton} text=${t.txid} toast=${app.toast} /></dd>
+          <dt>Transaction ID</dt><dd class="mono wrap">${t.txid} <${CopyButton} text=${t.txid} toast=${app.toast} />
+            ${explorer ? html` <a href=${explorer} target="_blank" rel="noopener noreferrer">View on Explorer</a>` : null}</dd>
           <dt>Status</dt><dd>${Number(t.confirmations) > 0 ? `${t.confirmations} confirmation${t.confirmations === 1 ? '' : 's'}`
             : Number(t.confirmations) < 0 ? `conflicted (${t.confirmations})` : abandoned ? 'abandoned' : 'unconfirmed'}</dd>
           <dt>Date</dt><dd>${formatTime(t.time)}</dd>
