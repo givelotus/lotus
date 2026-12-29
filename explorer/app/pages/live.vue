@@ -33,7 +33,7 @@ const feed = useLiveFeed({
   onTxStatus: (txid, state) => canvasRef.value?.updateTxStatus(txid, state),
   onTxMeta: meta => canvasRef.value?.updateTxMeta(meta),
   onTxDissolve: txid => canvasRef.value?.dissolveTx(txid),
-  onBlockConnected: block => canvasRef.value?.triggerBlockBloom(block),
+  onBlockConnected: () => canvasRef.value?.triggerBlockBloom(),
 });
 
 // The list shows the newest few of the transactions drawn in the scene.
@@ -204,10 +204,10 @@ onBeforeUnmount(() => {
       <UiCard v-if="showLegend" class="explorer-panel live-legend" bordered flat data-testid="live-legend-card">
         <h3 class="explorer-panel__title">How to read the scene</h3>
         <ul class="live-legend__list">
-          <li><strong>Mempool drift (top):</strong> Neutral snowflakes waiting in the mempool (unconfirmed).</li>
-          <li><strong>Snowstorm band (middle):</strong> Glowing cyan crystals locked in Snowstorm pre-consensus agreement (not finality).</li>
-          <li><strong>Lotus bloom (bottom):</strong> Warm gold pulse when a ~2-minute PoW block arrives, harvesting the transactions it includes.</li>
-          <li><strong>Best-effort visual hints:</strong> When idle enrichment succeeds, larger flakes indicate larger {{ ticker }} outputs, gold bursts highlight large transfers, violet auras mark native tokens, and emerald auras mark MAST covenants.</li>
+          <li><strong>Mempool (top):</strong> Each snowflake is a waiting transaction, blown about until a block takes it.</li>
+          <li><strong>Snowstorm (middle):</strong> Transactions the nodes agree on spiral in and freeze into one crystal. This is agreement, not finality. Snowstorm runs only when enough nodes take part.</li>
+          <li><strong>Block (bottom):</strong> When a block is found, the lotus draws in the transactions it includes. One that leaves without being mined blows away. One that fades has only left the list shown here.</li>
+          <li><strong>Size and color:</strong> Larger flakes send more {{ ticker }}, gold ones 100,000 or more. Violet marks native tokens, green marks MAST covenants. A flake stays plain until its details are read.</li>
         </ul>
       </UiCard>
 
@@ -234,6 +234,9 @@ onBeforeUnmount(() => {
         :paused="paused"
         :calm-mode="calmMode"
         :elapsed-seconds="elapsedSeconds"
+        :current="feed.status.value === 'connected' && mempool !== null"
+        :total="mempool?.tx_count ?? null"
+        :last-block="feed.recentBlocks.value[0]"
         @select="sel => openTxInspector(sel.txid, sel.state)"
       />
 

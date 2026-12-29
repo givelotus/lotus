@@ -160,7 +160,13 @@ it opens, not only new ones: [stats/live_feed.go](stats/live_feed.go) sends ever
 shared mempool reading behind the `/stats` figure ([stats/mempool.go](stats/mempool.go)), on
 connect and every 12 seconds, with the node's events applied in between. Visitors never cause
 node reads of their own. The stream carries the newest 250 transactions and the full count, and
-the page says how many of the total it shows. When the stream is refused or
+the page says how many of the total it shows. In the picture a waiting transaction blows about in
+the wind, one that Snowstorm agreed on spirals into the vortex and freezes, and a block draws what
+it includes into the lotus. [snowScene.ts](app/utils/snowScene.ts) decides where everything is,
+without a clock or drawing, so its tests can run it; [LiveSnowstormCanvas.vue](app/components/LiveSnowstormCanvas.vue)
+draws it. Everything frozen is one crystal, because the node reports only that a transaction is
+frozen, not the layer it froze in. Nor does the stream say whether Snowstorm is on: the empty
+Snowstorm band says only that nothing is frozen and that Snowstorm needs enough nodes. When the stream is refused or
 drops (a restarting node makes the server answer `503`), the page says it is reconnecting and
 retries by itself after 5 to 60 seconds, cut by a random part so open pages do not return
 together ([useLiveFeed.ts](app/composables/useLiveFeed.ts)). A `404` means no live stream; the
