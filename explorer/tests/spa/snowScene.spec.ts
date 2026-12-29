@@ -156,6 +156,31 @@ describe('the Live picture', () => {
     expect(flake(s, 1).phase).toBe('mined');
   });
 
+  it('fades what a new list leaves out: that does not say it left the mempool', () => {
+    const s = scene(3);
+    run(s, 2);
+    const [x, y] = at(s, 0);
+    s.setWaiting(waiting(1, 3));
+    expect(s.waiting()).toHaveLength(2);
+    run(s, 0.4);
+    expect(at(s, 0)).toEqual([x, y]);
+    expect(flake(s, 0).alpha).toBeLessThan(0.8);
+    run(s, 1);
+    expect(s.flakes.size).toBe(2);
+    // Word that a block took it may come after the list.
+    s.setWaiting(waiting(2, 3));
+    s.mine([ids[1]!]);
+    expect(flake(s, 1).phase).toBe('mined');
+    // Pushed out by newer ones, it is still waiting too.
+    const full = scene(250);
+    run(full, 1);
+    const oldest = full.waiting()[0]!;
+    full.add({ txid: ids[299]!, state: 'mempool' });
+    expect(full.waiting()).toHaveLength(250);
+    full.step(0.1);
+    expect(full.flakes.get(oldest.txid)?.phase).toBe('faded');
+  });
+
   it('shows what was frozen before the page opened as frozen, not freezing', () => {
     const s = new SnowScene(3, 250);
     s.setWaiting(ids.slice(0, 5).map(txid => ({ txid, state: 'snowstorm' })));

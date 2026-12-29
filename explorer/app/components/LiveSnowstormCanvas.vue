@@ -15,6 +15,8 @@ const props = defineProps<{
   elapsedSeconds: number | null;
   /** The page has the current list of waiting transactions. */
   current: boolean;
+  /** Every waiting transaction, drawn or not; null when unknown. */
+  total: number | null;
   lastBlock?: LiveBlockItem;
 }>();
 
@@ -51,13 +53,22 @@ const blockNote = computed(() => {
     ? `Block ${block.height} took in ${block.harvestedCount.toLocaleString('en-US')} of these`
     : `Latest block: ${block.height}`;
 });
-const sceneLabel = computed(() => props.current
-  ? `${counts.mempool} transactions blowing in the mempool, ${counts.snowstorm} frozen together by Snowstorm`
+/** Which of the waiting transactions are drawn, when that is not all of them. */
+const newest = computed(() => {
+  const drawn = counts.mempool + counts.snowstorm;
+  return props.total !== null && props.total > drawn ? drawn.toLocaleString('en-US') : null;
+});
+/** The picture says something about what is waiting: not when it counts some and shows none. */
+const known = computed(() => props.current && (counts.mempool + counts.snowstorm > 0 || !props.total));
+const sceneLabel = computed(() => known.value
+  ? (newest.value ? `The newest ${newest.value} of ${props.total!.toLocaleString('en-US')} waiting transactions: ` : '')
+    + `${counts.mempool}${newest.value ? '' : ' transactions'} blowing in the mempool, ${counts.snowstorm} frozen together by Snowstorm`
   : 'Live picture of the mempool, Snowstorm and the newest block');
 
 /** After every change: what is counted and named, and a picture if none is coming. */
 function changed() {
   if (props.calmMode || hidden) scene.settle();
+  else if (props.paused) scene.clearDeparted();
   const waiting = scene.waiting();
   const frozen = waiting.filter(agreed).length;
   if (frozen !== counts.snowstorm) leaving.value = !frozen;
@@ -79,7 +90,7 @@ function triggerBlockBloom() { scene.bloom(); changed(); }
 function point() {
   for (const held of [hovered, focused]) {
     const f = scene.flakes.get(held.value ?? '');
-    if (!f || f.phase === 'mined' || f.phase === 'gone') held.value = null;
+    if (!f || f.phase === 'mined' || f.phase === 'gone' || f.phase === 'faded') held.value = null;
   }
   const f = scene.flakes.get(hovered.value ?? focused.value ?? '');
   pointed.value = f
@@ -371,6 +382,7 @@ function drawLotus(ctx: CanvasRenderingContext2D) {
 }
 
 function draw(dt = 0) {
+  if (hidden) return;
   const canvas = canvasRef.value;
   const ctx = canvas?.getContext('2d');
   if (!canvas || !ctx) return;
@@ -417,7 +429,8 @@ function restart() {
   rafId = null;
   lastFrameMs = 0;
   if (running()) rafId = window.requestAnimationFrame(tick);
-  else changed();
+  else if (props.calmMode || hidden) changed();
+  else draw();
 }
 
 function hitTest(e: MouseEvent): Flake | null {
@@ -474,7 +487,7 @@ function updateSize() {
 }
 
 watch(() => [props.calmMode, props.paused], restart);
-watch(() => props.elapsedSeconds, () => { if (!running() && !hidden) draw(); });
+watch(() => props.elapsedSeconds, () => { if (!running()) draw(); });
 
 onMounted(() => {
   hidden = document.hidden;
@@ -526,8 +539,8 @@ defineExpose({
     />
     <p class="live-canvas__band live-canvas__band--wind"><strong>Mempool</strong> · waiting for a block</p>
     <p class="live-canvas__band live-canvas__band--storm"><strong>Snowstorm</strong> · agreed on by nodes, not final</p>
-    <p v-if="current && !counts.snowstorm" class="live-canvas__still" :class="{ 'live-canvas__still--later': leaving && !calmMode }" data-testid="live-storm-empty">
-      No transactions are frozen together right now.<br>
+    <p v-if="known && !counts.snowstorm" class="live-canvas__still" :class="{ 'live-canvas__still--later': leaving && !calmMode }" data-testid="live-storm-empty">
+      {{ newest ? `None of the newest ${newest} transactions are` : 'No transactions are' }} frozen together right now.<br>
       Snowstorm runs only when enough nodes take part.
     </p>
     <p class="live-canvas__band live-canvas__band--block">

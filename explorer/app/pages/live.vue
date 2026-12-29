@@ -206,7 +206,7 @@ onBeforeUnmount(() => {
         <ul class="live-legend__list">
           <li><strong>Mempool (top):</strong> Each snowflake is a waiting transaction, blown about until a block takes it.</li>
           <li><strong>Snowstorm (middle):</strong> Transactions the nodes agree on spiral in and freeze into one crystal. This is agreement, not finality. Snowstorm runs only when enough nodes take part.</li>
-          <li><strong>Block (bottom):</strong> When a block is found, the lotus draws in the transactions it includes. One that leaves without being mined blows away.</li>
+          <li><strong>Block (bottom):</strong> When a block is found, the lotus draws in the transactions it includes. One that leaves without being mined blows away. One that fades has only left the list shown here.</li>
           <li><strong>Size and color:</strong> Larger flakes send more {{ ticker }}, gold ones 100,000 or more. Violet marks native tokens, green marks MAST covenants. A flake stays plain until its details are read.</li>
         </ul>
       </UiCard>
@@ -235,6 +235,7 @@ onBeforeUnmount(() => {
         :calm-mode="calmMode"
         :elapsed-seconds="elapsedSeconds"
         :current="feed.status.value === 'connected' && mempool !== null"
+        :total="mempool?.tx_count ?? null"
         :last-block="feed.recentBlocks.value[0]"
         @select="sel => openTxInspector(sel.txid, sel.state)"
       />

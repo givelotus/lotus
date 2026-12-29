@@ -9,11 +9,14 @@ import type { LiveTxItem, LiveTxMeta, LiveTxState } from '~/composables/useLiveF
  * - frozen: it has its place in the one crystal of everything agreed on.
  * - mined: a block included it. It is drawn down into the lotus.
  * - gone: it left the mempool without being mined. It blows away.
+ * - faded: it is no longer in the list shown here, which does not say why.
  *
  * The feed says only whether a transaction is agreed on, not which ones froze
  * in the same step, so there is one crystal and no smaller groups.
  */
-export type FlakePhase = 'wind' | 'swirl' | 'frozen' | 'mined' | 'gone';
+export type FlakePhase = 'wind' | 'swirl' | 'frozen' | 'mined' | 'gone' | 'faded';
+
+const departed = (f: Flake) => f.phase === 'mined' || f.phase === 'gone' || f.phase === 'faded';
 
 export interface Flake {
   txid: string;
@@ -43,6 +46,7 @@ export interface Flake {
   fromX: number;
   fromY: number;
   fromAngle: number;
+  fromAlpha: number;
   /** It appeared in this phase, so it fades in. */
   fresh: boolean;
   slot: number;
@@ -84,6 +88,7 @@ const LABEL = 30;
 const ARRIVE_SECONDS = 1.6;
 const MINED_SECONDS = 1.9;
 const GONE_SECONDS = 1.5;
+const FADE_SECONDS = 0.8;
 const SINK_SECONDS = 2.6;
 const TURN_SPEED = 0.16; // The crystal, in radians a second.
 const MAX_SPACING = 44;
@@ -195,13 +200,13 @@ export class SnowScene {
 
   /** The transactions still waiting, agreed on or not. */
   waiting(): Flake[] {
-    return [...this.flakes.values()].filter(f => f.phase !== 'mined' && f.phase !== 'gone');
+    return [...this.flakes.values()].filter(f => !departed(f));
   }
 
   /** Shows exactly these transactions, given newest first. */
   setWaiting(items: LiveTxItem[]) {
     const listed = new Set(items.map(item => item.txid));
-    for (const f of this.flakes.values()) if (!listed.has(f.txid)) this.drop(f.txid);
+    for (const f of this.flakes.values()) if (!listed.has(f.txid) && !departed(f)) this.enter(f, 'faded');
     for (const item of [...items].reverse()) {
       const known = this.flakes.has(item.txid);
       this.setState(item.txid, item.state);
@@ -259,12 +264,17 @@ export class SnowScene {
     this.glow = 1;
   }
 
+  /** Removes what is on its way out, when nothing will move it there. */
+  clearDeparted() {
+    for (const f of this.flakes.values()) if (departed(f)) this.flakes.delete(f.txid);
+  }
+
   /** Ends every movement at once: calm mode, or a tab nobody is looking at. */
   settle() {
     this.glow = 0;
+    this.clearDeparted();
     for (const f of this.flakes.values()) {
-      if (f.phase === 'mined' || f.phase === 'gone') this.flakes.delete(f.txid);
-      else if (f.phase === 'swirl') this.enter(f, 'frozen');
+      if (f.phase === 'swirl') this.enter(f, 'frozen');
       f.fromX = f.fromY = 0;
       f.age = Math.max(f.age, 10);
     }
@@ -302,13 +312,13 @@ export class SnowScene {
     }
 
     for (const f of this.flakes.values()) {
-      if (dt && !(held.has(f.txid) && f.phase !== 'mined' && f.phase !== 'gone')) {
+      if (dt && !(held.has(f.txid) && !departed(f))) {
         f.age += dt;
         if (f.phase === 'wind') this.blow(f, dt);
         if (f.phase === 'swirl' && f.age >= this.swirlSeconds(f)) this.enter(f, 'frozen');
       }
       this.place(f);
-      if (f.alpha <= 0.01 && (f.phase === 'mined' || f.phase === 'gone')) this.flakes.delete(f.txid);
+      if (f.alpha <= 0.01 && departed(f)) this.flakes.delete(f.txid);
     }
   }
 
@@ -364,7 +374,7 @@ export class SnowScene {
       radius: 6, whale: false, hasToken: false, hasCovenant: false,
       depth: random(), luck: [random(), random(), random()],
       windX: wrap(n * 0.7548776662, 1), windY: wrap(n * 0.5698402910, 1),
-      fromX: 0, fromY: 0, fromAngle: 0, fresh: true, slot: -1, body: this.body, turn: 0,
+      fromX: 0, fromY: 0, fromAngle: 0, fromAlpha: 0, fresh: true, slot: -1, body: this.body, turn: 0,
     };
     this.flakes.set(txid, f);
     this.place(f);
@@ -376,7 +386,7 @@ export class SnowScene {
 
   private prune() {
     const waiting = this.waiting();
-    for (const f of waiting.slice(0, Math.max(0, waiting.length - this.limit))) this.flakes.delete(f.txid);
+    for (const f of waiting.slice(0, Math.max(0, waiting.length - this.limit))) this.enter(f, 'faded');
   }
 
   /** Changes phase and carries on from where the flake is now. */
@@ -386,11 +396,12 @@ export class SnowScene {
     f.age = 0;
     f.fromX = f.fromY = 0;
     f.fromAngle = f.angle;
+    f.fromAlpha = f.alpha;
     f.fresh = false;
-    if (phase === 'mined' || phase === 'gone') {
+    if (departed(f)) {
       f.fromX = x;
       f.fromY = y;
-      if (phase === 'gone' || !f.body.sinking) f.slot = -1;
+      if (phase === 'gone' || (phase === 'mined' && !f.body.sinking)) f.slot = -1;
       return;
     }
     this.place(f);
@@ -528,6 +539,9 @@ export class SnowScene {
         f.alpha = 1 - smooth((u - 0.85) / 0.15);
         break;
       }
+      case 'faded':
+        f.alpha = f.fromAlpha * (1 - smooth(t / FADE_SECONDS));
+        break;
       case 'gone': {
         const u = clamp(t / GONE_SECONDS, 0, 1);
         const side = this.gust < 0 ? -1 : 1;
