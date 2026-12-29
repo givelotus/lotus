@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import { createServer as createHttpServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -517,15 +518,15 @@ async function withStrangerRegtest(run) {
         ],
         lock: move?.lock,
         resolvedCoins: [coinbase.outputs[0], ...(mint ? [null] : []), ...(move ? [move.coin] : [])],
-        outputs: [...outputs, out(null, coinbase.outputs[0].value - spent - 500_000n, [stranger])],
+        outputs: [...outputs, out(null, coinbase.outputs[0].value - spent - (outputs.length > 9 ? 5_000_000n : 500_000n), [stranger])],
         signers: [[secret], ...(mint ? [[]] : []), [null, secret]],
       });
       await rpc('sendrawtransaction', [tx.rawHex]);
       await mine();
       return tx;
     };
-    const newWallet = async (seed) => {
-      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
+    const newWallet = async (seed, url = node.chronikUrl) => {
+      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url });
       const wallet = await LotusWallet.create({
         chainIdentifier: 'lotus-regtest',
         seed: new Uint8Array(32).fill(seed),
@@ -561,7 +562,7 @@ token Team<vesting: BranchRoot> {
 }`,
       { contract: 'Team', bindings: { Team: { vesting: toll.policy.root } } },
     );
-    await run({ rpc, chain, compileContract, compileStandardContract, standardRules, prepareVerifiedContractCall, R, secret, stranger, strangerAddr, friend, friendAddr, mine, shop, toll, teamToken, out, send, newWallet });
+    await run({ rpc, chronikUrl: node.chronikUrl, chain, compileContract, compileStandardContract, standardRules, prepareVerifiedContractCall, R, secret, stranger, strangerAddr, friend, friendAddr, mine, shop, toll, teamToken, out, send, newWallet });
   } finally {
     for (const wallet of wallets) wallet.dispose?.();
     await vite.close();
@@ -817,4 +818,91 @@ test('A9 mint regtest: the branch of a token\'s team never locks the tokens a Va
       ['mint', '7000', 'the user\'s'],
       ['spend a contract coin and mint', '7000', 'the user\'s'],
     ]);
+  }));
+
+test('A9 gateway regtest: a stranger\'s own mint never stops the purchase of a token with real rules', () =>
+  withStrangerRegtest(async ({ rpc, chronikUrl, chain, compileContract, prepareVerifiedContractCall, stranger, strangerAddr, mine, shop, out, send, newWallet }) => {
+    // The wallet reads the chain as the hosted one does: through the live gateway.
+    const { createLiveGateway } = await import('../scripts/live-server.mjs');
+    const gateway = createLiveGateway({
+      output: 'dist-live', hosted: true, networks: 'testnet', testnetProfileId: 'lotus-testnet', paymentMarker: '<meta>',
+      readIdentity: async () => ({ network: 'test' }),
+      fetchChronik: (route, options) => fetch(chronikUrl + route, options),
+    });
+    const server = createHttpServer((request, response) => {
+      const origin = `http://127.0.0.1:${server.address().port}`;
+      Object.assign(request.headers, { origin, 'sec-fetch-site': 'same-origin' });
+      gateway(request, response, () => response.writeHead(404).end(), origin, null);
+    });
+    await new Promise((listening) => server.listen(0, '127.0.0.1', listening));
+    try {
+      const got = [];
+      for (const [i, [label, strangersMint]] of [
+        ['no stranger', null],
+        ['a coin under the rules alone', (id, rules) => [out(id, 1n, [rules])]],
+        ['101 coins', (id, rules) => Array.from({ length: 101 }, () => out(id, 1n, [rules, stranger]))],
+        ['a burned coin', (id, rules) => [{ ...out(id, 5n, [rules]), paths: [], burn: true }]],
+      ].entries()) {
+        const keep = compileContract(
+          `pragma edition "2026.2";
+pragma optimizer "v2";
+contract Keep { function sell() { require(this.coin.value * ${i + 2} > 0); for o in tx.outputs { if o.token_id == this.coin.token_id { require(o.requires_branch(this.root)); } } } }`,
+          { contract: 'Keep', bindings: {} },
+        );
+        const rules = keep.policy.root;
+        const token = compileContract(
+          `pragma edition "2026.2";
+pragma optimizer "v2";
+token Ruled<rules: BranchRoot> {
+  function mint(amount: Amount) {
+    require(amount > 0);
+    for out in tx.outputs { if out.token_id == this.root { if (out.flags / 2) % 2 == 0 { require(out.requires_branch(rules)); } } }
+  }
+}`,
+          { contract: 'Ruled', bindings: { Ruled: { rules } } },
+        );
+        const tokenId = token.policy.root;
+        const { port } = server.address();
+        const { wallet, addr, root } = await newWallet(100 + i, `http://127.0.0.1:${port}/api/v1/chronik`);
+        const offer = await send(
+          [out(null, 50_000_000n, [root]), out(tokenId, 7_000n, [rules, shop.policy.root]), out(tokenId, 10n, [rules, root])],
+          token,
+        );
+        if (strangersMint) await send(strangersMint(tokenId, rules), token);
+        try {
+          const prepared = await prepareVerifiedContractCall({
+            intent: {
+              artifact: shop,
+              method: 'take',
+              args: { n: 1 },
+              contractInputs: [{
+                prevTxid: offer.rpcTxid,
+                prevIndex: 1,
+                spend: { path: [0, 1], witnesses: [{ artifact: keep, method: 'sell', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] },
+              }],
+              outputs: [
+                { value: 7_000n, asset: `${LOTUS_REGTEST_CAIP2}/lrc20:${tokenId}`, recipient: addr },
+                { value: 4_000_000n, recipient: strangerAddr },
+              ],
+            },
+            caip2: LOTUS_REGTEST_CAIP2,
+            wallet,
+            originSigner: null,
+            requestingOrigin: 'https://shop.test',
+          });
+          const sent = await prepared.execute({ broadcast: true });
+          await mine();
+          const mined = await rpc('getrawtransaction', [wireTxidToRpcHex(sent.txid), true]);
+          assert.ok(mined.confirmations >= 1);
+          const [bought] = decodeLotusTransaction(chain, hexToUint8(mined.hex)).outputs;
+          got.push(`${label}: bought ${bought.value} under ${bought.branches.length} branches`);
+        } catch (error) {
+          got.push(`${label}: the user is stopped: ${error.message}`);
+        }
+      }
+      assert.deepEqual(got, ['no stranger', 'a coin under the rules alone', '101 coins', 'a burned coin'].map((label) => `${label}: bought 7000 under 2 branches`));
+    } finally {
+      server.closeAllConnections();
+      await new Promise((closed) => server.close(closed));
+    }
   }));

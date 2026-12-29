@@ -694,12 +694,15 @@ class ChronikV2Client {
   /// The roots that the mint scripts of [tokenIdHex] name and that every minted
   /// coin carries. A script can also name a branch for some coins only, as for
   /// the team's vesting. One mint without it shows that. So every mint counts,
-  /// not only the first.
+  /// not only the first. Some mints let anybody put a coin under the rules
+  /// alone. Such a coin is under them too, but the rules must stand beside an
+  /// owner somewhere.
   Future<Set<String>> tokenMintRules(String tokenIdHex) async {
     final id = tokenIdHex.toLowerCase();
     if (!_hexHash.hasMatch(id)) return const {};
     final path = 'explorer/assets/${formatRpcHash(HEX.decode(id))}/events';
     Set<String>? rules;
+    final besideOwner = <String>{};
     li.LotusAssetEventsResponse? page;
     try {
       do {
@@ -719,21 +722,28 @@ class ChronikV2Client {
               event.location.txid,
         ];
         for (var i = 0; i < mints.length; i += 10) {
-          final named = await Future.wait(
+          for (final named in await Future.wait(
             mints.skip(i).take(10).map((txid) => _rulesNamedByMint(id, txid)),
-          );
-          rules = [?rules, ...named].reduce((a, b) => a.intersection(b));
-          if (rules.isEmpty) return const {};
+          )) {
+            if (named == null) continue;
+            besideOwner.addAll(named.besideOwner);
+            rules = rules?.intersection(named.all) ?? named.all;
+          }
+          if (rules?.isEmpty ?? false) return const {};
         }
       } while (page.nextCursor.isNotEmpty);
     } on ChronikV2Exception catch (error) {
       if (error.statusCode == 404) return const {};
       rethrow;
     }
-    return rules ?? const {};
+    return rules?.intersection(besideOwner) ?? const {};
   }
 
-  Future<Set<String>> _rulesNamedByMint(String id, List<int> txid) async {
+  /// `null` for a mint that burned all its coins: it says nothing.
+  Future<({Set<String> all, Set<String> besideOwner})?> _rulesNamedByMint(
+    String id,
+    List<int> txid,
+  ) async {
     final minted = await tx(txid);
     final script = minted.inputs
         .where((input) => input.isMint && HEX.encode(input.prevOut.txid) == id)
@@ -748,26 +758,28 @@ class ChronikV2Client {
             HEX.encode(output.tokenId!) == id)
           output,
     ];
-    if (script == null || coins.isEmpty) return const {};
+    if (coins.isEmpty) {
+      final unread = minted.outputs.isEmpty || minted.outputs.contains(null);
+      return unread ? (all: <String>{}, besideOwner: <String>{}) : null;
+    }
     // The minter may put any branch on the coins. Only one that the mint script
     // names can be a rule.
-    return {
+    final all = {
       for (final root in coins.first.branches.map(HEX.encode))
-        if (script.contains(root) &&
+        if ((script?.contains(root) ?? false) &&
             coins.every((coin) => _carries(coin.branches, coin.paths, root)))
           root,
     };
+    final shared = coins.any((coin) => coin.paths.any((p) => p.length > 1));
+    return (all: all, besideOwner: shared ? all : <String>{});
   }
 
-  /// Whether every way to spend a coin needs [root] next to another branch.
+  /// Whether every way to spend a coin needs [root].
   static bool _carries(
     List<List<int>> branches,
     Iterable<List<int>> paths,
     String root,
-  ) => paths.every(
-    (path) =>
-        path.length > 1 && path.any((i) => HEX.encode(branches[i]) == root),
-  );
+  ) => paths.every((path) => path.any((i) => HEX.encode(branches[i]) == root));
 
   /// Whether all coins of [tokenIdHex] are under the transfer rules
   /// [rulesRoot]. The mints prove it ([tokenMintRules]), and after them a chain

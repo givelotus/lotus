@@ -1864,17 +1864,65 @@ void main() {
         await wallet.updateUtxosChronik();
 
         final shownAtoms = <String, String>{};
+        final minter = fixtureKey(66).branchRoot;
+        final [underToll, underKeep, underLock, underOld] = [
+          for (final rules in [toll.root, keep.root, lockRules, oldRules])
+            [rules, minter],
+        ];
         for (final (label, mint, mintedUnder, wanted) in [
-          ('a token without rules', plainMint, <Uint8List?>[null], 1),
-          ('an open mint used by the shop', plainMint, [toll.root], 1),
-          ('a token with these rules', ruledMint, [keep.root, keep.root], 2),
-          ('rules that let the coins go', lockMint, [lockRules], 1),
-          ('rules left without an upgrade', oldMint, [oldRules], 1),
-          ('rules that governance replaced', oldMint, [oldRules], 2),
+          (
+            'a token without rules',
+            plainMint,
+            [
+              [minter],
+            ],
+            1,
+          ),
+          ('an open mint used by the shop', plainMint, [underToll], 1),
+          ('a token with these rules', ruledMint, [underKeep, underKeep], 2),
+          ('rules that let the coins go', lockMint, [underLock], 1),
+          ('rules left without an upgrade', oldMint, [underOld], 1),
+          ('rules that governance replaced', oldMint, [underOld], 2),
           // The mint names the branch for the coins of the team only.
-          ('a branch of the team', tollMint, [toll.root, null], 1),
-          ('one that asks for itself', ruledMint, [keep.root, null], 1),
-          ('only the team has minted so far', tollMint, [toll.root], 1),
+          (
+            'a branch of the team',
+            tollMint,
+            [
+              underToll,
+              [minter],
+            ],
+            1,
+          ),
+          (
+            'one that asks for itself',
+            ruledMint,
+            [
+              underKeep,
+              [minter],
+            ],
+            1,
+          ),
+          ('only the team has minted so far', tollMint, [underToll], 1),
+          // A stranger's own mints: a coin under the rules alone, and one that
+          // burns its coins.
+          (
+            'one coin has no owner',
+            ruledMint,
+            [
+              underKeep,
+              [keep.root],
+            ],
+            2,
+          ),
+          ('one mint is burned', ruledMint, [underKeep, <Uint8List>[]], 2),
+          (
+            'no coin has an owner',
+            ruledMint,
+            [
+              [keep.root],
+            ],
+            1,
+          ),
         ]) {
           final asks = mint == ruledMint || wanted == 2;
           final (rules, rulesJson) = asks ? (keep, keepJson) : (toll, tollJson);
@@ -1898,7 +1946,15 @@ void main() {
           fakeChronik.assetMints[HEX.encode(tokenId)] = [
             for (final (i, under) in mintedUnder.indexed)
               FakeAssetMint(branchLeaf([...tokenId, 2 + i]), mint, [
-                coin(8000, [?under, fixtureKey(66).branchRoot]),
+                under.isEmpty
+                    ? V2Output(
+                        flags: 3,
+                        value: BigInt.from(8000),
+                        tokenId: tokenId,
+                        branches: [minter],
+                        paths: const [],
+                      )
+                    : coin(8000, under),
               ]),
           ];
           Uint8List? wire;

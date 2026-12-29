@@ -388,7 +388,12 @@ test('the gateway serves the asset events and raw transactions that prove the tr
   await assert.rejects(client.rawTx('ab'.repeat(32)));
   assert.equal(statuses.at(-1), 200, 'the wallet cannot read an upgrade of a token');
   assert.match(asked.at(-2), /cursor=(?:ab){174}/);
-  for (const path of [asked[0] + '&other=1', asked[0].replace('/events', '/../x'), asked[0] + '/x', '/raw-tx/ab', `/raw-tx/${'ab'.repeat(32)}/x`]) {
+  // Anybody can mint to more outputs than one page holds.
+  for (const cursor of [undefined, 'ab'.repeat(174)]) {
+    await assert.rejects(client.explorerTxOutputs('ab'.repeat(32), { snapshotToken: 'aZ_-9', pageSize: 100, cursor }));
+    assert.equal(statuses.at(-1), 200, 'the wallet cannot read all outputs of a mint');
+  }
+  for (const path of [asked[0] + '&other=1', asked.at(-1) + '&other=1', asked[0].replace('/events', '/../x'), asked[0] + '/x', '/raw-tx/ab', `/raw-tx/${'ab'.repeat(32)}/x`]) {
     assert.equal((await request(gateway, '/api/v1/chronik' + path)).status, 404, path);
   }
 });

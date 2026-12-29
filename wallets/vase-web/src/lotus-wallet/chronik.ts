@@ -920,15 +920,18 @@ export function chronikLotusIndexer(params: {
         ]);
         const script = tx.inputs.find((input) => input.isMint && input.prevOut.txid === mintId)?.inputScript;
         const coins = outputs.filter((o) => o.tokenId === tokenId && o.value > 0n && !o.burn);
-        return (coins[0]?.branches ?? []).filter(
-          (root) =>
-            script?.includes(root) &&
-            coins.every((o) => o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === root)))
-        );
+        // A mint that burned all its coins says nothing. No outputs at all are a failed read.
+        if (outputs.length > 0 && coins.length === 0) return undefined;
+        const paths = coins.flatMap((o) => o.paths.map((path) => path.map((i) => o.branches[i])));
+        return (coins[0]?.branches ?? [])
+          .filter((root) => script?.includes(root) && paths.every((path) => path.includes(root)))
+          .map((root) => ({ root, besideOwner: paths.some((path) => path.length > 1 && path.includes(root)) }));
       };
       // A script can also name a branch for some coins only, as for the team's vesting. One mint without it
-      // shows that. So every mint counts, not only the first.
+      // shows that. So every mint counts, not only the first. Some mints let anybody put a coin under the
+      // rules alone. Such a coin is under them too, but the rules must stand beside an owner somewhere.
       let rules: string[] | undefined;
+      const besideOwner = new Set<string>();
       let page: Awaited<ReturnType<typeof chronik.explorerAssetEvents>> | undefined;
       try {
         do {
@@ -941,7 +944,10 @@ export function chronikLotusIndexer(params: {
           );
           for (let i = 0; i < mints.length; i += 10) {
             for (const named of await Promise.all(mints.slice(i, i + 10).map(namedByMint))) {
-              rules = rules?.filter((root) => named.includes(root)) ?? named;
+              if (!named) continue;
+              for (const rule of named) if (rule.besideOwner) besideOwner.add(rule.root);
+              const roots = named.map(({ root }) => root);
+              rules = rules?.filter((root) => roots.includes(root)) ?? roots;
             }
             if (rules?.length === 0) return [];
           }
@@ -950,7 +956,7 @@ export function chronikLotusIndexer(params: {
         if (error instanceof ChronikHttpError && error.status === 404) return [];
         throw error;
       }
-      return rules ?? [];
+      return (rules ?? []).filter((root) => besideOwner.has(root));
     },
     async *transactionsUnderRules(tokenId, rulesRoot) {
       if (!hash.test(tokenId) || !hash.test(rulesRoot)) return;
@@ -967,7 +973,7 @@ export function chronikLotusIndexer(params: {
           .filter(
             (o) =>
               o.creation && o.hasToken && o.tokenId === tokenId && o.value > 0n && !o.isBurn &&
-              o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === rulesRoot))
+              o.paths.every((path) => path.some((i) => o.branches[i] === rulesRoot))
           )
           .sort((a, b) => Number(a.creation!.height - b.creation!.height));
         for (const { txid, creation } of made) {
