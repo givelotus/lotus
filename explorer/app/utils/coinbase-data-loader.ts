@@ -1,11 +1,11 @@
-import { decimal, hash, object, type ObjectValue, type PinnedView } from '~~/src/client';
+import { decimal, hash, object, type ObjectValue, type RecordView } from '~~/src/client';
 import { legacyInputScript } from '~~/src/coinbase-data';
 import { verifyWireDetails } from './legacy-render';
 
 const WIRE_CHUNK = 32768n;
 
 /** Reads `length` wire bytes of a transaction from `offset`, chunk by chunk, in the pinned view. */
-export async function readWire(pinned: PinnedView, transaction: ObjectValue, offset: bigint, length: bigint): Promise<string> {
+export async function readWire(pinned: RecordView, transaction: ObjectValue, offset: bigint, length: bigint): Promise<string> {
   const total = BigInt(decimal(transaction.wire_size));
   if (offset + length > total) throw new Error('Wire range outside the transaction');
   const route = '/transactions/by-id/' + hash(transaction.txid) + '/wire';
@@ -27,7 +27,7 @@ export async function readWire(pinned: PinnedView, transaction: ObjectValue, off
  * The coinbase data of a coinbase input, or the input script of a
  * legacy-format coinbase input, as hex; null for any other input.
  */
-export async function loadCoinbaseData(pinned: PinnedView, transaction: ObjectValue, input: ObjectValue): Promise<string | null> {
+export async function loadCoinbaseData(pinned: RecordView, transaction: ObjectValue, input: ObjectValue): Promise<string | null> {
   if (input.kind === 'coinbase') {
     const data = object(input.coinbase_data);
     if (data.present !== true) return null;

@@ -91,6 +91,10 @@ Output and UTXO records carry `expiry_height`, the height from which anyone may 
 | `GET /transactions/by-id/:txid/outputs` | `page_size`, `cursor` | Output records in native order. |
 | `GET /transactions/by-id/:txid/witnesses` | `input_index`, `page_size`, `cursor` | Witness descriptors for an input. |
 | `GET /transactions/by-id/:txid/wire` | `offset`, `length` | Bounded raw transaction byte chunk. |
+| `GET /transactions/by-id/:txid/pending` | none | A transaction that waits for a block. 404 when it is in a block or unknown. |
+| `GET /transactions/by-id/:txid/pending/inputs` | `cursor` | Its inputs in native order. |
+| `GET /transactions/by-id/:txid/pending/outputs` | `cursor` | Its outputs in native order. |
+| `GET /transactions/by-id/:txid/pending/wire` | `offset`, `length` | Its raw bytes, or 404 when `wire_available` is false. |
 | `GET /outputs/:txid/:out_idx` | none | Historical output record (unspent, spent, or burned). |
 | `GET /assets` | `page_size`, `cursor` | Known native token IDs in lexicographic native-byte order. |
 | `GET /assets/:token_id` | none | Token detail and metadata availability. |
@@ -98,6 +102,35 @@ Output and UTXO records carry `expiry_height`, the height from which anyone may 
 | `GET /assets/:token_id/outputs` | `view=history\|unspent`, `page_size`, `cursor` | Token output records. |
 | `POST /branches/outputs` | JSON filter body | Branch output history with snapshot-bound cursor. |
 | `POST /branches/utxos` | JSON filter body | Branch UTXO set with snapshot-bound cursor. |
+
+### Waiting transactions
+
+The confirmed index holds only transactions in blocks. The `/pending` routes read
+a waiting transaction from the node and give it the same records, so one client
+can show both. Their replies are `{api_version, txid, tx_status, data}` without a
+snapshot. `tx_status` is `unconfirmed`, or `frozen` when Snowstorm froze it.
+Everyone who asks for the same transaction within 5 seconds gets one reading.
+
+- `/pending` `data`: `input_count`, `output_count`, `wire_size`, `lock`,
+  `time_first_seen` (Unix seconds or null), `wire_available` and `totals`.
+- A page of inputs or outputs is full at 100 items or about 200 KB. `cursor` is
+  the index of its first item.
+- The node does not say everything the index does. A coin's `creation` is null.
+  A `spend` input whose coin has several spending paths has a null `path_index`
+  and `witness_count`. An output's `unconfirmed_spend` has no `tx_status`, and
+  the wire has a null `txhash`.
+- `wire_available` is false when the node, or a relay in front of it, does not
+  pass `/raw-tx/<txid>`.
+- The development server (`explorer/server.mjs`) serves only the status.
+
+Fields that were added to confirmed records:
+
+- `/transactions/by-id/:txid` and `/transactions/by-hash/:txhash` have
+  `totals: {output_atoms, fee_atoms}`. `fee_atoms` is null for a coinbase. The key
+  is left out when the node could not be read.
+- `/outputs/:txid/:index` of an unspent coin has
+  `unconfirmed_spend: {txid, input_index, tx_status}` when a waiting transaction
+  spends it.
 
 ## Network stats, circulation, burns, and pool telemetry
 
