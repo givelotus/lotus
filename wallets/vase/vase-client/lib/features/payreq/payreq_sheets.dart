@@ -6,6 +6,7 @@ import 'package:lotus_dart/v2.dart'
     show V2Network, formatXpi, maxNativePaymentAtoms, xpiToAtoms;
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/contacts/contacts_model.dart';
+import 'package:vase/utils/typed_number.dart';
 
 import 'payreq_client.dart';
 import 'payreq_crypto.dart';
@@ -155,7 +156,7 @@ class _RequestFromContactSheetState extends State<_RequestFromContactSheet> {
     HapticFeedback.lightImpact();
     final BigInt atoms;
     try {
-      atoms = xpiToAtoms(_amount.text.trim());
+      atoms = xpiToAtoms(normalizeTypedNumber(_amount.text));
       if (atoms <= BigInt.zero || atoms > maxNativePaymentAtoms) {
         throw const FormatException();
       }

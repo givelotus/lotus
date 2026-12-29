@@ -12,6 +12,7 @@ import 'package:vase/features/payreq/payreq_client.dart';
 import 'package:vase/features/rain/rain_service.dart';
 import 'package:vase/features/wallet/tx_notes_store.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
+import 'package:vase/utils/typed_number.dart';
 
 enum RainAmountUnit { xpi, avu, usd }
 
@@ -104,7 +105,7 @@ class _RainSheetState extends State<RainSheet> {
     if (_selectedPercent != null) {
       return computeRainAmountFromPercent(spendable, _selectedPercent!);
     }
-    final raw = _amountCtrl.text.trim();
+    final raw = normalizeTypedNumber(_amountCtrl.text);
     if (raw.isEmpty) return null;
     switch (_unit) {
       case RainAmountUnit.xpi:
@@ -281,7 +282,7 @@ class _RainSheetState extends State<RainSheet> {
                       decimal: true,
                     ),
                     inputFormatters: [
-                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
+                      FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                     ],
                     decoration: InputDecoration(
                       labelText: 'Exact amount (${_unit.name.toUpperCase()})',
