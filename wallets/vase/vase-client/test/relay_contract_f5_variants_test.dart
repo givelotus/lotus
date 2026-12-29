@@ -1945,7 +1945,8 @@ void main() {
           };
           fakeChronik.assetMints[HEX.encode(tokenId)] = [
             for (final (i, under) in mintedUnder.indexed)
-              FakeAssetMint(branchLeaf([...tokenId, 2 + i]), mint, [
+              // Every case has transactions of its own.
+              FakeAssetMint(branchLeaf([...utf8.encode(label), i]), mint, [
                 under.isEmpty
                     ? V2Output(
                         flags: 3,
@@ -1957,6 +1958,7 @@ void main() {
                     : coin(8000, under),
               ]),
           ];
+          fakeChronik.blocksWhileReadingMints = 2;
           Uint8List? wire;
           late RelayContractCallSummary shown;
           final executor = RelayContractCallExecutor(

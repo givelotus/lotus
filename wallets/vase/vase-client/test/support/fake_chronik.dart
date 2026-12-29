@@ -61,6 +61,10 @@ class FakeChronik {
 
   /// The mints of a token in their order, by token ID.
   final assetMints = <String, List<FakeAssetMint>>{};
+
+  /// How many blocks arrive while the mints of a token are read. Each one ends
+  /// the view that the pages belong to.
+  int blocksWhileReadingMints = 0;
   FakeChronik({V2Network? network})
     : network = network ?? constants.activeNetwork;
   final V2Network network;
@@ -223,6 +227,16 @@ class FakeChronik {
         // Every mint has a page of its own.
         final page = int.parse(req.url.queryParameters['cursor'] ?? '0');
         final last = page == mints.length;
+        if (page > 0 && blocksWhileReadingMints > 0) {
+          blocksWhileReadingMints -= 1;
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'The requested observation is no longer current',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         return http.Response.bytes(
           LotusAssetEventsResponse(
             snapshotToken: 'aabb',

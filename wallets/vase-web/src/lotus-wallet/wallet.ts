@@ -2169,12 +2169,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
    * The mints prove it, and after them a chain of upgrades that the old rules' own key signed
    * (`rulesReplacedBy`). Rules of the token that merely let the coins go, as a launch lock does, prove
    * nothing about the next ones. The standard rules need nobody's signature, so they are always safe.
+   *
+   * Without any mint there is no proof either way: then the answer is `unminted`.
    */
-  async tokenHasTransferRules(tokenId: string, rulesRoot: string): Promise<boolean> {
+  async tokenHasTransferRules(tokenId: string, rulesRoot: string, unminted = false): Promise<boolean> {
     const rules = rulesRoot.toLowerCase();
     if (rules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT) return true;
     const normalized = normalizeTokenIdHex(tokenId);
-    const minted = (await this.indexer.tokenMintRules?.(normalized)) ?? [];
+    if (!this.indexer.tokenMintRules) return false;
+    const minted = await this.indexer.tokenMintRules(normalized, this.chain);
+    if (!minted) return unminted;
     if (minted.length === 0) return false;
     const seen = new Set<string>();
     const prove = async (root: string): Promise<boolean> => {

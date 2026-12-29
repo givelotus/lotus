@@ -51,6 +51,14 @@ class ChronikV2Exception implements Exception {
       'ChronikV2Exception($statusCode${code == null ? '' : ' $code'}): $message';
 }
 
+/// The roots that a mint names and that all its coins carry, and those of them
+/// that stand beside an owner. A mint that [burned] all its coins says nothing.
+typedef _NamedByMint = ({
+  Set<String> all,
+  Set<String> besideOwner,
+  bool burned,
+});
+
 /// The broadcast reply did not confirm the locally signed transaction.
 class BroadcastConfirmationException implements Exception {
   const BroadcastConfirmationException();
@@ -700,50 +708,85 @@ class ChronikV2Client {
   Future<Set<String>> tokenMintRules(String tokenIdHex) async {
     final id = tokenIdHex.toLowerCase();
     if (!_hexHash.hasMatch(id)) return const {};
-    final path = 'explorer/assets/${formatRpcHash(HEX.decode(id))}/events';
-    Set<String>? rules;
-    final besideOwner = <String>{};
-    li.LotusAssetEventsResponse? page;
     try {
-      do {
-        final query = Uri(
-          queryParameters: {
-            'page_size': '100',
-            if (page != null) 'snapshot_token': page.snapshotToken,
-            if (page != null) 'cursor': page.nextCursor,
-          },
-        ).query;
-        page = li.LotusAssetEventsResponse.fromBuffer(
-          await _protobuf('$path?$query'),
-        );
-        final mints = [
-          for (final event in page.items)
-            if (event.hasMintInput && event.mintedUnits != '0')
-              event.location.txid,
-        ];
-        for (var i = 0; i < mints.length; i += 10) {
-          for (final named in await Future.wait(
-            mints.skip(i).take(10).map((txid) => _rulesNamedByMint(id, txid)),
-          )) {
-            if (named == null) continue;
-            besideOwner.addAll(named.besideOwner);
-            rules = rules?.intersection(named.all) ?? named.all;
-          }
-          if (rules?.isEmpty ?? false) return const {};
-        }
-      } while (page.nextCursor.isNotEmpty);
+      // The mints read before a new block are kept.
+      return await _acrossBlocks(() => _readMintRules(id).asStream()).first;
     } on ChronikV2Exception catch (error) {
       if (error.statusCode == 404) return const {};
       rethrow;
     }
+  }
+
+  /// A new block ends the view that the pages of an answer belong to. Reading a
+  /// token with thousands of coins takes longer than the time to the next block,
+  /// and strangers can make those coins. So [read] starts again after a block.
+  Stream<T> _acrossBlocks<T>(Stream<T> Function() read) async* {
+    for (var blocks = 0; ; blocks++) {
+      try {
+        await for (final item in read()) {
+          yield item;
+        }
+        return;
+      } on ChronikV2Exception catch (error) {
+        if (blocks >= 100 ||
+            !const {
+              'stale_cursor',
+              'stale_snapshot',
+              'index_unavailable',
+            }.contains(error.code)) {
+          rethrow;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 75));
+      }
+    }
+  }
+
+  Future<Set<String>> _readMintRules(String id) async {
+    final path = 'explorer/assets/${formatRpcHash(HEX.decode(id))}/events';
+    Set<String>? rules;
+    final besideOwner = <String>{};
+    li.LotusAssetEventsResponse? page;
+    do {
+      final query = Uri(
+        queryParameters: {
+          'page_size': '100',
+          if (page != null) 'snapshot_token': page.snapshotToken,
+          if (page != null) 'cursor': page.nextCursor,
+        },
+      ).query;
+      page = li.LotusAssetEventsResponse.fromBuffer(
+        await _protobuf('$path?$query'),
+      );
+      final mints = [
+        for (final event in page.items)
+          if (event.hasMintInput && event.mintedUnits != '0')
+            event.location.txid,
+      ];
+      for (var i = 0; i < mints.length; i += 10) {
+        for (final named in await Future.wait(
+          mints.skip(i).take(10).map((txid) async {
+            final key = '$id:${HEX.encode(txid)}';
+            final named =
+                _namedByMint[key] ?? await _rulesNamedByMint(id, txid);
+            // An empty answer can be a failed read. It ends the reading anyway.
+            if (named.burned || named.all.isNotEmpty) _namedByMint[key] = named;
+            return named;
+          }),
+        )) {
+          if (named.burned) continue;
+          besideOwner.addAll(named.besideOwner);
+          rules = rules?.intersection(named.all) ?? named.all;
+        }
+        if (rules?.isEmpty ?? false) return const {};
+      }
+    } while (page.nextCursor.isNotEmpty);
     return rules?.intersection(besideOwner) ?? const {};
   }
 
-  /// `null` for a mint that burned all its coins: it says nothing.
-  Future<({Set<String> all, Set<String> besideOwner})?> _rulesNamedByMint(
-    String id,
-    List<int> txid,
-  ) async {
+  /// By token and transaction. A transaction never changes, so it is read once.
+  final _namedByMint = <String, _NamedByMint>{};
+
+  Future<_NamedByMint> _rulesNamedByMint(String id, List<int> txid) async {
     final minted = await tx(txid);
     final script = minted.inputs
         .where((input) => input.isMint && HEX.encode(input.prevOut.txid) == id)
@@ -760,7 +803,7 @@ class ChronikV2Client {
     ];
     if (coins.isEmpty) {
       final unread = minted.outputs.isEmpty || minted.outputs.contains(null);
-      return unread ? (all: <String>{}, besideOwner: <String>{}) : null;
+      return (all: <String>{}, besideOwner: <String>{}, burned: !unread);
     }
     // The minter may put any branch on the coins. Only one that the mint script
     // names can be a rule.
@@ -771,7 +814,7 @@ class ChronikV2Client {
           root,
     };
     final shared = coins.any((coin) => coin.paths.any((p) => p.length > 1));
-    return (all: all, besideOwner: shared ? all : <String>{});
+    return (all: all, besideOwner: shared ? all : <String>{}, burned: false);
   }
 
   /// Whether every way to spend a coin needs [root].
@@ -820,21 +863,27 @@ class ChronikV2Client {
     final later = <({List<int> txid, Int64 height})>[];
     final seen = <String>{};
     Int64? oldest;
-    li.BranchQueryResponse? page;
-    do {
-      final query = li.BranchQueryRequest(
-        anyBranch: [HEX.decode(root)],
-        pageSize: 100,
-        cursor: page?.nextCursor ?? '',
-      );
-      page = li.BranchQueryResponse.fromBuffer(
-        await _protobuf(
-          page == null
-              ? 'branches/outputs'
-              : 'branches/outputs?snapshot_token=${page.snapshotToken}',
-          body: query.writeToBuffer(),
-        ),
-      );
+    Stream<li.BranchQueryResponse> pages() async* {
+      li.BranchQueryResponse? page;
+      do {
+        final query = li.BranchQueryRequest(
+          anyBranch: [HEX.decode(root)],
+          pageSize: 100,
+          cursor: page?.nextCursor ?? '',
+        );
+        page = li.BranchQueryResponse.fromBuffer(
+          await _protobuf(
+            page == null
+                ? 'branches/outputs'
+                : 'branches/outputs?snapshot_token=${page.snapshotToken}',
+            body: query.writeToBuffer(),
+          ),
+        );
+        yield page;
+      } while (page.nextCursor.isNotEmpty);
+    }
+
+    await for (final page in _acrossBlocks(pages)) {
       final made = [
         for (final li.BranchMatch(record: coin) in page.items)
           if (coin.hasCreation() &&
@@ -854,7 +903,7 @@ class ChronikV2Client {
         oldest = tx.height;
         yield await raw(tx.txid);
       }
-    } while (page.nextCursor.isNotEmpty);
+    }
     later.sort((a, b) => a.height.compareTo(b.height));
     for (final tx in later) {
       yield await raw(tx.txid);

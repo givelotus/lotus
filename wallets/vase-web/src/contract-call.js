@@ -1547,6 +1547,21 @@ function* subsetsBySize(items) {
   for (let size = 1; size <= items.length; size++) yield* pick(0, size);
 }
 
+/**
+ * The outputs with one coin of the token without rules: each coin in turn, and one more coin. Real rules
+ * refuse all of them. A script can demand a branch for some coins only.
+ */
+function outputsWithAFreeCoin(outputs, tokenId) {
+  const free = { branches: ['01'.repeat(32)], paths: [[0]] };
+  const coins = outputs.flatMap((out, k) => (out.tokenId?.toLowerCase() === tokenId && !out.burn && out.value > 0n ? [k] : []));
+  const divisible = coins.find((k) => outputs[k].value > 1n);
+  const oneMore = outputs.map((out, k) => (k === divisible ? { ...out, value: out.value - 1n } : out));
+  return [
+    ...coins.map((k) => outputs.map((out, i) => (i === k ? { ...out, ...free } : out))),
+    ...(coins.length > 0 ? [[...oneMore, { ...outputs[coins[0]], ...free, value: 1n }]] : []),
+  ];
+}
+
 /** Compares two `refusedAt`: [contract run, input, witness, byte of the script]. */
 function isFurther(a, b) {
   const i = a.findIndex((n, k) => n !== b[k]);
@@ -2567,7 +2582,10 @@ async function prepareContractCall({
     const { script, arguments: args } = signMintInputs(unsignedTx, allLotusResolvedCoins, activeChain, offset)[mIdx].witness;
     try {
       const { invocation, signing } = vmContext(vmTx, offset + mIdx, 0);
-      return evaluateScript(script, args, { invocation: { ...invocation, outputs }, signing });
+      return evaluateScript(script, args, {
+        invocation: { ...invocation, outputs },
+        signing: { ...signing, outputCount: outputs.length },
+      });
     } finally {
       for (const arg of args) arg.fill(0);
     }
@@ -2750,17 +2768,21 @@ async function prepareContractCall({
 
   // Step 11: Compute exact net XPI & token changes from the built transaction and enforce
   // third-party output & tradePreview bounds BEFORE showing the approval sheet!
+  // The page writes the outputs of a mint and names the constructor parameters, and names are not part of
+  // the token id. So a page can call the team's vesting `transfer_rules`. A coin under these rules counts
+  // as the user's only when this mint refuses every coin without them and all earlier mints carried them.
   const mintedTokenRulesByTokenId = new Map();
-  for (const m of resolvedMintInputs) {
+  for (const [mIdx, m] of resolvedMintInputs.entries()) {
     const tid = m.tokenId.toLowerCase();
-    const rulesBinding = (m.artifact?.bindings ?? []).find((b) => b?.name === 'transfer_rules');
+    const rules = (m.artifact?.bindings ?? []).find((b) => b?.name === 'transfer_rules')?.value;
+    if (typeof rules !== 'string' || !/^[0-9a-f]{64}$/i.test(rules) || rules === '00'.repeat(32)) continue;
+    const root = rules.toLowerCase();
     if (
-      rulesBinding &&
-      typeof rulesBinding.value === 'string' &&
-      /^[0-9a-f]{64}$/i.test(rulesBinding.value) &&
-      rulesBinding.value !== '00'.repeat(32)
+      root === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ||
+      (outputsWithAFreeCoin(allResolvedOutputs, tid).every((outputs) => refuses(() => runMint(mIdx, outputs.map(toVmOutput)))) &&
+        (await wallet.tokenHasTransferRules?.(tid, root, true)))
     ) {
-      mintedTokenRulesByTokenId.set(tid, rulesBinding.value.toLowerCase());
+      mintedTokenRulesByTokenId.set(tid, root);
     }
   }
 
