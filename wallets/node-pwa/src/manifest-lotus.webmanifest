@@ -1,0 +1,17 @@
+{
+  "id": "/wallet/",
+  "name": "Lotus Wallet",
+  "short_name": "Lotus Wallet",
+  "description": "Wallet for your own Lotus node",
+  "start_url": "/wallet/",
+  "scope": "/wallet/",
+  "display": "standalone",
+  "theme_color": "#6b0080",
+  "background_color": "#ffffff",
+  "icons": [
+    { "src": "icons/lotus.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/lotus-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/lotus-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/lotus-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -11,9 +11,9 @@ const SCOPE = new URL('./', self.location).pathname; // "/wallet/"
 
 // Precached in development; release bundles precache every file listed in BUNDLE.json.
 const PRECACHE = [
-  '', 'index.html', 'app.css', 'main.js', 'app.js', 'router.js', 'manifest.webmanifest',
+  '', 'index.html', 'app.css', 'main.js', 'app.js', 'router.js', 'manifest.webmanifest', 'manifest-lotus.webmanifest', 'manifest-ecash.webmanifest',
   'lib/message-signing.js', 'lib/chain-adaptor.js', 'lib/chainconfig.js', 'lib/mining-hashes.js', 'lib/mining-work.js', 'lib/browser-miner.js', 'lib/pool-mining.js', 'lib/browser-pool-miner.js',
-  'lib/lotus-rpc-hash.js',
+  'lib/lotus-rpc-hash.js', 'lib/brand.js',
   'lib/native-payment.js',
   'mining/worker.js', 'mining/sha256d.wgsl', 'mining/blake3.wgsl',
   'lib/amount.js', 'lib/consoleparse.js', 'lib/json.js', 'lib/poller.js', 'lib/rpc.js',
@@ -23,6 +23,8 @@ const PRECACHE = [
   'views/mining.js', 'views/messages.js', 'views/peers.js', 'views/receive.js', 'views/send.js', 'views/transactions.js', 'views/wallets.js',
   'vendor/htm-preact-standalone.mjs', 'vendor/qrcodegen.mjs',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
+  'icons/lotus.svg', 'icons/lotus-192.png', 'icons/lotus-512.png', 'icons/lotus-maskable-512.png',
+  'icons/ecash.svg', 'icons/ecash-192.png', 'icons/ecash-512.png', 'icons/ecash-maskable-512.png',
 ];
 
 async function fileList() {

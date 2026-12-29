@@ -39,6 +39,26 @@
   }
 }
 
+/* Lotus: web/lotus-ui/tokens.json. eCash: the blues of the eCash brand page. */
+:root[data-chain=lotus] {
+  --bg: #faf9f6; --surface-2: #f6f3f8; --text: #221c25; --muted: #62586a; --border: #ddd5e0;
+  --accent: #6b0080; --accent-text: #ffffff; --accent-soft: #f7eefa;
+}
+:root[data-chain=ecash] {
+  --bg: #f5f8fb; --surface-2: #eaf1f7; --text: #090916; --muted: #56657a; --border: #d2dde8;
+  --accent: #0074c2; --accent-text: #ffffff; --accent-soft: #e0f0fb;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-chain=lotus] {
+    --bg: #0b0e14; --surface: #131822; --surface-2: #1c2333; --text: #f8fafc; --muted: #94a3b8; --border: #2a303b;
+    --accent: #f472b6; --accent-text: #0b0e14; --accent-soft: #2a1424;
+  }
+  :root[data-chain=ecash] {
+    --bg: #090916; --surface: #12162a; --surface-2: #1b2340; --text: #f2f6fb; --muted: #98a8c0; --border: #29344f;
+    --accent: #4dbdee; --accent-text: #090916; --accent-soft: #10304a;
+  }
+}
+
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
 body {
@@ -63,7 +83,8 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
   width: 200px; flex: none; background: var(--surface); border-right: 1px solid var(--border);
   padding: .75rem .65rem; overflow-y: auto; display: flex; flex-direction: column; gap: .5rem;
 }
-.brand { font-weight: 700; padding: 0 .5rem .75rem; }
+.brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; padding: 0 .5rem .75rem; }
+.login .brand { padding-inline: 0; }
 .sidebar ul { list-style: none; margin: 0; padding: 0; }
 .sidebar a {
   display: block; padding: .45rem .6rem; border-radius: var(--radius); color: var(--text); text-decoration: none;
@@ -91,7 +112,7 @@ progress { width: 8rem; vertical-align: middle; }
   .sidebar ul { display: flex; flex-wrap: wrap; gap: .25rem; }
   .sidebar a { min-height: 44px; display: flex; align-items: center; }
   button, .button { min-height: 44px; }
-  .brand { display: none; }
+  .sidebar .brand { padding: .25rem .5rem; }
   .content { padding: 1rem; }
 }
 
