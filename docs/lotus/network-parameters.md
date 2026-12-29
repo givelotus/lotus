@@ -63,8 +63,8 @@ The rules that use these values are in [Blocks, headers and proof of work](block
 | --- | --- | --- | --- |
 | Least value of a staked coin | 100,000 XPI | 100,000 XPI | 100 XPI |
 | Confirmations of a staked coin | 5,040 (a week of blocks) | 5,040 | 2,016 |
-| Least total stake of known proofs | 62,500,000,000 XPI (about 5,040 blocks of issuance at launch) | 62,500,000,000 XPI | 10,000 XPI |
-| Least share of the issued supply staked | 1% | 1% | 0.1% |
+| Least total stake of known proofs | 10,000,000 XPI | 10,000,000 XPI | 10,000 XPI |
+| Least share of the issued supply staked | none | none | 0.1% |
 | Least number of Avalanche nodes | 8 | 15 | 8 |
 
 ## Default treasury slate
