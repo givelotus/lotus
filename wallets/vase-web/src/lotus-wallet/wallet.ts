@@ -2924,10 +2924,34 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private async finishPending(): Promise<void> {
     let unresolved: NativeTransactionSubmissionError | undefined;
     const pending = await this.exclusive(async () => this.state.pending);
-    for (const send of pending) {
+    const actionable = pending.filter((send) => !this.inFlight.has(send.txid));
+    if (actionable.length === 0) {
+      this.unresolved = undefined;
+      return;
+    }
+    let reader: Awaited<ReturnType<NonNullable<LotusIndexer["readSnapshot"]>>> | undefined;
+    const ensureReader = async () => {
+      if (!reader && this.indexer.readSnapshot) {
+        reader = await this.indexer.readSnapshot(this.checkpoint);
+      }
+      return reader ?? this.indexer;
+    };
+    const readPendingState = async (txid: string) => {
+      const current = await ensureReader();
+      try {
+        return await current.transactionState(txid);
+      } catch (error) {
+        if (error instanceof LotusSnapshotExpired && this.indexer.readSnapshot) {
+          reader = await this.indexer.readSnapshot(this.checkpoint);
+          return reader.transactionState(txid);
+        }
+        throw error;
+      }
+    };
+    for (const send of actionable) {
       if (this.inFlight.has(send.txid)) continue;
       try {
-        const state = await this.transactionState(send.txid);
+        const state = await readPendingState(send.txid);
         if (state === "confirmed") {
           await this.exclusive(async () => this.dropPending(send.txid, true));
           continue;
@@ -2938,7 +2962,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         } catch (reason) {
           if (!(reason instanceof LotusBroadcastRefused)) throw reason;
           // A payment refused for its fee is in no mempool; any other refusal is checked first.
-          if (reason.feeTooLow || (await this.transactionState(send.txid)) === "unknown")
+          if (reason.feeTooLow || (await readPendingState(send.txid)) === "unknown")
             await this.exclusive(async () => this.dropPending(send.txid, false));
         }
       } catch (reason) {
@@ -3187,27 +3211,71 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
 
   private async discover(reader?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
     const snapshot = reader ?? (await this.coinReader(signal));
-    const width = snapshot.snapshotIdentity === undefined ? 1 : DISCOVERY_BATCH_SIZE;
-    const next = async (chain: 0 | 1, from: number) => {
-      let used = from - 1;
-      for (let index = from; index <= used + ADDRESS_GAP; ) {
-        signal?.throwIfAborted();
-        const count = Math.min(width, used + ADDRESS_GAP + 1 - index);
-        const results = await Promise.allSettled(
-          Array.from({ length: count }, async (_, offset) =>
-            snapshot.hasHistory(this.rootAt(chain, index + offset))
-          )
-        );
-        for (const [offset, result] of results.entries()) {
-          if (result.status === "rejected") throw result.reason;
-          if (result.value) used = index + offset;
+    let receiveIndex: number;
+    let changeIndex: number;
+    if (snapshot.hasHistoryMany) {
+      const hasHistoryMany = snapshot.hasHistoryMany.bind(snapshot);
+      const startReceive = this.state.receiveIndex;
+      const startChange = this.state.changeIndex;
+      const windowSize = ADDRESS_GAP + 1;
+      signal?.throwIfAborted();
+      const initialReceiveRoots = Array.from({ length: windowSize }, (_, offset) =>
+        this.rootAt(0, startReceive + offset)
+      );
+      const initialChangeRoots = Array.from({ length: windowSize }, (_, offset) =>
+        this.rootAt(1, startChange + offset)
+      );
+      const initialUsed = await hasHistoryMany([...initialReceiveRoots, ...initialChangeRoots]);
+      const continueChain = async (
+        chain: 0 | 1,
+        from: number,
+        initialRoots: readonly string[]
+      ) => {
+        let used = from - 1;
+        for (let offset = 0; offset < initialRoots.length; offset++) {
+          if (initialUsed.has(initialRoots[offset])) used = from + offset;
         }
-        index += count;
-      }
-      return used + 1;
-    };
-    const receiveIndex = await next(0, this.state.receiveIndex);
-    const changeIndex = await next(1, this.state.changeIndex);
+        for (let index = from + initialRoots.length; index <= used + ADDRESS_GAP; ) {
+          signal?.throwIfAborted();
+          const count = Math.min(windowSize, used + ADDRESS_GAP + 1 - index);
+          const batchRoots = Array.from({ length: count }, (_, offset) =>
+            this.rootAt(chain, index + offset)
+          );
+          const batchUsed = await hasHistoryMany(batchRoots);
+          for (let offset = 0; offset < count; offset++) {
+            if (batchUsed.has(batchRoots[offset])) used = index + offset;
+          }
+          index += count;
+        }
+        return used + 1;
+      };
+      [receiveIndex, changeIndex] = await Promise.all([
+        continueChain(0, startReceive, initialReceiveRoots),
+        continueChain(1, startChange, initialChangeRoots),
+      ]);
+    } else {
+      const width = snapshot.snapshotIdentity === undefined ? 1 : DISCOVERY_BATCH_SIZE;
+      const next = async (chain: 0 | 1, from: number) => {
+        let used = from - 1;
+        for (let index = from; index <= used + ADDRESS_GAP; ) {
+          signal?.throwIfAborted();
+          const count = Math.min(width, used + ADDRESS_GAP + 1 - index);
+          const results = await Promise.allSettled(
+            Array.from({ length: count }, async (_, offset) =>
+              snapshot.hasHistory(this.rootAt(chain, index + offset))
+            )
+          );
+          for (const [offset, result] of results.entries()) {
+            if (result.status === "rejected") throw result.reason;
+            if (result.value) used = index + offset;
+          }
+          index += count;
+        }
+        return used + 1;
+      };
+      receiveIndex = await next(0, this.state.receiveIndex);
+      changeIndex = await next(1, this.state.changeIndex);
+    }
     await this.exclusive(async () => {
       signal?.throwIfAborted();
       if (receiveIndex > this.state.receiveIndex || changeIndex > this.state.changeIndex)

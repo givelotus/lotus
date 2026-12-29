@@ -415,6 +415,13 @@ test('chronikLotusIndexer batches multi-root branchUtxos/branchOutputs (<= 64 ro
       `expected at least one full ${MAX_NATIVE_BRANCH_ROOTS}-root batch, got [${utxoBatchSizes.join(', ')}]`
     );
 
+    // Discovery batches /branches/outputs via hasHistoryMany instead of 180+ individual POSTs
+    const discoveryOutputBatches = outputBatchSizes.splice(0);
+    assert.ok(
+      discoveryOutputBatches.length > 0 && discoveryOutputBatches.length <= 10,
+      `expected <= 10 batched /branches/outputs discovery requests for 140+ addresses, got ${discoveryOutputBatches.length}: [${discoveryOutputBatches.join(', ')}]`
+    );
+
     // History also batches /branches/outputs (pageSize 100) into <= 4 requests
     await wallet.getNativeTransfers();
     assert.ok(
