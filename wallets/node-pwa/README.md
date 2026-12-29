@@ -105,6 +105,12 @@ Its audited historical-reference path requires
 `NODE_PWA_MINING_ALLOW_REFERENCE=1` explicitly and does not enable mining
 on older nodes in the public UI.
 
+## Wallets
+
+A wallet created or opened here is added to the node's own load-on-startup list, so
+it is open again after the node restarts; closing it here takes it off. The browser
+remembers which wallets it opened, and leaves that setting alone for all others.
+
 ## Development
 
 Requirements: Node 22 or later, and a running node with RPC enabled. Tests
