@@ -331,7 +331,7 @@ A stake is a native key-hash coin of the stake key ([networking](networking.md))
 
 - its staked coins count only if each holds at least the least staked value and has at least the required confirmations;
 - the total stake of known proofs is at least the least total stake;
-- the staked share of the issued supply is at least the least share;
+- the staked share of the issued supply is at least the least share, where the network sets one;
 - it knows at least the least number of Avalanche nodes;
 - it is not in initial block download;
 - enough of the total stake is connected.
