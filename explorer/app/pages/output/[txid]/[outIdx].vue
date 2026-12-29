@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
-import { outputCard } from '~~/src/records';
+import { findOutput } from '~~/src/client';
+import { node, outputCard } from '~~/src/records';
 import { outputAddress } from '~~/src/address-watches';
 import { nativeHrp } from '~~/src/network-base';
 import { useExplorer } from '~/composables/useExplorer';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { ValidationError, loadSection, renderJson } from '~/utils/legacy-render';
+import { ValidationError, renderJson } from '~/utils/legacy-render';
 
 const route = useRoute();
 const txid = computed(() => String(route.params.txid ?? ''));
@@ -17,15 +18,15 @@ const nodes = shallowRef<Node[]>([]);
 const explorer = useExplorer();
 const address = ref<string | null>(null);
 
-usePageLoad(() => txid.value + ':' + outIdx.value, async ({ pinned }) => {
+usePageLoad(() => txid.value + ':' + outIdx.value, async ({ pinned, client }) => {
   if (!validTxid.value || !/^(?:0|[1-9][0-9]{0,9})$/.test(outIdx.value) || BigInt(outIdx.value) > 4294967295n) {
     throw new ValidationError('Enter the transaction ID, a colon, and the output number.');
   }
-  const { element, env } = await loadSection(pinned, 'Output', '/outputs/' + txid.value + '/' + outIdx.value, {
-    presentation: data => [outputCard(data, renderJson(data))],
-  });
-  address.value = outputAddress(env.data, explorer.state.config.watchHrp || nativeHrp(), explorer.state.config.hashOrder);
-  nodes.value = [element];
+  const output = await findOutput(pinned, client, txid.value, outIdx.value);
+  const section = node('section');
+  section.append(node('h3', 'Output'), outputCard(output, renderJson(output)));
+  address.value = outputAddress(output, explorer.state.config.watchHrp || nativeHrp(), explorer.state.config.hashOrder);
+  nodes.value = [section];
 }, () => { nodes.value = []; address.value = null; });
 </script>
 

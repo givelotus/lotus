@@ -50,7 +50,7 @@ describe('generic record renderer', () => {
 describe('load errors', () => {
   it('matches the vanilla notice copy', () => {
     expect(describeLoadError(new ApiError(404, 'not_found', 'x'), { route: '/tx/a', hasPrevious: false }).message)
-      .toMatch(/No confirmed transaction found/);
+      .toMatch(/in a block or waiting for one/);
     expect(describeLoadError(new ApiError(404, 'not_found', 'x'), { route: '/block/1', hasPrevious: false }))
       .toEqual({ message: 'No matching record was found in the indexed blocks.', retry: false });
     expect(describeLoadError(new ApiError(503, 'index_unavailable', 'x'), { route: '/', hasPrevious: true }).message)

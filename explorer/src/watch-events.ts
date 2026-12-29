@@ -54,6 +54,11 @@ export class WatchEvents {
     };
   }
 
+  /** Whether changes arrive by themselves. */
+  get connected(): boolean {
+    return this.source?.readyState === 1;
+  }
+
   private connect() {
     clearTimeout(this.timer);
     const previous = this.source;

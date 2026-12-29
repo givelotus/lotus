@@ -45,8 +45,8 @@ var (
 		"/branches/outputs": true,
 		"/branches/utxos":   true,
 	}
-	pendingTxRoute       = regexp.MustCompile(`^/transactions/by-id/([0-9a-f]{64})/pending$`)
-	coreTxRoute          = regexp.MustCompile(`^/tx/[0-9a-f]{64}$`)
+	pendingTxRoute       = regexp.MustCompile(`^/transactions/by-id/([0-9a-f]{64})/pending(?:/(inputs|outputs|wire))?$`)
+	coreTxRoute          = regexp.MustCompile(`^/(?:raw-)?tx/[0-9a-f]{64}$`)
 	explorerReadPatterns = []*regexp.Regexp{
 		regexp.MustCompile(`^/(?:status|stats(?:/history)?|price(?:/history)?|electricity/history|mining/efficiency/history|oracle/methodology|blocks|assets|branches/(?:outputs|utxos))$`),
 		regexp.MustCompile(`^/blocks/(?:by-height/[0-9]+|[0-9a-f]{64}(?:/transactions)?)$`),
@@ -234,7 +234,14 @@ type chronikProxy struct {
 
 	oracle  *oracleService
 	mempool *mempoolReader // The one mempool figure, for /stats and /live.
-	liveHub *liveFeedHub
+
+	pendingTxs *pendingTxReader
+
+	recentMu sync.Mutex
+	recent   readyResult
+	recentOK bool
+	recentAt time.Time
+	liveHub  *liveFeedHub
 }
 
 func (p *chronikProxy) hashOrder() string {
@@ -270,6 +277,7 @@ func newChronikProxy(cfg webConfig, statsRead statsReadFunc) *chronikProxy {
 		liveTraffic:      cfg.liveTraffic,
 	}
 	p.mempool = &mempoolReader{read: p.readMempool, now: time.Now}
+	p.pendingTxs = &pendingTxReader{read: p.readPendingTx, now: time.Now, entries: map[string]*pendingTx{}}
 	if cfg.liveTraffic && cfg.chronikOrigin != nil {
 		p.liveHub = newLiveFeedHub(p)
 	}
@@ -446,6 +454,18 @@ func (p *chronikProxy) ready(ctx context.Context) (readyResult, bool) {
 	return readyResult{state: state}, true
 }
 
+// recentlyReady is ready, but answers from a check at most maxAge old, so that
+// the check behind an open stream costs the node the same for one visitor or many.
+func (p *chronikProxy) recentlyReady(ctx context.Context, maxAge time.Duration) (readyResult, bool) {
+	p.recentMu.Lock()
+	defer p.recentMu.Unlock()
+	if p.recentAt.IsZero() || time.Since(p.recentAt) > maxAge {
+		p.recent, p.recentOK = p.ready(context.WithoutCancel(ctx))
+		p.recentAt = time.Now()
+	}
+	return p.recent, p.recentOK
+}
+
 func isAllowedCanonicalRoute(routePath string) bool {
 	for _, pat := range explorerReadPatterns {
 		if pat.MatchString(routePath) {
@@ -476,41 +496,6 @@ func writeUnavailableJSON(w http.ResponseWriter, meaning, code string) {
 	writeErrorJSON(w, http.StatusServiceUnavailable, code, meaning)
 }
 
-// The core route does not carry the confirmed-index snapshot. Recheck the
-// qualified publication after reading it and expose only the exact pending ID.
-func (p *chronikProxy) handlePendingTx(w http.ResponseWriter, ctx context.Context, txid string, verified sourceStatus) {
-	upstream, err := p.readUpstream(ctx, "/tx/"+txid, "", http.MethodGet, nil)
-	if err != nil || (upstream.status != http.StatusOK && upstream.status != http.StatusNotFound) {
-		writeUnavailableJSON(w, "Pending transaction lookup unavailable", "index_unavailable")
-		return
-	}
-	state := ""
-	if upstream.status == http.StatusOK {
-		var tx chronikpb.Tx
-		if err := proto.Unmarshal(upstream.bytes, &tx); err != nil || formatHashBytes(tx.GetTxid(), p.hashOrder()) != txid {
-			writeUnavailableJSON(w, "Chronik returned a different pending transaction", "index_unavailable")
-			return
-		}
-		hasBlock := tx.GetBlock() != nil
-		state = txStatus(tx.GetTxStatus(), hasBlock)
-		if state == "unknown" || hasBlock != (state == "confirmed") {
-			writeUnavailableJSON(w, "Chronik returned inconsistent transaction status", "index_unavailable")
-			return
-		}
-	}
-	fresh, ok := p.ready(ctx)
-	if !ok || fresh.state.Epoch != verified.Epoch || fresh.state.Generation != verified.Generation || fresh.state.Indexed != verified.Indexed {
-		writeUnavailableJSON(w, "Chronik changed publication while serving the pending lookup", "index_unavailable")
-		return
-	}
-	if state == "" || state == "confirmed" {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(jsonObject{"api_version": "1", "txid": txid, "tx_status": state})
-}
-
 func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, routePath string) {
 	if routePath == watchFeedPath {
 		p.serveWatchFeed(w, r)
@@ -528,13 +513,12 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	pending := pendingTxRoute.FindStringSubmatch(routePath)
-	if pending != nil && !p.pinned {
-		w.WriteHeader(http.StatusNotFound)
-		return
-	}
-	if pending != nil && r.URL.RawQuery != "" {
-		w.WriteHeader(http.StatusBadRequest)
+	if pending := pendingTxRoute.FindStringSubmatch(routePath); pending != nil {
+		if !p.pinned {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		p.handlePendingTx(w, r, pending[1], pending[2])
 		return
 	}
 
@@ -584,11 +568,6 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 
 	upstreamCtx, cancel := context.WithTimeout(r.Context(), proxyRequestDeadline)
 	defer cancel()
-	if pending != nil {
-		p.handlePendingTx(w, upstreamCtx, pending[1], readyState.state)
-		return
-	}
-
 	if p.oracle != nil && isOracleRoute(routePath) {
 		resp := p.oracle.read(upstreamCtx, routePath, r.URL.Query(), displayStatus(readyState.state, p.hashOrder()))
 		w.Header().Set("Content-Type", "application/json")
@@ -611,11 +590,17 @@ func (p *chronikProxy) handleProxy(w http.ResponseWriter, r *http.Request, route
 		}
 	}
 
-	if status == http.StatusOK && routeBlock.MatchString(routePath) {
-		if data, ok := reply.body["data"].(jsonObject); ok {
-			totalsCtx, cancelTotals := context.WithTimeout(upstreamCtx, readyCheckDeadline)
-			defer cancelTotals()
-			p.addBlockTotals(totalsCtx, data)
+	if data, ok := reply.body["data"].(jsonObject); ok && status == http.StatusOK {
+		// What the confirmed index does not say, left out when it cannot be read.
+		extraCtx, cancelExtra := context.WithTimeout(upstreamCtx, readyCheckDeadline)
+		defer cancelExtra()
+		switch {
+		case routeBlock.MatchString(routePath):
+			p.addBlockTotals(extraCtx, data)
+		case routeTx.MatchString(routePath):
+			p.addTxTotals(extraCtx, data)
+		case routeOutput.MatchString(routePath):
+			p.addUnconfirmedSpend(extraCtx, data)
 		}
 	}
 

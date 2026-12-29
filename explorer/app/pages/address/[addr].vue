@@ -54,11 +54,9 @@ const outputForm = computed(() => {
 });
 const networkLabel = computed(() => decoded.value?.hrp === 'txpi' ? 'Lotus Testnet' : decoded.value?.hrp === 'rxpi' ? 'Lotus Regtest' : 'Lotus Mainnet');
 const canWatch = computed(() => Boolean(decoded.value && explorer.addressWatches && explorer.addressWatches.hrp === decoded.value.hrp));
-const pendingNote = computed(() => {
-  const h = history.value;
-  if (!h) return undefined;
-  if (h.pendingDelta !== 0n) return 'Pending: ' + (h.pendingDelta > 0n ? '+' : '−') + formatAtoms(h.pendingDelta < 0n ? -h.pendingDelta : h.pendingDelta);
-  return h.pendingCount > 0 ? h.pendingCount + ' pending' : undefined;
+const waitingNote = computed(() => {
+  const delta = history.value?.pendingDelta ?? 0n;
+  return delta === 0n ? 'no change' : (delta > 0n ? '+' : '−') + formatAtoms(delta < 0n ? -delta : delta);
 });
 
 function formatAtoms(atoms: bigint): string {
@@ -87,7 +85,7 @@ function toggleWatch() {
 }
 
 const statusLabel = (event: AddressEvent) => event.status === 'confirmed' ? (event.height ? 'Block ' + event.height : 'Confirmed')
-  : event.status === 'frozen' ? 'Frozen' : 'Unconfirmed';
+  : event.status === 'frozen' ? 'Waiting for a block · Frozen by Snowstorm' : 'Waiting for a block';
 const columns = [
   { key: 'direction', label: 'Direction', width: '7rem' },
   { key: 'amount', label: 'Amount', numeric: true },
@@ -113,8 +111,11 @@ const rows = computed(() => (history.value?.events ?? []).map((event, index) => 
           <LotusAddressPill :value="decoded.address" kind="address" />
           <LotusCopyField v-if="outputForm" label="Shown on outputs as" :value="outputForm" monospace data-testid="output-form" />
           <div class="stat-grid">
-            <StatTile label="Current balance" :detail="pendingNote">
+            <StatTile label="Current balance">
               <LotusAmount :atoms="history.confirmedBalance" :max-decimals="6" />
+            </StatTile>
+            <StatTile v-if="history.pendingCount" label="Balance with waiting payments" :detail="waitingNote" data-testid="waiting-balance">
+              <LotusAmount :atoms="history.confirmedBalance + history.pendingDelta" :max-decimals="6" />
             </StatTile>
             <StatTile label="Total received">
               <LotusAmount :atoms="history.totalReceived" :max-decimals="6" />
