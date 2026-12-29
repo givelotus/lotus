@@ -552,6 +552,68 @@ test('a refused contract call gives its coins back, and a sent one keeps them', 
   });
 });
 
+test('a mined call that a reorg takes back gives its coins back', async () => {
+  await withViteModules(async (mods) => {
+    const { wallet, node, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    const states = new Map();
+    node.stateOf = async (txid) => states.get(txid) ?? 'unknown';
+    const free = () => wallet.coins().filter((c) => c.state === 'unspent').length;
+    let n = 0;
+    const call = async () => {
+      const txid = (0x70 + (n += 1)).toString(16).repeat(32);
+      await wallet.signAndBroadcastCoFundedTransaction({
+        selectedCoins: wallet.coins(),
+        changeAtoms: 0n,
+        nativeOutflowAtoms: 3_000_000n,
+        feeAtoms: 1_000n,
+        buildAndSign: () => ({ txid, txHash: txid, rawHex: `0${n}`, rawTx: Uint8Array.of(n) }),
+      });
+      return txid;
+    };
+    const mine = async (txid) => {
+      states.set(txid, 'confirmed');
+      await wallet.getNativeTransfers();
+      assert.equal(wallet.pendingSends().length, 0);
+    };
+    const sent = () => JSON.parse(node.stored).sends.map((send) => send.txid);
+    await wallet.balance();
+
+    // The index is behind and still lists the coin. The call is in the chain, so the coin is spent.
+    const bid = await call();
+    await mine(bid);
+    await wallet.balance();
+    assert.deepEqual([free(), node.broadcasts.length], [0, 1], 'a coin that the chain spent is free');
+
+    // The block is gone and a call of somebody else is in its place: the node refuses this one.
+    states.delete(bid);
+    node.refuse = 'bad-txns-inputs-missingorspent';
+    await wallet.balance();
+    assert.deepEqual([free(), sent()], [1, []], 'the wallet keeps the coins of a call that a reorg took back');
+
+    // The block is gone and nobody else was first: the same call is sent again, not a new one.
+    const again = await call();
+    await mine(again);
+    states.delete(again);
+    await wallet.balance();
+    assert.deepEqual([free(), sent(), node.broadcasts.at(-1)], [0, [again], '02']);
+    assert.deepEqual(wallet.pendingSends().map((send) => send.txid), [again]);
+    await mine(again);
+
+    // The wallet was closed while the block was replaced.
+    states.delete(again);
+    node.refuse = 'bad-txns-inputs-missingorspent';
+    const reopened = await mods.walletMod.LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: bytes(17),
+      indexer,
+      checkpoint: { height: 0, hash: '11'.repeat(32) },
+      storeFor: () => ({ load: () => node.stored, save: (text) => { node.stored = text; } }),
+    });
+    await reopened.balance();
+    assert.deepEqual(reopened.coins().map((c) => c.state), ['unspent'], 'a restart keeps the coins held back');
+  });
+});
+
 test('the Chronik adapter reads the rate from /status and maps a fee refusal', async () => {
   await withViteModules(async ({ chronikMod }) => {
     const pb = (bytes, status = 200) =>

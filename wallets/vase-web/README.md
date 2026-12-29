@@ -63,7 +63,7 @@ On the public Lotus testnet (`lotus-testnet`, `extension_signing_enabled: true`,
 - `wallet_authenticate` (`browser-connect-auth/1`) for origin-bound SLIP-0013 sign-in
 - `wallet_fulfillIntent` (`kind: "payment"`) with `broadcast: true` (sign and broadcast) or `broadcast: false` (off-chain checkout returning signed transaction bytes)
 
-The wallet reserves the coins of each call that it signs. If the node refuses the call, for example because somebody else spent the same offer first, the coins must be free again at once (`broadcastSigned` in `src/lotus-wallet/wallet.ts`, tested in `tests/fee-planning.test.js`).
+The wallet reserves the coins of each call that it signs. If the node refuses the call, for example because somebody else spent the same offer first, the coins must be free again at once (`broadcastSigned` in `src/lotus-wallet/wallet.ts`, tested in `tests/fee-planning.test.js`). A reorg can take back a call that was mined, and somebody else's call can take its place. So the wallet keeps the bytes of a mined send for six hours. When the index lists its coins as unspent again, the wallet asks the node, sends the same bytes again, and frees the coins if the node refuses them (`recallMined`).
 
 Exercise both flows against the hosted demo page at [`merchant.html`](merchant.html) (`https://wallet.lotus.net/merchant.html`).
 

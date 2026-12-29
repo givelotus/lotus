@@ -324,6 +324,14 @@ interface PendingSend {
   readonly inputs: readonly Outpoint[];
 }
 
+/** A send seen mined, kept with its bytes while a reorg can still take it back. */
+interface MinedSend extends PendingSend {
+  readonly minedAt: number;
+}
+
+/** Far longer than any reorg. Later only the inputs stay on record. */
+const MINED_SEND_KEPT_MS = 6 * 60 * 60 * 1000;
+
 /** What one send paid, for History. Kept after it is mined; removed if it never went out. */
 interface SendRecord {
   readonly txid: string;
@@ -354,8 +362,10 @@ interface StoredState {
   readonly changeIndex: number;
   /** Signed sends not yet seen mined. Their inputs are claimed. */
   readonly pending: readonly PendingSend[];
-  /** Inputs of mined sends: never selectable again, whatever an index says. */
+  /** Inputs of mined sends: not selectable while the send is in the chain, whatever an index says. */
   readonly consumedInputs: readonly Outpoint[];
+  /** The last mined sends. One whose inputs are unspent again returns to `pending`. */
+  readonly mined?: readonly MinedSend[];
   /** Every send this wallet signed that is pending or mined, oldest first. */
   readonly sends: readonly SendRecord[];
   /** Public, locally recognized payment-code derivation targets; never contains private keys. */
@@ -367,6 +377,12 @@ interface StoredState {
 }
 
 const outpointKey = (o: Outpoint) => `${o.txid}:${o.outIdx}`;
+
+const validSend = (send: PendingSend) =>
+  /^[0-9a-f]{64}$/.test(send.txid) &&
+  typeof send.raw === "string" &&
+  Array.isArray(send.inputs) &&
+  send.inputs.every(validOutpoint);
 
 function validOutpoint(o: unknown): o is Outpoint {
   const v = o as Outpoint;
@@ -411,13 +427,10 @@ function parseState(
     !Number.isSafeInteger(state.changeIndex) ||
     state.changeIndex < 0 ||
     !Array.isArray(state.pending) ||
-    !state.pending.every(
-      (send) =>
-        /^[0-9a-f]{64}$/.test(send.txid) &&
-        typeof send.raw === "string" &&
-        Array.isArray(send.inputs) &&
-        send.inputs.every(validOutpoint)
-    ) ||
+    !state.pending.every(validSend) ||
+    (state.mined !== undefined &&
+      (!Array.isArray(state.mined) ||
+        !state.mined.every((send) => validSend(send) && Number.isSafeInteger(send.minedAt)))) ||
     !Array.isArray(state.consumedInputs) ||
     !state.consumedInputs.every(validOutpoint) ||
     !Array.isArray(state.sends) ||
@@ -3537,9 +3550,38 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       ...this.state,
       pending: this.state.pending.filter((row) => row.txid !== txid),
       consumedInputs: consumed,
+      ...(mined
+        ? {
+            mined: [
+              ...(this.state.mined ?? []).filter((row) => Date.now() - row.minedAt < MINED_SEND_KEPT_MS),
+              { ...send, minedAt: Date.now() },
+            ],
+          }
+        : {}),
       sends: mined ? this.state.sends : this.state.sends.filter((row) => row.txid !== txid),
     });
     this.markClaims();
+  }
+
+  /**
+   * A mined send whose inputs the index lists as unspent: a reorg took it back, or the index is
+   * behind. It becomes pending again, and `finishPending` asks the node which of the two it is.
+   */
+  private recallMined(unspent: ReadonlySet<string>): boolean {
+    const mined = this.state.mined ?? [];
+    const recalled = mined.filter((send) => send.inputs.some((o) => unspent.has(outpointKey(o))));
+    if (recalled.length === 0) return false;
+    const inputs = new Set(recalled.flatMap((send) => send.inputs.map(outpointKey)));
+    this.persist({
+      ...this.state,
+      pending: [
+        ...this.state.pending,
+        ...recalled.map(({ txid, raw, inputs }) => ({ txid, raw, inputs })),
+      ],
+      mined: mined.filter((send) => !recalled.includes(send)),
+      consumedInputs: this.state.consumedInputs.filter((o) => !inputs.has(outpointKey(o))),
+    });
+    return true;
   }
 
   private claimed(): Set<string> {
@@ -3884,7 +3926,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       }
     }
     const discoveredOrigins = watchedEntries.map((entry) => entry.origin);
-    return this.exclusive(async () => {
+    const recalled = await this.exclusive(async () => {
       signal?.throwIfAborted();
       const prevOrigins = this.state.watchedOrigins ?? [];
       const mergedOrigins = [...new Set([...prevOrigins, ...discoveredOrigins])];
@@ -3898,9 +3940,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       this.coinList = coins;
       this.pendingPaymentCodeWatchRoots = pendingRoots;
       this.coinSnapshotIdentity = reader.snapshotIdentity;
+      const recalled = this.recallMined(new Set(coins.map(outpointKey)));
       this.markClaims();
-      return this.coinList;
+      return recalled;
     });
+    if (recalled) await this.finishPending();
+    return this.coinList;
   }
 }
 
