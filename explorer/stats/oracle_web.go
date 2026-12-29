@@ -1296,10 +1296,18 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 			}
 			if raw, err := o.readStats(ctx, "/api/v1/stats/economic?"+sq.Encode()); err == nil {
 				var series economicSeries
-				if json.Unmarshal(raw, &series) == nil && validateDurableSeries(series, o.id, obs.snapshot, fromDay.Format(economicLayout), toDay.Format(economicLayout), "1d", 1) {
-					accounting["history_revision"] = series.Revision
-					accounting["totals"] = series.Totals
-					accounting["scope"] = "genesis_reconciled_native_facts"
+				if json.Unmarshal(raw, &series) == nil && validateSeries(series, o.id, obs.snapshot, fromDay.Format(economicLayout), toDay.Format(economicLayout), "1d", 1) {
+					if series.Supply != nil {
+						statsData["supply"], statsData["rewards"] = series.Supply, series.Rewards
+						accounting["reason"] = "Supply includes block rewards that cannot be spent yet."
+					}
+					if series.atSnapshot(obs.snapshot) {
+						accounting["history_revision"] = series.Revision
+						accounting["totals"] = series.Totals
+						accounting["scope"] = "genesis_reconciled_native_facts"
+					} else {
+						accounting["history_unavailable"] = true
+					}
 				} else {
 					accounting["history_unavailable"] = true
 				}
@@ -1493,12 +1501,24 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 }
 
 func validateDurableSeries(s economicSeries, id identity, snap snapshot, from, to, interval string, limit int) bool {
-	if s.Genesis != id.Binding.Genesis ||
+	return s.atSnapshot(snap) && validateSeries(s, id, snap, from, to, interval, limit)
+}
+
+func (s economicSeries) atSnapshot(snap snapshot) bool {
+	return s.AsOf.Hash == snap.Tip && s.AsOf.Height == snap.Height &&
+		s.SourceTip.Hash == snap.Tip && s.SourceTip.Height == snap.Height
+}
+
+// validateSeries accepts a series of an earlier block too: the statistics
+// follow a new block within seconds, and values that name their own block stay
+// true meanwhile.
+func validateSeries(s economicSeries, id identity, snap snapshot, from, to, interval string, limit int) bool {
+	through, throughErr := strconv.ParseUint(s.AsOf.Height, 10, 64)
+	tip, tipErr := strconv.ParseUint(snap.Height, 10, 64)
+	if throughErr != nil || tipErr != nil || through > tip || s.Genesis != id.Binding.Genesis ||
 		s.SigningChain != id.Binding.ChainID || s.IndexProfile != id.Binding.IndexProfile ||
 		s.BlockOne != id.BlockOne ||
-		s.AsOf.Hash != snap.Tip || s.AsOf.Height != snap.Height ||
-		s.SourceTip.Hash != snap.Tip || s.SourceTip.Height != snap.Height ||
-		!s.Fresh || !s.Coverage.covers(snap.Height) ||
+		!s.Fresh || !s.Coverage.covers(s.AsOf.Height) ||
 		s.EconomicVersion != "1" || s.DifficultyScale != "1000000000000000000" ||
 		s.From != from || s.To != to || s.Interval != interval ||
 		s.Revision == "" || s.Revision == "0" || len(s.Items) > limit {
@@ -1594,15 +1614,7 @@ func buildDurableItems(series economicSeries, ds oracleDataset, route string, ba
 		}
 		if route == "/stats/history" {
 			item["non_coinbase_tx_count"] = b.NonCoinbaseTxCount
-			item["issuance_atoms"] = nil
-			item["burned_atoms"] = nil
-			item["cumulative_issuance_atoms"] = nil
-			item["cumulative_burned_atoms"] = nil
-			item["circulating_atoms"] = nil
-			item["net_issuance_atoms"] = nil
-			item["miner_atoms"] = nil
-			item["foundation_atoms"] = nil
-			item["treasury_atoms"] = nil
+			b.Supply.addTo(item)
 			item["gross_coinbase_payout_atoms"] = b.GrossCoinbasePayoutAtoms
 			item["explicit_burn_atoms"] = b.ExplicitBurnAtoms
 			out = append(out, item)
@@ -1901,7 +1913,6 @@ func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, ob
 			"miner_atoms":           nil,
 			"staker_atoms":          nil,
 			"treasury_atoms":        nil,
-			"foundation_atoms":      nil,
 			"net_issuance_atoms":    nil,
 			"burned_fees_atoms":     nil,
 			"coinbase_payout_atoms": cbPayout,
@@ -2153,26 +2164,19 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 		if route == "/stats/history" {
 			snap := computeNetworkStatsData(list, len(list), time.Unix(list[len(list)-1].time, 0).UTC().Format(economicLayout))
 			act, _ := snap["activity"].(map[string]any)
-			items = append(items, map[string]any{
-				"bucket_start":              bStart,
-				"provisional":               true,
-				"from_height":               strconv.FormatUint(list[0].height, 10),
-				"through_height":            strconv.FormatUint(list[len(list)-1].height, 10),
-				"block_count":               strconv.Itoa(len(list)),
-				"avg_difficulty":            snap["difficulty"],
-				"hashrate_hs":               hashrates[bs],
-				"avg_block_interval_secs":   snap["avg_block_interval_secs"],
-				"non_coinbase_tx_count":     act["non_coinbase_tx_count"],
-				"issuance_atoms":            nil,
-				"net_issuance_atoms":        nil,
-				"circulating_atoms":         nil,
-				"miner_atoms":               nil,
-				"foundation_atoms":          nil,
-				"treasury_atoms":            nil,
-				"burned_atoms":              nil,
-				"cumulative_issuance_atoms": nil,
-				"cumulative_burned_atoms":   nil,
-			})
+			item := map[string]any{
+				"bucket_start":            bStart,
+				"provisional":             true,
+				"from_height":             strconv.FormatUint(list[0].height, 10),
+				"through_height":          strconv.FormatUint(list[len(list)-1].height, 10),
+				"block_count":             strconv.Itoa(len(list)),
+				"avg_difficulty":          snap["difficulty"],
+				"hashrate_hs":             hashrates[bs],
+				"avg_block_interval_secs": snap["avg_block_interval_secs"],
+				"non_coinbase_tx_count":   act["non_coinbase_tx_count"],
+			}
+			(*bucketSupply)(nil).addTo(item)
+			items = append(items, item)
 		} else {
 			snap := computePriceSnapshotData(list, len(list), time.Unix(list[len(list)-1].time, 0).UTC().Format(economicLayout), basis, elecSched, effSched)
 			assump, _ := snap["assumptions"].(map[string]any)

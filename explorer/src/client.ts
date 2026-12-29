@@ -241,10 +241,11 @@ function statsData(o:ObjectValue){
  text(o.observed_at,64); decimal(o.window_blocks,720n); requireFields(o,['difficulty']); if(o.difficulty!==null)decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
  const s=object(o.supply);
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
+ if('through_height' in s)u64(s.through_height);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
  const r=object(o.rewards);
  for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])if(r[k]!==null)decimal(r[k]);
- if('foundation_atoms' in r&&r.foundation_atoms!==null)decimal(r.foundation_atoms);
+ if('height' in r)u64(r.height);
  if('net_issuance_atoms' in r&&r.net_issuance_atoms!==null){if(typeof r.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(r.net_issuance_atoms))throw new Error('Invalid signed atom count');}
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
  const act=object(o.activity); requireFields(act,['non_coinbase_tx_count']); if(act.non_coinbase_tx_count!==null)decimal(act.non_coinbase_tx_count);
@@ -256,7 +257,7 @@ function statsHistoryItem(o:ObjectValue){
  text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256);
  decimal(o.non_coinbase_tx_count);
  for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
- for(const k of ['circulating_atoms','miner_atoms','foundation_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
+ for(const k of ['circulating_atoms','miner_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
  if('net_issuance_atoms' in o&&o.net_issuance_atoms!==null){if(typeof o.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(o.net_issuance_atoms))throw new Error('Invalid signed atom count');}
 }
 function blockPoint(o:ObjectValue){
