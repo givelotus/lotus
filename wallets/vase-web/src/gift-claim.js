@@ -844,6 +844,51 @@ export function buildGiftClaimUrl({
 }
 
 /**
+ * Reconstructs a shareable payment link deterministically from the unlocked
+ * wallet seed and a persisted Pending Gift record (zero plaintext secrets stored
+ * in localStorage). Returns an empty string if the gift's `claimPubkeyHex` does
+ * not match the deterministic hardened key at `refundIndex` (e.g. a legacy
+ * random-key gift).
+ */
+export function reconstructGiftShareUrl({
+  seed,
+  giftRecord,
+  senderPaymentCode = '',
+  senderName = '',
+  origin = GIFT_CLAIM_ORIGIN,
+}) {
+  if (!(seed instanceof Uint8Array) || seed.length < 16 || !giftRecord) return '';
+  const refundIndex = giftRecord.refundIndex;
+  if (!Number.isInteger(refundIndex) || refundIndex < 0) return '';
+  if (!giftRecord.claimPubkeyHex || !giftRecord.refundPubkeyHex || !giftRecord.refundHeight || !giftRecord.txid) {
+    return '';
+  }
+  let claimKey;
+  try {
+    claimKey = deriveGiftClaimKey(seed, refundIndex);
+    if (claimKey.pubkeyHex.toLowerCase() !== String(giftRecord.claimPubkeyHex).toLowerCase()) {
+      return '';
+    }
+    return buildGiftClaimUrl({
+      network: giftRecord.network || 'mainnet',
+      claimSecretBytes: claimKey.secret,
+      refundPubkeyBytes: fromHex(giftRecord.refundPubkeyHex, 32),
+      refundHeight: giftRecord.refundHeight,
+      txid: giftRecord.txid,
+      vout: giftRecord.vout ?? 0,
+      senderPaymentCode,
+      senderName,
+      note: giftRecord.note || '',
+      origin,
+    });
+  } catch {
+    return '';
+  } finally {
+    claimKey?.secret?.fill?.(0);
+  }
+}
+
+/**
  * Parses a Gift / Claim Universal Link or `#fragment` into validated fields.
  */
 export function parseGiftClaimFragment(rawInput) {
