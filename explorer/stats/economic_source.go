@@ -282,11 +282,24 @@ func readNativeOutput(b block, tx validatedTx, index int, o *chronikpb.LotusOutp
 	return int64(rawFlags), int64(rawAmount), false, nil
 }
 
+type txOutputs struct {
+	payout, burn *big.Int
+	plain        bool
+	paid         []paidOutput
+}
+
+// paidOutput is one output in order. branch is set when it is a plain native
+// output with a single script.
+type paidOutput struct {
+	amount int64
+	branch string
+}
+
 // All output pages are pinned to one observation; a partially read transaction
 // never contributes a burn or payout value. Burns here are explicit native
 // IS_BURN outputs only (flags=2); token units, fees and expiry are distinct.
-func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx validatedTx, count int) (payout, burn *big.Int, plain bool, err error) {
-	payout, burn, plain = new(big.Int), new(big.Int), true
+func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx validatedTx, count int) (out txOutputs, err error) {
+	out = txOutputs{payout: new(big.Int), burn: new(big.Int), plain: true}
 	seen := make(map[string]bool)
 	cursor := ""
 	for offset := 0; offset < count; {
@@ -322,18 +335,23 @@ func (s source) readTxOutputs(ctx context.Context, obs observation, b block, tx 
 				return
 			}
 			offset++
+			paid := paidOutput{amount: amount}
+			if !legacy && flags == 0 && len(o.GetBranches()) == 1 {
+				paid.branch, _ = pbHash(o.GetBranches()[0])
+			}
+			out.paid = append(out.paid, paid)
 			if legacy {
 				// Not a native coin: neither a plain native payout nor a native burn.
-				plain = false
+				out.plain = false
 				continue
 			}
 			if flags == 0 {
-				payout.Add(payout, big.NewInt(amount))
+				out.payout.Add(out.payout, big.NewInt(amount))
 			} else {
-				plain = false
+				out.plain = false
 			}
 			if flags == 2 {
-				burn.Add(burn, big.NewInt(amount))
+				out.burn.Add(out.burn, big.NewInt(amount))
 			}
 		}
 	}
@@ -417,15 +435,16 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 	if coinbase.outputs > maxNativeOutputs {
 		return fact, nil
 	}
-	payout, burn, plain, err := s.readTxOutputs(ctx, obs, b, coinbase, coinbase.outputs)
+	coinbaseOut, err := s.readTxOutputs(ctx, obs, b, coinbase, coinbase.outputs)
 	if err != nil {
 		return fact, err
 	}
-	if payout.Cmp(big.NewInt(maxCoinbasePayoutAtoms)) > 0 {
+	burn := coinbaseOut.burn
+	if coinbaseOut.payout.Cmp(big.NewInt(maxCoinbasePayoutAtoms)) > 0 {
 		return fact, errors.New("native gross payout overflow")
 	}
-	if b.height > 0 && plain {
-		fact.payout = decimal(payout)
+	if b.height > 0 && coinbaseOut.plain {
+		fact.payout = decimal(coinbaseOut.payout)
 	}
 	if int64(count) != b.txs || totalOutputs > maxBurnOutputs {
 		return fact, nil
@@ -434,11 +453,11 @@ func (s source) blockEconomic(ctx context.Context, obs observation, b block) (ec
 		if txs[i].outputs > maxNativeOutputs {
 			return fact, nil
 		}
-		_, txBurn, _, err := s.readTxOutputs(ctx, obs, b, txs[i], txs[i].outputs)
+		txOut, err := s.readTxOutputs(ctx, obs, b, txs[i], txs[i].outputs)
 		if err != nil {
 			return fact, err
 		}
-		burn.Add(burn, txBurn)
+		burn.Add(burn, txOut.burn)
 	}
 	fact.explicitBurn = decimal(burn)
 	return fact, nil

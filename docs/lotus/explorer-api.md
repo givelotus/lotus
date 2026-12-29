@@ -117,14 +117,19 @@ These routes serve the network dashboard without exposing private node RPCs. Eve
 | `difficulty` | decimal string | Current tip difficulty relative to the target decoded from compact 0x1d00ffff, derived from native `nBits`; durable averages use an explicit 10^18 integer scale. |
 | `hashrate_hs` | decimal string \| `null` | Estimated network hashrate now, in hashes/sec: the work of the last day's blocks (up to 720, whatever the window) over the time from the last block at least a day old to `observed_at`, so it falls while no block arrives. |
 | `avg_block_interval_secs` | decimal string \| `null` | Observed mean inter-block interval over `window_blocks`. Null when fewer than two blocks or no positive timestamp span. |
-| `supply.circulating_atoms` | u64 string \| `null` | Reconciled spendable native-XPI UTXO sum if available; not economic circulation or a measure of lost coins. |
-| `supply.cumulative_burned_atoms` | u64 string \| `null` | Cumulative protocol-burned native XPI only where the deployed chain rules and complete monetary accounting qualify it. Explicit burn outputs alone do not establish all fee/expiry burns. |
-| `supply.gross_issuance_atoms` | u64 string \| `null` | Cumulative minted subsidy through `snapshot.height`. |
-| `supply.annualized_inflation_pct` | decimal string \| `null` | Net annualized issuance rate over `window_blocks` relative to `circulating_atoms`. |
-| `rewards` | object | Latest block's `total_subsidy_atoms`, `miner_atoms`, `staker_atoms`, `treasury_atoms`, and `burned_fees_atoms` (each decimal atoms string or `null` when unqualified). An optional `coinbase_payout_atoms` is the exact gross qualified native payout. |
+| `supply.circulating_atoms` | u64 string \| `null` | XPI that exists after block `supply.through_height`: gross issuance less protocol burns and coins sent to burn outputs. It includes block rewards that cannot be spent yet (a reward waits 100 blocks) and coins whose keys are lost. The genesis outputs are not coins and are not counted. |
+| `supply.through_height` | u64 string, only with known supply | The block the supply values belong to. It can be a few seconds behind `snapshot.height` after a new block. |
+| `supply.cumulative_burned_atoms` | u64 string \| `null` | What the protocol removed from genesis through `through_height`: half of all fees, what token outputs burn, and rewards a miner left unclaimed. Coins sent to a burn output are listed as explicit burns instead. |
+| `supply.gross_issuance_atoms` | u64 string \| `null` | The sum of block subsidies from genesis through `through_height`, before burns. |
+| `supply.annualized_inflation_pct` | `null` | Not calculated. |
+| `rewards` | object | Block `height`'s `total_subsidy_atoms`, `burned_fees_atoms` (its protocol burns), `net_issuance_atoms` (subsidy less all burns, signed), `miner_atoms`, `staker_atoms` and `treasury_atoms`, each an atoms string or `null`. `coinbase_payout_atoms` is the exact gross qualified native payout. The split is read from what the coinbase paid; see [reward split](#reward-split). |
 | `activity.non_coinbase_tx_count` | u64 string | Non-coinbase transactions in `window_blocks`. |
 | `mempool` | object \| `null` | `{ tx_count, bytes, min_fee_per_kb_atoms }` when a public mempool source is configured; `null` otherwise. |
 | `mining_pool` | object \| `null` | Aggregate pool telemetry (`fee_bps`, `active_workers`, `share_window_secs`, `blocks_found`, `payout_count`, `observed_at`). No telemetry source is connected, so the field is always `null`. It is never inferred from coinbase text and never exposes worker identities. |
+
+### Reward split
+
+How a block's reward is divided is node policy, not a consensus rule, so the split comes from each coinbase's own outputs. `treasury_atoms` is known when the last output pays the default treasury exactly a quarter of the total, rounded down. `staker_atoms` is the same amount paid by the output just before it, or `"0"`: no staking reward is paid until Avalanche has a quorum. `miner_atoms` is everything else, a pool's fee included. All three are `null` for a block whose coinbase has another shape, such as one that pays a treasury slate chosen by vote, and in a history bucket that holds such a block.
 
 ## Energy-spend XPI reference
 
@@ -307,7 +312,7 @@ type PriceReference = {
 
 - Price history items keep the earlier fields and add block count, a provisional flag, the applicable observation IDs, and qualified payout and coverage when durable.
 - Stats history buckets include counts, difficulty and interval estimate, gross payout and explicit native burn where proved. A block series has only the [fields above](#block-series).
-- Full supply, issuance, protocol burns and fund allocations stay null unless qualified. A gross native coinbase sum is never relabelled as supply.
+- `issuance_atoms`, `burned_atoms` (protocol burns), `net_issuance_atoms`, `miner_atoms` and `treasury_atoms` are sums over the bucket's blocks; `cumulative_issuance_atoms`, `cumulative_burned_atoms` and `circulating_atoms` are as of its last block. All stay null until the data reaches back to genesis. A gross native coinbase sum is never relabelled as supply.
 - `/stats` may carry an accounting subobject with genesis-reconciled totals and reason and coverage, distinct from the earlier unknown supply fields.
 
 ### Consumer examples (synthetic units only; not a testnet pilot)

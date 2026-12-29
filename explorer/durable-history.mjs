@@ -19,7 +19,15 @@ function validateMetricCoverage(b,count,priced){
     if(n>expected||(value!==null)!==(expected>0n&&n===expected)||(amount==='expected_work'&&value===0n))throw new Error('Invalid durable metric coverage');
   }
 }
-export function durableSeries(series, identity, snapshot, range) {
+const supplyFields = ['issuance_atoms','burned_atoms','net_issuance_atoms','miner_atoms','treasury_atoms',
+  'cumulative_issuance_atoms','cumulative_burned_atoms','circulating_atoms'];
+function validateAmounts(o, names, nullable) {
+  for(const k of names)if(!(nullable.includes(k)&&o[k]===null)&&!(k==='net_issuance_atoms'?/^-?(0|[1-9][0-9]*)$/:uint).test(o[k]))throw new Error('Invalid durable supply');
+}
+// With `behind`, the series may end before the live anchor: its supply names its own block.
+export function durableSeries(series, identity, live, range, behind=false) {
+  const snapshot = behind&&uint.test(series?.as_of?.height)&&BigInt(series.as_of.height)<BigInt(live.height)
+    ? {tip:series.as_of.block_id,height:series.as_of.height} : live;
   if (!series || !Object.entries(identity).every(([k,v])=>series[k]===v) ||
       series.as_of?.block_id !== snapshot.tip || series.as_of?.height !== snapshot.height ||
       series.last_observed_source_tip?.block_id !== snapshot.tip || series.last_observed_source_tip?.height !== snapshot.height ||
@@ -49,12 +57,20 @@ export function durableSeries(series, identity, snapshot, range) {
       if(endpoint<start||endpoint>=start+BigInt(step)||endpoint<earliest||endpoint>latest)throw new Error('Native timestamp outside durable bucket');
     }
     integer(b.non_coinbase_tx_count);
+    if(!!b.supply!==!!series.supply)throw new Error('Invalid durable supply');
+    if(b.supply)validateAmounts(b.supply,supplyFields,['miner_atoms','treasury_atoms']);
     unknownInteger(b.hashrate_hs);
   }
   if((range.interval==='block')!==(series.points!==undefined))throw new Error('Invalid block series');
   for(const p of series.points??[]){
     if(integer(p.from_height)>integer(p.through_height)||integer(p.through_height)>BigInt(snapshot.height)||
       integer(p.time)<earliest||integer(p.time)>latest)throw new Error('Invalid block point');
+  }
+  if(series.supply){
+    if(series.supply.through_height!==snapshot.height||series.rewards?.height!==snapshot.height)throw new Error('Invalid durable supply');
+    validateAmounts(series.supply,['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'],[]);
+    const split=['miner_atoms','staker_atoms','treasury_atoms','coinbase_payout_atoms'];
+    validateAmounts(series.rewards,['total_subsidy_atoms','net_issuance_atoms','burned_fees_atoms',...split],split);
   }
   const totals=series.totals;
   if(!totals||integer(totals.block_count)!==BigInt(snapshot.height)+1n||integer(totals.priced_block_count)!==BigInt(snapshot.height))throw new Error('Invalid lifetime native coverage');
@@ -82,8 +98,7 @@ export function durableItems(series, sourceData, route, basis, asKnownAt) {
       hashrate_hs:b.hashrate_hs,avg_block_interval_secs:interval,
       metric_coverage:{block_count:b.block_count,priced_block_count:b.priced_block_count,work_known_blocks:b.work_known_blocks,payout_known_blocks:b.payout_known_blocks,burn_known_blocks:b.burn_known_blocks}};
     if (route==='/stats/history') return {...common,non_coinbase_tx_count:b.non_coinbase_tx_count,
-      issuance_atoms:null,burned_atoms:null,cumulative_issuance_atoms:null,cumulative_burned_atoms:null,
-      circulating_atoms:null,net_issuance_atoms:null,miner_atoms:null,foundation_atoms:null,treasury_atoms:null,
+      ...Object.fromEntries(supplyFields.map(k=>[k,b.supply?.[k]??null])),
       gross_coinbase_payout_atoms:b.gross_coinbase_payout_atoms,explicit_burn_atoms:b.explicit_burn_atoms};
     const ref = computeReference([{time:Date.parse(b.bucket_start)/1000,work,payoutAtoms:usesPayout?payout:null}],options);
     const e = ref.efficiencies[0], r = ref.rates[0];

@@ -73,7 +73,6 @@ export interface BlockMetricInput {
   stakerRewardAtoms?: bigint | null;
   /** Treasury share in atoms (0n if none). */
   treasuryRewardAtoms?: bigint | null;
-  foundationRewardAtoms?: bigint | null;
   /** Protocol-burned native XPI in this block (50% base fee burn + explicit native burn + expiry sweeps), in atoms. */
   burnedAtoms?: bigint | null;
   /** Number of non-coinbase transactions in this block. */
@@ -572,7 +571,6 @@ export function computeNetworkStatsSnapshot(
       miner_atoms: atoms(tip.minerRewardAtoms),
       staker_atoms: atoms(tip.stakerRewardAtoms ?? null),
       treasury_atoms: atoms(tip.treasuryRewardAtoms ?? null),
-      foundation_atoms:atoms(tip.foundationRewardAtoms??null),
       net_issuance_atoms:tip.totalSubsidyAtoms!==null&&tip.burnedAtoms!==null&&tip.burnedAtoms!==undefined?(tip.totalSubsidyAtoms-tip.burnedAtoms).toString():null,
       burned_fees_atoms: atoms(tip.burnedAtoms ?? null),
       ...(tip.coinbasePayoutAtoms !== undefined ? { coinbase_payout_atoms: atoms(tip.coinbasePayoutAtoms) } : {}),
@@ -635,7 +633,6 @@ export function computeNetworkStatsHistory(
       net_issuance_atoms:bucketIssuance!==null&&bucketBurned!==null?(bucketIssuance-bucketBurned).toString():null,
       circulating_atoms:null,
       miner_atoms:atoms(sumKnown(blocks.map(b=>b.minerRewardAtoms))),
-      foundation_atoms:atoms(sumKnown(blocks.map(b=>b.foundationRewardAtoms??null))),
       treasury_atoms:atoms(sumKnown(blocks.map(b=>b.treasuryRewardAtoms??null))),
       burned_atoms: atoms(bucketBurned),
       cumulative_issuance_atoms: atoms(cumulativeIssuance),
