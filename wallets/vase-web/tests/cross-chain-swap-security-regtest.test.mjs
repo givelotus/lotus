@@ -25,7 +25,7 @@ import { createServer as createViteServer } from 'vite';
 import { ChronikClient } from '@givelotus/chronik-client';
 import { BROWSER_CONNECT_PROTOCOL } from '@givelotus/browser-connect';
 import { BTC_REGTEST, DOGE_TESTNET, decodeAddress, encodeAddress, lockingScript } from '@givelotus/nakamoto';
-import { openSwapNotice, swapPair } from '../src/open-swaps.js';
+import { openVasePage } from './open-swaps-page.mjs';
 
 function resolveCommonRepoRoot() {
   try {
@@ -2909,25 +2909,18 @@ test(
   },
 );
 
-/** Vase's home page, open: the real check of LiveWallet.vue, and what the page shows. */
-function openVase(env, person) {
-  const live = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
-  const from = live.indexOf('const SWAP_CHECK_MS');
-  const code = live.slice(from, live.indexOf('\n/**\n * Refresh funds', from)).replace("await import('./cross-chain-rpc.js')", 'rpc');
-  const { S, R, EP, lotus } = env;
-  const openSwaps = { value: '' };
-  const page = {
-    mounted: true, props: { seed: person.seed }, crossChainRefundError: { value: '' }, openSwaps, balance: { value: 0n }, updateHistory: async () => {},
-    currentNetwork: () => ({ id: 'regtest' }), listAllSwaps: () => S.listAllSwaps({ storage: person.storage }), swapPair, openSwapNotice,
-    console: { error() {} },
-    rpc: {
-      resolveConfiguredForeignEndpoints: () => EP,
-      refundExpiredSwaps: (options) => R.refundExpiredSwaps({ ...options, storage: person.storage, lotusChronik: lotus.chronik }),
-    },
-  };
-  const check = new Function(...Object.keys(page), `${code}\nreturn checkExpiredCrossChainSwaps;`)(...Object.values(page));
-  return { check: () => check(person.wallet), notice: () => openSwaps.value };
-}
+/** The page of an unlocked Vase of `person`. */
+const openVase = ({ S, R, EP, lotus }, person, lotusWallet = Promise.resolve(person.wallet)) => openVasePage({
+  seed: person.seed,
+  lotusWallet,
+  listAllSwaps: () => S.listAllSwaps({ storage: person.storage }),
+  rpc: {
+    resolveConfiguredForeignEndpoints: () => EP,
+    refundExpiredSwaps: async (options) => R.refundExpiredSwaps({
+      ...options, storage: person.storage, ...((await options.getWallet()) ? { lotusChronik: lotus.chronik } : {}),
+    }),
+  },
+});
 
 test(
   'A3b: a server that never comes to an end holds up only the swaps that need it',
@@ -2956,10 +2949,9 @@ test(
       await new Promise((done) => endless.listen(0, '127.0.0.1', done));
       EP.dogecoin = { regtest: `http://127.0.0.1:${endless.address().port}` };
       const vase = openVase(env, V);
-      void vase.check();
-      await delay(3_000);
+      await vase.minutes(1, 3_000);
       await thiefClaims(env, x);
-      await Promise.race([vase.check(), delay(5_000)]);
+      await vase.minutes(2, 5_000);
       await mineL(1);
       assert.equal(await lUnspent(x.xpiLock), false, 'A3b endless Dogecoin server: the check of the Bitcoin swap never ran again, our XPI is not claimed');
     } finally {
@@ -2981,7 +2973,7 @@ test(
       const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
       await warp(x.TB + 600);
       const vase = openVase(env, V);
-      await vase.check();
+      await vase.minutes(2);
       assert.equal((await btc.rpc('getrawmempool')).length, 1, 'our refund went out');
       assert.match(vase.notice(), /Keep it open until this notice is gone/, 'A3b refund sent, not mined: Vase says nothing');
 
@@ -2989,11 +2981,11 @@ test(
       const htlc = U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', hashLockHex: x.H, recipientPubkeyHex: A.btc, senderPubkeyHex: V.btc, refundTimeUnix: x.TB });
       const claim = U.buildAndSignHtlcClaimTx({ chain: 'bitcoin', network: 'regtest', utxo: { txid: x.lock.txid, vout: 0, valueSats: '100000' }, htlcScript: htlc.redeemScript, preimageHex: secretOf(A, x.swapId).preimageHex, recipientSecretKey: key(A, 'bitcoin').secretKey, destinationAddress: A.btcAddr });
       await btc.mineOnly([claim.rawTxHex]);
-      await vase.check();
+      await vase.minutes(2);
       assert.match(vase.notice(), /Keep it open until this notice is gone/, 'A3b claim sent, not mined: Vase says nothing');
       await mineL(1);
       assert.equal(await lUnspent(x.xpiLock), false, 'our claim is mined');
-      await vase.check();
+      await vase.minutes(2);
       assert.equal(vase.notice(), '');
       assert.equal(V.rec(x.swapId).state, 'claimed');
     } finally {
@@ -3030,6 +3022,43 @@ test(
       await btc.mine(1);
       assert.equal(await bUnspent(y.lock.txid), false, 'A3a our BTC is back while the address history fails');
     } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: a Lotus server that does not answer holds up no swap of two other chains',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    let doge;
+    try {
+      const { btc, A, V, EP, now, prep, lockT, cp, bUnspent } = env;
+      const account = async (p) => (await p.call('lotus_getMultiChainAccounts', { chains: ['dogecoin'] })).result.accounts[0];
+      doge = await startBlockbook(btc);
+      EP.dogecoin = { regtest: doge.url };
+      const dA = await account(A);
+      const dV = await account(V);
+      await btc.fundAddress(encodeAddress(decodeAddress(dV.address, DOGE_TESTNET).value.destination, BTC_REGTEST, 'base58check').value, 5);
+      const TA = (await now()) + 6 * DAY;
+      const TB = TA - 3 * DAY;
+      const s = await prep(A, 'bitcoin');
+      const H = s.hashLockHex;
+      const theirs = await A.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'dogecoin' });
+      assert.ok(theirs.result, errOf(theirs));
+      await btc.mine(6);
+      const ours = await V.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'dogecoin', H, 300_000_000, TB, dA.publicKeyHex), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, theirs.result.lockId) });
+      assert.ok(ours.result, errOf(ours));
+      await btc.mine(45);
+      await thiefClaims(env, { swapId: s.swapId, H, terms: cp('dogecoin', H, 300_000_000, TB, dV.publicKeyHex, dA.publicKeyHex, ours.result.lockId) });
+
+      const vase = openVase(env, V, new Promise(() => {}));
+      await vase.minutes(3);
+      await btc.mine(1);
+      assert.equal(await bUnspent(theirs.result.txid), false, `A3b Lotus server down: expected our BTC claim after 3 minutes, got ${vase.checks.length} checks`);
+    } finally {
+      await doge?.stop();
       await env.stopAll();
     }
   },

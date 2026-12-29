@@ -40,7 +40,7 @@ html, body {
 .wallet-startup { padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem; }
 .wallet-startup a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-soft); }
 
-/* A notice above the wallet (NetworkOpenNotice.vue) reports its height here,
+/* The notices above the wallet (`notices` in WalletAccess.vue) report their height here,
    so the wallet under it fills what is left of the viewport and no more. */
 .scan-home, .panel { min-height: 100vh; min-height: calc(100svh - var(--vase-notice-block, 0px)); }
 .scan-home {

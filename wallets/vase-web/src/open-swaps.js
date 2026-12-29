@@ -5,32 +5,53 @@ export function swapPair(swap) {
   return [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''].sort().join('|');
 }
 
-/**
- * What the user must know while their coins are in an open swap: Vase finishes it, but only while it
- * runs. Until our claim or refund is in a block the other side can still take both coins, so the
- * notice stays until then. Empty when no swap is open. `locked`: for the lock screen.
- */
-export function openSwapNotice(swaps, { locked = false, now = Date.now } = {}) {
-  const date = (unix) => `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  const open = swaps
-    .filter((s) => /_locked$|^counterparty_claimed$/.test(s.state) && !s.counterpartyRefundTxid)
+/** The swaps in which coins of the user wait for Vase, the most urgent one first. */
+function waitingSwaps(swaps, now) {
+  return swaps
+    .filter((s) => /_locked$|^counterparty_claimed$/.test(s.state) && !(s.role === 'responder' && s.counterpartyRefundTxid))
     .map((s) => {
       const isResponder = s.role === 'responder';
       const from = (isResponder ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
-      const isNow = Boolean(s.pendingClaimTxid || s.pendingRefundTxid) || s.state === 'counterparty_claimed' || from * 1000 <= now();
+      // Our claim can be out, and nobody took their coins back: Vase has to see it into a block.
+      const isClaiming = !s.counterpartyRefundTxid && Boolean(s.pendingClaimTxid || s.claimMayBeOut);
+      const isNow = isClaiming || Boolean(s.pendingRefundTxid) || s.state === 'counterparty_claimed' || from * 1000 <= now();
       // From here on the other side can take back the coins that Vase claims for the user.
-      const to = (isResponder ? s.initiatorRefundUnix : s.pendingClaimTxid && s.counterparty?.refundTimeUnix) || Infinity;
-      return { from, to, isNow };
+      const to = (isResponder ? s.initiatorRefundUnix : isClaiming && s.counterparty?.refundTimeUnix) || Infinity;
+      // The user who started the swap claims on the site. Vase does not know the lock of the other side before that.
+      const claimBefore = !isResponder && !isNow && !s.counterparty ? (s.responderRefundUnix ?? from) : 0;
+      return { from, to, isNow, claimBefore: claimBefore * 1000 > now() ? claimBefore : 0 };
     })
     .sort((a, b) => Number(b.isNow) - Number(a.isNow) || (a.isNow ? a.to - b.to : a.from - b.from));
+}
+
+/** Vase must not be closed now: a claim or refund of the user is due, or not in a block yet. */
+export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
+  return waitingSwaps(swaps, now)[0]?.isNow === true;
+}
+
+/**
+ * What the user must know while their coins are in an open swap: Vase finishes it, but only while it
+ * runs. Until our claim or refund is in a block the other side can still take both coins, so the
+ * notice stays until then. Empty when no swap is open. `locked`: for the lock screen. `lockMinutes`:
+ * Vase locks itself after so many minutes without a touch, and then it does nothing.
+ */
+export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = Date.now } = {}) {
+  const date = (unix) => `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const open = waitingSwaps(swaps, now);
   if (open.length === 0) return '';
-  const [{ from, to, isNow }] = open;
+  const [{ from, to, isNow, claimBefore }] = open;
   const [subject, them] = open.length === 1 ? ['an open swap', 'it'] : [`${open.length} open swaps`, 'them'];
+  const toClaim = Math.min(...open.map((s) => s.claimBefore || Infinity));
   return [
-    `You have ${subject}. Vase finishes ${them} by itself, but only while it is open and unlocked here.`,
+    `You have ${subject}.`,
+    toClaim === Infinity ? '' : `To get the other coins, claim them on the site where you started the swap, before ${date(toClaim)}. Vase does not do that for you.`,
+    claimBefore
+      ? 'If the swap does not finish, Vase gives your coins back, but only while it is open and unlocked here.'
+      : `Vase finishes ${them} by itself, but only while it is open and unlocked here.`,
     isNow
       ? `${locked ? 'Unlock Vase now and keep' : 'Keep'} it open until this notice is gone.`
       : `Open and unlock it ${to === Infinity ? `after ${date(from)}` : `between ${date(from)} and ${date(to)}`}, and keep it open until this notice is gone.`,
+    isNow && !locked && lockMinutes ? `It locks itself after ${lockMinutes} minutes without a touch and then does nothing, so touch it from time to time.` : '',
     to === Infinity ? '' : `After ${date(to)} the other side can take back their coins, even if they already have yours.`,
   ].filter(Boolean).join(' ');
 }

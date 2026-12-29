@@ -18,6 +18,7 @@ import {
   parseTransaction,
   transactionId,
 } from '@givelotus/nakamoto';
+import { openVasePage } from './open-swaps-page.mjs';
 import {
   BROWSER_CONNECT_PROTOCOL,
   CROSS_CHAIN_RPC_METHODS as SDK_CROSS_CHAIN_RPC_METHODS,
@@ -1335,33 +1336,21 @@ test('A3b: a swap reaches the account although the approval window closes at onc
 });
 
 test('A3b: Vase shows which wallet to open, next to a failure of its own', async () => {
-  const src = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
-  const from = src.indexOf('const SWAP_CHECK_MS');
-  const code = src.slice(from, src.indexOf('\n/**\n * Refresh funds', from)).replace("await import('./cross-chain-rpc.js')", 'rpc');
-  const shown = { value: '' };
-  const env = {
-    mounted: true, props: { seed: seedAlice }, crossChainRefundError: shown, currentNetwork: () => ({ id: 'regtest' }), console: { error() {} },
-    listAllSwaps: () => [{ state: 'responder_locked' }], swapPair: () => 'bitcoin|lotus', openSwapNotice: () => '', openSwaps: { value: '' },
-    rpc: {
-      resolveConfiguredForeignEndpoints: () => ({}),
-      refundExpiredSwaps: async () => ({ refunded: [], errors: [
-        { swapId: 'a', chain: 'bitcoin', action: 'claim', message: 'server down' },
-        { swapId: 'b', chain: 'bitcoin', action: 'open', message: 'Open your wallet "Savings".' },
-      ] }),
-    },
-  };
-  await new Function(...Object.keys(env), `${code}\nreturn checkExpiredCrossChainSwaps;`)(...Object.values(env))({});
-  assert.equal(shown.value, 'Open your wallet "Savings". Auto-claim failed for bitcoin swap (server down). Retrying on next sync.', 'A3b shown: the wallet to open');
+  const vase = openVasePage({
+    seed: seedAlice, lotusWallet: Promise.resolve({}), listAllSwaps: () => [{ swapId: 'a', state: 'responder_locked', foreignChain: 'bitcoin' }],
+    rpc: { refundExpiredSwaps: async () => ({ refunded: [], errors: [
+      { swapId: 'a', chain: 'bitcoin', action: 'claim', message: 'server down' },
+      { swapId: 'b', chain: 'bitcoin', action: 'open', message: 'Open your wallet "Savings".' },
+    ] }) },
+  });
+  await vase.minutes(2);
+  assert.equal(vase.problem(), 'Open your wallet "Savings". Auto-claim failed for bitcoin swap (server down). Retrying on next sync.', 'A3b shown: the wallet to open');
 });
 
-test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpiredResponderSwaps in periodic sync', async () => {
+test('WalletAccess wires CrossChainApproval modal', async () => {
   const accessSrc = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
   assert.match(accessSrc, /crossChain:\s*\{[\s\S]*?approve:\s*requestCrossChainApproval/);
   assert.match(accessSrc, /<CrossChainApproval\b/);
-
-  const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
-  assert.match(liveSrc, /checkExpiredCrossChainSwaps\(client\)/);
-  assert.match(liveSrc, /refundExpiredSwaps/);
 
   const server = await createServer({
     configFile: 'vite.live.config.js',
@@ -1669,55 +1658,59 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
   }
 });
 
-test('A3b: a failed or stalled wallet refresh, or a hidden page, never stops the check of open swaps', async () => {
-  // Runs the real sync() and poll of LiveWallet.vue; only the server and the page around them are stubs.
-  const src = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
-  const cut = (from, to) => src.slice(src.indexOf(from), src.indexOf(to, src.indexOf(from)));
-  const code = [
-    cut('function startBackgroundPoll()', '\nfunction stopBlockSubscription'),
-    cut('async function sync(', '\n/**\n * Refresh funds').replace("await import('./cross-chain-rpc.js')", 'await loadRpc()'),
-  ].join('\n');
-  const checksWhen = async (updateHistory, hidden = false) => {
-    let checks = 0;
-    let poll;
-    let clock = 1_000_000;
-    const ref = (value) => ({ value });
+test('A3b: right after the unlock, on every page and before any server answers, Vase says that a swap is open and checks it', async () => {
+  const swap = { swapId: 'a', role: 'responder', state: 'counterparty_claimed', lockChain: 'dogecoin', foreignChain: 'dogecoin', counterparty: { chain: 'bitcoin' }, responderRefundUnix: T_B, initiatorRefundUnix: T_A };
+  const vase = openVasePage({
+    seed: seedAlice, lotusWallet: new Promise(() => {}), listAllSwaps: () => [swap, { ...swap, swapId: 'b', lockChain: 'lotus' }], lockMinutes: 15,
+    rpc: { refundExpiredSwaps: async () => ({ refunded: [], errors: [] }) },
+  });
+  assert.match(vase.notice(), /2 open swaps/, 'A3b after the unlock: Vase says nothing about the open swaps');
+  assert.match(vase.notice(), /locks itself after 15 minutes/, 'A3b auto-lock: nothing says that Vase stops by itself');
+  await vase.minutes(3);
+  assert.ok(vase.checks.length >= 3, `A3b wallet refresh stalled: expected a swap check each minute, got ${vase.checks.length} in 3 minutes`);
+
+  // Next to every page, so also next to the question of a site.
+  const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const notices = access.indexOf('<OpenSwaps v-if="seed && checkpoint"');
+  assert.ok(notices > 0 && notices < access.indexOf('<main v-if='), 'A3b question of a site: it takes the check of the swap away');
+
+  const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    const storage = memoryStorage();
+    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ a: swap }));
+    Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
+    const { default: OpenSwaps } = await server.ssrLoadModule('/src/OpenSwaps.vue');
+    assert.match(await renderToString(createSSRApp(OpenSwaps, { seed: seedAlice, checkpoint: 'ab' })), /open-swap-notice[^>]*>You have an open swap\./);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before);
+    else delete globalThis.localStorage;
+    await server.close();
+  }
+});
+
+test('A3b: a window that a site opened does not close itself while a claim or refund is not in a block', async () => {
+  const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const from = access.indexOf('onClose: (info) => {');
+  const onClose = access.slice(from + 'onClose: '.length, access.indexOf('\n    },\n', from) + 6);
+  const { swapNeedsVaseNow } = await import('../src/open-swaps.js');
+  const closes = (swaps, isOpenerFlow) => {
+    let closed = false;
+    const close = () => { closed = true; };
     const env = {
-      mounted: true, syncInFlight: false, snapshotMisses: 0, paymentRequestConsumed: true, pendingBlockSync: false,
-      initialSyncStarted: false, backgroundPollTimer: undefined, immatureTracker: null, cacheIdentity: null, hostedPayments: false,
-      wallet: { localReceiveAddress: () => ({ raw: '' }), balance: async () => ({ spendable: 1n }), coins: () => [] },
-      busy: ref(false), balanceFresh: ref(true), syncing: ref(false), error: ref(''), syncError: ref(''), miningAddress: ref(''),
-      walletReady: ref(true), paymentCodeAddress: ref(''), balance: ref(0n), immatureBalance: ref(0n), tipHeight: ref(0),
-      miningPayouts: ref([]), screen: ref(''), receipt: ref(null), crossChainRefundError: ref(''),
-      props: { externalBusy: false, seed: new Uint8Array(32) },
-      Date: { now: () => clock }, document: { hidden }, console: { error() {} }, BACKGROUND_POLL_MS: 12_000,
-      setInterval: (fn) => { poll = fn; return 1; },
-      runWithSnapshotRetry: (fn) => fn(), attachImmatureBalanceTracker: () => null, startBlockSubscription() {},
-      scheduleBlockSync() {}, isTransientSnapshotError: () => false, currentNetwork: () => ({ id: 'regtest' }),
-      refreshExpiringFunds: async () => {}, updateHistory, listAllSwaps: () => [{ state: 'responder_locked' }],
-      swapPair: () => 'bitcoin|lotus', openSwapNotice: () => '', openSwaps: ref(''),
-      loadRpc: async () => ({
-        resolveConfiguredForeignEndpoints: () => ({}),
-        refundExpiredSwaps: async () => { checks += 1; return { refunded: [], claimed: [], errors: [] }; },
-      }),
+      connectSession: null, props: {}, accountUnsupportedMessage: { value: '' }, isAuthFlow: { value: true }, isOpenerConnectFlow: { value: isOpenerFlow },
+      connectOriginInfo: { value: null }, location: { hostname: '' }, connectCompleted: {}, lastConnectDecision: '', safeReturnOrigin: () => '',
+      attemptReturnToOpener: close, window: { close }, listAllSwaps: () => swaps, swapNeedsVaseNow,
     };
-    const sync = new Function(...Object.keys(env), `${code}\nreturn sync;`)(...Object.values(env));
-    void sync();
-    for (let i = 0; i < 3; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      clock += 61_000;
-      poll();
-    }
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    return checks;
+    new Function(...Object.keys(env), `(${onClose})({});`)(...Object.values(env));
+    return closed;
   };
-  assert.ok(await checksWhen(async () => {}) >= 3, 'a healthy server');
-  const failing = await checksWhen(async () => { throw new Error('history 500'); });
-  assert.ok(failing >= 3, `A3b failing refresh: expected a swap check at each poll, got ${failing} of 3`);
-  const stalled = await checksWhen(() => new Promise(() => {}));
-  assert.ok(stalled >= 3, `A3b stalled refresh: expected a swap check at each poll, got ${stalled} of 3`);
-  const hidden = await checksWhen(async () => {}, true);
-  assert.ok(hidden >= 3, `A3b hidden page: expected a swap check at each poll, got ${hidden} of 3`);
+  const swap = { swapId: 'a', role: 'initiator', state: 'initiator_locked', initiatorRefundUnix: 4_000_000_000 };
+  for (const isOpenerFlow of [true, false]) {
+    assert.equal(closes([{ ...swap, pendingClaimTxid: 'ab'.repeat(32) }], isOpenerFlow), false, 'A3b window of a site: it closed itself with our claim not in a block');
+    assert.equal(closes([swap], isOpenerFlow), true, 'nothing is due yet');
+    assert.equal(closes([], isOpenerFlow), true);
+  }
 });
 
 test('A3b: the automatic sync gives up on a Lotus server that never answers', async () => {
@@ -1745,8 +1738,8 @@ test('A3b: the automatic sync gives up on a Lotus server that never answers', as
   }
 });
 
-test('B3: LiveWallet.vue auto-refund covers initiator_locked & responder_locked, passes endpoints, and surfaces errors without silent catch {}', () => {
-  const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+test('B3: OpenSwaps.vue auto-refund covers initiator_locked & responder_locked, passes endpoints, and surfaces errors without silent catch {}', () => {
+  const liveSrc = readFileSync(new URL('../src/OpenSwaps.vue', import.meta.url), 'utf8');
   assert.match(liveSrc, /initiator_locked/);
   assert.match(liveSrc, /responder_locked/);
   assert.match(liveSrc, /refundExpiredSwaps/);
@@ -1754,7 +1747,7 @@ test('B3: LiveWallet.vue auto-refund covers initiator_locked & responder_locked,
   assert.match(liveSrc, /crossChainRefundError/);
   // Must NOT silently swallow errors in checkExpiredCrossChainSwaps
   const fnMatch = liveSrc.match(/async function checkExpiredCrossChainSwaps[\s\S]*async function checkSwapsOfPair[\s\S]*?\n\}/);
-  assert.ok(fnMatch, 'checkExpiredCrossChainSwaps function must exist in LiveWallet.vue');
+  assert.ok(fnMatch, 'checkExpiredCrossChainSwaps function must exist in OpenSwaps.vue');
   assert.doesNotMatch(fnMatch[0], /\}\s*catch\s*\{/, 'checkExpiredCrossChainSwaps must not use silent catch {}');
   assert.match(fnMatch[0], /console\.error/);
 });
@@ -2381,10 +2374,9 @@ test('A3a unit: foreign-chain direct txid:vout lookup works past capped /utxo an
   assert.equal(parsed.value.inputs.length, 1, 'selected single large UTXO instead of 60 dust inputs');
 });
 
-test('A3b unit: LiveWallet.vue watches counterparty_claimed swaps and handles auto-claim results & errors', () => {
-  const liveSrc = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+test('A3b unit: OpenSwaps.vue watches counterparty_claimed swaps and handles auto-claim results & errors', () => {
+  const liveSrc = readFileSync(new URL('../src/OpenSwaps.vue', import.meta.url), 'utf8');
   assert.match(liveSrc, /counterparty_claimed/);
-  assert.match(liveSrc, /claimed\s*=\s*\[\]/);
   assert.match(liveSrc, /Auto-claim/);
 });
 
@@ -2652,6 +2644,28 @@ test('A3a: a Lotus lock under another txid than the saved one is found by its ro
   assert.equal(none.found, false, 'a coin of another amount is not the lock');
   const spend = await watchLotusHtlcSpend({ chronik: chronik(record({ spend: { txid: spendTxid } })), ...ask, expectedHashLockHex: secret.hashLockHex });
   assert.equal(spend.preimageHex, secret.preimageHex);
+});
+
+test('A3b: who started a swap is told to claim on the site, because Vase does not do it', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const early = { now: () => (T_B - 3600) * 1000 };
+  const started = { swapId: 'a', role: 'initiator', state: 'initiator_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A };
+  // The user who started the swap has to claim on the site; Vase cannot know the lock of the other side.
+  const untilTb = openSwapNotice([started], early);
+  assert.ok(untilTb.includes(`claim them on the site where you started the swap, before ${at(T_B)} UTC`) && !/Vase finishes/.test(untilTb), `A3b who started it is told that Vase does it: ${untilTb}`);
+  assert.doesNotMatch(openSwapNotice([started], { now: () => (T_B + 60) * 1000 }), /on the site/);
+});
+
+test('A3b: Vase says that our coins are still locked when the other side took theirs back', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const early = { now: () => (T_B - 3600) * 1000 };
+  const started = { swapId: 'a', role: 'initiator', state: 'initiator_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A };
+  // The other side took their coins back: ours still wait for the refund.
+  assert.match(openSwapNotice([{ ...started, counterpartyRefundTxid: 'ab'.repeat(32), pendingClaimTxid: 'cd'.repeat(32), counterparty: { chain: 'bitcoin', refundTimeUnix: T_B } }], early),
+    new RegExp(`Open and unlock it after ${at(T_A)} UTC`), 'A3b refunded by them: nothing says that our coins are still locked');
+  assert.equal(openSwapNotice([{ ...started, role: 'responder', state: 'counterparty_claimed', counterpartyRefundTxid: 'ab'.repeat(32) }], early), '');
 });
 
 test('A3b: the lock screen and the approval of a claim say that an open swap needs Vase', async () => {

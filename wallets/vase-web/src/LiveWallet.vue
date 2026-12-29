@@ -98,8 +98,6 @@ import {
   cachedCheckpointBalanceSnapshot,
   cacheConfirmedCoins,
 } from './coin-cache.js';
-import { listAllSwaps } from './cross-chain-swap.js';
-import { openSwapNotice, swapPair } from './open-swaps.js';
 import { activityCopy, expiryNotices, refreshedLine, rememberExpiry } from './coin-expiry.js';
 import { currentNetwork, explorerOrigin, hostedPayments, networkEndpoint, networkLabel, networkName, regtestCapture, snowstormActive, verifiedChainProfile, walletOrigin } from './wallet-profile.js';
 import { fetchXpiReferencePrice, formatXpiUsdEstimate } from './price-reference.js';
@@ -700,8 +698,6 @@ const syncing = ref(false);
 const walletReady = ref(false);
 const error = ref('');
 const syncError = ref('');
-const crossChainRefundError = ref('');
-const openSwaps = ref(''); // what the user must know while a swap is open
 const indexerOffline = computed(() => Boolean(syncError.value) && (
   !walletReady.value ||
   !balanceFresh.value ||
@@ -1266,9 +1262,6 @@ function startBlockSubscription() {
 function startBackgroundPoll() {
   if (backgroundPollTimer === undefined && typeof setInterval === 'function') {
     backgroundPollTimer = setInterval(() => {
-      // An open swap has a deadline. It does not wait for a refresh that fails or never ends, nor
-      // for this page to be in front.
-      if (wallet && Date.now() - lastSwapCheckMs >= SWAP_CHECK_MS) void checkExpiredCrossChainSwaps(wallet);
       if (!mounted || syncInFlight || busy.value || props.externalBusy) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       void sync({ background: true });
@@ -1360,7 +1353,6 @@ async function sync({ background = false } = {}) {
     if (!mounted) return;
     await refreshExpiringFunds(client);
     if (!mounted) return;
-    void checkExpiredCrossChainSwaps(client);
     refreshed = true;
     snapshotMisses = 0;
     syncError.value = '';
@@ -1388,85 +1380,6 @@ async function sync({ background = false } = {}) {
   }
   if (refreshed && !paymentRequestConsumed && props.paymentRequest) {
     await update(() => applyPaymentRequest(props.paymentRequest));
-  }
-}
-
-const SWAP_CHECK_MS = 60_000;
-let lastSwapCheckMs = 0;
-// What the last check of each pair of chains found. A pair whose check still runs is not in here.
-const swapChecksRunning = new Set();
-const swapErrors = new Map();
-
-/** Each pair of chains is checked by itself: a server that never comes to an end holds up only its own swaps. */
-async function checkExpiredCrossChainSwaps(client) {
-  if (!mounted || !(props.seed instanceof Uint8Array)) return;
-  lastSwapCheckMs = Date.now();
-  const pairs = new Set(listAllSwaps().filter(
-    (swap) =>
-      swap.state === 'initiator_locked' ||
-      swap.state === 'responder_locked' ||
-      swap.state === 'counterparty_claimed' ||
-      ((swap.state === 'refunded' || swap.state === 'claimed') &&
-        Boolean(swap.lockTxid || swap.lotusHtlcRoot || swap.htlcAddress || swap.counterparty)),
-  ).map(swapPair));
-  for (const pair of swapErrors.keys()) if (!pairs.has(pair)) swapErrors.delete(pair);
-  showSwaps();
-  await Promise.all([...pairs].filter((pair) => !swapChecksRunning.has(pair)).map((pair) => checkSwapsOfPair(client, pair)));
-}
-
-function showSwaps() {
-  const errors = [...swapErrors.values()].flat();
-  // What only the user can do comes first: open the wallet or the network of the swap.
-  const notes = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.message));
-  const rest = errors.filter((entry) => entry.action !== 'open');
-  const first = rest.find((entry) => entry.action !== 'save') ?? rest[0];
-  if (first) {
-    const prefix = first.action === 'claim' ? 'Auto-claim' : 'Auto-refund';
-    notes.add(first.action === 'save' || first.action === 'check'
-      ? first.message
-      : `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`);
-  }
-  crossChainRefundError.value = [...notes].join(' ');
-  const elsewhere = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.swapId));
-  openSwaps.value = openSwapNotice(listAllSwaps().filter((swap) => !elsewhere.has(swap.swapId)));
-}
-
-async function checkSwapsOfPair(client, onlyPair) {
-  swapChecksRunning.add(onlyPair);
-  try {
-    const { refundExpiredSwaps, resolveConfiguredForeignEndpoints } = await import('./cross-chain-rpc.js');
-    const { refunded, claimed = [], errors } = await refundExpiredSwaps({
-      seed: props.seed,
-      getWallet: async () => client,
-      network: currentNetwork()?.id ?? client?.network,
-      endpoints: resolveConfiguredForeignEndpoints(),
-      onlyPair,
-    });
-    if (!mounted) return;
-    for (const entry of errors) {
-      if (entry.action === 'save' || entry.action === 'open') continue; // already logged where it failed, or for the user
-      const label = entry.action === 'claim' ? 'auto-claim' : 'auto-refund';
-      console.error(`[vase] cross-chain ${label} failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
-    }
-    swapErrors.set(onlyPair, errors);
-    showSwaps();
-    if (refunded.length > 0 || claimed.length > 0) {
-      try {
-        balance.value = (await client.balance()).spendable;
-        await updateHistory();
-      } catch (refreshErr) {
-        console.error('[vase] failed to refresh balance after cross-chain swap settlement:', refreshErr);
-      }
-    }
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error('[vase] cross-chain auto-refund check failed:', err);
-    if (mounted) {
-      swapErrors.set(onlyPair, [{ action: 'check', message: `Auto-refund check failed: ${message}` }]);
-      showSwaps();
-    }
-  } finally {
-    swapChecksRunning.delete(onlyPair);
   }
 }
 
@@ -2865,8 +2778,6 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <p v-if="error || (syncError && !indexerOffline)" role="alert" class="error">{{ error || syncError }}</p>
-        <p v-if="crossChainRefundError" role="alert" class="error" data-testid="cross-chain-refund-error">{{ crossChainRefundError }}</p>
-        <p v-if="openSwaps" role="alert" class="small funds-expiry-notice funds-expiry-notice--warning" data-testid="open-swap-notice">{{ openSwaps }}</p>
         <p v-for="notice in fundsExpiryNotices" :key="notice.id" :role="notice.tone === 'quiet' ? 'status' : 'alert'"
           class="small funds-expiry-notice" :class="`funds-expiry-notice--${notice.tone}`"
           :data-testid="`funds-expiry-${notice.id}`">{{ notice.text }}</p>

@@ -2,11 +2,12 @@
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
 import { SWAP_LEDGER_STORAGE_KEY, listAllSwaps, listPendingSwaps } from './cross-chain-swap.js';
-import { openSwapNotice } from './open-swaps.js';
+import { openSwapNotice, swapNeedsVaseNow } from './open-swaps.js';
 import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
 import NetworkOpenNotice from './NetworkOpenNotice.vue';
+import OpenSwaps from './OpenSwaps.vue';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { buildAppSecretApprovalPrompt } from './app-secret-derivation.js';
 import { createPendingApprovalController } from './pending-approvals.js';
@@ -938,6 +939,8 @@ function startAuthBridge() {
     onClose: (info) => {
       connectSession = null;
       if (!props.extSilent && !info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
+        // A window that closes itself would take a claim or refund with it that is not in a block yet.
+        const staysOpen = swapNeedsVaseNow(listAllSwaps());
         if (isOpenerConnectFlow.value) {
           const origin = connectOriginInfo.value?.origin || '';
           const domain = connectOriginInfo.value?.domain || '';
@@ -948,10 +951,10 @@ function startAuthBridge() {
             domain,
             returnUrl: safeReturnOrigin(origin, { allowLoopback }),
           };
-          attemptReturnToOpener(window, { origin, navigateFallback: false, allowLoopback });
+          if (!staysOpen) attemptReturnToOpener(window, { origin, navigateFallback: false, allowLoopback });
           return;
         }
-        if (typeof window !== 'undefined' && typeof window.close === 'function') {
+        if (!staysOpen && typeof window !== 'undefined' && typeof window.close === 'function') {
           window.close();
         }
       }
@@ -2008,6 +2011,21 @@ function onPageHide() {
   }
   lock({ clearExtensionSession: !isExtensionOrigin });
 }
+// The wallet under the notices is sized to the viewport. It is told how much of the viewport they
+// take, so that they all still fit.
+const notices = ref(null);
+let noticeSizes;
+onMounted(() => {
+  if (!notices.value || typeof ResizeObserver !== 'function') return;
+  noticeSizes = new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--vase-notice-block', `${notices.value?.offsetHeight ?? 0}px`);
+  });
+  noticeSizes.observe(notices.value);
+});
+onBeforeUnmount(() => {
+  noticeSizes?.disconnect();
+  document.documentElement.style.removeProperty('--vase-notice-block');
+});
 onMounted(() => {
   if (paymentLinkError.value) {
     restoringSession.value = false;
@@ -2076,8 +2094,12 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
-  <NetworkOpenNotice v-if="openedNetwork && !props.linkNetwork" :opened="openedNetwork" :current="network" :locked="inProgress"
-    @reload="reloadPage" @stay="pickNetwork(network.id)" />
+  <div ref="notices">
+    <NetworkOpenNotice v-if="openedNetwork && !props.linkNetwork" :opened="openedNetwork" :current="network" :locked="inProgress"
+      @reload="reloadPage" @stay="pickNetwork(network.id)" />
+    <OpenSwaps v-if="seed && checkpoint" :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`"
+      :seed="seed" :checkpoint="checkpoint" :lock-minutes="isExtensionOrigin ? 0 : autoLockMinutes" />
+  </div>
   <p v-if="networkChoiceError" class="error" role="alert" data-testid="network-choice-error">{{ networkChoiceError }}</p>
   <main v-if="props.linkNetwork" class="wallet panel wallet-access" data-testid="link-network-waiting">
     <h1>This link is for {{ linkNetworkTitle }}</h1>
@@ -2091,6 +2113,7 @@ onBeforeUnmount(() => {
   <main v-else-if="networkUnreachable" class="wallet panel wallet-access" data-testid="network-unreachable">
     <h1>{{ network.rpcNetwork === 'main' ? 'Lotus mainnet' : network.name }} can't be reached right now.</h1>
     <p role="status">Nothing in your wallet has changed. Try again in a moment.</p>
+    <p v-if="openSwapPrompt" role="alert" class="locked-funds-expiry" data-testid="unreachable-open-swap">{{ openSwapPrompt }}</p>
     <button type="button" data-testid="network-retry" :disabled="busy" @click="init">Retry</button>
     <button v-if="otherNetwork" type="button" class="secondary" data-testid="network-use-other" :disabled="busy"
       @click="pickNetwork(otherNetwork.id)">Use {{ otherNetwork.name.replace(/^Lotus /, '') }}</button>
