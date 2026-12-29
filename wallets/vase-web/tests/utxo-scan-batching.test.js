@@ -423,3 +423,114 @@ test('chronikLotusIndexer batches multi-root branchUtxos/branchOutputs (<= 64 ro
     );
   });
 });
+
+test('LotusWallet caches rootAt/addressAt per instance so repeated rootAt and sync calls return identical roots in <50ms for 300 addresses', async () => {
+  await withViteModules(async ({ walletMod }) => {
+    const { LotusWallet, memoryLotusWalletStore } = walletMod;
+    const seedA = bytes(91);
+    const seedB = bytes(92);
+
+    const makeEmptyIndexer = () => ({
+      listUnspent: async () => [],
+      hasHistory: async () => false,
+      listOutputs: async () => [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => undefined,
+      blockHash: async () => CHECKPOINT.hash,
+      tipHeight: async () => 500,
+    });
+
+    const probeA = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: seedA,
+      indexer: makeEmptyIndexer(),
+      checkpoint: CHECKPOINT,
+      storeFor: () => memoryLotusWalletStore(),
+    });
+    const probeB = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: seedB,
+      indexer: makeEmptyIndexer(),
+      checkpoint: CHECKPOINT,
+      storeFor: () => memoryLotusWalletStore(),
+    });
+
+    // Warm 300 addresses (50 receive + 250 change) on probeA
+    const receiveCount = 50;
+    const changeCount = 250;
+    const expectedReceiveRoots = Array.from({ length: receiveCount }, (_, i) => probeA.rootAt(0, i));
+    const expectedChangeRoots = Array.from({ length: changeCount }, (_, i) => probeA.rootAt(1, i));
+    const expectedReceiveAddresses = Array.from({ length: receiveCount }, (_, i) => probeA.addressAt(0, i));
+    const expectedChangeAddresses = Array.from({ length: changeCount }, (_, i) => probeA.addressAt(1, i));
+
+    // Per-instance isolation: different seed must produce different roots
+    assert.notEqual(probeA.rootAt(0, 0), probeB.rootAt(0, 0));
+    assert.notEqual(probeA.rootAt(1, 0), probeB.rootAt(1, 0));
+
+    // Invalid indices must still throw and never poison the cache
+    assert.throws(() => probeA.rootAt(0, -1), /Derivation failed/);
+    assert.throws(() => probeA.rootAt(1, Number.NaN), /Derivation failed/);
+
+    // Cached lookups across 300 addresses must be byte-identical and < 50ms
+    const t0 = performance.now();
+    for (let i = 0; i < receiveCount; i++) {
+      assert.equal(probeA.rootAt(0, i), expectedReceiveRoots[i]);
+      assert.equal(probeA.addressAt(0, i), expectedReceiveAddresses[i]);
+    }
+    for (let i = 0; i < changeCount; i++) {
+      assert.equal(probeA.rootAt(1, i), expectedChangeRoots[i]);
+      assert.equal(probeA.addressAt(1, i), expectedChangeAddresses[i]);
+    }
+    const cachedLookupMs = performance.now() - t0;
+    assert.ok(
+      cachedLookupMs < 50,
+      `expected 300 cached rootAt/addressAt lookups in <50ms, took ${cachedLookupMs.toFixed(2)}ms`
+    );
+
+    // Repeated sync() over 300 active addresses (using a fresh wallet instance with the same seed)
+    const usedSet = new Set([
+      ...expectedReceiveRoots.slice(0, receiveCount - 1),
+      ...expectedChangeRoots.slice(0, changeCount - 1),
+    ]);
+    const availableByRoot = new Map([
+      [
+        expectedChangeRoots[changeCount - 2],
+        [{ txid: txidFor(701), outIdx: 0, value: 420_000n, height: 150, coinbase: false }],
+      ],
+    ]);
+    const syncIndexer = {
+      snapshotIdentity: 'snap-cache-300',
+      hasHistory: async (root) => usedSet.has(root),
+      listUnspent: async (root) => availableByRoot.get(root) ?? [],
+      listAvailable: async (root) => availableByRoot.get(root) ?? [],
+      listAvailableMany: async (roots) => new Map(roots.map((root) => [root, availableByRoot.get(root) ?? []])),
+      listOutputs: async (root) => availableByRoot.get(root) ?? [],
+      transactionState: async () => 'unknown',
+      broadcast: async () => undefined,
+      blockHash: async () => CHECKPOINT.hash,
+      tipHeight: async () => 500,
+    };
+
+    const wallet = await LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: seedA,
+      indexer: syncIndexer,
+      checkpoint: CHECKPOINT,
+      storeFor: () => memoryLotusWalletStore(),
+    });
+
+    // First balance() warms all receive/change roots discovered during create()
+    const firstBalance = await wallet.balance();
+    assert.equal(firstBalance.spendable, 420_000n);
+
+    // Second balance() re-runs sync() across all ~300 addresses with warm cache
+    const syncStart = performance.now();
+    const secondBalance = await wallet.balance();
+    const syncElapsedMs = performance.now() - syncStart;
+    assert.deepEqual(secondBalance, firstBalance);
+    assert.ok(
+      syncElapsedMs < 50,
+      `expected cached sync() over 300 addresses in <50ms, took ${syncElapsedMs.toFixed(2)}ms`
+    );
+  });
+});

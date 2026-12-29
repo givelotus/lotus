@@ -771,6 +771,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private readonly paymentCode: LotusPaymentCode;
   private readonly paymentCodeScanSecret: Uint8Array;
   private readonly paymentCodeSpendSecret: Uint8Array;
+  private readonly branchNodeCache = new Map<0 | 1, HdPrivateNode>();
+  private readonly destinationCache = new Map<
+    string,
+    { readonly root: string; readonly address: string }
+  >();
   readonly network: LotusNetwork | "mainnet";
 
   private constructor(
@@ -3011,10 +3016,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     }));
   }
 
-  private nodeAt(chain: 0 | 1, index: number): HdPrivateNode {
+  private branchNodeAt(chain: 0 | 1): HdPrivateNode {
+    const cached = this.branchNodeCache.get(chain);
+    if (cached) return cached;
     const branch = deriveHdPrivate(this.account, chain);
     if (!branch.ok) throw new Error("Derivation failed");
-    const node = deriveHdPrivate(branch.value, index);
+    this.branchNodeCache.set(chain, branch.value);
+    return branch.value;
+  }
+
+  private nodeAt(chain: 0 | 1, index: number): HdPrivateNode {
+    const node = deriveHdPrivate(this.branchNodeAt(chain), index);
     if (!node.ok) throw new Error("Derivation failed");
     return node.value;
   }
@@ -3023,8 +3035,22 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return Uint8Array.from(this.nodeAt(chain, index).privateKey.bytes);
   }
 
-  private destinationAt(chain: 0 | 1, index: number) {
-    return this.paymentCodec.keyhashDestination(lotusXOnlyKey(this.secretAt(chain, index)));
+  private destinationAt(
+    chain: 0 | 1,
+    index: number
+  ): { readonly root: string; readonly address: string } {
+    const key = `${chain}:${index}`;
+    const cached = this.destinationCache.get(key);
+    if (cached) return cached;
+    const secret = this.secretAt(chain, index);
+    try {
+      const dest = this.paymentCodec.keyhashDestination(lotusXOnlyKey(secret));
+      const entry = Object.freeze({ root: dest.root, address: dest.address });
+      this.destinationCache.set(key, entry);
+      return entry;
+    } finally {
+      secret.fill(0);
+    }
   }
 
   private rootAt(chain: 0 | 1, index: number): string {
