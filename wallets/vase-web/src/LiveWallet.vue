@@ -716,6 +716,8 @@ let blockSyncTimer;
 let backgroundPollTimer;
 let syncInFlight = false;
 let pendingBlockSync = false;
+// Refreshes in a row that ended without one complete view of the chain.
+let snapshotMisses = 0;
 let cacheIdentity;
 let mounted = true;
 let didMount = false;
@@ -1246,9 +1248,14 @@ function startBlockSubscription() {
       // Fail gracefully when WebSocket push is unavailable; periodic poll + manual refresh still work.
     }
   }
+}
+
+// Runs from the first refresh, not from the first success: a wallet the node refused to open
+// is tried again by itself.
+function startBackgroundPoll() {
   if (backgroundPollTimer === undefined && typeof setInterval === 'function') {
     backgroundPollTimer = setInterval(() => {
-      if (!mounted || !walletReady.value || syncInFlight || busy.value || props.externalBusy) return;
+      if (!mounted || syncInFlight || busy.value || props.externalBusy) return;
       if (typeof document !== 'undefined' && document.hidden) return;
       void sync({ background: true });
     }, BACKGROUND_POLL_MS);
@@ -1279,10 +1286,13 @@ async function sync({ background = false } = {}) {
   if (syncInFlight || busy.value || props.externalBusy || !mounted) return;
   initialSyncStarted = true;
   syncInFlight = true;
+  startBackgroundPoll();
   const foreground = !background || !balanceFresh.value;
   if (foreground) syncing.value = true;
-  if (!background) error.value = '';
-  syncError.value = '';
+  if (!background) {
+    error.value = '';
+    syncError.value = '';
+  }
   let refreshed = false;
   try {
     const client = wallet ?? await runWithSnapshotRetry(() => openVaseWallet(props.seed, identity => {
@@ -1295,7 +1305,9 @@ async function sync({ background = false } = {}) {
         immatureBalance.value = snap.immature;
         if (snap.tipHeight !== null) tipHeight.value = snap.tipHeight;
       } else {
+        // Nothing is stored for this wallet; the amounts on show may be another wallet's.
         balance.value = cachedBalance(identity);
+        immatureBalance.value = 0n;
       }
     }));
     if (!mounted) return;
@@ -1335,11 +1347,18 @@ async function sync({ background = false } = {}) {
     await refreshExpiringFunds(client);
     if (!mounted) return;
     refreshed = true;
+    snapshotMisses = 0;
+    syncError.value = '';
     if (hostedPayments) void refreshInbox({ background: true });
   } catch (failure) {
     if (mounted) {
       if (isTransientSnapshotError(failure)) {
-        // Routine block advance mid-scan: never flash a red error banner; catch up quietly.
+        // A block that arrives mid-scan is routine: catch up quietly. When the next refresh
+        // cannot finish either, or the wallet never opened, the amounts on show are old: say so.
+        snapshotMisses += 1;
+        if (!walletReady.value || snapshotMisses > 1) {
+          syncError.value = 'The Lotus indexer is busy. Your balance may be out of date.';
+        }
         if (walletReady.value) scheduleBlockSync();
       } else {
         syncError.value = failure.message;
