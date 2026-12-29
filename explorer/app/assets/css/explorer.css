@@ -187,7 +187,6 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   border: 1px solid var(--ui-border-default);
   border-radius: var(--ui-radius-lg, .85rem);
 }
-.explorer-technical summary { cursor: pointer; font-weight: 650; }
 .json-view__fields { display: grid; grid-template-columns: minmax(6.5rem, 12rem) minmax(0, 1fr); gap: .35rem .8rem; margin: .45rem 0; }
 .json-view__fields dt { color: var(--ui-ink-muted); font-size: .86rem; }
 .json-view__fields dd { margin: 0; overflow-wrap: anywhere; }
@@ -200,7 +199,6 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .address-hero .lotus-payment-qr svg { inline-size: 100%; block-size: 100%; }
 
 .branch-form { display: grid; gap: .8rem; margin-block-start: .75rem; }
-.branch-advanced summary { cursor: pointer; color: var(--ui-ink-secondary); font-weight: 600; }
 .branch-options, .branch-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
 
 .explorer-footer {
@@ -294,7 +292,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   .stat-grid--glance .stat-tile__detail { font-size: .75rem; }
 }
 
-/* Record pages: facts at a glance, and one folded details section. */
+/* Record pages: facts at a glance, and one details section. */
 .fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .6rem 1rem; margin: 0; }
 .fact-grid .fact { min-inline-size: 0; }
 .fact-grid dt { color: var(--ui-ink-muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -306,7 +304,6 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .fact__detail { color: var(--ui-ink-secondary); font-size: .82rem; font-weight: 500; }
 .record-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-inline-size: 0; }
 .record-details > *, .fact-rows dd > * { min-inline-size: 0; max-inline-size: 100%; }
-.record-details > summary { font-size: 1rem; }
 .record-details h4 { margin: .9rem 0 .2rem; font-size: .95rem; }
 .record-message { margin: 0; font-size: 1.08rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-table .mono, .record-table .id-pill { font-family: var(--lotus-font-mono, monospace); font-size: .84rem; }

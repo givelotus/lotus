@@ -107,9 +107,9 @@ export function amount(record: ObjectValue) {
 }
 
 function details(title: string, content: HTMLElement) {
-  const disclosure = node('details');
-  disclosure.append(node('summary', title), content);
-  return disclosure;
+  const section = node('section');
+  section.append(node('h4', title), content);
+  return section;
 }
 
 function blockTime(seconds: Json | undefined): string {
@@ -481,12 +481,11 @@ function blockRows(items: ObjectValue[]) {
 
 export interface BlockTransactionsOptions {
   showBlockColumn?: boolean;
-  onExpand?: (transaction: ObjectValue, container: HTMLElement) => Promise<void>;
 }
 
-function buildTransactionRowPair(transaction: ObjectValue, colCount: number, options?: BlockTransactionsOptions): HTMLElement[] {
+function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOptions): HTMLElement {
   const row = node('tr');
-  row.className = options?.onExpand ? 'tx-row is-expandable' : 'tx-row';
+  row.className = 'tx-row';
   const loc = object(transaction.location);
   const index = String(loc.tx_index);
   const isCoinbase = index === '0';
@@ -495,19 +494,6 @@ function buildTransactionRowPair(transaction: ObjectValue, colCount: number, opt
   const txHref = '/transactions/by-id/' + id;
 
   const cells: HTMLElement[] = [];
-
-  if (options?.onExpand) {
-    const toggleCell = node('td');
-    toggleCell.className = 'tx-col-toggle';
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.className = 'tx-expand-btn';
-    toggleBtn.setAttribute('aria-expanded', 'false');
-    toggleBtn.setAttribute('aria-label', 'Inspect transaction ' + id);
-    toggleBtn.textContent = '▸';
-    toggleCell.append(toggleBtn);
-    cells.push(toggleCell);
-  }
 
   if (options?.showBlockColumn) {
     const blockCell = node('td');
@@ -565,63 +551,14 @@ function buildTransactionRowPair(transaction: ObjectValue, colCount: number, opt
 
   row.append(...cells);
 
-  if (!options?.onExpand) return [row];
-
-  const drawerRow = node('tr');
-  drawerRow.className = 'tx-accordion-row';
-  drawerRow.hidden = true;
-  const drawerCell = node('td') as HTMLTableCellElement;
-  drawerCell.colSpan = colCount;
-  const drawerBody = node('div');
-  drawerBody.className = 'tx-accordion-body';
-  drawerCell.append(drawerBody);
-  drawerRow.append(drawerCell);
-
-  let loaded = false;
-  let loading = false;
-  const toggleBtn = row.querySelector<HTMLButtonElement>('.tx-expand-btn');
-
-  const toggle = () => {
-    const nextOpen = Boolean(drawerRow.hidden);
-    drawerRow.hidden = !nextOpen;
-    row.classList.toggle('is-expanded', nextOpen);
-    if (toggleBtn) {
-      toggleBtn.setAttribute('aria-expanded', String(nextOpen));
-      toggleBtn.textContent = nextOpen ? '▾' : '▸';
-    }
-    if (nextOpen && !loaded && !loading) {
-      loading = true;
-      drawerBody.replaceChildren(node('p', 'Loading transaction details…'));
-      void options.onExpand!(transaction, drawerBody).then(() => {
-        loaded = true;
-        loading = false;
-      }).catch(err => {
-        loading = false;
-        const msg = err instanceof Error ? err.message : 'Unable to load transaction details.';
-        drawerBody.replaceChildren(node('p', msg), link(txHref, 'Open full transaction →'));
-      });
-    }
-  };
-
-  toggleBtn?.addEventListener('click', event => {
-    event.stopPropagation();
-    toggle();
-  });
-  row.addEventListener('click', event => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest('a, button')) return;
-    toggle();
-  });
-
-  return [row, drawerRow];
+  return row;
 }
 
 export function appendTransactionRows(table: HTMLElement, items: ObjectValue[], options?: BlockTransactionsOptions) {
   const body = table.querySelector('tbody');
   if (!body || items.length === 0) return;
-  const colCount = table.querySelectorAll('thead th').length || 5;
   for (const transaction of items) {
-    body.append(...buildTransactionRowPair(transaction, colCount, options));
+    body.append(transactionRow(transaction, options));
   }
 }
 
@@ -632,7 +569,6 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   table.setAttribute('aria-label', 'Transactions');
 
   const columns: [string, string][] = [];
-  if (options?.onExpand) columns.push(['', 'tx-col-toggle']);
   if (options?.showBlockColumn) columns.push(['Block', 'tx-col-block']);
   columns.push(
     [options?.showBlockColumn ? 'Type' : 'Transaction', 'tx-col-label'],
@@ -656,83 +592,6 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   table.append(head, body);
   appendTransactionRows(table, items, options);
   return table;
-}
-
-export function renderInlineTxAccordion(transaction: ObjectValue, inputs: ObjectValue[], outputs: ObjectValue[]): HTMLElement[] {
-  const id = String(transaction.txid);
-  const grid = node('div');
-  grid.className = 'tx-accordion-grid';
-
-  const inCol = node('div');
-  inCol.className = 'tx-accordion-col';
-  inCol.append(node('h4', 'Inputs (' + inputs.length + ')'));
-  const inList = node('ul');
-  inList.className = 'tx-accordion-list';
-  for (const input of inputs) {
-    const li = node('li');
-    const kind = String(input.kind ?? 'input');
-    if (kind === 'coinbase' || kind === 'legacy_coinbase') {
-      const genesis = transaction.location && typeof transaction.location === 'object' && !Array.isArray(transaction.location) && object(transaction.location).height === '0';
-      li.append(txBadge('Coinbase', 'coinbase'), node('span', genesis ? ' Genesis' : ' Block reward'));
-    } else if (kind === 'mint') {
-      li.append(txBadge('Token', 'token'), node('span', ' Asset mint'));
-    } else if (kind === 'read') {
-      const prev = String(input.prev_txid ?? '');
-      const idx = String(input.prev_index ?? '0');
-      const shortPrev = prev.length > 16 ? prev.slice(0, 10) + '…' + prev.slice(-6) + ':' + idx : prev + ':' + idx;
-      const left = node('span');
-      left.className = 'tx-accordion-out-left';
-      left.append(txBadge('Read', 'read'), link('/outputs/' + prev + '/' + idx, shortPrev));
-      li.append(left);
-    } else {
-      const prev = String(input.prev_txid ?? '');
-      const idx = String(input.prev_index ?? '0');
-      const shortPrev = prev.length > 16 ? prev.slice(0, 10) + '…' + prev.slice(-6) + ':' + idx : prev + ':' + idx;
-      const resolved = input.resolved_coin && typeof input.resolved_coin === 'object' && !Array.isArray(input.resolved_coin)
-        ? (input.resolved_coin as ObjectValue).output
-        : undefined;
-      li.append(link('/outputs/' + prev + '/' + idx, shortPrev));
-      if (resolved && typeof resolved === 'object' && !Array.isArray(resolved)) {
-        const amt = node('span', amount(resolved as ObjectValue));
-        amt.className = 'tx-accordion-amt';
-        li.append(amt);
-      }
-    }
-    inList.append(li);
-  }
-  inCol.append(inList);
-
-  const outCol = node('div');
-  outCol.className = 'tx-accordion-col';
-  outCol.append(node('h4', 'Outputs (' + outputs.length + ')'));
-  const outList = node('ul');
-  outList.className = 'tx-accordion-list';
-  for (const output of outputs) {
-    const li = node('li');
-    const outIdx = String(output.out_idx ?? '0');
-    const left = node('span');
-    left.className = 'tx-accordion-out-left';
-    left.append(link('/outputs/' + id + '/' + outIdx, 'Output ' + outIdx));
-    if (output.is_burn) left.append(txBadge('Burn', 'burn'));
-    else if (output.spend !== null && output.spend !== undefined) left.append(txBadge('Spent', 'spent'));
-    else left.append(txBadge('Unspent', 'unspent'));
-    if (output.has_token) left.append(txBadge('Token', 'token'));
-    const amt = node('span', amount(output));
-    amt.className = 'tx-accordion-amt';
-    li.append(left, amt);
-    outList.append(li);
-  }
-  outCol.append(outList);
-
-  grid.append(inCol, outCol);
-
-  const foot = node('div');
-  foot.className = 'tx-accordion-foot';
-  const openLink = link('/transactions/by-id/' + id, 'Open full transaction →');
-  openLink.className = 'tx-accordion-open';
-  foot.append(openLink);
-
-  return [grid, foot];
 }
 
 export function transactionFinalityBadge(record: ObjectValue): HTMLElement {

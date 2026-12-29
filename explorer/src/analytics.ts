@@ -275,20 +275,6 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
     });
   };
 }
-function infoTip(label: string, bodyNodes: (string | HTMLElement)[]) {
-  const wrap = node('details');
-  wrap.className = 'analytics-info-tip';
-  const btn = node('summary', '?');
-  btn.setAttribute('aria-label', label);
-  btn.title = label;
-  const body = node('div');
-  body.className = 'analytics-info-body';
-  for (const item of bodyNodes) {
-    body.append(typeof item === 'string' ? node('p', item) : item);
-  }
-  wrap.append(btn, body);
-  return wrap;
-}
 
 /** "Reward basis: 1/2 of coinbase payout." from a reported share basis, else ''. */
 function shareBasis(owner: ObjectValue | undefined): string {
@@ -320,7 +306,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   observed.className = 'analytics-observed';
   const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
   methodApi.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-  metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
+  metaRow.append(observed, source, methodApi);
   return [metaRow];
 }
 let scrollChartIntoView = false;
@@ -900,8 +886,8 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       context.className = 'analytics-hero-context';
       hero.append(context);
     }
-    const details = node('details');
-    details.append(node('summary', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
+    const details = node('section');
+    details.append(node('h4', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
     if (shown.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
