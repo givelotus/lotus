@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import type { LiveBlockItem, LiveTxItem, LiveTxMeta, LiveTxState } from '~/composables/useLiveFeed';
+import { MAX_WAITING_TXS, type LiveBlockItem, type LiveTxItem, type LiveTxMeta, type LiveTxState } from '~/composables/useLiveFeed';
 
 export interface CanvasSelection {
   kind: 'tx';
@@ -29,7 +29,6 @@ interface Particle {
   rotation: number;
   spin: number;
   alpha: number;
-  createdAt: number;
   dissolving: boolean;
   harvesting: boolean;
   whale: boolean;
@@ -53,7 +52,6 @@ interface BloomWave {
   height: string;
 }
 
-const MAX_PARTICLES = 250;
 const WHALE_ATOMS = 100_000_000_000n; // 100,000 XPI (6 decimals)
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
@@ -108,16 +106,50 @@ function initAmbient() {
 }
 
 function pruneOverflow() {
-  while (particles.size > MAX_PARTICLES) {
+  while (particles.size > MAX_WAITING_TXS) {
     const oldest = particles.keys().next().value;
     if (!oldest) break;
     particles.delete(oldest);
   }
 }
 
+/** Shows exactly these transactions, given newest first. */
+function setWaiting(items: LiveTxItem[]) {
+  const waiting = new Set(items.map(item => item.txid));
+  for (const p of particles.values()) {
+    if (!waiting.has(p.txid) && !p.harvesting) p.dissolving = true;
+  }
+  for (const item of [...items].reverse()) {
+    placeTx(item);
+    if (item.meta) applyMeta(item.meta);
+    applyState(item.txid, item.state);
+  }
+  pruneOverflow();
+  redrawCalm();
+}
+
+/** Calm mode has no animation: what leaves is gone at once. */
+function redrawCalm() {
+  if (!props.calmMode) return;
+  for (const [txid, p] of particles) {
+    if (p.dissolving || p.harvesting) particles.delete(txid);
+  }
+  renderFrame(0);
+}
+
 function addTx(item: LiveTxItem) {
+  placeTx(item);
+  pruneOverflow();
+  redrawCalm();
+}
+
+function placeTx(item: LiveTxItem) {
   const existing = particles.get(item.txid);
-  if (existing) return;
+  if (existing) {
+    existing.dissolving = false;
+    existing.alpha = 0.95;
+    return;
+  }
   const { radius, whale } = radiusForAtoms(item.meta?.total_output_atoms);
   const xFrac = 0.08 + hashFraction(item.txid, 0) * 0.84;
   const yStart = 18 + hashFraction(item.txid, 4) * 36;
@@ -132,36 +164,49 @@ function addTx(item: LiveTxItem) {
     rotation: hashFraction(item.txid, 20) * Math.PI * 2,
     spin: (hashFraction(item.txid, 24) - 0.5) * 1.1,
     alpha: 0.95,
-    createdAt: Date.now(),
     dissolving: false,
     harvesting: false,
     whale,
     hasToken: Boolean(item.meta?.has_token),
     hasCovenant: Boolean(item.meta?.has_covenant),
   });
-  pruneOverflow();
-  if (props.calmMode) renderFrame(0);
 }
 
 function updateTxStatus(txid: string, state: LiveTxState) {
-  let p = particles.get(txid);
-  if (!p) {
-    addTx({ txid, state, firstSeenMs: Date.now() });
-    p = particles.get(txid);
-  }
+  placeTx({ txid, state });
+  applyState(txid, state);
+  pruneOverflow();
+  redrawCalm();
+}
+
+function applyState(txid: string, state: LiveTxState) {
+  const p = particles.get(txid);
   if (!p) return;
   p.state = state;
   if (state === 'snowstorm') {
     // Accelerate into the swirling middle snowstorm band.
     p.vx = 55 + hashFraction(txid, 6) * 65;
     p.spin = 1.6 + hashFraction(txid, 10) * 1.4;
-  } else if (state === 'confirmed') {
+  }
+}
+
+/** The bloom draws in the transactions the block confirmed; the rest stay. */
+function harvestTxs(txids: string[]) {
+  for (const txid of txids) {
+    const p = particles.get(txid);
+    if (!p) continue;
+    p.state = 'confirmed';
     p.harvesting = true;
   }
-  if (props.calmMode) renderFrame(0);
+  redrawCalm();
 }
 
 function updateTxMeta(meta: LiveTxMeta) {
+  applyMeta(meta);
+  redrawCalm();
+}
+
+function applyMeta(meta: LiveTxMeta) {
   const p = particles.get(meta.txid);
   if (!p) return;
   const { radius, whale } = radiusForAtoms(meta.total_output_atoms);
@@ -169,41 +214,23 @@ function updateTxMeta(meta: LiveTxMeta) {
   p.whale = whale;
   p.hasToken = meta.has_token;
   p.hasCovenant = meta.has_covenant;
-  if (props.calmMode) renderFrame(0);
 }
 
 function dissolveTx(txid: string) {
   const p = particles.get(txid);
   if (!p) return;
   p.dissolving = true;
-  if (props.calmMode) {
-    particles.delete(txid);
-    renderFrame(0);
-  }
+  redrawCalm();
 }
 
-function triggerBlockBloom(block: LiveBlockItem): number {
-  let harvested = 0;
-  for (const p of particles.values()) {
-    if (!p.dissolving && !p.harvesting) {
-      p.state = 'confirmed';
-      p.harvesting = true;
-      harvested++;
-    }
-  }
+function triggerBlockBloom(block: LiveBlockItem) {
   bloomWaves.push({
     radius: 26,
     maxRadius: Math.max(width, height) * 0.95,
     alpha: 0.9,
     height: block.height,
   });
-  if (props.calmMode) {
-    for (const [id, p] of particles) {
-      if (p.harvesting) particles.delete(id);
-    }
-    renderFrame(0);
-  }
-  return harvested;
+  redrawCalm();
 }
 
 function drawSnowflake(ctx: CanvasRenderingContext2D, p: Particle) {
@@ -545,7 +572,7 @@ function updateSize() {
 watch(() => props.calmMode, calm => {
   if (calm) {
     stopLoop();
-    renderFrame(0);
+    redrawCalm();
   } else {
     startLoop();
   }
@@ -575,12 +602,19 @@ onBeforeUnmount(() => {
 });
 
 defineExpose({
+  setWaiting,
+  harvestTxs,
   addTx,
   updateTxStatus,
   updateTxMeta,
   dissolveTx,
   triggerBlockBloom,
-  particleCount: () => particles.size,
+  /** How many transactions are drawn in each band. */
+  drawn: () => {
+    const shown = [...particles.values()].filter(p => !p.dissolving && !p.harvesting);
+    const snowstorm = shown.filter(p => p.state === 'snowstorm').length;
+    return { mempool: shown.length - snowstorm, snowstorm };
+  },
 });
 </script>
 

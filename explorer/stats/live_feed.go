@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -25,7 +26,9 @@ const (
 	liveBackoffInitial      = 2 * time.Second
 	liveBackoffMax          = 30 * time.Second
 	liveCircuitOpenDuration = 30 * time.Second
-	liveBlockSweepSuppress  = 2 * time.Second
+	liveMempoolTimeout      = 5 * time.Second
+	liveMinedBatch          = time.Second
+	liveMaxChanges          = 20_000
 	liveMaxEventsPerSec     = 20
 	liveMaxEnrichPerSec     = 2
 	liveMaxEnrichLatency    = 400 * time.Millisecond
@@ -35,15 +38,30 @@ const (
 )
 
 type liveSnapshot struct {
-	Height           *string `json:"height"`
-	BlockID          *string `json:"block_id"`
-	BlockTime        *int64  `json:"block_time"`
-	MempoolTxCount   *int64  `json:"mempool_tx_count"`
-	MempoolBytes     *int64  `json:"mempool_bytes"`
-	MinFeePerKBAtoms *string `json:"min_fee_per_kb_atoms"`
-	TPS10s           float64 `json:"tps_10s"`
-	Sampled          bool    `json:"sampled"`
-	ServerTimeMs     int64   `json:"server_time_ms"`
+	Height       *string      `json:"height"`
+	BlockID      *string      `json:"block_id"`
+	BlockTime    *int64       `json:"block_time"`
+	Mempool      *liveMempool `json:"mempool"` // null: the node's mempool could not be read
+	TPS10s       float64      `json:"tps_10s"`
+	Sampled      bool         `json:"sampled"`
+	ServerTimeMs int64        `json:"server_time_ms"`
+}
+
+// liveMempool counts every waiting transaction, shown on the page or not.
+type liveMempool struct {
+	TxCount uint64 `json:"tx_count"`
+	Bytes   uint64 `json:"bytes"`
+}
+
+// liveWaiting is the newest mempoolNewest waiting transactions, newest first.
+// It replaces what the page shows.
+type liveWaiting struct {
+	Txs []liveTxMeta `json:"txs"`
+}
+
+type liveMined struct {
+	TxIDs   []string     `json:"txids"`
+	Mempool *liveMempool `json:"mempool"`
 }
 
 type liveTxEvent struct {
@@ -51,6 +69,15 @@ type liveTxEvent struct {
 	Type   string `json:"type"`
 	TxID   string `json:"txid"`
 	Status string `json:"status,omitempty"`
+	// The count once this event is applied.
+	Mempool *liveMempool `json:"mempool"`
+}
+
+// liveChange is a transaction event, kept so that one that arrived while the
+// mempool was being read is not undone by that reading.
+type liveChange struct {
+	at time.Time
+	ev liveTxEvent
 }
 
 type liveBlockEvent struct {
@@ -94,18 +121,23 @@ type liveFeedHub struct {
 	backoff              time.Duration
 	nextAllowedConnectAt time.Time
 
-	tpsBuckets          [60]tpsBucket
-	cachedSnapshot      *liveSnapshot
-	lastBlockConnected  time.Time
-	rateSec             int64
-	sentThisSec         int
-	sampledThisSec      bool
-	enrichSec           int64
-	enrichCountThisSec  int
-	enrichInFlight      int
-	circuitOpenUntil    time.Time
-	enrichCache         map[string]liveTxMeta
-	enrichOrder         []string
+	tpsBuckets         [60]tpsBucket
+	cachedSnapshot     *liveSnapshot
+	mempool            *liveMempool // nil while unknown
+	waiting            []liveTxMeta // newest last, at most mempoolNewest
+	applied            *mempoolReading
+	changes            []liveChange
+	mined              []string // waiting transactions confirmed, not yet announced
+	reread             chan time.Time
+	rateSec            int64
+	sentThisSec        int
+	sampledThisSec     bool
+	enrichSec          int64
+	enrichCountThisSec int
+	enrichInFlight     int
+	circuitOpenUntil   time.Time
+	enrichCache        map[string]liveTxMeta
+	enrichOrder        []string
 }
 
 func newLiveFeedHub(proxy *chronikProxy) *liveFeedHub {
@@ -114,6 +146,7 @@ func newLiveFeedHub(proxy *chronikProxy) *liveFeedHub {
 		clients:     make(map[*liveClient]struct{}),
 		backoff:     liveBackoffInitial,
 		enrichCache: make(map[string]liveTxMeta),
+		reread:      make(chan time.Time, 1),
 	}
 }
 
@@ -202,6 +235,8 @@ func (h *liveFeedHub) teardownUpstreamLocked(closeClients, applyBackoff bool) {
 	}
 	h.upstreamActive = false
 	h.upstreamEpoch = ""
+	// Without the event stream the waiting list goes stale.
+	h.mempool, h.waiting, h.applied, h.changes, h.mined = nil, nil, nil, nil, nil
 	if applyBackoff {
 		h.nextAllowedConnectAt = time.Now().Add(h.backoff)
 		h.backoff *= 2
@@ -220,24 +255,87 @@ func (h *liveFeedHub) teardownUpstreamLocked(closeClients, applyBackoff bool) {
 	}
 }
 
-func (h *liveFeedHub) refreshSnapshot(ctx context.Context) *liveSnapshot {
+// changeLocked applies one transaction event to the waiting list and count.
+// It reports whether the transaction is, or was, on the list.
+func (h *liveFeedHub) changeLocked(ev liveTxEvent) bool {
+	i := slices.IndexFunc(h.waiting, func(tx liveTxMeta) bool { return tx.TxID == ev.TxID })
+	switch ev.Type {
+	case "added":
+		if i >= 0 {
+			return true
+		}
+		h.waiting = append(h.waiting, liveTxMeta{TxID: ev.TxID, TxStatus: "unconfirmed"})
+		if len(h.waiting) > mempoolNewest {
+			h.waiting = slices.Delete(h.waiting, 0, 1)
+		}
+		if h.mempool != nil {
+			h.mempool.TxCount++
+		}
+		return true
+	case "status":
+		if i >= 0 {
+			h.waiting[i].TxStatus = ev.Status
+		}
+		return i >= 0
+	}
+	if i >= 0 {
+		size := uint64(h.waiting[i].Size)
+		h.waiting = slices.Delete(h.waiting, i, i+1)
+		if h.mempool != nil {
+			h.mempool.TxCount--
+			h.mempool.Bytes -= min(size, h.mempool.Bytes)
+		}
+	} else if ev.Type == "removed" && h.mempool != nil && h.mempool.TxCount > uint64(len(h.waiting)) {
+		h.mempool.TxCount-- // One of those not listed.
+	}
+	return i >= 0
+}
+
+// mempoolLocked copies the count for a frame.
+func (h *liveFeedHub) mempoolLocked() *liveMempool {
+	if h.mempool == nil {
+		return nil
+	}
+	cp := *h.mempool
+	return &cp
+}
+
+// refreshMempool replaces the waiting list with the shared mempool reading,
+// then applies the events that arrived since that reading began.
+func (h *liveFeedHub) refreshMempool(ctx context.Context, notBefore time.Time) {
+	readCtx, cancel := context.WithTimeout(ctx, liveMempoolTimeout)
+	defer cancel()
+	reading, err := h.proxy.mempool.reading(readCtx, notBefore)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ctx.Err() != nil {
+		return // Torn down meanwhile.
+	}
+	if err != nil {
+		h.mempool, h.applied = nil, nil
+		return
+	}
+	if reading == h.applied {
+		return
+	}
+	h.applied = reading
+	h.mempool = &liveMempool{TxCount: reading.count, Bytes: reading.size}
+	h.waiting = slices.Clone(reading.newest[max(0, len(reading.newest)-mempoolNewest):])
+	h.changes = slices.DeleteFunc(h.changes, func(c liveChange) bool { return c.at.Before(reading.startedAt) })
+	for _, c := range h.changes {
+		h.changeLocked(c.ev)
+	}
+}
+
+func (h *liveFeedHub) refreshTip(ctx context.Context) {
 	snapCtx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
 	defer cancel()
 	status, reply, err := h.proxy.readChronik(snapCtx, "/blocks", "page_size=1", http.MethodGet, nil)
-	if err != nil || status != http.StatusOK {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		return h.cachedSnapshot
-	}
-	if reply.body == nil {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		return h.cachedSnapshot
+	if err != nil || status != http.StatusOK || reply.body == nil {
+		return
 	}
 	data, _ := reply.body["data"].(jsonObject)
-	snap := &liveSnapshot{
-		ServerTimeMs: time.Now().UnixMilli(),
-	}
+	snap := &liveSnapshot{}
 	if items, ok := data["items"].([]any); ok && len(items) > 0 {
 		if tip, ok := items[0].(jsonObject); ok {
 			if height, ok := tip["height"].(string); ok {
@@ -253,28 +351,97 @@ func (h *liveFeedHub) refreshSnapshot(ctx context.Context) *liveSnapshot {
 			}
 		}
 	}
-	if mempool, ok := data["mempool"].(jsonObject); ok && mempool != nil {
-		if v, ok := mempool["tx_count"].(string); ok {
-			if parsed, err := strconv.ParseInt(v, 10, 64); err == nil {
-				snap.MempoolTxCount = &parsed
-			}
-		}
-		if v, ok := mempool["bytes"].(string); ok {
-			if parsed, err := strconv.ParseInt(v, 10, 64); err == nil {
-				snap.MempoolBytes = &parsed
-			}
-		}
-		if v, ok := mempool["min_fee_per_kb_atoms"].(string); ok {
-			snap.MinFeePerKBAtoms = &v
-		}
-	}
 	h.mu.Lock()
-	now := time.Now()
-	snap.TPS10s = h.rollingTPSLocked(now, 10)
-	snap.Sampled = h.sampledThisSec
 	h.cachedSnapshot = snap
 	h.mu.Unlock()
-	return snap
+}
+
+// stateFramesLocked renders the whole state: tip and counts under eventName,
+// then the waiting list. The list is left out while it is unknown.
+func (h *liveFeedHub) stateFramesLocked(eventName string) string {
+	snap := liveSnapshot{}
+	if h.cachedSnapshot != nil {
+		snap = *h.cachedSnapshot
+	}
+	now := time.Now()
+	snap.Mempool = h.mempoolLocked()
+	snap.TPS10s = h.rollingTPSLocked(now, 10)
+	snap.Sampled = h.sampledThisSec
+	snap.ServerTimeMs = now.UnixMilli()
+	frames, _ := formatSSEFrame(eventName, snap)
+	if h.mempool != nil {
+		newestFirst := append([]liveTxMeta{}, h.waiting...)
+		slices.Reverse(newestFirst)
+		waiting, _ := formatSSEFrame("waiting", liveWaiting{Txs: newestFirst})
+		frames += waiting
+	}
+	return frames
+}
+
+// announceMinedLocked sends the waiting transactions a block confirmed as one frame,
+// however many there are.
+func (h *liveFeedHub) announceMinedLocked() {
+	if len(h.mined) == 0 {
+		return
+	}
+	if frame, ok := formatSSEFrame("mined", liveMined{TxIDs: h.mined, Mempool: h.mempoolLocked()}); ok {
+		h.broadcastFrameLocked(frame)
+	}
+	h.mined = nil
+	// The block also confirmed transactions that were not listed, and older
+	// ones may now take their place: only a new reading knows which.
+	if h.mempool != nil && h.mempool.TxCount > uint64(len(h.waiting)) {
+		select {
+		case h.reread <- time.Now():
+		default:
+		}
+	}
+}
+
+func summarizeTx(tx *chronikpb.Tx, order string) liveTxMeta {
+	var totalIn, totalOut int64
+	hasToken := len(tx.GetTokenEntries()) > 0
+	hasCovenant := false
+	for _, in := range tx.GetInputs() {
+		if s := in.GetSats(); s > 0 {
+			totalIn += s
+		}
+		if in.GetToken() != nil {
+			hasToken = true
+		}
+	}
+	for _, out := range tx.GetOutputs() {
+		if s := out.GetSats(); s > 0 {
+			totalOut += s
+		}
+		if out.GetToken() != nil {
+			hasToken = true
+		}
+		if len(out.GetStateRoot()) > 0 {
+			hasCovenant = true
+		}
+	}
+	var feePtr *string
+	if !tx.GetIsCoinbase() && totalIn >= totalOut {
+		f := strconv.FormatInt(totalIn-totalOut, 10)
+		feePtr = &f
+	}
+	statusStr := "unconfirmed"
+	if tx.GetBlock() != nil {
+		statusStr = "confirmed"
+	} else if tx.GetTxStatus() == chronikpb.TxStatus_TX_STATUS_FROZEN {
+		statusStr = "frozen"
+	}
+	return liveTxMeta{
+		TxID:             formatHashBytes(tx.GetTxid(), order),
+		TotalOutputAtoms: strconv.FormatInt(totalOut, 10),
+		FeeAtoms:         feePtr,
+		Size:             tx.GetSize(),
+		HasToken:         hasToken,
+		HasCovenant:      hasCovenant,
+		IsCoinbase:       tx.GetIsCoinbase(),
+		TxStatus:         statusStr,
+	}
 }
 
 func (h *liveFeedHub) maybeEnrichTx(ctx context.Context, txid string) {
@@ -337,51 +504,16 @@ func (h *liveFeedHub) maybeEnrichTx(ctx context.Context, txid string) {
 		if gotID != txid {
 			return
 		}
-		var totalIn, totalOut int64
-		hasToken := len(tx.GetTokenEntries()) > 0
-		hasCovenant := false
-		for _, in := range tx.GetInputs() {
-			if s := in.GetSats(); s > 0 {
-				totalIn += s
-			}
-			if in.GetToken() != nil {
-				hasToken = true
-			}
-		}
-		for _, out := range tx.GetOutputs() {
-			if s := out.GetSats(); s > 0 {
-				totalOut += s
-			}
-			if out.GetToken() != nil {
-				hasToken = true
-			}
-			if len(out.GetStateRoot()) > 0 {
-				hasCovenant = true
-			}
-		}
-		var feePtr *string
-		if !tx.GetIsCoinbase() && totalIn >= totalOut {
-			f := strconv.FormatInt(totalIn-totalOut, 10)
-			feePtr = &f
-		}
-		statusStr := "unconfirmed"
-		if tx.GetBlock() != nil {
-			statusStr = "confirmed"
-		} else if tx.GetTxStatus() == chronikpb.TxStatus_TX_STATUS_FROZEN {
-			statusStr = "frozen"
-		}
-		meta := liveTxMeta{
-			TxID:             txid,
-			TotalOutputAtoms: strconv.FormatInt(totalOut, 10),
-			FeeAtoms:         feePtr,
-			Size:             tx.GetSize(),
-			HasToken:         hasToken,
-			HasCovenant:      hasCovenant,
-			IsCoinbase:       tx.GetIsCoinbase(),
-			TxStatus:         statusStr,
-		}
+		meta := summarizeTx(&tx, order)
 		h.mu.Lock()
 		h.cachePutLocked(txid, meta)
+		if i := slices.IndexFunc(h.waiting, func(tx liveTxMeta) bool { return tx.TxID == txid }); i >= 0 {
+			if h.waiting[i].Size == 0 && h.mempool != nil {
+				h.mempool.Bytes += uint64(meta.Size)
+			}
+			meta.TxStatus = h.waiting[i].TxStatus // Events are newer than the fetched copy.
+			h.waiting[i] = meta
+		}
 		if frame, ok := formatSSEFrame("tx_meta", meta); ok {
 			h.broadcastFrameLocked(frame)
 		}
@@ -416,7 +548,6 @@ func (h *liveFeedHub) handleMessage(ctx context.Context, msg *chronikpb.WsMsg) {
 		}
 		h.mu.Lock()
 		if ev.Type == "connected" {
-			h.lastBlockConnected = now
 			if h.cachedSnapshot != nil {
 				cp := *h.cachedSnapshot
 				cp.Height = &ev.Height
@@ -469,10 +600,30 @@ func (h *liveFeedHub) handleMessage(ctx context.Context, msg *chronikpb.WsMsg) {
 	if ev.Type == "added" {
 		h.recordTxRateLocked(now)
 	}
-	if ev.Type == "confirmed" && now.Sub(h.lastBlockConnected) < liveBlockSweepSuppress {
+	if len(h.changes) >= liveMaxChanges {
+		h.changes = slices.Delete(h.changes, 0, liveMaxChanges/2)
+	}
+	h.changes = append(h.changes, liveChange{at: now, ev: ev})
+	listed := h.changeLocked(ev)
+	if ev.Type == "confirmed" {
+		if listed {
+			if len(h.mined) == 0 {
+				time.AfterFunc(liveMinedBatch, func() {
+					h.mu.Lock()
+					defer h.mu.Unlock()
+					h.announceMinedLocked()
+				})
+			}
+			h.mined = append(h.mined, id)
+		}
 		h.mu.Unlock()
 		return
 	}
+	if ev.Type == "status" && !listed && h.mempool != nil {
+		h.mu.Unlock() // An older transaction, counted but not listed.
+		return
+	}
+	ev.Mempool = h.mempoolLocked()
 	sec := now.Unix()
 	if h.rateSec != sec {
 		h.rateSec = sec
@@ -493,6 +644,15 @@ func (h *liveFeedHub) handleMessage(ctx context.Context, msg *chronikpb.WsMsg) {
 
 	if ev.Type == "added" {
 		h.maybeEnrichTx(ctx, id)
+	}
+}
+
+func (h *liveFeedHub) broadcastState(ctx context.Context) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if ctx.Err() == nil {
+		h.announceMinedLocked()
+		h.broadcastFrameLocked(h.stateFramesLocked("stats"))
 	}
 }
 
@@ -582,7 +742,8 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 	h.nextAllowedConnectAt = time.Time{}
 	h.mu.Unlock()
 
-	h.refreshSnapshot(hubCtx)
+	h.refreshTip(hubCtx)
+	h.refreshMempool(hubCtx, time.Time{})
 
 	go func() {
 		defer socket.Close()
@@ -621,14 +782,12 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 			case <-hubCtx.Done():
 				return
 			case <-snapTicker.C:
-				snap := h.refreshSnapshot(hubCtx)
-				if snap != nil {
-					if frame, ok := formatSSEFrame("stats", snap); ok {
-						h.mu.Lock()
-						h.broadcastFrameLocked(frame)
-						h.mu.Unlock()
-					}
-				}
+				h.refreshTip(hubCtx)
+				h.refreshMempool(hubCtx, time.Time{})
+				h.broadcastState(hubCtx)
+			case minedAt := <-h.reread:
+				h.refreshMempool(hubCtx, minedAt)
+				h.broadcastState(hubCtx)
 			case <-epochTicker.C:
 				checkCtx, cancel := context.WithTimeout(hubCtx, 2*time.Second)
 				state, ok := h.proxy.ready(checkCtx)
@@ -689,14 +848,7 @@ func (p *chronikProxy) serveLiveFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.clients[client] = struct{}{}
-	var initialSnap *liveSnapshot
-	if h.cachedSnapshot != nil {
-		cp := *h.cachedSnapshot
-		cp.TPS10s = h.rollingTPSLocked(time.Now(), 10)
-		cp.Sampled = h.sampledThisSec
-		cp.ServerTimeMs = time.Now().UnixMilli()
-		initialSnap = &cp
-	}
+	initial := h.stateFramesLocked("snapshot")
 	h.mu.Unlock()
 
 	defer func() {
@@ -723,15 +875,8 @@ func (p *chronikProxy) serveLiveFeed(w http.ResponseWriter, r *http.Request) {
 		_ = controller.SetWriteDeadline(time.Time{})
 		return ok
 	}
-	if !write("retry: 5000\n: connected\n\n") {
+	if !write("retry: 5000\n: connected\n\n" + initial) {
 		return
-	}
-	if initialSnap != nil {
-		if frame, ok := formatSSEFrame("snapshot", initialSnap); ok {
-			if !write(frame) {
-				return
-			}
-		}
 	}
 
 	ctx, cancel := context.WithTimeout(r.Context(), liveMaxStreamAge)

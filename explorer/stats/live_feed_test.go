@@ -3,10 +3,14 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/binary"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
@@ -187,4 +191,240 @@ func TestLiveFeedSharedUpstreamAndKillSwitch(t *testing.T) {
 	}
 	readUntil(s1, "event: snapshot", "event: tx", "event: tx_meta", "event: block")
 	readUntil(s2, "event: snapshot", "event: tx", "event: block")
+}
+
+// liveNode is a Chronik node with a mempool the test controls.
+type liveNode struct {
+	*httptest.Server
+	mu           sync.Mutex
+	waiting      []*chronikpb.Tx
+	down         bool
+	mempoolReads int
+	send         chan *chronikpb.WsMsg
+}
+
+func newLiveNode(t *testing.T, waiting ...*chronikpb.Tx) (*liveNode, *httptest.Server) {
+	t.Helper()
+	const order = "native"
+	id, header, coinbase := testBindingAndHeader(t)
+	fixture := makeSyntheticChronik(t, id, header, coinbase, order)
+	t.Cleanup(fixture.Close)
+	n := &liveNode{waiting: waiting, send: make(chan *chronikpb.WsMsg, 512)}
+	n.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/unconfirmed-txs":
+			n.mu.Lock()
+			n.mempoolReads++
+			page, down := &chronikpb.TxHistoryPage{Txs: n.waiting}, n.down
+			n.mu.Unlock()
+			if down {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			writeProto(w, page)
+		case "/ws":
+			socket, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+			if err != nil {
+				return
+			}
+			defer socket.Close()
+			for range 2 {
+				if _, _, err := socket.ReadMessage(); err != nil {
+					return
+				}
+			}
+			for {
+				select {
+				case <-t.Context().Done():
+					return
+				case msg := <-n.send:
+					raw, _ := proto.Marshal(msg)
+					if socket.WriteMessage(websocket.BinaryMessage, raw) != nil {
+						return
+					}
+				}
+			}
+		default:
+			fixture.Config.Handler.ServeHTTP(w, r)
+		}
+	}))
+	origin, _ := url.Parse(n.URL)
+	index := fstest.MapFS{"index.html": {Data: []byte("<body></body>")}}
+	explorer := httptest.NewServer(newExplorerHandler(webConfig{
+		pinned: true, chronikOrigin: origin, binding: id.Binding, checkpointWire: id.BlockOne,
+		nodeHashOrder: order, networkLabel: "LOTUS", liveTraffic: true,
+	}, index, nil))
+	t.Cleanup(explorer.Close)
+	return n, explorer
+}
+
+func liveTxID(n int) []byte { return binary.BigEndian.AppendUint64(make([]byte, 24), uint64(n)) }
+
+func waitingTx(n int, status chronikpb.TxStatus) *chronikpb.Tx {
+	return &chronikpb.Tx{Txid: liveTxID(n), Size: 694, TxStatus: status, TimeFirstSeen: int64(n),
+		Inputs: []*chronikpb.TxInput{{Sats: 3000}}, Outputs: []*chronikpb.TxOutput{{Sats: 2000}}}
+}
+
+func liveTxMsg(kind chronikpb.TxMsgType, n int) *chronikpb.WsMsg {
+	return &chronikpb.WsMsg{MsgType: &chronikpb.WsMsg_Tx{Tx: &chronikpb.MsgTx{MsgType: kind, Txid: liveTxID(n)}}}
+}
+
+// openLive opens the stream and returns a reader of the next frame of a kind.
+func openLive(t *testing.T, explorer string) (next func(event string, out any), leave func()) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, explorer+"/api/v1/explorer/live-events", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("open live stream: %v %v", resp, err)
+	}
+	lines := bufio.NewScanner(resp.Body)
+	lines.Buffer(nil, 1<<20)
+	leave = func() { cancel(); resp.Body.Close() }
+	t.Cleanup(leave)
+	return func(event string, out any) {
+		t.Helper()
+		for lines.Scan() {
+			if lines.Text() != "event: "+event {
+				continue
+			}
+			lines.Scan()
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(lines.Text(), "data: ")), out); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		t.Fatalf("stream ended before %q: %v", event, lines.Err())
+	}, leave
+}
+
+func TestLiveFeedShowsWhatIsAlreadyWaiting(t *testing.T) {
+	node, explorer := newLiveNode(t,
+		waitingTx(1, chronikpb.TxStatus_TX_STATUS_FROZEN), waitingTx(2, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED))
+	id := func(n int) string { return hex.EncodeToString(liveTxID(n)) }
+
+	var next func(string, any)
+	// A visitor who reconnects gets the same list, without another node read.
+	for range 3 {
+		var leave func()
+		next, leave = openLive(t, explorer.URL)
+		var snap liveSnapshot
+		var waiting liveWaiting
+		next("snapshot", &snap)
+		next("waiting", &waiting)
+		if snap.Mempool == nil || *snap.Mempool != (liveMempool{2, 1388}) {
+			t.Fatalf("mempool %+v", snap.Mempool)
+		}
+		if len(waiting.Txs) != 2 || waiting.Txs[0].TxID != id(2) || waiting.Txs[0].TxStatus != "unconfirmed" ||
+			waiting.Txs[1].TxID != id(1) || waiting.Txs[1].TxStatus != "frozen" || waiting.Txs[1].TotalOutputAtoms != "2000" {
+			t.Fatalf("waiting %+v", waiting)
+		}
+		defer leave()
+	}
+	if node.mempoolReads != 1 {
+		t.Fatalf("one reading must serve every visitor, node read %d times", node.mempoolReads)
+	}
+
+	// One is mined, one stays, one arrives and is dropped.
+	node.send <- &chronikpb.WsMsg{MsgType: &chronikpb.WsMsg_Block{Block: &chronikpb.MsgBlock{
+		MsgType: chronikpb.BlockMsgType_BLK_CONNECTED, BlockHash: liveTxID(100), BlockHeight: 100}}}
+	node.send <- liveTxMsg(chronikpb.TxMsgType_TX_CONFIRMED, 99) // the block reward
+	node.send <- liveTxMsg(chronikpb.TxMsgType_TX_CONFIRMED, 1)
+	node.send <- liveTxMsg(chronikpb.TxMsgType_TX_ADDED_TO_MEMPOOL, 3)
+	node.send <- liveTxMsg(chronikpb.TxMsgType_TX_REMOVED_FROM_MEMPOOL, 3)
+	var ev liveTxEvent
+	if next("tx", &ev); ev.Type != "added" || ev.TxID != id(3) || ev.Mempool.TxCount != 2 {
+		t.Fatalf("added %+v %+v", ev, ev.Mempool)
+	}
+	if next("tx", &ev); ev.Type != "removed" || ev.Mempool.TxCount != 1 {
+		t.Fatalf("removed %+v %+v", ev, ev.Mempool)
+	}
+	var mined liveMined
+	if next("mined", &mined); len(mined.TxIDs) != 1 || mined.TxIDs[0] != id(1) || *mined.Mempool != (liveMempool{1, 694}) {
+		t.Fatalf("mined %+v %+v", mined, mined.Mempool)
+	}
+	later, _ := openLive(t, explorer.URL)
+	var waiting liveWaiting
+	if later("waiting", &waiting); len(waiting.Txs) != 1 || waiting.Txs[0].TxID != id(2) {
+		t.Fatalf("after the block %+v", waiting)
+	}
+}
+
+func TestHomeAndLiveShareOneMempoolReading(t *testing.T) {
+	origin, _ := url.Parse("http://127.0.0.1:1")
+	p := newChronikProxy(webConfig{pinned: true, chronikOrigin: origin, liveTraffic: true}, nil)
+	if p.mempool == nil || p.oracle.mempool != p.mempool || p.liveHub.proxy.mempool != p.mempool {
+		t.Fatal("/stats and /live must read the mempool through the same reader")
+	}
+}
+
+func TestLiveFeedBusyMempool(t *testing.T) {
+	txs := make([]*chronikpb.Tx, 4312)
+	for i := range txs {
+		txs[i] = waitingTx(i, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED)
+	}
+	node, explorer := newLiveNode(t, txs...)
+	next, _ := openLive(t, explorer.URL)
+	var snap liveSnapshot
+	var waiting liveWaiting
+	next("snapshot", &snap)
+	next("waiting", &waiting)
+	if snap.Mempool.TxCount != 4312 || len(waiting.Txs) != mempoolNewest ||
+		waiting.Txs[0].TxID != hex.EncodeToString(liveTxID(4311)) || waiting.Txs[249].TxID != hex.EncodeToString(liveTxID(4062)) {
+		t.Fatalf("%d waiting, %d listed", snap.Mempool.TxCount, len(waiting.Txs))
+	}
+	// A block takes all that are listed: older ones take their place.
+	node.mu.Lock()
+	node.waiting = txs[:4000]
+	node.mu.Unlock()
+	for i := 4000; i < 4312; i++ {
+		node.send <- liveTxMsg(chronikpb.TxMsgType_TX_CONFIRMED, i)
+	}
+	var mined liveMined
+	if next("mined", &mined); len(mined.TxIDs) != mempoolNewest {
+		t.Fatalf("%d mined", len(mined.TxIDs))
+	}
+	next("stats", &snap)
+	next("waiting", &waiting)
+	if snap.Mempool.TxCount != 4000 || len(waiting.Txs) != mempoolNewest || waiting.Txs[0].TxID != hex.EncodeToString(liveTxID(3999)) || node.mempoolReads != 2 {
+		t.Fatalf("after the block: %d waiting, %d listed, %d reads", snap.Mempool.TxCount, len(waiting.Txs), node.mempoolReads)
+	}
+}
+
+func TestLiveFeedMempoolUnavailable(t *testing.T) {
+	node, explorer := newLiveNode(t)
+	node.down = true
+	next, _ := openLive(t, explorer.URL)
+	snap := liveSnapshot{Mempool: &liveMempool{}}
+	if next("snapshot", &snap); snap.Mempool != nil {
+		t.Fatalf("an unread mempool must be null, got %+v", snap.Mempool)
+	}
+}
+
+// Events that arrive while the node builds its reply are newer than the reply.
+func TestLiveFeedEventsDuringMempoolRead(t *testing.T) {
+	var h *liveFeedHub
+	reads := 0
+	h = newLiveFeedHub(&chronikProxy{nodeHashOrder: "native", mempool: &mempoolReader{now: time.Now, read: func(context.Context) (*mempoolReading, error) {
+		reads++
+		for _, msg := range []*chronikpb.WsMsg{
+			liveTxMsg(chronikpb.TxMsgType_TX_ADDED_TO_MEMPOOL, 2), // already in the reply
+			liveTxMsg(chronikpb.TxMsgType_TX_ADDED_TO_MEMPOOL, 3),
+			liveTxMsg(chronikpb.TxMsgType_TX_CONFIRMED, 1),
+		} {
+			h.handleMessage(context.Background(), msg)
+		}
+		return &mempoolReading{count: 2, size: 1388, newest: []liveTxMeta{
+			{TxID: hex.EncodeToString(liveTxID(1)), Size: 694}, {TxID: hex.EncodeToString(liveTxID(2)), Size: 694}}}, nil
+	}}})
+	h.refreshMempool(context.Background(), time.Time{})
+	if len(h.waiting) != 2 || h.waiting[0].TxID != hex.EncodeToString(liveTxID(2)) || h.waiting[1].TxID != hex.EncodeToString(liveTxID(3)) || h.mempool.TxCount != 2 {
+		t.Fatalf("waiting %+v count %+v", h.waiting, h.mempool)
+	}
+	// The same reading must not be applied again over newer events.
+	h.handleMessage(context.Background(), liveTxMsg(chronikpb.TxMsgType_TX_REMOVED_FROM_MEMPOOL, 2))
+	h.refreshMempool(context.Background(), time.Time{})
+	if len(h.waiting) != 1 || h.mempool.TxCount != 1 || reads != 1 {
+		t.Fatalf("waiting %+v count %+v reads %d", h.waiting, h.mempool, reads)
+	}
 }

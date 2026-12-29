@@ -153,7 +153,12 @@ rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. Every chart's title links to its own page, `/charts/<id>` ([app/pages/charts/[id].vue](app/pages/charts/%5Bid%5D.vue), `chartDetail` in [src/analytics.ts](src/analytics.ts)), which shows a larger graph and all its values in an open table, newest first. The id is a metric's (`/charts/difficulty?range=30d`, with the same range parameters as `/stats`) or `block-time` or `block-transactions`, which cover the newest 100 blocks and reach further back with `?blocks=<count>`. Hashrate, difficulty and block interval are properties of blocks, so their charts read `/stats/history?interval=block` and put each point at a real block time ([Block series](../docs/lotus/explorer-api.md#block-series)); hour and day marks suit only counts per period, and a hashrate worked out inside one hour spikes when two blocks land seconds apart. Do not fold a chart's values under the chart: opening them there pushed the rest of the page around. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
-and rendering an unavailable state on `/live`). `/pool` shows the mining pool of one
+and rendering an unavailable state on `/live`). It shows the transactions already waiting when
+it opens, not only new ones: [stats/live_feed.go](stats/live_feed.go) sends every visitor the
+shared mempool reading behind the `/stats` figure ([stats/mempool.go](stats/mempool.go)), on
+connect and every 12 seconds, with the node's events applied in between. Visitors never cause
+node reads of their own. The stream carries the newest 250 transactions and the full count, and
+the page says how many of the total it shows. `/pool` shows the mining pool of one
 node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORER_NETWORKS`,
 e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
@@ -509,9 +514,9 @@ and the approved public testnet, and names that basis in the response
 `REWARD_SHARE` in [src/oracle.ts](src/oracle.ts); owner decisions 2026-12-23).
 The `/stats` `mempool` figure counts the node's Chronik `/unconfirmed-txs`
 page as it streams in (transactions and the sum of their sizes; reused for
-10 seconds) in [stats/mempool.go](stats/mempool.go). The node publishes no
+10 seconds, and shared with `/live`) in [stats/mempool.go](stats/mempool.go). The node publishes no
 minimum fee rate, so `min_fee_per_kb_atoms` is null. The Node dev server
-reports no mempool figure. The figure needs the node relay in front of Chronik
+reports no mempool figure, there or on `/live`. The figure needs the node relay in front of Chronik
 to allow `/unconfirmed-txs`; when the read fails the tile shows "—", and
 `tests/browser-live-economic.mjs` fails the deploy on either network. A payout outside the qualified output format leaves
 the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed

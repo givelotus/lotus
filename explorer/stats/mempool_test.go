@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-func TestCountMempoolPage(t *testing.T) {
+func TestDecodeMempoolPage(t *testing.T) {
 	page := &chronikpb.TxHistoryPage{NumPages: 1, NumTxs: 3, Txs: []*chronikpb.Tx{
 		{Txid: bytes.Repeat([]byte{1}, 32), Size: 225, Inputs: []*chronikpb.TxInput{{InputScript: bytes.Repeat([]byte{9}, 300)}}},
 		{Txid: bytes.Repeat([]byte{2}, 32), Size: 1000, TimeFirstSeen: 1797886200},
@@ -27,15 +27,15 @@ func TestCountMempoolPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	count, size, err := countMempool(bufio.NewReader(bytes.NewReader(raw)))
-	if err != nil || count != 3 || size != 71225 {
-		t.Fatalf("count %d size %d err %v", count, size, err)
+	got, err := decodeMempool(bufio.NewReader(bytes.NewReader(raw)), "native")
+	if err != nil || got.count != 3 || got.size != 71225 || len(got.newest) != 3 || got.newest[2].TxID != strings.Repeat("03", 32) {
+		t.Fatalf("reading %+v err %v", got, err)
 	}
-	if count, size, err := countMempool(bufio.NewReader(bytes.NewReader(nil))); err != nil || count != 0 || size != 0 {
-		t.Fatalf("empty mempool: %d %d %v", count, size, err)
+	if got, err := decodeMempool(bufio.NewReader(bytes.NewReader(nil)), "native"); err != nil || got.count != 0 || got.size != 0 {
+		t.Fatalf("empty mempool: %+v %v", got, err)
 	}
 	for _, cut := range []int{1, len(raw) / 2, len(raw) - 1} {
-		if _, _, err := countMempool(bufio.NewReader(bytes.NewReader(raw[:cut]))); err == nil {
+		if _, err := decodeMempool(bufio.NewReader(bytes.NewReader(raw[:cut])), "native"); err == nil {
 			t.Fatalf("truncated page at %d accepted", cut)
 		}
 	}
