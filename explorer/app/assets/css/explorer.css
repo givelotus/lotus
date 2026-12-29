@@ -161,7 +161,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .explorer-muted { color: var(--ui-ink-muted); font-size: .9rem; margin: 0; }
 .explorer-more { display: flex; justify-content: center; padding-block-start: .75rem; }
 
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; }
 .stat-tile { display: grid; align-content: start; gap: .2rem; padding: .85rem 1rem; }
 .stat-tile__label { color: var(--ui-ink-muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .stat-tile__value { font-size: 1.35rem; font-weight: 750; overflow-wrap: anywhere; }
