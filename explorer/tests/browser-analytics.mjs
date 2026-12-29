@@ -31,6 +31,7 @@ const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.p
 const waiting=JSON.parse(await readFile(new URL('./fixtures/waiting-tx.json',import.meta.url),'utf8'));
 const waitingRoute='/api/v1/explorer/transactions/by-id/'+waiting[''].txid+'/pending';
 const waitingTx={txid:'ab12'.repeat(16),total_output_atoms:'2000000',fee_atoms:'1000',size:694,has_token:false,has_covenant:false,is_coinbase:false,tx_status:'unconfirmed'};
+let liveStatus=200; // What the server answers the live stream with.
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
   .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>')
@@ -51,6 +52,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/v1/explorer/watch-events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.flushHeaders();return;}
   // One transaction was already waiting when the page opened.
   if(url.pathname==='/api/v1/explorer/live-events'){
+    if(liveStatus!==200){res.writeHead(liveStatus);res.end();return;}
     res.writeHead(200,{'Content-Type':'text/event-stream'});
     res.write('event: snapshot\ndata: '+JSON.stringify({height:block.height,block_id:block.block_id,block_time:Number(block.time),mempool:{tx_count:1,bytes:694},tps_10s:0,sampled:false,server_time_ms:0})+'\n\n'+
       'event: waiting\ndata: '+JSON.stringify({txs:[waitingTx]})+'\n\n');
@@ -229,6 +231,27 @@ async function verify(page, width, height, slow=false) {
   console.log(page.context().browser().browserType().name(),width+'x'+height,slow?'3G':'normal','passed',Date.now()-start+'ms');
 }
 
+// A restarting node makes the server refuse the stream: the page says it is
+// reconnecting, and recovers without a reload.
+async function verifyLiveRecovery(page) {
+  const badge=page.getByTestId('live-status-badge');
+  liveStatus=503;
+  try{
+    await page.goto(origin+'/live');
+    await badge.getByText('Reconnecting…').waitFor();
+    await page.evaluate(()=>{globalThis.notReloaded=true;});
+    await page.waitForResponse(res=>res.url().endsWith('/live-events')&&res.status()===503);
+    assert.equal(await badge.textContent().then(text=>text.trim()),'Reconnecting…');
+    liveStatus=404;
+    await badge.getByText('No live stream').waitFor();
+  }finally{liveStatus=200;}
+  await badge.getByText('Connected',{exact:true}).waitFor({timeout:45000});
+  await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('1 tx',{exact:true}).waitFor();
+  assert.equal(await page.locator('.live-activity__item').count(),1);
+  assert.equal(await page.evaluate(()=>globalThis.notReloaded),true);
+  console.log(page.context().browser().browserType().name(),'live stream recovery passed');
+}
+
 try{
   for (const engine of [chromium,webkit]) {
     const browser=await engine.launch();
@@ -238,6 +261,8 @@ try{
         const page=await context.newPage();
         try{await verify(page,width,height);}finally{await context.close();}
       }
+      const recovery=await browser.newContext();
+      try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{

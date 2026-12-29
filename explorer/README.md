@@ -160,7 +160,11 @@ it opens, not only new ones: [stats/live_feed.go](stats/live_feed.go) sends ever
 shared mempool reading behind the `/stats` figure ([stats/mempool.go](stats/mempool.go)), on
 connect and every 12 seconds, with the node's events applied in between. Visitors never cause
 node reads of their own. The stream carries the newest 250 transactions and the full count, and
-the page says how many of the total it shows. `/pool` shows the mining pool of one
+the page says how many of the total it shows. When the stream is refused or
+drops (a restarting node makes the server answer `503`), the page says it is reconnecting and
+retries by itself after 5 to 60 seconds, cut by a random part so open pages do not return
+together ([useLiveFeed.ts](app/composables/useLiveFeed.ts)). A `404` means no live stream; the
+page says so and keeps asking at the same pace. `/pool` shows the mining pool of one
 node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORER_NETWORKS`,
 e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the

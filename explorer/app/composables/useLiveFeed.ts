@@ -74,6 +74,10 @@ export interface LiveTxInspection {
 
 /** The server lists the newest 250 waiting transactions (mempoolNewest in stats/mempool.go). */
 export const MAX_WAITING_TXS = 250;
+/** Waits between attempts to reach the stream. Each is cut by a random part of
+ * its half, so pages that lost the server together do not return together. */
+const RETRY_MS = [5_000, 10_000, 20_000, 40_000, 60_000];
+
 const MAX_RECENT_BLOCKS = 8;
 
 function safeParse<T>(raw: string): T | null {
@@ -96,6 +100,8 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
   const metaByTxid = new Map<string, LiveTxMeta>();
 
   let source: EventSource | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let failures = 0;
 
   function setTxState(txid: string, state: LiveTxState) {
     if (waitingTxs.value.some(t => t.txid === txid)) {
@@ -127,15 +133,41 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
     waitingTxs.value = waitingTxs.value.map(t => t.txid === meta.txid ? { ...t, meta } : t);
   }
 
-  function connectStream(EventSourceImpl: typeof EventSource = EventSource) {
+  // The browser gives up on a stream for good when the server answers it with
+  // an error, as it does while its node restarts, and otherwise retries at the
+  // same moment on every page. So the page does its own retrying.
+  function retryLater(refused: boolean) {
+    disconnectStream();
+    const wait = RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)]! * (1 - Math.random() / 2);
+    retryTimer = setTimeout(() => { void (refused ? probe() : openStream()); }, wait);
+  }
+
+  /** Asks why the server refused: an EventSource does not tell. */
+  async function probe() {
+    const attempt = retryTimer;
+    const abort = new AbortController();
+    const code = await fetch(streamUrl(), { signal: abort.signal }).then(res => res.status, () => 0);
+    abort.abort();
+    if (retryTimer !== attempt) return;
+    if (code === 200) return openStream();
+    status.value = code === 404 ? 'error' : 'reconnecting';
+    retryLater(true);
+  }
+
+  const streamUrl = () => networkBase() + '/api/v1/explorer/live-events';
+
+  function connectStream() {
     disconnectStream();
     if (!explorer.state.config.liveTraffic) {
       status.value = 'disabled';
       return;
     }
     status.value = 'connecting';
-    const url = networkBase() + '/api/v1/explorer/live-events';
-    const es = new EventSourceImpl(url);
+    openStream();
+  }
+
+  function openStream() {
+    const es = new EventSource(streamUrl());
     source = es;
 
     es.addEventListener('open', () => {
@@ -145,7 +177,8 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
 
     es.addEventListener('error', () => {
       if (source !== es) return;
-      status.value = es.readyState === 2 ? 'error' : 'reconnecting';
+      status.value = 'reconnecting';
+      retryLater(es.readyState === 2);
     });
 
     es.addEventListener('snapshot', (ev: Event) => {
@@ -153,6 +186,13 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
       if (!data) return;
       snapshot.value = data;
       status.value = 'connected';
+      failures = 0;
+      // Events were missed before this, and the server cannot say what is
+      // waiting now: do not pass off the old list as current.
+      if (!data.mempool) {
+        waitingTxs.value = [];
+        callbacks.onWaiting?.([]);
+      }
       if (data.height && !recentBlocks.value.some(b => b.height === data.height)) {
         recentBlocks.value = [{
           height: data.height,
@@ -247,6 +287,8 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
   }
 
   function disconnectStream() {
+    if (retryTimer) clearTimeout(retryTimer);
+    retryTimer = null;
     if (source) {
       source.close();
       source = null;

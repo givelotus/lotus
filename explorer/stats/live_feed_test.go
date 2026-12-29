@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 	"time"
 
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
@@ -524,4 +525,166 @@ func TestLiveFeedReadsTheMempoolAfterSubscribing(t *testing.T) {
 	if snap.Mempool.TxCount != 0 || len(waiting.Txs) != 0 {
 		t.Fatalf("a mined transaction is still listed: %+v %+v", snap.Mempool, waiting)
 	}
+}
+
+// The visitor who started the connect left before it was done, and nobody else
+// came: the feed must not go on reading the node for no one.
+func TestLiveFeedStopsWhenNobodyIsLeft(t *testing.T) {
+	node, explorer := newLiveNode(t)
+	node.slow = 200 * time.Millisecond
+	ctx, leave := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer leave()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, explorer.URL, nil)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatal("the stream opened before the first reading")
+	}
+	h := node.proxy.liveHub
+	if !h.ensureUpstream(t.Context()) {
+		t.Fatal("the connect did not finish")
+	}
+	h.mu.Lock()
+	timer := h.idleTimer
+	h.mu.Unlock()
+	if timer == nil {
+		t.Fatal("the feed runs with no visitor and will not stop")
+	}
+	timer.Reset(0)
+	time.Sleep(100 * time.Millisecond)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.upstreamActive {
+		t.Fatal("the feed did not stop")
+	}
+}
+
+// The reader of a stream that was shut down must not shut down the next one.
+func TestLiveFeedOldReaderLeavesTheNextConnectAlone(t *testing.T) {
+	node, _ := newLiveNode(t)
+	h := node.proxy.liveHub
+	if !h.ensureUpstream(t.Context()) {
+		t.Fatal("no first connect")
+	}
+	h.mu.Lock()
+	h.teardownUpstreamLocked(false, false)
+	time.Sleep(100 * time.Millisecond) // The old reader fails and waits for the lock.
+	h.upstreamActive, h.upstreamCancel = true, func() {}
+	h.mu.Unlock()
+	time.Sleep(100 * time.Millisecond)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.upstreamActive {
+		t.Fatal("the old reader shut down the next connect")
+	}
+}
+
+func TestLiveFeedDoesNotWaitForAHangingMempoolRead(t *testing.T) {
+	node, explorer := newLiveNode(t)
+	node.slow = liveMempoolWait + 2*time.Second
+	started := time.Now()
+	next, _ := openLive(t, explorer.URL)
+	snap := liveSnapshot{Mempool: &liveMempool{}}
+	next("snapshot", &snap)
+	if waited := time.Since(started); waited > liveMempoolWait+time.Second || snap.Mempool != nil || snap.Height == nil {
+		t.Fatalf("waited %v, snapshot %+v", waited, snap)
+	}
+	// The read goes on, and its result is sent when it is there.
+	if next("stats", &snap); snap.Mempool == nil || time.Since(started) > node.slow+time.Second || node.mempoolReads != 1 {
+		t.Fatalf("after %v: %+v, %d reads", time.Since(started), snap.Mempool, node.mempoolReads)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A mempool that takes 7 seconds to read, for 5 minutes: the count stays, the
+// stream stays open and every other page can still read the node.
+func TestLiveFeedWithSlowMempoolReads(t *testing.T) {
+	id, header, coinbase := testBindingAndHeader(t)
+	fixture := makeSyntheticChronik(t, id, header, coinbase, "native")
+	t.Cleanup(fixture.Close)
+	synctest.Test(t, func(t *testing.T) {
+		origin, _ := url.Parse("http://node.test")
+		p := newChronikProxy(webConfig{pinned: true, chronikOrigin: origin, binding: id.Binding,
+			checkpointWire: id.BlockOne, nodeHashOrder: "native", liveTraffic: true}, nil)
+		var reading, overlapping atomic.Int32
+		p.client.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+			w := httptest.NewRecorder()
+			if r.URL.Path != "/unconfirmed-txs" {
+				fixture.Config.Handler.ServeHTTP(w, r)
+				return w.Result(), nil
+			}
+			if reading.Add(1) > 1 {
+				overlapping.Add(1)
+			}
+			defer reading.Add(-1)
+			select {
+			case <-r.Context().Done():
+				return nil, r.Context().Err()
+			case <-time.After(7 * time.Second):
+			}
+			writeProto(w, &chronikpb.TxHistoryPage{Txs: []*chronikpb.Tx{waitingTx(1, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED)}})
+			return w.Result(), nil
+		})
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer func() {
+			cancel()
+			time.Sleep(proxyRequestDeadline) // Let the last read end.
+		}()
+		h, visitor := p.liveHub, &liveClient{ch: make(chan string, liveClientQueueSize)}
+		h.refreshMempool(ctx, time.Time{})
+		node, ok := p.ready(ctx)
+		if !ok {
+			t.Fatal("the node is not ready")
+		}
+		h.upstreamActive, h.upstreamCancel, h.upstreamEpoch = true, cancel, node.state.Epoch
+		h.clients[visitor] = struct{}{}
+		go h.keepFresh(ctx)
+
+		// Meanwhile the home page asks for the count, and some give up early.
+		go func() {
+			for ctx.Err() == nil {
+				hurry, giveUp := context.WithTimeout(ctx, 3*time.Second)
+				p.mempool.stats(hurry)
+				giveUp()
+				time.Sleep(time.Second)
+			}
+		}()
+		pageFailures := 0
+		go func() {
+			for ctx.Err() == nil {
+				if _, ok := p.ready(ctx); !ok && ctx.Err() == nil {
+					pageFailures++
+				}
+				time.Sleep(time.Second)
+			}
+		}()
+
+		counts, checks := 0, 0
+		for end := time.After(5 * time.Minute); ; {
+			select {
+			case frame, open := <-visitor.ch:
+				if !open {
+					t.Fatalf("the stream closed after %d counts and %d checks", counts, checks)
+				}
+				if strings.HasPrefix(frame, "event: stats") {
+					if counts++; !strings.Contains(frame, `"mempool":{"tx_count":1,`) {
+						t.Fatalf("count %d is gone: %s", counts, frame)
+					}
+				} else {
+					checks++
+				}
+				continue
+			case <-end:
+			}
+			break
+		}
+		cancel()
+		synctest.Wait()
+		if counts < 15 || checks < 10 || pageFailures != 0 || overlapping.Load() != 0 {
+			t.Fatalf("%d counts, %d checks, %d failed page reads, %d overlapping mempool reads", counts, checks, pageFailures, overlapping.Load())
+		}
+	})
 }

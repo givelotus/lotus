@@ -42,6 +42,7 @@ const mempool = computed(() => feed.snapshot.value?.mempool ?? null);
 const listed = computed(() => feed.waitingTxs.value.slice(0, LIST_TXS));
 const mempoolDetail = computed(() => {
   if (mempool.value) return formatBytes(mempool.value.bytes);
+  if (feed.status.value === 'reconnecting') return 'Reconnecting…';
   return feed.snapshot.value || feed.status.value === 'error' ? 'Unavailable right now' : 'Loading…';
 });
 // Say so whenever the page shows fewer transactions than are waiting.
@@ -53,9 +54,12 @@ const partialNote = computed(() => {
   return `Listing the newest ${number(listed.value.length)} of ${number(total)} waiting transactions; `
     + (drawn < total ? `the scene above shows the newest ${number(drawn)}.` : 'the scene above shows them all.');
 });
+const offline = computed(() => feed.status.value === 'reconnecting' || feed.status.value === 'error');
 const emptyNote = computed(() => {
+  if (feed.status.value === 'error') return 'This explorer is not serving a live stream.';
+  if (feed.status.value === 'reconnecting') return 'Reconnecting to the live stream…';
   if (mempool.value?.tx_count === 0) return 'Quiet network — no transactions are waiting. New ones appear here as they arrive.';
-  return (feed.snapshot.value && !mempool.value) || feed.status.value === 'error'
+  return feed.snapshot.value && !mempool.value
     ? 'The waiting transactions are unavailable right now. New ones appear here as they arrive.'
     : 'Loading waiting transactions…';
 });
@@ -81,7 +85,7 @@ const statusLabel = computed(() => {
     case 'connected': return feed.snapshot.value?.sampled ? 'Connected · Sampled' : 'Connected';
     case 'connecting': return 'Connecting…';
     case 'reconnecting': return 'Reconnecting…';
-    case 'error': return 'Stream unavailable';
+    case 'error': return 'No live stream';
     default: return 'Disabled';
   }
 });
@@ -249,6 +253,9 @@ onBeforeUnmount(() => {
 
       <UiCard class="explorer-panel live-activity" bordered flat>
         <h3 class="explorer-panel__title">Recent live activity</h3>
+        <p v-if="offline && listed.length" class="live-activity__note" data-testid="live-stale-note">
+          Not live: these were waiting when the connection was lost.
+        </p>
         <p v-if="partialNote" class="live-activity__note" data-testid="live-partial-note">{{ partialNote }}</p>
         <p v-if="!listed.length" class="live-activity__note">{{ emptyNote }}</p>
         <ul v-else class="live-activity__list">
