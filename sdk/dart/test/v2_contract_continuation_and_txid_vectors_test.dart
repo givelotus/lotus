@@ -93,6 +93,26 @@ void main() {
         final baitB = 'bb' * 32;
         bool ownsRoot(String r) => r.toLowerCase() == owned;
 
+        for (final (value, expected) in [
+          (BigInt.zero, null),
+          (BigInt.one, customRules),
+        ]) {
+          expect(
+            inferTokenTransferRulesRoot(
+              hasToken: true,
+              value: value,
+              branches: [customRules, owned],
+              paths: const [
+                [0, 1],
+              ],
+              ownsRoot: ownsRoot,
+              universalStandardTransferRulesRootHex: universal,
+            ),
+            equals(expected),
+            reason: 'a token coin with value $value decided the rules',
+          );
+        }
+
         expect(
           inferTokenTransferRulesRoot(
             hasToken: true,

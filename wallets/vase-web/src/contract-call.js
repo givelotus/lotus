@@ -1885,14 +1885,28 @@ export async function prepareVerifiedContractCall({
   // Also check wallet's known token coins for transferRulesRoot so outputs with `{ recipient, asset }`
   // obey the token-output rule even when the token comes solely from wallet funding coins.
   // NEVER infer transfer rules from attacker-supplied intent.outputs[].branches.
+  // The wallet's coins may all come from a stranger, so this call can prove them wrong: real rules are
+  // on every contract coin of the token that has a value, and in the mint script that demands them.
+  const contradictedByThisCall = (tid, rules) =>
+    preparedInputs.some(
+      ({ coin }) =>
+        coin.tokenId?.toLowerCase() === tid &&
+        coin.value > 0n &&
+        !coin.branches.some((b) => b.toLowerCase() === rules),
+    ) ||
+    resolvedMintInputs.some(
+      (m) => m.tokenId.toLowerCase() === tid && !toHex(m.scriptBytes).includes(rules),
+    );
   for (const rawOut of intent.outputs ?? []) {
     const rawAsset = rawOut?.asset ?? rawOut?.tokenId;
     if (!rawAsset) continue;
     const tid = parseLotusTokenAsset(rawAsset, caip2).tokenId;
     if (!rawOut.branches && rawOut.recipient && !tokenRulesByTokenId.has(tid)) {
       if (typeof wallet.resolveTokenTransferRulesRoot === 'function') {
-        const walletRules = await wallet.resolveTokenTransferRulesRoot(tid);
-        if (walletRules) tokenRulesByTokenId.set(tid, walletRules.toLowerCase());
+        const walletRules = (await wallet.resolveTokenTransferRulesRoot(tid))?.toLowerCase();
+        if (walletRules && !contradictedByThisCall(tid, walletRules)) {
+          tokenRulesByTokenId.set(tid, walletRules);
+        }
       }
     }
   }
@@ -1948,6 +1962,9 @@ export async function prepareVerifiedContractCall({
   const nativeSurplusAtoms =
     contractInNative > requestedOutNative ? contractInNative - requestedOutNative : 0n;
 
+  // The fee and the final transaction must use the same rules for token change.
+  const tokenChangeRules = (tc) => tc.transferRulesRoot ?? tokenRulesByTokenId.get(tc.tokenId);
+
   // Step 4: Exact fee calculation function for any wallet funding shape.
   const feeForFundingShape = ({
     walletTokenCoins = [],
@@ -1964,14 +1981,15 @@ export async function prepareVerifiedContractCall({
       );
     }
 
-    const probeTokenChangeOutputs = tokenChanges.map((tc) => ({
-      value: tc.value,
-      tokenId: fromHex(tc.tokenId, 32),
-      branches: tc.transferRulesRoot
-        ? [fromHex(tc.transferRulesRoot, 32), ZERO_32]
-        : [ZERO_32],
-      paths: tc.transferRulesRoot ? [[0, 1]] : [[0]],
-    }));
+    const probeTokenChangeOutputs = tokenChanges.map((tc) => {
+      const rulesRoot = tokenChangeRules(tc);
+      return {
+        value: tc.value,
+        tokenId: fromHex(tc.tokenId, 32),
+        branches: rulesRoot ? [fromHex(rulesRoot, 32), ZERO_32] : [ZERO_32],
+        paths: rulesRoot ? [[0, 1]] : [[0]],
+      };
+    });
     const probeOutputs = [
       ...resolvedOutputs.map(toLotusOutput),
       ...probeTokenChangeOutputs,
@@ -2202,7 +2220,7 @@ export async function prepareVerifiedContractCall({
 
   // Step 6: Build token change outputs (by token-output rule!) + native change output.
   const tokenChangeOutputs = tokenChanges.map((tc) => {
-    const rulesRoot = tc.transferRulesRoot ?? tokenRulesByTokenId.get(tc.tokenId);
+    const rulesRoot = tokenChangeRules(tc);
     return {
       value: tc.value,
       tokenId: tc.tokenId,

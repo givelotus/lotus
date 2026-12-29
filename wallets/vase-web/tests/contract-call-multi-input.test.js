@@ -1884,3 +1884,97 @@ contract HolderWallet<owner: PublicKey> {
     assert.match(resp.error?.message ?? '', /artifact does not match its source: methods/i);
   });
 });
+
+// A9 / L6. Anybody can send the user a token coin with branches [stranger, user]: with value 0 for any
+// token, with value 1 for a token without transfer rules. It must not decide who can spend the user's tokens.
+test('A stranger\'s copy of a token coin never puts the stranger on the user\'s token outputs', async () => {
+  await withViteModules(async (mods) => {
+    const { contractCallMod, compilerGenericMod } = mods;
+    const { compileContract } = compilerGenericMod;
+    const stranger = '5a'.repeat(32);
+    const stranger2 = '5b'.repeat(32);
+    const standard = compileContract(STANDARD_TRANSFER_RULES_SOURCE, { contract: 'StandardTransferRules', bindings: {} });
+    const R = standard.policy.root;
+    const shop = compileContract(
+      'pragma edition "2026.2";\npragma optimizer "v2";\ncontract Shop { function take(n: Int) { require(n > 0); } }',
+      { contract: 'Shop', bindings: {} },
+    );
+    const TOKENS = `pragma edition "2026.2";
+pragma optimizer "v2";
+token Plain { function mint(amount: Amount) { require(amount > 0); } }
+token Ruled<rules: BranchRoot> {
+  function mint(amount: Amount) {
+    require(amount > 0);
+    for out in tx.outputs { if out.token_id == this.root { require(out.requires_branch(rules)); } }
+  }
+}`;
+    const plain = compileContract(TOKENS, { contract: 'Plain', bindings: {} });
+    const custom = 'c5'.repeat(32);
+    const ruled = compileContract(TOKENS, { contract: 'Ruled', bindings: { Ruled: { rules: custom } } });
+    const T = plain.policy.root;
+    const copy = (value, root = stranger, tokenId = T) => ({ value, tokenId, transferRulesRoot: root });
+    const coin = (value, rules, tokenId = T) => ({ value, tokenId, ...(rules ? { transferRulesRoot: rules } : {}) });
+
+    const run = async ({ tokenCoins, kind, tokenId = T, artifact }) => {
+      const shopTxid = 'e1'.repeat(32);
+      const txOutputsByTxid = new Map([
+        [shopTxid, [{ outIdx: 0, value: 400n, tokenId, branches: [shop.policy.root], paths: [[0]] }]],
+      ]);
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid });
+      const { prepareVerifiedContractCall } = contractCallMod;
+      const prepared = await prepareVerifiedContractCall({
+        intent: {
+          artifact: artifact ?? shop,
+          method: artifact ? 'mint' : 'take',
+          ...(kind === 'buy' ? { args: { n: 1 } } : {}),
+          contractInputs: kind === 'buy' ? [{ prevTxid: shopTxid, prevIndex: 0 }] : [],
+          ...(kind === 'mint' ? { mintInputs: [{ artifact, method: 'mint', args: {} }] } : {}),
+          outputs: [
+            {
+              value: 400n,
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, tokenId),
+              recipient: kind === 'pay' ? f.thirdPartyAddr : f.firstAddr,
+            },
+          ],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: f.wallet,
+        originSigner: null,
+        requestingOrigin: 'https://shop.test',
+      });
+      await prepared.execute({ broadcast: true });
+      const chain = { ...LOTUS_REGTEST, chainId: f.wallet.chainId };
+      const tx = decodeLotusTransaction(chain, hexToUint8(f.indexer.broadcasted.at(-1)));
+      return {
+        delta: prepared.summary.tokenDeltas.map((d) => d.deltaAtoms),
+        rules: tx.outputs
+          .filter((o) => o.tokenId)
+          .map((o) => (o.branches.length === 1 ? 'none' : uint8ToHex(o.branches[0]))),
+      };
+    };
+
+    const cases = [
+      ['pay, 0-value copy after the coin', { kind: 'pay', tokenCoins: [coin(1000n), copy(0n)] }, ['none', 'none'], [-400n]],
+      ['pay, 0-value copy before the coin', { kind: 'pay', tokenCoins: [copy(0n), coin(1000n)] }, ['none', 'none'], [-400n]],
+      ['pay, copies of two strangers', { kind: 'pay', tokenCoins: [copy(0n), copy(0n, stranger2), coin(1000n)] }, ['none', 'none'], [-400n]],
+      ['pay, the copy holds 1 atom', { kind: 'pay', tokenCoins: [copy(1n), coin(1000n)] }, ['none', 'none'], [-400n]],
+      ['pay, 1 atom came under the standard rules', { kind: 'pay', tokenCoins: [copy(1n, R), coin(1000n)] }, ['none', 'none'], [-400n]],
+      ['pay a standard-rules token, copy first', { kind: 'pay', tokenCoins: [copy(0n), coin(1000n, R)] }, [R, R], [-400n]],
+      ['pay a standard-rules token, no copy', { kind: 'pay', tokenCoins: [coin(1000n, R)] }, [R, R], [-400n]],
+      ['buy, the wallet holds only a 0-value copy', { kind: 'buy', tokenCoins: [copy(0n)] }, ['none'], [400n]],
+      ['buy, the wallet holds only a 1-atom copy', { kind: 'buy', tokenCoins: [copy(1n)] }, ['none'], [400n]],
+      ['mint, the wallet holds only a 1-atom copy', { kind: 'mint', artifact: plain, tokenCoins: [copy(1n)] }, ['none'], [400n]],
+      ['mint a token with its own rules', { kind: 'mint', artifact: ruled, tokenId: ruled.policy.root, tokenCoins: [copy(0n, stranger, ruled.policy.root), coin(5n, custom, ruled.policy.root)] }, [custom], undefined],
+    ];
+    const got = [];
+    for (const [label, input, , delta] of cases) {
+      const r = await run(input).catch((e) => ({ rules: [`refused: ${e.message}`] }));
+      got.push([label, r.rules, delta && r.delta]);
+      assert.ok(
+        !r.rules.includes(stranger) && !r.rules.includes(stranger2),
+        `${label}: the stranger must sign for the user's tokens`,
+      );
+    }
+    assert.deepEqual(got, cases.map(([label, , rules, delta]) => [label, rules, delta]));
+  });
+});

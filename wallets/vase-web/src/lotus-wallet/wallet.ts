@@ -14,6 +14,7 @@ import { lotusMainnetDescriptor } from "./mainnet-chain.js";
 import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   lotusHolderWalletProgram,
+  transferRulesOfTokenCoins,
 } from "./transfer-rules.js";
 import {
   deriveSlip13Identity,
@@ -2140,20 +2141,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
 
   /**
    * Look up the transfer rules root (e.g. StandardTransferRules) carried by this
-   * wallet's unspent coins of `tokenId`, syncing coins first if needed.
+   * wallet's unspent coins of `tokenId`. A copy of the token coin sent by a stranger
+   * does not count: see `transferRulesOfTokenCoins`.
    */
   async resolveTokenTransferRulesRoot(tokenId: string): Promise<string | undefined> {
     const normalized = normalizeTokenIdHex(tokenId);
-    const findInList = (list: readonly LotusCoin[]) =>
-      list.find((coin) => coin.state === "unspent" && coin.tokenId === normalized && coin.transferRulesRoot)
-        ?.transferRulesRoot;
-    const cached = findInList(this.coinList);
-    if (cached) return cached;
-    if (!this.discovered || this.coinList.length === 0) {
-      const { coins } = await this.readPaymentView();
-      return findInList(coins);
-    }
-    return undefined;
+    // The view that also funds the payment. A cached list can miss the wallet's newest coins and
+    // leave only the stranger's.
+    const { coins } = await this.readPaymentView();
+    return transferRulesOfTokenCoins(
+      coins.filter((coin) => coin.state === "unspent" && coin.tokenId === normalized)
+    );
   }
 
   /**

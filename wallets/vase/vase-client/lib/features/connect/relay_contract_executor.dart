@@ -700,6 +700,7 @@ class RelayContractCallExecutor {
 
       final inferredTokenRules = inferTokenTransferRulesRoot(
         hasToken: resolvedCoin.hasToken,
+        value: resolvedCoin.value,
         branches: [for (final b in resolvedCoin.branches) HEX.encode(b)],
         paths: resolvedCoin.paths,
         ownsRoot: ownsRoot,

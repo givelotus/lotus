@@ -419,3 +419,164 @@ test('A5 regtest: stamped ordinary XPI (flags=4) and ruled-token (flags=5) coins
     await node.stop();
   }
 });
+
+// A9 / L6. Anybody can send the user a coin [stranger, user] of any token, with value 0. The wallet used
+// to take the stranger's branch for the token's transfer rules, and the next tokens the user bought were
+// mined under a branch that only the stranger can sign for.
+test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Vase user buys or pays with', async () => {
+  const node = await startRegtestNodeWithChronik();
+  const vite = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  const wallets = [];
+  try {
+    const { LotusWallet, memoryLotusWalletStore } = await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts');
+    const { chronikLotusIndexer } = await vite.ssrLoadModule('/src/lotus-wallet/chronik.ts');
+    const net = await vite.ssrLoadModule('/src/lotus-wallet/network.ts');
+    const { prepareVerifiedContractCall } = await vite.ssrLoadModule('/src/contract-call.js');
+    const { compileContract } = await vite.ssrLoadModule('@givelotus/compiler/generic');
+    const { compileStandardContract } = await vite.ssrLoadModule('@givelotus/compiler/std');
+    const standardRules = compileStandardContract('std/tokens/standard-transfer-rules').artifact;
+    const { rpc } = node;
+    const chain = {
+      ...LOTUS_REGTEST,
+      chainId: (await rpc('getchainconfig')).chain.chainid,
+      genesisHash: await rpc('getblockhash', [0]),
+    };
+    const R = UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+    const secret = new Uint8Array(32).fill(5);
+    const program = lotusHolderWalletProgram(schnorr.getPublicKey(secret));
+    const stranger = uint8ToHex(lotusBranchLeaf(chain, program));
+    const strangerAddr = encodeLotusAddress(chain, 0, hexToUint8(stranger));
+    const friendProgram = lotusHolderWalletProgram(schnorr.getPublicKey(new Uint8Array(32).fill(6)));
+    const friendAddr = encodeLotusAddress(chain, 0, lotusBranchLeaf(chain, friendProgram));
+    const mine = async (blocks = 1) => {
+      const hashes = await rpc('generatetoaddress', [blocks, strangerAddr]);
+      await rpc('syncwithvalidationinterfacequeue');
+      return hashes;
+    };
+    const blocks = await mine(130);
+    const shop = compileContract(
+      'pragma edition "2026.2";\npragma optimizer "v2";\ncontract Shop { function take(n: Int) { require(n > 0); } }',
+      { contract: 'Shop', bindings: {} },
+    );
+    const out = (tokenId, value, branches) => ({
+      value,
+      ...(tokenId ? { tokenId: hexToUint8(tokenId) } : {}),
+      branches: branches.map(hexToUint8),
+      paths: [branches.map((_, i) => i)],
+    });
+    // One mined transaction of the stranger. `mint` is a token artifact when an output holds new tokens.
+    const send = async (outputs, mint) => {
+      const block = await rpc('getblock', [blocks.shift(), 2]);
+      const coinbase = decodeLotusTransaction(chain, hexToUint8(block.tx[0].hex));
+      const spent = outputs.reduce((sum, o) => (o.tokenId ? sum : sum + o.value), 0n);
+      const method = mint?.methods.find((m) => m.name === 'mint');
+      const tx = signAndEncode({
+        chain,
+        inputs: [
+          {
+            kind: 'spend',
+            prevTxid: lotusTransactionIdentities(chain, coinbase).txid,
+            prevIndex: 0,
+            sequence: 0xffffffff,
+            pathIndex: 0,
+            witnesses: [{ script: program, siblings: [], arguments: [null] }],
+          },
+          ...(mint
+            ? [
+                {
+                  kind: 'mint',
+                  tokenId: hexToUint8(mint.policy.root),
+                  witness: {
+                    script: hexToUint8(method.scriptHex),
+                    siblings: method.proof.map(hexToUint8),
+                    arguments: [],
+                  },
+                },
+              ]
+            : []),
+        ],
+        resolvedCoins: [coinbase.outputs[0], ...(mint ? [null] : [])],
+        outputs: [...outputs, out(null, coinbase.outputs[0].value - spent - 500_000n, [stranger])],
+        signers: [[secret], []],
+      });
+      await rpc('sendrawtransaction', [tx.rawHex]);
+      await mine();
+      return tx;
+    };
+
+    const cases = [
+      { label: 'no rules, 0-value copy', copy: [stranger, 0n] },
+      { label: 'no rules, 1-atom copy', copy: [stranger, 1n] },
+      { label: 'no rules, 1 atom under the standard rules', copy: [R, 1n] },
+      { label: 'standard rules, 0-value copy', rules: R, copy: [stranger, 0n] },
+    ];
+    for (const [i, { label, rules, copy }] of cases.entries()) {
+      const name = `CopyToken${i}`;
+      const token = compileContract(OPEN_MINT_TOKEN_SRC.replace('TestA5Token', name), { contract: name, bindings: {} });
+      const tokenId = token.policy.root;
+      const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
+      const wallet = await LotusWallet.create({
+        chainIdentifier: 'lotus-regtest',
+        seed: new Uint8Array(32).fill(40 + i),
+        checkpoint: { height: 1, hash: await rpc('getblockhash', [1]) },
+        indexer,
+        storeFor: () => memoryLotusWalletStore(),
+      });
+      wallets.push(wallet);
+      const addr = (await wallet.getReceiveAddress()).raw;
+      const root = net.lotusAddressRoot('regtest', addr);
+      const under = (r) => (rules ? [rules, r] : [r]);
+      const offer = await send(
+        [out(null, 50_000_000n, [root]), out(tokenId, 7_000n, under(shop.policy.root))],
+        token,
+      );
+      await send([out(tokenId, copy[1], [copy[0], root])], copy[1] > 0n ? token : undefined);
+
+      const asset = `${LOTUS_REGTEST_CAIP2}/lrc20:${tokenId}`;
+      const call = async (intent) => {
+        const prepared = await prepareVerifiedContractCall({
+          intent: { artifact: shop, method: 'take', contractInputs: [], ...intent },
+          caip2: LOTUS_REGTEST_CAIP2,
+          wallet,
+          originSigner: null,
+          requestingOrigin: 'https://shop.test',
+        });
+        const sent = await prepared.execute({ broadcast: true });
+        await mine();
+        const mined = await rpc('getrawtransaction', [wireTxidToRpcHex(sent.txid), true]);
+        assert.ok(mined.confirmations >= 1, `${label}: the transaction must be mined`);
+        for (const o of decodeLotusTransaction(chain, hexToUint8(mined.hex)).outputs) {
+          if (!o.tokenId) continue;
+          assert.ok(
+            !o.branches.some((b) => uint8ToHex(b) === stranger),
+            `${label}: ${o.value} of the user's tokens were mined under the stranger's key`,
+          );
+        }
+        return prepared.summary;
+      };
+
+      // Buy from the shop, then pay the tokens out in two steps: all of it stays the user's to spend.
+      const spend = rules
+        ? { path: [0, 1], witnesses: [{ artifact: standardRules, method: 'transfer', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] }
+        : { path: [0], witnesses: [{ artifact: shop, method: 'take', args: { n: 1 } }] };
+      const bought = await call({
+        contractInputs: [{ prevTxid: offer.rpcTxid, prevIndex: 1, spend }],
+        outputs: [{ value: 7_000n, asset, recipient: addr }],
+      });
+      assert.deepEqual(bought.tokenDeltas.map((d) => d.deltaAtoms), [7_000n], `${label}: the approval shows what the user gets`);
+      const own = 7_000n + copy[1];
+      assert.equal((await wallet.getTokenBalances()).get(tokenId), own, `${label}: balance`);
+      const paid = await call({ outputs: [{ value: 3_000n, asset, recipient: friendAddr }] });
+      assert.deepEqual(paid.tokenDeltas.map((d) => d.deltaAtoms), [-3_000n], `${label}: the approval shows what the user pays`);
+      await call({ outputs: [{ value: 4_000n, asset, recipient: addr }] });
+    }
+  } finally {
+    for (const wallet of wallets) wallet.dispose?.();
+    await vite.close();
+    await node.stop();
+  }
+});

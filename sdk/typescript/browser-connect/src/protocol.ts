@@ -3387,6 +3387,8 @@ export function drawContinuationBudget(
 
 export interface TokenRulesCoinLike {
   readonly tokenId?: string | null
+  /** Pass it whenever the coin is known: a token coin with value 0 proves nothing. */
+  readonly value?: bigint | number | string | null
   readonly branches?: ReadonlyArray<string> | null
   readonly paths?: ReadonlyArray<ReadonlyArray<number>> | null
 }
@@ -3397,7 +3399,8 @@ export interface TokenRulesCoinLike {
  * matches `universalStandardTransferRulesRoot`.
  *
  * Security invariant (B9): NEVER blindly trust `branches[0]` of an arbitrary
- * unowned page-supplied input coin as the token's transfer rules.
+ * unowned page-supplied input coin as the token's transfer rules. A coin with
+ * value 0 is ignored too: anybody can make one for any token, with any branches.
  */
 export function inferTokenTransferRulesRoot(
   coin: TokenRulesCoinLike | null | undefined,
@@ -3405,6 +3408,7 @@ export function inferTokenTransferRulesRoot(
   universalStandardTransferRulesRoot: string,
 ): string | undefined {
   if (!coin || !coin.tokenId) return undefined
+  if (coin.value !== undefined && coin.value !== null && BigInt(coin.value) <= 0n) return undefined
   if (!Array.isArray(coin.branches) || coin.branches.length !== 2) return undefined
   if (
     !Array.isArray(coin.paths) ||

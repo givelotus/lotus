@@ -63,6 +63,17 @@ test('inferTokenTransferRulesRoot trusts only wallet-owned or universal rules (B
   const baitA = 'aa'.repeat(32)
   const baitB = 'bb'.repeat(32)
   const ownsRoot = (r) => r.toLowerCase() === owned
+  for (const [value, expected] of [[0n, undefined], ['0', undefined], [1n, customRules]]) {
+    assert.equal(
+      inferTokenTransferRulesRoot(
+        { tokenId: 'cc'.repeat(32), value, branches: [customRules, owned], paths: [[0, 1]] },
+        ownsRoot,
+        universal,
+      ),
+      expected,
+      `a token coin with value ${value} decided the transfer rules`,
+    )
+  }
   assert.equal(
     inferTokenTransferRulesRoot(
       { tokenId: 'cc'.repeat(32), branches: [customRules, owned], paths: [[0, 1]] },

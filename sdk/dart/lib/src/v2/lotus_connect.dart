@@ -1021,15 +1021,19 @@ BigInt drawContinuationBudget({
 /// branch matches [universalStandardTransferRulesRootHex].
 ///
 /// Security invariant (B9): NEVER blindly trust `branches[0]` of an arbitrary
-/// unowned page-supplied input coin as the token's transfer rules.
+/// unowned page-supplied input coin as the token's transfer rules. A coin with
+/// [value] 0 is ignored too: anybody can make one for any token, with any
+/// branches. Pass [value] whenever the coin is known.
 String? inferTokenTransferRulesRoot({
   required bool hasToken,
   required List<String> branches,
   required List<List<int>> paths,
   required bool Function(String rootHex) ownsRoot,
   required String universalStandardTransferRulesRootHex,
+  BigInt? value,
 }) {
   if (!hasToken) return null;
+  if (value != null && value <= BigInt.zero) return null;
   if (branches.length != 2) return null;
   if (paths.length != 1 ||
       paths.single.length != 2 ||
