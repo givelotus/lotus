@@ -117,7 +117,7 @@
     "moreLinks": "Lotus 더 보기",
     "rapture": "Rapture 메신저",
     "research": "리서치",
-    "writing": "아티클",
+    "writing": "블로그",
     "history": "화폐와 Bitcoin의 역사",
     "gameplan": "로드맵",
     "community": "커뮤니티",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "아티클",
+    "metaTitle": "블로그",
     "metaDescription": "윤리적 화폐, 법정화폐, Bitcoin, Lotus, Rapture에 관한 에세이 모음.",
-    "heading": "아티클",
+    "heading": "블로그",
     "lead": "대부분의 사람은 자신이 쓸 돈을 선택할 수 있다고 생각해 본 적이 없습니다. 달러가 있고, 그게 전부인 듯 보이니까요. 이 에세이들은 화폐가 왜 윤리적 선택인지, Bitcoin이 어디서 한계에 부딪혔는지, 그리고 우리가 왜 Lotus와 Rapture를 만들었는지 차근차근 짚어 나갑니다.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "에세이를 찾을 수 없습니다",
-      "allWriting": "전체 글 목록",
+      "allWriting": "모든 블로그 글",
       "originalSource": "원문 보기"
     }
   },

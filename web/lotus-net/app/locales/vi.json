@@ -117,7 +117,7 @@
     "moreLinks": "Thêm về Lotus",
     "rapture": "Rapture Messenger",
     "research": "Nghiên cứu",
-    "writing": "Bài viết",
+    "writing": "Blog",
     "history": "Lịch sử tiền tệ & Bitcoin",
     "gameplan": "Lộ trình",
     "community": "Cộng đồng",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Bài viết",
+    "metaTitle": "Blog",
     "metaDescription": "Các bài tiểu luận về tiền tệ đạo đức, tiền pháp định, Bitcoin, Lotus và Rapture.",
-    "heading": "Bài viết",
+    "heading": "Blog",
     "lead": "Hầu hết mọi người chưa từng nghĩ mình có quyền chọn loại tiền để dùng. Có đồng đô la, và thế là xong. Loạt bài này đi qua lý do tiền tệ là một lựa chọn đạo đức, nơi Bitcoin chạm giới hạn, và vì sao chúng tôi xây dựng Lotus cùng Rapture.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Không tìm thấy bài viết",
-      "allWriting": "Tất cả bài viết",
+      "allWriting": "Tất cả bài viết blog",
       "originalSource": "Đọc nguồn gốc"
     }
   },

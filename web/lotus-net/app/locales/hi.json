@@ -117,7 +117,7 @@
     "moreLinks": "Lotus से और भी",
     "rapture": "Rapture मैसेंजर",
     "research": "शोध",
-    "writing": "लेख",
+    "writing": "ब्लॉग",
     "history": "मुद्रा और Bitcoin का इतिहास",
     "gameplan": "कार्ययोजना",
     "community": "समुदाय",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "लेखन",
+    "metaTitle": "ब्लॉग",
     "metaDescription": "नैतिक धन, फ़िएट मुद्रा, Bitcoin, Lotus और Rapture पर निबंध।",
-    "heading": "लेखन",
+    "heading": "ब्लॉग",
     "lead": "ज़्यादातर लोग कभी यह नहीं सोचते कि उनके पास यह चुनने का विकल्प है कि वे कौन-सा पैसा इस्तेमाल करें। डॉलर है, और बस वही लगता है। ये निबंध पड़ताल करते हैं कि पैसा एक नैतिक निर्णय क्यों है, Bitcoin कहाँ सीमाओं से टकराया, और हमने Lotus व Rapture क्यों बनाए।",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "निबंध नहीं मिला",
-      "allWriting": "सभी लेख",
+      "allWriting": "सभी ब्लॉग पोस्ट",
       "originalSource": "मूल स्रोत पढ़ें"
     }
   },

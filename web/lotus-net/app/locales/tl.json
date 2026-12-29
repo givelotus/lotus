@@ -117,7 +117,7 @@
     "moreLinks": "Higit pa mula sa Lotus",
     "rapture": "Rapture Messenger",
     "research": "Pananaliksik",
-    "writing": "Mga Sulatin",
+    "writing": "Blog",
     "history": "Kasaysayan ng Pera at Bitcoin",
     "gameplan": "Plano",
     "community": "Komunidad",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Mga Sulatin",
+    "metaTitle": "Blog",
     "metaDescription": "Mga sanaysay tungkol sa etikal na pera, fiat currency, Bitcoin, Lotus, at Rapture.",
-    "heading": "Mga Sulatin",
+    "heading": "Blog",
     "lead": "Karamihan sa mga tao ay hindi kailanman nag-iisip na may pagpipilian sila sa perang ginagamit nila. May dolyar, at parang hanggang doon na lang. Tinatalakay ng mga sanaysay na ito kung bakit isang etikal na desisyon ang pera, saan umabot sa hangganan ang Bitcoin, at bakit namin binuo ang Lotus at Rapture.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Hindi nahanap ang sanaysay",
-      "allWriting": "Lahat ng sulatin",
+      "allWriting": "Lahat ng post sa blog",
       "originalSource": "Basahin ang orihinal na pinagmulan"
     }
   },
