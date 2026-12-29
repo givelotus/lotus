@@ -52,6 +52,8 @@ type economicSeries struct {
 	Items            []economicBucket `json:"items"`
 	Points           []blockPoint     `json:"points,omitzero"` // interval=block only
 	Totals           economicTotals   `json:"totals"`
+	Supply           *chainSupply     `json:"supply"`  // null until known back to genesis
+	Rewards          *blockRewards    `json:"rewards"` // of the as_of block
 }
 
 type economicSources struct {
@@ -60,28 +62,28 @@ type economicSources struct {
 }
 
 type economicBucket struct {
-	BucketStart              string  `json:"bucket_start"`
-	FirstHeight              string  `json:"first_height"`
-	LastHeight               string  `json:"last_height"`
-	FirstTime                string  `json:"first_time"`
-	LastTime                 string  `json:"last_time"`
-	BlockCount               string  `json:"block_count"`
-	PricedBlockCount         string  `json:"priced_block_count"`
-	WorkKnownBlocks          string  `json:"work_known_blocks"`
-	PayoutKnownBlocks        string  `json:"payout_known_blocks"`
-	BurnKnownBlocks          string  `json:"burn_known_blocks"`
-	ExpectedWork             *string `json:"expected_work"`
-	GrossCoinbasePayoutAtoms *string `json:"gross_coinbase_payout_atoms"`
-	ExplicitBurnAtoms        *string `json:"explicit_burn_atoms"`
-	SumDifficultyScaled      *string `json:"sum_difficulty_scaled"`
-	Hashrate                 any     `json:"hashrate_hs"` // as of the last block
-	NonCoinbaseTxCount       string  `json:"non_coinbase_tx_count"`
-	Provisional              bool    `json:"provisional"`
+	BucketStart              string        `json:"bucket_start"`
+	FirstHeight              string        `json:"first_height"`
+	LastHeight               string        `json:"last_height"`
+	FirstTime                string        `json:"first_time"`
+	LastTime                 string        `json:"last_time"`
+	BlockCount               string        `json:"block_count"`
+	PricedBlockCount         string        `json:"priced_block_count"`
+	WorkKnownBlocks          string        `json:"work_known_blocks"`
+	PayoutKnownBlocks        string        `json:"payout_known_blocks"`
+	BurnKnownBlocks          string        `json:"burn_known_blocks"`
+	ExpectedWork             *string       `json:"expected_work"`
+	GrossCoinbasePayoutAtoms *string       `json:"gross_coinbase_payout_atoms"`
+	ExplicitBurnAtoms        *string       `json:"explicit_burn_atoms"`
+	SumDifficultyScaled      *string       `json:"sum_difficulty_scaled"`
+	Hashrate                 any           `json:"hashrate_hs"` // as of the last block
+	NonCoinbaseTxCount       string        `json:"non_coinbase_tx_count"`
+	Provisional              bool          `json:"provisional"`
+	Supply                   *bucketSupply `json:"supply"`
 }
 
 // Lifetime totals reconcile the canonical prefix from genesis through as_of.
-// They are never labeled supply or protocol burn totals. Full accounting is
-// unavailable without authenticated subsidy, expiry and fee-allocation data.
+// They are never labeled supply or protocol burn totals: see chainSupply.
 type economicTotals struct {
 	BlockCount               string  `json:"block_count"`
 	PricedBlockCount         string  `json:"priced_block_count"`
@@ -160,7 +162,7 @@ func (s store) economicHistory(ctx context.Context, q economicQuery) (economicSe
 	disp := displayIdentity(s.id, order)
 	result := economicSeries{Profile: disp.Profile, Genesis: disp.Binding.Genesis, SigningChain: disp.Binding.ChainID, IndexProfile: disp.Binding.IndexProfile, BlockOne: disp.BlockOne,
 		From: q.from.Format(economicLayout), To: q.to.Format(economicLayout), Interval: q.interval, DifficultyScale: strconv.FormatInt(difficultyScale, 10), Items: make([]economicBucket, 0),
-		Accounting: "header_timestamp_buckets; genesis_excluded_from_price_work_and_payout; gross_plain_native_coinbase_payout_not_subsidy_or_miner_share; explicit_native_burn_outputs_only; other_supply_burn_issuance_and_allocation_unqualified; empty_time_buckets_omitted"}
+		Accounting: "header_timestamp_buckets; genesis_excluded_from_price_work_and_payout; gross_plain_native_coinbase_payout_not_subsidy_or_miner_share; explicit_native_burn_outputs_only; supply_includes_rewards_too_recent_to_spend; empty_time_buckets_omitted"}
 	err := pgx.BeginTxFunc(ctx, s.db, readOnly, func(tx pgx.Tx) error {
 		v, err := s.load(ctx, tx, false)
 		if err != nil {
@@ -198,6 +200,9 @@ FROM lotus_stats.economic_totals WHERE slot=$1`, v.activeSlot).Scan(&t.BlockCoun
 		}
 		if t.BlockCount != strconv.FormatInt(v.tipHeight+1, 10) {
 			return errors.New("economic aggregates do not cover published height")
+		}
+		if result.Supply, result.Rewards, err = readSupply(ctx, tx, v.activeSlot, v.tipHeight); err != nil {
+			return err
 		}
 		if q.interval == intervalBlock {
 			result.Points, err = readPoints(ctx, tx, v.activeSlot, q)
@@ -273,6 +278,11 @@ GROUP BY bucket ORDER BY bucket`, slot, q.from.Unix()/3600, q.to.Unix()/3600, wi
 	}
 	if err := rows.Err(); err != nil {
 		return err
+	}
+	if result.Supply != nil {
+		if err := readBucketSupply(ctx, tx, slot, q, width, result.Items); err != nil {
+			return err
+		}
 	}
 	ending := make(map[uint64]*economicBucket, len(result.Items))
 	for i := range result.Items {

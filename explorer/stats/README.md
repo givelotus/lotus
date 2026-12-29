@@ -45,7 +45,7 @@ needs `USAGE` on `lotus_stats` and `SELECT, INSERT, UPDATE, DELETE` only on
 `state`, `blocks`, `daily`, `economic_hourly` and `economic_totals`. Keep
 reference observation ingestion credentials separate (see [sources.md](sources.md)). Run `/tmp/lotus-stats serve` with a separate DSN that has only
 `USAGE` on the schema and `SELECT` on `lotus_stats.state` and
-`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, height, timestamp_seconds, bits)` on `lotus_stats.blocks`, plus `SELECT` on `source_state`, `source_observations`,
+`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, height, timestamp_seconds, utc_hour, bits, gross_payout_atoms, subsidy_atoms, protocol_burn_atoms, output_burn_atoms, miner_atoms, staker_atoms, treasury_atoms, issued_total_atoms, protocol_burned_total_atoms, output_burned_total_atoms)` on `lotus_stats.blocks`, plus `SELECT` on `source_state`, `source_observations`,
 and `source_health`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
@@ -120,8 +120,7 @@ to the explicit-burn category; token burns, fees, expiry and underclaim are not
 assigned to it. A legacy output (a script, no branches or paths), such as the
 one in the second transaction of the reset testnet's genesis block, is not a
 native coin: it adds nothing to explicit burn, and a coinbase that pays one has
-an unknown plain-native payout. The active public testnet source does not establish the full
-monetary accounting or reward allocation: these broader metrics remain unknown.
+an unknown plain-native payout.
 
 To qualify a block's explicit-burn total, every transaction/output must be
 verified. Bounded traversal supports up to 16 transactions and 512 outputs per
@@ -165,6 +164,41 @@ even for an empty requested time range, and distinguishes explicit native burn
 from cumulative protocol burn. A read-only consumer must independently compare
 identity, freshness and the anchor with the qualified live source before calling
 a stored revision current.
+
+### Supply
+
+[supply.go](supply.go) works out each block's subsidy with the consensus rule,
+which is the same on every network: only the genesis work differs, and it comes
+from the genesis block's own `bits`. The rule is tested against
+`tools/lotus-v2-reference/vectors/issuance_vectors.json`. For each block:
+
+- fees = what its transactions spent less what they paid
+- protocol burns = subsidy + fees - coinbase payout
+- supply change = subsidy - protocol burns - burn outputs
+
+The inputs are the block totals of the node's `/block/<height>` and the
+coinbase's outputs. A coinbase that takes more than its subsidy and fees is an
+error, and the supply stays unknown from that block on.
+
+Every block row holds its own amounts, the state the next subsidy depends on and
+exact running totals from genesis. A row is only filled after the one before it,
+so a filled tip proves that nothing is missing, and a reorganization removes the
+totals with the blocks. Until the tip is filled, `supply` and `rewards` are null
+in every response.
+
+A database from before these columns is filled in place, in the slot being
+served, up to 256 blocks per poll and at most 8 seconds: every other statistic
+stays available and current meanwhile. The log says `supply: filled blocks ...`,
+and the last batch publishes a new revision. Blocks published while a read
+failed are filled the same way.
+
+Who a coinbase paid is node policy, not a consensus rule, so `splitCoinbase`
+reads it from the outputs and answers unknown for any shape it does not
+recognize. Once staking rewards start, the miner's part falls from about 75% to
+about 50% and `staker_atoms` shows the difference. If a treasury vote replaces
+the default slate, the split becomes unknown until this function learns it.
+One pool block could be misread: a last worker without a pool fee after it, paid
+exactly a quarter of the block, looks like a staking reward.
 
 ### Upgrade and operational recovery
 

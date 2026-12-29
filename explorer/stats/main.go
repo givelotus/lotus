@@ -128,6 +128,14 @@ func run(ctx context.Context, args []string) error {
 			if err != nil && !errors.Is(err, errOtherWriter) {
 				log.Printf("reconcile: %v", err)
 			}
+			if err == nil {
+				batch, cancel := context.WithTimeout(ctx, 8*time.Second)
+				err := backfillSupply(batch, db, upstream)
+				cancel()
+				if err != nil {
+					log.Printf("supply: %v", err)
+				}
+			}
 			select {
 			case <-ctx.Done():
 				return nil

@@ -59,6 +59,22 @@ ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS expected_work numeric(78
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS difficulty_scaled numeric(96,0) CHECK (difficulty_scaled >= 0);
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS gross_payout_atoms numeric(78,0) CHECK (gross_payout_atoms >= 0);
 ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS explicit_burn_atoms numeric(78,0) CHECK (explicit_burn_atoms >= 0);
+-- Supply facts: filled together, in height order from genesis, for blocks new
+-- and old. A block without them has null in all of these; one with them has a
+-- null miner, staker and treasury when its coinbase does not show the split.
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS fees_atoms numeric(78,0) CHECK (fees_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS subsidy_atoms numeric(78,0) CHECK (subsidy_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS protocol_burn_atoms numeric(78,0) CHECK (protocol_burn_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS output_burn_atoms numeric(78,0) CHECK (output_burn_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS miner_atoms numeric(78,0) CHECK (miner_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS staker_atoms numeric(78,0) CHECK (staker_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS treasury_atoms numeric(78,0) CHECK (treasury_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS bootstrap_reserve_atoms numeric(78,0) CHECK (bootstrap_reserve_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS reference_work numeric(96,0) CHECK (reference_work > 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS issued_total_atoms numeric(78,0) CHECK (issued_total_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS protocol_burned_total_atoms numeric(78,0) CHECK (protocol_burned_total_atoms >= 0);
+ALTER TABLE lotus_stats.blocks ADD COLUMN IF NOT EXISTS output_burned_total_atoms numeric(78,0) CHECK (output_burned_total_atoms >= 0);
+CREATE INDEX IF NOT EXISTS stats_block_no_supply ON lotus_stats.blocks (slot, height) WHERE issued_total_atoms IS NULL;
 CREATE INDEX IF NOT EXISTS stats_block_hour_height ON lotus_stats.blocks (slot, utc_hour, height) INCLUDE (timestamp_seconds);
 CREATE INDEX IF NOT EXISTS stats_block_time ON lotus_stats.blocks (slot, timestamp_seconds);
 CREATE TABLE IF NOT EXISTS lotus_stats.economic_hourly (

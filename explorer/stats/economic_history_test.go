@@ -81,6 +81,14 @@ type economicFixture struct {
 	enabled       bool
 	hashOrder     string
 	coinbaseAtOne []uint64
+	// money answers a block's totals and what its coinbase paid; false is a
+	// node that does not answer.
+	money func(block) (blockMoney, bool)
+}
+
+type blockMoney struct {
+	spent, sent, burned int64
+	paid                []paidOutput
 }
 
 func (f *economicFixture) urlHash(digestHex string) string {
@@ -89,6 +97,20 @@ func (f *economicFixture) urlHash(digestHex string) string {
 		order = defaultNodeHashOrder
 	}
 	return convertNodeHash(digestHex, order)
+}
+
+func (f *economicFixture) paidBy(b block) []paidOutput {
+	if f.money == nil {
+		return nil
+	}
+	m, _ := f.money(b)
+	return m.paid
+}
+
+func (f *economicFixture) setMoney(money func(block) (blockMoney, bool)) {
+	f.fake.mu.Lock()
+	defer f.fake.mu.Unlock()
+	f.money = money
 }
 
 func (f *economicFixture) set(chain []block, mutation string, enabled bool) {
@@ -126,6 +148,27 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if height, ok := strings.CutPrefix(r.URL.Path, "/block/"); ok {
+		for _, b := range f.fake.blocks {
+			if f.money == nil || strconv.FormatInt(b.height, 10) != height {
+				continue
+			}
+			if m, ok := f.money(b); ok {
+				var paid int64
+				for _, o := range m.paid {
+					paid += o.amount
+				}
+				writeProto(w, &chronikpb.Block{BlockInfo: &chronikpb.BlockInfo{
+					Hash: mustHex(b.hash), Height: int32(b.height), NBits: fixtureBits,
+					SumInputSats: strconv.FormatInt(m.spent, 10), SumNormalOutputSats: strconv.FormatInt(m.sent, 10),
+					SumCoinbaseOutputSats: strconv.FormatInt(paid, 10), SumBurnedSats: strconv.FormatInt(m.burned, 10),
+				}})
+				return
+			}
+		}
+		http.NotFound(w, r)
+		return
+	}
 	if r.URL.Query().Get("snapshot_token") != token {
 		http.Error(w, "stale", 409)
 		return
@@ -156,6 +199,9 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				rec := jsonTxSummaryToPB(fixtureTx(b, idx, tip.height))
 				if idx == 0 && b.height == 1 && len(f.coinbaseAtOne) > 0 {
 					rec.OutputCount = uint32(len(f.coinbaseAtOne))
+				}
+				if paid := f.paidBy(b); idx == 0 && paid != nil {
+					rec.OutputCount = uint32(len(paid))
 				}
 				items = append(items, rec)
 			}
@@ -212,6 +258,17 @@ func (f *economicFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 					for i, value := range f.coinbaseAtOne {
 						out := proto.Clone(rec).(*chronikpb.LotusOutputRecord)
 						out.OutIdx, out.Value = uint32(i), value
+						items = append(items, out)
+					}
+				}
+				if paid := f.paidBy(b); idx == 0 && paid != nil {
+					items = make([]*chronikpb.LotusOutputRecord, 0, len(paid))
+					for i, o := range paid {
+						out := proto.Clone(rec).(*chronikpb.LotusOutputRecord)
+						out.OutIdx, out.Value = uint32(i), uint64(o.amount)
+						if o.branch != "" {
+							out.Branches = [][]byte{mustHex(o.branch)}
+						}
 						items = append(items, out)
 					}
 				}

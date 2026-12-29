@@ -62,6 +62,7 @@ type plan struct {
 	source              observation
 	observed, validated time.Time
 	economic            map[int64]economicFact
+	supply              []supplyFact // Ascending from ancestor+1; may stop early.
 }
 
 func (s store) init(ctx context.Context) error { return s.initManaged(ctx, "") }
@@ -319,6 +320,13 @@ func (s store) publish(ctx context.Context, old state, p plan) error {
 		slot, workHeight, workHash := current.workPosition()
 		if height != workHeight || hash != workHash {
 			if err := replaceSuffix(ctx, tx, slot, p.ancestor, p.suffix, p.economic); err != nil {
+				return err
+			}
+			// Without supply facts the blocks are still published, and
+			// backfillSupply completes them.
+			if _, err := storeSupply(ctx, tx, slot, p.supply); errors.Is(err, errSupplyFacts) {
+				log.Printf("supply: %v", err)
+			} else if err != nil {
 				return err
 			}
 		}

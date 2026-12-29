@@ -134,7 +134,7 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 GRANT USAGE ON SCHEMA lotus_stats TO lotus_stats_ingest, lotus_stats_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON lotus_stats.state, lotus_stats.blocks, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_ingest;
 GRANT SELECT ON lotus_stats.state, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_reader;
-GRANT SELECT (slot, height, timestamp_seconds, bits) ON lotus_stats.blocks TO lotus_stats_reader;
+GRANT SELECT (slot, height, timestamp_seconds, utc_hour, bits, gross_payout_atoms, subsidy_atoms, protocol_burn_atoms, output_burn_atoms, miner_atoms, staker_atoms, treasury_atoms, issued_total_atoms, protocol_burned_total_atoms, output_burned_total_atoms) ON lotus_stats.blocks TO lotus_stats_reader;
 GRANT SELECT ON lotus_stats.source_state, lotus_stats.source_observations, lotus_stats.source_health TO lotus_stats_reader;
 `); err != nil {
 		t.Fatal(err)
@@ -390,7 +390,7 @@ func waitForStats(t *testing.T, ctx context.Context, subject string, ready func(
 func TestPostgresManagedRoles(t *testing.T) {
 	pg := newTestPostgres(t)
 	admin := pg.open(t, fixtureAdmin)
-	upstream, _ := economicTestSource(t)
+	upstream, fixture := economicTestSource(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	if _, err := admin.Exec(ctx, `CREATE ROLE lotus_stats_owner LOGIN; REVOKE ALL ON DATABASE lotus_stats_test FROM PUBLIC; GRANT CONNECT,CREATE ON DATABASE lotus_stats_test TO lotus_stats_owner; CREATE ROLE lotus_stats_stage_chain LOGIN; GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_stage_chain;`); err != nil {
@@ -464,6 +464,45 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if err != nil || again.Revision != series.Revision || again.SourceRevision != series.SourceRevision {
 		t.Fatalf("idempotent migration changed revision: %+v %v", again, err)
 	}
+
+	// An existing database: blocks without supply columns, and a reader granted
+	// only the columns it had then. The next init adds both.
+	columns, err := pgx.CollectRows(must(owner.db.Query(ctx, `SELECT column_name FROM information_schema.columns WHERE table_schema='lotus_stats' AND table_name='blocks'
+AND (column_name LIKE '%total_atoms' OR column_name IN ('fees_atoms','subsidy_atoms','protocol_burn_atoms','output_burn_atoms','miner_atoms','staker_atoms','treasury_atoms','bootstrap_reserve_atoms','reference_work'))`)), pgx.RowTo[string])
+	if err != nil || len(columns) != 12 {
+		t.Fatalf("supply columns: %v %v", columns, err)
+	}
+	for _, column := range columns {
+		if _, err := owner.db.Exec(ctx, "ALTER TABLE lotus_stats.blocks DROP COLUMN "+column); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := owner.db.Exec(ctx, `REVOKE ALL ON lotus_stats.blocks FROM lotus_stats_stage_reader; GRANT SELECT(slot,height,timestamp_seconds,bits) ON lotus_stats.blocks TO lotus_stats_stage_reader`); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.initManaged(ctx, "stage"); err != nil {
+		t.Fatal("upgrade", err)
+	}
+	upgraded, err := reader.economicHistory(ctx, q)
+	if err != nil || !upgraded.Fresh || upgraded.Supply != nil || upgraded.Revision != series.Revision {
+		t.Fatalf("upgraded database before its backfill: %+v %v", upgraded, err)
+	}
+	money, _ := fixtureMoney(t)
+	fixture.setMoney(money)
+	if err := backfillSupply(ctx, chain, upstream); err != nil {
+		t.Fatal(err)
+	}
+	filled, err := reader.economicHistory(ctx, q)
+	if err != nil || filled.Supply == nil || filled.Rewards == nil || filled.Rewards.MinerAtoms == nil || len(filled.Items) == 0 || filled.Items[0].Supply == nil {
+		t.Fatalf("managed reader cannot read supply: %+v %v", filled, err)
+	}
+}
+
+func must[T any](value T, err error) T {
+	if err != nil {
+		panic(err)
+	}
+	return value
 }
 
 // A chain reset needs only the init step with the new identity: it rebinds the
