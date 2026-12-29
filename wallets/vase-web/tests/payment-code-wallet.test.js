@@ -421,29 +421,31 @@ test('Vase follows same-tip payments and spends across both parts of paged branc
         assert.ok(['/branches/utxos', '/branches/outputs'].includes(url.pathname), url.pathname);
         assert.equal(url.searchParams.get('snapshot_token'), snapshotToken());
         const query = LotusProto.BranchQueryRequest.decode(init.body);
-        const root = toHex(query.anyBranch[0]);
+        const roots = query.anyBranch.map(toHex);
         const items = [];
         const unconfirmedItems = [];
         let nextCursor = '';
-        if (root === receiveRoot) {
+        if (roots.includes(receiveRoot)) {
           if (query.cursor) {
-            items.push(match(root, 0x16, 900_000n, 195n, { unconfirmedSpend: marker() }));
+            items.push(match(receiveRoot, 0x16, 900_000n, 195n, { unconfirmedSpend: marker() }));
           } else {
-            items.push(match(root, availableId, 5_000_000n, 197n));
+            items.push(match(receiveRoot, availableId, 5_000_000n, 197n));
             if (query.pageSize > 1) {
               nextCursor = 'page-two';
-              items.push(match(root, 0x15, 700_000n, 196n, { unconfirmedSpend: marker() }));
+              items.push(match(receiveRoot, 0x15, 700_000n, 196n, { unconfirmedSpend: marker() }));
               if (pending()) {
-                unconfirmedItems.push(match(root, incomingId, 1_250_000n));
-                unconfirmedItems.push(match(root, pendingSpentId, 200_000n, undefined, { unconfirmedSpend: marker() }));
-                unconfirmedItems.push(match(root, 0x17, 900n, undefined, { flags: 1, hasToken: true, tokenId: bytes(0x18) }));
+                unconfirmedItems.push(match(receiveRoot, incomingId, 1_250_000n));
+                unconfirmedItems.push(match(receiveRoot, pendingSpentId, 200_000n, undefined, { unconfirmedSpend: marker() }));
+                unconfirmedItems.push(match(receiveRoot, 0x17, 900n, undefined, { flags: 1, hasToken: true, tokenId: bytes(0x18) }));
               }
-              if (observation === 'confirmed') items.push(match(root, incomingId, 1_250_000n, 201n));
+              if (observation === 'confirmed') items.push(match(receiveRoot, incomingId, 1_250_000n, 201n));
             }
           }
           if (query.pageSize > 1) pages.push([url.pathname, query.cursor || 'first', snapshotToken()]);
         }
-        if (root === changeRoot && pending()) unconfirmedItems.push(match(root, outgoingId, 50_000n));
+        if (roots.includes(changeRoot) && !query.cursor && pending()) {
+          unconfirmedItems.push(match(changeRoot, outgoingId, 50_000n));
+        }
         return proto(LotusProto.BranchQueryResponse.encode({
           ...view, items, unconfirmedItems, exhausted: !nextCursor, nextCursor, postingReads: 0n, work: 0n,
         }));

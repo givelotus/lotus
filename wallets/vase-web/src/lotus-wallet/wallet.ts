@@ -229,6 +229,7 @@ function signDigestWithSchemeSecret(
 const REVIEWED_FEE_MAX_MULTIPLE = 10n;
 const ADDRESS_GAP = 20;
 const DISCOVERY_BATCH_SIZE = 6;
+const UTXO_SCAN_CONCURRENCY = 16;
 const SNAPSHOT_READ_ATTEMPTS = 4;
 const SNAPSHOT_RETRY_DELAYS_MS = [250, 375, 500] as const;
 const SNAPSHOT_RETRY_BUDGET_MS = 12_000;
@@ -1162,11 +1163,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const paymentCodes = await this.recoverPaymentCodeOutputs(reader, tip);
     const { sends, pending, receiveIndex, changeIndex, paymentCodeTargets } =
       await this.exclusive(async () => this.state);
-    const listNativeOutputs = async (root: string) => {
-      signal?.throwIfAborted();
-      const outputs = await (reader.listObservedOutputs?.(root) ?? reader.listOutputs(root));
-      return outputs.filter((output) => !output.tokenId);
-    };
     const unmined = new Set(pending.map((send) => send.txid));
     const own = new Set(sends.map((send) => send.txid));
     const sentHeight = new Map<string, number>();
@@ -1207,8 +1203,19 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     };
     // When restoring a wallet, the next change address can hold an unconfirmed send's change.
     const changeEnd = changeIndex + (reader.listObservedOutputs ? 1 : 0);
-    for (let index = 0; index < changeEnd; index++) {
-      for (const output of await listNativeOutputs(this.rootAt(1, index))) {
+    const changeRoots = Array.from({ length: changeEnd }, (_, index) => this.rootAt(1, index));
+    const receiveRoots = Array.from({ length: receiveIndex + 1 }, (_, index) => this.rootAt(0, index));
+    const targetRoots = (paymentCodeTargets ?? []).map((target) => target.destinationRoot);
+    const paymentCodeRoots = [...new Set([...targetRoots, ...paymentCodes.pendingRoots])];
+    const outputsByRoot = await this.readOutputsByRoot(
+      reader,
+      [...changeRoots, ...receiveRoots, ...paymentCodeRoots],
+      signal
+    );
+    const nativeOutputsFor = (root: string) =>
+      (outputsByRoot.get(root) ?? []).filter((output) => !output.tokenId);
+    for (const root of changeRoots) {
+      for (const output of nativeOutputsFor(root)) {
         accumulate(output);
         if ("height" in output && own.has(output.txid)) sentHeight.set(output.txid, output.height);
       }
@@ -1229,11 +1236,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         maturing: Boolean(row?.maturing || maturing),
       });
     };
-    for (let index = 0; index <= receiveIndex; index++)
-      for (const output of await listNativeOutputs(this.rootAt(0, index))) recordReceive(output);
-    const targetRoots = (paymentCodeTargets ?? []).map((target) => target.destinationRoot);
-    for (const root of new Set([...targetRoots, ...paymentCodes.pendingRoots]))
-      for (const output of await listNativeOutputs(root)) recordReceive(output);
+    for (const root of receiveRoots)
+      for (const output of nativeOutputsFor(root)) recordReceive(output);
+    for (const root of paymentCodeRoots)
+      for (const output of nativeOutputsFor(root)) recordReceive(output);
     const recovered: ObservedTransfer[] = [];
     for (const [txid, { value, height, expired }] of spends) {
       const debit = value - (ownedOutputs.get(txid) ?? 0n);
@@ -3189,6 +3195,56 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     this.discoveredSnapshot = snapshot.snapshotIdentity;
   }
 
+  private async readRootsConcurrent(
+    roots: readonly string[],
+    readOne: (root: string) => Promise<readonly LotusBranchCoin[]>,
+    signal?: AbortSignal
+  ): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>> {
+    const uniqueRoots = [...new Set(roots)];
+    const results = new Map<string, readonly LotusBranchCoin[]>();
+    for (let i = 0; i < uniqueRoots.length; i += UTXO_SCAN_CONCURRENCY) {
+      signal?.throwIfAborted();
+      const chunk = uniqueRoots.slice(i, i + UTXO_SCAN_CONCURRENCY);
+      const entries = await Promise.all(
+        chunk.map(async (root) => [root, await readOne(root)] as const)
+      );
+      for (const [root, found] of entries) results.set(root, found);
+    }
+    return results;
+  }
+
+  private async readCoinsByRoot(
+    reader: LotusCoinReader,
+    roots: readonly string[],
+    signal?: AbortSignal
+  ): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>> {
+    signal?.throwIfAborted();
+    if (roots.length === 0) return new Map();
+    if (reader.listAvailableMany) return reader.listAvailableMany(roots);
+    if (!reader.listAvailable && reader.listUnspentMany) return reader.listUnspentMany(roots);
+    return this.readRootsConcurrent(
+      roots,
+      (root) => (reader.listAvailable ? reader.listAvailable(root) : reader.listUnspent(root)),
+      signal
+    );
+  }
+
+  private async readOutputsByRoot(
+    reader: LotusCoinReader,
+    roots: readonly string[],
+    signal?: AbortSignal
+  ): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>> {
+    signal?.throwIfAborted();
+    if (roots.length === 0) return new Map();
+    if (reader.listObservedOutputsMany) return reader.listObservedOutputsMany(roots);
+    if (!reader.listObservedOutputs && reader.listOutputsMany) return reader.listOutputsMany(roots);
+    return this.readRootsConcurrent(
+      roots,
+      (root) => (reader.listObservedOutputs ? reader.listObservedOutputs(root) : reader.listOutputs(root)),
+      signal
+    );
+  }
+
   /** Rebuild the coin list; reads unlocked, applied in one short locked step. */
   private async sync(reader?: LotusCoinReader, signal?: AbortSignal): Promise<readonly LotusCoin[]> {
     if (!reader) return this.readConfirmed((snapshot, readSignal) => this.sync(snapshot, readSignal), signal);
@@ -3197,10 +3253,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const coins: LotusCoin[] = [];
     let receiveIndex = this.state.receiveIndex;
     const changeIndex = this.state.changeIndex;
-    const read = async (chain: 0 | 1, index: number) => {
-      signal?.throwIfAborted();
-      const root = this.rootAt(chain, index);
-      const found = await (reader.listAvailable?.(root) ?? reader.listUnspent(root));
+    const appendCoins = (chain: 0 | 1, index: number, found: readonly LotusBranchCoin[]) => {
       if (found.length === 0) return false;
       const secret = this.secretAt(chain, index);
       for (const coin of found) {
@@ -3219,11 +3272,27 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       }
       return found.some((coin) => "height" in coin);
     };
-    // The address on show is `receiveIndex`; once it is paid, show the next one.
-    for (let index = 0; index <= receiveIndex; index++)
-      if ((await read(0, index)) && index === receiveIndex) receiveIndex += 1;
+    const initialReceiveEnd = receiveIndex;
     const changeEnd = changeIndex + (reader.listAvailable ? 1 : 0);
-    for (let index = 0; index < changeEnd; index++) await read(1, index);
+    const receiveRoots = Array.from({ length: initialReceiveEnd + 1 }, (_, index) => this.rootAt(0, index));
+    const changeRoots = Array.from({ length: changeEnd }, (_, index) => this.rootAt(1, index));
+    const coinsByRoot = await this.readCoinsByRoot(reader, [...receiveRoots, ...changeRoots], signal);
+    // The address on show is `receiveIndex`; once it is paid, show the next one.
+    let lastReceiveConfirmed = false;
+    for (let index = 0; index <= initialReceiveEnd; index++) {
+      const hasConfirmed = appendCoins(0, index, coinsByRoot.get(receiveRoots[index]) ?? []);
+      if (index === initialReceiveEnd) lastReceiveConfirmed = hasConfirmed;
+    }
+    while (lastReceiveConfirmed) {
+      receiveIndex += 1;
+      signal?.throwIfAborted();
+      const nextRoot = this.rootAt(0, receiveIndex);
+      const nextFound = await (reader.listAvailable?.(nextRoot) ?? reader.listUnspent(nextRoot));
+      lastReceiveConfirmed = appendCoins(0, receiveIndex, nextFound);
+    }
+    for (let index = 0; index < changeEnd; index++) {
+      appendCoins(1, index, coinsByRoot.get(changeRoots[index]) ?? []);
+    }
     const { coins: recoveredCoins, pendingRoots } = await this.recoverPaymentCodeOutputs(reader, tip);
     const seenOutpoints = new Set(coins.map(outpointKey));
     for (const recoveredCoin of recoveredCoins) {
