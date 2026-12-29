@@ -540,7 +540,8 @@ native observations return the canonical API error envelope.
 
 Transaction lists have no fee, so `fillFees` in [src/records.ts](src/records.ts) reads
 `totals.fee_atoms` from `/transactions/by-id/<id>` for the rows on screen, one at a time
-because the node serves one detailed read at a time. `/mining` fills in the `/stats`
+because the node serves one detailed read at a time. These reads carry no snapshot
+token: a new block would make the server refuse them. `/mining` fills in the `/stats`
 hashrate and miner reward; it must not estimate its own from the block list.
 
 For longer daily activity ranges, the recovered [Go/PostgreSQL service](stats/README.md)

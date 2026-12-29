@@ -31,7 +31,7 @@ const load = usePageLoad(() => 'transactions', async ({ pinned }) => {
   table = blockTransactions(await blockTxs(pinned, blocks), options);
   cursor.value = table.tagName === 'TABLE' && typeof env.data.next_cursor === 'string' ? env.data.next_cursor : null;
   nodes.value = [table];
-  fillFees(table, pinned);
+  fillFees(table, pinned.client, pinned.signal);
 }, () => { nodes.value = []; cursor.value = null; });
 
 async function loadMore() {
@@ -43,7 +43,7 @@ async function loadMore() {
     const items = await blockTxs(pinned, (env.data.items as Json[]).map(object));
     pinned.signal.throwIfAborted();
     appendTransactionRows(table, items, options);
-    fillFees(table, pinned);
+    fillFees(table, pinned.client, pinned.signal);
     cursor.value = typeof env.data.next_cursor === 'string' ? env.data.next_cursor : null;
   } catch (error) {
     load.reportSecondary(error);

@@ -30,7 +30,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
   const transactions = await loadSection(pinned, 'Transactions', '/blocks/' + blockId + '/transactions', {
     presentation: data => {
       const el = blockTransactions((data.items as Json[]).map(object));
-      if (el.tagName === 'TABLE') fillFees(el, pinned);
+      if (el.tagName === 'TABLE') fillFees(el, pinned.client, pinned.signal);
       return [el];
     },
     onError: error => load.reportSecondary(error),

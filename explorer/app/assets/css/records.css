@@ -366,16 +366,20 @@
 .explorer-records .block-list :is(th, td):last-child { width: 45%; max-width: 0; padding-inline-end: 0; }
 .explorer-records .block-list td > a { font-weight: 700; }
 .explorer-records .tail-hash { white-space: nowrap; }
-@media (max-width: 48rem) {
-  /* The age says the same, and holding it shows the time. */
-  .explorer-records .block-list :is(th, td):nth-child(6) { display: none; }
-}
 @media (max-width: 34rem) {
-  .explorer-records .block-list { font-size: .8rem; }
-  .explorer-records .block-list th { font-size: .7rem; }
-  .explorer-records .block-list :is(th, td) { padding: .35rem .4rem .35rem 0; }
-  .explorer-records .block-list :is(th, td):last-child { width: 24%; }
+  .explorer-records .block-list { font-size: .72rem; }
+  .explorer-records .block-list th { font-size: .66rem; }
+  .explorer-records .block-list :is(th, td) { padding: .35rem .3rem .35rem 0; }
+  .explorer-records .block-list :is(th, td):last-child { width: auto; max-width: none; }
+  .explorer-records .block-list .tail-hash__start { display: none; }
   .explorer-records .block-list td > a { display: inline-flex; align-items: center; min-block-size: 24px; min-inline-size: 24px; }
+}
+@media (max-width: 22rem) {
+  /* The time says the same as the age. */
+  .explorer-records .block-list :is(th, td):nth-child(2) { display: none; }
+  .explorer-records .block-list :is(th, td) { padding-inline-end: .2rem; }
+  .explorer-records .block-list th { font-size: .6rem; }
+  .latest-blocks.explorer-panel { padding-inline: .5rem; }
 }
 .explorer-records .block-list .copyable-id { display: flex; align-items: center; }
 .explorer-records .block-list .copyable-id { flex-wrap: nowrap; }

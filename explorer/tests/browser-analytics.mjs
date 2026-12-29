@@ -101,6 +101,12 @@ async function verify(page, width, height, slow=false) {
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').filter({has:card}).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');
+  // Every column of the latest blocks is in view, whole. The narrowest phone leaves out the age, which the time covers.
+  const cells=await page.locator('.block-list tr').evaluateAll(rows=>rows.map(row=>[...row.children].filter(cell=>getComputedStyle(cell).display!=='none').map(cell=>{
+    const box=cell.getBoundingClientRect(),view=cell.closest('.table-scroll').getBoundingClientRect();return {text:cell.innerText.trim(),fits:box.width>0&&box.left>=view.left-1&&box.right<=view.right+1&&cell.scrollWidth<=cell.clientWidth};})));
+  assert.deepEqual(cells[0].map(cell=>cell.text.replace(/\W+UTC\W*$/,'')),['Height',...(width<=320?[]:['Age']),'Txs','Size','Reward','Time','Block hash']);
+  assert.match(cells[1].at(-2).text,/\d\d-\d\d \d\d:\d\d/,'The time of a block at '+width);
+  assert.deepEqual(cells.flat().filter(cell=>!cell.fits),[],'A cut-off column at '+width);
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-overview.png'});
   // The mempool card is a record link (`#/live`); it must open the Live page.
