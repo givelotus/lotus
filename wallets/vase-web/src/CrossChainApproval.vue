@@ -93,7 +93,10 @@ function formatPlainEnglishDurationFromNow(unixSeconds) {
 }
 
 const plainRefundDate = computed(() => formatPlainEnglishDate(props.refundTimeUnix));
+const plainResponderRefundDate = computed(() => formatPlainEnglishDate(props.responderRefundTimeUnix));
 const plainRefundDuration = computed(() => formatPlainEnglishDurationFromNow(props.refundTimeUnix));
+
+const here = computed(() => (props.responseMode === 'message-channel' ? 'in this extension' : 'in this browser'));
 
 // From our refund time on it is settled who gets our coins; from the other side's refund time on they
 // can take theirs back. Vase must have been open once in between.
@@ -154,9 +157,11 @@ const timelockMarginText = computed(() => {
             If this swap does not finish, your {{ amountFormatted }} stays locked until <strong>{{ plainRefundDate }}</strong> ({{ plainRefundDuration }}).
           </p>
           <p v-if="role === 'responder' && openVaseWindow" class="small cc-notice" data-testid="cross-chain-open-vase">
-            Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked,
-            with this same wallet and on this same network. Open it and unlock it between <strong>{{ openVaseWindow.from }}</strong> and <strong>{{ openVaseWindow.to }}</strong>.
-            After that the other side can take back their coins, even if they already have yours.
+            Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked {{ here }},
+            with this same wallet and on this same network. Open it and unlock it between <strong>{{ openVaseWindow.from }}</strong> and <strong>{{ openVaseWindow.to }}</strong>,
+            and leave it open until it no longer shows this swap.
+            After that time the other side can take back their coins, even if they already have yours.
+            Vase locks itself when you do not use it. Vase on a phone cannot finish this swap. Vase in another browser can, but only if you are signed in to the same Vase account in both.
           </p>
         </div>
       </div>
@@ -238,6 +243,10 @@ const timelockMarginText = computed(() => {
     </div>
 
     <footer class="cc-approval-footer">
+      <p v-if="kind === 'claim' && role === 'initiator' && broadcast && plainResponderRefundDate" class="small cc-notice" data-testid="cross-chain-claim-keep-open">
+        This claim makes the secret of the swap public. Open Vase {{ here }} right after it, and leave it open until it no longer shows this swap.
+        If the claim is not in a block by <strong>{{ plainResponderRefundDate }}</strong>, the other side can take both coins.
+      </p>
       <p v-if="errorMessage" role="alert" class="error">{{ errorMessage }}</p>
       <div class="actions cc-actions">
         <button type="button" data-testid="cross-chain-approve" :disabled="busy" @click="emit('approve')">

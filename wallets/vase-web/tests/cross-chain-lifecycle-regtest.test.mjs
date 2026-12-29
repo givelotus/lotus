@@ -461,7 +461,9 @@ test('958 lifecycle ' + PART, { timeout: 240000 }, async () => {
       const firstRef = firstAuto.refunded.find((r) => r.swapId === sReorg.swapId);
       assert.ok(firstRef && await mined(firstRef.txid), 'initial refund mined');
       const refundBlockHash = await lotus.rpc('getbestblockhash');
-      assert.equal(alice.rec(sReorg.swapId).state, 'refunded', 'swap marked refunded after on-chain spend');
+      assert.equal(alice.rec(sReorg.swapId).state, 'initiator_locked', 'an open swap until the refund is in a block');
+      await alice.auto();
+      assert.equal(alice.rec(sReorg.swapId).state, 'refunded', 'swap marked refunded after its refund is mined');
       assert.equal(await unspent(lReorg.result.txid, 0), false, 'lock spent in refundBlockHash');
 
       // Reorg: invalidate refundBlockHash and mine 2 competing blocks WITHOUT the refund tx

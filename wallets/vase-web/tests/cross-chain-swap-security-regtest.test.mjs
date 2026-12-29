@@ -25,6 +25,7 @@ import { createServer as createViteServer } from 'vite';
 import { ChronikClient } from '@givelotus/chronik-client';
 import { BROWSER_CONNECT_PROTOCOL } from '@givelotus/browser-connect';
 import { BTC_REGTEST, DOGE_TESTNET, decodeAddress, encodeAddress, lockingScript } from '@givelotus/nakamoto';
+import { openSwapNotice, swapPair } from '../src/open-swaps.js';
 
 function resolveCommonRepoRoot() {
   try {
@@ -207,6 +208,7 @@ async function startRegtestBitcoindAndEsplora() {
       '-p', `127.0.0.1:${rpcPort}:18443`,
       BITCOIND_IMAGE,
       '-regtest', '-server', '-txindex=1', '-fallbackfee=0.0001',
+      '-rpcworkqueue=256', // the fake server asks for 25 transactions at once
       '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
       '-rpcuser=regtest', `-rpcpassword=${password}`,
     ],
@@ -2829,6 +2831,204 @@ test(
       assert.equal(loadEncryptedRecipeVault('aa'.repeat(32), second), null, 'a vault that this wallet cannot open is left out');
       await thiefClaims(env, x);
       await assertVictimPaid(env, x, 'A3b second device');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+/** One transaction that pays `count` times 600 sats to `address`, mined. */
+async function flood({ btc }, address, count) {
+  const { scriptPubKey } = await btc.rpc('validateaddress', [address]);
+  const value = Buffer.alloc(8);
+  value.writeBigUInt64LE(600n);
+  const size = Buffer.alloc(2);
+  size.writeUInt16LE(count);
+  const output = `${value.toString('hex')}${(scriptPubKey.length / 2).toString(16).padStart(2, '0')}${scriptPubKey}`;
+  const raw = `0200000000fd${size.toString('hex')}${output.repeat(count)}00000000`;
+  const { hex } = await btc.rpc('fundrawtransaction', [raw, { changePosition: 0 }, false], 'miner');
+  const signed = await btc.rpc('signrawtransactionwithwallet', [hex], 'miner');
+  await btc.rpc('sendrawtransaction', [signed.hex]);
+  await btc.mine(1);
+}
+
+test(
+  'A3a: a lock under another txid is found behind more than 500 coins that a server refuses to list',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, now, warp, prep, lockT, cp, lMined, bMined, bUnspent, rawLotusSpend, secretOf, mineL } = env;
+      const refused = new Set();
+      btc.state.failing = (_method, path) => refused.has(path) && 400;
+      const refuseList = async (address) => {
+        await flood(env, address, 501);
+        refused.add(`/address/${address}/utxo`);
+      };
+
+      // 1. The other side's lock comes back from a reorg under another txid.
+      const TA = (await now()) + 6 * DAY;
+      const TB = TA - 3 * DAY;
+      const s = await prep(A, 'bitcoin');
+      const H = s.hashLockHex;
+      const la = await A.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' });
+      assert.ok(la.result, errOf(la));
+      const [block] = await btc.mine(6);
+      await V.wallet.sync();
+      const lb = await V.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId) });
+      assert.ok(lb.result, errOf(lb));
+      assert.equal(await lMined(lb.result.txid), true);
+      const other = withOtherTxid(await btc.rpc('getrawtransaction', [la.result.txid]));
+      await btc.rpc('invalidateblock', [block]);
+      await btc.mineOnly([other]);
+      const { txid: theirLock } = await btc.rpc('decoderawtransaction', [other]);
+      await btc.mine(6);
+      await refuseList(A.rec(s.swapId).htlcAddress);
+      await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), lb.result.txid, 1_000_000, 'claim', secretOf(A, s.swapId).preimageHex);
+      await mineL(1);
+      const bought = await V.auto();
+      assert.equal(bought.claimed.length, 1, `A3a flooded address: expected our BTC claim, got claimed=0 errors=${J(bought.errors)}`);
+      assert.equal(await bMined(bought.claimed[0].txid), true);
+      assert.equal(await bUnspent(theirLock), false);
+
+      // 2. Our own lock, mined under another txid: the refund.
+      const own = await prep(V, 'bitcoin');
+      const TR = (await now()) + 6 * DAY;
+      const lock = await V.call('lotus_htlcCreateLock', { ...lockT(own.swapId, 'bitcoin', own.hashLockHex, 100_000, TR, A.btc), responderRefundTimeUnix: TR - 3 * DAY, responderChain: 'lotus' });
+      assert.ok(lock.result, errOf(lock));
+      const ownLock = await mineUnderOtherTxid(env, lock.result.txid);
+      await refuseList(V.rec(own.swapId).htlcAddress);
+      await warp(TR);
+      const back = await V.auto();
+      assert.equal(back.refunded.length, 1, `A3a flooded address: expected our refund, got refunded=0 errors=${J(back.errors)}`);
+      assert.equal(await bMined(back.refunded[0].txid), true);
+      assert.equal(await bUnspent(ownLock), false);
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+/** Vase's home page, open: the real check of LiveWallet.vue, and what the page shows. */
+function openVase(env, person) {
+  const live = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  const from = live.indexOf('const SWAP_CHECK_MS');
+  const code = live.slice(from, live.indexOf('\n/**\n * Refresh funds', from)).replace("await import('./cross-chain-rpc.js')", 'rpc');
+  const { S, R, EP, lotus } = env;
+  const openSwaps = { value: '' };
+  const page = {
+    mounted: true, props: { seed: person.seed }, crossChainRefundError: { value: '' }, openSwaps, balance: { value: 0n }, updateHistory: async () => {},
+    currentNetwork: () => ({ id: 'regtest' }), listAllSwaps: () => S.listAllSwaps({ storage: person.storage }), swapPair, openSwapNotice,
+    console: { error() {} },
+    rpc: {
+      resolveConfiguredForeignEndpoints: () => EP,
+      refundExpiredSwaps: (options) => R.refundExpiredSwaps({ ...options, storage: person.storage, lotusChronik: lotus.chronik }),
+    },
+  };
+  const check = new Function(...Object.keys(page), `${code}\nreturn checkExpiredCrossChainSwaps;`)(...Object.values(page));
+  return { check: () => check(person.wallet), notice: () => openSwaps.value };
+}
+
+test(
+  'A3b: a server that never comes to an end holds up only the swaps that need it',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    let doge;
+    let endless;
+    try {
+      const { btc, A, V, EP, mineL, lUnspent } = env;
+      const account = async (p) => (await p.call('lotus_getMultiChainAccounts', { chains: ['dogecoin'] })).result.accounts[0];
+      doge = await startBlockbook(btc);
+      EP.dogecoin = { regtest: doge.url };
+      const dA = await account(A);
+      const dV = await account(V);
+      await btc.fundAddress(encodeAddress(decodeAddress(dV.address, DOGE_TESTNET).value.destination, BTC_REGTEST, 'base58check').value, 5);
+      await lockBothSides(env, { chain: 'dogecoin', amount: 300_000_000, thiefKey: dA.publicKeyHex, victimKey: dV.publicKeyHex, depth: 45 });
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+
+      // The Dogecoin server does not know the lock, and always has one more page of the address.
+      endless = http.createServer((req, res) => {
+        const isAddress = req.url.includes('/address/');
+        res.writeHead(isAddress ? 200 : 404, { 'content-type': 'application/json' });
+        res.end(isAddress ? '{"totalPages":1000000000,"transactions":[]}' : '{"error":"not found"}');
+      });
+      await new Promise((done) => endless.listen(0, '127.0.0.1', done));
+      EP.dogecoin = { regtest: `http://127.0.0.1:${endless.address().port}` };
+      const vase = openVase(env, V);
+      void vase.check();
+      await delay(3_000);
+      await thiefClaims(env, x);
+      await Promise.race([vase.check(), delay(5_000)]);
+      await mineL(1);
+      assert.equal(await lUnspent(x.xpiLock), false, 'A3b endless Dogecoin server: the check of the Bitcoin swap never ran again, our XPI is not claimed');
+    } finally {
+      endless?.closeAllConnections();
+      endless?.close();
+      await doge?.stop();
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: Vase says to stay open until our refund or claim is in a block, and then the thief gets nothing',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, U, key, secretOf, warp, mineL, lUnspent } = env;
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      await warp(x.TB + 600);
+      const vase = openVase(env, V);
+      await vase.check();
+      assert.equal((await btc.rpc('getrawmempool')).length, 1, 'our refund went out');
+      assert.match(vase.notice(), /Keep it open until this notice is gone/, 'A3b refund sent, not mined: Vase says nothing');
+
+      // A miner takes the claim of the thief and not our refund.
+      const htlc = U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', hashLockHex: x.H, recipientPubkeyHex: A.btc, senderPubkeyHex: V.btc, refundTimeUnix: x.TB });
+      const claim = U.buildAndSignHtlcClaimTx({ chain: 'bitcoin', network: 'regtest', utxo: { txid: x.lock.txid, vout: 0, valueSats: '100000' }, htlcScript: htlc.redeemScript, preimageHex: secretOf(A, x.swapId).preimageHex, recipientSecretKey: key(A, 'bitcoin').secretKey, destinationAddress: A.btcAddr });
+      await btc.mineOnly([claim.rawTxHex]);
+      await vase.check();
+      assert.match(vase.notice(), /Keep it open until this notice is gone/, 'A3b claim sent, not mined: Vase says nothing');
+      await mineL(1);
+      assert.equal(await lUnspent(x.xpiLock), false, 'our claim is mined');
+      await vase.check();
+      assert.equal(vase.notice(), '');
+      assert.equal(V.rec(x.swapId).state, 'claimed');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: when the look for the claim of our lock fails, Vase says so, and claims as soon as it works again',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, U, warp, bUnspent } = env;
+      const swap = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6, relock: (txid) => mineUnderOtherTxid(env, txid) };
+      const failHistory = (_method, path) => /\/txs/.test(path) && 503;
+      const x = await lockBothSides(env, swap);
+      // The thief also leaves a coin of the same amount at the lock address: it looks like our lock.
+      const { address } = U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', hashLockHex: x.H, recipientPubkeyHex: A.btc, senderPubkeyHex: V.btc, refundTimeUnix: x.TB });
+      await btc.fundAddress(address, 0.001);
+      await thiefClaims(env, x);
+      btc.state.failing = failHistory;
+      const { errors } = await V.auto();
+      assert.match(J(errors), /Unable to inspect bitcoin lock/, 'A3b the look for the claim failed: Vase says nothing');
+      btc.state.failing = null;
+      await assertVictimPaid(env, x, 'A3b after the server works again');
+
+      // The same failure never holds up the refund of a lock that nobody took.
+      const y = await lockBothSides(env, swap);
+      await warp(y.TB + 600);
+      btc.state.failing = failHistory;
+      await V.auto();
+      await btc.mine(1);
+      assert.equal(await bUnspent(y.lock.txid), false, 'A3a our BTC is back while the address history fails');
     } finally {
       await env.stopAll();
     }

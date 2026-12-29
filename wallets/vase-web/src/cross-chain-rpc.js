@@ -68,6 +68,7 @@ import {
   savePendingSwap,
   updateSwapState,
 } from './cross-chain-swap.js';
+import { swapPair } from './open-swaps.js';
 import {
   FOREIGN_UTXO_CHAINS,
   buildAndSignHtlcClaimTx,
@@ -939,7 +940,18 @@ async function inspectHtlcLockAndSpendOnChain({
       return null;
     });
     if (lockCheck?.funded && lockCheck.utxo) {
-      return { unspent: true, spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+      // Anyone can send a coin of the same amount to the lock address. It can be refunded, but it
+      // does not show that our lock is untouched when the look for a spend failed.
+      const isSavedLock = lockCheck.utxo.txid === lockTxid?.toLowerCase();
+      return {
+        unspent: true,
+        spent: false,
+        confirmed: false,
+        spendTxid: null,
+        preimageHex: null,
+        spendTxRead: false,
+        ...(watchError && !isSavedLock ? { error: watchError } : {}),
+      };
     }
   }
   return {
@@ -1069,10 +1081,10 @@ async function executeHtlcRefund(
     }
   }
 
-  // Mark the swap `refunded` ONLY when the refund spend was broadcast AND is
-  // actually observed on chain. Never mark `refunded` when `broadcast: false`
-  // or when the lock output is still unspent on chain.
+  // A saved swap is `refunded` ONLY when the refund is in a block. Until then the
+  // other side can still take the coins, so the swap stays open.
   let spendSeenOnChain = false;
+  let refundMined = false;
   let observedSpendTxid = txid;
   if (broadcasted) {
     const parsedLock = parseLockId(prepared.lockId);
@@ -1094,32 +1106,30 @@ async function executeHtlcRefund(
       (onChain.spendTxid === txid || onChain.spendTxRead === true)
     ) {
       spendSeenOnChain = true;
+      refundMined = onChain.confirmed;
       observedSpendTxid = onChain.spendTxid ?? txid;
     }
   }
 
-  if (spendSeenOnChain) {
-    if (existing) {
-      trySaveSwapState(prepared.swapId, 'refunded', { refundTxid: observedSpendTxid }, { storage, onSaveError });
-    } else {
-      savePendingSwap(
-        {
-          swapId: prepared.swapId,
-          foreignChain: prepared.chain === 'lotus' ? 'bitcoin' : prepared.chain,
-          lockChain: prepared.chain,
-          network: walletNetwork,
-          protocol: 'htlc',
-          hashLockHex: prepared.hashLockHex,
-          locktime: prepared.refundTimeUnix,
-          refundTxid: observedSpendTxid,
-          ...passthrough,
-          state: 'refunded',
-        },
-        { storage },
-      );
-    }
+  if (existing && refundMined) {
+    trySaveSwapState(prepared.swapId, 'refunded', { refundTxid: observedSpendTxid }, { storage, onSaveError });
+  } else if (!existing && spendSeenOnChain) {
+    savePendingSwap(
+      {
+        swapId: prepared.swapId,
+        foreignChain: prepared.chain === 'lotus' ? 'bitcoin' : prepared.chain,
+        lockChain: prepared.chain,
+        network: walletNetwork,
+        protocol: 'htlc',
+        hashLockHex: prepared.hashLockHex,
+        locktime: prepared.refundTimeUnix,
+        refundTxid: observedSpendTxid,
+        ...passthrough,
+        state: 'refunded',
+      },
+      { storage },
+    );
   } else if (existing && broadcasted) {
-    // Keep the swap in its refundable locked state until the spend is seen on chain.
     trySaveSwapState(prepared.swapId, existing.state, { pendingRefundTxid: txid }, { storage, onSaveError });
   }
 
@@ -1564,6 +1574,9 @@ const FINISHED_SWAP_CHECK_MS = 120_000;
  *   2. For any swap whose refund timeout has passed while our lock is still
  *      unclaimed, automatically broadcast a refund back to our own address.
  *
+ * `onlyPair` checks the swaps of one pair of chains (`swapPair`), so that a server that never comes
+ * to an end holds up only its own swaps.
+ *
  * Returns `{ refunded, claimed, errors }` and invokes `onError` for every
  * failed attempt instead of silently swallowing errors.
  *
@@ -1583,11 +1596,13 @@ export async function refundExpiredSwaps({
   broadcast = true,
   requestTimeoutMs = SYNC_REQUEST_TIMEOUT_MS,
   onError,
+  onlyPair,
 } = {}) {
   if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
     throw new WalletConnectError('wallet_locked');
   }
   const candidates = listAllSwaps({ storage }).filter((swap) => {
+    if (onlyPair !== undefined && swapPair(swap) !== onlyPair) return false;
     if (
       swap.state === 'initiator_locked' ||
       swap.state === 'responder_locked' ||
@@ -2101,7 +2116,8 @@ export async function refundExpiredSwaps({
             errors.push(entry);
             if (typeof onError === 'function') onError(entry);
             return;
-          } else if (!ownOnChainChecked.unspent && ownOnChainChecked.error) {
+          }
+          if (ownOnChainChecked.error) {
             const entry = {
               swapId: swap.swapId,
               chain: swap.counterparty?.chain ?? lockChain,
@@ -2112,7 +2128,7 @@ export async function refundExpiredSwaps({
             };
             errors.push(entry);
             if (typeof onError === 'function') onError(entry);
-            return;
+            if (!ownOnChainChecked.unspent) return;
           }
         }
       }
@@ -2366,7 +2382,7 @@ export async function refundExpiredSwaps({
   const startedAt = Date.now();
   const queues = new Map();
   for (const swap of candidates) {
-    const pair = [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''].sort().join('|');
+    const pair = swapPair(swap);
     queues.set(pair, [...(queues.get(pair) ?? []), swap]);
   }
   await Promise.all(

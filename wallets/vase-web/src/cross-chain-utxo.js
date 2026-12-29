@@ -2047,7 +2047,20 @@ export function createForeignChainClient({
       }
     }
 
-    const utxos = await getUtxos(address);
+    let listError = null;
+    const utxos = await getUtxos(address).catch((err) => {
+      listError = err;
+      return [];
+    });
+    if (exactSats !== null && targetTxid === null && !utxos.some((u) => BigInt(u.valueSats) === exactSats)) {
+      // A public server refuses to list an address with more than 500 coins, or lists only some.
+      // The address history has every page.
+      for (const outpoint of await findLockOutputs(address, exactSats).catch(() => [])) {
+        const { utxo } = await lookupOutpoint({ address, ...outpoint, exactSats, minSats, tipHeight });
+        if (utxo) utxos.push(utxo);
+      }
+    }
+    if (listError && utxos.length === 0) throw listError;
     const enriched = utxos.map((u) => {
       let confirmations = 0;
       if (typeof u.confirmations === 'number' && Number.isSafeInteger(u.confirmations) && u.confirmations >= 0) {

@@ -1,7 +1,8 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { SWAP_LEDGER_STORAGE_KEY, listPendingSwaps } from './cross-chain-swap.js';
+import { SWAP_LEDGER_STORAGE_KEY, listAllSwaps, listPendingSwaps } from './cross-chain-swap.js';
+import { openSwapNotice } from './open-swaps.js';
 import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
@@ -100,6 +101,9 @@ const loadDevicePairing = () => import('./device-pairing.js');
 // A locked wallet holds no keys and cannot refresh funds that are about to expire; it can
 // only say so. The dates were left by the last unlocked session.
 const lockedFundsPrompt = lockedExpiryPrompt();
+// Vase claims nothing while it is locked, and it locks itself. Read again at each lock.
+const swapLedgerVersion = ref(0);
+const openSwapPrompt = computed(() => (swapLedgerVersion.value >= 0 && !seed.value ? openSwapNotice(listAllSwaps(), { locked: true }) : ''));
 const loadWallet = () => import('./LiveWallet.vue');
 const LiveWallet = defineAsyncComponent({
   loader: loadWallet,
@@ -1291,7 +1295,9 @@ function sendOpenSwaps() {
   if (listPendingSwaps().some((swap) => swap.state !== 'created')) scheduleAccountStateSync();
 }
 function onLedgerChanged(event) {
-  if (event.key === SWAP_LEDGER_STORAGE_KEY) sendOpenSwaps();
+  if (event.key !== SWAP_LEDGER_STORAGE_KEY) return;
+  swapLedgerVersion.value += 1;
+  sendOpenSwaps();
 }
 
 let lastCloudReconcileAt = 0;
@@ -2690,6 +2696,7 @@ onBeforeUnmount(() => {
     <p v-else-if="pendingMineIntent && mode === 'create'" class="muted" data-testid="mine-intent-notice">Create your wallet first—the browser miner opens automatically on the next screen so every XPI you mine goes straight to your own keys.</p>
     <p v-else-if="pendingMineIntent && mode === 'unlock'" class="muted" data-testid="mine-intent-notice">Unlock your wallet to jump straight into the browser miner.</p>
     <p v-if="(mode === 'unlock' || mode === 'account-unlock') && lockedFundsPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-funds-expiry">{{ lockedFundsPrompt }}</p>
+    <p v-if="(mode === 'unlock' || mode === 'account-unlock') && openSwapPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-open-swap">{{ openSwapPrompt }}</p>
     <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
       <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
         :disabled="busy || applying || accountBusy" @click="unlockWithPasskey">

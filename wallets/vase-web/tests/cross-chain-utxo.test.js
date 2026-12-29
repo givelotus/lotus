@@ -1286,7 +1286,7 @@ test('A3b: a swap reaches the account although the approval window closes at onc
   let open = [{ state: 'responder_locked' }];
   const env = {
     seed: { value: seedAlice }, unlockedAccountSession: { value: {} }, clearUnlockedAccountSession() {}, inspectMode() {}, walletNameVersion: { value: 0 },
-    SWAP_LEDGER_STORAGE_KEY, listPendingSwaps: () => open,
+    SWAP_LEDGER_STORAGE_KEY, listPendingSwaps: () => open, swapLedgerVersion: { value: 0 },
     loadAccountStateSync: async () => ({
       syncAccountStateToCloud: async () => { await new Promise((r) => setTimeout(r, 120)); copies += 1; return { synced: true }; },
     }),
@@ -1341,7 +1341,7 @@ test('A3b: Vase shows which wallet to open, next to a failure of its own', async
   const shown = { value: '' };
   const env = {
     mounted: true, props: { seed: seedAlice }, crossChainRefundError: shown, currentNetwork: () => ({ id: 'regtest' }), console: { error() {} },
-    listAllSwaps: () => [{ state: 'responder_locked' }],
+    listAllSwaps: () => [{ state: 'responder_locked' }], swapPair: () => 'bitcoin|lotus', openSwapNotice: () => '', openSwaps: { value: '' },
     rpc: {
       resolveConfiguredForeignEndpoints: () => ({}),
       refundExpiredSwaps: async () => ({ refunded: [], errors: [
@@ -1380,6 +1380,8 @@ test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpir
     const notice = await openVaseNotice('responder');
     assert.match(notice ?? '', /takes your 1 XPI for you, but only while Vase is open and unlocked/, 'A3b approval: the user must be told to open Vase');
     assert.match(notice, /with this same wallet and on this same network/, 'A3b approval: the user must be told which wallet to open');
+    assert.match(notice, /leave it open until it no longer shows this swap/, 'A3b approval: opening Vase once is not enough');
+    assert.match(notice, /locks itself.*on a phone cannot.*in another browser can, but only if you are signed in/s, 'A3b approval: the user must be told where Vase knows the swap');
     const year = (unix) => new Date(unix * 1000).getUTCFullYear();
     assert.ok(notice.includes(String(year(T_B))) && notice.includes(String(year(T_A))), notice);
     assert.equal(await openVaseNotice('initiator'), undefined);
@@ -1659,8 +1661,12 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
   assert.match(result.errors[0].message, /503|HTTP/i);
   assert.equal(reportedErrors.length, 1);
   assert.equal(getSwapRecord(failingSwapId, { storage }).state, 'initiator_locked');
-  assert.equal(getSwapRecord(initSwapId, { storage }).state, 'refunded');
-  assert.equal(getSwapRecord(respSwapId, { storage }).state, 'refunded');
+  // Both refunds are sent, and stay open swaps until they are in a block.
+  for (const [swapId, state] of [[initSwapId, 'initiator_locked'], [respSwapId, 'responder_locked']]) {
+    const record = getSwapRecord(swapId, { storage });
+    assert.equal(record.state, state);
+    assert.equal(record.pendingRefundTxid, result.refunded.find((r) => r.swapId === swapId).txid);
+  }
 });
 
 test('A3b: a failed or stalled wallet refresh, or a hidden page, never stops the check of open swaps', async () => {
@@ -1689,6 +1695,7 @@ test('A3b: a failed or stalled wallet refresh, or a hidden page, never stops the
       runWithSnapshotRetry: (fn) => fn(), attachImmatureBalanceTracker: () => null, startBlockSubscription() {},
       scheduleBlockSync() {}, isTransientSnapshotError: () => false, currentNetwork: () => ({ id: 'regtest' }),
       refreshExpiringFunds: async () => {}, updateHistory, listAllSwaps: () => [{ state: 'responder_locked' }],
+      swapPair: () => 'bitcoin|lotus', openSwapNotice: () => '', openSwaps: ref(''),
       loadRpc: async () => ({
         resolveConfiguredForeignEndpoints: () => ({}),
         refundExpiredSwaps: async () => { checks += 1; return { refunded: [], claimed: [], errors: [] }; },
@@ -1746,7 +1753,7 @@ test('B3: LiveWallet.vue auto-refund covers initiator_locked & responder_locked,
   assert.match(liveSrc, /endpoints:/);
   assert.match(liveSrc, /crossChainRefundError/);
   // Must NOT silently swallow errors in checkExpiredCrossChainSwaps
-  const fnMatch = liveSrc.match(/async function checkExpiredCrossChainSwaps[\s\S]*?\n\}/);
+  const fnMatch = liveSrc.match(/async function checkExpiredCrossChainSwaps[\s\S]*async function checkSwapsOfPair[\s\S]*?\n\}/);
   assert.ok(fnMatch, 'checkExpiredCrossChainSwaps function must exist in LiveWallet.vue');
   assert.doesNotMatch(fnMatch[0], /\}\s*catch\s*\{/, 'checkExpiredCrossChainSwaps must not use silent catch {}');
   assert.match(fnMatch[0], /console\.error/);
@@ -2645,4 +2652,37 @@ test('A3a: a Lotus lock under another txid than the saved one is found by its ro
   assert.equal(none.found, false, 'a coin of another amount is not the lock');
   const spend = await watchLotusHtlcSpend({ chronik: chronik(record({ spend: { txid: spendTxid } })), ...ask, expectedHashLockHex: secret.hashLockHex });
   assert.equal(spend.preimageHex, secret.preimageHex);
+});
+
+test('A3b: the lock screen and the approval of a claim say that an open swap needs Vase', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const prompt = /const openSwapPrompt = computed\((.*)\);\n/.exec(access)?.[1];
+  assert.ok(prompt && /v-if="\(mode === 'unlock' \|\| mode === 'account-unlock'\) && openSwapPrompt"/.test(access), 'A3b lock screen: nothing says that a swap is open');
+  const swap = { swapId: 'a', role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A };
+  const lockScreen = (swaps, seed) => new Function('swapLedgerVersion', 'seed', 'openSwapNotice', 'listAllSwaps', `return (${prompt})();`)({ value: 0 }, { value: seed }, openSwapNotice, () => swaps);
+  assert.match(lockScreen([{ ...swap, state: 'counterparty_claimed' }]), /open swap.*Unlock Vase now/);
+  assert.equal(lockScreen([{ ...swap, state: 'counterparty_claimed' }], seedAlice), '');
+  assert.equal(lockScreen([{ ...swap, state: 'claimed' }, { ...swap, state: 'created' }]), '');
+
+  const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
+  const early = { now: () => (T_B - 3600) * 1000 };
+  assert.ok(openSwapNotice([swap], early).includes(`between ${at(T_B)} UTC and ${at(T_A)} UTC`), openSwapNotice([swap], early));
+  assert.match(openSwapNotice([{ ...swap, role: 'initiator', state: 'initiator_locked' }], early), new RegExp(`after ${at(T_A)} UTC, and keep it open`));
+  // The swap that needs Vase now comes before one that can wait.
+  const claim = { ...swap, role: 'initiator', state: 'initiator_locked', pendingClaimTxid: 'ab'.repeat(32), counterparty: { chain: 'lotus', refundTimeUnix: T_B } };
+  const both = openSwapNotice([swap, claim], early);
+  assert.ok(/2 open swaps/.test(both) && /Keep it open until/.test(both) && both.includes(`After ${at(T_B)} UTC the other side`), both);
+
+  const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  try {
+    const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
+    const html = await renderToString(createSSRApp(CrossChainApproval, {
+      origin: 'https://padmaswap.com', kind: 'claim', role: 'initiator', chain: 'bitcoin', asset: 'BTC', amountAtoms: '100000',
+      amountFormatted: '0.001 BTC', refundTimeUnix: T_B, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B,
+    }));
+    assert.match(html, /cross-chain-claim-keep-open/, 'A3b claim approval: the user must be told to keep Vase open');
+  } finally {
+    await server.close();
+  }
 });
