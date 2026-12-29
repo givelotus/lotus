@@ -35,14 +35,17 @@ height 0, and every reward display names the genesis block instead
 (`addBlockTotals` in [stats/chronik_proxy.go](stats/chronik_proxy.go),
 mirrored in [server.mjs](server.mjs)).
 
-The block and transaction pages lead with formatted facts
-([app/components/FactList.vue](app/components/FactList.vue)) and fold every raw
-field once under one collapsed Details section; exact values stay on hover.
+The pages of one record (transaction, output, block, token, branch, address and
+index status) use the width of the screen and show only what says something:
+[FactList.vue](app/components/FactList.vue) lays out short facts and full hashes,
+[CoinCard.vue](app/components/CoinCard.vue) one input or output, and
+[coin-facts.ts](app/utils/coin-facts.ts) decides which of its facts apply. They
+have no fold-outs. A field that is left out because it is empty, unknown or
+always the same is in the API answers linked by
+[RawData.vue](app/components/RawData.vue); exact values stay on hover.
 Difficulty is derived from the header bits by
 [src/block-header.ts](src/block-header.ts), pinned to the stats server's value
 by `tests/block-header.test.mjs` and `stats/block_header_difficulty_test.go`.
-The live check (`tests/browser-live-economic.mjs`) opens that section to read
-the genesis coinbase hex.
 
 ## Explorer ancestry
 

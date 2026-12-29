@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent, h as render } from 'vue';
-import JsonView from '~/components/JsonView.vue';
 import RecordMount from '~/components/RecordMount.vue';
 import ExplorerSearch from '~/components/ExplorerSearch.vue';
 import BlockPage from '~/pages/block/[id].vue';
@@ -64,14 +63,6 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('untrusted chain data is rendered as text', () => {
-  it('JsonView interpolates values and links identities', () => {
-    const wrapper = mount(JsonView, { props: { value: { memo: evil, block_id: h, nested: [{ txid: h }], none: null } } });
-    expect(wrapper.find('img').exists()).toBe(false);
-    expect(wrapper.text()).toContain(evil);
-    expect(wrapper.findAll('a').map(a => a.attributes('href'))).toEqual(['/block/' + h, '/tx/' + h]);
-    expect(wrapper.text()).toContain('Unknown / not applicable');
-  });
-
   it('RecordMount hosts renderer nodes', async () => {
     const p = document.createElement('p');
     p.textContent = evil;
@@ -113,9 +104,11 @@ describe('block page', () => {
     const facts = Object.fromEntries(wrapper.findAll('[data-testid="block-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
     expect(facts).toMatchObject({ Time: '1970-01-01 00:00:01 UTC' + facts.Time!.slice(23), Confirmations: '1', Transactions: '1', Size: '134 B', 'Genesis outputs': '100 XPI', Difficulty: '1' });
     expect(Object.keys(facts)).not.toContain('Block reward');
-    // Raw fields are folded once, and no value repeats outside it.
-    const details = wrapper.findAll('[data-testid="block-details"] dt').map(dt => dt.text());
-    expect(details).toEqual(['Block finalized', 'Status', 'Body availability', 'Amount spent', 'Transaction outputs (including burns)', 'Amount burned', 'Version', 'Bits', 'Nonce', 'Transaction root', 'State root', 'Header wire']);
+    // Nothing that says nothing, such as a zero amount or an unknown status, and the rest is one link away.
+    expect(Object.keys(facts)).toEqual(['Time', 'Confirmations', 'Transactions', 'Size', 'Genesis outputs', 'Difficulty', 'Version', 'Bits', 'Nonce', 'Block ID', 'Transaction root', 'State root', 'Header bytes']);
+    expect(wrapper.text()).not.toMatch(/unknown/i);
+    expect(wrapper.findAll('.raw-data a').map(a => a.attributes('href'))).toEqual([
+      'http://127.0.0.1:9000/api/v1/explorer/blocks/' + h, 'http://127.0.0.1:9000/api/v1/explorer/blocks/' + h + '/transactions']);
     expect(wrapper.text().match(/Confirmations/g)).toHaveLength(1);
     expect(calls.some(call => call.startsWith('/blocks/' + h + '/transactions'))).toBe(true);
     wrapper.unmount();
@@ -280,7 +273,9 @@ describe('output page & auto hash search fallback', () => {
     await settle();
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.text()).toContain('5 XPI');
-    expect(wrapper.findComponent({ name: 'UiButton' }).props('to')).toBe('/tx/' + h);
+    expect(wrapper.find('a[href="/tx/' + h + '"]').exists()).toBe(true);
+    expect(wrapper.findAll('dt').map(dt => dt.text())).toEqual(['Amount', 'Output', 'Created in block', 'Transaction', 'Address', 'Branch root', 'Wire hash']);
+    expect(wrapper.find('.raw-data a').attributes('href')).toBe('http://127.0.0.1:9000/api/v1/explorer/outputs/' + h + '/0');
     wrapper.unmount();
 
     fetchMock.mockClear();
@@ -292,6 +287,21 @@ describe('output page & auto hash search fallback', () => {
     expect(badWrapper.find('a').exists()).toBe(false);
     expect(useExplorer().state.notice?.message).toBe('Enter the transaction ID, a colon, and the output number.');
     badWrapper.unmount();
+  });
+
+  it('shows the script that can spend the genesis output of Satoshi\'s coins', async () => {
+    const script = '41' + '04'.repeat(65) + 'ac';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(env({
+      txid: h, out_idx: '0', flags: '0', value: '50000000', has_token: false, has_state: false, token_id: '00'.repeat(32), state_root: '00'.repeat(32),
+      is_burn: false, is_legacy: true, legacy_script: script, branches: [], paths: [], creation: { ...location, txid: h, txhash: tx.txhash }, spend: null,
+    }))));
+    const router = routerFor('/output/' + h + '/0');
+    await router.isReady();
+    const wrapper = mount(OutputPage, { global: { plugins: [router] } });
+    await settle();
+    expect(useExplorer().state.notice).toBeNull();
+    expect(wrapper.findAll('.fact').find(f => f.find('dt').text() === 'Spending script')?.find('code').text()).toBe(script);
+    wrapper.unmount();
   });
 
   it('auto=1 falls back to /block/:id on 404 and preserves 503 retry when block lookup is unavailable', async () => {
@@ -380,10 +390,9 @@ describe('transaction page', () => {
     expect(wrapper.find('[data-testid="tx-outputs"]').text()).not.toContain('Standard pay');
     const paid = rootAddress('ab'.repeat(32), nativeHrp());
     expect(paid).toMatch(/^t?xpi1q/);
-    expect(wrapper.find('[data-testid="tx-outputs"] a[href="/address/' + paid + '"]').attributes('title')).toBe(paid);
+    expect(wrapper.find('[data-testid="tx-outputs"] a[href="/address/' + paid + '"]').text()).toBe(paid);
     expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain('Genesis');
-    expect(wrapper.find('.coinbase-data-hex').text()).toBe(data);
-    expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
+    expect(wrapper.find('[data-testid="tx-inputs"]').text()).toContain(data);
     expect(calls.some(call => call.startsWith('/transactions/by-id/' + coinbaseId + '/wire?offset=59&length=' + data.length / 2))).toBe(true);
     wrapper.unmount();
   });
@@ -450,14 +459,14 @@ describe('waiting transaction', () => {
     const wrapper = await open();
     expect(useExplorer().state.notice).toBeNull();
     expect(status(wrapper)).toBe('Waiting for a block');
-    expect(facts(wrapper)).toMatchObject({ Block: 'None yet', Inputs: '1', Outputs: '3', 'Output total': '9999.949946 XPI', Fee: '0.050054 XPI', Size: '332 B' });
+    expect(facts(wrapper)).toMatchObject({ Block: 'None yet', Inputs: '1', Outputs: '3', 'Output total': '9,999.949946 XPI', Fee: '0.050054 XPI', Size: '332 B' });
     expect(facts(wrapper)['First seen']).toContain('2026-12-29 09:08:18 UTC');
     expect(facts(wrapper)['Fee rate']).toContain('150,765');
     const from = rootAddress(spent.resolved_coin.output.branches[0]!, nativeHrp());
     const inputTable = wrapper.find('[data-testid="tx-inputs"]');
     expect(inputTable.find('a[href="/address/' + from + '"]').exists()).toBe(true);
-    expect(inputTable.text()).toContain('10000 XPI');
-    expect(wrapper.find('a[href$="/transactions/by-id/' + spent.prev_txid + '"]').exists()).toBe(true);
+    expect(inputTable.text()).toContain('10,000 XPI');
+    expect(wrapper.find('a[href="/output/' + spent.prev_txid + '/' + spent.prev_index + '"]').exists()).toBe(true);
     const outputs = wrapper.find('[data-testid="tx-outputs"]');
     expect(outputs.findAll('a[href^="/address/"]')).toHaveLength(3);
     expect(outputs.text()).toContain('306 XPI');
@@ -608,7 +617,6 @@ describe('index status page', () => {
     expect(features[0]).toBe('Blocks');
     expect(features).toContain('Price oracle · off');
     const details = wrapper.find('[data-testid="status-details"]');
-    expect(details.attributes('open')).toBeUndefined();
     expect(details.text()).toContain('synthetic-epoch');
     expect(details.text()).not.toContain('Node block hash');
     expect(wrapper.find('[data-testid="status-loading"]').exists()).toBe(false);

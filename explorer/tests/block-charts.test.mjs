@@ -112,7 +112,7 @@ test('the latest-blocks table has age, size and reward columns and fills rewards
   assert.equal(first.children[4].textContent, '—');
   setBlockReward(table, list[0].block_id, {reward_atoms: '11814330480702'});
   assert.equal(first.children[4].textContent, '11.81M XPI');
-  assert.equal(first.children[4].title, '11814330.480702 XPI');
+  assert.equal(first.children[4].title, '11,814,330.480702 XPI');
   setBlockReward(table, list[0].block_id, {reward_atoms: 'not-a-number'});
   assert.equal(first.children[4].textContent, '11.81M XPI');
   // Genesis outputs are not reward: the cell names the block instead.
