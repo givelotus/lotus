@@ -1820,7 +1820,18 @@ contract Stamp<owner: PublicKey> {
         0,
         { stateName: 'AmmPoolState', stateFields: poolFields },
       ),
-      /not authorized by expected contract/i,
+      /0-value copy/,
+    );
+    assert.throws(
+      () => recoverOutputState(
+        { state: { name: 'AmmPoolState', fields: poolFields } },
+        decoyTx.wire,
+        chain.chainId,
+        [assetOutputToVmOutput(stCoins[2].coin), assetOutputToVmOutput(decoyFee.coin)],
+        0,
+      ),
+      /0-value copy/,
+      'the mined decoy is refused without a policy root in the artifact too',
     );
     const recoveredHonest = recoverOutputState(
       ammCtrl,

@@ -3234,7 +3234,6 @@ export type ArtifactStateSchema = {
 };
 
 export type StateRecoverableArtifact = {
-  policy?: { readonly root: string };
   state?: { name?: string; fields: readonly StateFieldSchema[] };
   types?: Record<string, ArtifactTypeDescriptor>;
   source?:
@@ -3815,7 +3814,8 @@ export function extractArtifactStateSchemas(artifact: StateRecoverableArtifact):
  * by re-executing `prevTx`, matching the `ENFORCEOUTPUT`-authorized `stateRoot`,
  * looking up the captured `STATEHASH` preimage tuple, verifying
  * `STATEHASH(items) === output.stateRoot`, and decoding against the contract's
- * state schema.
+ * state schema. A token output with value 0 is refused: consensus lets anyone create one for any
+ * token id with any state, so it says nothing about the real coin.
  */
 export function recoverOutputState(
   artifact: StateRecoverableArtifact,
@@ -3827,9 +3827,9 @@ export function recoverOutputState(
     stateName?: string;
     stateFields?: readonly StateFieldSchema[];
     /**
-     * Branch/token roots allowed to authorize `outputIndex`'s state via `ENFORCEOUTPUT`.
-     * Defaults to `[artifact.policy.root]` when `artifact.policy.root` is present, rejecting
-     * 0-value or decoy outputs stamped by unrelated contracts.
+     * When given, one of these branch/token roots must have authorized the state via `ENFORCEOUTPUT`.
+     * Without it any contract may have: a `StatefulToken` coin's state is always stamped by another
+     * input, because its rules only check it. `authorizedBy` in the result says who did.
      */
     authorizerRoots?: readonly string[];
     allowEmitLog?: boolean;
@@ -3845,6 +3845,11 @@ export function recoverOutputState(
   if ((output.flags & 4) === 0 || !output.stateRoot) {
     throw new VMError(`output ${outputIndex} does not have HAS_STATE`);
   }
+  if ((output.flags & 1) !== 0 && output.value === 0n) {
+    throw new VMError(
+      `output ${outputIndex} is a 0-value copy of a token coin: anyone can make one with any state, without the token's mint`,
+    );
+  }
   const expectedStateHex = hex(output.stateRoot);
 
   const evalRes = evaluateTransaction(tx, chainIdBytes, resolvedPrevCoins, {
@@ -3858,17 +3863,10 @@ export function recoverOutputState(
       `output ${outputIndex} stateRoot ${expectedStateHex} was not authorized by ENFORCEOUTPUT`,
     );
   }
-  const expectedAuthorizers = opts?.authorizerRoots
-    ? new Set(opts.authorizerRoots.map((r) => r.toLowerCase()))
-    : artifact.policy?.root
-      ? new Set([artifact.policy.root.toLowerCase()])
-      : undefined;
-  if (
-    expectedAuthorizers &&
-    !authorizedBy.some((auth) => expectedAuthorizers.has(auth.authorizerRootHex))
-  ) {
+  const allowed = opts?.authorizerRoots?.map((r) => r.toLowerCase());
+  if (allowed && !authorizedBy.some((auth) => allowed.includes(auth.authorizerRootHex))) {
     throw new VMError(
-      `output ${outputIndex} stateRoot ${expectedStateHex} was not authorized by expected contract (${[...expectedAuthorizers].join(', ')})`,
+      `output ${outputIndex} stateRoot ${expectedStateHex} was not authorized by expected contract (${allowed.join(', ')})`,
     );
   }
   for (const auth of authorizedBy) {

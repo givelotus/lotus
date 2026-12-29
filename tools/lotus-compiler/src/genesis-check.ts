@@ -318,6 +318,10 @@ export type ReadAmmPoolOutputsParams = {
   readonly authorityTokenId: string;
   readonly spec: Extract<CanonicalControllerSpec, { readonly kind: 'amm-pool-v2' }>;
   readonly outputs: readonly AuthorityGenesisOutput[];
+  /**
+   * Pass it whenever the outputs come from a server: only then are the reserve amounts compared
+   * with the controller's state root.
+   */
   readonly totalLp?: bigint | number | string;
 };
 

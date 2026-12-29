@@ -634,7 +634,7 @@
 <h3 id="state-recovery-and-merklemap-reconstruction">State recovery and <code>MerkleMap</code> reconstruction</h3>
 <p>SDKs (<code>@givelotus/compiler/vm</code>, re-exported from <code>@givelotus/compiler</code>) use <code>artifact.types</code> to decode on-chain state and build witness proofs without custom per-contract parsers:</p>
 <ul>
-<li><strong><code>recoverOutputState</code>:</strong> Re-executes the creating transaction's verified <code>STATEHASH</code> preimage tuple against <code>output.stateRoot</code> and decodes every declared <code>state</code> field using <code>artifact.types</code>:</li>
+<li><strong><code>recoverOutputState</code>:</strong> Refuses a token output with value 0 (anyone can create one for any token id with any state), then re-executes the creating transaction's verified <code>STATEHASH</code> preimage tuple against <code>output.stateRoot</code> and decodes every declared <code>state</code> field using <code>artifact.types</code>:</li>
 <li>Packed <code>struct</code>s are decoded via <code>decodePackedStruct</code> (validating fixed bounds, <code>u16</code> LE variable lengths, and zero trailing bytes).</li>
 <li><code>String(N)</code> values are encoded as valid UTF-8 on write and decoded <strong>non-fatally</strong> (with a lossless fallback on invalid UTF-8 byte sequences) so malformed witness bytes committed by an untrusted spender can never DoS state recovery or wallet display.</li>
 <li><code>SmallMap&lt;K, V, MAX_N&gt;</code> blobs are decoded via <code>decodeSmallMap</code> into ordered key-value entries.</li>

@@ -11,8 +11,8 @@ pragma optimizer "v2";
 // publishes, and a replaced coin is spent and can no longer be read, so the
 // only price a liquidation can use is the current one.
 //
-// The token id authenticates the price coin: anyone can copy its other fields,
-// but only the oracle can mint the feed token.
+// The token id and a value above 0 authenticate the price coin: anyone can copy
+// its other fields, but only the oracle can mint the feed token.
 //
 // The loan at input i pays the lender at output 2 * i: the collateral itself on
 // liquidation, plain XPI on repayment. One payment cannot settle two loans.

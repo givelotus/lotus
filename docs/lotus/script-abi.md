@@ -253,7 +253,7 @@ Entries are keyed by type name (for `enum` and `struct`) or canonical type strin
 
 SDKs (`@givelotus/compiler/vm`, re-exported from `@givelotus/compiler`) use `artifact.types` to decode on-chain state and build witness proofs without custom per-contract parsers:
 
-- **`recoverOutputState`:** Re-executes the creating transaction's verified `STATEHASH` preimage tuple against `output.stateRoot` and decodes every declared `state` field using `artifact.types`:
+- **`recoverOutputState`:** Refuses a token output with value 0 (anyone can create one for any token id with any state), then re-executes the creating transaction's verified `STATEHASH` preimage tuple against `output.stateRoot` and decodes every declared `state` field using `artifact.types`:
   - Packed `struct`s are decoded via `decodePackedStruct` (validating fixed bounds, `u16` LE variable lengths, and zero trailing bytes).
   - `String(N)` values are encoded as valid UTF-8 on write and decoded **non-fatally** (with a lossless fallback on invalid UTF-8 byte sequences) so malformed witness bytes committed by an untrusted spender can never DoS state recovery or wallet display.
   - `SmallMap<K, V, MAX_N>` blobs are decoded via `decodeSmallMap` into ordered key-value entries.

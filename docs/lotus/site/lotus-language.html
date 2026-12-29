@@ -1142,7 +1142,7 @@ contract EthereumSigner {
 <td><code>j: Int</code></td>
 <td><code>Amount</code> / <code>TokenId</code> / <code>Int</code> / <code>StateRoot</code></td>
 <td><code>j N(field) READCOIN</code> (<code>0x86</code>), fields 1, 2, 0, 3</td>
-<td>Fields of the coin read by read input <code>j</code>. <strong>Check <code>token_id</code> before trusting any other field</strong>: anyone can make a coin with the same value, branches and state, but not with another issuer's token.</td>
+<td>Fields of the coin read by read input <code>j</code>. <strong>Check <code>token_id</code> and <code>value &gt; 0</code> before trusting any other field</strong>: anyone can make a coin with the same value, branches and state, or a 0-value coin with any token id, but not a coin that holds another issuer's token.</td>
 </tr>
 <tr>
 <td><code>tx.reads[j].branch(k)</code> / <code>branch_count()</code> / <code>path_count()</code></td>
@@ -2394,6 +2394,7 @@ contract TokenRules implements InlineStatefulTransferRules {
         for input in tx.inputs {
             if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value &gt; 0);
                 in_count += 1;
             }
         }
@@ -3026,7 +3027,7 @@ function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: Bra
     return true;
 }</code></pre>
 <h4 id="15-ammreserve-ammlptoken-ammpoolv2">15. <code>AmmReserve</code> + <code>AmmLpToken</code> + <code>AmmPoolV2</code></h4>
-<p>Acyclic constant-product AMM (<code>AmmReserve/AmmLpToken templates -&gt; AmmPoolV2 -&gt; AuthorityToken</code>) with zero admin keys. On chain: for a genuine <code>AuthorityToken&lt;seed_txid, seed_vout, controller_root&gt;</code>, genesis enforces that <code>controller_root</code> is non-zero and that the singleton authority coin (<code>value == 1</code>) is placed exclusively under <code>[controller_root]</code> / <code>[[0]]</code> with <code>flags == 1</code> and zero initial state (so no bypass path can ever be minted); <code>AmmPoolV2&lt;token0, token0_rules, token1, token1_rules, fee_bps, min_liquidity, reserve_hash_prefix, reserve_suffix, lp_hash_prefix, lp_suffix&gt;</code> commits to the canonical <code>AmmReserve</code> and <code>AmmLpToken</code> leaf-hash template slices (via <code>ammPoolTemplateBindings(lpTransferRules)</code>) as compile-time constructor parameters and derives both <code>reserve_branch</code> and <code>lp_token</code> on chain via <code>blake3</code> from <code>this.coin.token_id</code> on every transition (no free <code>reserve_branch</code> or <code>lp_token</code> call arguments); <code>AmmPoolV2</code> carries <code>this.coin.token_id</code> via <code>continue_stateful_coin</code> (<code>ENFORCEOUTPUT</code> state_mode 1, <code>value EXACT</code>, <code>token EXACT</code>, <code>paths INHERIT</code>) committing <code>(reserve0, reserve1, total_lp)</code> in <code>state_root</code>; and both <code>AmmReserve&lt;authority_token&gt;.authorize()</code> and <code>AmmLpToken&lt;authority_token, transfer_rules&gt;.issue(amount)</code> require the spent <code>authority_token</code> coin to have <code>value == 1</code>. Both reserves are held under <code>token_output_pays</code> (<code>std/tokens/token-output.lotus</code>) so standard-rules tokens and native XPI work seamlessly and cannot be state-stamped (<code>HAS_STATE == 0</code>). Methods: <code>first_deposit</code>, <code>swap_0_for_1</code>, <code>swap_1_for_0</code>, <code>add_liquidity</code>, and <code>remove_liquidity</code>, with exact 256-bit constant-product verification (<code>mul128_wide</code> + <code>sub_carry</code>), exact two-reserve-input checks, and strict LP token delta bounds on every transition. Off chain (required before depositing into or listing a pool): because <code>AmmPoolV2</code> does not verify on chain that <code>this.coin.token_id</code> is a one-shot <code>AuthorityToken</code> rather than a re-mintable custom token, wallets, indexers, and counterparties must call <code>verifyAuthorityGenesis</code> (which recomputes <code>AuthorityToken&lt;seed_txid, seed_vout, controller_root&gt;</code>) and <code>verifyCanonicalControllerRoot</code> / <code>deriveCanonicalControllerRoot</code> (which recomputes the canonical <code>AmmPoolV2</code> root from <code>ammPoolTemplateBindings</code>).</p>
+<p>Acyclic constant-product AMM (<code>AmmReserve/AmmLpToken templates -&gt; AmmPoolV2 -&gt; AuthorityToken</code>) with zero admin keys. On chain: for a genuine <code>AuthorityToken&lt;seed_txid, seed_vout, controller_root&gt;</code>, genesis enforces that <code>controller_root</code> is non-zero and that the singleton authority coin (<code>value == 1</code>) is placed exclusively under <code>[controller_root]</code> / <code>[[0]]</code> with <code>flags == 1</code> and zero initial state (so no bypass path can ever be minted); <code>AmmPoolV2&lt;token0, token0_rules, token1, token1_rules, fee_bps, min_liquidity, reserve_hash_prefix, reserve_suffix, lp_hash_prefix, lp_suffix&gt;</code> commits to the canonical <code>AmmReserve</code> and <code>AmmLpToken</code> leaf-hash template slices (via <code>ammPoolTemplateBindings(lpTransferRules)</code>) as compile-time constructor parameters and derives both <code>reserve_branch</code> and <code>lp_token</code> on chain via <code>blake3</code> from <code>this.coin.token_id</code> on every transition (no free <code>reserve_branch</code> or <code>lp_token</code> call arguments); <code>AmmPoolV2</code> carries <code>this.coin.token_id</code> via <code>continue_stateful_coin</code> (<code>ENFORCEOUTPUT</code> state_mode 1, <code>value EXACT</code>, <code>token EXACT</code>, <code>paths INHERIT</code>) committing <code>(reserve0, reserve1, total_lp)</code> in <code>state_root</code> and forbids emitting any extra (0-value decoy) output carrying <code>this.coin.token_id</code> in the same transaction; and both <code>AmmReserve&lt;authority_token&gt;.authorize()</code> and <code>AmmLpToken&lt;authority_token, transfer_rules&gt;.issue(amount)</code> require the spent <code>authority_token</code> coin to have <code>value == 1</code>. Both reserves are held under <code>token_output_pays</code> (<code>std/tokens/token-output.lotus</code>) so standard-rules tokens and native XPI work seamlessly and cannot be state-stamped (<code>HAS_STATE == 0</code>). Methods: <code>first_deposit</code>, <code>swap_0_for_1</code>, <code>swap_1_for_0</code>, <code>add_liquidity</code>, and <code>remove_liquidity</code>, with exact 256-bit constant-product verification (<code>mul128_wide</code> + <code>sub_carry</code>), exact two-reserve-input checks, and strict LP token delta bounds on every transition. Off chain (required before depositing into, reading, or listing a pool): because <code>AmmPoolV2</code> does not verify on chain that <code>this.coin.token_id</code> is a one-shot <code>AuthorityToken</code> rather than a re-mintable custom token—and because any unrelated transaction can emit a 0-value output carrying any <code>token_id</code> without invoking <code>AmmPoolV2</code>—wallets, indexers, and counterparties must call <code>verifyAuthorityGenesis</code> (which recomputes <code>AuthorityToken&lt;seed_txid, seed_vout, controller_root&gt;</code>), <code>verifyCanonicalControllerRoot</code> / <code>deriveCanonicalControllerRoot</code> (which recomputes the canonical <code>AmmPoolV2</code> root from <code>ammPoolTemplateBindings</code>), and <code>verifyAuthorityControllerCoin</code> / <code>findAuthorityControllerOutput</code> / <code>readAmmPoolOutputs</code> (which require <code>value == 1</code> and reject 0-value copies).</p>
 <p>See <code>tools/lotus-compiler/std/defi/amm-reserve.lotus</code>, <code>tools/lotus-compiler/std/defi/amm-lp-token.lotus</code>, <code>tools/lotus-compiler/std/defi/amm-pool-v2.lotus</code>, and <code>tools/lotus-compiler/vectors/amm-formulas.json</code>.</p>
 <h3 id="8-5-stateful-token-merges-amp-in-place-contract-upgrades">8.5 Stateful Token Merges &amp; In-Place Contract Upgrades</h3>
 <h4 id="16-statefultokenrules-stateful-token-with-split-amp-merge">16. <code>StatefulTokenRules</code> — Stateful Token with Split &amp; Merge</h4>
@@ -3056,6 +3057,7 @@ contract StatefulTokenRules {
         for input in tx.inputs {
             if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value &gt; 0);
                 in_count += 1;
             }
         }
@@ -3085,6 +3087,7 @@ contract StatefulTokenRules {
         for input in tx.inputs {
             if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value &gt; 0);
                 in_count += 1;
             }
         }
@@ -3094,6 +3097,7 @@ contract StatefulTokenRules {
         out_value = 0;
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {
+                require(output.value &gt; 0);
                 require(output.requires_branch(this.root));
                 require(!output.exclusive_branch(this.root));
                 out_value += output.value;
@@ -3120,6 +3124,7 @@ contract StatefulTokenRules {
         for input in tx.inputs {
             if input.is_spend &amp;&amp; input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value &gt; 0);
                 if in_count == 0 {
                     require(input.coin.state_root == TokenState.hash(weight_a, lock_a));
                 } else {
@@ -3153,6 +3158,7 @@ contract StatefulTokenRules {
 token StatefulToken&lt;issuer: PublicKey&gt; {
     function issue(amount: Amount, init_weight: Int, init_lock: Int, signature: Signature) {
         require(checksig(signature, issuer));
+        require(amount &gt; 0);
         require(init_weight &gt;= 0);
         require(init_lock &gt;= 0);
 

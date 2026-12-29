@@ -556,7 +556,7 @@ test('recoverOutputState refuses a 0-value decoy controller coin stamped by anot
     spoof1Err,
     `recoverOutputState accepted 0-value decoy stamped by unrelated contract (got kind=${recoveredFake?.kind}, reserve0=${recoveredFake?.fields?.reserve0})`,
   );
-  assert.match(spoof1Err.message, /not authorized by/i);
+  assert.match(spoof1Err.message, /0-value copy/);
 
   // Opaque-root spoof tx (StampRaw passes raw state root without STATEHASH).
   const f2 = feeUtxo();
@@ -585,7 +585,7 @@ test('recoverOutputState refuses a 0-value decoy controller coin stamped by anot
     spoof2Err,
     `recoverOutputState accepted opaque 0-value decoy stamped by unrelated contract (got kind=${recoveredOpaque?.kind}, stateRoot=${recoveredOpaque?.stateRoot})`,
   );
-  assert.match(spoof2Err.message, /not authorized by/i);
+  assert.match(spoof2Err.message, /0-value copy/);
 
   // Positive control: honest first_deposit recovers the true reserves (1_000_000, 400_000, 632_455).
   const r0 = 1_000_000n, r1 = 400_000n, lpTotal = 632_455n, lpMinted = 631_455n;
@@ -622,6 +622,121 @@ test('recoverOutputState refuses a 0-value decoy controller coin stamped by anot
   assert.equal(recoveredReal.fields.reserve0, r0);
   assert.equal(recoveredReal.fields.reserve1, r1);
   assert.equal(recoveredReal.fields.total_lp, lpTotal);
+});
+
+test('recoverOutputState refuses a 0-value copy whoever stamped it and whatever the artifact holds', () => {
+  const refuse = (label, artifact, wire, chain, coins, opts) => {
+    let got = null;
+    let error = null;
+    try {
+      got = recoverOutputState(artifact, wire, chain.chainId, coins.map(u => assetOutputToVmOutput(u.output)), 0, opts);
+    } catch (err) {
+      error = err;
+    }
+    assert.ok(error, `${label}: recoverOutputState accepted a 0-value copy (state ${JSON.stringify(got?.fields, (_, v) => typeof v === 'bigint' ? `${v}` : v)})`);
+    assert.match(error.message, /0-value copy/, label);
+  };
+
+  // A copy of the pool's controller coin, read with an artifact that carries no policy root.
+  const chain = new MockChain({ height: 200 });
+  const { authId, stampResCoin } = setupPool(chain);
+  const feeCoin = chain.utxosOf(user).find(u => u.output.flags === 0 && u.output.value > 5_000_000n);
+  const fake = stateOf(9_000_000_000n, 1n, 9n);
+  const decoy = expectSuccess(submitTx(
+    chain,
+    [
+      spend(stampResCoin, { artifact: STAMP_RESERVES, methodName: 'stamp3', args: { sig: null, a: 9_000_000_000n, b: 1n, c: 9n } }),
+      user.spendInput(feeCoin),
+    ],
+    [{ ...authCoin(authId, ammCtrl, fake), value: 0n }],
+  ).result, 'standalone 0-value decoy');
+  const fields = ['reserve0', 'reserve1', 'total_lp'].map(name => ({ name, type: 'Amount' }));
+  const coins = [stampResCoin, feeCoin];
+  refuse('state schema only', { state: { name: 'AmmPoolState', fields } }, decoy.wire, chain, coins);
+  refuse('stateFields only', {}, decoy.wire, chain, coins, { stateFields: fields });
+
+  // A contract that stamps any output 0 stamps a 0-value copy of a stranger's token itself.
+  const board = compileContract(`pragma edition "2026.2";
+pragma optimizer "v2";
+state inline Tally { total: Int, }
+contract Board {
+  function post(total: Int) {
+    let head: Bytes(8192) = cat(num2bin(0, 1), num2bin(0, 5));
+    let template: Bytes(8192) = cat(cat(head, num2bin(1, 2)), bytes32(Tally.hash(total)));
+    require(enforce_output(template, 0));
+  }
+}`, { contract: 'Board', bindings: {} });
+  const boardCoin = chain.fund(native(board.policy.root, 500_000n));
+  const boardFee = chain.utxosOf(attacker).find(u => u.output.flags === 0);
+  const own = expectSuccess(submitTx(
+    chain,
+    [spend(boardCoin, { artifact: board, methodName: 'post', args: { total: 999_999n } }), attacker.spendInput(boardFee)],
+    [{ flags: 5, value: 0n, tokenId: tok1Id, stateRoot: stateOf(999_999n), branches: [board.policy.root], paths: [[0]] }],
+  ).result, '0-value copy stamped by the contract itself');
+  refuse('stamped by the contract itself', board, own.wire, chain, [boardCoin, boardFee]);
+});
+
+test('recoverOutputState reads an honest StatefulToken coin, whose state another input stamps', () => {
+  const src = stdSrc('tokens/stateful-token-merge.lotus');
+  const sfRules = compileContract(src, { contract: 'StatefulTokenRules', bindings: {} });
+  const sfToken = compileContract(src, { contract: 'StatefulToken', bindings: { StatefulToken: { issuer: issuer.publicKeyHex } } });
+  const chain = new MockChain({ height: 200 });
+  chain.fund(alice, 50_000_000n);
+  const stamps = [0, 1].map(() => chain.fund(native(STAMP_RESERVES.policy.root, 500_000n)));
+  const stamp = coin => spend(coin, { artifact: STAMP_RESERVES, methodName: 'stamp2', args: { sig: null, a: 10n, b: 3n } });
+  const output = {
+    flags: 5, value: 1_000n, tokenId: sfToken.policy.root, stateRoot: stateOf(10n, 3n),
+    branches: [sfRules.policy.root, alice.payoutRoot], paths: [[0, 1]],
+  };
+  const signers = new Map([[sfToken.policy.root, issuer], [alice.payoutRoot, alice]]);
+  const reads = (label, artifact, wire, coins) => {
+    let got;
+    try {
+      got = recoverOutputState(artifact, wire, chain.chainId, coins.map(u => u && assetOutputToVmOutput(u.output)), 0);
+    } catch (err) {
+      assert.fail(`${label}: the state of an honest coin was refused: ${err.message}`);
+    }
+    assert.deepEqual({ ...got.fields }, { weight: 10n, min_lock_height: 3n }, label);
+    assert.deepEqual(got.authorizedBy.map(a => a.authorizerRootHex), [STAMP_RESERVES.policy.root], label);
+  };
+
+  const issueFee = chain.utxosOf(alice)[0];
+  const issued = expectSuccess(submitTx(
+    chain,
+    [
+      stamp(stamps[0]),
+      alice.spendInput(issueFee),
+      { kind: 'mint', artifact: sfToken, methodName: 'issue', args: { init_weight: 10n, init_lock: 3n, signature: null } },
+    ],
+    [output],
+    signers,
+  ).result, 'issue');
+  reads('issue, rules artifact', sfRules, issued.wire, [stamps[0], issueFee, null]);
+  reads('issue, mint artifact', sfToken, issued.wire, [stamps[0], issueFee, null]);
+
+  const coin = issued.createdUtxos[0];
+  const transferFee = chain.utxosOf(user)[0];
+  const moved = expectSuccess(submitTx(
+    chain,
+    [
+      spend(
+        coin,
+        { artifact: sfRules, methodName: 'transfer', args: { weight: 10n, lock_h: 3n } },
+        { artifact: alice.artifact, methodName: 'spend', args: { sig: null } },
+      ),
+      stamp(stamps[1]),
+      user.spendInput(transferFee),
+    ],
+    [output],
+    signers,
+  ).result, 'transfer');
+  reads('transfer, rules artifact', sfRules, moved.wire, [coin, stamps[1], transferFee]);
+
+  // A caller that knows the only contract allowed to stamp can still ask for it.
+  assert.throws(
+    () => recoverOutputState(sfRules, moved.wire, chain.chainId, [coin, stamps[1], transferFee].map(u => assetOutputToVmOutput(u.output)), 0, { authorizerRoots: [sfRules.policy.root] }),
+    /was not authorized by expected contract/,
+  );
 });
 
 test('Oracle contracts refuse a 0-value forged PriceFeed coin', () => {

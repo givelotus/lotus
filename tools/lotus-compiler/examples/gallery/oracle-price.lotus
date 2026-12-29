@@ -11,9 +11,9 @@ pragma optimizer "v2";
 // then spent, and a spent coin cannot be read: a stale price is refused.
 //
 // Anyone can make a coin whose branches carry any price they like. What they
-// cannot make is a PriceFeed token, because only the oracle can mint it. So a
-// reader checks the read coin's token id first, and trusts the price only
-// after that.
+// cannot make is a coin that holds a PriceFeed token: only the oracle mints it.
+// A 0-value coin can carry any token id, so a reader first checks the read
+// coin's token id and that its value is above 0, and only then its price.
 //
 // A read coin must stand in the coin set of the block's parent. A transaction
 // in the same block as the oracle's update may still read the price it
