@@ -7,8 +7,7 @@ import {
   formatFeeRate,
   mempoolOverviewCard,
   mempoolStripCard,
-  node,
-  outputCard,
+  outputBadges,
   parseMempool,
   recentBlockActivity,
   setStripMempool,
@@ -155,7 +154,7 @@ test('networkAnalytics renders live Next block (Mempool) overview card when /sta
   assert.match(standalone.textContent, /Min fee 1 XPI\/kB/);
 });
 
-test('outputCard renders Unspent/Spent badges and deterministic structural labels', async (t) => {
+test('outputBadges renders Unspent/Spent badges and deterministic structural labels', async (t) => {
   const win = setupDom();
   t.after(() => win.happyDOM.close());
 
@@ -173,8 +172,14 @@ test('outputCard renders Unspent/Spent badges and deterministic structural label
     spend: null,
   };
 
+  const badgesOf = (record, listed) => {
+    const host = win.document.createElement('div');
+    host.append(...outputBadges(record, listed));
+    return host;
+  };
+
   // Unspent standard pay
-  const standardCard = outputCard(baseOutput, node('div'));
+  const standardCard = badgesOf(baseOutput);
   assert.equal(standardCard.querySelector('.tx-badge-unspent')?.textContent, 'Unspent');
   assert.equal(standardCard.querySelector('.tx-badge-standard')?.textContent, 'Standard pay');
   assert.equal(standardCard.querySelector('.tx-badge-spent'), null);
@@ -182,16 +187,13 @@ test('outputCard renders Unspent/Spent badges and deterministic structural label
   assert.equal(standardCard.querySelector('.tx-badge-covenant'), null);
 
   // Spent output with link to spending transaction
-  const spentCard = outputCard(
-    {
+  const spentCard = badgesOf({
       ...baseOutput,
       spend: {
         transaction: { block_id: h, height: '101', tx_index: '2', txid: spendTxid, txhash: x },
         input_index: '0',
       },
-    },
-    node('div'),
-  );
+    });
   const spentBadge = spentCard.querySelector('a.tx-badge-spent');
   assert.ok(spentBadge);
   assert.equal(spentBadge.textContent, 'Spent');
@@ -199,51 +201,44 @@ test('outputCard renders Unspent/Spent badges and deterministic structural label
   assert.equal(spentCard.querySelector('.tx-badge-unspent'), null);
 
   // Pending spend output links to pending spending tx
-  const pendingSpendCard = outputCard(
-    {
+  const pendingSpendCard = badgesOf({
       ...baseOutput,
       unconfirmed_spend: { txid: spendTxid, input_index: '0', tx_status: 'frozen' },
-    },
-    node('div'),
-  );
+    });
   const pendingBadge = pendingSpendCard.querySelector('a.tx-badge-spent');
   assert.equal(pendingBadge?.textContent, 'Spent (pending)');
   assert.equal(pendingBadge?.getAttribute('href'), '#/transactions/by-id/' + spendTxid);
 
   // Multi-branch MAST covenant (3 branches)
-  const mastCard = outputCard(
-    {
+  const mastCard = badgesOf({
       ...baseOutput,
       branches: [rootA, rootB, rootC],
       paths: [['0'], ['1'], ['2']],
-    },
-    node('div'),
-  );
+    });
   assert.equal(mastCard.querySelector('.tx-badge-covenant')?.textContent, 'MAST covenant (3 branches)');
   assert.equal(mastCard.querySelector('.tx-badge-standard'), null);
   assert.equal(mastCard.querySelector('.tx-badge-unspent')?.textContent, 'Unspent');
 
   // Coinbase output (tx_index === '0')
-  const coinbaseOut = outputCard(
-    {
+  const coinbaseOut = badgesOf({
       ...baseOutput,
       creation: { ...baseOutput.creation, tx_index: '0' },
-    },
-    node('div'),
-  );
+    });
   assert.equal(coinbaseOut.querySelector('.tx-badge-coinbase')?.textContent, 'Coinbase');
   assert.equal(coinbaseOut.querySelector('.tx-badge-standard')?.textContent, 'Standard pay');
 
+  // A list leaves out the ordinary kind; one transaction's list also the coinbase.
+  const coinbaseRecord = { ...baseOutput, creation: { ...baseOutput.creation, tx_index: '0' } };
+  assert.equal(badgesOf(coinbaseRecord, 'list').textContent, 'UnspentCoinbase');
+  assert.equal(badgesOf(coinbaseRecord, 'transaction').textContent, 'Unspent');
+
   // Burn + Token output does not get Unspent or Standard pay
-  const burnTokenOut = outputCard(
-    {
+  const burnTokenOut = badgesOf({
       ...baseOutput,
       is_burn: true,
       has_token: true,
       token_id: token,
-    },
-    node('div'),
-  );
+    });
   assert.equal(burnTokenOut.querySelector('.tx-badge-burn')?.textContent, 'Burn');
   assert.equal(burnTokenOut.querySelector('.tx-badge-token')?.textContent, 'Token');
   assert.equal(burnTokenOut.querySelector('.tx-badge-unspent'), null);

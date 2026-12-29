@@ -110,50 +110,47 @@ own page and offer both. The list of networks, and what each one fixes, is
 | testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
 | mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json), with the genesis block as the wallet's checkpoint; the index profile read from the node |
 
-Mainnet needs no setting when it starts. It is open as soon as the gateway's
-mainnet node answers and its genesis is the one in the registry
-(`mainnetNode` in [`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)).
-That is true before any block is mined, so the wallet does not wait for
-block 1. The genesis block is the checkpoint mainnet wallets are pinned to
-and file their state under; on testnet it is still block 1. The genesis
-already names the chain, so a replaced block 1 is an ordinary reorganisation
-and does not close mainnet. If the chain ever forks, its chain id changes
-instead.
+Mainnet is the network a new visitor starts on, from the first load, in the
+hosted wallet, the extension and the desktop app alike. The page decides this
+before it asks any node, so it holds when the node is slow or cannot be
+reached. A browser starts on testnet instead only when:
+
+- the person chose testnet (`vase.network` in local storage), or
+- it holds a wallet that has never been used on mainnet. Until 2026-12-29 the
+  wallet started on testnet, and stored mainnet as the choice by itself the
+  first time it saw mainnet's node answer (marked by `vase.network.opened`).
+  `settleNetworkChoice` in [`src/networks.js`](src/networks.js) puts such a
+  wallet's choice back to testnet and removes the mark, once.
+
+The first wallet opened in a browser with no stored choice stores the network
+of the page it was opened on.
+
+The gateway serves mainnet while its mainnet node answers and its genesis is
+the one in the registry (`mainnetNode` in
+[`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)). The genesis block is
+the checkpoint mainnet wallets are pinned to and file their state under; on
+testnet it is still block 1. The genesis already names the chain, so a
+replaced block 1 is an ordinary reorganisation. If the chain ever forks, its
+chain id changes instead.
 
 While no node is set, the node cannot be reached or it is on another genesis,
-every path under `/mainnet` answers 503, the update socket included, and the
-wallet lists the network as "not open yet" and works on testnet. Update
+every path under `/mainnet` answers 503, the update socket included. Update
 sockets that were already open are closed within five seconds. A broadcast is
-checked against the node every time and answers 503 when mainnet is not open.
+checked against the node every time and answers 503 when that check fails.
 
 A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
 query, another scheme; one trailing slash is accepted) is logged once at start
 and treated as unset. Testnet starts either way.
 
-Each gateway process reuses its answer to "is mainnet open" for five seconds,
-open or not, and shares nothing between replicas. Replicas can therefore
-disagree for a few seconds around the moment of opening; a wallet that is
-told "not yet" asks again.
-
-An open wallet asks again after 30 seconds and then at growing intervals up to
-five minutes, and when it returns to the foreground. The first time a browser
-sees mainnet open, mainnet becomes its stored choice, so the next page load
-opens on mainnet. That happens once per browser (`vase.network.opened` in
-local storage); after it the person's own choice (`vase.network`) is kept,
-including a choice to go back to testnet.
+Each gateway process reuses its answer to "can mainnet be served" for five
+seconds, yes or no, and shares nothing between replicas, so replicas can
+disagree for a few seconds.
 
 A page serves the network it loaded on until it is loaded again. Nothing
-switches network in place and nothing reloads by itself. A page that is open
-when mainnet opens shows "Lotus mainnet is open. Reload to switch." with
-Reload and "Stay on Lotus testnet". The notice reports its height as
-`--vase-notice-block`, and everything sized to the viewport subtracts it, so
-the notice never makes the page taller than the window. A page that began from a one-time link (a
-payment request, a pairing, sign-in or claim link, an account email link)
-shows no notice and finishes on the network it started on. Choosing a network
-from either menu, or "Stay", stores the choice; the page loads again only if
-it is on another network. The notice and both menus are disabled while
-anything is in progress: a send, an account action, a site request, a Rain or
-a gift.
+switches network in place and nothing reloads by itself. Choosing a network
+from either menu stores the choice; the page loads again only if it is on
+another network. Both menus are disabled while anything is in progress: a
+send, an account action, a site request, a Rain or a gift.
 
 One page, one chain. [`src/live-wallet.js`](src/live-wallet.js) exports the
 chain of the network the page loaded on, and the wallet, the recipient field,
@@ -175,26 +172,22 @@ A request is answered only by a page loaded on the request's network:
   chains a sign-in asks for or the one chain any other request names (by
   CAIP-2, signing chain, network name or address).
   [`src/link-network.js`](src/link-network.js) reads them, and the page loads
-  on the first of those networks this browser can use, testnet always and
-  mainnet once it is open here. The stored choice is not read and not changed.
+  on the first of those networks this wallet offers. The stored choice is not
+  read and not changed.
 - A request for a network the page is not on is refused as an unsupported
-  network: mainnet before it is open in this browser, or a popup opened by a
-  site with the earlier connect code (no chains in the address, so the page
-  loads on the stored choice). A sign-in that asks for an address on another
+  network, such as from a popup opened by a site with the earlier connect code
+  (no chains in the address, so the page loads on the stored choice). A sign-in that asks for an address on another
   Lotus network is refused with that answer before the person is asked;
   earlier it was approved and returned no address.
 - A one-time link that names a network (a `/send` link by its address or
   chain, an `/auth` link by its chains, a long gift link by name) loads the
-  page on that network when it is open in this browser, without changing the
-  stored choice. [`src/link-network.js`](src/link-network.js) reads this
-  before the link is stripped from the address.
-- When the link's network is not open yet, the page says "This link is for
-  Lotus mainnet", leaves the link in the address, and offers "Continue on
-  Lotus mainnet" once its own check finds mainnet open. A short gift link
-  (`/c/<id>`) and a `#pay=` request keep their network where the page cannot
-  read it before loading; they are refused on the wrong network as before.
+  page on that network, without changing the stored choice.
+  [`src/link-network.js`](src/link-network.js) reads this before the link is
+  stripped from the address. A short gift link (`/c/<id>`) and a `#pay=`
+  request keep their network where the page cannot read it before loading;
+  they are refused on the wrong network.
 
-If the stored choice is mainnet and the gateway cannot serve it, a page with
+If the page is on mainnet and the gateway cannot serve it, a page with
 no earlier mainnet record asks four times over about five seconds (another
 replica may answer) and then shows "Lotus mainnet can't be reached right
 now." with Retry and "Use testnet". It does not reload by itself.

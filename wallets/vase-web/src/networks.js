@@ -11,16 +11,29 @@
 // registry, the one place it is written, and the node must match it. Until
 // the registry records it, mainnet cannot be offered.
 //
-// Mainnet also has to be open before it can be used: this wallet's gateway
-// must answer for a node on that genesis. Until then it is offered but not
-// selectable. The first time this browser sees it open, it becomes the
-// network in use, once. Wallets on mainnet are pinned to the genesis block.
+// Mainnet is the default. A network is chosen only by the person; the one a
+// browser starts on never depends on whether its node answers.
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
 
 const hash = /^[0-9a-f]{64}$/;
 const isHash = value => typeof value === 'string' && hash.test(value) && value !== '0'.repeat(64);
 
+// In the order they are listed. The first one offered is the default.
 export const knownNetworks = Object.freeze({
+  mainnet: Object.freeze({
+    id: 'mainnet',
+    name: 'Lotus',
+    notice: '',
+    rpcNetwork: 'main',
+    addressPrefix: 'xpi',
+    endpoints: Object.freeze({ nodeProfile: '/mainnet/node-profile', chronik: '/mainnet/api/v1/chronik' }),
+    poolOrigin: 'https://mainnet.lotus.net',
+    // The node must report exactly this genesis.
+    genesis: Object.freeze({ from: 'constant',
+      hash: registry.profiles?.[registry.signing_profiles?.mainnet]?.genesis_rpc_hex ?? null }),
+    backupProfile: 'lotus-mainnet',
+    features: Object.freeze({ payments: true, accountBackups: true, mining: true, testFunds: false }),
+  }),
   testnet: Object.freeze({
     id: 'testnet',
     name: 'Lotus testnet',
@@ -36,20 +49,6 @@ export const knownNetworks = Object.freeze({
     backupProfile: 'lotus-testnet',
     features: Object.freeze({ payments: true, accountBackups: true, mining: true, testFunds: true }),
   }),
-  mainnet: Object.freeze({
-    id: 'mainnet',
-    name: 'Lotus',
-    notice: '',
-    rpcNetwork: 'main',
-    addressPrefix: 'xpi',
-    endpoints: Object.freeze({ nodeProfile: '/mainnet/node-profile', chronik: '/mainnet/api/v1/chronik' }),
-    poolOrigin: 'https://mainnet.lotus.net',
-    // The node must report exactly this genesis.
-    genesis: Object.freeze({ from: 'constant',
-      hash: registry.profiles?.[registry.signing_profiles?.mainnet]?.genesis_rpc_hex ?? null }),
-    backupProfile: 'lotus-mainnet',
-    features: Object.freeze({ payments: true, accountBackups: true, mining: true, testFunds: false }),
-  }),
 });
 
 // What a deployment offers when it says nothing: the behaviour before
@@ -57,10 +56,12 @@ export const knownNetworks = Object.freeze({
 export const defaultNetworks = 'testnet';
 export const networksMetaName = 'vase-networks';
 export const networkChoiceKey = 'vase.network';
-export const networksOpenedKey = 'vase.network.opened';
+// Written by releases from before mainnet was the default, when they made
+// mainnet the stored choice by themselves.
+export const automaticChoiceKey = 'vase.network.opened';
 // What a wallet that carries its own page (the extension and the desktop app)
-// offers. A network that is not open yet is harmless to offer.
-export const standaloneNetworks = 'testnet,mainnet';
+// offers.
+export const standaloneNetworks = 'mainnet,testnet';
 
 // A network can be offered only if its chain can be verified.
 export function networkAvailable(network) {
@@ -68,13 +69,12 @@ export function networkAvailable(network) {
 }
 
 // The deployment setting is a comma-separated list of network names, such as
-// "testnet". Names this build does not know are not offered.
+// "testnet". Names this build does not know are not offered, and the order of
+// the names does not matter.
 export function enabledNetworks(setting = defaultNetworks, known = knownNetworks) {
   const names = String(setting ?? '').split(',').map(name => name.trim()).filter(Boolean);
-  const seen = new Set();
-  return (names.length ? names : defaultNetworks.split(','))
-    .filter(name => Object.hasOwn(known, name) && !seen.has(name) && seen.add(name))
-    .map(name => known[name]);
+  const wanted = names.length ? names : defaultNetworks.split(',');
+  return Object.values(known).filter(network => wanted.includes(network.id));
 }
 
 // The networks the wallet shows: turned on by the deployment and verifiable.
@@ -82,49 +82,23 @@ export function offeredNetworks(setting, known = knownNetworks) {
   return enabledNetworks(setting, known).filter(networkAvailable);
 }
 
-// A network with a fixed genesis starts once. It can be used only after this
-// browser has verified its node.
-export function opensAtLaunch(network) {
-  return network?.genesis?.from === 'constant';
-}
-
-function storedOpened(storage) {
-  try { return (storage?.getItem(networksOpenedKey) ?? '').split(',').filter(Boolean); } catch { return []; }
-}
-
-// The offered networks this browser can use now, the launched one first: once
-// mainnet is open it is the default.
-export function openNetworks(offered, storage = globalThis.localStorage) {
-  const opened = storedOpened(storage);
-  return [
-    ...offered.filter(network => opensAtLaunch(network) && opened.includes(network.id)),
-    ...offered.filter(network => !opensAtLaunch(network)),
-  ];
-}
-
-// The offered networks that are waiting for their node to be verified.
-export function pendingNetworks(offered, storage = globalThis.localStorage) {
-  const open = openNetworks(offered, storage);
-  return offered.filter(network => !open.includes(network));
-}
-
-// Called when a waiting network's node has been verified. The first time, the
-// network becomes the one in use, replacing an earlier choice; this is the
-// only time the wallet changes the network on its own. Returns whether it did.
-export function recordNetworkOpened(offered, id, storage = globalThis.localStorage) {
-  if (!pendingNetworks(offered, storage).some(network => network.id === id)) return false;
-  // The choice is written first: another tab that hears of the opening then
-  // already finds the choice that goes with it.
-  const opened = [...storedOpened(storage), id].join(',');
-  storage.setItem(networkChoiceKey, id);
-  storage.setItem(networksOpenedKey, opened);
-  return true;
-}
-
-// How long to wait before asking a waiting network's node again: half a
-// minute at first, then longer, up to five minutes.
-export function openingRetryDelayMs(attempt) {
-  return Math.min(30_000 * 1.5 ** Math.max(0, attempt), 300_000);
+// Keeps a person with a testnet wallet on testnet. Until mainnet was the
+// default, a wallet was made on testnet with no choice stored, and the first
+// sight of mainnet then stored mainnet as the choice without asking. A wallet
+// in a browser that has never worked on mainnet is therefore a testnet
+// wallet, and testnet becomes its stored choice. Returns the stored choice.
+export function settleNetworkChoice(offered, { hasWallet, usedMainnet }, storage = globalThis.localStorage) {
+  let choice = storedNetworkChoice(storage);
+  if (!['mainnet', 'testnet'].every(id => offered.some(network => network.id === id))) return choice;
+  try {
+    const automatic = choice === 'mainnet' && storage.getItem(automaticChoiceKey) !== null;
+    if ((choice === null || automatic) && hasWallet && !usedMainnet) {
+      choice = 'testnet';
+      storage.setItem(networkChoiceKey, choice);
+    }
+    storage.removeItem(automaticChoiceKey);
+  } catch { /* the page still loads on the network decided here */ }
+  return choice;
 }
 
 // The network in use: the person's earlier choice if it is still offered,

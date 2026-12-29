@@ -28,7 +28,7 @@ const memoryStorage = () => {
 };
 
 test('the wallet knows testnet and mainnet, each with its own endpoints, prefix, backup profile and features', () => {
-  assert.deepEqual(Object.keys(knownNetworks), ['testnet', 'mainnet']);
+  assert.deepEqual(Object.keys(knownNetworks), ['mainnet', 'testnet']);
   const { testnet, mainnet } = knownNetworks;
   assert.notEqual(testnet.endpoints.nodeProfile, mainnet.endpoints.nodeProfile);
   assert.notEqual(testnet.endpoints.chronik, mainnet.endpoints.chronik);
@@ -60,14 +60,14 @@ test('only networks the deployment turns on are offered, and unset that is testn
   assert.deepEqual(ids(offeredNetworks('testnet', afterLaunch)), ['testnet']);
   assert.deepEqual(ids(offeredNetworks('mainnet', afterLaunch)), ['mainnet']);
   const both = offeredNetworks('testnet,mainnet', afterLaunch);
-  assert.deepEqual(ids(both), ['testnet', 'mainnet']);
+  assert.deepEqual(ids(both), ['mainnet', 'testnet']);
   assert.equal(showNetworkChoice(both), true);
   assert.equal(networkLabel(afterLaunch.mainnet), 'Lotus');
 });
 
 test('without a genesis in the registry, turning mainnet on offers nothing and it cannot be chosen', () => {
   assert.equal(networkAvailable(notRecorded.mainnet), false);
-  assert.deepEqual(ids(enabledNetworks('testnet,mainnet', notRecorded)), ['testnet', 'mainnet']);
+  assert.deepEqual(ids(enabledNetworks('testnet,mainnet', notRecorded)), ['mainnet', 'testnet']);
   assert.deepEqual(ids(offeredNetworks('testnet,mainnet', notRecorded)), ['testnet']);
   assert.deepEqual(offeredNetworks('mainnet', notRecorded), []);
   assert.equal(selectNetwork(offeredNetworks('mainnet', notRecorded), 'mainnet'), null);
@@ -223,14 +223,12 @@ test('one built wallet: offers what its page says, never requests a network that
       assert.equal(wallet.networkLabel, 'Lotus testnet · Test funds only');
     }
 
-    // Mainnet turned on before it is open, and even chosen earlier: still
-    // testnet only, and nothing of mainnet is requested by loading the page.
-    const early = await load('testnet,mainnet', 'mainnet');
-    assert.deepEqual(ids(early.networkChoices), ['testnet']);
+    // Both turned on, testnet chosen: nothing of mainnet is requested.
+    const early = await load('testnet,mainnet', 'testnet');
+    assert.deepEqual(ids(early.networkChoices), ['mainnet', 'testnet']);
     assert.equal(early.network.id, 'testnet');
     assert.equal(early.miningPoolOrigin(), 'https://testnet.lotus.net');
     assert.equal(early.miningPoolOrigin(knownNetworks.mainnet), 'https://mainnet.lotus.net');
-    assert.throws(() => early.chooseNetwork('mainnet'), /not available/);
     served = { ...chain('73' + '38'.repeat(27) + '00000000', 'a8' + '4e'.repeat(29) + '0000'), miningPoolUrl: 'https://override-testnet.lotus.net' };
     assert.equal((await early.walletCheckpoint()).hash, 'a8' + '4e'.repeat(29) + '0000');
     assert.equal(early.miningPoolOrigin(), 'https://override-testnet.lotus.net');
@@ -251,9 +249,9 @@ test('one built wallet: offers what its page says, never requests a network that
     assert.deepEqual([...new Set(requested)], ['/node-profile']);
     assert.equal(early.networkEndpoint('chronik'), '/api/v1/chronik');
 
-    // Only mainnet turned on: nothing is offered and nothing is requested.
+    // Nothing this build knows is turned on: nothing is offered and nothing is requested.
     requested.length = 0;
-    const closed = await load('mainnet');
+    const closed = await load('devnet');
     assert.deepEqual(closed.networkChoices, []);
     assert.equal(closed.network, null);
     assert.equal(closed.networkLabel, 'No network available');
@@ -274,8 +272,6 @@ test('the opening screen shows a network selector only when there is a choice', 
   const source = await readFile(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
   assert.match(source, /<UiSelect\s+v-if="networkChoiceVisible"\s+class="network-pill network-pill-select"[\s\S]*?<p v-else class="network-pill"[^>]*>\{\{ networkLabel \}\}<\/p>/);
   assert.match(source, /:options="logoutNetworkOptions"/);
-  // A network that is not open yet is listed there, and cannot be picked.
-  assert.match(source, /notOpenNetworks\.value\.map\(\(item\) => \(\{ value: item\.id, label: `\$\{item\.name\} · not open yet`, disabled: true \}\)\)/);
   assert.equal(source.match(/networkChoiceVisible/g).length, 2, 'the selector is rendered in exactly one place');
 });
 

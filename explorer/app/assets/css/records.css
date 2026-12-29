@@ -81,20 +81,11 @@
 }
 .explorer-records .btn-secondary:hover { background: rgba(255, 255, 255, 0.06); border-color: var(--accent); color: #fff; }
 .explorer-records section { margin: .55rem 0; padding: clamp(.73rem, 2vw, 1rem); }
-.explorer-records section > h3 { margin-block-end: .45rem; }
+.explorer-records section > h3 { margin-block: 0 .45rem; font-size: 1.05rem; }
 .explorer-records section > p:last-child { margin-block-end: 0; }
 .explorer-records dl { display: grid; grid-template-columns: minmax(6.5rem, 11rem) minmax(0, 1fr); gap: .35rem .8rem; margin: .45rem 0; }
 .explorer-records dt { color: var(--muted); font-size: .86rem; }
 .explorer-records dd { margin: 0; overflow-wrap: anywhere; }
-.explorer-records dd dl {
-  grid-template-columns: minmax(0, 1fr);
-  gap: .12rem;
-  border-inline-start: 2px solid var(--line);
-  padding-inline-start: .65rem;
-}
-.explorer-records dd dl dt { margin-block-start: .35rem; }
-.explorer-records dd dl dt:first-child { margin-block-start: 0; }
-.explorer-records dd dl dd { margin-block-end: .2rem; }
 .explorer-records ol { padding-inline-start: 1.4rem; }
 .explorer-records li { padding: .55rem 0; border-block-end: 1px solid var(--line); }
 .explorer-records code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: .84em; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -280,67 +271,6 @@
   block-size: 100%;
   pointer-events: none;
 }
-.explorer-records .tx-flow-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; margin-block: .65rem .9rem; }
-.explorer-records .tx-flow-grid > section { margin: 0; }
-.explorer-records .tx-flow-arrow { display: none; }
-@media (min-width: 74rem) {
-.explorer-records .tx-flow-grid {
-    grid-template-columns: minmax(0, 1fr) 2.2rem minmax(0, 1fr);
-    align-items: start;
-  }
-.explorer-records .tx-flow-col-inputs { order: 1; }
-.explorer-records .tx-flow-arrow {
-    order: 2;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    align-self: start;
-    margin-block-start: 2.2rem;
-    inline-size: 2.2rem;
-    block-size: 2.2rem;
-    border-radius: 999px;
-    border: 1px solid rgba(244, 114, 182, 0.35);
-    background: var(--soft);
-    color: var(--accent);
-    font-size: 1.05rem;
-    font-weight: 700;
-  }
-.explorer-records .tx-flow-col-outputs { order: 3; }
-
-}
-.explorer-records .flow-card { padding: .8rem .95rem; border: 1px solid var(--line); border-radius: .65rem; margin: .55rem 0; background: rgba(11, 14, 20, 0.45); min-inline-size: 0; }
-.explorer-records .flow-card dl { grid-template-columns: minmax(6.5rem, 9rem) minmax(0, 1fr); gap: .3rem .75rem; font-size: .87rem; }
-.explorer-records .flow-card dd { font-variant-numeric: tabular-nums; }
-.explorer-records .flow-card .copyable-id { display: flex; flex-wrap: wrap; max-inline-size: 100%; }
-.explorer-records .flow-card .id-pill {
-  display: inline-block;
-  max-inline-size: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.explorer-records .flow-card-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: .35rem .65rem;
-  padding-block-end: .45rem;
-  margin-block-end: .4rem;
-  border-block-end: 1px solid var(--line);
-}
-.explorer-records .flow-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; min-inline-size: 0; max-inline-size: 100%; }
-.explorer-records .flow-card-title h4 { font-size: .92rem; margin: 0; min-inline-size: 0; max-inline-size: 100%; overflow-wrap: anywhere; }
-.explorer-records .flow-card-title a { overflow-wrap: anywhere; }
-.explorer-records .flow-card-amount {
-  margin-inline-start: auto;
-  text-align: end;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-  font-size: .9rem;
-  color: var(--plum);
-  white-space: nowrap;
-}
 .explorer-records .tx-badge {
   display: inline-flex;
   align-items: center;
@@ -365,14 +295,8 @@
 .explorer-records .tx-badge-confirmed { background: rgba(244, 114, 182, 0.14); border-color: rgba(244, 114, 182, 0.4); color: #f9a8d4; }
 .explorer-records .tx-badge-frozen { background: rgba(56, 189, 248, 0.16); border-color: rgba(125, 211, 252, 0.45); color: #7dd3fc; }
 .explorer-records .tx-badge-unconfirmed { background: rgba(245, 158, 11, 0.15); border-color: rgba(251, 191, 36, 0.38); color: #fbbf24; }
-.explorer-records .tx-status-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .7rem; margin-block: .2rem .65rem; }
-.explorer-records .tx-status-meta { color: var(--muted); font-size: .9rem; }
-.explorer-records .flow-card section, .explorer-records section > section { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; min-inline-size: 0; overflow-x: auto; }
-.explorer-records .flow-card section dl { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
-.explorer-records .flow-card section dt { margin-block-start: .35rem; }
-.explorer-records .flow-card section dt:first-child { margin-block-start: 0; }
-.explorer-records .flow-card section dd { margin-block-end: .2rem; }
-.explorer-records .flow-card > button, .explorer-records section > button { margin-block-start: .55rem; }
+.explorer-records section > section { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; min-inline-size: 0; overflow-x: auto; }
+.explorer-records section > button { margin-block-start: .55rem; }
 .explorer-records .asset-list { padding: 0; margin: 0; list-style: none; }
 .explorer-records .tx-grid-section { padding: .35rem .55rem .75rem; }
 .explorer-records .tx-table {
@@ -399,7 +323,7 @@
 }
 .explorer-records .tx-table tbody tr:last-child td { border-block-end: 0; }
 .explorer-records .tx-col-block { width: 5.5rem; white-space: nowrap; font-weight: 650; }
-.explorer-records .tx-col-label { width: 13.5rem; }
+.explorer-records .tx-col-label { width: 16.5rem; }
 .explorer-records .tx-table-global .tx-col-label { width: 6.25rem; }
 .explorer-records .tx-label-cell { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; }
 .explorer-records .tx-badge-link { text-decoration: none; }
@@ -407,7 +331,7 @@
 .explorer-records .tx-index-link { font-weight: 600; text-decoration: none; color: var(--muted); }
 .explorer-records .tx-index-link:hover { color: var(--accent); text-decoration: underline; }
 .explorer-records .tx-col-id { width: auto; }
-.explorer-records .tx-col-id .copyable-id { display: flex; flex-wrap: wrap; max-inline-size: 100%; }
+.explorer-records .tx-col-id .copyable-id { display: flex; flex-wrap: nowrap; max-inline-size: 100%; }
 .explorer-records .tx-col-id .id-pill {
   display: inline-block;
   max-inline-size: 100%;
@@ -460,7 +384,6 @@
 .explorer-records .asset-list li > a:first-child { font-family: monospace; font-size: .84em; overflow-wrap: anywhere; }
 .explorer-records .miner-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .explorer-records .coinbase-data-text { margin: 0 0 0.35rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
-.explorer-records .coinbase-data-hex { overflow-wrap: anywhere; word-break: break-all; white-space: normal; }
 .explorer-records .mining-cost-form { max-inline-size: 36rem; }
 .explorer-records .mining-cost-form label { margin-block: .75rem; }
 .explorer-records .mining-cost-form input { display: block; inline-size: 100%; margin-block-start: .2rem; }
@@ -946,8 +869,3 @@
 .explorer-records .analytics-reference { stroke: var(--ui-ink-secondary, var(--muted)); stroke-width: 1.5; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
 .explorer-records .analytics-reference-label { margin-inline-start: .6rem; color: var(--muted); font-size: .8rem; font-weight: 500; }
 .explorer-records .analytics-reference-label::before { content: ''; display: inline-block; inline-size: 1.1rem; margin-inline-end: .35rem; vertical-align: middle; border-block-start: 2px dashed currentColor; }
-
-@media (max-width: 30rem) {
-  .explorer-records .flow-card dl { grid-template-columns: minmax(0, 1fr); gap: .1rem; }
-  .explorer-records .flow-card dd { margin-block-end: .4rem; }
-}

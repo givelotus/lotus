@@ -1,7 +1,7 @@
 import { LotusWallet, browserLotusWalletStore } from '#frank-lotus-wallet/wallet.ts';
 import { admittedRegtestPaymentChain, capturedRegtestPaymentChain, hostedPaymentChain, mainnetPaymentChain } from './payment-chain.js';
 import { regtestProfile } from './connect-check.js';
-import { currentNetwork, hostedPayments, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
+import { currentNetwork, hostedPayments, keepNetworkForWallet, networkEndpoint, profileId, regtestCapture, verifiedChainProfile, walletCheckpoint, walletOrigin } from './wallet-profile.js';
 
 const resetChain = regtestCapture && capturedRegtestPaymentChain(regtestCapture);
 // The chain of the network this page loaded on. It is the page's only chain:
@@ -21,6 +21,7 @@ export async function openVaseWallet(seed, onIdentity) {
         || (isMainnet && (verified.signing_chain_id_hex !== paymentChain.chainId || verified.genesis_chronik_hex !== paymentChain.genesisHash))) {
       throw new Error('Vase has not verified the network.');
     }
+    keepNetworkForWallet();
     const activeChain = paymentChain;
     const chainIdentifier = activeChain.protocolId;
     const storeFor = (firstAddress) => {
