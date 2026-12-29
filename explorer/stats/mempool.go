@@ -42,33 +42,59 @@ type mempoolReader struct {
 	read func(ctx context.Context) (*mempoolReading, error)
 	now  func() time.Time
 
-	mu     sync.Mutex
-	cached *mempoolReading // the last reading, or
-	err    error           // why it failed
-	start  time.Time
-	at     time.Time
+	mu   sync.Mutex
+	last *mempoolRead // the newest one that is done
+	busy *mempoolRead // the one in progress
+}
+
+type mempoolRead struct {
+	startedAt, doneAt time.Time
+	done              chan struct{}
+	reading           *mempoolReading
+	err               error
 }
 
 // reading returns the last reading, or a new one if that is too old or was
 // started before notBefore. A failure is reused like a reading, so a failing
-// node is not asked again by every visitor. The read is shared: it goes on if
-// the visitor who started it leaves.
+// node is not asked again by every visitor. There is one read at a time, shared
+// by everyone who waits for it; whoever stops waiting does not end it.
 func (m *mempoolReader) reading(ctx context.Context, notBefore time.Time) (*mempoolReading, error) {
+	for {
+		m.mu.Lock()
+		if last := m.last; last != nil && m.now().Sub(last.doneAt) < mempoolCacheFor && !last.startedAt.Before(notBefore) {
+			m.mu.Unlock()
+			return last.reading, last.err
+		}
+		if m.busy == nil {
+			m.busy = &mempoolRead{startedAt: m.now(), done: make(chan struct{})}
+			go m.run(m.busy)
+		}
+		read := m.busy
+		m.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-read.done:
+		}
+		if !read.startedAt.Before(notBefore) {
+			return read.reading, read.err
+		}
+	}
+}
+
+func (m *mempoolReader) run(read *mempoolRead) {
+	ctx, cancel := context.WithTimeout(context.Background(), proxyRequestDeadline)
+	defer cancel()
+	reading, err := m.read(ctx)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.at.IsZero() && m.now().Sub(m.at) < mempoolCacheFor && !m.start.Before(notBefore) {
-		return m.cached, m.err
+	if err == nil {
+		reading.startedAt = read.startedAt
+		read.reading = reading
 	}
-	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), proxyRequestDeadline)
-	defer cancel()
-	m.start = m.now()
-	m.cached, m.err = m.read(readCtx)
-	m.at = m.now()
-	if m.err != nil {
-		return nil, m.err
-	}
-	m.cached.startedAt = m.start
-	return m.cached, nil
+	read.err, read.doneAt = err, m.now()
+	m.last, m.busy = read, nil
+	close(read.done)
 }
 
 // stats returns tx_count and bytes as decimal strings. The node publishes no
@@ -85,8 +111,10 @@ func (m *mempoolReader) stats(ctx context.Context) (map[string]any, bool) {
 	}, true
 }
 
-// readMempool reads the node's mempool, under the native read gate like
-// every other pinned read.
+// readMempool reads the node's mempool. It does not take the native read gate:
+// this is a core Chronik route, not a pinned index read, and holding the gate
+// for a long mempool would fail every other page and the live feed's own check
+// of the node.
 func (p *chronikProxy) readMempool(ctx context.Context) (reading *mempoolReading, err error) {
 	read := func() error {
 		body, err := p.openMempool(ctx)
@@ -97,11 +125,7 @@ func (p *chronikProxy) readMempool(ctx context.Context) (reading *mempoolReading
 		reading, err = decodeMempool(bufio.NewReader(body), p.hashOrder())
 		return err
 	}
-	if p.pinned {
-		err = retryWhileBusy(ctx, func() error { return p.gate.run(ctx, read) })
-	} else {
-		err = read()
-	}
+	err = retryWhileBusy(ctx, read)
 	return reading, err
 }
 

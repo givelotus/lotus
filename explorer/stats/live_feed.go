@@ -303,29 +303,11 @@ func (h *liveFeedHub) mempoolLocked() *liveMempool {
 // refreshMempool replaces the waiting list with the shared mempool reading,
 // then applies the events that arrived since that reading began.
 func (h *liveFeedHub) refreshMempool(ctx context.Context, notBefore time.Time) {
-	// A hanging read is not waited for: it goes on, and the next refresh uses it.
-	waitCtx, cancel := context.WithTimeout(ctx, liveMempoolWait)
-	defer cancel()
-	type result struct {
-		reading *mempoolReading
-		err     error
-	}
-	done := make(chan result, 1)
-	go func() {
-		reading, err := h.proxy.mempool.reading(waitCtx, notBefore)
-		done <- result{reading, err}
-	}()
-	var got result
-	select {
-	case got = <-done:
-	case <-waitCtx.Done():
-		got.err = waitCtx.Err()
-	}
-	reading, err := got.reading, got.err
+	reading, err := h.proxy.mempool.reading(ctx, notBefore)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if ctx.Err() != nil {
-		return // Torn down meanwhile.
+		return // Torn down, or tired of waiting.
 	}
 	if err != nil {
 		h.mempool = nil
@@ -768,7 +750,16 @@ func (h *liveFeedHub) connectUpstream() {
 	// confirmation was never announced to us.
 	subscribed := time.Now()
 	h.refreshTip(hubCtx)
-	h.refreshMempool(hubCtx, subscribed)
+	// Visitors do not wait long for a slow reading: they get it when it is done.
+	waitCtx, waitCancel := context.WithTimeout(hubCtx, liveMempoolWait)
+	h.refreshMempool(waitCtx, subscribed)
+	if waitCtx.Err() != nil {
+		select {
+		case h.reread <- subscribed:
+		default:
+		}
+	}
+	waitCancel()
 
 	h.mu.Lock()
 	h.upstreamActive = true
@@ -804,38 +795,41 @@ func (h *liveFeedHub) connectUpstream() {
 		}
 	}()
 
-	// Periodic snapshot + epoch verification loop (gated on active upstream).
-	go func() {
-		snapTicker := time.NewTicker(liveSnapshotInterval)
-		epochTicker := time.NewTicker(liveEpochCheckInterval)
-		defer snapTicker.Stop()
-		defer epochTicker.Stop()
-		for {
-			select {
-			case <-hubCtx.Done():
-				return
-			case <-snapTicker.C:
-				h.refreshTip(hubCtx)
-				h.refreshMempool(hubCtx, time.Time{})
-				h.broadcastState(hubCtx)
-			case minedAt := <-h.reread:
-				h.refreshMempool(hubCtx, minedAt)
-				h.broadcastState(hubCtx)
-			case <-epochTicker.C:
-				checkCtx, cancel := context.WithTimeout(hubCtx, 2*time.Second)
-				state, ok := h.proxy.ready(checkCtx)
-				cancel()
-				h.mu.Lock()
-				if !ok || state.state.Epoch != h.upstreamEpoch {
-					h.teardownUpstreamLocked(true, !ok)
-					h.mu.Unlock()
-					return
-				}
-				h.broadcastFrameLocked(": connected\n\n")
+	go h.keepFresh(hubCtx)
+}
+
+// keepFresh sends everyone the current state every liveSnapshotInterval and
+// ends the feed when the node changed its publication or cannot be verified.
+func (h *liveFeedHub) keepFresh(ctx context.Context) {
+	snapTicker := time.NewTicker(liveSnapshotInterval)
+	epochTicker := time.NewTicker(liveEpochCheckInterval)
+	defer snapTicker.Stop()
+	defer epochTicker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-snapTicker.C:
+			h.refreshTip(ctx)
+			h.refreshMempool(ctx, time.Time{})
+			h.broadcastState(ctx)
+		case minedAt := <-h.reread:
+			h.refreshMempool(ctx, minedAt)
+			h.broadcastState(ctx)
+		case <-epochTicker.C:
+			checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+			state, ok := h.proxy.ready(checkCtx)
+			cancel()
+			h.mu.Lock()
+			if !ok || state.state.Epoch != h.upstreamEpoch {
+				h.teardownUpstreamLocked(true, !ok)
 				h.mu.Unlock()
+				return
 			}
+			h.broadcastFrameLocked(": connected\n\n")
+			h.mu.Unlock()
 		}
-	}()
+	}
 }
 
 func (p *chronikProxy) serveLiveFeed(w http.ResponseWriter, r *http.Request) {

@@ -187,6 +187,12 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
       snapshot.value = data;
       status.value = 'connected';
       failures = 0;
+      // Events were missed before this, and the server cannot say what is
+      // waiting now: do not pass off the old list as current.
+      if (!data.mempool) {
+        waitingTxs.value = [];
+        callbacks.onWaiting?.([]);
+      }
       if (data.height && !recentBlocks.value.some(b => b.height === data.height)) {
         recentBlocks.value = [{
           height: data.height,

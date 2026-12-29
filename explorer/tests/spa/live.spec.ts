@@ -296,13 +296,44 @@ describe('/live page', () => {
       expect([await wait(0), await wait(0.5), await wait(0.98)]).toEqual([5000, 3800, 2600]);
     });
 
-    it('says so when the instance has no live stream', async () => {
+    it('says so when the instance has no live stream, and recovers if it gets one', async () => {
       code = 404;
       const { wrapper, es } = openLive();
       refuse(es);
+      await nextTick();
+      expect(badge(wrapper)).toBe('Reconnecting…');
       await vi.advanceTimersByTimeAsync(5000);
+      expect(probe).toHaveBeenCalledTimes(1);
       expect(badge(wrapper)).toBe('No live stream');
       expect(wrapper.text()).toContain('This explorer is not serving a live stream.');
+      code = 200;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(FakeEventSource.instances).toHaveLength(2);
+      FakeEventSource.instances[1]!.emit('snapshot', snapshot({ tx_count: 0, bytes: 0 }));
+      await nextTick();
+      expect(badge(wrapper)).toBe('Connected');
+      wrapper.unmount();
+    });
+
+    it('does not present old transactions as current', async () => {
+      const { wrapper, es, rows, drawn } = openLive();
+      es.emit('snapshot', snapshot({ tx_count: 1, bytes: 694 }));
+      es.emit('waiting', { txs: [waiting(1)] });
+      await nextTick();
+      expect(wrapper.find('[data-testid="live-stale-note"]').exists()).toBe(false);
+      es.readyState = 0;
+      es.dispatchEvent(new Event('error'));
+      await nextTick();
+      expect(wrapper.get('[data-testid="live-stale-note"]').text()).toContain('Not live');
+      await vi.advanceTimersByTimeAsync(5000);
+
+      // Connected again, but the mempool cannot be read.
+      FakeEventSource.instances[1]!.emit('snapshot', snapshot(null));
+      await nextTick();
+      expect(badge(wrapper)).toBe('Connected');
+      expect(rows()).toEqual([]);
+      expect(drawn()).toEqual({ mempool: 0, snowstorm: 0 });
+      expect(wrapper.text()).toContain('The waiting transactions are unavailable right now.');
       wrapper.unmount();
     });
   });

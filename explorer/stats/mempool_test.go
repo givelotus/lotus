@@ -178,7 +178,8 @@ func TestFailedMempoolReadIsShared(t *testing.T) {
 	now, failure = now.Add(mempoolCacheFor), nil
 	left, leave := context.WithCancel(context.Background())
 	leave()
-	if _, ok := m.stats(left); !ok || reads != 2 {
-		t.Fatalf("a visitor who leaves must not fail the shared read (%d reads)", reads)
+	m.stats(left)
+	if _, ok := m.stats(context.Background()); !ok || reads != 2 {
+		t.Fatalf("a visitor who leaves must not end the shared read (%d reads)", reads)
 	}
 }
