@@ -184,6 +184,26 @@ dd { margin: 0; }
 .table th { color: var(--muted); font-weight: 500; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; }
 tr.clickable { cursor: pointer; }
+/* On a phone each row is a block: name and amount, the long text on the full
+   width, then the small facts. Nothing is cut off or scrolled sideways. */
+@media (max-width: 720px) {
+  .phone-cards, .phone-cards tbody { display: block; }
+  .phone-cards thead { display: none; }
+  .phone-cards tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: .75rem; align-items: center;
+    grid-template-areas: "main amount" "text text" "left right";
+    padding: .6rem 0; border-bottom: 1px solid var(--border);
+  }
+  .phone-cards td { padding: .1rem 0; border: 0; }
+  .phone-cards td:empty { display: none; }
+  .phone-cards .card-main { grid-area: main; font-weight: 600; }
+  .phone-cards .card-amount { grid-area: amount; }
+  .phone-cards .card-text { grid-area: text; }
+  .phone-cards .card-left { grid-area: left; color: var(--muted); font-size: .8rem; }
+  .phone-cards .card-right { grid-area: right; color: var(--muted); font-size: .8rem; text-align: right; }
+  .phone-cards [data-unit]::after { content: " " attr(data-unit); }
+  .phone-cards [data-prefix]::before { content: attr(data-prefix) " "; }
+}
 tr.clickable:hover { background: var(--surface-2); }
 .row-actions { white-space: nowrap; }
 .row-actions button + button { margin-left: .3rem; }

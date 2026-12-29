@@ -103,14 +103,14 @@ export function ReceiveView({ app, state }) {
       <section class="card" aria-labelledby="req-title">
         <h2 id="req-title">Requested payments</h2>
         ${history.length === 0 ? html`<p class="muted">No requests yet. Request details are stored in this browser only; receiving addresses are saved in the node's wallet.</p>` : html`
-          <table class="table">
+          <table class="table phone-cards">
             <thead><tr><th>Date</th><th>Label</th><th>Message</th><th class="num">Amount</th><th></th></tr></thead>
             <tbody>
               ${history.map((r) => html`
                 <tr key=${r.id} class="clickable" onClick=${() => setShown(r)}>
-                  <td>${formatTime(r.created)}</td><td>${r.label || html`<span class="muted">(no label)</span>`}</td>
-                  <td>${r.message}</td><td class="num">${r.amount ? html`<${Amount} value=${r.amount} profile=${p} />` : '–'}</td>
-                  <td><button class="secondary small" onClick=${(e) => { e.stopPropagation(); deleteRequest(r.id, scope).then(reloadHistory); }}>Remove</button></td>
+                  <td class="card-left">${formatTime(r.created)}</td><td class="card-main">${r.label || html`<span class="muted">(no label)</span>`}</td>
+                  <td class="wrap card-text">${r.message}</td><td class="num card-amount">${r.amount ? html`<${Amount} value=${r.amount} profile=${p} />` : '–'}</td>
+                  <td class="card-right"><button class="secondary small" onClick=${(e) => { e.stopPropagation(); deleteRequest(r.id, scope).then(reloadHistory); }}>Remove</button></td>
                 </tr>`)}
             </tbody>
           </table>`}
@@ -120,12 +120,12 @@ export function ReceiveView({ app, state }) {
         <h2 id="rcvd-title">Received by address</h2>
         <${ErrorText} error=${received.error} />
         ${(received.value ?? []).length === 0 ? html`<p class="muted">No addresses yet.</p>` : html`
-          <table class="table">
+          <table class="table phone-cards">
             <thead><tr><th>Address</th><th>Label</th><th class="num">Received</th><th class="num">Confirmations</th></tr></thead>
             <tbody>
               ${received.value.map((r) => html`
-                <tr key=${r.address}><td class="mono wrap">${r.address}</td><td>${r.label}</td>
-                  <td class="num"><${Amount} value=${r.amount} profile=${p} /></td><td class="num">${r.confirmations}</td></tr>`)}
+                <tr key=${r.address}><td class="mono wrap card-text">${r.address}</td><td class="card-main">${r.label}</td>
+                  <td class="num card-amount"><${Amount} value=${r.amount} profile=${p} /></td><td class="num card-right" data-unit="conf.">${r.confirmations}</td></tr>`)}
             </tbody>
           </table>`}
       </section>
