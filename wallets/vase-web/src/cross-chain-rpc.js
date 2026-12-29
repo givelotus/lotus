@@ -3797,6 +3797,7 @@ export async function handleCrossChainRpcRequest(
 
       let state = 'none';
       let confirmations = 0;
+      let spendConfirmed = false; // `claimed` and `refunded` can still be undone until the spend is in a block
       let txid = lockTxid ?? undefined;
       let claimTxid = swap?.claimTxid;
       let refundTxid = swap?.refundTxid;
@@ -3834,6 +3835,7 @@ export async function handleCrossChainRpcRequest(
             expectedAmountAtoms,
           });
           if (spend.spent) {
+            spendConfirmed = spend.confirmed === true;
             if (spend.preimageHex) {
               state = 'claimed';
               claimTxid = spend.spendTxid ?? claimTxid;
@@ -3911,6 +3913,7 @@ export async function handleCrossChainRpcRequest(
           }
         } else if (swap) {
           state = swap.state === 'claimed' ? 'claimed' : swap.state === 'refunded' ? 'refunded' : 'open';
+          spendConfirmed = state !== 'open';
         }
       } else {
         let address = null;
@@ -3967,6 +3970,7 @@ export async function handleCrossChainRpcRequest(
             expectedHashLockHex,
           });
           if (spend.spent) {
+            spendConfirmed = spend.confirmed === true;
             if (spend.preimageHex) {
               state = 'claimed';
               claimTxid = spend.spendTxid ?? claimTxid;
@@ -4032,6 +4036,7 @@ export async function handleCrossChainRpcRequest(
         lockId,
         state,
         confirmations,
+        spendConfirmed,
         ...(txid ? { txid } : {}),
         ...(claimTxid ? { claimTxid } : {}),
         ...(refundTxid ? { refundTxid } : {}),

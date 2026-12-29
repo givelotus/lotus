@@ -273,6 +273,8 @@ export interface HtlcStatusResult {
   lockId: string
   state: HtlcLockState
   confirmations: number
+  /** For `claimed` and `refunded`: true once the spend is in a block. Until then nobody has the coins. */
+  spendConfirmed: boolean
   txid?: string
   claimTxid?: string
   refundTxid?: string
@@ -1573,6 +1575,7 @@ export async function htlcGetStatus(
       typeof result.confirmations === 'number' && Number.isFinite(result.confirmations)
         ? result.confirmations
         : 0,
+    spendConfirmed: result.spendConfirmed === true,
     ...(typeof result.txid === 'string' ? { txid: result.txid } : {}),
     ...(typeof result.claimTxid === 'string' ? { claimTxid: result.claimTxid } : {}),
     ...(typeof result.refundTxid === 'string' ? { refundTxid: result.refundTxid } : {}),

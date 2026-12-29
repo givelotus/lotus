@@ -3325,3 +3325,44 @@ test(
     }
   },
 );
+
+test(
+  'A3b: the wallet tells the page whether a claim or a refund is in a block, on both chains',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V, btc, mineL, warp } = env;
+      const sides = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 };
+      const asked = async (p, swapId, chain) => {
+        const answer = await p.call('lotus_htlcGetStatus', { swapId, chain });
+        assert.ok(answer.result, errOf(answer));
+        return [answer.result.state, answer.result.spendConfirmed];
+      };
+      // The page of the one who started asks about the coins that they get. Only a mined claim is theirs.
+      const x = await lockBothSides(env, sides);
+      const sent = await A.call('lotus_htlcClaim', { swapId: x.swapId, chain: 'bitcoin', hashLockHex: x.H, counterparty: x.terms });
+      assert.ok(sent.result, errOf(sent));
+      const both = async () => [await asked(A, x.swapId, 'bitcoin'), await asked(A, x.swapId, 'lotus')];
+      assert.deepEqual((await both())[0], ['claimed', false], 'A3b status: a claim that is only sent is not told apart from a mined one');
+      await btc.mine(1);
+      assert.deepEqual((await both())[0], ['claimed', true], 'A3b status: a mined claim is not told apart from one that is only sent');
+      await V.auto();
+      assert.deepEqual((await both())[1], ['claimed', false], 'A3b status: a claim that is only sent is not told apart from a mined one');
+      await mineL(1);
+      assert.deepEqual((await both())[1], ['claimed', true], 'A3b status: a mined claim is not told apart from one that is only sent');
+
+      const y = await lockBothSides(env, sides);
+      await warp(y.TA + 60);
+      await V.auto();
+      await A.auto();
+      const refunds = async () => [await asked(V, y.swapId, 'bitcoin'), await asked(A, y.swapId, 'lotus')];
+      assert.deepEqual(await refunds(), [['refunded', false], ['refunded', false]], 'A3b status: a refund that is only sent is not told apart from a mined one');
+      await btc.mine(1);
+      await mineL(1);
+      assert.deepEqual(await refunds(), [['refunded', true], ['refunded', true]], 'A3b status: a mined refund is not told apart from one that is only sent');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);

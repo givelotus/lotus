@@ -475,7 +475,12 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
           case CROSS_CHAIN_RPC_METHODS.HTLC_REFUND:
             return reply({ txid: 'cc'.repeat(32), refundedAtUnix: 1_800_000_000, broadcasted: true })
           case CROSS_CHAIN_RPC_METHODS.HTLC_GET_STATUS:
-            return reply({ state: 'claimed', confirmations: 2, revealedPreimageHex: PREIMAGE })
+            return reply({
+              state: 'claimed',
+              confirmations: 2,
+              revealedPreimageHex: PREIMAGE,
+              ...(data.params.lockId === 'lock-mined' ? { spendConfirmed: true } : {}),
+            })
           case CROSS_CHAIN_RPC_METHODS.ADAPTOR_PREPARE_POINT:
             return reply({
               swapId: data.params.swapId,
@@ -564,6 +569,15 @@ describe('cross-chain HTLC, Schnorr adaptor RPCs, fallbacks & timelock safety', 
       })
       assert.equal(status.state, 'claimed')
       assert.equal(status.revealedPreimageHex, PREIMAGE)
+      // An older wallet does not say whether the claim is in a block: then it is not final.
+      assert.equal(status.spendConfirmed, false)
+      const mined = await htlcGetStatus(session, {
+        swapId: 'swap-1',
+        chain: 'lotus',
+        caip2: CAIP2_CHAINS.LOTUS_TESTNET,
+        lockId: 'lock-mined',
+      })
+      assert.equal(mined.spendConfirmed, true)
 
       // Scriptless Schnorr adaptor methods across UTXO chains
       for (const chain of SCHNORR_UTXO_CHAINS) {

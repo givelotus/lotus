@@ -479,7 +479,7 @@ transactions that the two wallets build, sign and broadcast.
 | `lotus_htlcCreateLock` | `{ terms, broadcast? }` | lock receipt (`txid`, `lockId`, ...) |
 | `lotus_htlcClaim` | `{ swapId, chain, caip2, lockId, hashLockHex, counterparty, preimageHex?, recipientAddress?, broadcast? }` | claim receipt, without a preimage |
 | `lotus_htlcRefund` | `{ swapId, chain, caip2, lockId, refundAddress?, broadcast? }` | refund receipt |
-| `lotus_htlcGetStatus` | `{ swapId, chain, caip2, lockId }` | lock state, confirmations, the preimage once revealed on chain |
+| `lotus_htlcGetStatus` | `{ swapId, chain, caip2, lockId }` | lock state, confirmations of the lock, `spendConfirmed`, the preimage once revealed on chain |
 
 - **The wallet chooses the swap id.** It is random and kept in the wallet's swap
   ledger and backup. The page never supplies it; it passes the returned id back
@@ -498,6 +498,11 @@ transactions that the two wallets build, sign and broadcast.
   the refund. The initiator's lock also carries `terms.responderChain` and
   `terms.responderRefundTimeUnix` (`T_B`), or the wallet cannot tell its user
   until when to claim.
+- **`claimed` and `refunded` are not final by themselves.** The state is reported
+  as soon as the spend is sent; `spendConfirmed` is true once it is in a block. A
+  page may call a swap finished for its user only when the lock that pays *that
+  user* is spent with `spendConfirmed: true`: the counterparty's lock for a claim,
+  the user's own lock for a refund. That the other side was paid proves nothing.
 - **One HTLC rule.** The hash is single SHA-256 over a preimage of exactly 32
   bytes, enforced in script on every chain (`OP_SIZE 32 OP_EQUALVERIFY` on
   Bitcoin-family chains, `buildBitcoinFamilyHtlcScript`). Refund is by Unix time
