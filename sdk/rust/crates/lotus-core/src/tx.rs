@@ -40,7 +40,7 @@ pub const MAX_OUTPUTS: usize = 256;
 pub const MAX_OUTPUT_BRANCHES: usize = 4;
 pub const MAX_OUTPUT_PATHS: usize = 6;
 pub const MAX_WITNESSES_PER_INPUT: usize = MAX_OUTPUT_BRANCHES;
-pub const MAX_SCRIPT_BYTES: usize = 8_192;
+pub const MAX_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_LEGACY_SCRIPT_BYTES: usize = 10_000;
 pub const MAX_SIBLINGS: usize = 64;
 pub const MAX_WITNESS_ARGS: usize = 65_535;
@@ -1496,7 +1496,8 @@ mod tests {
                 auth: InputAuth::Spend {
                     path_index: 0,
                     witnesses: vec![BranchWitness {
-                        script: vec![0x4e; MAX_SCRIPT_BYTES],
+                        // The largest script the node accepts (`DefaultTxProfile`).
+                        script: vec![0x4e; 10_000],
                         siblings: vec![],
                         args: vec![vec![]; 65],
                     }],
