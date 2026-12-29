@@ -25,15 +25,21 @@ const gallery = (file, contract, bindings) => compileContract(
 );
 const native = (root, value) => ({ flags: 0, value, branches: [root], paths: [[0]] });
 const bare = (tokenId, root, value) => ({ flags: 1, value, tokenId, branches: [root], paths: [[0]] });
+const refused = (result, message) => {
+  assert.equal(result.ok, false, message);
+  expectReject(result, /VERIFY/, message);
+};
 const hiddenShapes = payment => [
   ['extra path', { ...payment, branches: [P, JUNK], paths: [[0], [0, 1]] }],
   ['extra path, payee second', { ...payment, branches: [JUNK, P], paths: [[0, 1], [1]] }],
   ['unused branch', { ...payment, branches: [P, JUNK], paths: [[0]] }],
 ];
 
-/** The plain payment to the payee is accepted; each hidden shape of the same payment is refused. */
-function checkPayment(name, run, payment) {
+/** The plain payment to the payee is accepted; one to somebody else, a short one and each hidden shape of it are refused. */
+function checkPayment(name, run, payment, short = payment.value - 1n) {
   expectSuccess(run(payment), `${name}: plain payment`);
+  refused(run({ ...payment, branches: [taker.payoutRoot] }), `${name}: a payment to somebody else accepted`);
+  refused(run({ ...payment, value: short }), `${name}: a short payment accepted`);
   for (const [shape, hidden] of hiddenShapes(payment)) {
     const result = run(hidden);
     assert.equal(result.ok, false, `${name}: hidden payment accepted (${shape})`);
@@ -71,7 +77,7 @@ test('RoyaltyTransferRules refuses a hidden royalty and one royalty for several 
   const RR = rules.policy.root;
   const nft = (tokenId, value = 1n) => ({ flags: 1, value, tokenId, branches: [RR, taker.payoutRoot], paths: [[0, 1]] });
   const holder = { artifact: taker.artifact, methodName: 'spend', args: { sig: null } };
-  const move = (coins, royalty) => {
+  const move = (coins, royalty, asset = {}, moved = coins) => {
     const chain = new MockChain();
     const utxos = coins.map(coin => chain.fund(coin));
     chain.fund(taker, 1_000_000_000n);
@@ -81,7 +87,7 @@ test('RoyaltyTransferRules refuses a hidden royalty and one royalty for several 
     });
     return chain.call({
       artifact: rules, method: 'transfer_with_royalty', utxo: utxos[0], args: {}, companions: [holder],
-      otherInputs: utxos.slice(1).map(spend), outputs: [...coins, native(P, royalty)], payer: taker,
+      otherInputs: [...utxos.slice(1).map(spend), ...(asset.tokenId ? [taker.spendInput(chain.fund(bare(asset.tokenId, taker.payoutRoot, royalty)))] : [])], outputs: [...moved, { ...native(P, royalty), ...asset }], payer: taker,
     });
   };
   checkPayment('royalty', payment => {
@@ -90,6 +96,9 @@ test('RoyaltyTransferRules refuses a hidden royalty and one royalty for several 
     chain.fund(taker, 1_000_000_000n);
     return chain.call({ artifact: rules, method: 'transfer_with_royalty', utxo, args: {}, companions: [holder], outputs: [nft(TOKEN), payment], payer: taker });
   }, native(P, 100_000n));
+  refused(move([nft(TOKEN)], 100_000n, { flags: 1, tokenId: JUNK }), 'a royalty in a worthless token');
+  refused(move([nft(TOKEN)], 100_000n, {}, [bare(TOKEN, taker.payoutRoot, 1n)]), 'the token left its royalty rules');
+  refused(move([nft(TOKEN)], 100_000n, {}, [bare(TOKEN, RR, 1n)]), 'the token went to nobody but its rules');
   // Two one-of-one NFTs of one creator have different token ids and the same rules: two royalties.
   for (const coins of [[nft(TOKEN), nft(TOKEN_B)], [nft(TOKEN), nft(TOKEN)]]) {
     const one = move(coins, 100_000n);
@@ -122,7 +131,7 @@ test('the example contracts refuse a hidden payment', () => {
   };
   const partial = gallery('limit-order', 'PartialLimitOrder', { quote: NONE, price: 10n, seller: P });
   checkPayment('PartialLimitOrder.fill', exact(partial, 'fill', bare(TOKEN, partial.policy.root, 10_000n), { sold: 4_000n, buyer: taker.payoutRootBytes },
-    payment => [bare(TOKEN, partial.policy.root, 6_000n), bare(TOKEN, taker.payoutRoot, 4_000n), payment]), native(P, 40_000n));
+    payment => [payment, bare(TOKEN, partial.policy.root, 6_000n), bare(TOKEN, taker.payoutRoot, 4_000n)]), native(P, 40_000n));
   const allowance = gallery('stateful-allowance', 'StatefulAllowance', { spender: taker.publicKeyHex, recipient: P, per_call: 20_000n, expected_path: '0100' });
   const budget = (value, left) => ({ flags: 0, value, branches: [allowance.policy.root, hex(sha256(vmNumber(left, 16)))], paths: [[0]] });
   checkPayment('StatefulAllowance.spend', exact(allowance, 'spend', budget(100_000n, 50_000n), { budget: 50_000n, amount: 20_000n, signature: null },
@@ -132,9 +141,11 @@ test('the example contracts refuse a hidden payment', () => {
   const priceCoin = { flags: 1, value: 1n, tokenId: TOKEN_B, branches: [oracle.payoutRoot, hex(stateHash([vmNumber(1_000_000n, 16)]))], paths: [[0]] };
   const setup = chain => ({ reads: [chain.fund(priceCoin)] });
   const option = gallery('oracle-price', 'PriceOption', { feed: TOKEN_B, strike: 100n, above: P, below: P });
-  checkPayment('PriceOption.settle', runner(option, 'settle', native(option.policy.root, 1_000_000n), { price: 1_000_000n }, payment => [payment], { setup }), native(P, 1_000_000n));
+  checkPayment('PriceOption.settle', runner(option, 'settle', native(option.policy.root, 1_000_000n), { price: 1_000_000n }, payment => [payment], { setup }), native(P, 1_000_000n), 989_999n);
+  const lost = gallery('oracle-price', 'PriceOption', { feed: TOKEN_B, strike: 2_000_000n, above: taker.payoutRoot, below: P });
+  checkPayment('PriceOption.settle below the strike', runner(lost, 'settle', native(lost.policy.root, 1_000_000n), { price: 1_000_000n }, payment => [payment], { setup }), native(P, 1_000_000n), 989_999n);
   const loan = gallery('oracle-liquidation', 'Loan', { feed: TOKEN_B, debt: 1_000_000n, lender: P, borrower_key: taker.publicKeyHex });
-  checkPayment('Loan.liquidate', runner(loan, 'liquidate', native(loan.policy.root, 1_000_000n), { price: 1_000_000n }, payment => [payment], { setup }), native(P, 1_000_000n));
+  checkPayment('Loan.liquidate', runner(loan, 'liquidate', native(loan.policy.root, 1_000_000n), { price: 1_000_000n }, payment => [payment], { setup }), native(P, 1_000_000n), 989_999n);
   checkPayment('Loan.repay', runner(loan, 'repay', native(loan.policy.root, 1_000_000n), { signature: null }, payment => [payment], { signers: [taker] }), native(P, 1_000_000n));
 });
 
@@ -144,7 +155,7 @@ const spendOf = (utxo, artifact, methodName, args = {}, ...companions) => ({
   witnesses: [{ artifact, methodName, args }, ...companions],
 });
 /** Run `contracts` ([artifact, method, args, coin]) as inputs 0, 1, ... of one transaction, then the taker's `coins`. */
-function together(contracts, coins, outputs, { height = 100, reads = [], lock } = {}) {
+function together(contracts, coins, outputs, { height = 100, reads = [], lock, ...more } = {}) {
   const chain = new MockChain({ height });
   const utxos = contracts.map(([, , , coin]) => chain.fund(coin));
   const otherInputs = [
@@ -155,12 +166,8 @@ function together(contracts, coins, outputs, { height = 100, reads = [], lock } 
   chain.fund(taker, 1_000_000_000n);
   chain.advanceBlocks(1);
   const [artifact, method, args] = contracts[0];
-  return chain.call({ artifact, method, utxo: utxos[0], args, outputs, otherInputs, reads: readCoins, payer: taker, ...(lock && { lock }) });
+  return chain.call({ artifact, method, utxo: utxos[0], args, outputs, otherInputs, reads: readCoins, payer: taker, ...(lock && { lock }), ...more });
 }
-const refused = (result, message) => {
-  assert.equal(result.ok, false, message);
-  expectReject(result, /VERIFY/, message);
-};
 const PRICE = { flags: 1, value: 1n, tokenId: TOKEN_B, branches: [oracle.payoutRoot, hex(stateHash([vmNumber(1_000_000n, 16)]))], paths: [[0]] };
 const optionOf = strike => gallery('oracle-price', 'PriceOption', { feed: TOKEN_B, strike, above: P, below: P });
 const loanOf = debt => gallery('oracle-liquidation', 'Loan', { feed: TOKEN_B, debt, lender: P, borrower_key: taker.publicKeyHex });
@@ -191,6 +198,25 @@ test('the oracle examples refuse a payment in a worthless token', () => {
     const pay = out => together([[artifact, method, args, holding(artifact, 1_000_000n)]], attackerCoins, [out], { reads: [PRICE] });
     refused(pay(junk), `${name}: a worthless token was taken as payment`);
     expectSuccess(pay(native(P, 1_000_000n)), `${name}: XPI`);
+  }
+});
+
+test('a sale and a vesting coin refuse a worthless payment, and keep the rest', () => {
+  const sale = saleOf(100n);
+  const vesting = gallery('vesting', 'LinearVesting', { beneficiary: P, total: 2_000_000n, start: 0n, end: 120n });
+  const got = bare(TOKEN, taker.payoutRoot, 4_000n);
+  const cases = [
+    ['FixedPriceSale.buy', [sale, 'buy', { tokens: 4_000n }, bare(TOKEN, sale.policy.root, 10_000n)], native(P, 400_000n), bare(TOKEN, sale.policy.root, 6_000n), [got], {}],
+    ['LinearVesting.claim', [vesting, 'claim', { height: 60n }, holding(vesting, 2_000_000n)], native(P, 1_000_000n), holding(vesting, 1_000_000n), [], { lock: LOCK_60 }],
+  ];
+  for (const [name, contract, payment, kept, more, options] of cases) {
+    const junk = bare(JUNK, taker.payoutRoot, 3_000_000n);
+    const pay = (first, second) => together([contract], [junk, bare(TOKEN, taker.payoutRoot, 1n)], [first, second, ...more], options);
+    expectSuccess(pay(payment, kept), `${name}: paid and kept`);
+    refused(pay({ ...payment, flags: 1, tokenId: JUNK }, kept), `${name}: a worthless token taken as payment`);
+    refused(pay(payment, { ...kept, value: kept.value - 1n }), `${name}: one unit of the rest is missing`);
+    refused(pay(payment, { ...kept, branches: [taker.payoutRoot] }), `${name}: the taker keeps the rest`);
+    refused(pay(payment, { ...kept, flags: 1, tokenId: JUNK }), `${name}: the rest swapped for a worthless token`);
   }
 });
 
@@ -231,6 +257,80 @@ test('one payment never settles two example contracts of one payee', () => {
     refused(together(contracts, [], [pay, filler, filler], { reads: [PRICE] }), `two ${name} settled by one payment`);
     expectSuccess(together(contracts, [], [pay, filler, pay], { reads: [PRICE] }), `two ${name}, two payments`);
   }
+});
+
+// Three coins of the payee that anyone may pay out to them: none is a payment by the taker.
+// The contracts paid below allow no change output, so the fee coin is spent whole.
+const whole = { payer: undefined, signers: [taker] };
+const feeCoin = native(taker.payoutRoot, 500_000n);
+const payeesOwnCoins = value => {
+  const [vesting, option, loan] = [vestingOf(1n), optionOf(100n), loanOf(2_000_000n)];
+  return [
+    ['vested coin', [vesting, 'claim', { height: 60n }, holding(vesting, value)], { lock: LOCK_60, ...whole }],
+    ['option payout', [option, 'settle', { price: 1_000_000n }, holding(option, value)], { reads: [PRICE], ...whole }],
+    ['loan collateral', [loan, 'liquidate', { price: 1_000_000n }, holding(loan, value)], { reads: [PRICE], ...whole }],
+  ];
+};
+
+test("PartialLimitOrder is not paid with the seller's own money", () => {
+  const partial = gallery('limit-order', 'PartialLimitOrder', { quote: NONE, price: 500n, seller: P });
+  const order = [partial, 'fill', { sold: 4_000n, buyer: taker.payoutRootBytes }, bare(TOKEN, partial.policy.root, 10_000n)];
+  const [paid, ...rest] = [native(P, 2_000_000n), bare(TOKEN, partial.policy.root, 6_000n), bare(TOKEN, taker.payoutRoot, 4_000n)];
+  for (const [name, contract, options] of payeesOwnCoins(2_000_000n)) {
+    refused(together([contract, order], [feeCoin], [paid, ...rest], options), `order paid with the seller's own ${name}`);
+  }
+  const money = native(taker.payoutRoot, 2_500_000n);
+  expectSuccess(together([order], [money], [paid, ...rest], whole), 'order at input 0, payment at output 0');
+  expectSuccess(together([order], [money], [rest[0], paid, rest[1]], whole), 'order at input 0, payment at output 1');
+});
+
+test("StatefulAllowance is not paid with the recipient's own money", () => {
+  const allowance = gallery('stateful-allowance', 'StatefulAllowance', { spender: taker.publicKeyHex, recipient: P, per_call: 200_000n, expected_path: '0100' });
+  const budget = (value, left) => ({ flags: 0, value, branches: [allowance.policy.root, hex(sha256(vmNumber(left, 16)))], paths: [[0]] });
+  const spend = [allowance, 'spend', { budget: 500_000n, amount: 200_000n, signature: null }, budget(900_000n, 500_000n)];
+  const [paid, left] = [native(P, 200_000n), budget(700_000n, 300_000n)];
+  for (const [name, contract, options] of payeesOwnCoins(200_000n)) {
+    refused(together([contract, spend], [feeCoin], [paid, left], options), `allowance paid with the recipient's own ${name}`);
+  }
+  expectSuccess(together([spend], [feeCoin], [left, paid], whole), 'allowance, payment at output 1');
+  expectSuccess(together([spend], [feeCoin], [paid, left], whole), 'allowance, payment at output 0');
+});
+
+test('the oracle examples pay a coin of tokens in full', () => {
+  // 10,000 atoms of an XPI coin may go to the fee. A token pays no fee: what the payee misses, the settler keeps.
+  const [option, loan] = [optionOf(100n), loanOf(1_000_000n)];
+  for (const [name, artifact, method] of [['PriceOption.settle', option, 'settle'], ['Loan.liquidate', loan, 'liquidate']]) {
+    const pay = value => together([[artifact, method, { price: 1_000_000n }, bare(TOKEN, artifact.policy.root, 10_000n)]], [],
+      [bare(TOKEN, P, value), ...(value < 10_000n ? [bare(TOKEN, taker.payoutRoot, 10_000n - value)] : [])], { reads: [PRICE] });
+    for (const value of [0n, 1n, 9_999n]) refused(pay(value), `${name}: ${value} of 10,000 tokens paid`);
+    expectSuccess(pay(10_000n), `${name}: 10,000 of 10,000 tokens`);
+  }
+});
+
+test('the std limit order refuses a payment in another token or stamped with state', () => {
+  const order = std('std/defi/indexed-limit-order', { maker: payee.publicKeyHex, maker_payout: P, quote_token: TOKEN, quote_rules: NONE, price_num: 1n, price_den: 1n, min_fill: 1_000n });
+  const root = stateHash([vmNumber(1n, 16)]);
+  const fill = [order, 'fill', { fill_amount: 10_000n, payout_idx: 0n, remainder_idx: 1n }, holding(order, 10_000n)];
+  const pay = (output, ...more) => together([fill], [bare(output.tokenId, taker.payoutRoot, 10_000n), ...more], [output]);
+  expectSuccess(pay(bare(TOKEN, P, 10_000n)), 'the quote token');
+  refused(pay(bare(JUNK, P, 10_000n)), 'a worthless token taken as payment');
+  refused(pay({ ...bare(TOKEN, P, 10_000n), flags: 5, stateRoot: hex(root) }, stamperOf(root)), 'a stamped payment accepted');
+
+  // Under transfer rules the payment is exactly [rules, maker] on the path [0, 1].
+  const rules = std('std/tokens/standard-transfer-rules');
+  const R = rules.policy.root;
+  const ruled = std('std/defi/indexed-limit-order', { maker: payee.publicKeyHex, maker_payout: P, quote_token: TOKEN, quote_rules: R, price_num: 1n, price_den: 1n, min_fill: 1_000n });
+  const quote = (branches, paths = [[0, 1]]) => ({ flags: 1, value: 10_000n, tokenId: TOKEN, branches, paths });
+  const settle = output => {
+    const chain = new MockChain();
+    const [orderCoin, quoteCoin] = [holding(ruled, 10_000n), quote([R, taker.payoutRoot])].map(coin => chain.fund(coin));
+    chain.fund(taker, 1_000_000_000n);
+    return chain.call({ artifact: ruled, method: 'fill', args: fill[2], utxo: orderCoin, payer: taker, outputs: [output],
+      otherInputs: [spendOf(quoteCoin, rules, 'transfer', {}, { artifact: taker.artifact, methodName: 'spend', args: { sig: null } })] });
+  };
+  expectSuccess(settle(quote([R, P])), 'the ruled quote token');
+  for (const [name, output] of [['somebody else', quote([R, taker.payoutRoot])], ['a third branch', quote([R, P, JUNK])], ['a third branch on the path', quote([R, P, JUNK], [[0, 1, 2]])],
+    ['the branches swapped', quote([P, R])], ['the rules only', quote([R], [[0]])]]) refused(settle(output), `ruled payment: ${name}`);
 });
 
 test('the example contracts refuse a payment stamped with contract state', () => {

@@ -20,6 +20,9 @@ contract LimitOrder<quote: TokenId, price: Amount, settlement: ContractRootHash>
 
 // Permissionless partial fill. Remaining offered units are the order's state.
 // A transaction may consume only one input carrying the offered asset.
+// The order at input i is paid at output 2 * i or 2 * i + 1, which belong to that
+// input. A payment anywhere else may be the seller's own money: another contract in
+// the transaction that pays them.
 contract PartialLimitOrder<quote: TokenId, price: Amount, seller: ContractRootHash> {
     function fill(sold: Amount, buyer: ContractRootHash) {
         orders = 0;
@@ -27,6 +30,7 @@ contract PartialLimitOrder<quote: TokenId, price: Amount, seller: ContractRootHa
         remaining = 0;
         deliveries = 0;
         payments = 0;
+        k = 0;
         require(sold > 0);
         require(sold < this.coin.value);
         require(price > 0);
@@ -103,11 +107,13 @@ contract PartialLimitOrder<quote: TokenId, price: Amount, seller: ContractRootHa
             } else {
                 require(output.token_id == quote);
                 payments += 1;
+                require(k / 2 == this.input_index);
                 require(output.value == sold * price);
                 require((output.flags / 4) % 2 == 0);
                 require(output.branch_count() == 1 && output.path_count() == 1);
                 require(output.exclusive_branch(seller));
             }
+            k += 1;
         }
         require(remaining == 1);
         require(deliveries == 1);

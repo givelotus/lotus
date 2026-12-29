@@ -68,8 +68,10 @@ direct Hashlock example, showing that the helper is copied into its caller.
 
 The contracts that pay someone (`limit-order`, `fixed-price-sale`, `vesting`, `oracle-price`,
 `oracle-liquidation`) read the payment for input `i` at output `2 * i`, as the std limit order does, and
-check its asset and exact shape. `test/hidden-payment.test.mjs` tries the hidden, worthless, stamped and
-shared payments.
+check its asset and exact shape. `PartialLimitOrder` and `stateful-allowance` also accept it at output
+`2 * i + 1`. Anywhere else it could be the payee's own money, paid out by another contract in the same
+transaction. Only XPI may go to the fee, so a coin of tokens is paid in full.
+`test/hidden-payment.test.mjs` tries the hidden, worthless, stamped, short and shared payments.
 
 The fungible token gallery can also be generated on its own:
 

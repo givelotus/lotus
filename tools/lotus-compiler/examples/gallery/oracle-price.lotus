@@ -48,6 +48,9 @@ contract PriceOption<feed: TokenId, strike: Int, above: BranchRoot, below: Branc
         } else {
             require(tx.outputs[pay].exclusive_branch(below));
         }
-        require(tx.outputs[pay].value >= this.coin.value - 10000);
+        // Up to 10,000 atoms of XPI may go to the fee. A token pays no fee, so nothing of it may be missing.
+        owed = this.coin.value;
+        if this.coin.flags % 2 == 0 { owed = owed - 10000; }
+        require(tx.outputs[pay].value >= owed);
     }
 }

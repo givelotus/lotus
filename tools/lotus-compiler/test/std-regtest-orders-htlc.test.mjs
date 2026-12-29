@@ -8,7 +8,7 @@ import { hex, unhex } from '../dist/compiler.js';
 import { compileContract } from '../dist/generic.js';
 import { UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, compileStandardContract } from '../dist/std.js';
 import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
-import { stateHash } from '../dist/vm.js';
+import { stateHash, vmNumber } from '../dist/vm.js';
 import { readFileSync } from 'node:fs';
 import { coinbaseMaturity, openRegtestChain, skipWithoutNode, withRegtest } from './lotusd-regtest-harness.mjs';
 
@@ -946,5 +946,30 @@ test('std royalty transfer rules refuse hidden extra-path royalty payouts on reg
     const repay = async (payment, ...coins) => sign(await plan([spend(at(5), call(loan, 'repay', { signature: null })), ...coins, ownNative(taker, fees[0])], [payment]));
     await scriptRefusedNamed('G4 loan repaid in a worthless token', await repay(bareFree(maker, 1_000_000n), ownNative(taker, at(4))), '0:0');
     await mine(await repay(native(maker, 1_000_000n)));
+    fees.shift();
+
+    // Nor is the payee's own money a payment: a stranger pays out the maker's vested coin and calls it their own.
+    // These two contracts allow no change output, so the fee coins are spent whole.
+    const partial = gallery('limit-order', 'PartialLimitOrder', { quote: NONE, price: 500n, seller: maker.policy.root });
+    const allowance = gallery('stateful-allowance', 'StatefulAllowance', { spender: takerKey, recipient: maker.policy.root, per_call: 200_000n, expected_path: '0100' });
+    signerFor.set(allowance.policy.root, takerScalar);
+    const vested = gallery('vesting', 'LinearVesting', { beneficiary: maker.policy.root, total: 200_000n, start: 1n, end: 50n });
+    const budget = (value, left) => ({ flags: 0, value, branches: [allowance.policy.root, hex(sha256(vmNumber(left, 16)))], paths: [[0]] });
+    const ownPlan = await plan([ownNative(taker, fees.shift()), { kind: 'mint', ...call(freeToken, 'issue') }], [
+      bareFree(partial, 10_000n), budget(1_000_000n, 500_000n), native(vested, 200_000n), native(taker, 700_000n), native(taker, 500_000n),
+    ]);
+    const owned = sign(ownPlan);
+    await mine(owned);
+    const ownAt = index => coinAt(owned, ownPlan, index);
+    const claimVested = spend(ownAt(2), call(vested, 'claim', { height: 60n }));
+    const exact = async (inputs, outputs, extra) => sign(await plan(inputs, outputs, { change: undefined, ...extra }));
+    const lock = { lock: (60n << 8n) | 1n };
+    const fillPart = spend(ownAt(0), call(partial, 'fill', { sold: 400n, buyer: unhex(taker.policy.root) }));
+    const rest = [bareFree(partial, 9_600n), bareFree(taker, 400n)];
+    await scriptRefusedNamed("G5 partial order paid with the seller's own vested coin", await exact([claimVested, fillPart, ownNative(taker, ownAt(4))], [native(maker, 200_000n), ...rest], lock), '1:0');
+    const allow = spend(ownAt(1), call(allowance, 'spend', { budget: 500_000n, amount: 200_000n, signature: null }));
+    await scriptRefusedNamed("G6 allowance paid with the recipient's own vested coin", await exact([claimVested, allow, ownNative(taker, ownAt(4))], [native(maker, 200_000n), budget(800_000n, 300_000n)], lock), '1:0');
+    await mine(await exact([fillPart, ownNative(taker, ownAt(3))], [native(maker, 200_000n), ...rest]));
+    await mine(await exact([allow, ownNative(taker, ownAt(4))], [budget(800_000n, 300_000n), native(maker, 200_000n)]));
   }),
 );
