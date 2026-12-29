@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -185,5 +186,93 @@ func TestRecentHashrateFallsWhileNoBlockArrives(t *testing.T) {
 	}
 	if recentHashrate(blocks[:1], tip) != nil {
 		t.Fatal("one block says nothing about hashrate")
+	}
+}
+
+func TestBlockPoints(t *testing.T) {
+	const bits, day = uint32(0x1c00ffff), int64(86400)
+	work, _, err := targetFacts(bits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain := func(times ...int64) []oracleBlockMetric {
+		blocks := make([]oracleBlockMetric, len(times))
+		for i, at := range times {
+			blocks[i] = oracleBlockMetric{height: uint64(i), time: at, bits: bits}
+		}
+		return blocks
+	}
+	rate := func(n, span int64) any { return fmt.Sprint((work.Int64()*n*2 + span) / (2 * span)) }
+	all := func(blocks []oracleBlockMetric) []blockPoint { return blockPoints(blocks, 0, math.MaxInt64) }
+
+	// The chain's first day, then an hour with one block and two blocks 37 seconds apart.
+	first := all(chain(0, 1848, day, day+7200, day+7237))
+	if len(first) != 5 || first[0].Hashrate != nil || first[0].Interval != nil {
+		t.Fatalf("genesis: %+v", first)
+	}
+	for i, want := range []blockPoint{
+		{Time: "1848", Interval: "1848"},
+		{Time: "86400", Hashrate: rate(2, day), Interval: "84552"},
+		{Time: "93600", Hashrate: rate(2, day+7200-1848), Interval: "7200"},
+		{Time: "93637", Hashrate: rate(3, day+7237-1848), Interval: "37"},
+	} {
+		got := first[i+1]
+		if got.Time != want.Time || got.Hashrate != want.Hashrate || got.Interval != want.Interval || got.BlockCount != "1" || got.Difficulty == "0" {
+			t.Fatalf("block %d: %+v, want %+v", i+1, got, want)
+		}
+	}
+
+	// Hour and day buckets carry the figure of their last block, not one of their own.
+	for _, route := range []string{"/stats/history", "/price/history"} {
+		for interval, want := range map[string][]any{"1h": {nil, first[2].Hashrate, first[4].Hashrate}, "1d": {nil, first[4].Hashrate}} {
+			items, _ := computeRecentHistoryItems(chain(0, 1848, day, day+7200, day+7237), route, interval, rewardShare, nil, nil)
+			got := []any{}
+			for _, item := range items {
+				got = append(got, item.(map[string]any)["hashrate_hs"])
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s %s: %v, want %v", route, interval, got, want)
+			}
+		}
+	}
+
+	// A timestamp that goes backwards.
+	reversed := all(chain(0, day+100, day))
+	if reversed[2].Time != "86400" || reversed[2].Interval != "-100" || reversed[2].Hashrate != rate(2, day) {
+		t.Fatalf("reversed: %+v", reversed[2])
+	}
+
+	// A range keeps the blocks before it for the day and the interval.
+	spaced := chain(0, day/2, day, 3*day/2, 2*day)
+	ranged := blockPoints(spaced, 3*day/2, 2*day)
+	if len(ranged) != 1 || ranged[0].ThroughHeight != "3" || ranged[0].Hashrate != rate(2, day) || ranged[0].Interval != "43200" {
+		t.Fatalf("range: %+v", ranged)
+	}
+	if none := blockPoints(spaced, 3*day, 4*day); none == nil || len(none) != 0 {
+		t.Fatalf("empty range: %+v", none)
+	}
+
+	// The end agrees with the current figure.
+	if points := all(spaced); points[4].Hashrate != recentHashrate(spaced, 2*day) {
+		t.Fatalf("end: %+v", points[4])
+	}
+
+	// A year at the target interval: each point covers 365 blocks.
+	times := make([]int64, 365*720)
+	for i := range times {
+		times[i] = int64(i) * 120
+	}
+	blocks := chain(times...)
+	started := time.Now()
+	year := all(blocks)
+	t.Logf("%d blocks in %s", len(blocks), time.Since(started))
+	last := year[len(year)-1]
+	if len(year) != 720 || last.BlockCount != "365" || last.ThroughHeight != "262799" || last.FromHeight != "262435" ||
+		last.Time != fmt.Sprint(262799*120) || last.Interval != "120" || last.Hashrate != rate(719, 719*120) || last.Hashrate != recentHashrate(blocks[len(blocks)-720:], 0) {
+		t.Fatalf("year: %d points, %+v", len(year), last)
+	}
+	next := all(append(blocks, oracleBlockMetric{height: 262800, time: 262800 * 120, bits: bits}))
+	if len(next) != 719 || next[0].FromHeight != "0" {
+		t.Fatalf("one more block: %d points, %+v", len(next), next[0])
 	}
 }

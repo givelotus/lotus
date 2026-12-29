@@ -106,7 +106,7 @@ These routes serve the network dashboard without exposing private node RPCs. Eve
 | Route | Query | Description |
 | --- | --- | --- |
 | `GET /stats` | `window_blocks` (optional, default `"144"`, max `"720"`) | Current canonical network statistics, qualified native-XPI accounting or explicit unknown values, mempool summary, and read-only pool telemetry. |
-| `GET /stats/history` | `from`, `to` (aligned UTC timestamps or dates, inclusive/exclusive), `interval` (`"1h"` \| `"1d"`), `page_size`, `cursor` | Reorg-safe timestamp buckets for qualified network activity, difficulty, estimated hashrate and explicit native output accounting. |
+| `GET /stats/history` | `from`, `to` (aligned UTC timestamps or dates, inclusive/exclusive), `interval` (`"1h"` \| `"1d"` \| `"block"`), `page_size`, `cursor` | Reorg-safe timestamp buckets for qualified network activity, difficulty, estimated hashrate and explicit native output accounting. With `interval=block`, difficulty, estimated hashrate and block interval at real block times ([Block series](#block-series)). |
 
 ### `GET /stats` data schema
 
@@ -180,6 +180,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 | `/price` | `window_blocks` 1–720 (default 144), optional `as_known_at`, `strict=true`, `snapshot_token` |
 | `/stats` | `window_blocks` 1–720 (default 144), `snapshot_token` |
 | `/price/history`, `/stats/history` | `from`, exclusive `to`, `interval=1h\|1d`, `page_size=1..100`, `cursor`, `snapshot_token`, optional `as_known_at` |
+| `/stats/history?interval=block` | the same, with `page_size=1..720` (default 720) |
 | `/electricity/history`, `/mining/efficiency/history` | optional paired UTC dates `from`, exclusive `to` (up to 20 years, 1900–2200), `as_known_at`, `revisions=all` (explicit range up to two years, no cutoff), `page_size=1..100`, `cursor`, `snapshot_token` |
 | `/oracle/methodology` | optional `snapshot_token` |
 
@@ -190,6 +191,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 | Date range | 1970 to 2200 |
 | Date forms | `YYYY-MM-DD`, or an aligned RFC 3339 UTC hour boundary `YYYY-MM-DDTHH:00:00Z`; a daily boundary requires `00:00:00` |
 | Buckets per bounded range | at most 168 hourly or 366 daily |
+| Block series | hour boundaries, at most 366 days, at most 720 points |
 
 - Without a date range, the route returns the latest bounded interval ending after the current UTC bucket.
 - A self-hosted Explorer without durable stats serves the recent-window history route with no date parameters. It reports `history_coverage.complete=false` with a reason and claims no long-range history.
@@ -197,6 +199,21 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 - Timestamps are header time, which can regress or be forward dated. An empty UTC bucket is not a zero-price observation.
 - The recent-window fallback reports the timestamp extent it actually observed, without implying complete date coverage.
 - A nonempty bucket identifies its height scope. A current, provisional bucket can change as records arrive.
+
+#### Block series
+
+`/stats/history?interval=block` describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty and block interval charts from it.
+
+| Field | Meaning |
+| --- | --- |
+| `time` | Timestamp of block `through_height`, in Unix seconds |
+| `from_height`, `through_height`, `block_count` | The blocks the item covers |
+| `avg_difficulty` | Mean difficulty of those blocks |
+| `avg_block_interval_secs` | Mean time per block from the block before `from_height` to `through_height`. Negative when timestamps go backwards; null for the genesis block |
+| `hashrate_hs` | The `/stats` hashrate as of `time`: the work of the day of blocks up to `through_height` (up to 720) over the time they took. Null while there is less than a day of blocks before it |
+
+- Items are in height order; `time` can go backwards.
+- In the `1h` and `1d` buckets of `/stats/history` and `/price/history`, `hashrate_hs` is the same figure as of the bucket's last block. `/price` reports the `/stats` hashrate.
 
 #### Envelope, paging and errors
 
@@ -289,7 +306,7 @@ type PriceReference = {
 ```
 
 - Price history items keep the earlier fields and add block count, a provisional flag, the applicable observation IDs, and qualified payout and coverage when durable.
-- Stats history items include counts, difficulty and interval estimate, gross payout and explicit native burn where proved.
+- Stats history buckets include counts, difficulty and interval estimate, gross payout and explicit native burn where proved. A block series has only the [fields above](#block-series).
 - Full supply, issuance, protocol burns and fund allocations stay null unless qualified. A gross native coinbase sum is never relabelled as supply.
 - `/stats` may carry an accounting subobject with genesis-reconciled totals and reason and coverage, distinct from the earlier unknown supply fields.
 

@@ -30,10 +30,16 @@ const HOUR = 3600000;
 const iso = t => new Date(t).toISOString().replace('.000Z','Z');
 export function history(url, options={}) {
   const interval = url.searchParams.get('interval');
-  const step = interval === '1h' ? HOUR : DAY;
+  const block = interval === 'block';
+  const span = Date.parse(url.searchParams.get('to')) - Date.parse(url.searchParams.get('from'));
+  const step = interval === '1h' || (block && span <= DAY) ? HOUR : DAY;
   const to = Date.parse(url.searchParams.get('to') ?? '2026-11-25');
   const from = Date.parse(url.searchParams.get('from') ?? '2025-11-24');
-  const bucket = (t,i) => url.pathname.endsWith('/price/history') ? ({
+  // One block a period, 37 minutes and 21 seconds in.
+  const bucket = (t,i) => block ? ({
+    time:String((t+2241000)/1000),from_height:String(i+1),through_height:String(i+1),block_count:'1',
+    avg_difficulty:'0.003181',hashrate_hs:i===3?null:'94',avg_block_interval_secs:String(step/1000),
+  }) : url.pathname.endsWith('/price/history') ? ({
     bucket_start:iso(t),from_height:String(i+1),through_height:String(i+1),block_count:'1',
     avu_per_xpi:avuValue,usd_per_xpi:i===3?null:priceValue,avg_difficulty:'0.003181',hashrate_hs:'94',
     avg_miner_reward_atoms:null,avg_coinbase_payout_atoms:'5000000012',efficiency_j_per_gh:'45.4545',
@@ -57,6 +63,6 @@ export function history(url, options={}) {
   return {
     ...page(items,next), interval, mode:'revised', dataset_revision:options.datasetRevision ?? 'dataset-1',history_revision:'history-1',
     history_coverage:{scope:'canonical_confirmed',from:interval==='1d'?iso(from).slice(0,10):iso(from),to:interval==='1d'?iso(to).slice(0,10):iso(to),
-      complete:false,reason:'recent_window',timestamp_from:iso(from),timestamp_through:iso(to-step)},
+      complete:false,reason:'recent_window',timestamp_from:String(from/1000),timestamp_through:String((to-step)/1000)},
   };
 }

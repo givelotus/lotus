@@ -71,7 +71,7 @@ A single-root Type-0 or Type-1 address represents a single-branch, single-path o
 
 - Native XPI uses a 6-decimal-place base unit (**`1 XPI = 10^6 atoms`**; [denomination](monetary.md#denomination)).
 - Standard wallet UIs and signing displays format native amounts to **2 decimal places (`1.00 XPI`, like dollars and cents)** and hide the lower 4 sub-cent decimal places (`0.00_0000`) by default, exposing full 6-decimal atom precision on hover/detail inspection or hardware-wallet exact-atom screens.
-- The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, [costs and fees](costs-and-fees.md#worked-prices)), about one displayed unit.
+- The standard payment's fee at launch is 13,912 atoms (0.013912 XPI, [costs and fees](costs-and-fees.md#worked-prices)), about one displayed unit.
 - Consensus has $10{,}000$ integer ticks per `0.01 XPI` for fees and micro-stamps.
 
 ### Application state
