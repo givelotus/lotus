@@ -2673,6 +2673,19 @@ test('A3b: until the time that Vase names, it takes the claim of who started the
   }
 });
 
+test('A3b: when the site did not say until when, Vase names no time to claim before', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  const early = { now: () => (T_B - 86_400) * 1000 };
+  const silent = { swapId: 'a', role: 'initiator', state: 'initiator_locked', lockChain: 'lotus', initiatorChain: 'lotus', responderChain: 'bitcoin', initiatorRefundUnix: T_A };
+  const known = { ...silent, swapId: 'b', responderRefundUnix: T_B };
+  // Our own refund time (T_A) is after the time from which the other side can take their coins back.
+  for (const swaps of [[silent], [known, silent], [{ ...silent, initiatorChain: undefined, responderChain: undefined }]]) {
+    const notice = openSwapNotice(swaps, early);
+    assert.ok(/claim them on the site .* as soon as you can: the site did not tell Vase until when/.test(notice) && !/, before \d/.test(notice), `A3b no time from the site: ${notice}`);
+  }
+  assert.match(openSwapNotice([known], early), /claim them on the site where you started the swap, before \d/);
+});
+
 test('A3b: a clock that is put back never stops the reading of the account copy, nor the session of the extension', () => {
   // Without the copy this device does not know a swap that another one locked; without the session Vase locks itself.
   const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');

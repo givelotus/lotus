@@ -2611,6 +2611,88 @@ test(
   },
 );
 
+test(
+  'A3b: the swap page of a site can finish a swap in both directions with the calls that it makes',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A: Solver, V: User, now, prep, lockT, cp, lMined, mineL, bMined, lUnspent, bUnspent } = env;
+      const sats = 100_000;
+      const atoms = 1_000_000;
+      for (const [ours, theirs] of [['lotus', 'bitcoin'], ['bitcoin', 'lotus']]) {
+        const key = (person, chain) => (chain === 'lotus' ? person.xpi.slice(-64) : person.btc); // a site keeps the x-only form for Lotus
+        const mined = async (chain, txid) => {
+          assert.equal(await (chain === 'lotus' ? lMined : bMined)(txid), true);
+          await (chain === 'lotus' ? mineL(8) : btc.mine(6));
+        };
+        const [ourAmount, theirAmount] = ours === 'lotus' ? [atoms, sats] : [sats, atoms];
+        const TA = (await now()) + 6 * DAY;
+        const TB = TA - 3 * DAY;
+        const s = await prep(User, theirs);
+        await User.wallet.sync();
+        await Solver.wallet.sync();
+        // `handleWalletCreateLock` of the page: no key of the user, the time of the other side in the terms.
+        const lock = await User.call('lotus_htlcCreateLock', { broadcast: true, terms: {
+          swapId: s.swapId, chain: ours, caip2: `bip122:${ours}`, hashLockHex: s.hashLockHex, amountAtoms: String(ourAmount),
+          senderAddress: 'the user', recipientAddress: 'the solver', recipientPubkeyHex: key(Solver, ours), refundTimeUnix: TA,
+          responderChain: theirs, responderRefundTimeUnix: TB,
+        } });
+        assert.ok(lock.result, `A3b site, lock on ${ours}: ${errOf(lock)}`);
+        await mined(ours, lock.result.txid);
+        assert.equal(User.rec(s.swapId).responderRefundUnix, TB, 'A3b site: Vase does not know until when the other side is locked');
+        const answer = await Solver.call('lotus_htlcCreateLock', { ...lockT(s.swapId, theirs, s.hashLockHex, theirAmount, TB, key(User, theirs)), counterparty: cp(ours, s.hashLockHex, ourAmount, TA, key(User, ours), key(Solver, ours), lock.result.lockId) });
+        assert.ok(answer.result, errOf(answer));
+        await mined(theirs, answer.result.txid);
+        // `handleWalletClaim`: the server of the site does not see a lock on Bitcoin, so there is no txid.
+        const claim = await User.call('lotus_htlcClaim', {
+          swapId: s.swapId, chain: theirs, caip2: `bip122:${theirs}`, lockId: 'ccs_0190a1b2', hashLockHex: s.hashLockHex, recipientAddress: 'the user', broadcast: true,
+          counterparty: { chain: theirs, hashLockHex: s.hashLockHex, amountAtoms: String(theirAmount), senderPubkeyHex: key(Solver, theirs), recipientPubkeyHex: key(User, theirs), refundTimeUnix: TB },
+        });
+        assert.ok(claim.result, `A3b site, claim on ${theirs}: ${errOf(claim)}`);
+        assert.equal(await (theirs === 'lotus' ? lMined : bMined)(claim.result.txid), true);
+        assert.equal(await (theirs === 'lotus' ? lUnspent : bUnspent)(answer.result.txid), false);
+      }
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: Vase never names a time to claim before that is after the refund of the other side',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A: Other, V: User, now, warp, prep, lockT, cp, lMined, mineL, bMined } = env;
+      const TA = (await now()) + 6 * DAY;
+      const TB = TA - 3 * DAY;
+      const s = await prep(User, 'bitcoin');
+      await User.wallet.sync();
+      // A site that does not tell Vase the refund time of the other side.
+      const la = await User.call('lotus_htlcCreateLock', lockT(s.swapId, 'lotus', s.hashLockHex, 1_000_000, TA, Other.xpi));
+      assert.ok(la.result, errOf(la));
+      assert.equal(await lMined(la.result.txid), true);
+      await mineL(8);
+      const lb = await Other.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'bitcoin', s.hashLockHex, 100_000, TB, User.btc), counterparty: cp('lotus', s.hashLockHex, 1_000_000, TA, User.xpi, Other.xpi, la.result.lockId) });
+      assert.ok(lb.result, errOf(lb));
+      await btc.mine(6);
+      const vase = openVase(env, User);
+      await vase.minutes(1);
+      const said = vase.notice();
+      await warp(TB);
+      const back = (await Other.auto()).refunded.find((r) => r.swapId === s.swapId);
+      assert.equal(await bMined(back.txid), true); // from now on there is nothing to claim
+      const named = /, before (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC/.exec(said);
+      assert.ok(!named || Date.parse(`${named[1]}T${named[2]}Z`) / 1000 <= TB, `A3b time of the notice: the other side took the BTC back, but Vase said: ${said}`);
+      assert.match(said, /as soon as you can/);
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
 /** The encrypted copy of a browser's state goes to the account, and comes from there into `to`. */
 async function copyThroughAccount({ D }, person, from, to) {
   const checkpoint = 'aa'.repeat(32);

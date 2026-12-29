@@ -6,7 +6,10 @@ export function swapPair(swap) {
   return [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''].sort().join('|');
 }
 
-/** Until when the claim of the user who started the swap is taken: earlier than the refund of the other side. */
+/**
+ * Until when the claim of the user who started the swap is taken: earlier than the refund of the other side.
+ * Infinity when the site did not say when that is. Our own refund time is no answer: it is hours or days too late.
+ */
 function claimCloses(swap) {
   try {
     return computeSwapDeadlines({
@@ -16,7 +19,7 @@ function claimCloses(swap) {
       responderRefundTimeUnix: swap.responderRefundUnix,
     }).initiatorClaim.closesAt;
   } catch {
-    return swap.responderRefundUnix; // a record of an older Vase without the two chains
+    return swap.responderRefundUnix ?? Infinity; // a record of an older Vase without the two chains
   }
 }
 
@@ -33,7 +36,7 @@ function waitingSwaps(swaps, now) {
       // From here on the other side can take back the coins that Vase claims for the user.
       const to = (isResponder ? s.initiatorRefundUnix : isClaiming && s.counterparty?.refundTimeUnix) || Infinity;
       // The user who started the swap claims on the site. Vase does not know the lock of the other side before that.
-      const claimBefore = !isResponder && !isNow && !s.counterparty ? (claimCloses(s) ?? from) : 0;
+      const claimBefore = !isResponder && !isNow && !s.counterparty ? claimCloses(s) : 0;
       return { from, to, isNow, claimBefore: claimBefore * 1000 > now() ? claimBefore : 0 };
     })
     .sort((a, b) => Number(b.isNow) - Number(a.isNow) || (a.isNow ? a.to - b.to : a.from - b.from));
@@ -59,10 +62,13 @@ export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = D
   const ends = open.map((s) => s.to).filter((end) => end * 1000 > now());
   const to = ends.length > 0 ? Math.min(...ends) : open[0].to;
   const [subject, them] = open.length === 1 ? ['an open swap', 'it'] : [`${open.length} open swaps`, 'them'];
-  const toClaim = Math.min(...open.map((s) => s.claimBefore || Infinity));
+  const toClaim = open.map((s) => s.claimBefore).filter(Boolean);
+  const claimWhen = toClaim.includes(Infinity)
+    ? 'as soon as you can: the site did not tell Vase until when, and the other side can take their coins back before Vase can give you yours'
+    : `before ${toClaim.length > 0 ? date(Math.min(...toClaim)) : ''}`;
   return [
     `You have ${subject}.`,
-    toClaim === Infinity ? '' : `To get the other coins, claim them on the site where you started the swap, before ${date(toClaim)}. Vase does not do that for you.`,
+    toClaim.length === 0 ? '' : `To get the other coins, claim them on the site where you started the swap, ${claimWhen}. Vase does not do that for you.`,
     claimBefore
       ? 'If the swap does not finish, Vase gives your coins back, but only while it is open and unlocked here.'
       : `Vase finishes ${them} by itself, but only while it is open and unlocked here.`,

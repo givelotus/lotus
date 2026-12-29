@@ -477,7 +477,7 @@ transactions that the two wallets build, sign and broadcast.
 | --- | --- | --- |
 | `lotus_htlcPrepareSecret` | `{ chain? }` (the other leg's chain; nothing else) | `{ swapId, hashLockHex, algorithm: "sha256" }` |
 | `lotus_htlcCreateLock` | `{ terms, broadcast? }` | lock receipt (`txid`, `lockId`, ...) |
-| `lotus_htlcClaim` | `{ swapId, chain, caip2, lockId, hashLockHex, preimageHex?, recipientAddress?, broadcast? }` | claim receipt, without a preimage |
+| `lotus_htlcClaim` | `{ swapId, chain, caip2, lockId, hashLockHex, counterparty, preimageHex?, recipientAddress?, broadcast? }` | claim receipt, without a preimage |
 | `lotus_htlcRefund` | `{ swapId, chain, caip2, lockId, refundAddress?, broadcast? }` | refund receipt |
 | `lotus_htlcGetStatus` | `{ swapId, chain, caip2, lockId }` | lock state, confirmations, the preimage once revealed on chain |
 
@@ -488,6 +488,16 @@ transactions that the two wallets build, sign and broadcast.
   There is no way to ask for it, and the SDK refuses a prepare result that
   carries one. In a claim, the initiator omits `preimageHex`; the responder
   passes the value it read from the initiator's claim on chain.
+- **A page has to know the swap keys of both sides on both chains**, from
+  `lotus_getMultiChainAccounts` of each wallet; an address is only a hash of a
+  key. A lock needs `terms.recipientPubkeyHex`. A claim needs `counterparty`, the
+  terms of the lock to claim: `{ chain, hashLockHex, amountAtoms,
+  senderPubkeyHex, recipientPubkeyHex, refundTimeUnix, lockId? }`. The wallet
+  finds that lock by itself, so the page may offer the claim before it has seen
+  the lock; without the terms the wallet refuses, and the user can only wait for
+  the refund. The initiator's lock also carries `terms.responderChain` and
+  `terms.responderRefundTimeUnix` (`T_B`), or the wallet cannot tell its user
+  until when to claim.
 - **One HTLC rule.** The hash is single SHA-256 over a preimage of exactly 32
   bytes, enforced in script on every chain (`OP_SIZE 32 OP_EQUALVERIFY` on
   Bitcoin-family chains, `buildBitcoinFamilyHtlcScript`). Refund is by Unix time

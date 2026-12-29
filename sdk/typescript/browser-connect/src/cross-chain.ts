@@ -195,8 +195,26 @@ export interface HtlcTerms {
   recipientPubkeyHex?: string
   /** Absolute Unix timestamp in seconds (`T_A` or `T_B`, `>= 500_000_000` for CLTV). */
   refundTimeUnix: number
+  /**
+   * For the lock of the initiator: the chain and the refund time (`T_B`) of the lock that the other
+   * side will make. Without them the wallet cannot tell its user until when to claim.
+   */
+  responderChain?: CrossChainNetwork
+  responderRefundTimeUnix?: number
   /** Optional EVM HTLC contract address or Solana escrow program ID. */
   contractOrProgramAddress?: string
+}
+
+/** The lock of the other side. The wallet derives its address from these terms and looks it up itself. */
+export interface HtlcCounterpartyTerms {
+  chain: CrossChainNetwork
+  hashLockHex: string
+  amountAtoms: string
+  senderPubkeyHex: string
+  recipientPubkeyHex: string
+  refundTimeUnix: number
+  /** `txid:vout` of the lock, if the page knows it. */
+  lockId?: string
 }
 
 /**
@@ -291,6 +309,8 @@ export interface HtlcClaimParams {
    * passes the 32-byte preimage it read from the initiator's claim on chain.
    */
   preimageHex?: string
+  /** The lock to claim. The wallet refuses the claim of an initiator without it. */
+  counterparty?: HtlcCounterpartyTerms
   recipientAddress?: string
   broadcast?: boolean
 }
