@@ -365,7 +365,10 @@ async function inspectWire(offset = '0') {
     if (env.data.next_offset !== null) {
       const next = decimal(env.data.next_offset);
       if (BigInt(next) <= BigInt(offset)) throw new Error('Nonadvancing wire offset');
-      const more = domButton('Show more raw data', () => { more.remove(); void inspectWire(next); });
+      const more = domButton('Show more raw data', () => {
+        wireNodes.value = wireNodes.value.filter(node => node !== more);
+        void inspectWire(next);
+      });
       extra.push(more);
     }
     wireNodes.value = [...wireNodes.value, ...extra];

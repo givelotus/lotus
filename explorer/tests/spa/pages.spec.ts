@@ -467,6 +467,38 @@ describe('waiting transaction', () => {
     wrapper.unmount();
   });
 
+  it('loads long raw data in parts, with one button for the next part', async () => {
+    const reply = fetch;
+    const size = 70_000;
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const answer = await reply(input);
+      if (url.pathname.endsWith('/pending')) {
+        const page = await answer.json();
+        page.data.wire_size = String(size);
+        return Response.json(page);
+      }
+      if (!url.pathname.endsWith('/pending/wire')) return answer;
+      const page = await answer.json();
+      const offset = Number(url.searchParams.get('offset'));
+      const end = Math.min(offset + Number(url.searchParams.get('length')), size);
+      Object.assign(page.data, { offset: String(offset), total_bytes: String(size), bytes_hex: '00'.repeat(end - offset), next_offset: end < size ? String(end) : null });
+      return Response.json(page);
+    }));
+    const wrapper = await open();
+    const buttons = () => wrapper.findAll('button').filter(b => b.text() === 'Show more raw data');
+    await wrapper.findAll('button').find(b => b.text() === 'Show raw data')!.trigger('click');
+    await settle();
+    for (const at of [32_768, 65_536]) {
+      expect(buttons()).toHaveLength(1);
+      buttons()[0]!.element.click();
+      await settle();
+      expect(wrapper.text()).toContain('Raw data, from byte ' + at);
+    }
+    expect(buttons()).toHaveLength(0);
+    wrapper.unmount();
+  });
+
   it('says when Snowstorm froze it, then becomes the confirmed page by itself', async () => {
     const wrapper = await open();
     state = 'frozen';
