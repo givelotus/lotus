@@ -406,7 +406,7 @@ describe('waiting transaction', () => {
     state = 'waiting';
     calls = [];
     source = undefined;
-    vi.stubGlobal('EventSource', function (this: NonNullable<typeof source>) { this.readyState = 1; this.close = () => {}; source = this; });
+    vi.stubGlobal('EventSource', function () { return source = { readyState: 1, close() {} }; });
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       const path = new URL(url).pathname.replace('/api/v1/explorer', '');
       calls.push(path);
@@ -417,9 +417,9 @@ describe('waiting transaction', () => {
         return Response.json(reply);
       }
       if (path.startsWith(base) && state !== 'mined') return missing();
-      if (path === base) return Response.json(env({ ...tx, txid: id, location: { ...location, tx_index: '1' }, input_count: '1', output_count: '3', wire_size: '394', accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true, totals: waiting[''].data.totals }));
+      if (path === base) return Response.json(env({ ...tx, txid: id, location: { ...location, tx_index: '1' }, input_count: '1', output_count: '3', wire_size: '332', accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true, totals: waiting[''].data.totals }));
       if (path === base + '/inputs') return Response.json(env({ ...waiting['/inputs'].data, items: [{ ...spent, resolved_coin: { ...spent.resolved_coin, output: { ...spent.resolved_coin.output, creation: { ...creation, txid: spent.prev_txid } } } }] }));
-      if (path === base + '/outputs') return Response.json(env({ ...waiting['/outputs'].data, items: waiting['/outputs'].data.items.map(({ unconfirmed_spend: _, ...o }: Record<string, unknown>) => ({ ...o, tx_status: 'confirmed', expiry_height: '21024000', creation })) }));
+      if (path === base + '/outputs') return Response.json(env({ ...waiting['/outputs'].data, items: waiting['/outputs'].data.items.map(o => ({ ...o, unconfirmed_spend: undefined, tx_status: 'confirmed', expiry_height: '21024000', creation })) }));
       if (path === '/blocks/' + h) return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
       if (path === '/outputs/' + spent.prev_txid + '/' + spent.prev_index) {
         return Response.json(env({ ...spent.resolved_coin.output, spend: null, tx_status: 'confirmed', expiry_height: '21024000', creation: { ...creation, txid: spent.prev_txid },
@@ -475,7 +475,7 @@ describe('waiting transaction', () => {
     expect(status(wrapper)).toContain('Frozen by Snowstorm');
     state = 'mined';
     await announce({ kind: 'status', txid: id, status: 'confirmed' });
-    expect(facts(wrapper)).toMatchObject({ Block: '#0', Outputs: '3', Fee: '0.050054 XPI', Size: '394 B' });
+    expect(facts(wrapper)).toMatchObject({ Block: '#0', Outputs: '3', Fee: '0.050054 XPI', Size: '332 B' });
     expect(status(wrapper)).not.toContain('Waiting');
     expect(wrapper.findAll('[data-testid="tx-outputs"] a[href^="/address/"]')).toHaveLength(3);
     const settled = calls.length;
