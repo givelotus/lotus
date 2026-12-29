@@ -40,6 +40,10 @@ async function mount(page, kind, config = {}) {
     const { lotusRpcHashOrder } = await import('/wallet/lib/lotus-rpc-hash.js');
     const { MessagesView } = await import('/wallet/views/messages.js');
     const { MiningView } = await import('/wallet/views/mining.js');
+    const { RpcError } = await import('/wallet/lib/rpc.js');
+    const folders = ['.', '/node/data', '/node/data/wallets', '/safe'];
+    const files = new Set(['/safe/taken.dat', '/node/data/wallets/savings/.walletlock']);
+    const onDisk = (path) => files.has(path) || folders.includes(path.replace(/\/\.?$/, ''));
     window.calls = [];
     window.workerStarts = 0; window.workerStops = 0;
     if (config.fakeWorker) {
@@ -170,8 +174,10 @@ async function mount(page, kind, config = {}) {
           return { name: params[0] };
         }
         if (method === 'getrpcinfo') return { logpath: '/node/data/debug.log' };
-        if (method === 'backupwallet') return null;
+        if (method === 'backupwallet') { files.add(params[0]); return null; }
         if (method === 'encryptwallet') return 'wallet encrypted';
+        if (method === 'restorewallet' && !onDisk(params[1])) throw new RpcError(-8, 'Backup file does not exist', method);
+        if (method === 'restorewallet' && params[0].length > 255) throw new RpcError(-1, `filesystem error: cannot remove all: File name too long [/node/data/wallets/${params[0]}]`, method);
         if (method === 'restorewallet') { state.wallets = [...state.wallets, params[0]]; return { name: params[0] }; }
         if (method === 'unloadwallet') { state.wallets = state.wallets.filter((w) => w !== params[0]); return {}; }
         if (method === 'setnetworkactive') state.net = { ...state.net, networkactive: params[0] };
@@ -218,7 +224,20 @@ test('backup, encryption and restore use the node and keep no passphrase', async
   page.on('dialog', (dialog) => dialog.accept());
   const call = (method) => page.evaluate((m) => window.calls.find((c) => c.method === m), method);
   const path = page.getByLabel("Backup file on the node's computer");
-  await expect(path).toHaveValue(/^\/node\/data\/savings-backup-[\d-]+\.dat$/);
+  await expect(path).toHaveValue(/^\/node\/data\/ecash-regtest-savings-backup-[\d-]+\.dat$/);
+  const submit = page.getByRole('button', { name: 'Back up wallet' });
+  for (const [typed, why] of [['/node/data/wallets', /wallets folder/], ['/safe/taken.dat', /already exists/]]) {
+    await path.fill(typed);
+    await submit.click();
+    await expect(page.getByRole('alert')).toContainText(why);
+  }
+  expect(await call('backupwallet')).toBeUndefined();
+  await page.getByRole('button', { name: 'Use it' }).click();
+  await expect(path).toHaveValue(/^\/safe\/ecash-regtest-savings-backup-[\d-]+\.dat$/);
+  await path.fill('/safe');
+  await submit.click();
+  await expect(page.getByText(/^Backup saved: \/safe\/ecash-regtest-savings-backup-[\d-]+\.dat$/)).toBeVisible();
+  await page.evaluate(() => { window.calls = []; });
   await path.fill('/safe/one.dat');
   await page.getByRole('button', { name: 'Back up wallet' }).click();
   await expect(page.getByText('Backup saved: /safe/one.dat')).toBeVisible();
@@ -241,7 +260,7 @@ test('backup, encryption and restore use the node and keep no passphrase', async
   await page.getByLabel('Backup file to restore').fill('/safe/one.dat');
   await page.getByRole('button', { name: 'Restore wallet' }).click();
   await expect.poll(() => page.evaluate(() => window.selected)).toBe('old');
-  expect((await call('restorewallet')).params).toEqual(['old', '/safe/one.dat', true]);
+  expect(await page.evaluate(() => window.calls.filter((c) => c.method === 'restorewallet').at(-1).params)).toEqual(['old', '/safe/one.dat', true]);
 });
 
 test('default created by another tab is opened without recreating', async ({ page }) => {

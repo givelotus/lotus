@@ -130,7 +130,11 @@ remembers which wallets it opened, and leaves that setting alone for all others.
 
 Backup, restore and encryption use the node's `backupwallet`, `restorewallet` and
 `encryptwallet`. Backup files are read and written by the node on its own computer;
-the suggested place is the folder of the node's debug log. Passphrases go straight
+the suggested place is the folder of the node's debug log. `backupwallet` replaces
+whatever is at its destination, and in a folder it always uses the same file name,
+so `src/lib/backup-path.js` only ever sends it a full path to a file that does not
+exist yet, and never one in the wallets folder. The node has no call that tests a
+path; that file explains how the page asks. Passphrases go straight
 to the node and are never stored. Encrypting makes a new seed, so the screen asks
 for a new backup afterwards.
 
@@ -213,6 +217,8 @@ Smoke test (Playwright, headless Chrome, a fresh regtest node on free ports):
 
 ```sh
 LOTUSD=/path/to/lotusd npm run smoke
+# backup and restore, on both chains' nodes
+LOTUSD=/path/to/lotusd ECASHD=/path/to/ecashd npm run smoke -- backup.spec.mjs
 ```
 
 It skips with a message when `LOTUSD` is unset. It starts `lotusd -regtest`

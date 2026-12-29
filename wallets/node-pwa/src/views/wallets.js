@@ -6,6 +6,7 @@
 
 import { html, useState } from '../vendor/htm-preact-standalone.mjs';
 import { load as loadSaved, save } from '../lib/storage.js';
+import { nodeFiles, planBackup, planRestore, suggestBackup, writeBackup } from '../lib/backup-path.js';
 import { useAsync, ErrorText, Field, walletLabel } from '../ui/components.js';
 
 // Creating an encrypted wallet tops up and encrypts the whole keypool, and
@@ -109,39 +110,45 @@ export function WalletsView({ app, state }) {
         </div>
       </section>
       ${state.wallet !== null && loaded.includes(state.wallet) ? html`
-        <${ProtectWallet} key=${state.wallet} app=${app} name=${state.wallet} busy=${busy} act=${act} />` : null}
+        <${ProtectWallet} key=${state.wallet} app=${app} chain=${`${state.profile.network.kind}-${state.profile.chain}`} name=${state.wallet} busy=${busy} act=${act} />` : null}
       <${CreateWallet} app=${app} busy=${busy} act=${act} defaultExists=${defaultExists} defaultReady=${Boolean(dir.value)} createDefault=${createDefault} />
-      <${RestoreWallet} app=${app} busy=${busy} act=${act} />
+      <${RestoreWallet} app=${app} busy=${busy} act=${act} known=${[...loaded, ...onDisk]} />
     </div>`;
 }
 
-/** A backup file beside the node's log: the one folder the node tells us about. */
-export function suggestBackupPath(logpath, name, now = new Date()) {
-  const folder = /^(.*[\\/])[^\\/]*$/.exec(logpath ?? '')?.[1];
-  if (!folder) return '';
-  const stamp = now.toISOString().slice(0, 19).replace('T', '-').replaceAll(':', '');
-  return `${folder}${(name || 'default').replace(/[^\w.-]+/g, '_')}-backup-${stamp}.dat`;
-}
+/** How the node's computer names files; asked from the node for every use. */
+const askNodeFiles = async (rpc) => nodeFiles({ rpc, logpath: (await rpc.call('getrpcinfo')).logpath });
 
 /** Back up and encrypt the selected wallet. */
-function ProtectWallet({ app, name, busy, act }) {
+function ProtectWallet({ app, chain, name, busy, act }) {
   const info = useAsync(() => app.rpc.call('getwalletinfo', [], { wallet: name }), [name]);
-  const node = useAsync(() => app.rpc.call('getrpcinfo'), []);
+  const suggested = useAsync(async () => suggestBackup(await askNodeFiles(app.rpc), { chain, wallet: name }), [chain, name]);
   const [path, setPath] = useState(null);
   const [saved, setSaved] = useState('');
+  const [problem, setProblem] = useState(null);
   const [pass, setPass] = useState('');
   const [pass2, setPass2] = useState('');
   const [passError, setPassError] = useState(null);
   const [encrypted, setEncrypted] = useState(false);
-  const destination = path ?? suggestBackupPath(node.value?.logpath, name);
+  const destination = path ?? suggested.value ?? '';
   const canEncrypt = info.value && info.value.unlocked_until === undefined && info.value.private_keys_enabled !== false;
 
   const backup = async (e) => {
     e.preventDefault();
-    const target = destination.trim();
     setSaved('');
-    const ok = await act(() => app.rpc.call('backupwallet', [target], { ...SLOW, wallet: name }));
-    if (ok) { setSaved(target); setEncrypted(false); setPath(null); node.reload(); }
+    setProblem(null);
+    await act(async () => {
+      try {
+        const files = await askNodeFiles(app.rpc);
+        const target = await planBackup(files, { typed: destination.trim(), chain, wallet: name });
+        setSaved(await writeBackup(files, app.rpc, target, { ...SLOW, wallet: name }));
+        setEncrypted(false);
+        setPath(null);
+        suggested.reload();
+      } catch (e) {
+        setProblem(e);
+      }
+    });
   };
   const encrypt = async (e) => {
     e.preventDefault();
@@ -164,10 +171,13 @@ function ProtectWallet({ app, name, busy, act }) {
         <h3>Back up</h3>
         <p>The backup is a file on the computer that runs the node, not in this browser. Anyone who has it can spend the coins
           ${canEncrypt ? ', because this wallet is not encrypted' : ' if they also know the passphrase'}. Copy it to another device and keep it safe.</p>
-        <${Field} label="Backup file on the node's computer" id="backup-path" hint="An existing file with this name is replaced.">
+        <${Field} label="Backup file on the node's computer" id="backup-path" hint="A folder or a new file. In a folder, the backup gets a name with the wallet, date and time.">
           <input id="backup-path" class="mono" value=${destination} onInput=${(e) => setPath(e.currentTarget.value)} autocomplete="off" spellcheck=${false} required />
         <//>
         <div class="actions"><button type="submit" disabled=${busy || !destination.trim()}>Back up wallet</button></div>
+        <${ErrorText} error=${problem} />
+        ${problem?.suggestion ? html`<p>This works: <span class="mono wrap">${problem.suggestion}</span>
+          ${' '}<button type="button" class="secondary small" onClick=${() => { setPath(problem.suggestion); setProblem(null); }}>Use it</button></p>` : null}
         ${saved ? html`<p role="status">Backup saved: <span class="mono wrap">${saved}</span></p>` : null}
       </form>
       ${canEncrypt ? html`<form onSubmit=${encrypt}>
@@ -186,14 +196,15 @@ function ProtectWallet({ app, name, busy, act }) {
     </section>`;
 }
 
-function RestoreWallet({ app, busy, act }) {
+function RestoreWallet({ app, busy, act, known }) {
   const [name, setName] = useState('');
   const [file, setFile] = useState('');
   const submit = async (e) => {
     e.preventDefault();
     const n = name.trim();
     const ok = await act(async () => {
-      const r = await app.rpc.call('restorewallet', [n, file.trim(), true], SLOW);
+      const path = await planRestore(await askNodeFiles(app.rpc), { typed: file.trim(), name: n, known });
+      const r = await app.rpc.call('restorewallet', [n, path, true], SLOW);
       rememberOpened(r.name);
       app.selectWallet(r.name);
       return r;
