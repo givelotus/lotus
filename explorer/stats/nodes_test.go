@@ -189,6 +189,25 @@ func TestRecentHashrateFallsWhileNoBlockArrives(t *testing.T) {
 	}
 }
 
+// blockPoints is the whole series of blocks held in memory.
+func blockPoints(blocks []oracleBlockMetric, from, to int64) []blockPoint {
+	series := blockSeries{from: from, to: to, points: []blockPoint{}}
+	inRange := func(b oracleBlockMetric) bool { return b.time >= from && b.time < to }
+	first := slices.IndexFunc(blocks, inRange)
+	if first < 0 {
+		return series.points
+	}
+	last := len(blocks) - 1
+	for !inRange(blocks[last]) {
+		last--
+	}
+	series.low, series.high = blocks[first].height, blocks[last].height
+	for _, b := range blocks[:last+1] {
+		series.add(b)
+	}
+	return series.points
+}
+
 func TestBlockPoints(t *testing.T) {
 	const bits, day = uint32(0x1c00ffff), int64(86400)
 	work, _, err := targetFacts(bits)
