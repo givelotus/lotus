@@ -4,6 +4,7 @@ import { html, useState } from '../vendor/htm-preact-standalone.mjs';
 import { routeHash } from '../router.js';
 import { walletLabel } from './components.js';
 import { describeError } from '../lib/rpc.js';
+import { brandFor } from '../lib/brand.js';
 
 const NAV = [
   ['overview', 'Overview'],
@@ -19,6 +20,7 @@ const NAV = [
 ];
 
 export function Sidebar({ app, state, route }) {
+  const brand = brandFor(state.profile?.network.kind);
   const install = async () => {
     const p = state.installPrompt;
     if (!p) return;
@@ -28,7 +30,7 @@ export function Sidebar({ app, state, route }) {
   };
   return html`
     <nav class="sidebar" aria-label="Main">
-      <div class="brand">${state.profile?.client ?? 'Node'} <span class="muted">Wallet</span></div>
+      <div class="brand">${brand ? html`<img src=${`icons/${brand.id}.svg`} alt="" width="28" height="28" />` : null}${brand?.name ?? 'Node Wallet'}</div>
       <ul>
         ${NAV.map(([view, label]) => html`
           <li><a href=${routeHash(view, null, state.wallet)} class=${route.view === view || (view === 'transactions' && route.view === 'tx') ? 'active' : ''}

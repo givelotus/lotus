@@ -15,6 +15,16 @@ browser runs. The only runtime dependencies are two vendored, hash-pinned files
 in `src/vendor/` (htm 3.1.1's Preact standalone build, and nayuki's QR Code
 generator 1.8.0); `VENDOR.json` records their origin, licence and sha256.
 
+## Name, icon and colours
+
+`lib/brand.js` picks them from `chain.kind` in `getchainconfig`: **Lotus Wallet**
+or **eCash Wallet**, with that chain's icon, web app manifest and colours
+(`:root[data-chain]` in `app.css`). The Lotus mark and palette come from
+`web/lotus-net` and `web/lotus-ui/tokens.json`; the eCash icon and blues come from
+`web/e.cash` in `givelotus/ecashd`. The login screen shows the last chain this
+browser connected to, or a neutral "Node Wallet" the first time. After changing an
+SVG in `src/icons/`, run `node tools/icons.mjs` to redraw the PNGs.
+
 ## Message signatures
 
 Use **Sign / verify message** in the sidebar. Signing calls the selected
