@@ -462,7 +462,7 @@ describe('waiting transaction', () => {
     expect(outputs.findAll('a[href^="/address/"]')).toHaveLength(3);
     expect(outputs.text()).toContain('306 XPI');
     expect(wrapper.html()).toContain(waiting['/outputs'].data.items[1]!.unconfirmed_spend!.txid);
-    expect(wrapper.text()).toContain('Inspect exact transaction wire');
+    expect(wrapper.text()).toContain('Show raw data');
     expect(wrapper.text()).not.toMatch(/undefined|null/);
     wrapper.unmount();
   });

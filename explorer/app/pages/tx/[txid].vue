@@ -241,7 +241,7 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
         signal.throwIfAborted();
       }
       show(data ?? { txid: waiting.txid });
-      wireLabel.value = data?.wire_available ? 'Inspect exact transaction wire' : '';
+      wireLabel.value = data?.wire_available ? 'Show raw data' : '';
       follow(client, waiting.txid, signal);
       return;
     }
@@ -276,7 +276,7 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
   show(data);
   blockTime.value = block;
   statusNodes.value = [transactionFinalityBadge(data)];
-  wireLabel.value = normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
+  wireLabel.value = normalizedCoinbase ? 'Show raw data as indexed' : 'Show raw data';
 }, reset);
 
 function show(data: ObjectValue) {
@@ -356,7 +356,7 @@ async function inspectWire(offset = '0') {
   const tx = transaction;
   if (!pinned || !tx) return;
   try {
-    const title = (normalizedCoinbase ? 'Indexed wire bytes at ' : 'Exact wire bytes at ') + offset;
+    const title = (normalizedCoinbase ? 'Raw data as indexed' : 'Raw data') + (offset === '0' ? '' : ', from byte ' + offset);
     const { env, element } = await loadSection(pinned, title,
       '/transactions/by-id/' + hash(tx.txid) + '/wire?offset=' + offset + '&length=32768', {
         presentation: data => { verifyWireDetails(tx, data); return [renderJson(data)]; },
@@ -365,7 +365,7 @@ async function inspectWire(offset = '0') {
     if (env.data.next_offset !== null) {
       const next = decimal(env.data.next_offset);
       if (BigInt(next) <= BigInt(offset)) throw new Error('Nonadvancing wire offset');
-      const more = domButton('Next wire chunk', () => { more.remove(); void inspectWire(next); });
+      const more = domButton('Show more raw data', () => { more.remove(); void inspectWire(next); });
       extra.push(more);
     }
     wireNodes.value = [...wireNodes.value, ...extra];
