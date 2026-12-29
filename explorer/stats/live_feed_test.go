@@ -525,3 +525,66 @@ func TestLiveFeedReadsTheMempoolAfterSubscribing(t *testing.T) {
 		t.Fatalf("a mined transaction is still listed: %+v %+v", snap.Mempool, waiting)
 	}
 }
+
+// The visitor who started the connect left before it was done, and nobody else
+// came: the feed must not go on reading the node for no one.
+func TestLiveFeedStopsWhenNobodyIsLeft(t *testing.T) {
+	node, explorer := newLiveNode(t)
+	node.slow = 200 * time.Millisecond
+	ctx, leave := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer leave()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, explorer.URL, nil)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatal("the stream opened before the first reading")
+	}
+	h := node.proxy.liveHub
+	if !h.ensureUpstream(t.Context()) {
+		t.Fatal("the connect did not finish")
+	}
+	h.mu.Lock()
+	timer := h.idleTimer
+	h.mu.Unlock()
+	if timer == nil {
+		t.Fatal("the feed runs with no visitor and will not stop")
+	}
+	timer.Reset(0)
+	time.Sleep(100 * time.Millisecond)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.upstreamActive {
+		t.Fatal("the feed did not stop")
+	}
+}
+
+// The reader of a stream that was shut down must not shut down the next one.
+func TestLiveFeedOldReaderLeavesTheNextConnectAlone(t *testing.T) {
+	node, _ := newLiveNode(t)
+	h := node.proxy.liveHub
+	if !h.ensureUpstream(t.Context()) {
+		t.Fatal("no first connect")
+	}
+	h.mu.Lock()
+	h.teardownUpstreamLocked(false, false)
+	time.Sleep(100 * time.Millisecond) // The old reader fails and waits for the lock.
+	h.upstreamActive, h.upstreamCancel = true, func() {}
+	h.mu.Unlock()
+	time.Sleep(100 * time.Millisecond)
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.upstreamActive {
+		t.Fatal("the old reader shut down the next connect")
+	}
+}
+
+func TestLiveFeedDoesNotWaitForAHangingMempoolRead(t *testing.T) {
+	node, explorer := newLiveNode(t)
+	node.slow = liveMempoolWait + 2*time.Second
+	started := time.Now()
+	next, _ := openLive(t, explorer.URL)
+	snap := liveSnapshot{Mempool: &liveMempool{}}
+	next("snapshot", &snap)
+	if waited := time.Since(started); waited > liveMempoolWait+time.Second || snap.Mempool != nil || snap.Height == nil {
+		t.Fatalf("waited %v, snapshot %+v", waited, snap)
+	}
+}

@@ -26,6 +26,7 @@ const (
 	liveBackoffInitial      = 2 * time.Second
 	liveBackoffMax          = 30 * time.Second
 	liveCircuitOpenDuration = 30 * time.Second
+	liveMempoolWait         = 5 * time.Second
 	liveMinedBatch          = time.Second
 	liveMaxChanges          = 20_000
 	liveMaxEventsPerSec     = 20
@@ -302,7 +303,25 @@ func (h *liveFeedHub) mempoolLocked() *liveMempool {
 // refreshMempool replaces the waiting list with the shared mempool reading,
 // then applies the events that arrived since that reading began.
 func (h *liveFeedHub) refreshMempool(ctx context.Context, notBefore time.Time) {
-	reading, err := h.proxy.mempool.reading(ctx, notBefore)
+	// A hanging read is not waited for: it goes on, and the next refresh uses it.
+	waitCtx, cancel := context.WithTimeout(ctx, liveMempoolWait)
+	defer cancel()
+	type result struct {
+		reading *mempoolReading
+		err     error
+	}
+	done := make(chan result, 1)
+	go func() {
+		reading, err := h.proxy.mempool.reading(waitCtx, notBefore)
+		done <- result{reading, err}
+	}()
+	var got result
+	select {
+	case got = <-done:
+	case <-waitCtx.Done():
+		got.err = waitCtx.Err()
+	}
+	reading, err := got.reading, got.err
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if ctx.Err() != nil {

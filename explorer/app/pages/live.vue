@@ -42,6 +42,7 @@ const mempool = computed(() => feed.snapshot.value?.mempool ?? null);
 const listed = computed(() => feed.waitingTxs.value.slice(0, LIST_TXS));
 const mempoolDetail = computed(() => {
   if (mempool.value) return formatBytes(mempool.value.bytes);
+  if (feed.status.value === 'reconnecting') return 'Reconnecting…';
   return feed.snapshot.value || feed.status.value === 'error' ? 'Unavailable right now' : 'Loading…';
 });
 // Say so whenever the page shows fewer transactions than are waiting.
@@ -54,8 +55,10 @@ const partialNote = computed(() => {
     + (drawn < total ? `the scene above shows the newest ${number(drawn)}.` : 'the scene above shows them all.');
 });
 const emptyNote = computed(() => {
+  if (feed.status.value === 'error') return 'This explorer is not serving a live stream.';
+  if (feed.status.value === 'reconnecting') return 'Reconnecting to the live stream…';
   if (mempool.value?.tx_count === 0) return 'Quiet network — no transactions are waiting. New ones appear here as they arrive.';
-  return (feed.snapshot.value && !mempool.value) || feed.status.value === 'error'
+  return feed.snapshot.value && !mempool.value
     ? 'The waiting transactions are unavailable right now. New ones appear here as they arrive.'
     : 'Loading waiting transactions…';
 });
@@ -81,7 +84,7 @@ const statusLabel = computed(() => {
     case 'connected': return feed.snapshot.value?.sampled ? 'Connected · Sampled' : 'Connected';
     case 'connecting': return 'Connecting…';
     case 'reconnecting': return 'Reconnecting…';
-    case 'error': return 'Stream unavailable';
+    case 'error': return 'No live stream';
     default: return 'Disabled';
   }
 });

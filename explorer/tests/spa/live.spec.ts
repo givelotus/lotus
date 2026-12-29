@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import LivePage from '~/pages/live.vue';
@@ -217,5 +217,93 @@ describe('/live page', () => {
     expect(wrapper.text()).not.toContain('Quiet network');
     expect(wrapper.text()).not.toContain('Cached every');
     wrapper.unmount();
+  });
+
+  describe('when the server refuses the stream', () => {
+    let code = 503;
+    const probe = vi.fn<(url: string, init: RequestInit) => Promise<{ status: number }>>(async () => ({ status: code }));
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+      vi.stubGlobal('fetch', probe);
+      probe.mockClear();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    });
+    const badge = (wrapper: ReturnType<typeof openLive>['wrapper']) => wrapper.get('[data-testid="live-status-badge"]').text();
+    const refuse = (es: FakeEventSource) => {
+      es.readyState = 2;
+      es.dispatchEvent(new Event('error'));
+    };
+
+    it('keeps retrying, spaced out, and recovers without a reload', async () => {
+      code = 503;
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const { wrapper, es, rows } = openLive();
+      refuse(es);
+      await nextTick();
+      expect(badge(wrapper)).toBe('Reconnecting…');
+      expect(wrapper.text()).toContain('Reconnecting to the live stream…');
+      const waits = [];
+      for (let i = 0, last = Date.now(); i < 6; i++) {
+        while (probe.mock.calls.length === i) await vi.advanceTimersByTimeAsync(1000);
+        waits.push(Date.now() - last);
+        last = Date.now();
+      }
+      expect(waits).toEqual([5000, 10_000, 20_000, 40_000, 60_000, 60_000]);
+      expect(badge(wrapper)).toBe('Reconnecting…');
+
+      code = 200;
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(probe.mock.calls.at(-1)![1].signal!.aborted).toBe(true);
+      expect(FakeEventSource.instances).toHaveLength(2);
+      const next = FakeEventSource.instances[1]!;
+      next.emit('snapshot', snapshot({ tx_count: 1, bytes: 694 }));
+      next.emit('waiting', { txs: [waiting(1)] });
+      await nextTick();
+      expect(badge(wrapper)).toBe('Connected');
+      expect(rows()).toHaveLength(1);
+
+      // A dropped stream comes back too, and the waits start over.
+      next.readyState = 0;
+      next.dispatchEvent(new Event('error'));
+      expect(next.closed).toBe(true);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(FakeEventSource.instances).toHaveLength(3);
+
+      refuse(FakeEventSource.instances[2]!);
+      wrapper.unmount();
+      const asked = probe.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(probe.mock.calls).toHaveLength(asked);
+      expect(FakeEventSource.instances).toHaveLength(3);
+    });
+
+    it('does not retry at the same moment on every page', async () => {
+      const wait = async (random: number) => {
+        probe.mockClear();
+        FakeEventSource.instances = [];
+        vi.spyOn(Math, 'random').mockReturnValue(random);
+        const { wrapper, es } = openLive();
+        const started = Date.now();
+        refuse(es);
+        while (!probe.mock.calls.length) await vi.advanceTimersByTimeAsync(100);
+        wrapper.unmount();
+        return Date.now() - started;
+      };
+      expect([await wait(0), await wait(0.5), await wait(0.98)]).toEqual([5000, 3800, 2600]);
+    });
+
+    it('says so when the instance has no live stream', async () => {
+      code = 404;
+      const { wrapper, es } = openLive();
+      refuse(es);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(badge(wrapper)).toBe('No live stream');
+      expect(wrapper.text()).toContain('This explorer is not serving a live stream.');
+      wrapper.unmount();
+    });
   });
 });
