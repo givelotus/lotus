@@ -6,7 +6,6 @@ import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } f
 type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
 type Range = PresetRange | 'custom';
-type Technical = (data: ObjectValue) => HTMLElement;
 type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string; perBlock?: boolean; now?: string; note?: string };
 type DateRange = { from: string; to: string };
 type Selection = { area: Area; metric: Metric; range: Range; window: string | null; note: string | null; custom?: DateRange };
@@ -896,19 +895,30 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, o
  * are, without rebuilding the page. It returns false for a route it cannot
  * show, which the caller then loads from scratch.
  */
-export function analyticsDetail(route: string, client: Client, signal: AbortSignal, technical: Technical) {
+export function analyticsDetail(route: string, client: Client, signal: AbortSignal) {
   let selection = selectionFor(route);
   const current = panel(selection.area === 'price' ? 'Current energy-spend reference' : 'Current network statistics');
   const history = historyPanel(selection, client, signal, false);
   // Only the price area carries an intro: its reference-only notice.
   const intro = selection.area === 'price' ? node('p', networkNotice()) : null;
   if (intro) intro.className = 'analytics-warning';
+  // Under the chart: how the price is worked out, and a link to the exact figures.
+  const footer = node('section'), raw = node('a', 'Raw data') as HTMLAnchorElement;
+  footer.className = 'analytics-footer';
+  if (selection.area === 'price') {
+    const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
+    method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
+    footer.append(node('h3', 'How this is worked out'), node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`), method);
+  }
+  footer.append(raw);
+  const currentPath = () => '/' + selection.area + (selection.window ? '?window_blocks=' + selection.window : '');
+  const linkRaw = () => { raw.href = networkBase() + '/api/v1/explorer' + currentPath(); };
+  linkRaw();
   // Keep controls present and preserve current route even if an independent request fails.
   current.content.append(statusText('Loading…'));
   const startCurrent = independent(current.content, signal, async run => {
     const shown = selection;
-    const query = shown.window ? '?window_blocks=' + shown.window : '';
-    const env = await new PinnedView(client, run).get('/' + shown.area + query);
+    const env = await new PinnedView(client, run).get(currentPath());
     if (intro) intro.textContent = networkNotice(env);
     const value = currentValue(env, shown.metric);
     const hero = node('div');
@@ -925,10 +935,6 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       context.className = 'analytics-hero-context';
       hero.append(context);
     }
-    const details = node('section');
-    details.append(node('h4', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
-    if (shown.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
-    details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
       ? env.data.window_blocks + '-block window'
       : 'unpinned explorer (oracle disabled)';
@@ -940,21 +946,17 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       facts.append(fact('Observed', utc(env.data.observed_at)), fact('Through block', env.snapshot.height), fact('Window', windowLabel));
       summary = [facts];
     }
-    if (shown.area === 'price') {
-      const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-      method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-      details.append(method);
-    }
-    return [hero, ...summary, details];
+    return [hero, ...summary];
   });
   return {
-    elements: [...(intro ? [intro] : []), current.section, history.section],
+    elements: [...(intro ? [intro] : []), current.section, history.section, footer],
     start: () => Promise.all([startCurrent(), history.start()]).then(() => {}),
     navigate(next: string): boolean {
       const chosen = selectionFor(next);
       if (signal.aborted || chosen.area !== selection.area) return false;
       const currentChanged = chosen.metric.id !== selection.metric.id || chosen.window !== selection.window;
       selection = chosen;
+      linkRaw();
       if (currentChanged) void startCurrent(true);
       history.show(chosen);
       return true;
