@@ -3055,6 +3055,7 @@ export type OutputStateAuthorization = {
   inputIndex: number;
   witnessIndex: number;
   branchIndex: number;
+  authorizerRootHex: string;
   stateRootHex: string;
 };
 
@@ -3174,11 +3175,12 @@ export function evaluateTransaction(
         }
         const branchIndex =
           invocation.invocationKind === 'mint' ? -1 : (invocation.selectedBranchIndex ?? 0);
+        const authorizerRootHex = hex(invocation.branchRoot);
         for (const [k, v] of Object.entries(result.authorizedOutputStates)) {
           const outIdx = Number(k);
           authorizedOutputStates[outIdx] = v;
           const list = stateAuthorizations.get(outIdx) ?? [];
-          list.push({ inputIndex, witnessIndex, branchIndex, stateRootHex: v });
+          list.push({ inputIndex, witnessIndex, branchIndex, authorizerRootHex, stateRootHex: v });
           stateAuthorizations.set(outIdx, list);
         }
         for (const entry of result.logs) {
@@ -3232,6 +3234,7 @@ export type ArtifactStateSchema = {
 };
 
 export type StateRecoverableArtifact = {
+  policy?: { readonly root: string };
   state?: { name?: string; fields: readonly StateFieldSchema[] };
   types?: Record<string, ArtifactTypeDescriptor>;
   source?:
@@ -3823,6 +3826,12 @@ export function recoverOutputState(
   opts?: {
     stateName?: string;
     stateFields?: readonly StateFieldSchema[];
+    /**
+     * Branch/token roots allowed to authorize `outputIndex`'s state via `ENFORCEOUTPUT`.
+     * Defaults to `[artifact.policy.root]` when `artifact.policy.root` is present, rejecting
+     * 0-value or decoy outputs stamped by unrelated contracts.
+     */
+    authorizerRoots?: readonly string[];
     allowEmitLog?: boolean;
     maxArguments?: number;
   },
@@ -3847,6 +3856,19 @@ export function recoverOutputState(
   if (authorizedBy.length === 0) {
     throw new VMError(
       `output ${outputIndex} stateRoot ${expectedStateHex} was not authorized by ENFORCEOUTPUT`,
+    );
+  }
+  const expectedAuthorizers = opts?.authorizerRoots
+    ? new Set(opts.authorizerRoots.map((r) => r.toLowerCase()))
+    : artifact.policy?.root
+      ? new Set([artifact.policy.root.toLowerCase()])
+      : undefined;
+  if (
+    expectedAuthorizers &&
+    !authorizedBy.some((auth) => expectedAuthorizers.has(auth.authorizerRootHex))
+  ) {
+    throw new VMError(
+      `output ${outputIndex} stateRoot ${expectedStateHex} was not authorized by expected contract (${[...expectedAuthorizers].join(', ')})`,
     );
   }
   for (const auth of authorizedBy) {

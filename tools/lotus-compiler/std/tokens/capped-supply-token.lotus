@@ -27,6 +27,14 @@ contract SupplyController<
     } else {
       require(this.coin.state_root == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
     }
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_issued, 16), num2bin(0, 16))));
   }
 
@@ -40,6 +48,14 @@ contract SupplyController<
     } else {
       require(this.coin.state_root == state_hash(num2bin(prev_issued, 16), num2bin(0, 16)));
     }
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(prev_issued, 16), num2bin(1, 16))));
   }
 }

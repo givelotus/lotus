@@ -122,16 +122,17 @@ test('a forged price coin is refused by its token id', () => {
   const artifact = option();
   const coin = chain.fund(contractCoin(artifact, 1_000_000n));
   // Mallory copies the price coin's branches with her own price, as a native
-  // coin and as a coin of a token she issues herself.
+  // coin, as a coin of a token she issues herself, and as a 0-value copy of the real feed token.
   const nativeForgery = chain.fund(priceCoin(50n, undefined, 0));
   const otherToken = feedToken(mallory).policy.root;
   const tokenForgery = chain.fund(priceCoin(50n, otherToken));
+  const zeroValueForgery = chain.fund({ ...priceCoin(50n, FEED_ID, 1), value: 0n });
   chain.advanceBlocks(1);
-  for (const forged of [nativeForgery, tokenForgery]) {
+  for (const forged of [nativeForgery, tokenForgery, zeroValueForgery]) {
     const snap = chain.snapshot();
     expectReject(chain.call({
       artifact, method: 'settle', utxo: coin, args: { price: 50n }, outputs: [bob.output(995_000n)], payer: mallory, reads: [forged],
-    }), /PriceOption\.settle \(<source>:39:/); // the token id check
+    }), /PriceOption\.settle \(<source>:39:/); // the token id and positive value check
     chain.restore(snap);
   }
   // Nor can she mint the oracle's feed token.

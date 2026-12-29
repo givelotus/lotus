@@ -6,7 +6,9 @@
 // Enforces an output carrying the exact authority `token_id`, exact `val` (1 for singleton
 // authority coins), the exact same branches and paths as `this.coin` (PATHS_INHERIT,
 // branchCount 0, mask 0, wildcard 0), and the new non-zero `next_state` root (state_mode 1,
-// output_mode 0 / OUTPUT_ANY).
+// output_mode 0 / OUTPUT_ANY). Callers must also loop over `tx.outputs` to require that
+// exactly one output carries `token_id` with `value == val` (forbidding 0-value decoys;
+// edition 2026.2 helpers cannot contain `for` loops).
 //
 // Template layout (80 bytes):
 //   flags (1 byte)       = 0x29 (41): value EXACT (1) | token EXACT (2<<2) | paths INHERIT (2<<4)
@@ -20,6 +22,7 @@ function is_zero_state_root(root: Bytes32): Bool {
 }
 
 function continue_stateful_coin(token_id: TokenId, val: Int, next_state: StateRoot): Bool {
+  require(cat(bytes32(token_id), num2bin(0, 0)) != num2bin(0, 32));
   let hdr: Bytes(8192) = cat(num2bin(41, 1), num2bin(val, 8));
   let meta: Bytes(8192) = cat(num2bin(0, 5), num2bin(1, 2));
   let tpl: Bytes(8192) = cat(cat(hdr, bytes32(token_id)), cat(meta, bytes32(next_state)));

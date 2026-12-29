@@ -20,6 +20,7 @@ export contract StatefulTokenRules implements InlineStatefulTransferRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 in_count += 1;
             }
         }
@@ -49,6 +50,7 @@ export contract StatefulTokenRules implements InlineStatefulTransferRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 in_count += 1;
             }
         }
@@ -58,6 +60,7 @@ export contract StatefulTokenRules implements InlineStatefulTransferRules {
         out_value = 0;
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {
+                require(output.value > 0);
                 require(output.requires_branch(this.root));
                 require(!output.exclusive_branch(this.root));
                 out_value += output.value;
@@ -84,6 +87,7 @@ export contract StatefulTokenRules implements InlineStatefulTransferRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 if in_count == 0 {
                     require(input.coin.state_root == TokenState.hash(weight_a, lock_a));
                 } else {
@@ -117,6 +121,7 @@ export contract StatefulTokenRules implements InlineStatefulTransferRules {
 export token StatefulToken<issuer: PublicKey> {
     function issue(amount: Amount, init_weight: Int, init_lock: Int, signature: Signature) {
         require(checksig(signature, issuer));
+        require(amount > 0);
         require(init_weight >= 0);
         require(init_lock >= 0);
 

@@ -11,11 +11,16 @@ import {
   ammPoolTemplateBindings,
   compileStandardContract,
   deriveCanonicalControllerRoot,
+  findAuthorityControllerOutput,
   identifyStandardTemplate,
+  readAmmPoolOutputs,
   readStandardContractSource,
+  verifyAuthorityControllerCoin,
   verifyAuthorityGenesis,
   verifyCanonicalControllerRoot,
 } from '../dist/std.js';
+import { hex } from '../dist/compiler.js';
+import { stateHash, vmNumber } from '../dist/vm.js';
 
 const PK1 = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
 const PK2 = 'c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5';
@@ -277,4 +282,214 @@ test('deriveCanonicalControllerRoot / verifyCanonicalControllerRoot reject V17 t
   const nftRoot = deriveCanonicalControllerRoot(nftSpec);
   assert.deepEqual(verifyCanonicalControllerRoot(nftRoot, nftSpec), { ok: true });
   assert.equal(verifyCanonicalControllerRoot(HASH32, nftSpec).ok, false);
+});
+
+test('pool and authority controller readers reject 0-value copies (A9 / XC5)', () => {
+  const canonicalSpec = {
+    kind: 'amm-pool-v2',
+    token0: NONE32,
+    token0Rules: NONE32,
+    token1: TOKEN32,
+    token1Rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    feeBps: 30n,
+    minLiquidity: 1000n,
+    lpTransferRules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+  };
+  const ammCtrlRoot = deriveCanonicalControllerRoot(canonicalSpec);
+  const authId = compileStandardContract('std/tokens/authority-token', {
+    seed_txid: HASH32,
+    seed_vout: 0n,
+    controller_root: ammCtrlRoot,
+  }).artifact.policy.root;
+  const reserveBranch = compileStandardContract('std/defi/amm-reserve', {
+    authority_token: authId,
+  }).artifact.policy.root;
+  const attackerRoot = '44'.repeat(32);
+
+  const stateOf = (...nums) => hex(stateHash(nums.map(n => vmNumber(BigInt(n), 16))));
+  const fakeState = stateOf(9_000_000_000n, 1n, 9n);
+  const realR0 = 1_100_000n, realR1 = 363_736n, realLp = 632_455n;
+  const realState = stateOf(realR0, realR1, realLp);
+
+  const zeroDecoy = {
+    flags: 5,
+    value: 0n,
+    tokenId: authId,
+    branches: [ammCtrlRoot],
+    paths: [[0]],
+    stateRoot: fakeState,
+  };
+  const realCtrl = {
+    flags: 5,
+    value: 1n,
+    tokenId: authId,
+    branches: [ammCtrlRoot],
+    paths: [[0]],
+    stateRoot: realState,
+  };
+  const reserve0Out = {
+    flags: 0,
+    value: realR0,
+    branches: [reserveBranch],
+    paths: [[0]],
+  };
+  const reserve1Out = {
+    flags: 1,
+    value: realR1,
+    tokenId: TOKEN32,
+    branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, reserveBranch],
+    paths: [[0, 1]],
+  };
+  const payoutOut = {
+    flags: 1,
+    value: 36_264n,
+    tokenId: TOKEN32,
+    branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, attackerRoot],
+    paths: [[0, 1]],
+  };
+
+  // Single-coin check rejects the 0-value copy and accepts the value=1 coin.
+  const coinCheckBad = verifyAuthorityControllerCoin({
+    authorityTokenId: authId,
+    controllerRoot: ammCtrlRoot,
+    expectedController: canonicalSpec,
+    output: zeroDecoy,
+    requireState: true,
+  });
+  assert.equal(coinCheckBad.ok, false);
+  assert.match(coinCheckBad.reason, /value must be 1/i);
+
+  assert.deepEqual(
+    verifyAuthorityControllerCoin({
+      authorityTokenId: authId,
+      controllerRoot: ammCtrlRoot,
+      expectedController: canonicalSpec,
+      output: realCtrl,
+      requireState: true,
+      expectedStateRoot: realState,
+    }),
+    { ok: true },
+  );
+
+  // XC5 layout: 0-value decoy at output 0, real value=1 controller at output 4.
+  const xc5Outputs = [zeroDecoy, reserve0Out, reserve1Out, payoutOut, realCtrl];
+  const found = findAuthorityControllerOutput({
+    authorityTokenId: authId,
+    controllerRoot: ammCtrlRoot,
+    expectedController: canonicalSpec,
+    outputs: xc5Outputs,
+    requireState: true,
+  });
+  assert.equal(found.ok, true);
+  assert.equal(found.outputIndex, 4);
+  assert.equal(found.stateRoot, realState);
+  assert.equal(found.skippedZeroValueCopies, 1);
+
+  const poolRead = readAmmPoolOutputs({
+    authorityTokenId: authId,
+    spec: canonicalSpec,
+    outputs: xc5Outputs,
+    totalLp: realLp,
+  });
+  assert.equal(poolRead.ok, true);
+  assert.equal(poolRead.controllerIndex, 4);
+  assert.equal(poolRead.stateRoot, realState);
+  assert.equal(poolRead.reserve0, realR0);
+  assert.equal(poolRead.reserve1, realR1);
+  assert.equal(poolRead.skippedZeroValueCopies, 1);
+
+  // XC5 with extra attacker path on reserve0 is also rejected by readAmmPoolOutputs.
+  const xc5ExtraPath = readAmmPoolOutputs({
+    authorityTokenId: authId,
+    spec: canonicalSpec,
+    outputs: [
+      zeroDecoy,
+      { ...reserve0Out, branches: [reserveBranch, attackerRoot], paths: [[0], [0, 1]] },
+      reserve1Out,
+      payoutOut,
+      realCtrl,
+    ],
+    totalLp: realLp,
+  });
+  assert.equal(xc5ExtraPath.ok, false);
+  assert.match(xc5ExtraPath.reason, /reserve0.*exact branches/i);
+
+  // Standalone spoof tx containing ONLY the 0-value decoy is rejected.
+  const decoyOnly = findAuthorityControllerOutput({
+    authorityTokenId: authId,
+    controllerRoot: ammCtrlRoot,
+    outputs: [zeroDecoy],
+    requireState: true,
+  });
+  assert.equal(decoyOnly.ok, false);
+  assert.match(decoyOnly.reason, /no value-1.*rejected 1 zero-value/i);
+
+  const poolDecoyOnly = readAmmPoolOutputs({
+    authorityTokenId: authId,
+    spec: canonicalSpec,
+    outputs: [zeroDecoy, reserve0Out, reserve1Out],
+    totalLp: realLp,
+  });
+  assert.equal(poolDecoyOnly.ok, false);
+  assert.match(poolDecoyOnly.reason, /no value-1.*zero-value/i);
+
+  // Reject value != 1 (2n), burn flag, wrong stateRoot, and multiple value=1 outputs.
+  assert.equal(
+    findAuthorityControllerOutput({
+      authorityTokenId: authId,
+      controllerRoot: ammCtrlRoot,
+      outputs: [{ ...realCtrl, value: 2n }],
+      requireState: true,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    findAuthorityControllerOutput({
+      authorityTokenId: authId,
+      controllerRoot: ammCtrlRoot,
+      outputs: [{ ...realCtrl, flags: 3 }],
+      requireState: true,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    findAuthorityControllerOutput({
+      authorityTokenId: authId,
+      controllerRoot: ammCtrlRoot,
+      outputs: [realCtrl, realCtrl],
+      requireState: true,
+    }).ok,
+    false,
+  );
+  assert.equal(
+    readAmmPoolOutputs({
+      authorityTokenId: authId,
+      spec: canonicalSpec,
+      outputs: [realCtrl, reserve0Out, reserve1Out],
+      totalLp: realLp + 1n,
+    }).ok,
+    false,
+  );
+
+  // Works equally for SupplyController and NFTCollectionAuthority with a 0-value decoy at output 0.
+  const supSpec = { kind: 'supply-controller', issuer: PK1, maxSupply: 1_000_000n };
+  const supRoot = deriveCanonicalControllerRoot(supSpec);
+  const supAuthId = compileStandardContract('std/tokens/authority-token', {
+    seed_txid: HASH32,
+    seed_vout: 1n,
+    controller_root: supRoot,
+  }).artifact.policy.root;
+  const supFound = findAuthorityControllerOutput({
+    authorityTokenId: supAuthId,
+    controllerRoot: supRoot,
+    expectedController: supSpec,
+    outputs: [
+      { flags: 5, value: 0n, tokenId: supAuthId, branches: [supRoot], paths: [[0]], stateRoot: stateOf(0n, 0n) },
+      { flags: 5, value: 1n, tokenId: supAuthId, branches: [supRoot], paths: [[0]], stateRoot: stateOf(0n, 1n) },
+    ],
+    requireState: true,
+  });
+  assert.equal(supFound.ok, true);
+  assert.equal(supFound.outputIndex, 1);
+  assert.equal(supFound.skippedZeroValueCopies, 1);
 });

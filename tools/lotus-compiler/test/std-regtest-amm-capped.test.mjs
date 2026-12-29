@@ -14,9 +14,13 @@ import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   ammPoolTemplateBindings,
   compileStandardContract,
+  findAuthorityControllerOutput,
+  readAmmPoolOutputs,
+  verifyAuthorityControllerCoin,
   verifyAuthorityGenesis,
 } from '../dist/std.js';
-import { stateHash } from '../dist/vm.js';
+import { recoverOutputState, stateHash } from '../dist/vm.js';
+import { assetOutputToVmOutput } from '../dist/testing.js';
 import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 import { coinbaseMaturity, openRegtestChain, skipWithoutNode, withRegtest } from './lotusd-regtest-harness.mjs';
 
@@ -1265,6 +1269,26 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     await mine(zGenTx);
     const zCoin = coinAt(zGenTx, zGenPlan, 0);
 
+    // V16 (A9): emitting a 0-value authority coin during first_deposit is now REFUSED on chain.
+    await refused(sign(await plan(
+      [
+        spend(zCoin, call(ammCtrl, 'first_deposit', { x: 1_000_000n, y: 400_000n })),
+        own(user, v16TokA),
+        own(user, v16Fees[0]),
+        { kind: 'mint', ...call(zLp, 'issue') },
+      ],
+      [
+        authCoin(zAuthId, ammCtrl, f4State),
+        native(zRes, 1_000_000n),
+        held(tok1Id, zRes, 400_000n),
+        held(zLp.policy.root, user, 631_455n),
+        held(tok1Id, user, 600_000n),
+        { flags: 1, value: 0n, tokenId: zAuthId, branches: [attacker.policy.root], paths: [[0]] },
+      ],
+    )));
+
+    // Mine honest first_deposit + a standalone 0-value authority coin (still valid in consensus
+    // because 0 - 0 = 0 needs no mint input) to keep proving AmmReserve rejects 0-value authority spends.
     const zfdPlan = await plan(
       [
         spend(zCoin, call(ammCtrl, 'first_deposit', { x: 1_000_000n, y: 400_000n })),
@@ -1278,14 +1302,20 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
         held(tok1Id, zRes, 400_000n),
         held(zLp.policy.root, user, 631_455n),
         held(tok1Id, user, 600_000n),
-        { flags: 1, value: 0n, tokenId: zAuthId, branches: [attacker.policy.root], paths: [[0]] },
       ],
     );
     const zfdTx = sign(zfdPlan);
     await mine(zfdTx);
-    const zZeroAuth = coinAt(zfdTx, zfdPlan, 5);
     const zPoolR0 = coinAt(zfdTx, zfdPlan, 1);
     const zPoolR1 = coinAt(zfdTx, zfdPlan, 2);
+
+    const zZeroPlan = await plan(
+      [own(user, v16Fee())],
+      [{ flags: 1, value: 0n, tokenId: zAuthId, branches: [attacker.policy.root], paths: [[0]] }],
+    );
+    const zZeroTx = sign(zZeroPlan);
+    await mine(zZeroTx);
+    const zZeroAuth = coinAt(zZeroTx, zZeroPlan, 0);
 
     // V16 drain MUST be REFUSED on chain (AmmReserve requires authority coin value == 1).
     await refused(sign(await plan(
@@ -1298,8 +1328,9 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
       [native(attacker, 1_000_000n), held(tok1Id, attacker, 400_000n)],
     )));
 
-    // 7b. V16c (via ordinary swap_0_for_1 on an honest pool): swapper emits a 0-value authority
-    //     coin, then tries both (i) draining the whole pool and (ii) minting 1,000,000 LP.
+    // 7b. V16c (via ordinary swap_0_for_1 on an honest pool): emitting a 0-value authority coin
+    //     during swap is REFUSED on chain, and a standalone 0-value authority coin still cannot
+    //     drain the pool or mint LP tokens.
     const cSeed = v16Fee();
     const cAuth = std('std/tokens/authority-token', {
       seed_txid: cSeed.txid,
@@ -1333,6 +1364,25 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
     const cfdTx = sign(cfdPlan);
     await mine(cfdTx);
 
+    // Emitting a 0-value authority coin during swap_0_for_1 is REFUSED on chain.
+    await refused(sign(await plan(
+      [
+        spend(coinAt(cfdTx, cfdPlan, 0), call(ammCtrl, 'swap_0_for_1', {
+          old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1,
+        })),
+        spend(coinAt(cfdTx, cfdPlan, 1), call(cRes, 'authorize')),
+        spend(coinAt(cfdTx, cfdPlan, 2), call(rules, 'transfer'), call(cRes, 'authorize')),
+        own(user, v16Fees[0]),
+      ],
+      [
+        authCoin(cAuthId, ammCtrl, state1),
+        native(cRes, x1),
+        held(tok1Id, cRes, y1),
+        held(tok1Id, attacker, dy1),
+        { flags: 1, value: 0n, tokenId: cAuthId, branches: [attacker.policy.root], paths: [[0]] },
+      ],
+    )));
+
     const cSwapPlan = await plan(
       [
         spend(coinAt(cfdTx, cfdPlan, 0), call(ammCtrl, 'swap_0_for_1', {
@@ -1347,12 +1397,18 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
         native(cRes, x1),
         held(tok1Id, cRes, y1),
         held(tok1Id, attacker, dy1),
-        { flags: 1, value: 0n, tokenId: cAuthId, branches: [attacker.policy.root], paths: [[0]] },
       ],
     );
     const cSwapTx = sign(cSwapPlan);
     await mine(cSwapTx);
-    const cZeroAuth = coinAt(cSwapTx, cSwapPlan, 4);
+
+    const cZeroPlan = await plan(
+      [own(user, v16Fee())],
+      [{ flags: 1, value: 0n, tokenId: cAuthId, branches: [attacker.policy.root], paths: [[0]] }],
+    );
+    const cZeroTx = sign(cZeroPlan);
+    await mine(cZeroTx);
+    const cZeroAuth = coinAt(cZeroTx, cZeroPlan, 0);
 
     // V16c drain MUST be REFUSED on chain.
     await refused(sign(await plan(
@@ -1377,5 +1433,411 @@ test('std acyclic AMM, capped-supply token, and NFT collection settle on regtest
         held(cLp.policy.root, attacker, 1_000_000n),
       ],
     )));
+  }),
+);
+
+test('A9 / XC5: AmmPoolV2 and pool readers reject 0-value decoy controller coins on regtest lotusd',
+  { skip: skipWithoutNode, timeout: 300_000 },
+  async () => withRegtest(async (rpc, chronikUrl) => {
+    const { sdk, chain, chronik, quotedIntent, check, mine: mineTo } = await openRegtestChain(rpc, chronikUrl);
+    const user = wallet(userKey);
+    const issuer = wallet(issuerKey);
+    const attacker = wallet(attackerKey);
+    const rules = std('std/tokens/standard-transfer-rules');
+    const R = rules.policy.root;
+    const meta1 = hex(sha256(utf8('xc5 regtest amm token1')));
+    const tok1 = std('std/tokens/lrc20', { issuer: issuerKey, metadata_hash: meta1, transfer_rules: R });
+    const tok1Id = tok1.policy.root;
+    const ammCtrl = std('std/defi/amm-pool-v2', {
+      token0: NONE,
+      token0_rules: NONE,
+      token1: tok1Id,
+      token1_rules: R,
+      fee_bps: BigInt(ammVectors.feeBps),
+      min_liquidity: BigInt(ammVectors.minLiquidity),
+      ...ammPoolTemplateBindings(R),
+    });
+    const stampA = compileContract(
+      `pragma edition "2026.2";
+pragma optimizer "v2";
+contract Stamp<owner: PublicKey> {
+  function stamp(signature: Signature, root: Bytes32) {
+    require(checksig(signature, owner));
+    let a: Bytes(8192) = cat(num2bin(0, 1), num2bin(0, 5));
+    let t: Bytes(8192) = cat(cat(a, num2bin(1, 2)), root);
+    require(enforce_output(t, 0));
+  }
+}`,
+      { contract: 'Stamp', bindings: { Stamp: { owner: userKey } } },
+    );
+
+    const address = sdk.encodeLotusAddress(chain, 0, unhex(user.policy.root));
+    const mine = final => mineTo(final, address);
+    const signerFor = new Map([
+      [user.policy.root, userScalar],
+      [issuer.policy.root, issuerScalar],
+      [attacker.policy.root, attackerScalar],
+      [tok1Id, issuerScalar],
+      [stampA.policy.root, userScalar],
+    ]);
+    function sign(prepared, scalarOf = w => signerFor.get(w.artifact.policy.root)) {
+      return finalizeTransactionCall(prepared, Object.fromEntries(prepared.requests.map(request => {
+        const input = prepared.intent.inputs[request.inputIndex];
+        const witness = input.kind === 'mint' ? input : input.witnesses[request.witnessIndex];
+        const scalar = scalarOf(witness);
+        assert.ok(scalar, `no test key for ${witness.methodName} (${witness.artifact.policy.root})`);
+        return [request.key, schnorr.sign(unhex(request.digest), scalar, new Uint8Array(32))];
+      })));
+    }
+    async function refusedNamed(label, final, reason) {
+      const { vm, mempool } = await check(final);
+      assert.equal(
+        mempool.allowed,
+        false,
+        `${label}: expected node to refuse tx, got mempool.allowed=${mempool.allowed} (${JSON.stringify(mempool)})`,
+      );
+      if (reason) assert.match(mempool['reject-reason'], reason, `${label}: ${JSON.stringify(mempool)}`);
+      return vm;
+    }
+    const plan = async (inputs, outputs, extra = {}) => prepareTransactionCall({
+      ...await quotedIntent(user.target), inputs, outputs, change: { output: native(user, 0n) }, ...extra,
+    });
+    const native = (owner, value) => ({ flags: 0, value, branches: [owner.policy.root], paths: [[0]] });
+    const held = (tokenId, owner, value) => ({ flags: 1, value, tokenId, branches: [R, owner.policy.root], paths: [[0, 1]] });
+    const authCoin = (tokenId, ctrl, stateRoot) => stateRoot
+      ? { flags: 5, value: 1n, tokenId, branches: [ctrl.policy.root], paths: [[0]], stateRoot }
+      : { flags: 1, value: 1n, tokenId, branches: [ctrl.policy.root], paths: [[0]] };
+    const coinAt = (final, prepared, index) => ({ txid: final.txid, index, coin: prepared.intent.outputs[index] });
+    const call = (artifact, methodName, args = {}) => ({ artifact, methodName, args });
+    const spend = ({ txid, index, coin }, ...witnesses) => ({
+      kind: 'spend', prevTxid: txid, prevIndex: index, sequence: sdk.LOTUS_SEQUENCE_FINAL, coin, pathIndex: 0, witnesses,
+    });
+    const own = (owner, at) => spend(at, ...(at.coin.flags & 1 ? [call(rules, 'transfer')] : []), call(owner, 'spend', { signature: null }));
+
+    const [firstBlock] = await rpc('generatetoaddress', coinbaseMaturity + 1, address);
+    const [{ transaction: coinbase }] = sdk.decodeLotusBlock(chain, unhex(await rpc('getblock', firstBlock, 0))).transactions;
+    const reward = coinbase.outputs[0].value;
+    const unit = reward / 40n;
+    const coinbaseCoin = { txid: hex(sdk.lotusTransactionIdentities(chain, coinbase).txid), index: 0, coin: native(user, reward) };
+    const splitPlan = await plan([own(user, coinbaseCoin)], [
+      ...Array.from({ length: 14 }, () => native(user, unit)),
+      ...Array.from({ length: 4 }, () => native(stampA, unit / 100n)),
+    ]);
+    const splitTx = sign(splitPlan);
+    await mine(splitTx);
+    const xf = Array.from({ length: 14 }, (_, i) => coinAt(splitTx, splitPlan, i));
+    const xFee = () => xf.shift();
+    const stCoins = Array.from({ length: 4 }, (_, i) => coinAt(splitTx, splitPlan, 14 + i));
+    const stampIn = (i, root) => spend(stCoins[i], call(stampA, 'stamp', { signature: null, root: unhex(root) }));
+
+    const fdOk = ammVectors.firstDeposit[0];
+    const r0Init = BigInt(fdOk.x), r1Init = BigInt(fdOk.y), lpTotal0 = BigInt(fdOk.lpTotal), lpMinted0 = BigInt(fdOk.lpMinted);
+    const state0 = stateOf(r0Init, r1Init, lpTotal0);
+    const s01Ok = ammVectors.swap0For1[0];
+    const dx1 = BigInt(s01Ok.dx), dy1 = BigInt(s01Ok.dy);
+    const x1n = r0Init + dx1, y1n = r1Init - dy1;
+    const st1 = stateOf(x1n, y1n, lpTotal0);
+    const fake = stateOf(9_000_000_000n, 1n, 9n);
+
+    const tkPlan = await plan(
+      [own(user, xFee()), { kind: 'mint', ...call(tok1, 'issue', { commitment: unhex(meta1), signature: null }) }],
+      [held(tok1Id, user, r1Init), held(tok1Id, user, 1_000_000n)],
+    );
+    const tkTx = sign(tkPlan);
+    await mine(tkTx);
+
+    const seed = xFee();
+    const au = std('std/tokens/authority-token', { seed_txid: seed.txid, seed_vout: BigInt(seed.index), controller_root: ammCtrl.policy.root });
+    const id = au.policy.root;
+    const res = std('std/defi/amm-reserve', { authority_token: id });
+    const lp = std('std/defi/amm-lp-token', { authority_token: id, transfer_rules: R });
+
+    const gPlan = await plan([own(user, seed), { kind: 'mint', ...call(au, 'genesis') }], [authCoin(id, ammCtrl)]);
+    const gTx = sign(gPlan);
+    await mine(gTx);
+
+    // XC5 on first_deposit: 0-value decoy at output 0, real controller at output 4 -> refused on chain.
+    await refusedNamed('XC5 first_deposit with 0-value decoy controller coin at output 0', sign(await plan(
+      [
+        spend(coinAt(gTx, gPlan, 0), call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init })),
+        own(user, coinAt(tkTx, tkPlan, 0)),
+        stampIn(0, fake),
+        own(user, xf[0]),
+        { kind: 'mint', ...call(lp, 'issue') },
+      ],
+      [
+        { ...authCoin(id, ammCtrl, fake), value: 0n },
+        native(res, r0Init),
+        held(tok1Id, res, r1Init),
+        held(lp.policy.root, user, lpMinted0),
+        authCoin(id, ammCtrl, state0),
+      ],
+    )));
+
+    const fdPlan = await plan(
+      [
+        spend(coinAt(gTx, gPlan, 0), call(ammCtrl, 'first_deposit', { x: r0Init, y: r1Init })),
+        own(user, coinAt(tkTx, tkPlan, 0)),
+        own(user, xFee()),
+        { kind: 'mint', ...call(lp, 'issue') },
+      ],
+      [authCoin(id, ammCtrl, state0), native(res, r0Init), held(tok1Id, res, r1Init), held(lp.policy.root, user, lpMinted0)],
+    );
+    const fdTx = sign(fdPlan);
+    await mine(fdTx);
+
+    const sw = (...extra) => [
+      spend(coinAt(fdTx, fdPlan, 0), call(ammCtrl, 'swap_0_for_1', { old_x: r0Init, old_y: r1Init, total_lp: lpTotal0, dx: dx1, dy: dy1, min_out: dy1 })),
+      spend(coinAt(fdTx, fdPlan, 1), call(res, 'authorize')),
+      spend(coinAt(fdTx, fdPlan, 2), call(rules, 'transfer'), call(res, 'authorize')),
+      ...extra,
+    ];
+    const zs = stateOf(7n, 8n, 9n);
+
+    // XC1-XC4 regressions from xc-970-variants.test.mjs.
+    await refusedNamed('XC1 state stamp on native reserve output', sign(await plan(
+      sw(stampIn(0, zs), own(user, xf[0])),
+      [authCoin(id, ammCtrl, st1), { ...native(res, x1n), flags: 4, stateRoot: zs }, held(tok1Id, res, y1n), held(tok1Id, attacker, dy1)],
+    )));
+    await refusedNamed('XC2 LP minted inside a swap', sign(await plan(
+      sw(own(user, xf[0]), { kind: 'mint', ...call(lp, 'issue') }),
+      [authCoin(id, ammCtrl, st1), native(res, x1n), held(tok1Id, res, y1n), held(tok1Id, attacker, dy1), held(lp.policy.root, attacker, 1000n)],
+    )));
+    await refusedNamed('XC3 authority coin moved to attacker with 0-value decoy at output 0', sign(await plan(
+      sw(own(user, xf[0]), stampIn(0, st1)),
+      [{ ...authCoin(id, ammCtrl, st1), value: 0n }, native(res, x1n), held(tok1Id, res, y1n), held(tok1Id, attacker, dy1), { flags: 1, value: 1n, tokenId: id, branches: [attacker.policy.root], paths: [[0]] }],
+    )));
+    await refusedNamed('XC4 reserve0 marked burn', sign(await plan(
+      sw(own(user, xf[0])),
+      [authCoin(id, ammCtrl, st1), { flags: 2, value: x1n, branches: [res.policy.root], paths: [] }, held(tok1Id, res, y1n), held(tok1Id, attacker, dy1)],
+    )));
+
+    // XC5a: swap with 0-value DECOY controller coin (false reserves) at output 0 and real one at output 4 (honest reserves).
+    await refusedNamed('XC5a swap_0_for_1 with 0-value decoy controller coin at output 0', sign(await plan(
+      sw(stampIn(1, fake), own(user, xf[0])),
+      [{ ...authCoin(id, ammCtrl, fake), value: 0n }, native(res, x1n), held(tok1Id, res, y1n), held(tok1Id, attacker, dy1), authCoin(id, ammCtrl, st1)],
+    )));
+
+    // XC5b: exact xc-970-variants.test.mjs shape (0-value decoy at output 0 + extra attacker path on reserve0).
+    await refusedNamed('XC5b swap_0_for_1 with 0-value decoy and extra reserve path', sign(await plan(
+      sw(stampIn(1, fake), own(user, xf[0])),
+      [{ ...authCoin(id, ammCtrl, fake), value: 0n }, { flags: 0, value: x1n, branches: [res.policy.root, attacker.policy.root], paths: [[0], [0, 1]] }, held(tok1Id, res, y1n), held(tok1Id, attacker, dy1), authCoin(id, ammCtrl, st1)],
+    )));
+
+    // Honest swap_0_for_1 mines cleanly.
+    const honestFee = xFee();
+    const honestSwPlan = await plan(
+      sw(own(user, honestFee)),
+      [authCoin(id, ammCtrl, st1), native(res, x1n), held(tok1Id, res, y1n), held(tok1Id, attacker, dy1)],
+    );
+    const honestSwTx = sign(honestSwPlan);
+    await mine(honestSwTx);
+
+    // XC5c: swap_1_for_0, add_liquidity, remove_liquidity with 0-value decoy at output 0 are all refused.
+    const dy2 = 10_000n, dx2 = 29_000n;
+    const x2n = x1n - dx2, y2n = y1n + dy2;
+    await refusedNamed('XC5c swap_1_for_0 with 0-value decoy controller coin at output 0', sign(await plan(
+      [
+        spend(coinAt(honestSwTx, honestSwPlan, 0), call(ammCtrl, 'swap_1_for_0', { old_x: x1n, old_y: y1n, total_lp: lpTotal0, dy: dy2, dx: dx2, min_out: dx2 })),
+        spend(coinAt(honestSwTx, honestSwPlan, 1), call(res, 'authorize')),
+        spend(coinAt(honestSwTx, honestSwPlan, 2), call(rules, 'transfer'), call(res, 'authorize')),
+        own(user, coinAt(tkTx, tkPlan, 1)),
+        stampIn(1, fake),
+        own(user, xf[0]),
+      ],
+      [
+        { ...authCoin(id, ammCtrl, fake), value: 0n },
+        native(res, x2n),
+        held(tok1Id, res, y2n),
+        held(tok1Id, user, 1_000_000n - dy2),
+        authCoin(id, ammCtrl, stateOf(x2n, y2n, lpTotal0)),
+      ],
+    )));
+
+    const addX = 110_000n, addY = 36_374n, mintLp = 63_245n;
+    await refusedNamed('XC5d add_liquidity with 0-value decoy controller coin at output 0', sign(await plan(
+      [
+        spend(coinAt(honestSwTx, honestSwPlan, 0), call(ammCtrl, 'add_liquidity', { old_x: x1n, old_y: y1n, total_lp: lpTotal0, add_x: addX, add_y: addY, min_lp: mintLp })),
+        spend(coinAt(honestSwTx, honestSwPlan, 1), call(res, 'authorize')),
+        spend(coinAt(honestSwTx, honestSwPlan, 2), call(rules, 'transfer'), call(res, 'authorize')),
+        own(user, coinAt(tkTx, tkPlan, 1)),
+        stampIn(1, fake),
+        own(user, xf[0]),
+        { kind: 'mint', ...call(lp, 'issue') },
+      ],
+      [
+        { ...authCoin(id, ammCtrl, fake), value: 0n },
+        native(res, x1n + addX),
+        held(tok1Id, res, y1n + addY),
+        held(lp.policy.root, user, mintLp),
+        held(tok1Id, user, 1_000_000n - addY),
+        authCoin(id, ammCtrl, stateOf(x1n + addX, y1n + addY, lpTotal0 + mintLp)),
+      ],
+    )));
+
+    const burnLp = 100_000n;
+    const outX = (burnLp * x1n) / lpTotal0, outY = (burnLp * y1n) / lpTotal0;
+    await refusedNamed('XC5e remove_liquidity with 0-value decoy controller coin at output 0', sign(await plan(
+      [
+        spend(coinAt(honestSwTx, honestSwPlan, 0), call(ammCtrl, 'remove_liquidity', { old_x: x1n, old_y: y1n, total_lp: lpTotal0, burn_lp: burnLp, min_x: outX, min_y: outY })),
+        spend(coinAt(honestSwTx, honestSwPlan, 1), call(res, 'authorize')),
+        spend(coinAt(honestSwTx, honestSwPlan, 2), call(rules, 'transfer'), call(res, 'authorize')),
+        own(user, coinAt(fdTx, fdPlan, 3)),
+        stampIn(1, fake),
+        own(user, xf[0]),
+      ],
+      [
+        { ...authCoin(id, ammCtrl, fake), value: 0n },
+        native(res, x1n - outX),
+        held(tok1Id, res, y1n - outY),
+        held(lp.policy.root, user, lpMinted0 - burnLp),
+        held(tok1Id, user, outY),
+        authCoin(id, ammCtrl, stateOf(x1n - outX, y1n - outY, lpTotal0 - burnLp)),
+      ],
+    )));
+
+    // Same 0-value decoy attack on SupplyController.lock_mint is also refused on chain.
+    const supSeed = xFee();
+    const supCtrl = std('std/tokens/supply-controller', { issuer: issuerKey, max_supply: 1_000_000n });
+    signerFor.set(supCtrl.policy.root, issuerScalar);
+    const supAuth = std('std/tokens/authority-token', { seed_txid: supSeed.txid, seed_vout: BigInt(supSeed.index), controller_root: supCtrl.policy.root });
+    const supGenPlan = await plan([own(user, supSeed), { kind: 'mint', ...call(supAuth, 'genesis') }], [authCoin(supAuth.policy.root, supCtrl)]);
+    const supGenTx = sign(supGenPlan);
+    await mine(supGenTx);
+    const fakeSup = stateOf(0n, 0n);
+    await refusedNamed('XC5f SupplyController.lock_mint with 0-value decoy at output 0', sign(await plan(
+      [
+        spend(coinAt(supGenTx, supGenPlan, 0), call(supCtrl, 'lock_mint', { sig: null, prev_issued: 0n })),
+        stampIn(1, fakeSup),
+        own(user, xf[0]),
+      ],
+      [
+        { ...authCoin(supAuth.policy.root, supCtrl, fakeSup), value: 0n },
+        authCoin(supAuth.policy.root, supCtrl, stateOf(0n, 1n)),
+      ],
+    )));
+
+    // Standalone 0-value decoy tx (no pool input!) STILL mines in consensus, proving why
+    // off-chain pool readers scanning Chronik/tx outputs MUST require value === 1n.
+    const decoyFee = xFee();
+    const decoyPlan = await plan(
+      [stampIn(2, fake), own(user, decoyFee)],
+      [{ ...authCoin(id, ammCtrl, fake), value: 0n }],
+    );
+    const decoyTx = sign(decoyPlan);
+    await mine(decoyTx);
+
+    // Confirm Chronik returns BOTH the 0-value decoy UTXO and the real value=1 controller UTXO.
+    const page = await chronik.branchUtxos({ anyBranch: [ammCtrl.policy.root], pageSize: 100 });
+    const records = page.items.map(e => e.record);
+    const decoyRec = records.find(r => r.value === 0n && r.tokenId === id && r.stateRoot === fake);
+    const realRec = records.find(r => r.value === 1n && r.tokenId === id && r.stateRoot === st1);
+    assert.ok(decoyRec, 'Chronik should contain mined 0-value decoy UTXO');
+    assert.ok(realRec, 'Chronik should contain real value=1 pool UTXO');
+
+    // Canonical off-chain pool readers reject the mined 0-value decoy UTXO and select only the value=1 pool.
+    const poolSpec = {
+      kind: 'amm-pool-v2',
+      token0: NONE,
+      token0Rules: NONE,
+      token1: tok1Id,
+      token1Rules: R,
+      feeBps: BigInt(ammVectors.feeBps),
+      minLiquidity: BigInt(ammVectors.minLiquidity),
+      lpTransferRules: R,
+    };
+    const decoyCheck = verifyAuthorityControllerCoin({
+      authorityTokenId: id,
+      controllerRoot: ammCtrl.policy.root,
+      expectedController: poolSpec,
+      output: decoyRec,
+      requireState: true,
+    });
+    assert.equal(decoyCheck.ok, false, 'verifyAuthorityControllerCoin must reject mined 0-value decoy');
+    assert.match(decoyCheck.reason, /value must be 1/i);
+
+    assert.deepEqual(
+      verifyAuthorityControllerCoin({
+        authorityTokenId: id,
+        controllerRoot: ammCtrl.policy.root,
+        expectedController: poolSpec,
+        output: realRec,
+        requireState: true,
+        expectedStateRoot: st1,
+      }),
+      { ok: true },
+    );
+
+    const foundFromChronik = findAuthorityControllerOutput({
+      authorityTokenId: id,
+      controllerRoot: ammCtrl.policy.root,
+      expectedController: poolSpec,
+      outputs: [decoyRec, realRec],
+      requireState: true,
+    });
+    assert.equal(foundFromChronik.ok, true);
+    assert.equal(foundFromChronik.outputIndex, 1);
+    assert.equal(foundFromChronik.stateRoot, st1);
+    assert.equal(foundFromChronik.skippedZeroValueCopies, 1);
+
+    const readHonest = readAmmPoolOutputs({
+      authorityTokenId: id,
+      spec: poolSpec,
+      outputs: honestSwPlan.intent.outputs,
+      totalLp: lpTotal0,
+    });
+    assert.equal(readHonest.ok, true);
+    assert.equal(readHonest.controllerIndex, 0);
+    assert.equal(readHonest.reserve0, x1n);
+    assert.equal(readHonest.reserve1, y1n);
+    assert.equal(readHonest.stateRoot, st1);
+
+    // Even if a reader sees the mined 0-value decoy at output 0 ahead of the real outputs, it skips it.
+    const readWithDecoyAt0 = readAmmPoolOutputs({
+      authorityTokenId: id,
+      spec: poolSpec,
+      outputs: [decoyRec, honestSwPlan.intent.outputs[1], honestSwPlan.intent.outputs[2], honestSwPlan.intent.outputs[3], realRec],
+      totalLp: lpTotal0,
+    });
+    assert.equal(readWithDecoyAt0.ok, true);
+    assert.equal(readWithDecoyAt0.controllerIndex, 4);
+    assert.equal(readWithDecoyAt0.reserve0, x1n);
+    assert.equal(readWithDecoyAt0.reserve1, y1n);
+    assert.equal(readWithDecoyAt0.skippedZeroValueCopies, 1);
+
+    // recoverOutputState rejects the mined standalone 0-value decoy tx and recovers the honest swap tx.
+    const poolFields = [
+      { name: 'reserve0', type: 'Amount' },
+      { name: 'reserve1', type: 'Amount' },
+      { name: 'total_lp', type: 'Amount' },
+    ];
+    assert.throws(
+      () => recoverOutputState(
+        ammCtrl,
+        decoyTx.wire,
+        chain.chainId,
+        [assetOutputToVmOutput(stCoins[2].coin), assetOutputToVmOutput(decoyFee.coin)],
+        0,
+        { stateName: 'AmmPoolState', stateFields: poolFields },
+      ),
+      /not authorized by expected contract/i,
+    );
+    const recoveredHonest = recoverOutputState(
+      ammCtrl,
+      honestSwTx.wire,
+      chain.chainId,
+      [
+        assetOutputToVmOutput(coinAt(fdTx, fdPlan, 0).coin),
+        assetOutputToVmOutput(coinAt(fdTx, fdPlan, 1).coin),
+        assetOutputToVmOutput(coinAt(fdTx, fdPlan, 2).coin),
+        assetOutputToVmOutput(honestFee.coin),
+      ],
+      0,
+      { stateName: 'AmmPoolState', stateFields: poolFields },
+    );
+    assert.equal(recoveredHonest.kind, 'recovered');
+    assert.equal(recoveredHonest.fields.reserve0, x1n);
+    assert.equal(recoveredHonest.fields.reserve1, y1n);
+    assert.equal(recoveredHonest.fields.total_lp, lpTotal0);
   }),
 );

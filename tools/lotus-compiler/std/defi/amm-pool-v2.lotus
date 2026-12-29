@@ -17,7 +17,8 @@ pragma optimizer "v2";
 //   method accepts free `reserve_branch` or `lp_token` arguments (closing F4/V13/V14 without
 //   restricting who may make the first deposit).
 // - `AmmReserve` and `AmmLpToken` require the spent `authority_token` coin to have `value == 1`
-//   (closing A6/V16 0-value authority coin drains).
+//   (closing A6/V16 0-value authority coin drains), and every `AmmPoolV2` transition forbids emitting
+//   any extra (0-value decoy) output carrying `this.coin.token_id` (closing A9/XC5).
 //
 // Verified OFF CHAIN (required by wallets, indexers, and counterparties before trusting a pool):
 // - `verifyAuthorityGenesis` recomputes `AuthorityToken<seed_txid, seed_vout, controller_root>`
@@ -25,6 +26,8 @@ pragma optimizer "v2";
 // - `verifyCanonicalControllerRoot` / `deriveCanonicalControllerRoot` recomputes the canonical
 //   `AmmPoolV2` root from `ammPoolTemplateBindings` to reject pools with tampered template slices
 //   (A7/V17).
+// - `verifyAuthorityControllerCoin` / `findAuthorityControllerOutput` / `readAmmPoolOutputs`
+//   require `value == 1` on the controller coin so standalone 0-value decoys are never read as the pool (A9/XC5).
 //
 // `AmmPoolV2` carries `this.coin.token_id` via ENFORCEOUTPUT (state_mode 1, value EXACT,
 // token EXACT, paths INHERIT), committing `(reserve0, reserve1, total_lp)` in `state_root`.
@@ -32,7 +35,8 @@ pragma optimizer "v2";
 // for LP accounting, and the shared token-output rule (`token_output_pays`) for both reserves.
 //
 // Output layout:
-//   outputs[0]: continued controller coin (enforced by continue_stateful_coin)
+//   continued controller coin: unique output with `token_id == this.coin.token_id` and `value == 1`
+//     (enforced by `continue_stateful_coin`; conventionally at `outputs[0]`)
 //   outputs[1]: reserve0 (token0, token0_rules, reserve_branch)
 //   outputs[2]: reserve1 (token1, token1_rules, reserve_branch)
 //   outputs[3+]: user payouts, LP shares, change
@@ -75,6 +79,14 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out - lp_in == lp_minted);
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(x, 16), num2bin(y, 16), num2bin(lp_total, 16))));
   }
 
@@ -121,6 +133,14 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out == lp_in);
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))));
   }
 
@@ -167,6 +187,14 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out == lp_in);
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(total_lp, 16))));
   }
 
@@ -209,6 +237,14 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_out - lp_in == mint_lp);
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16))));
   }
 
@@ -253,6 +289,14 @@ contract AmmPoolV2<
     require(tx.outputs[2].value == next_y);
     let (lp_in, lp_out) = tx_token_balance(lp_token);
     require(lp_in - lp_out == burn_lp);
+    auth_outs = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.value >= 1 && out.value <= 1);
+        auth_outs += 1;
+      }
+    }
+    require(auth_outs == 1);
     require(continue_stateful_coin(this.coin.token_id, 1, state_hash(num2bin(next_x, 16), num2bin(next_y, 16), num2bin(next_lp, 16))));
   }
 }
