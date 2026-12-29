@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential } from './account-wallet-flow.js';
+import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredential, shortWalletAddress } from './account-wallet-flow.js';
 import { getStoredWalletName } from './device-pairing.js';
 import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
@@ -69,16 +69,29 @@ const currentWalletName=computed(()=>{
   const local = getStoredWalletName(props.checkpoint);
   if (local) return local;
   const match = availableBackups.value.find(row => row.scope.WalletID === currentWalletId.value);
-  return match?.walletName || DEFAULT_WALLET_NAME;
+  return match?.walletName || shortWalletAddress(match?.defaultAddress) || DEFAULT_WALLET_NAME;
 });
 function walletTitle(item) {
   const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
-  return name || DEFAULT_WALLET_NAME;
+  return name || shortWalletAddress(item?.defaultAddress) || DEFAULT_WALLET_NAME;
+}
+function walletSubtitle(item) {
+  const shortAddr = shortWalletAddress(item?.defaultAddress);
+  const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
+  const parts = [];
+  if (name && shortAddr) parts.push(shortAddr);
+  else if (!shortAddr && item?.scope?.WalletID) parts.push(item.scope.WalletID.slice(0, 8));
+  parts.push(`rev ${item.revision}`);
+  if (item?.paymentCode) parts.push('Pay code');
+  return parts.join(' · ');
 }
 function walletDisplayName(item) {
-  const title = walletTitle(item);
+  const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
+  const shortAddr = shortWalletAddress(item?.defaultAddress);
+  if (name && shortAddr) return `${name} (${shortAddr})`;
+  if (shortAddr) return shortAddr;
   const shortId = item?.scope?.WalletID ? item.scope.WalletID.slice(0, 8) : '';
-  return shortId ? `${title} (${shortId})` : title;
+  return shortId ? `${name || DEFAULT_WALLET_NAME} (${shortId})` : (name || DEFAULT_WALLET_NAME);
 }
 const selectedBackup=computed(()=>(recovering.value?backups.value:availableBackups.value).find(row=>row.scope.WalletID===selected.value));
 const switchTargetBackup=computed(()=>availableBackups.value.find(row=>row.scope.WalletID===switchTargetId.value));
@@ -720,9 +733,9 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
               <p v-if="!availableBackups.length" class="account-card-hint">No cloud backups on this network yet. Name and back up this wallet above so you can restore or switch between wallets anytime.</p>
               <ul v-else class="cloud-wallet-list">
                 <li v-for="item in availableBackups" :key="item.scope.WalletID" class="cloud-wallet-item" :class="{ 'is-current': item.scope.WalletID === currentWalletId }">
-                  <div class="cloud-wallet-meta">
+                  <div class="cloud-wallet-meta" :title="item.defaultAddress || item.scope.WalletID">
                     <strong class="cloud-wallet-title">{{ walletTitle(item) }}</strong>
-                    <span class="small muted">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
+                    <span class="small muted">{{ walletSubtitle(item) }}</span>
                   </div>
                   <span v-if="item.scope.WalletID === currentWalletId" class="cloud-wallet-badge">Active</span>
                   <button v-else type="button" class="secondary cloud-wallet-switch-btn" data-testid="lotus-wallet-switch-btn" :disabled="busy"
