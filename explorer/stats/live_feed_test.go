@@ -451,17 +451,10 @@ func TestLiveFeedEventsDuringMempoolRead(t *testing.T) {
 }
 
 // Everyone who arrives while the feed is starting shares one connect and gets
-// the first reading, though the visitor who started it has left.
+// the first reading.
 func TestLiveFeedSharesOneConnect(t *testing.T) {
 	node, explorer := newLiveNode(t, waitingTx(1, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED))
 	node.slow = 300 * time.Millisecond
-	first, leave := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer leave()
-	req, _ := http.NewRequestWithContext(first, http.MethodGet, explorer.URL, nil)
-	if resp, err := http.DefaultClient.Do(req); err == nil {
-		resp.Body.Close()
-		t.Fatal("the stream opened before the first reading")
-	}
 	snaps := make([]liveSnapshot, 40)
 	var visitors sync.WaitGroup
 	for i := range snaps {
@@ -490,6 +483,26 @@ func TestLiveFeedSharesOneConnect(t *testing.T) {
 	// One connect checks /status before and after it subscribes.
 	if node.dials != 1 || node.statusReads != 2 || node.mempoolReads != 1 {
 		t.Fatalf("%d dials, %d status reads, %d mempool reads", node.dials, node.statusReads, node.mempoolReads)
+	}
+}
+
+func TestLiveFeedConnectOutlivesItsFirstVisitor(t *testing.T) {
+	node, explorer := newLiveNode(t, waitingTx(1, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED))
+	node.slow = 300 * time.Millisecond
+	first, leave := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer leave()
+	req, _ := http.NewRequestWithContext(first, http.MethodGet, explorer.URL, nil)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatal("the stream opened before the first reading")
+	}
+	next, _ := openLive(t, explorer.URL)
+	var snap liveSnapshot
+	next("snapshot", &snap)
+	node.mu.Lock()
+	defer node.mu.Unlock()
+	if snap.Mempool == nil || snap.Mempool.TxCount != 1 || node.dials != 1 || node.mempoolReads != 1 {
+		t.Fatalf("mempool %+v, %d dials, %d mempool reads", snap.Mempool, node.dials, node.mempoolReads)
 	}
 }
 
