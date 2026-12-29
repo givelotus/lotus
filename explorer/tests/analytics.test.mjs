@@ -41,11 +41,6 @@ function clientFor(calls, options={}) {
     throw new Error('Unexpected path '+path);
   },{backoffMs:[]});
 }
-const technical = value => {
-  const pre=document.createElement('pre');
-  pre.textContent=JSON.stringify(value);
-  return pre;
-};
 
 test('route ranges are bounded, UTC-aligned and separate from current window',()=>{
   const now=Date.parse('2026-11-24T12:13:14Z');
@@ -107,7 +102,7 @@ test('dashboard links price and metrics without making claims for missing accoun
 test('range chart pages one snapshot, preserves exact values and gaps with keyboard/touch selection',async()=>{
   const win=mount();const calls=[];const controller=new AbortController();
   try {
-    const view=analyticsDetail('/price?metric=usd&range=7d&window_blocks=12',clientFor(calls,{pageSize:3}),controller.signal,technical);
+    const view=analyticsDetail('/price?metric=usd&range=7d&window_blocks=12',clientFor(calls,{pageSize:3}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-chart'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
@@ -160,7 +155,7 @@ test('current unavailable does not hide valid history, stale pages never render 
   try {
     const main=win.document.querySelector('main');
     const calls=[];
-    const first=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor(calls,{fail:'/stats'}),controller.signal,technical);
+    const first=analyticsDetail('/stats?metric=explicit_burn&range=7d',clientFor(calls,{fail:'/stats'}),controller.signal);
     main.append(...first.elements);first.start();
     await wait(()=>main.querySelector('.analytics-chart'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
@@ -168,7 +163,7 @@ test('current unavailable does not hide valid history, stale pages never render 
     assert.ok(main.querySelector('.analytics-panel button'));
     assert.ok(main.querySelector('.analytics-series-line'));
     main.replaceChildren();
-    const second=analyticsDetail('/price?range=7d',clientFor([],{pageSize:3,changeRevision:true}),controller.signal,technical);
+    const second=analyticsDetail('/price?range=7d',clientFor([],{pageSize:3,changeRevision:true}),controller.signal);
     main.append(...second.elements);second.start();
     await wait(()=>main.textContent.includes('The indexed snapshot or data revision changed'));
     assert.equal(main.querySelector('.analytics-chart'),null);
@@ -195,7 +190,7 @@ test('aborted navigation ignores late results',async()=>{
   let release;
   try {
     const delay={path:'/price',promise:new Promise(r=>{release=r;})};
-    const view=analyticsDetail('/price',clientFor([],{delay}),controller.signal,technical);
+    const view=analyticsDetail('/price',clientFor([],{delay}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     controller.abort();release();
     await new Promise(r=>setTimeout(r,25));
@@ -225,7 +220,7 @@ test('supply and reward cards name their block, tell the two burns apart and say
     assert.deepEqual(shown('treasury').slice(0,2),['Treasury share','2,676,000 XPI']);
     assert.doesNotMatch(main.textContent,/Foundation/);
     main.replaceChildren();
-    const detail=analyticsDetail('/stats?metric=supply&range=7d',clientFor([],{stats:known}),controller.signal,technical);
+    const detail=analyticsDetail('/stats?metric=supply&range=7d',clientFor([],{stats:known}),controller.signal);
     main.append(...detail.elements);detail.start();
     await wait(()=>main.querySelector('.analytics-hero-context'));
     assert.equal(main.querySelector('.analytics-hero-context').textContent,'Through block 999. Includes block rewards that cannot be spent yet.');
@@ -289,7 +284,7 @@ test('All available accepts bounded adaptive pages with long provenance',async()
 test('navigate redraws the chart in place and refuses another area',async()=>{
   const win=mount();const calls=[];const controller=new AbortController();
   try{
-    const view=analyticsDetail('/price?metric=usd&range=7d',clientFor(calls),controller.signal,technical);
+    const view=analyticsDetail('/price?metric=usd&range=7d',clientFor(calls),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-chart'));
     const [, , history]=view.elements;
@@ -311,8 +306,8 @@ test('navigate redraws the chart in place and refuses another area',async()=>{
 test('statistics page has no intro line, and the hashrate chart reads in the headline unit',async()=>{
   const win=mount();const controller=new AbortController();
   try{
-    const view=analyticsDetail('/stats?metric=hashrate&range=7d',clientFor([]),controller.signal,technical);
-    assert.equal(view.elements.length,2);
+    const view=analyticsDetail('/stats?metric=hashrate&range=7d',clientFor([]),controller.signal);
+    assert.deepEqual(view.elements.map(e=>e.className),['analytics-panel','analytics-panel','analytics-footer']);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
     await wait(()=>main.querySelector('.analytics-chart'));
     assert.doesNotMatch(main.textContent,/Current Lotus canonical observations|not measured miner telemetry|Gaps are missing values|Not established by this source/);
