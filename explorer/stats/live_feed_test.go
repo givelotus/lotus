@@ -200,6 +200,10 @@ type liveNode struct {
 	waiting      []*chronikpb.Tx
 	down         bool
 	mempoolReads int
+	statusReads  int
+	dials        int
+	slow         time.Duration // how long a mempool read takes
+	proxy        *chronikProxy
 	send         chan *chronikpb.WsMsg
 }
 
@@ -215,14 +219,18 @@ func newLiveNode(t *testing.T, waiting ...*chronikpb.Tx) (*liveNode, *httptest.S
 		case "/unconfirmed-txs":
 			n.mu.Lock()
 			n.mempoolReads++
-			page, down := &chronikpb.TxHistoryPage{Txs: n.waiting}, n.down
+			page, down, slow := &chronikpb.TxHistoryPage{Txs: n.waiting}, n.down, n.slow
 			n.mu.Unlock()
 			if down {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
+			time.Sleep(slow)
 			writeProto(w, page)
 		case "/ws":
+			n.mu.Lock()
+			n.dials++
+			n.mu.Unlock()
 			socket, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 			if err != nil {
 				return
@@ -245,15 +253,20 @@ func newLiveNode(t *testing.T, waiting ...*chronikpb.Tx) (*liveNode, *httptest.S
 				}
 			}
 		default:
+			if r.URL.Path == "/status" {
+				n.mu.Lock()
+				n.statusReads++
+				n.mu.Unlock()
+			}
 			fixture.Config.Handler.ServeHTTP(w, r)
 		}
 	}))
 	origin, _ := url.Parse(n.URL)
-	index := fstest.MapFS{"index.html": {Data: []byte("<body></body>")}}
-	explorer := httptest.NewServer(newExplorerHandler(webConfig{
+	n.proxy = newChronikProxy(webConfig{
 		pinned: true, chronikOrigin: origin, binding: id.Binding, checkpointWire: id.BlockOne,
 		nodeHashOrder: order, networkLabel: "LOTUS", liveTraffic: true,
-	}, index, nil))
+	}, nil)
+	explorer := httptest.NewServer(http.HandlerFunc(n.proxy.serveLiveFeed))
 	t.Cleanup(explorer.Close)
 	return n, explorer
 }
@@ -421,10 +434,81 @@ func TestLiveFeedEventsDuringMempoolRead(t *testing.T) {
 	if len(h.waiting) != 2 || h.waiting[0].TxID != hex.EncodeToString(liveTxID(2)) || h.waiting[1].TxID != hex.EncodeToString(liveTxID(3)) || h.mempool.TxCount != 2 {
 		t.Fatalf("waiting %+v count %+v", h.waiting, h.mempool)
 	}
-	// The same reading must not be applied again over newer events.
+	// Applying the same reading again must not undo newer events.
 	h.handleMessage(context.Background(), liveTxMsg(chronikpb.TxMsgType_TX_REMOVED_FROM_MEMPOOL, 2))
 	h.refreshMempool(context.Background(), time.Time{})
 	if len(h.waiting) != 1 || h.mempool.TxCount != 1 || reads != 1 {
 		t.Fatalf("waiting %+v count %+v reads %d", h.waiting, h.mempool, reads)
+	}
+	// A reading that ends after the feed was torn down leaves nothing behind.
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	h.teardownUpstreamLocked(false, false)
+	h.refreshMempool(ctx, time.Time{})
+	if h.mempool != nil || h.waiting != nil {
+		t.Fatalf("torn down, yet waiting %+v count %+v", h.waiting, h.mempool)
+	}
+}
+
+// Everyone who arrives while the feed is starting shares one connect and gets
+// the first reading, though the visitor who started it has left.
+func TestLiveFeedSharesOneConnect(t *testing.T) {
+	node, explorer := newLiveNode(t, waitingTx(1, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED))
+	node.slow = 300 * time.Millisecond
+	first, leave := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer leave()
+	req, _ := http.NewRequestWithContext(first, http.MethodGet, explorer.URL, nil)
+	if resp, err := http.DefaultClient.Do(req); err == nil {
+		resp.Body.Close()
+		t.Fatal("the stream opened before the first reading")
+	}
+	snaps := make([]liveSnapshot, 40)
+	var visitors sync.WaitGroup
+	for i := range snaps {
+		visitors.Go(func() {
+			resp, err := http.Get(explorer.URL)
+			if err != nil {
+				return
+			}
+			defer resp.Body.Close()
+			for lines := bufio.NewScanner(resp.Body); lines.Scan(); {
+				if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
+					_ = json.Unmarshal([]byte(data), &snaps[i])
+					return
+				}
+			}
+		})
+	}
+	visitors.Wait()
+	for i, snap := range snaps {
+		if snap.Mempool == nil || snap.Mempool.TxCount != 1 {
+			t.Errorf("visitor %d got mempool %+v", i, snap.Mempool)
+		}
+	}
+	node.mu.Lock()
+	defer node.mu.Unlock()
+	// One connect checks /status before and after it subscribes.
+	if node.dials != 1 || node.statusReads != 2 || node.mempoolReads != 1 {
+		t.Fatalf("%d dials, %d status reads, %d mempool reads", node.dials, node.statusReads, node.mempoolReads)
+	}
+}
+
+// Nobody told us about a transaction mined between an earlier reading (made
+// for the home page) and the subscription.
+func TestLiveFeedReadsTheMempoolAfterSubscribing(t *testing.T) {
+	node, explorer := newLiveNode(t, waitingTx(1, chronikpb.TxStatus_TX_STATUS_UNCONFIRMED))
+	if stats, ok := node.proxy.mempool.stats(t.Context()); !ok || stats["tx_count"] != "1" {
+		t.Fatalf("home %v", stats)
+	}
+	node.mu.Lock()
+	node.waiting = nil
+	node.mu.Unlock()
+	next, _ := openLive(t, explorer.URL)
+	var snap liveSnapshot
+	var waiting liveWaiting
+	next("snapshot", &snap)
+	next("waiting", &waiting)
+	if snap.Mempool.TxCount != 0 || len(waiting.Txs) != 0 {
+		t.Fatalf("a mined transaction is still listed: %+v %+v", snap.Mempool, waiting)
 	}
 }

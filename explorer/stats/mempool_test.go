@@ -156,3 +156,29 @@ func TestPinnedReadRetriesWhileTheNodeIsBusy(t *testing.T) {
 		})
 	}
 }
+
+func TestFailedMempoolReadIsShared(t *testing.T) {
+	now, reads := time.Unix(1797886200, 0), 0
+	failure := errSourceBusy
+	m := &mempoolReader{now: func() time.Time { return now }, read: func(ctx context.Context) (*mempoolReading, error) {
+		reads++
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return &mempoolReading{count: 1}, failure
+	}}
+	for range 5 {
+		if got, ok := m.stats(context.Background()); ok {
+			t.Fatalf("a failed read returned %v", got)
+		}
+	}
+	if reads != 1 {
+		t.Fatalf("a failing node was asked %d times", reads)
+	}
+	now, failure = now.Add(mempoolCacheFor), nil
+	left, leave := context.WithCancel(context.Background())
+	leave()
+	if _, ok := m.stats(left); !ok || reads != 2 {
+		t.Fatalf("a visitor who leaves must not fail the shared read (%d reads)", reads)
+	}
+}

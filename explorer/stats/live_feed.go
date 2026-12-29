@@ -26,7 +26,6 @@ const (
 	liveBackoffInitial      = 2 * time.Second
 	liveBackoffMax          = 30 * time.Second
 	liveCircuitOpenDuration = 30 * time.Second
-	liveMempoolTimeout      = 5 * time.Second
 	liveMinedBatch          = time.Second
 	liveMaxChanges          = 20_000
 	liveMaxEventsPerSec     = 20
@@ -117,6 +116,7 @@ type liveFeedHub struct {
 	upstreamCancel       context.CancelFunc
 	upstreamEpoch        string
 	upstreamActive       bool
+	connecting           chan struct{} // closed when the connect in progress ends
 	idleTimer            *time.Timer
 	backoff              time.Duration
 	nextAllowedConnectAt time.Time
@@ -125,7 +125,6 @@ type liveFeedHub struct {
 	cachedSnapshot     *liveSnapshot
 	mempool            *liveMempool // nil while unknown
 	waiting            []liveTxMeta // newest last, at most mempoolNewest
-	applied            *mempoolReading
 	changes            []liveChange
 	mined              []string // waiting transactions confirmed, not yet announced
 	reread             chan time.Time
@@ -236,7 +235,7 @@ func (h *liveFeedHub) teardownUpstreamLocked(closeClients, applyBackoff bool) {
 	h.upstreamActive = false
 	h.upstreamEpoch = ""
 	// Without the event stream the waiting list goes stale.
-	h.mempool, h.waiting, h.applied, h.changes, h.mined = nil, nil, nil, nil, nil
+	h.mempool, h.waiting, h.changes, h.mined = nil, nil, nil, nil
 	if applyBackoff {
 		h.nextAllowedConnectAt = time.Now().Add(h.backoff)
 		h.backoff *= 2
@@ -303,22 +302,16 @@ func (h *liveFeedHub) mempoolLocked() *liveMempool {
 // refreshMempool replaces the waiting list with the shared mempool reading,
 // then applies the events that arrived since that reading began.
 func (h *liveFeedHub) refreshMempool(ctx context.Context, notBefore time.Time) {
-	readCtx, cancel := context.WithTimeout(ctx, liveMempoolTimeout)
-	defer cancel()
-	reading, err := h.proxy.mempool.reading(readCtx, notBefore)
+	reading, err := h.proxy.mempool.reading(ctx, notBefore)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if ctx.Err() != nil {
 		return // Torn down meanwhile.
 	}
 	if err != nil {
-		h.mempool, h.applied = nil, nil
+		h.mempool = nil
 		return
 	}
-	if reading == h.applied {
-		return
-	}
-	h.applied = reading
 	h.mempool = &liveMempool{TxCount: reading.count, Bytes: reading.size}
 	h.waiting = slices.Clone(reading.newest[max(0, len(reading.newest)-mempoolNewest):])
 	h.changes = slices.DeleteFunc(h.changes, func(c liveChange) bool { return c.at.Before(reading.startedAt) })
@@ -656,26 +649,51 @@ func (h *liveFeedHub) broadcastState(ctx context.Context) {
 	}
 }
 
-func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
+// ensureUpstream waits until the feed is running and has its first mempool
+// reading. Everyone who arrives meanwhile waits for the same connect, which
+// goes on if the visitor who started it leaves.
+func (h *liveFeedHub) ensureUpstream(ctx context.Context) bool {
 	h.mu.Lock()
 	if h.upstreamActive {
 		h.mu.Unlock()
 		return true
 	}
-	if time.Now().Before(h.nextAllowedConnectAt) {
-		h.mu.Unlock()
-		return false
+	if h.connecting == nil {
+		if time.Now().Before(h.nextAllowedConnectAt) {
+			h.mu.Unlock()
+			return false
+		}
+		h.connecting = make(chan struct{})
+		go func() {
+			h.connectUpstream()
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			close(h.connecting)
+			h.connecting = nil
+			h.scheduleIdleTeardownLocked() // In case everyone left meanwhile.
+		}()
 	}
+	connected := h.connecting
 	h.mu.Unlock()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-connected:
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.upstreamActive
+}
 
-	dialCtx, dialCancel := context.WithTimeout(reqCtx, 4*time.Second)
+func (h *liveFeedHub) connectUpstream() {
+	dialCtx, dialCancel := context.WithTimeout(context.Background(), 4*time.Second)
 	defer dialCancel()
 	admitted, ok := h.proxy.ready(dialCtx)
 	if !ok {
 		h.mu.Lock()
 		h.teardownUpstreamLocked(false, true)
 		h.mu.Unlock()
-		return false
+		return
 	}
 
 	target := *h.proxy.origin
@@ -695,7 +713,7 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 		h.mu.Lock()
 		h.teardownUpstreamLocked(false, true)
 		h.mu.Unlock()
-		return false
+		return
 	}
 	socket.SetReadLimit(65536)
 
@@ -705,7 +723,7 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 		h.mu.Lock()
 		h.teardownUpstreamLocked(false, true)
 		h.mu.Unlock()
-		return false
+		return
 	}
 
 	subs := []*chronikpb.WsSub{
@@ -720,30 +738,26 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 			h.mu.Lock()
 			h.teardownUpstreamLocked(false, true)
 			h.mu.Unlock()
-			return false
+			return
 		}
 	}
 	_ = socket.SetWriteDeadline(time.Time{})
 
 	hubCtx, hubCancel := context.WithCancel(context.Background())
 
+	// A reading from before the subscription may list transactions whose
+	// confirmation was never announced to us.
+	subscribed := time.Now()
+	h.refreshTip(hubCtx)
+	h.refreshMempool(hubCtx, subscribed)
+
 	h.mu.Lock()
-	if h.upstreamActive {
-		// Another concurrent request already opened the shared socket.
-		h.mu.Unlock()
-		hubCancel()
-		_ = socket.Close()
-		return true
-	}
 	h.upstreamActive = true
 	h.upstreamCancel = hubCancel
 	h.upstreamEpoch = fresh.state.Epoch
 	h.backoff = liveBackoffInitial
 	h.nextAllowedConnectAt = time.Time{}
 	h.mu.Unlock()
-
-	h.refreshTip(hubCtx)
-	h.refreshMempool(hubCtx, time.Time{})
 
 	go func() {
 		defer socket.Close()
@@ -757,7 +771,7 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 			kind, data, err := socket.ReadMessage()
 			if err != nil || kind != websocket.BinaryMessage {
 				h.mu.Lock()
-				if h.upstreamActive && h.upstreamCancel != nil {
+				if hubCtx.Err() == nil { // Else a later connect may be active.
 					h.teardownUpstreamLocked(true, true)
 				}
 				h.mu.Unlock()
@@ -803,8 +817,6 @@ func (h *liveFeedHub) ensureUpstream(reqCtx context.Context) bool {
 			}
 		}
 	}()
-
-	return true
 }
 
 func (p *chronikProxy) serveLiveFeed(w http.ResponseWriter, r *http.Request) {

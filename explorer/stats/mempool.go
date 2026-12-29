@@ -43,26 +43,32 @@ type mempoolReader struct {
 	now  func() time.Time
 
 	mu     sync.Mutex
-	cached *mempoolReading
+	cached *mempoolReading // the last reading, or
+	err    error           // why it failed
+	start  time.Time
 	at     time.Time
 }
 
-// reading returns the cached reading, or a new one if that is too old or was
-// started before notBefore.
+// reading returns the last reading, or a new one if that is too old or was
+// started before notBefore. A failure is reused like a reading, so a failing
+// node is not asked again by every visitor. The read is shared: it goes on if
+// the visitor who started it leaves.
 func (m *mempoolReader) reading(ctx context.Context, notBefore time.Time) (*mempoolReading, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.cached != nil && m.now().Sub(m.at) < mempoolCacheFor && !m.cached.startedAt.Before(notBefore) {
-		return m.cached, nil
+	if !m.at.IsZero() && m.now().Sub(m.at) < mempoolCacheFor && !m.start.Before(notBefore) {
+		return m.cached, m.err
 	}
-	startedAt := m.now()
-	reading, err := m.read(ctx)
-	if err != nil {
-		return nil, err
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), proxyRequestDeadline)
+	defer cancel()
+	m.start = m.now()
+	m.cached, m.err = m.read(readCtx)
+	m.at = m.now()
+	if m.err != nil {
+		return nil, m.err
 	}
-	reading.startedAt = startedAt
-	m.cached, m.at = reading, m.now()
-	return reading, nil
+	m.cached.startedAt = m.start
+	return m.cached, nil
 }
 
 // stats returns tx_count and bytes as decimal strings. The node publishes no
