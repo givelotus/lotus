@@ -48,6 +48,17 @@ export function hasPreviousTestnetVault(chainId, storage = globalThis.localStora
   );
 }
 
+// Whether this browser holds any wallet, on its own or with an account, that
+// is not from a testnet that was reset.
+export function hasStoredWallet(storage = globalThis.localStorage) {
+  try {
+    return Array.from({ length: storage.length }, (_, index) => storage.key(index)).some((key) => {
+      const slot = /^vase-(?:vault|account-vault|account-vault-previous|regtest-disposable-seed)(?::1)?:(wallet:1|[0-9a-f]{64})$/.exec(key ?? '')?.[1];
+      return slot !== undefined && !isRetiredTestnetCheckpoint(slot);
+    });
+  } catch { return false; }
+}
+
 export function belongsToPreviousTestnet(scope, chain) {
   return previousTestnetProfiles(chain?.ChainID).some(([id, profile]) =>
     scope?.ChainID === profile.signing_chain_id_hex && (

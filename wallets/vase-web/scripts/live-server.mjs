@@ -690,13 +690,13 @@ export function createLiveGateway({
       response.end();
       return;
     }
-    // Nothing of mainnet is served until it is open: not its profile, not its
-    // index, not a broadcast. Turned off or without a node is the same answer.
+    // Nothing of mainnet is served unless its node answers: not its profile,
+    // not its index, not a broadcast. Turned off or without a node is the same answer.
     let mainnetIdentity;
     if (mainnetRequest && (!node || request.method !== 'OPTIONS')) {
       mainnetIdentity = await node?.readIdentity().catch(() => undefined);
       if (!mainnetIdentity) {
-        send(response, 503, { error: 'Lotus mainnet is not open yet.' }, extensionCorsHeaders(request));
+        send(response, 503, { error: 'Lotus mainnet cannot be reached right now.' }, extensionCorsHeaders(request));
         return;
       }
     }
@@ -776,7 +776,7 @@ export function createLiveGateway({
           await node.checkIdentity();
         } catch (failure) {
           if (!mainnetRequest) throw failure;
-          send(response, 503, { error: 'Lotus mainnet is not open yet.' }, cors);
+          send(response, 503, { error: 'Lotus mainnet cannot be reached right now.' }, cors);
           return;
         }
       }
@@ -835,7 +835,7 @@ const output = process.env.VASE_LIVE_OUT_DIR ?? 'dist-live';
 const networks = deploymentNetworkSetting(process.env);
 const mainnet = hosted ? mainnetNode(process.env, { networks }) : null;
 if (hosted && networks.split(',').includes('mainnet') && !mainnet && !process.env.VASE_MAINNET_CHRONIK_ORIGIN) {
-  console.warn('[vase] mainnet is turned on but has no node (set VASE_MAINNET_CHRONIK_ORIGIN); wallets show it as not open yet');
+  console.warn('[vase] mainnet is turned on but has no node (set VASE_MAINNET_CHRONIK_ORIGIN); wallets say it cannot be reached');
 }
 const defaultOrigin = hosted ? 'https://wallet.lotus.net' : `http://${host}:${port}`;
 const accountMarker = sharedAccountBuildMarker(process.env);

@@ -1,10 +1,8 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
-import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
-import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
-import { openNotice, startedFromOneTimeLink } from './network-notice.js';
-import NetworkOpenNotice from './NetworkOpenNotice.vue';
+import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, refuseSignInForAnotherNetwork, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
+import { networkLabel as formatNetworkLabel } from './networks.js';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { buildAppSecretApprovalPrompt } from './app-secret-derivation.js';
 import { createPendingApprovalController } from './pending-approvals.js';
@@ -134,8 +132,6 @@ const props = defineProps({
   relayEntry: Object,
   extApproval: Boolean,
   extSilent: Boolean,
-  // The network a link on this load is for, when that network is not open yet.
-  linkNetwork: Object,
 });
 const { updateReady, applying, online, updateError, updated, applyUpdate } =
   useTestnetAppUpdate(props.registration, walletOrigin);
@@ -207,40 +203,16 @@ const settingsRestoreInput = ref('');
 const settingsVerifyStatus = ref('');
 const settingsVerifyError = ref('');
 const activeNetId = ref(network?.id ?? '');
-// The networks this browser can use, and the ones still waiting for their
-// node to show its first block. Both change when a waiting network opens.
-const usableNetworks = ref([...networkChoices]);
-const notOpenNetworks = ref(waitingNetworks());
-const logoutNetworkOptions = computed(() => [
-  ...usableNetworks.value.map((item) => ({ value: item.id, label: item.name })),
-  ...notOpenNetworks.value.map((item) => ({ value: item.id, label: `${item.name} · not open yet`, disabled: true })),
-]);
-let networkOpening = null;
+const logoutNetworkOptions = networkChoices.map((item) => ({ value: item.id, label: item.name }));
 const activeNetworkObj = computed(() =>
-  usableNetworks.value.find((item) => item.id === activeNetId.value) ?? network,
+  networkChoices.find((item) => item.id === activeNetId.value) ?? network,
 );
 const activeNetworkLabel = computed(() =>
   activeNetworkObj.value ? formatNetworkLabel(activeNetworkObj.value) : networkLabel,
 );
 
-// A waiting network has opened. Its first opening made it the stored choice,
-// so the next load of this page opens on it. This page keeps working on the
-// network it loaded on and offers a reload; nothing reloads or switches by
-// itself. A page that began from a one-time link is not offered one.
-const openedNetwork = shallowRef(null);
-let notice = null;
-function refreshOpenNotice() {
-  openedNetwork.value = notice?.current() ?? null;
-}
-function onNetworkOpened(opened) {
-  usableNetworks.value = [...networkChoices];
-  notOpenNetworks.value = waitingNetworks();
-  notice ??= openNotice({ oneTimeLink: startedFromOneTimeLink(props, accountHashIntent), reloadFor: networkToReloadFor });
-  notice.add(opened);
-  refreshOpenNotice();
-}
-// Either network menu, and "Stay on" in the notice. The choice is stored; the
-// page loads again only when it is on another network.
+// Either network menu. The choice is stored; the page loads again only when it
+// is on another network.
 const networkChoiceError = ref('');
 function pickNetwork(id) {
   networkChoiceError.value = '';
@@ -249,15 +221,10 @@ function pickNetwork(id) {
   } catch (failure) {
     networkChoiceError.value = failure.message;
   }
-  refreshOpenNotice();
 }
-// The link this page was opened with is for a network that is not open yet.
-// Once it is, a reload finds the link still in the address and loads there.
-const linkNetworkOpen = computed(() => Boolean(props.linkNetwork && usableNetworks.value.includes(props.linkNetwork)));
-const linkNetworkTitle = computed(() => (props.linkNetwork?.rpcNetwork === 'main' ? 'Lotus mainnet' : props.linkNetwork?.name ?? ''));
-// The page's network opens at launch and cannot be reached now.
+// Mainnet cannot be reached now, and this browser holds nothing to open offline.
 const networkUnreachable = ref(false);
-const otherNetwork = computed(() => usableNetworks.value.find(item => item.id !== network?.id && !opensAtLaunch(item)) ?? null);
+const otherNetwork = networkChoices.find(item => item.id !== 'mainnet') ?? null;
 
 function activeChainId() {
   try {
@@ -1016,12 +983,11 @@ async function init() {
   let unreachable = false;
   try {
     try {
-      // A network that opens at launch may be answered at first by a gateway
-      // that has not seen it open yet: ask a few times before giving up.
-      const launched = opensAtLaunch(network) && !lastVerifiedCheckpoint();
-      checkpoint.value = (await (launched ? walletCheckpointWithRetry() : walletCheckpoint())).hash;
+      // Mainnet with no earlier record here: ask a few times before giving up.
+      const first = network?.id === 'mainnet' && !lastVerifiedCheckpoint();
+      checkpoint.value = (await (first ? walletCheckpointWithRetry() : walletCheckpoint())).hash;
     } catch (failure) {
-      unreachable = opensAtLaunch(network);
+      unreachable = network?.id === 'mainnet';
       // Allow unlocking any existing wallet in this browser (local or account-backed)
       // using its last verified checkpoint when the network/node is unreachable,
       // so users can always access their Recovery Code or download a backup.
@@ -1913,24 +1879,12 @@ async function resetActiveWallet() {
     error.value = failure.message;
   }
 }
-// Another tab may have seen the network open, or this one may have slept
-// through it.
-function reloadPage() {
-  location.reload();
-}
 // A send, an account action, a site request or a gift in progress: nothing
 // that would load the page again is offered until it is done.
 const walletWorking = ref(false);
 const claimWorking = ref(false);
 const inProgress = computed(() => busy.value || walletBusy.value || accountBusy.value || connectBusy.value
   || walletWorking.value || claimWorking.value);
-// Another tab may have seen the network open, changed the choice, or this one
-// may have slept through it. The two stored values can arrive in either order,
-// so every change asks again and re-reads the choice.
-function askNetworkOpening() {
-  refreshOpenNotice();
-  if (!document.hidden && notOpenNetworks.value.length) void networkOpening?.ask();
-}
 
 function onVisible() {
   if (!seed.value) return;
@@ -1984,23 +1938,9 @@ onMounted(() => {
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
   document.addEventListener('visibilitychange', onVisible);
-  if (!props.extSilent && !props.extApproval) {
-    networkOpening = watchNetworkOpening(onNetworkOpened);
-    window.addEventListener('storage', askNetworkOpening);
-    document.addEventListener('visibilitychange', askNetworkOpening);
-  }
-  // A link for a network that is not open yet: the page only waits for it.
-  if (props.linkNetwork) {
-    restoringSession.value = false;
-    return;
-  }
   void init();
 });
 onBeforeUnmount(() => {
-  networkOpening?.stop();
-  networkOpening = null;
-  window.removeEventListener('storage', askNetworkOpening);
-  document.removeEventListener('visibilitychange', askNetworkOpening);
   unsubscribeExtVaultSession?.();
   unsubscribeExtVaultSession = null;
   unsubscribeExtAccountSession?.();
@@ -2022,20 +1962,9 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
-  <NetworkOpenNotice v-if="openedNetwork && !props.linkNetwork" :opened="openedNetwork" :current="network" :locked="inProgress"
-    @reload="reloadPage" @stay="pickNetwork(network.id)" />
   <p v-if="networkChoiceError" class="error" role="alert" data-testid="network-choice-error">{{ networkChoiceError }}</p>
-  <main v-if="props.linkNetwork" class="wallet panel wallet-access" data-testid="link-network-waiting">
-    <h1>This link is for {{ linkNetworkTitle }}</h1>
-    <p v-if="linkNetworkOpen" role="status">{{ linkNetworkTitle }} is open. Continue to use this link there.</p>
-    <p v-else role="status">{{ linkNetworkTitle }} is not open yet. Keep this page open: you can continue as soon as it opens.</p>
-    <div class="actions link-network-actions">
-      <button type="button" data-testid="link-network-continue" :disabled="!linkNetworkOpen" @click="reloadPage">Continue on {{ linkNetworkTitle }}</button>
-      <a href="/">Open Vase wallet</a>
-    </div>
-  </main>
-  <main v-else-if="networkUnreachable" class="wallet panel wallet-access" data-testid="network-unreachable">
-    <h1>{{ network.rpcNetwork === 'main' ? 'Lotus mainnet' : network.name }} can't be reached right now.</h1>
+  <main v-if="networkUnreachable" class="wallet panel wallet-access" data-testid="network-unreachable">
+    <h1>Lotus mainnet can't be reached right now.</h1>
     <p role="status">Nothing in your wallet has changed. Try again in a moment.</p>
     <button type="button" data-testid="network-retry" :disabled="busy" @click="init">Retry</button>
     <button v-if="otherNetwork" type="button" class="secondary" data-testid="network-use-other" :disabled="busy"
@@ -2230,8 +2159,7 @@ onBeforeUnmount(() => {
       :current-wallet-unbacked="Boolean(accountRecord && accountRecord.revision === 0)"
       :wallet-switching="walletSwitching"
       :wallet-switch-error="walletSwitchError"
-      :network-choices="usableNetworks"
-      :waiting-networks="notOpenNetworks"
+      :network-choices="networkChoices"
       :active-network-id="activeNetId"
       :active-network-label="activeNetworkLabel"
       @busy-change="walletBusy = $event"
@@ -3128,8 +3056,6 @@ onBeforeUnmount(() => {
   box-shadow: none;
 }
 .wallet-access .actions.unlock-actions button { width: 100%; }
-.link-network-actions { align-items: center; justify-items: start; }
-.link-network-actions a { white-space: nowrap; }
 @media (min-width: 36rem) {
   .wallet-access .actions { display: flex; flex-wrap: wrap; }
   .wallet-access .actions.unlock-actions button { width: 100%; }

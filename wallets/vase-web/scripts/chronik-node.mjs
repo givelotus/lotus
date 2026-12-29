@@ -129,12 +129,10 @@ const READ_TTL_MS = 5_000;
 //
 // The registry fixes mainnet's genesis, signing chain and address prefix, and
 // the node must match them. The Chronik index profile is not written
-// anywhere: it is read from the node. Mainnet is open as soon as the node
-// answers on that genesis, before any block is mined, and wallets are pinned
-// to the genesis block. Later blocks, block 1 included, can be replaced like
-// any others without closing mainnet. While the node is unreachable or on
+// anywhere: it is read from the node. Wallets are pinned to the genesis block. Later blocks, block 1 included, can be replaced like
+// any others without affecting that. While the node is unreachable or on
 // another genesis `readIdentity` fails, the gateway refuses every mainnet
-// route and the wallet shows the network as not open yet.
+// route and the wallet says that mainnet cannot be reached.
 // The exact origin a setting names, without one trailing slash, or null.
 export function chronikOrigin(setting) {
   try {
@@ -161,7 +159,7 @@ export function mainnetNode(env, {
   // A wrong value must not stop the gateway: testnet is served either way.
   const origin = chronikOrigin(env.VASE_MAINNET_CHRONIK_ORIGIN);
   if (!origin) {
-    log('[vase] VASE_MAINNET_CHRONIK_ORIGIN must be an origin such as http://10.0.0.1:19445; it is ignored, and mainnet has no node and is not open');
+    log('[vase] VASE_MAINNET_CHRONIK_ORIGIN must be an origin such as http://10.0.0.1:19445; it is ignored, and mainnet has no node');
     return null;
   }
   const profile = Object.freeze({
@@ -182,14 +180,13 @@ export function mainnetNode(env, {
       }),
     });
   }
-  // Every mainnet request asks whether mainnet is open, and every open wallet
-  // asks while it waits. Concurrent asks share one read, and its answer,
-  // open or not, is reused for a few seconds.
+  // Every mainnet request asks whether the node can be used. Concurrent asks
+  // share one read, and its answer, yes or no, is reused for a few seconds.
   let reading;
   let last;
   function readIdentity() {
     if (last && now() - last.at < READ_TTL_MS) {
-      return last.identity ? Promise.resolve(last.identity) : Promise.reject(new Error('Lotus mainnet is not open yet.'));
+      return last.identity ? Promise.resolve(last.identity) : Promise.reject(new Error('Lotus mainnet cannot be reached right now.'));
     }
     reading ??= checkIdentity()
       .then((identity) => { last = { at: now(), identity }; return identity; },

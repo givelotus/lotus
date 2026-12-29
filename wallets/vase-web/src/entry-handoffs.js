@@ -82,13 +82,8 @@ export function parseAuthEntry(locationLike, historyLike, options = {}) {
  * Read the one-time link the wallet was opened with, by path: a payment
  * request, a pairing, a sign-in or a gift claim. Reading strips what works
  * only once from the address.
- *
- * With `waitsFor` (the network the link names, which is not open yet) nothing
- * is read and nothing is stripped: the link has to still be in the address
- * when the page loads again on that network.
  */
-export function readOneTimeLinks(locationLike, historyLike, { waitsFor = null, returnOrigins, allowLoopback = false, claim } = {}) {
-  if (waitsFor) return {};
+export function readOneTimeLinks(locationLike, historyLike, { returnOrigins, allowLoopback = false, claim } = {}) {
   const pathname = locationLike?.pathname ?? '';
   const links = {};
   if (pathname === '/send') links.paymentEntry = parseSendEntry(locationLike, historyLike, { returnOrigins, allowLoopback });

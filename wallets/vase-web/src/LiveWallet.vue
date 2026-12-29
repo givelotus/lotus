@@ -142,8 +142,6 @@ const props = defineProps({
   walletSwitching: { type: Boolean, default: false },
   walletSwitchError: { type: String, default: '' },
   networkChoices: { type: Array, default: () => [] },
-  // Offered networks whose node has not shown its first block yet.
-  waitingNetworks: { type: Array, default: () => [] },
   activeNetworkId: { type: String, default: '' },
   activeNetworkLabel: { type: String, default: '' },
 });
@@ -375,15 +373,11 @@ const contactFilterOptions = computed(() => [
   { value: ALL_CONTACTS_SENTINEL, label: 'All contacts' },
   ...savedContacts.value.map((contact) => ({ value: contact.address, label: contact.label })),
 ]);
-const waitingNetworkOptions = computed(() =>
-  props.waitingNetworks.map((item) => ({ value: item.id, label: `${item.name} · not open yet`, disabled: true })),
-);
 const headerNetworkOptions = computed(() => [
   ...props.networkChoices.map((item) => ({
     value: item.id,
     label: item.notice ? `${item.name} · ${item.notice}` : item.name,
   })),
-  ...waitingNetworkOptions.value,
 ]);
 const attachContactOptions = computed(() =>
   savedContacts.value.map((contact) => ({
@@ -2081,7 +2075,6 @@ const networkSelectorOptions = computed(() => {
       label: item.notice ? `${item.name} · ${item.notice}` : item.name,
       disabled: false,
     }));
-    items.push(...waitingNetworkOptions.value);
     if (!items.some((item) => item.value === 'mainnet')) {
       items.push({ value: 'mainnet', label: 'Lotus mainnet (unavailable)', disabled: true });
     }
@@ -4051,7 +4044,7 @@ onBeforeUnmount(() => {
   max-width: none;
   margin: 0;
   padding: 0;
-  min-block-size: calc(100dvh - var(--vase-notice-block, 0px));
+  min-block-size: 100dvh;
   background: #0c1018;
   display: flex;
   flex-direction: column;
@@ -4277,7 +4270,7 @@ onBeforeUnmount(() => {
 :global(html[data-ext-mode="sidebar"]) .vase-shell,
 :global(html[data-ext-mode="sidepanel"]) .vase-shell,
 :global(html[data-ext-mode="popup"]) .vase-shell {
-  block-size: calc(100dvh - var(--vase-notice-block, 0px));
+  block-size: 100dvh;
   overflow: hidden;
 }
 :global(html[data-ext-mode="sidebar"]) .vase-workspace,
@@ -4829,7 +4822,7 @@ onBeforeUnmount(() => {
   .vase-shell {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
-    block-size: calc(100dvh - var(--vase-notice-block, 0px));
+    block-size: 100dvh;
     overflow: hidden;
   }
   .vase-rail {
@@ -4924,7 +4917,7 @@ onBeforeUnmount(() => {
     font-size: .72rem;
   }
   .vase-workspace {
-    block-size: calc(100dvh - var(--vase-notice-block, 0px));
+    block-size: 100dvh;
     overflow: hidden;
   }
   .desktop-wallet-header {

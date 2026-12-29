@@ -3,7 +3,7 @@ import { paymentReturnOrigins } from './payment-intent.js';
 import { readOneTimeLinks } from './entry-handoffs.js';
 import { consumeClaimHashFromLocation, redactGiftSecret } from './gift-claim.js';
 import { consumeRelayPairingFromLocation } from './relay-pairing.js';
-import { isDesktopOrigin, isExtensionOrigin, linkWaitsFor } from './wallet-profile.js';
+import { isDesktopOrigin, isExtensionOrigin } from './wallet-profile.js';
 import '@givelotus/ui/tokens.css';
 import '@givelotus/ui/primitives.css';
 import './style.css';
@@ -26,9 +26,7 @@ if (connectEntry) {
   });
 }
 
-// A link for a network that is not open yet is not read: see readOneTimeLinks.
 const { paymentEntry, pairEntry, authEntry, claimEntry } = testnetStatus || extRequestFlow ? {} : readOneTimeLinks(location, history, {
-  waitsFor: linkWaitsFor,
   returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
   allowLoopback,
   claim: { consume: consumeClaimHashFromLocation, redact: redactGiftSecret },
@@ -52,6 +50,5 @@ void screen.then(({ default: view }) => createApp(
         relayEntry,
         extApproval,
         extSilent,
-        linkNetwork: testnetStatus || extRequestFlow ? null : linkWaitsFor,
       },
 ).mount('#app'));
