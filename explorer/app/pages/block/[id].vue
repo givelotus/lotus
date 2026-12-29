@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError, hash, object, type Json, type ObjectValue } from '~~/src/client';
-import { blockTransactions, compactNativeAmount, formatRelativeAge, nativeAmount } from '~~/src/records';
+import { blockTransactions, compactNativeAmount, fillFees, formatRelativeAge, nativeAmount } from '~~/src/records';
 import { difficultyFromBits } from '~~/src/block-header';
 import { significant } from '~~/src/analytics';
 import type { Fact } from '~/components/FactList.vue';
@@ -30,11 +30,8 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
   const transactions = await loadSection(pinned, 'Transactions', '/blocks/' + blockId + '/transactions', {
     presentation: data => {
       const el = blockTransactions((data.items as Json[]).map(object));
-      if (el.tagName !== 'TABLE') return [el];
-      const wrap = document.createElement('div');
-      wrap.className = 'table-scroll';
-      wrap.append(el);
-      return [wrap];
+      if (el.tagName === 'TABLE') fillFees(el, pinned);
+      return [el];
     },
     onError: error => load.reportSecondary(error),
   }, container);

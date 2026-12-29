@@ -1,4 +1,4 @@
-import { object, type Json, type ObjectValue } from './client.js';
+import { ApiError, object, type Json, type ObjectValue, type PinnedView } from './client.js';
 import { nativeTicker } from './network-base.js';
 import { mempoolCloudElement } from './mempool-cloud.js';
 
@@ -397,6 +397,17 @@ export function setBlockReward(root: ParentNode, blockId: string, totals: Json |
   }
 }
 
+/** A block hash that keeps its end when space is short: every block hash starts with zeros. */
+function tailHash(id: string): HTMLElement {
+  const code = node('code');
+  code.className = 'tail-hash';
+  code.title = id;
+  const start = node('span', id.slice(0, -8));
+  start.className = 'tail-hash__start';
+  code.append(start, node('span', id.slice(-8)));
+  return code;
+}
+
 function blockTableRow(block: ObjectValue) {
   const row = node('tr');
   const id = String(block.block_id);
@@ -405,13 +416,12 @@ function blockTableRow(block: ObjectValue) {
   anchor.setAttribute('aria-label', 'Block ' + String(block.height));
   height.append(anchor);
   const hashCell = node('td');
-  const code = node('code', id);
-  code.title = id;
-  hashCell.append(copyableWrap(code, id, 'block hash'));
+  hashCell.append(copyableWrap(tailHash(id), id, 'block hash'));
   const reward = node('td', '—');
   reward.dataset.rewardFor = id;
   row.append(height, node('td', formatRelativeAge(block.time)), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
     node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  (row.children[1] as HTMLElement).title = blockTime(block.time);
   setBlockReward(row, id, block.totals);
   return row;
 }
@@ -448,7 +458,7 @@ function blockRows(items: ObjectValue[]) {
   table.setAttribute('aria-label', 'Blocks');
   const head = node('thead');
   const headings = node('tr');
-  for (const label of ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
+  for (const label of ['Height', 'Age', 'Txs', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
     const cell = node('th', label);
     cell.setAttribute('scope', 'col');
     headings.append(cell);
@@ -473,6 +483,7 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   const loc = object(transaction.location);
   const index = String(loc.tx_index);
   const isCoinbase = index === '0';
+  // The row's link opens the transaction; the column only has to tell rows apart.
   const label = isCoinbase ? (String(loc.height) === '0' ? 'Genesis transaction' : 'Block reward transaction') : 'Transaction ' + index;
   const id = String(transaction.txid);
   const txHref = '/transactions/by-id/' + id;
@@ -494,15 +505,10 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   labelCell.className = 'tx-col-label';
   const labelWrap = node('div');
   labelWrap.className = 'tx-label-cell';
-  if (options?.showBlockColumn) {
-    const compactLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
-    compactLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
-    compactLink.setAttribute('aria-label', label);
-    labelWrap.append(compactLink);
-  } else {
-    labelWrap.append(link(txHref, label));
-    if (isCoinbase) labelWrap.append(txBadge('Coinbase', 'coinbase'));
-  }
+  const typeLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
+  typeLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
+  typeLink.setAttribute('aria-label', label);
+  labelWrap.append(typeLink);
   labelCell.append(labelWrap);
   cells.push(labelCell);
 
@@ -522,14 +528,9 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   sizeCell.className = 'tx-col-size';
   cells.push(sizeCell);
 
-  const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
-    ? transaction.accounting as ObjectValue
-    : undefined;
-  let feeText = '—';
-  if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
-    feeText = nativeAmount(acct.fee_atoms);
-  }
-  const feeCell = node('td', feeText);
+  // A coinbase transaction pays no fee. The list leaves the others out: `fillFees` reads them.
+  const feeCell = node('td');
+  if (!isCoinbase) feeCell.dataset.feeFor = id;
   feeCell.className = 'tx-col-fee';
   cells.push(feeCell);
 
@@ -555,11 +556,11 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   const columns: [string, string][] = [];
   if (options?.showBlockColumn) columns.push(['Block', 'tx-col-block']);
   columns.push(
-    [options?.showBlockColumn ? 'Type' : 'Transaction', 'tx-col-label'],
-    ['Transaction ID', 'tx-col-id'],
+    ['No.', 'tx-col-label'],
+    ['TxID', 'tx-col-id'],
     ['In / Out', 'tx-col-io'],
     ['Size', 'tx-col-size'],
-    ['Fee', 'tx-col-fee'],
+    ['Fee (' + nativeTicker() + ')', 'tx-col-fee'],
   );
 
   const head = node('thead');
@@ -576,6 +577,46 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   table.append(head, body);
   appendTransactionRows(table, items, options);
   return table;
+}
+
+/**
+ * Reads the fee of each listed transaction once its row is on the screen, one at a
+ * time: the block's list has no fees, and the node serves one detailed read at a time.
+ */
+export function fillFees(table: HTMLElement, view: PinnedView): void {
+  const queue: HTMLElement[] = [], ids = new Map<Element, string>();
+  let running = false;
+  const run = async () => {
+    if (running) return;
+    running = true;
+    for (let cell = queue.shift(); cell && !view.signal.aborted; cell = queue.shift()) {
+      try {
+        const { data } = await view.get('/transactions/by-id/' + ids.get(cell)!);
+        const fee = data.totals === undefined ? null : object(data.totals).fee_atoms;
+        cell.textContent = typeof fee === 'string' ? nativeAmount(fee).split(' ')[0]! : '—';
+      } catch (error) {
+        // The snapshot is gone, so every later read would fail too.
+        if (view.signal.aborted || (error instanceof ApiError && error.status === 409)) return;
+        cell.textContent = '—';
+      }
+    }
+    running = false;
+  };
+  const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      seen!.unobserve(entry.target);
+      queue.push(entry.target as HTMLElement);
+    }
+    void run();
+  }) : null;
+  if (!seen) return;
+  view.signal.addEventListener('abort', () => seen.disconnect(), { once: true });
+  for (const cell of Array.from(table.querySelectorAll<HTMLElement>('[data-fee-for]'))) {
+    ids.set(cell, cell.dataset.feeFor!);
+    delete cell.dataset.feeFor; // a later page does not ask again
+    seen.observe(cell);
+  }
 }
 
 /** The state of a transaction that is in no block. */

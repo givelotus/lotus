@@ -85,7 +85,7 @@ export function resolveBranchToken(
   try {
     return hash(trimmed.toLowerCase());
   } catch {
-    throw new ValidationError('Enter a 64-character lowercase hex ID for each branch root, or paste a Lotus receiving address.');
+    throw new ValidationError('Enter a Lotus address or a branch ID of 64 hex digits.');
   }
 }
 
@@ -108,15 +108,15 @@ export function parseBranchForm(
   let parsed: unknown = [];
   if (rawPositions) {
     try { parsed = JSON.parse(rawPositions); }
-    catch { throw new ValidationError('Position predicates must be valid JSON, e.g. [{"position":"0","roots":["<64-hex>"]}].'); }
+    catch { throw new ValidationError('The position must be valid JSON, for example [{"position":"0","roots":["<64-hex>"]}].'); }
   }
   if (!Array.isArray(parsed)) {
-    throw new ValidationError('Position predicates must be a JSON array, e.g. [{"position":"0","roots":["<64-hex>"]}].');
+    throw new ValidationError('The position must be a JSON list, for example [{"position":"0","roots":["<64-hex>"]}].');
   }
   const positions: ObjectValue[] = [];
   for (const item of parsed) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      throw new ValidationError('Each position predicate must be an object with "position" and "roots".');
+      throw new ValidationError('Each position must be an object with "position" and "roots".');
     }
     const p = item as Record<string, unknown>;
     let posStr: string;
@@ -128,16 +128,16 @@ export function parseBranchForm(
       catch { throw new ValidationError('Position must be an integer from 0 to 255.'); }
     }
     if (!Array.isArray(p.roots) || p.roots.length === 0) {
-      throw new ValidationError('Each position predicate must include a non-empty array of 64-character lowercase hex roots.');
+      throw new ValidationError('Each position needs a list of branch IDs ("roots").');
     }
     const roots: string[] = [];
     for (const r of p.roots) {
       try { roots.push(hash(r)); }
-      catch { throw new ValidationError('Each position predicate root must be a 64-character lowercase hex ID.'); }
+      catch { throw new ValidationError('Each branch ID in "roots" must be 64 lowercase hex digits.'); }
     }
     positions.push({ position: posStr, roots });
   }
-  if (any_branch.length === 0 && positions.length === 0) throw new ValidationError('Enter at least one branch root or position predicate.');
+  if (any_branch.length === 0 && positions.length === 0) throw new ValidationError('Enter an address, a branch ID or a position.');
   const payload: ObjectValue = { any_branch, positions, page_size: '25' };
   if (!input.unspent) payload.include_burn = input.includeBurn;
   return { route: input.unspent ? '/branches/utxos' : '/branches/outputs', payload };

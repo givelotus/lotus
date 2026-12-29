@@ -199,20 +199,19 @@ test('history navigation renders exact source and counts and distinguishes provi
   assert.equal(calls.at(-1).url, route);
   assert.equal(status(), '', 'current counts need no status line');
   assert.doesNotMatch(text(), /Choose up to 31|include block rewards/);
-  assert.match(text(), /Revision observed at2026-11-29 01:02:03 UTC/);
-  assert.match(text(), /Last verified at2026-11-29 01:03:04 UTC/);
-  assert.match(text(), new RegExp('Last observed source block' + BigInt(asOf.height).toLocaleString() + ' · ' + asOf.block_id));
+  assert.match(text(), /Counted at2026-11-29 01:02:03 UTC/);
+  assert.match(text(), /Last checked2026-11-29 01:03:04 UTC/);
+  assert.match(text(), new RegExp('Last block counted' + BigInt(asOf.height).toLocaleString() + ' ' + asOf.block_id));
   const table = query('#results table');
   const details = query('#results .history-series > section');
-  assert.match(table.previousElementSibling.textContent, /^Counts through block /);
   assert.ok(table.compareDocumentPosition(details) & win.Node.DOCUMENT_POSITION_FOLLOWING);
-  assert.equal(details.querySelector('h4').textContent, 'Observation details');
+  assert.equal(details.querySelector('h4').textContent, 'About these counts');
   assert.deepEqual([...details.querySelectorAll('code')].map(code => code.textContent),
-    [asOf.block_id, asOf.block_id]);
-  assert.equal(query('caption').textContent, 'Confirmed daily activity (UTC)');
-  assert.deepEqual([...query('tbody tr:first-child').children].map(cell => cell.textContent), [from, '5', '23', '—']);
+    [asOf.block_id], 'the newest block seen is only named when it differs');
+  assert.equal(query('caption').textContent, 'Blocks and transactions each day (UTC)');
+  assert.deepEqual([...query('tbody tr:first-child').children].map(cell => cell.textContent), [from, '5', '23']);
   assert.deepEqual([...query('tbody tr:nth-child(2)').children].map(cell => cell.textContent),
-    ['2026-11-29', '2', BigInt(buckets[1].transactions).toLocaleString(), 'Provisional']);
+    ['2026-11-29 (so far)', '2', BigInt(buckets[1].transactions).toLocaleString()]);
   assert.equal(query('tbody th').scope, 'row');
   assert.equal(query('thead th').scope, 'col');
 
@@ -229,7 +228,7 @@ test('history navigation renders exact source and counts and distinguishes provi
   };
   await resubmit({...response, freshness: 'catching_up', fresh: false, last_observed_source_tip: sourceTip},
     () => text().includes('Catching up.'));
-  assert.match(text(), new RegExp('Last observed source block' + BigInt(sourceTip.height).toLocaleString() + ' · ' + sourceTip.block_id));
+  assert.match(text(), new RegExp('Newest block seen' + BigInt(sourceTip.height).toLocaleString() + ' ' + sourceTip.block_id));
   assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
     [asOf.block_id, sourceTip.block_id]);
   await resubmit({...response, freshness: 'rebuilding', fresh: false}, () => text().includes('Stale.'));
@@ -242,17 +241,17 @@ test('history navigation renders exact source and counts and distinguishes provi
     assert.match(status(), /stale/i);
     assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '23');
     assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
-      [asOf.block_id, asOf.block_id]);
-    assert.match(query('#results .history-series > section').textContent, /Last verified at2026-11-29 01:03:04 UTC/);
+      [asOf.block_id], 'the newest block seen is only named when it differs');
+    assert.match(query('#results .history-series > section').textContent, /Last checked2026-11-29 01:03:04 UTC/);
   }
   const recovered = {...response, as_of: sourceTip, last_observed_source_tip: sourceTip, revision: '8',
     coverage: {...response.coverage, through_height: sourceTip.height},
     buckets: [{...buckets[0], transactions: '24'}]};
   await resubmit(recovered, () => status() === '' && query('tbody tr:first-child td:nth-child(3)')?.textContent === '24');
   assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
-  assert.match(query('#results .history-series > section').textContent, /Revision8/);
+  assert.match(query('#results .history-series > section').textContent, /Data revision8/);
   assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
-    [sourceTip.block_id, sourceTip.block_id]);
+    [sourceTip.block_id]);
   assert.doesNotMatch(status(), /stale/i);
 
   await resubmit({...recovered, buckets: [{...buckets[0], transactions: 'invalid'}]},
@@ -295,7 +294,7 @@ test('history navigation renders exact source and counts and distinguishes provi
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
   assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
-    [sourceTip.block_id, sourceTip.block_id]);
+    [sourceTip.block_id]);
 
   await resubmit({...response, buckets: []}, () => text().includes('No blocks were recorded'));
   assert.equal(query('table'), null);

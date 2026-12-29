@@ -25,8 +25,8 @@ usePageLoad(() => route.fullPath, async ({ client, signal }) => {
 </script>
 
 <template>
-  <div class="explorer-page">
+  <div class="explorer-page explorer-page--wide">
     <h2 class="explorer-page__title">Watch list</h2>
-    <RecordMount :nodes="nodes" />
+    <RecordMount class="watch-panels" :nodes="nodes" />
   </div>
 </template>

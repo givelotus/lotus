@@ -99,7 +99,7 @@ async function verify(page, width, height, slow=false) {
   await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('3 txs').waitFor();
   assert.equal(await page.getByText(/Lotus testnet .* No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
-  const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
+  const cols=await page.locator('.analytics-grid').filter({has:card}).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-overview.png'});
@@ -148,7 +148,7 @@ async function verify(page, width, height, slow=false) {
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-live.png'});
   await page.goBack();
   await page.locator('.stat-tile',{hasText:'Mempool'}).waitFor();
-  const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});
+  const methodLink=page.getByRole('link',{name:'How this is worked out'});
   assert.equal(await methodLink.getAttribute('href'),'#/price');
   await card.click();
   // Legacy hash links land on their path route.

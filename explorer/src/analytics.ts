@@ -285,52 +285,72 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
   };
 }
 
-/** "Reward basis: 1/2 of coinbase payout." from a reported share basis, else ''. */
+/** Published rate series by the name the API gives them. */
+const rateNames: Readonly<Record<string, string>> = { 'EIA-EPM-5.3-US-industrial-monthly': 'the U.S. industrial average (EIA)' };
+/** "Counts 1/2 of the block payout." from a reported share basis, else ''. */
 function shareBasis(owner: ObjectValue | undefined): string {
   const share = record(owner?.reward_share);
   return owner?.reward_basis === 'native_coinbase_payout_share' && typeof share?.numerator === 'string' && typeof share.denominator === 'string'
-    ? 'Reward basis: ' + share.numerator + '/' + share.denominator + ' of coinbase payout.' : '';
+    ? 'Counts ' + share.numerator + '/' + share.denominator + ' of the block payout.' : '';
 }
+// What the estimate rests on, and anything wrong with it. The API has every field.
 function sourceStatus(env: Envelope): HTMLElement[] {
   const data = env.data;
   const assumptions = record(data.assumptions);
   const q = record(data.qualification);
-  const basis = assumptions?.reward_basis;
-  const provenance = [
-    q?.chain === 'qualified' ? 'Qualified chain observation.' : 'Chain qualification status not reported.',
-    q?.assumptions === 'measured' ? (q.hardware_freshness==='stale'?'Measured hardware input is stale.':'Measured hardware input.') : q?.assumptions === 'model' ? 'Declared hardware model; not measured Lotus fleet efficiency.' : 'Hardware verification status not reported or unavailable.',
-    q?.source_origin === 'bundled' ? 'Bundled verified baseline; not a live provider poll.' : q?.source_origin === 'persistent' ? 'Persistent source history.' : '',
-    q?.electricity === 'current' ? 'Electricity source current at last verification.' : q?.electricity === 'stale' ? 'Electricity source is stale.' : 'Electricity source freshness unverified or unavailable.',
-    q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',
-    basis === 'native_coinbase_payout_share' ? shareBasis(assumptions) || 'Reward basis not reported.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
-  ].filter(Boolean).join(' ');
-  const source = node('p', provenance);
-  source.className = 'analytics-source-line';
-  const rate = assumptions?.rate_source;
-  const effective = assumptions?.rate_effective_date;
-  if (typeof rate === 'string') source.append(document.createTextNode(' Electricity: ' + rate + (typeof effective === 'string' ? ' (effective ' + effective + ')' : '') + (assumptions?.rate_carried_forward===true?' — latest prior reported period.':'.')));
-  const metaRow = node('div');
-  metaRow.className = 'analytics-meta-row';
-  const observed = node('span', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.');
-  observed.className = 'analytics-observed';
-  const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
+  const rate = amount(assumptions?.usd_per_kwh), source = assumptions?.rate_source, month = assumptions?.rate_effective_date;
+  const line = node('p', [
+    rate === null ? 'No electricity price is available.'
+      : 'Electricity at $' + rate + ' per kWh' + (typeof source === 'string' ? ', ' + (rateNames[source] ?? source) : '') + (typeof month === 'string' ? ' for ' + month.slice(0, 7) : '') + '.',
+    q?.electricity === 'current' ? '' : q?.electricity === 'stale' ? 'That price is out of date.' : 'It is not known if that price is up to date.',
+    q?.assumptions === 'measured' ? 'Power use is measured' + (q.hardware_freshness === 'stale' ? ', but the measurement is out of date.' : '.') : q?.assumptions === 'model' ? 'Power use is assumed, not measured.' : 'Power use is not verified.',
+    assumptions?.reward_basis === 'verified_miner_reward' ? 'Counts what miners were paid.' : shareBasis(assumptions) || 'The reward it counts is not reported.',
+    q?.chain === 'qualified' ? '' : 'The chain data is not verified.',
+    'Block ' + env.snapshot.height + ', ' + utc(data.observed_at) + '.',
+  ].filter(Boolean).join(' ') + ' ');
+  line.className = 'analytics-source-line';
+  const methodApi = node('a', 'Method (API)') as HTMLAnchorElement;
   methodApi.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-  metaRow.append(observed, source, methodApi);
-  return [metaRow];
+  line.append(methodApi);
+  return [line];
 }
 let scrollChartIntoView = false;
 
-function currentCards(env: Envelope, area: Area, selection?: Selection, chartTarget?: HTMLElement) {
+// The overview's own tiles have hashrate, difficulty, block interval and height.
+// Supply stands for the gross issuance and the coinbase payout, which are the same
+// figure before burns; all three have charts on the statistics page.
+const overviewTitles: Readonly<Record<string, string>> = {
+  supply: 'Supply', transactions: 'Transactions', 'net-issuance': 'New coins', miner: 'To the miner', treasury: 'To the treasury',
+  'period-burns': 'Burned', burned: 'Burned in total', explicit_burn: 'Burned on purpose',
+};
+/** "1.474B XPI": large amounts read at a glance, the exact one is the title. */
+function glance(value: string, metric: Metric): string {
+  return metric.atoms && Math.abs(Number(value)) >= 1e6
+    ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 }).format(Number(value)) + ' ' + metricUnit(metric)
+    : numberWithUnit(value, metric);
+}
+function statsCards(env: Envelope): HTMLElement {
+  const grid = node('div');
+  grid.className = 'analytics-grid analytics-grid--stats';
+  const blocks = env.data.window_blocks;
+  for (const [id, title] of Object.entries(overviewTitles)) {
+    const metric = statsMetrics.find(m => m.id === id)!;
+    const value = currentValue(env, metric);
+    if (value === null && id === 'explicit_burn') continue; // the node does not report it yet
+    const detail = id === 'transactions' ? typeof blocks === 'string' && blocks !== '0' ? 'last ' + blocks + ' blocks' : ''
+      : id === 'explicit_burn' ? 'all blocks' : (moneyBlock(env, metric) ?? '').replace(/^Block/, 'block').replace(/^Through/, 'through').replace(/^Latest/, 'latest');
+    grid.append(card(title, value === null ? 'Unavailable' : glance(value, metric).replace(/ transactions?$/, ''), detail, routeFor('stats', id), value));
+  }
+  return grid;
+}
+function priceCards(env: Envelope, selection?: Selection, chartTarget?: HTMLElement) {
   const grid = node('div');
   grid.className = 'analytics-grid';
-  // Hashrate, difficulty and block interval are the overview's tiles, so this grid leaves them out.
-  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','treasury'].includes(m.id));
-  for (const metric of selectedMetrics) {
+  for (const metric of priceMetrics) {
     const value = currentValue(env, metric);
-    const window = [metric.context ?? moneyBlock(env, metric) ?? (metric.id === 'difficulty' ? 'Indexed tip' : 'Current window'), metric.note].filter(Boolean).join(' · ');
     const isActive = selection?.metric.id === metric.id;
-    const item = card(metric.now ?? metric.label, numberWithUnit(value, metric), area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
-      routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value);
+    const item = card(metric.label, numberWithUnit(value, metric), metric.id === 'avu' ? '1 AVU = 1 kWh' : 'Estimate',
+      routeFor('price', metric.id, selection?.range, selection?.window, selection?.custom), value);
     if (selection && chartTarget) {
       if (isActive) item.setAttribute('aria-current', 'true');
       item.addEventListener('click', event => {
@@ -351,7 +371,7 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
   const price = panel(nativeTicker() + ' energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
-  grid.className = 'analytics-grid';
+  grid.className = 'overview-mempool';
   const warning = node('p', networkNotice());
   warning.className = 'analytics-warning';
   price.section.insertBefore(warning, price.content);
@@ -361,7 +381,9 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
     const env = await new PinnedView(client, signal).get('/price');
     signal.throwIfAborted();
     warning.textContent = networkNotice(env);
-    return [currentCards(env, 'price'), ...sourceStatus(env), link('/price', 'View method, assumptions and charts')];
+    const [source] = sourceStatus(env);
+    source!.append(' · ', link('/price', 'How this is worked out'));
+    return [priceCards(env), source!];
   });
   const startStats = independent(stats.content, signal, async () => {
     const env = await new PinnedView(client, signal).get('/stats');
@@ -370,12 +392,12 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
     if (mempool) grid.prepend(mempoolOverviewCard(mempool));
     onMempool?.(mempool);
     onStats?.(env);
-    const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
-      ? env.data.window_blocks + '-block window'
-      : 'unpinned explorer (oracle disabled)';
-    return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
+    const note = node('p', 'Supply includes block rewards that cannot be spent yet. ');
+    note.className = 'analytics-source-line';
+    note.append(link('/stats', 'All statistics'));
+    return [statsCards(env), note];
   });
-  return { elements: [price.section, grid, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
+  return { elements: [stats.section, price.section, grid], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
 // The range controls of a chart. A metric's own page (`ownPage`) has no metric
@@ -937,7 +959,7 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       ? env.data.window_blocks + '-block window'
       : 'unpinned explorer (oracle disabled)';
     let summary: HTMLElement[];
-    if (shown.area === 'price') summary = [...sourceStatus(env), currentCards(env, shown.area, shown, history.section)];
+    if (shown.area === 'price') summary = [...sourceStatus(env), priceCards(env, shown, history.section)];
     else {
       const facts = node('div');
       facts.className = 'analytics-grid analytics-facts';

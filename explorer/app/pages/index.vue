@@ -70,7 +70,7 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
 </script>
 
 <template>
-  <div class="explorer-page">
+  <div class="explorer-page explorer-page--wide overview-page">
     <h2 class="explorer-page__title">Network overview</h2>
     <NetworkTabs />
     <div class="stat-grid stat-grid--glance">
@@ -84,8 +84,8 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
     <div v-if="chartNodes.length" class="block-charts">
       <RecordMount :nodes="chartNodes" />
     </div>
-    <RecordMount :nodes="analyticsNodes" />
-    <UiCard v-if="activityNodes.length" class="explorer-panel" bordered flat>
+    <RecordMount class="overview-panels" :nodes="analyticsNodes" />
+    <UiCard v-if="activityNodes.length" class="explorer-panel latest-blocks" bordered flat>
       <h3 class="explorer-panel__title">Latest blocks</h3>
       <RecordMount :nodes="activityNodes" />
       <UiButton to="/blocks" flat no-caps label="All blocks →" />
