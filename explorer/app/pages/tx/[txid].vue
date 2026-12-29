@@ -34,8 +34,8 @@ const inputCards = shallowRef<Node[]>([]);
 const outputCards = shallowRef<Node[]>([]);
 const messages = shallowRef<{ label: string; texts: string[] }[]>([]);
 const wireNodes = shallowRef<Node[]>([]);
-/** Set while the transaction is in no block; `gone` once it is not waiting either. */
-const pending = ref<{ status: PendingTransaction['tx_status']; gone: boolean; replacedBy: string | null } | null>(null);
+/** Set until the confirmed page loads: `mined` once a block has it, `gone` when it is neither waiting nor in a block. */
+const pending = ref<{ status: PendingTransaction['tx_status']; mined?: boolean; gone: boolean; replacedBy: string | null } | null>(null);
 const wireLabel = ref('');
 let transaction: ObjectValue | null = null;
 let normalizedCoinbase = false;
@@ -74,18 +74,21 @@ function follow(client: Client, id: string, signal: AbortSignal) {
   const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
   let latest = 0;
   // The server reuses a reading for 5 seconds, and a block reaches the index a
-  // moment after its announcement. So after a change, look more than once.
+  // moment after its announcement. So after a change, look more than once, and
+  // after a block took the transaction, until the index has it.
+  let minedAt = 0;
   const look = async (changed: boolean) => {
     const current = ++latest;
     const stopped = () => signal.aborted || current !== latest;
     let missing = 0;
-    for (const wait of [0, 2000, 4000, 8000]) {
-      if (wait) await pause(wait);
+    for (let tries = 0; tries < 4 || minedAt; tries++) {
+      if (tries) await pause(Math.min(1000 * 2 ** tries, 30_000));
       if (stopped()) return;
       const waiting = await client.pendingTransaction(id, signal).catch(() => undefined);
       if (stopped()) return;
       if (waiting) {
-        missing = 0;
+        if (Date.now() - minedAt < 6000) continue; // Read before the block.
+        minedAt = missing = 0;
         showStatus(waiting.tx_status);
         if (!changed) return;
       } else if (waiting === null) {
@@ -93,18 +96,24 @@ function follow(client: Client, id: string, signal: AbortSignal) {
           (error: unknown) => error instanceof ApiError && error.status === 404 ? false : undefined);
         if (stopped()) return;
         if (confirmed) { void load.reload(); return; }
-        if (confirmed === false && ++missing > 1) break;
+        if (confirmed === false && ++missing > 1 && !minedAt) break;
       }
     }
     if (missing < 2 || !pending.value) return;
-    pending.value = { ...pending.value, gone: true };
+    pending.value = { ...pending.value, mined: false, gone: true };
     statusNodes.value = [];
     const replacedBy = await replacement(client, id, signal);
     if (!stopped() && pending.value) pending.value = { ...pending.value, replacedBy };
   };
   events.track(event => {
     if (event.txid && event.txid !== id) return;
-    if (event.kind === 'status' && event.status !== 'confirmed') { latest++; showStatus(event.status); } else void look(true);
+    if (event.kind === 'status' && event.status !== 'confirmed') { minedAt = 0; latest++; showStatus(event.status); return; }
+    if (event.kind === 'status') {
+      minedAt = Date.now();
+      if (pending.value) pending.value = { ...pending.value, mined: true, gone: false, replacedBy: null };
+      statusNodes.value = [];
+    } else if (event.txid) minedAt = 0; // It left its block or the node's waiting ones.
+    void look(true);
   }, () => void look(false))({ txids: [id] });
   const fallback = () => { if (!document.hidden && !events.connected) void look(false); };
   const timer = setInterval(fallback, 30_000);
@@ -285,7 +294,7 @@ const facts = computed<Fact[]>(() => {
   const data = tx.value, loc = location.value;
   if (!data?.input_count) return [];
   const time = (label: string, seconds: Json) => ({ label, value: blockTimeUtc(seconds), detail: formatRelativeAge(seconds), title: String(seconds) + ' Unix seconds' });
-  const out: Fact[] = [loc ? { label: 'Block', value: '#' + String(loc.height), to: '/block/' + String(loc.block_id) } : { label: 'Block', value: 'None yet' }];
+  const out: Fact[] = [loc ? { label: 'Block', value: '#' + String(loc.height), to: '/block/' + String(loc.block_id) } : { label: 'Block', value: pending.value?.mined ? 'Just mined' : 'None yet' }];
   if (loc && blockTime.value !== null) out.push(time('Time', blockTime.value));
   if (!loc && data.time_first_seen) out.push(time('First seen', data.time_first_seen));
   out.push(
@@ -373,7 +382,8 @@ async function inspectWire(offset = '0') {
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="tx-hero">
         <div aria-live="polite" data-testid="tx-status">
           <RecordMount v-if="statusNodes.length" class="tx-status" :nodes="statusNodes" />
-          <p v-if="pending?.gone" data-testid="tx-gone">
+          <p v-if="pending?.mined" data-testid="tx-mined">This transaction was just mined. Its block will show here in a moment.</p>
+          <p v-else-if="pending?.gone" data-testid="tx-gone">
             This transaction is no longer waiting, and it is not in a block.
             <template v-if="pending.replacedBy">Another transaction spent its coins: <NuxtLink class="mono" :to="'/tx/' + pending.replacedBy" :title="pending.replacedBy">{{ shortHash(pending.replacedBy, 8, 6) }}</NuxtLink></template>
           </p>
