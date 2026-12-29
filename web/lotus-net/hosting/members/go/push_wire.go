@@ -114,6 +114,7 @@ func pushAndPayreqHandlersFromEnvironment(ctx context.Context, pool *pgxpool.Poo
 	payreqHandler := payreq.NewHandler(payreq.HandlerConfig{
 		Store:           payreqStore,
 		Notifier:        dispatcher,
+		AddressAlerts:   txAlertsFromEnvironment(ctx, pool, payreqStore, dispatcher),
 		AllowedOrigins:  allowedOrigins,
 		TrustEdgeHeader: trustEdgeHeader,
 		RequireStamp:    requireStamp,

@@ -4,11 +4,14 @@ go 1.26.0
 
 require (
 	github.com/bytemare/opaque v0.18.0
+	github.com/coder/websocket v1.8.16
 	github.com/decred/dcrd/dcrec/secp256k1/v4 v4.4.1
 	github.com/fxamacker/cbor/v2 v2.9.4
+	github.com/givelotus/lotus/sdk/go v0.0.0
 	github.com/givelotus/lotus/sdk/go/browserconnect v0.2.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
+	github.com/gorilla/websocket v1.5.3
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/stretchr/testify v1.12.1
 	github.com/svix/svix-webhooks v1.99.1
@@ -21,6 +24,8 @@ require (
 )
 
 replace github.com/givelotus/lotus/sdk/go/browserconnect => ../../../../../sdk/go/browserconnect
+
+replace github.com/givelotus/lotus/sdk/go => ../../../../../sdk/go
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
@@ -37,7 +42,6 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/golang/mock v1.6.0 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
-	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.2 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.22.0 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect
@@ -60,4 +64,5 @@ require (
 	google.golang.org/genproto/googleapis/api v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20260526163538-3dc84a4a5aaa // indirect
 	google.golang.org/grpc v1.83.2 // indirect
+	lukechampine.com/blake3 v1.5.3 // indirect
 )

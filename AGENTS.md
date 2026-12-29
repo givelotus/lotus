@@ -100,7 +100,7 @@ lotus/
 │   ├── dart/            # Dart SDK (extracted from wallets/vase)
 │   └── rust/            # Standalone Rust bitcoinsuite / chronik-client crates (see Issue #8)
 ├── wallets/
-│   ├── vase/            # Flutter mobile wallet (vase-client Dart) + Go vase-server
+│   ├── vase/            # Flutter mobile wallet (vase-client Dart); its backend is web/lotus-net/hosting/members/go
 │   └── vase-web/        # Vase Web wallet
 ├── miner/               # GPU miner (OpenCL)
 └── docs/                # Current Lotus protocol specifications, legacy archive, and guides
@@ -131,7 +131,7 @@ All agents and contributors MUST run the full lint, typecheck, and test suite fo
   - ESLint flat config (`npm --prefix <pkg> run lint`) and TypeScript checks (`typecheck`) across `sdk/typescript/*`, `tools/lotus-compiler`, `web/lotus-ui`, `web/lotus-net`, `explorer`, `wallets/vase-web`, and `wallets/node-pwa` (plus `npm --prefix web/lotus-net run test:i18n`).
   - `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --all-features -- -D warnings` across `sdk/rust`, `sdk/rust/legacy-v1`, `miner`, and `wallets/vase-desktop/src-tauri`.
   - `dart analyze --fatal-infos` in `sdk/dart` and `flutter analyze --fatal-infos` in `wallets/vase/vase-client`.
-  - `go vet ./...` in `explorer/stats`, `sdk/go`, `sdk/go/browserconnect`, and `wallets/vase/vase-server`.
+  - `go vet ./...` in `explorer/stats`, `sdk/go`, `sdk/go/browserconnect`, and `web/lotus-net/hosting/members/go`.
 - **No bulk suppressions:** Do not add blanket `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `#[allow(...)]`, or `// ignore_for_file:` comments; fix violations cleanly at the source.
 
 ---

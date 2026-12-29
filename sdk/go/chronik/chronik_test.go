@@ -1,6 +1,7 @@
 package chronik
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"io"
@@ -211,6 +212,7 @@ func TestChronikWebSocketAndReorgEvents(t *testing.T) {
 	txHashRaw, _ := hex.DecodeString("2222222222222222222222222222222222222222222222222222222222222222")
 
 	var subCount atomic.Int32
+	var unsubSeen atomic.Bool
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/ws" {
@@ -223,11 +225,20 @@ func TestChronikWebSocketAndReorgEvents(t *testing.T) {
 		}
 		defer func() { _ = conn.CloseNow() }()
 
-		// Read 3 subscriptions (blocks, branch, token)
-		for i := 0; i < 3; i++ {
-			_, _, err := conn.Read(r.Context())
+		// Read 3 subscriptions (blocks, branch, token), then the branch unsubscription.
+		for i := 0; i < 4; i++ {
+			_, frame, err := conn.Read(r.Context())
 			if err != nil {
 				return
+			}
+			if i == 3 {
+				var root [32]byte
+				root[0] = 0xcd
+				if !bytes.Equal(frame, encodeWsSubScript(ScriptTypeBranch, root[:], true)) {
+					return
+				}
+				unsubSeen.Store(true)
+				continue
 			}
 			subCount.Add(1)
 		}
@@ -299,6 +310,13 @@ func TestChronikWebSocketAndReorgEvents(t *testing.T) {
 	if err := sub.SubscribeTokenID(ctx, "1f97bf81ae375cabbc7364d9f40d5ebc5d2e91f4ec01b4837c3acbedeccf4a8c"); err != nil {
 		t.Fatal(err)
 	}
+	// Dropping a branch that was never added still sends the unsubscription and
+	// leaves the three live subscriptions in place.
+	var other [32]byte
+	other[0] = 0xcd
+	if err := sub.UnsubscribeBranch(ctx, other); err != nil {
+		t.Fatal(err)
+	}
 
 	select {
 	case ev := <-reorgCh:
@@ -320,6 +338,9 @@ func TestChronikWebSocketAndReorgEvents(t *testing.T) {
 
 	if subCount.Load() != 3 {
 		t.Fatalf("expected 3 subscriptions sent, got %d", subCount.Load())
+	}
+	if !unsubSeen.Load() {
+		t.Fatal("branch unsubscription was not sent")
 	}
 }
 

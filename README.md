@@ -29,7 +29,7 @@ sdk/
   dart/         — Dart SDK for mobile wallet development
   rust/         — Rust libraries (bitcoinsuite / chronik-client)
 wallets/
-  vase/         — Mobile reference wallet (Dart/Flutter + Go vase-server)
+  vase/         — Mobile reference wallet (Dart/Flutter)
   vase-web/     — Vase Web wallet
 miner/          — GPU mining software (OpenCL)
 docs/           — Current Lotus protocol specifications and Lotus Legacy archive
