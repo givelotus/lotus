@@ -1,7 +1,6 @@
 <script setup lang="ts">
-// Label/value list for record pages. `grid` lays facts out as tiles (the top
-// of a page); otherwise one row per fact (the folded details). Values are
-// text-interpolated; `mono` values get a copy control.
+// Label/value list for record pages. Values are text-interpolated; `mono`
+// values show in full with a copy button.
 export interface Fact {
   label: string;
   value: string;
@@ -12,15 +11,19 @@ export interface Fact {
   to?: string;
   mono?: boolean;
 }
-defineProps<{ facts: readonly Fact[]; grid?: boolean }>();
+/**
+ * `tiles`: the top of a page, label over value. `line`: a run of short facts.
+ * `rows`: one per line, labels aligned. Otherwise a grid as wide as the page.
+ */
+defineProps<{ facts: readonly Fact[]; layout?: 'tiles' | 'line' | 'rows' }>();
 </script>
 
 <template>
-  <dl :class="grid ? 'fact-grid' : 'fact-rows'">
-    <div v-for="fact in facts" :key="fact.label" class="fact">
+  <dl :class="'facts facts--' + (layout ?? 'grid')">
+    <div v-for="fact in facts" :key="fact.label" class="fact" :class="{ 'fact--mono': fact.mono }">
       <dt>{{ fact.label }}</dt>
       <dd>
-        <LotusCopyField v-if="fact.mono" :value="fact.value" monospace />
+        <HashValue v-if="fact.mono" :value="fact.value" :label="fact.label" :to="fact.to" />
         <template v-else>
           <NuxtLink v-if="fact.to" :to="fact.to" :title="fact.title">{{ fact.value }}</NuxtLink>
           <span v-else :title="fact.title" class="lotus-tabular">{{ fact.value }}</span>
