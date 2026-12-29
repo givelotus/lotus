@@ -34,7 +34,7 @@ Node: `src/lotus_v2/monetary.cpp:124-147` (`LaunchMonetaryProfile`, per-network 
 - Consensus amounts (`value:u64`, `bootstrap_reserve:u128`, `tail_subsidy:u64`) are integer atoms. 1 XPI = 1,000,000 atoms (6 decimal places).
 - Standard wallet interfaces display 2 decimal places (`1.00 XPI`) and hide the lower 4 sub-cent places (`0.00_0000`) by default.
 - Consensus has 10,000 integer ticks per 0.01 XPI for fees and micro-stamps.
-- The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, [relay fee](costs-and-fees.md#the-fee)), about one displayed unit.
+- The standard payment's fee at launch is 13,912 atoms (0.013912 XPI, [relay fee](costs-and-fees.md#the-fee)), about one displayed unit.
 
 The values derive from the owner's goals of about 100 billion XPI after 4 years and a miner breaking even at about 2 cents per XPI, using the paper's reference-equilibrium method. The calibration's inputs (discrete-GPU hash rate, power, hardware cost, electricity, launch fleet) are estimates; its one measured input is a hash rate of 2.24 GH/s on an Apple M5 Max GPU.
 
@@ -320,7 +320,7 @@ The second column is at the launch rent of 1 atom per block. The third is at the
 | 10 years | 2.366820 XPI | 7.460913 XPI |
 | The maximum, about 80 years | 20.761020 XPI | 65.444839 XPI |
 
-- **An ordinary payment.** At launch the standard payment pays 12,284 atoms and creates two coins, the payment and the change. Each has a fee share of 6,142 atoms, so each lives 262,980 + 6,142 = 269,122 blocks: one year and about 8.5 days.
+- **An ordinary payment.** At launch the standard payment pays 13,912 atoms and creates two coins, the payment and the change. Each has a fee share of 6,956 atoms, so each lives 262,980 + 6,956 = 269,936 blocks: one year and about 9.7 days.
 - **Two coins for five years each.** The fee is divided between the coins, so the transaction pays 2 × 1.05192 = 2.10384 XPI at launch rent.
 - The price is per coin, whatever the coin holds. One large coin costs no more to keep than one small one.
 - Rent for the next block is in RPC `getfeerateinfo` (`rent_atoms_per_block_q32`) and Chronik `GET /status`.
