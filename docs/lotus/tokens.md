@@ -69,6 +69,7 @@ For each token ID `a`, `I_a` is the sum of its consuming-input values and `O_a` 
 | `O_a > I_a` | A mint input authorizes exactly the positive delta |
 
 - Every token output a transaction creates, transfers, change and token burns included, owes a native token burn ([Costs and fees](costs-and-fees.md)).
+- Token coins expire as other coins do. After a token coin's expiry height anyone may take its tokens, and no token script runs ([coin expiry](monetary.md#coin-expiry)).
 - Consensus does not bound a token's total supply across mints; indexers sum supply with unbounded integers.
 
 ## What a token ID proves

@@ -870,6 +870,13 @@
         "question": "Làm sao để tránh lừa đảo, và chuyện gì xảy ra nếu tôi xóa trình duyệt hoặc mất điện thoại?",
         "body": "Chép Mã khôi phục ra giấy và cất giữ riêng tư. Bỏ qua mọi tin nhắn riêng mời chào 'hỗ trợ' hay cam kết lợi nhuận, và tập khôi phục ví trước khi cất giữ số dư thực. Vì Vase lưu khóa cục bộ trong bộ nhớ trình duyệt, hãy sao lưu mã đó trước khi xóa dữ liệu trang web hoặc đổi thiết bị."
       },
+      "coinExpiry": {
+        "question": "Coin Lotus có hết hạn không, và ai sẽ nhận chúng?",
+        "lead": "Có. Một đồng coin không ai chi sẽ hết hạn sau 262.980 khối kể từ khi được tạo, tức khoảng một năm. Trả phí lớn hơn trong giao dịch tạo ra nó sẽ mua được thời hạn dài hơn, tối đa khoảng 80 năm. Vào tháng 12 năm 2026, mỗi năm thêm tốn khoảng 0,83 XPI cho mỗi đồng coin, và mức giá này thay đổi theo mạng. Khi bạn chi một đồng coin, nó kết thúc, và các đồng coin mới do giao dịch đó tạo ra được tính thời hạn lại từ đầu.",
+        "why": "Mỗi nút phải lưu mọi đồng coin chưa chi. Nếu không có thời hạn, những đồng coin đã mất khóa sẽ nằm mãi trong danh sách đó và danh sách chỉ ngày một dài thêm.",
+        "who": "Không có gì bị lấy khỏi bạn vào ngày hết hạn. Từ lúc đó, bất kỳ ai cũng có thể nhận đồng coin, dù có đào hay không, và người có giao dịch nhận vào khối trước sẽ giữ giá trị của nó. Snowstorm không trao coin hết hạn cho ai cả. Bạn vẫn có thể tự chi đồng coin chừng nào chưa có người khác chi.",
+        "keep": "Hãy mở và mở khóa Vase Web ít nhất sáu tháng một lần. Ví sẽ gửi các đồng coin sắp cũ về lại cho bạn với một khoản phí nhỏ, và cảnh báo về token cùng những khoản rất nhỏ mà nó không gia hạn. Các ví khác có thể không làm việc này, và Mã khôi phục trên giấy không gia hạn được gì. Khi đó, hãy tự gửi coin cho chính mình trước khi hết một năm."
+      },
       "officialDomains": {
         "question": "Trang web chính thức của Lotus (XPI) là gì? givelotus.org, lotusia.network, lotusia.org hoặc các token ERC-20 LOTUS có phải chính thức không?",
         "body": "lotus.net (bao gồm wallet.lotus.net, explorer.lotus.net và samples.lotus.net), github.com/givelotus, {'@'}givelotus trên X/Twitter và {'@'}TheLotusNetwork trên Telegram là các địa chỉ chính thức duy nhất của Lotus (XPI). Lotus (XPI) là một blockchain UTXO Proof-of-Work độc lập—không liên quan đến các token ERC-20 trên Ethereum mang tên LOTUS (như White Lotus). Tên miền cũ givelotus.org đã hết hạn và do bên thứ ba không liên kết kiểm soát, còn lotusia.network là một nhánh tách thù địch không liên kết—tuyệt đối không tải phần mềm, cài đặt ví hay nhập Mã khôi phục hoặc khóa trên cả hai trang đó. Tách biệt hoàn toàn, lotusia.org và LotusiaStewardship là các dự án do cộng đồng duy trì nhằm tiếp tục chuỗi Lotus Legacy (v1) cũ hơn (địa chỉ lotus_), khác biệt với mạng Lotus hiện tại (xpi1...) tại lotus.net.",
@@ -2150,7 +2157,8 @@
       "item1After": "tách biệt nghiêm ngặt.",
       "item2": "Chạy trọn vẹn một chu kỳ nạp và rút thử nghiệm từ đầu đến cuối, rồi lặp lại chu kỳ đó sau khi khởi động lại cả nút lẫn Chronik.",
       "item3": "Mô phỏng một sự kiện Chronik bị trùng lặp và một lần tái tổ chức chuỗi để kiểm chứng cơ chế ghi có lũy đẳng và hoàn tác.",
-      "item4": "Xác nhận sổ tay vận hành của bạn có thể tạm ngưng ghi có/rút tiền và đối soát lại số dư từ trạng thái chuỗi."
+      "item4": "Xác nhận sổ tay vận hành của bạn có thể tạm ngưng ghi có/rút tiền và đối soát lại số dư từ trạng thái chuỗi.",
+      "item5": "Theo dõi chiều cao hết hạn của mọi đồng coin bạn giữ. Coin để trong kho lạnh có thể bị bất kỳ ai nhận khoảng một năm sau khi được tạo, trừ khi phí của nó đã mua thời hạn dài hơn. Hãy chuyển dự trữ sang đầu ra mới trước thời điểm đó."
     }
   },
   "explorerPage": {

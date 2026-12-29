@@ -109,7 +109,7 @@ A spend input names a path of the coin it spends and supplies one branch witness
 
 ### Expired spend input
 
-An expired spend lets anyone consume a coin once it has expired; [Monetary rules](monetary.md) gives when a coin expires.
+An expired spend lets anyone consume a coin once it has expired; [Coin expiry](monetary.md#coin-expiry) says when that is, how a longer life is bought and what a holder should do.
 
 - It names a coin by `prev_txid` and `prev_index`, and its `sequence` is `ffffffff`.
 - Nothing follows the flags byte, so the input is exactly 41 bytes: no path index, no witness, and no script runs.

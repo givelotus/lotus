@@ -280,12 +280,22 @@ The launch dust limit is 10,000 atoms, 0.01 XPI: `dust_limit` in `LaunchMonetary
 
 ## Coin expiry
 
-Coins expire, and anyone may spend an expired coin. Every coin's record carries a fixed `expiration_height` ([serialization](serialization.md#coin-record)), set when the coin is created and never changed afterwards.
+Every coin has an expiry height, fixed in its record when it is created ([serialization](serialization.md#coin-record)) and never changed. Before that height only the coin's own script can spend it. From that height on anyone may spend it and keep its value, and the owner still can too, until someone does.
+
+| Question | Answer |
+| --- | --- |
+| Why do coins expire? | Every node stores every unspent coin. Without expiry, coins whose keys are lost would stay in that set forever and it would only grow. Letting anyone take an expired coin gives people a reason to clear it out. |
+| When? | 262,980 blocks after the coin is created, one year at two minutes a block. More if its transaction paid for more. |
+| How is a longer life bought? | With a larger fee on the transaction that creates the coin: 0.26298 XPI per coin for each extra year at the launch rate, up to about 80 years in all. |
+| Who gets an expired coin? | Whoever's spend of it is first in a block. It need not be a miner. |
+| What should a holder do? | Send each coin to yourself before its expiry height, or use a wallet that does it for you. |
 
 | Network | `min_blocks` | `max_blocks` |
 | --- | --- | --- |
 | Mainnet and testnet | 262,980 (one year, 365.25 days of 120-second blocks) | 21,024,000 (29,200 days, about 80 years) |
 | Regtest | 1,000 | 21,024,000 |
+
+Expiry is counted in blocks, not dates. If blocks come more slowly than one every two minutes, a coin expires later by the calendar; if faster, sooner.
 
 ### Lifetime
 
@@ -293,20 +303,72 @@ Coins expire, and anyone may spend an expired coin. Every coin's record carries 
 - A coin created at height $h$ expires at $h + \min(\texttt{max\_blocks},\ \texttt{min\_blocks} + \lfloor \text{share} \cdot 2^{32} / \text{rent} \rfloor)$.
 - `rent` is the rent of the block that creates the coin: the atoms one coin pays for one block of lifetime, times $2^{32}$, read through [the subsidy index](#the-subsidy-index) from the parent's committed state. It is 1 atom per block under launch conditions.
 - The lifetime is rounded down, and later rent rates do not move it.
+- The whole fee counts, including the half that is burned and any [token burn](costs-and-fees.md#token-output-burn). There is no separate rent payment.
+- $F$ excludes burned value, so a burn output buys no lifetime.
 - A coinbase pays no fee and its coins live `max_blocks`.
-- $F$ excludes burned value, so a burn buys no lifetime.
+- Spending a coin ends it. The coins that transaction creates, change included, start new lives from their own block; time left on the old coin does not carry over. Receiving more coins at the same address does nothing for the coins already there.
+
+### What a longer life costs
+
+The second column is at the launch rent of 1 atom per block. The third is at the rent of mainnet block 98 (December 2026), 3.152 atoms per block: the rent follows the subsidy index, which rises when mining work falls.
+
+| Life of the coin | Fee share at launch rent | Fee share at block 98 |
+| --- | --- | --- |
+| 1 year (262,980 blocks) | 0 XPI | 0 XPI |
+| 2 years | 0.262980 XPI | 0.828991 XPI |
+| 5 years | 1.051920 XPI | 3.315962 XPI |
+| 10 years | 2.366820 XPI | 7.460913 XPI |
+| The maximum, about 80 years | 20.761020 XPI | 65.444839 XPI |
+
+- **An ordinary payment.** At launch the standard payment pays 12,284 atoms and creates two coins, the payment and the change. Each has a fee share of 6,142 atoms, so each lives 262,980 + 6,142 = 269,122 blocks: one year and about 8.5 days.
+- **Two coins for five years each.** The fee is divided between the coins, so the transaction pays 2 × 1.05192 = 2.10384 XPI at launch rent.
+- The price is per coin, whatever the coin holds. One large coin costs no more to keep than one small one.
+- Rent for the next block is in RPC `getfeerateinfo` (`rent_atoms_per_block_q32`) and Chronik `GET /status`.
+- A node refuses to broadcast a fee over 100 times what it requires unless the caller names a higher maximum ([the cap on a broadcast](costs-and-fees.md#the-cap-on-a-broadcast)). For one coin sent to oneself that allows about five years.
 
 ### Who may spend
 
 - **The owner.** A spend that satisfies the coin's own paths (input kind `01`) is valid at any height for as long as the coin is unspent, before and after its expiry.
 - **Anyone, after expiry.** In a block of height $h \ge$ `expiration_height` the coin may also be spent by an **expired spend**, input kind `04` ([serialization](serialization.md#expired-spend)): 41 bytes, with nothing after the flags byte, no path index, no witness, and no script runs.
 - An expired spend of a coin that has not expired is invalid (`bad-txns-input-not-expired`).
-- The coin's native value and token amount enter the transaction as any spent coin's do, so whoever spends it receives its full value.
+- The coin's native value and token amount enter the transaction as any spent coin's do, so whoever spends it receives its full value, less the ordinary fee of the transaction.
 - The `TxID` commits to every input's kind, so a signed input cannot be turned into an expired spend or back.
+
+### When two people claim the same coin
+
+Two claims to one expired coin, or a claim and the owner's own spend, are an ordinary conflict: at most one can be in the chain, and the one in a block wins.
+
+- A node keeps the first of them it receives and refuses the other (`txn-mempool-conflict`).
+- Where [Snowstorm](snowstorm.md) is running, nodes vote on which one the next block should hold, as they do for any conflict. That vote decides between transactions people have sent. It does not assign expired coins to anyone, and it is not a validity rule.
+- A miner may put its own claim in a block it finds, and that block is valid. A miner has no other privilege: the claim is an ordinary transaction that pays the ordinary fee, not part of the coinbase.
+- The node does not look for expired coins or claim them by itself.
+
+### Which coins expire
+
+| Coin | Life |
+| --- | --- |
+| Coinbase coins: the miner's, the staker's and the treasury's shares, and [pool payouts](mining-pool.md) made in the coinbase | `max_blocks`, about 80 years. Once spent, the new coins follow the ordinary rule |
+| Token coins | The ordinary rule. After expiry anyone may take the tokens |
+| Contract, multisig and time-locked coins | The ordinary rule. An expired spend runs no script, so no condition in the script protects the coin after its expiry |
+| Staked coins | The ordinary rule. A stake proof does not extend a coin's life, and the proof ends when anyone spends the coin |
+| Small coins | The ordinary rule. The [dust limit](#dust-limit) applies when a coin is created, not when it expires |
+| Burn outputs | None. They never enter the coin set |
+
+A time lock that ends after the coin's expiry height gives everyone else a chance to take the coin before its owner can spend it. Fund such a coin with a fee that buys a life longer than the lock.
+
+### What a holder should do
+
+- Spend each coin to an address of your own before its expiry height. The new coin starts a new life. The coin's expiry height is `expiryheight` in RPC `gettxout` and `listunspent`, and `expiry_height` in Chronik.
+- Vase Web does this by itself while it is open and unlocked. It renews a coin once about six months or less remain, aims for five years, and spends at most 2% of the amount on the fee. It only warns about tokens, and about amounts too small to renew within that limit. Open it at least once every six months.
+- The node's own wallet reports expiry heights but neither renews coins nor warns. The same care is needed for keys kept offline.
+- A recovery code restores keys, not coins: a backup left untouched does not stop its coins from expiring.
+- If a coin has expired and is still unspent, spend it at once. It is yours until someone else's claim is in a block.
 
 ### Nothing else happens at expiry
 
-No block removes coins on its own, nothing is burned, and no payment is made for removing a coin. An expired coin stays in `UtxoRoot` until a transaction spends it.
+No block removes coins on its own, nothing is burned, and no payment is made for removing a coin. The coinbase does not change. An expired coin stays in `UtxoRoot` until a transaction spends it, and then leaves it as any spent coin does.
+
+Node: `ComputeCoinTerms`, `MAIN_UTXO_LIFESPAN` (`src/lotus_v2/sparse_state.h`); `CheckExpiredSpend` (`src/consensus/tx_verify.cpp`); `test/functional/feature_expired_spend.py`.
 
 ## Coinbase payouts
 
