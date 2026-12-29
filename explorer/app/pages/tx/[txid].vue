@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
-import { amount, appendCoinbaseData, formatRelativeAge, hasNormalizedCoinbaseSelector, inputAmount, inputCard, inputSource, link, nativeAmount, outputBadges, outputCard, transactionFinalityBadge, transactionStatusLabel } from '~~/src/records';
+import { ApiError, PendingView, PinnedView, decimal, findOutput, hash, object, type Client, type Envelope, type Json, type ObjectValue, type PendingTransaction, type RecordView } from '~~/src/client';
+import { amount, appendCoinbaseData, formatFeeRate, formatRelativeAge, hasNormalizedCoinbaseSelector, inputAmount, inputCard, inputSource, link, nativeAmount, outputBadges, outputCard, transactionFinalityBadge, waitingBadges } from '~~/src/records';
 import { coinbaseMessages } from '~~/src/miner-message';
+import CoinOwner from '~/components/CoinOwner.vue';
 import type { Fact } from '~/components/FactList.vue';
 import { blockTimeUtc, formatBytes, shortHash } from '~/utils/format';
-import { outputAddress } from '~~/src/address-watches';
-import { nativeHrp } from '~~/src/network-base';
-import { observeTransaction, watchTransactionButton } from '~~/src/watches';
+import { watchTransactionButton } from '~~/src/watches';
 import { WatchEvents } from '~~/src/watch-events';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
@@ -35,12 +34,12 @@ const inputCards = shallowRef<Node[]>([]);
 const outputCards = shallowRef<Node[]>([]);
 const messages = shallowRef<{ label: string; texts: string[] }[]>([]);
 const wireNodes = shallowRef<Node[]>([]);
-const pending = ref<{ id: string; status: string } | null>(null);
-const pendingWatch = shallowRef<Node[]>([]);
+/** Set while the transaction is in no block; `gone` once it is not waiting either. */
+const pending = ref<{ status: PendingTransaction['tx_status']; gone: boolean; replacedBy: string | null } | null>(null);
 const wireLabel = ref('');
 let transaction: ObjectValue | null = null;
 let normalizedCoinbase = false;
-let view: PinnedView | undefined;
+let view: RecordView | undefined;
 
 function reset() {
   tx.value = null;
@@ -56,38 +55,75 @@ function reset() {
   messages.value = [];
   wireNodes.value = [];
   pending.value = null;
-  pendingWatch.value = [];
   wireLabel.value = '';
   transaction = null;
 }
 
-async function showPending(id: string, signal: AbortSignal): Promise<boolean> {
-  const client = explorer.requireClient();
-  const observed = await client.pendingTransaction(id, signal);
-  if (!observed) return false;
-  pending.value = { id, status: transactionStatusLabel(observed.tx_status) };
-  const watches = explorer.transactionWatches;
-  if (watches) {
-    pendingWatch.value = [watchTransactionButton(watches, id)];
-    let revision = 0;
-    const reload = async () => {
-      const current = ++revision;
-      const received = await observeTransaction(client, watches.scope, id, signal);
-      if (signal.aborted || current !== revision || !pending.value) return;
-      pending.value.status = received.kind === 'unavailable' ? 'Status unavailable'
-        : received.kind === 'missing' ? 'Absent from the current indexed chain'
-          : transactionStatusLabel(received.kind);
-    };
-    // Live SSE watch feed: status pushes for this txid while the page is open.
-    const track = new WatchEvents(signal).track(event => {
-      if (event.txid && event.txid !== id) return;
-      if (event.kind === 'refresh') { void reload(); return; }
-      revision++;
-      if (pending.value) pending.value.status = transactionStatusLabel(event.status);
-    }, () => void reload());
-    track({ txids: [id] });
+function showStatus(status: PendingTransaction['tx_status']) {
+  pending.value = { status, gone: false, replacedBy: null };
+  statusNodes.value = waitingBadges(status);
+}
+
+/**
+ * Follows a waiting transaction until the page is left or loaded again: the
+ * watch feed says when something changes, and a look every 30 seconds stands in
+ * for it while it is not connected.
+ */
+function follow(client: Client, id: string, signal: AbortSignal) {
+  const events = new WatchEvents(signal);
+  const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+  let latest = 0;
+  // The server reuses a reading for 5 seconds, and a block reaches the index a
+  // moment after its announcement. So after a change, look more than once.
+  const look = async (changed: boolean) => {
+    const current = ++latest;
+    const stopped = () => signal.aborted || current !== latest;
+    let missing = 0;
+    for (const wait of [0, 2000, 4000, 8000]) {
+      if (wait) await pause(wait);
+      if (stopped()) return;
+      const waiting = await client.pendingTransaction(id, signal).catch(() => undefined);
+      if (stopped()) return;
+      if (waiting) {
+        missing = 0;
+        showStatus(waiting.tx_status);
+        if (!changed) return;
+      } else if (waiting === null) {
+        const confirmed = await client.request('/transactions/by-id/' + id, signal).then(() => true,
+          (error: unknown) => error instanceof ApiError && error.status === 404 ? false : undefined);
+        if (stopped()) return;
+        if (confirmed) { void load.reload(); return; }
+        if (confirmed === false && ++missing > 1) break;
+      }
+    }
+    if (missing < 2 || !pending.value) return;
+    pending.value = { ...pending.value, gone: true };
+    statusNodes.value = [];
+    const replacedBy = await replacement(client, id, signal);
+    if (!stopped() && pending.value) pending.value = { ...pending.value, replacedBy };
+  };
+  events.track(event => {
+    if (event.txid && event.txid !== id) return;
+    if (event.kind === 'status' && event.status !== 'confirmed') { latest++; showStatus(event.status); } else void look(true);
+  }, () => void look(false))({ txids: [id] });
+  const fallback = () => { if (!document.hidden && !events.connected) void look(false); };
+  const timer = setInterval(fallback, 30_000);
+  document.addEventListener('visibilitychange', fallback);
+  signal.addEventListener('abort', () => {
+    clearInterval(timer);
+    document.removeEventListener('visibilitychange', fallback);
+  }, { once: true });
+}
+
+/** The transaction that spent one of this one's coins instead, if any. */
+async function replacement(client: Client, id: string, signal: AbortSignal): Promise<string | null> {
+  const pinned = new PinnedView(client, signal);
+  for (const input of inputs.value.filter(input => /spend$/.test(String(input.kind))).slice(0, 10)) {
+    const coin = await findOutput(pinned, client, String(input.prev_txid), String(input.prev_index)).catch(() => null);
+    const spend = coin?.spend ? object(object(coin.spend).transaction) : coin?.unconfirmed_spend ? object(coin.unconfirmed_spend) : null;
+    if (spend && spend.txid !== id) return String(spend.txid);
   }
-  return true;
+  return null;
 }
 
 /** Items of one page, checking that the continuation advances. */
@@ -104,16 +140,16 @@ function withCursor(route: string, cursor: string | null) {
   return cursor === null ? route : route + '?cursor=' + encodeURIComponent(cursor);
 }
 
-async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string | null) {
+async function loadInputs(pinned: RecordView, data: ObjectValue, cursor: string | null) {
   const id = hash(data.txid), route = '/transactions/by-id/' + id;
-  const blockHeight = String(object(data.location).height);
+  const blockHeight = data.location ? String(object(data.location).height) : undefined;
   const env = await pinned.get(withCursor(route + '/inputs', cursor));
   pinned.signal.throwIfAborted();
   const { items, next } = pageItems(env.data, cursor);
   const onError = (error: unknown) => load.reportSecondary(error);
   const cards = items.map(input => {
     const index = decimal(input.input_index, 4294967295n);
-    const witness = domButton('Witnesses: input ' + index, () => {
+    const witness = pending.value ? undefined : domButton('Witnesses: input ' + index, () => {
       loadSection(pinned, 'Public witnesses for input ' + index, route + '/witnesses?input_index=' + index, { onError })
         .then(({ element }) => { wireNodes.value = [...wireNodes.value, element]; }, onError);
     });
@@ -135,22 +171,24 @@ async function loadInputs(pinned: PinnedView, data: ObjectValue, cursor: string 
     }
   }));
   if (items.some(hasNormalizedCoinbaseSelector)) normalizedCoinbase = true;
-  inputs.value = [...inputs.value, ...items];
-  inputCards.value = [...inputCards.value, ...cards];
-  messages.value = [...messages.value, ...found];
+  const first = cursor === null;
+  inputs.value = first ? items : [...inputs.value, ...items];
+  inputCards.value = first ? cards : [...inputCards.value, ...cards];
+  messages.value = first ? found : [...messages.value, ...found];
   inputsNext.value = next;
 }
 
-async function loadOutputs(pinned: PinnedView, data: ObjectValue, cursor: string | null) {
+async function loadOutputs(pinned: RecordView, data: ObjectValue, cursor: string | null) {
   const id = hash(data.txid);
   const env = await pinned.get(withCursor('/transactions/by-id/' + id + '/outputs', cursor));
   pinned.signal.throwIfAborted();
   const { items, next } = pageItems(env.data, cursor);
-  outputs.value = [...outputs.value, ...items];
-  outputCards.value = [...outputCards.value, ...items.map(output => {
+  const cards = items.map(output => {
     const index = decimal(output.out_idx, 4294967295n);
     return outputCard(output, renderJson(output), link('/outputs/' + id + '/' + index, 'Output ' + index), true);
-  })];
+  });
+  outputs.value = cursor === null ? items : [...outputs.value, ...items];
+  outputCards.value = cursor === null ? cards : [...outputCards.value, ...cards];
   outputsNext.value = next;
 }
 
@@ -170,7 +208,6 @@ async function more(kind: 'inputs' | 'outputs') {
 }
 
 const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }) => {
-  view = pinned;
   const apiRoute = transactionApiRoute(txid.value, byHash.value);
   if (!apiRoute) throw new ValidationError('Check the transaction ID. Copy it again from your wallet.');
   let env: Envelope;
@@ -178,12 +215,27 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     env = await pinned.get(apiRoute);
   } catch (error) {
     if (!(error instanceof ApiError) || error.status !== 404) throw error;
-    const isPending = !byHash.value && await showPending(txid.value, signal).catch(pendingErr => {
+    // An ID from the search box may also be a block's, so look there before failing.
+    let unread: unknown;
+    const waiting = byHash.value ? null : await client.pendingTransaction(txid.value, signal).catch((pendingError: unknown) => {
       signal.throwIfAborted();
-      if (route.query.auto === '1') return false;
-      throw pendingErr;
+      if (route.query.auto !== '1') throw pendingError;
+      unread = pendingError;
+      return null;
     });
-    if (isPending) return;
+    if (waiting) {
+      showStatus(waiting.tx_status);
+      const data = waiting.data && { ...waiting.data, txid: waiting.txid, txhash: null };
+      if (data) {
+        view = new PendingView(client, signal, waiting.txid);
+        await Promise.all([loadInputs(view, data, null), loadOutputs(view, data, null)]);
+        signal.throwIfAborted();
+      }
+      show(data ?? { txid: waiting.txid });
+      wireLabel.value = data?.wire_available ? 'Inspect exact transaction wire' : '';
+      follow(client, waiting.txid, signal);
+      return;
+    }
     if (route.query.auto === '1') {
       try {
         await client.request('/blocks/' + txid.value, signal);
@@ -195,11 +247,12 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
         if (!(blockErr instanceof ApiError && blockErr.status === 404)) throw blockErr;
       }
     }
-    throw error;
+    throw unread ?? error;
   }
+  view = pinned;
+  pending.value = null;
   pinned.signal.throwIfAborted();
   const data = env.data;
-  const id = hash(data.txid);
   normalizedCoinbase = false;
   const location = object(data.location);
   const [block] = await Promise.all([
@@ -211,44 +264,52 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     loadInputs(pinned, data, null),
     loadOutputs(pinned, data, null),
   ]);
-  transaction = data;
-  tx.value = data;
+  show(data);
   blockTime.value = block;
   statusNodes.value = [transactionFinalityBadge(data)];
-  watchNodes.value = explorer.transactionWatches ? [watchTransactionButton(explorer.transactionWatches, id)] : [];
-  wireNodes.value = [];
   wireLabel.value = normalizedCoinbase ? 'Inspect indexed transaction wire' : 'Inspect exact transaction wire';
 }, reset);
 
+function show(data: ObjectValue) {
+  transaction = data;
+  tx.value = data;
+  watchNodes.value = explorer.transactionWatches ? [watchTransactionButton(explorer.transactionWatches, hash(data.txid))] : [];
+  wireNodes.value = [];
+}
+
 const isCoinbase = computed(() => inputs.value.some(input => input.kind === 'coinbase' || input.kind === 'legacy_coinbase'));
-const location = computed(() => tx.value ? object(tx.value.location) : null);
+const location = computed(() => tx.value?.location ? object(tx.value.location) : null);
 
 // At a glance. Exact values stay on hover.
 const facts = computed<Fact[]>(() => {
   const data = tx.value, loc = location.value;
-  if (!data || !loc) return [];
-  const out: Fact[] = [{ label: 'Block', value: '#' + String(loc.height), to: '/block/' + String(loc.block_id) }];
-  if (blockTime.value !== null) out.push({ label: 'Time', value: blockTimeUtc(blockTime.value), detail: formatRelativeAge(blockTime.value), title: String(blockTime.value) + ' Unix seconds' });
+  if (!data?.input_count) return [];
+  const time = (label: string, seconds: Json) => ({ label, value: blockTimeUtc(seconds), detail: formatRelativeAge(seconds), title: String(seconds) + ' Unix seconds' });
+  const out: Fact[] = [loc ? { label: 'Block', value: '#' + String(loc.height), to: '/block/' + String(loc.block_id) } : { label: 'Block', value: 'None yet' }];
+  if (loc && blockTime.value !== null) out.push(time('Time', blockTime.value));
+  if (!loc && data.time_first_seen) out.push(time('First seen', data.time_first_seen));
   out.push(
     { label: 'Inputs', value: Number(data.input_count).toLocaleString('en-US') },
     { label: 'Outputs', value: Number(data.output_count).toLocaleString('en-US') },
   );
-  if (outputsNext.value === null && outputs.value.every(output => !output.has_token)) {
+  const totals = data.totals ? object(data.totals) : {};
+  if (totals.output_atoms) out.push({ label: 'Output total', value: nativeAmount(totals.output_atoms) });
+  else if (outputsNext.value === null && outputs.value.every(output => !output.has_token)) {
     const total = outputs.value.reduce((sum, output) => sum + BigInt(String(output.value)), 0n);
     out.push({ label: 'Output total', value: nativeAmount(total.toString()) });
   }
-  const accounting = data.accounting && typeof data.accounting === 'object' && !Array.isArray(data.accounting) ? data.accounting as ObjectValue : {};
-  out.push({ label: 'Fee', value: isCoinbase.value ? 'Coinbase' : accounting.availability === 'known' && typeof accounting.fee_atoms === 'string' ? nativeAmount(accounting.fee_atoms) : 'Unknown' });
+  out.push({ label: 'Fee', value: isCoinbase.value ? 'Coinbase' : totals.fee_atoms ? nativeAmount(totals.fee_atoms) : 'Unknown' });
+  if (totals.fee_atoms) out.push({ label: 'Fee rate', value: formatFeeRate(String(BigInt(String(totals.fee_atoms)) * 1000n / BigInt(String(data.wire_size)))) });
   out.push({ label: 'Size', value: formatBytes(data.wire_size), title: String(data.wire_size) + ' bytes' });
   return out;
 });
 
 // Everything else, each value once.
 const detailFacts = computed<Fact[]>(() => {
-  const data = tx.value;
-  if (!data) return [];
-  const accounting = data.accounting && typeof data.accounting === 'object' && !Array.isArray(data.accounting) ? data.accounting as ObjectValue : {};
-  const loc = object(data.location);
+  const data = tx.value, loc = location.value;
+  if (!data?.input_count) return [];
+  if (!loc) return [{ label: 'Lock', value: String(data.lock) }, { label: 'Wire available', value: String(data.wire_available) }];
+  const accounting = data.accounting ? object(data.accounting) : {};
   return [
     { label: 'Block ID', value: String(loc.block_id), mono: true },
     { label: 'Transaction index', value: String(loc.tx_index) },
@@ -265,6 +326,7 @@ const detailFacts = computed<Fact[]>(() => {
 const inputColumns = [
   { key: 'input_index', label: 'Input', numeric: true, width: '4.5rem' },
   { key: 'source', label: 'Source' },
+  { key: 'address', label: 'Address / branch root' },
   { key: 'amount', label: 'Amount', numeric: true },
 ];
 const outputColumns = [
@@ -274,12 +336,10 @@ const outputColumns = [
   { key: 'branch', label: 'Address / branch root' },
 ];
 const blockHeight = computed(() => location.value ? String(location.value.height) : undefined);
-function addressOf(output: ObjectValue) {
-  return outputAddress(output, explorer.state.config.watchHrp || nativeHrp(), explorer.state.config.hashOrder);
-}
-function branchOf(output: ObjectValue) {
-  const branches = output.branches as string[];
-  return branches.length ? { root: branches[0]!, more: branches.length - 1 } : null;
+/** The coin an input spends, when the record has it. */
+function coinOf(input: ObjectValue): ObjectValue | null {
+  const resolved = input.resolved_coin ? object(input.resolved_coin) : {};
+  return resolved.output ? object(resolved.output) : null;
 }
 
 async function inspectWire(offset = '0') {
@@ -309,28 +369,31 @@ async function inspectWire(offset = '0') {
 <template>
   <div class="explorer-page">
     <h2 class="explorer-page__title">Transaction</h2>
-    <UiCard v-if="pending" class="explorer-panel explorer-hero" bordered flat data-testid="pending-transaction">
-      <h3 class="explorer-panel__title" aria-live="polite">{{ pending.status }}</h3>
-      <LotusCopyField label="Transaction ID" :value="pending.id" monospace />
-      <RecordMount :nodes="pendingWatch" />
-    </UiCard>
     <template v-if="tx">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="tx-hero">
-        <RecordMount :nodes="statusNodes" />
+        <div aria-live="polite" data-testid="tx-status">
+          <RecordMount v-if="statusNodes.length" class="tx-status" :nodes="statusNodes" />
+          <p v-if="pending?.gone" data-testid="tx-gone">
+            This transaction is no longer waiting, and it is not in a block.
+            <template v-if="pending.replacedBy">Another transaction spent its coins: <NuxtLink class="mono" :to="'/tx/' + pending.replacedBy" :title="pending.replacedBy">{{ shortHash(pending.replacedBy, 8, 6) }}</NuxtLink></template>
+          </p>
+        </div>
         <dl v-for="(message, i) in messages" :key="i" class="record-messages" data-testid="coinbase-text">
           <div class="fact">
             <dt>{{ message.label }}</dt>
             <dd v-for="(text, j) in message.texts" :key="j" class="record-message"><CoinbaseMessage class="coinbase-data-text" :text="text" /></dd>
           </div>
         </dl>
-        <FactList :facts="facts" grid />
+        <FactList v-if="facts.length" :facts="facts" grid />
         <LotusCopyField label="Transaction ID" :value="String(tx.txid)" monospace />
         <RecordMount :nodes="watchNodes" />
       </UiCard>
+      <template v-if="facts.length">
       <UiCard class="explorer-panel" bordered flat data-testid="tx-inputs">
         <h3 class="explorer-panel__title">Inputs</h3>
         <LotusTable class="record-table" :columns="inputColumns" :rows="inputs" row-key="input_index" empty-text="No inputs.">
           <template #cell-source="{ row }"><RecordMount :nodes="[inputSource(row, blockHeight)]" /></template>
+          <template #cell-address="{ row }"><CoinOwner :coin="coinOf(row)" /></template>
           <template #cell-amount="{ row }">{{ inputAmount(row) ?? '—' }}</template>
         </LotusTable>
         <div v-if="inputsNext" class="explorer-more">
@@ -344,12 +407,7 @@ async function inspectWire(offset = '0') {
           <template #cell-value="{ row }">{{ amount(row) }}</template>
           <template #cell-state="{ row }"><RecordMount :nodes="outputBadges(row, true)" /></template>
           <template #cell-branch="{ row }">
-            <NuxtLink v-if="addressOf(row)" class="mono" :to="'/address/' + addressOf(row)" :title="addressOf(row)!">{{ shortHash(addressOf(row)!, 12, 6) }}</NuxtLink>
-            <template v-else-if="branchOf(row)">
-              <NuxtLink class="mono" :to="'/branches?root=' + branchOf(row)!.root" :title="branchOf(row)!.root">{{ shortHash(branchOf(row)!.root, 8, 6) }}</NuxtLink>
-              <span v-if="branchOf(row)!.more"> +{{ branchOf(row)!.more }}</span>
-            </template>
-            <template v-else>—</template>
+            <CoinOwner :coin="row" />
           </template>
         </LotusTable>
         <div v-if="outputsNext" class="explorer-more">
@@ -366,6 +424,7 @@ async function inspectWire(offset = '0') {
         <UiButton v-if="wireLabel" outline rounded no-caps :label="wireLabel" @click="inspectWire()" />
         <RecordMount :nodes="wireNodes" />
       </section>
+      </template>
     </template>
   </div>
 </template>

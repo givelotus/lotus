@@ -2,7 +2,7 @@
 // renderers in `src/records.ts` and friends take DOM nodes, so these helpers
 // keep that contract while the surrounding page structure is Vue.
 // All text goes through `textContent` (via `node`); nothing here parses HTML.
-import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
+import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type RecordView } from '~~/src/client';
 import { formatFieldLabel, link, node, outputCard } from '~~/src/records';
 import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from '~~/src/address-codec';
 import type { AddressWatches } from '~~/src/address-watches';
@@ -68,8 +68,8 @@ export interface SectionOptions {
  * envelope and the `<section>` element. Follow-up pages are appended inside the
  * same container through a "Load next page" button.
  */
-export async function loadSection(pinned: PinnedView, title: string, route: string, options: SectionOptions = {},
-  container: HTMLElement = node('div'), existingSection?: HTMLElement): Promise<{ env: Envelope; element: HTMLElement }> {
+export async function loadSection(pinned: RecordView, title: string, route: string, options: SectionOptions = {},
+  container: HTMLElement = node('div'), existingSection?: HTMLElement): Promise<{ env: Pick<Envelope, 'data'>; element: HTMLElement }> {
   const { payload, presentation, onAppend, onError } = options;
   const env = await pinned.get(route, payload);
   pinned.signal.throwIfAborted();
@@ -231,7 +231,7 @@ export function describeLoadError(e: unknown, context: { route: string; hasPrevi
     if (e.status === 404) {
       return {
         message: context.route.startsWith('/tx/')
-          ? 'No confirmed transaction found. Check the network in your wallet or try again after confirmation.'
+          ? 'No transaction with this ID is in a block or waiting for one. Check the ID and the network in your wallet.'
           : 'No matching record was found in the indexed blocks.',
         retry: false,
       };

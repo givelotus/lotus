@@ -89,8 +89,10 @@ assert.equal(stats.data.accounting.history_revision,revision);
 assert.equal(stats.data.accounting.totals.expected_work,testnet?'131072':nativeWork);
 assert.equal(stats.data.accounting.totals.explicit_burn_atoms,'0');
 assert.equal(stats.data.accounting.totals.gross_coinbase_payout_atoms,testnet?'5000000000':nativePayout);
-assert.equal(stats.data.supply.circulating_atoms,null);
-assert.equal(stats.data.rewards.total_subsidy_atoms,null);
+// The real node has its supply indexed from genesis; the captured blocks do not.
+for(const amount of [stats.data.supply.circulating_atoms,stats.data.rewards.total_subsidy_atoms]){
+  if(testnet)assert.equal(amount,null);else assert.match(amount,/^[1-9][0-9]*$/);
+}
 const electricity=await get('/electricity/history?from=2026-09-01&to=2026-10-01');
 assert.equal(electricity.data.origin,'persistent');
 assert.equal(electricity.data.items.length,1);
@@ -126,7 +128,7 @@ while(!page.data.exhausted){
   assert.ok(all.length<=Number(expectedBuckets));
 }
 assert.equal(all.length,Number(expectedBuckets));
-assert.ok(all.every(row=>row.issuance_atoms===null&&row.burned_atoms===null));
+assert.ok(all.every(row=>testnet?row.issuance_atoms===null&&row.burned_atoms===null:/^[0-9]+$/.test(row.issuance_atoms)&&/^[0-9]+$/.test(row.burned_atoms)));
 assert.ok(all.every(row=>row.explicit_burn_atoms==='0'));
 assert.ok(all.every(row=>Number(row.avg_difficulty)>0));
 const priceHistory=await get(`/price/history?from=${from}&to=2026-12-02&interval=1d`);
