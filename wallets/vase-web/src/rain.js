@@ -10,6 +10,7 @@ import { dustMargin } from '@givelotus/lotus-wallet';
 import { randomBytes } from '@noble/hashes/utils';
 import { isPaymentCodeAddress } from './contacts.js';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
+import { normalizeClearAmount } from './send-amount.js';
 import { parseLiveRecipient } from './live-payment.js';
 import {
   DEFAULT_PAYREQ_SERVER_ORIGIN,
@@ -76,7 +77,7 @@ export function resolveRainTotalAtoms({
   if (mode === 'percent') {
     return computeRainPercentAtoms(spendableAtoms, percent);
   }
-  const raw = typeof amountInput === 'string' ? amountInput.trim() : String(amountInput ?? '').trim();
+  const raw = normalizeClearAmount(amountInput);
   if (!raw) {
     throw new Error(`Enter a Rain amount in ${unit}.`);
   }

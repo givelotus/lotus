@@ -10,6 +10,7 @@ import 'package:vase/utils/typed_number.dart';
 void main() {
   test('a comma is a decimal mark unless it groups thousands', () {
     const table = {
+      '2,,5': '2,,5',
       '2,5': '2.5',
       '3,75': '3.75',
       '0,05': '0.05',
@@ -21,7 +22,9 @@ void main() {
       '1.234.567,89': '1234567.89',
       '1 234,5': '1234.5',
       '1\u00a0234\u202f567': '1234567',
-      '2,': '2.',
+      '2,': '2',
+      '2.': '2',
+      '1.234,': '1234',
       '2.5': '2.5',
       '1.234': '1.234',
       '1,234': '1234',
@@ -33,6 +36,9 @@ void main() {
       'abc': 'abc',
       '1.2.3': '1.2.3',
       '1.2,345': '1.2,345',
+      '2,5,': '2,5,',
+      '1,23,4': '1,23,4',
+      '2,5,.5': '2,5,.5',
     };
     table.forEach((typed, value) {
       expect(normalizeTypedNumber(typed), value, reason: typed);

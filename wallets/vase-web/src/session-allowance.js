@@ -1,3 +1,4 @@
+import { normalizeClearAmount } from './send-amount.js';
 import {
   WalletConnectError,
   isOriginAttestation,
@@ -134,7 +135,7 @@ export function parseXpiInputToAtoms(raw) {
   if (typeof raw !== 'string') {
     return { ok: false, error: 'Enter a positive cap in XPI.' };
   }
-  const trimmed = raw.trim();
+  const trimmed = normalizeClearAmount(raw);
   if (!trimmed) {
     return { ok: false, error: 'Enter a positive cap in XPI.' };
   }

@@ -318,7 +318,6 @@ test('#754 amounts group with the locale thousands separator and decimal mark', 
 
   const live = read('../src/LiveWallet.vue');
   assert.match(live, /v-model="formattedAmount" type="text" inputmode="decimal" maxlength="26"/);
-  assert.match(live, /get: \(\) => formatGroupedAmount\(amount\.value\),\s*set: \(val\) => \{\s*amount\.value = normalizeTypedAmount\(val\);/);
 });
 
 test('#754 opening Payment Link with an amount always syncs XPI and the latest amount', () => {

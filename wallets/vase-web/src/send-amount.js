@@ -35,13 +35,65 @@ export function formatGroupedAmount(raw, { locale, empty = '', signed = false } 
   return `${sign}${groupedInt}${localeMarks(locale).decimal}${fracPart ?? ''}`;
 }
 
-/** Strip display grouping from typed/pasted text and map the locale decimal mark back to ".". */
+const GROUPS = { ',': /^[1-9]\d{0,2}(?:,\d{3})+$/, '.': /^[1-9]\d{0,2}(?:\.\d{3})+$/ };
+const PAIRED_GROUPS = /^[1-9]\d?(?:,\d{2})+,\d{3}$/; // 12,34,567
+
+/**
+ * The canonical amount ("1234.5") of typed or pasted text. A comma or dot may never just be deleted:
+ * "2,5" would become 25, and a payment cannot be taken back. A single mark is the decimal mark,
+ * unless it is the mark with which `locale` groups thousands and three digits follow it.
+ * Text that is not a number comes back unchanged, and the caller refuses it.
+ */
 export function normalizeTypedAmount(value, { locale } = {}) {
+  const { group } = localeMarks(locale);
+  let text = String(value ?? '').replace(/[\s_'\u00A0\u202F]/g, '');
+  if (group !== ',' && group !== '.') text = text.split(group).join('');
+  if (!/^[\d.,]+$/.test(text)) return text;
+  const last = Math.max(text.lastIndexOf(','), text.lastIndexOf('.'));
+  if (last < 0) return text;
+  const mark = text[last];
+  const other = mark === ',' ? '.' : ',';
+  const isWhole = (part, by) => GROUPS[by].test(part) || (by === ',' && PAIRED_GROUPS.test(part));
+  const single = text.indexOf(mark) === last;
+  if (isWhole(text, mark) && (!single || mark === group)) return text.split(mark).join('');
+  const whole = text.slice(0, last);
+  if (!single || (whole.includes(other) && !isWhole(whole, other))) return text;
+  return `${whole.split(other).join('') || '0'}.${text.slice(last + 1)}`;
+}
+
+/** The rule for a field that does not say how it read the text: "1,234" is not clear and stays refused. */
+export function normalizeClearAmount(value) {
+  const text = String(value ?? '').trim();
+  if (!/^[\d.,]+$/.test(text) || GROUPS[','].test(text)) return text;
+  return normalizeTypedAmount(text, { locale: 'en-US' }).replace(/^(\d+)\.$/, '$1');
+}
+
+/**
+ * One edit of a field that shows `amount` grouped. `typed` is the text of the user while it holds a
+ * mark that can be read in two ways; the field then shows it unchanged, because grouping it on every
+ * key would mix the marks of the user with those of the field.
+ */
+export function editTypedAmount({ typed, amount }, value, { locale } = {}) {
+  let text = String(value ?? '');
   const { decimal, group } = localeMarks(locale);
-  let out = String(value ?? '').replace(/[\s_'\u00A0\u202F]/g, '');
-  if (group && group !== decimal) out = out.split(group).join('');
-  if (decimal !== '.') out = out.split(decimal).join('.');
-  return out;
+  const shown = shownTypedAmount({ typed, amount }, { locale });
+  if (shown !== typed) {
+    // Only what this edit put in is the text of the user; the rest has the marks of the field.
+    let start = 0;
+    while (start < Math.min(shown.length, text.length) && shown[start] === text[start]) start += 1;
+    let end = 0;
+    while (end < Math.min(shown.length, text.length) - start && shown.at(-1 - end) === text.at(-1 - end)) end += 1;
+    const ungroup = (part) => part.split(group).join('');
+    text = ungroup(text.slice(0, start)) + text.slice(start, text.length - end) + ungroup(text.slice(text.length - end));
+  }
+  const marks = text.replace(/[^.,]/g, '');
+  const next = normalizeTypedAmount(text, { locale });
+  return { typed: marks && marks !== decimal ? text : null, amount: next };
+}
+
+/** What the field of `editTypedAmount` shows. An amount set from elsewhere replaces the typed text. */
+export function shownTypedAmount({ typed, amount }, { locale } = {}) {
+  return typed !== null && normalizeTypedAmount(typed, { locale }) === amount ? typed : formatGroupedAmount(amount, { locale });
 }
 
 /**
@@ -56,9 +108,7 @@ export function parsePastedAmount(raw, { locale } = {}) {
   cleaned = cleaned.replace(/^(?:\$|USD|XPI|AVU)\s*/i, '');
   cleaned = cleaned.replace(/\s*(?:XPI|AVU|USD|\$)$/i, '');
   cleaned = normalizeTypedAmount(cleaned, { locale });
-  if (/^\.\d+$/.test(cleaned)) cleaned = `0${cleaned}`;
-  if (!/^\d+(?:\.\d+)?$/.test(cleaned)) return null;
-  return cleaned;
+  return /^\d+(?:\.\d*)?$/.test(cleaned) ? cleaned.replace(/\.$/, '') : null;
 }
 
 const PREFIX_NETWORKS = Object.freeze({
@@ -103,7 +153,7 @@ export function describeRecipientValidationError(raw, {
  */
 export function amountExceedsBalance(amount, balance, parseAmount) {
   if (balance === undefined || balance === null) return false;
-  const raw = String(amount ?? '').replace(/,/g, '').trim();
+  const raw = normalizeTypedAmount(amount, { locale: 'en-US' });
   if (!raw || raw === '.' || /^0+(?:\.0*)?$/.test(raw)) return false;
   try {
     return parseAmount(raw) > balance;

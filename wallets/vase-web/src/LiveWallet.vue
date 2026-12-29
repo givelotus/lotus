@@ -54,8 +54,8 @@ import { enrichGiftClaimedInboxItem, hasInboxAmount } from './gift-claimed-inbox
 import {
   amountExceedsBalance as exceedsBalance,
   describeRecipientValidationError,
-  formatGroupedAmount,
-  normalizeTypedAmount,
+  editTypedAmount,
+  shownTypedAmount,
   parsePastedAmount,
 } from './send-amount.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
@@ -682,10 +682,14 @@ const insufficientBalanceHint = ref(false);
 /** What the payment needs, fee included, shown with the insufficient-balance notice. */
 const insufficientDetail = ref('');
 const amountExceedsBalance = computed(() => exceedsBalance(amount.value, balance.value, parseLiveAmount));
+/** What the user types while its comma or dot can be read in two ways. The field groups it when left. */
+const typedAmount = ref(null);
 const formattedAmount = computed({
-  get: () => formatGroupedAmount(amount.value),
+  get: () => shownTypedAmount({ typed: typedAmount.value, amount: amount.value }),
   set: (val) => {
-    amount.value = normalizeTypedAmount(val);
+    const edited = editTypedAmount({ typed: typedAmount.value, amount: amount.value }, val);
+    typedAmount.value = edited.typed;
+    amount.value = edited.amount;
   },
 });
 watch(insufficientBalanceHint, (shown) => {
@@ -3024,13 +3028,14 @@ onBeforeUnmount(() => {
                 'send-composer-amount-input--over': amountExceedsBalance,
               }"
               :style="{ width: `${Math.max(3, (formattedAmount || '0').length + 1)}ch` }"
-              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false" @paste="pasteAmountInput">
+              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false" @blur="typedAmount = null" @paste="pasteAmountInput">
             <span class="send-composer-amount-unit" :class="{ 'send-composer-amount-unit--over': amountExceedsBalance }" aria-hidden="true">XPI</span>
           </div>
           <p v-if="balance !== undefined" class="send-composer-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
             {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(balance) }}</strong>
           </p>
         </div>
+        <p v-if="typedAmount && /^[\d.]+$/.test(amount)" role="status" class="text-center text-sm" data-testid="typed-amount-reading">Read as {{ amount.replace(/\.$/, '') }} XPI</p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a v-if="testFunds" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>

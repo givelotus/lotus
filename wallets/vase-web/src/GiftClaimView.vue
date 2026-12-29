@@ -6,6 +6,7 @@ import { saveContact } from './contacts.js';
 import { DEFAULT_PAYREQ_SERVER_ORIGIN, sendGiftClaimedReceipt } from './payreq-inbox.js';
 import { formatGroupedExactXpi } from './display-xpi.js';
 import { parseLiveAmount } from './live-amount.js';
+import { normalizeClearAmount } from './send-amount.js';
 import {
   convertAtomsToAvu,
   convertAtomsToUsd,
@@ -224,7 +225,7 @@ async function refreshLocalPriceReference() {
 }
 
 const resolvedGiftAtoms = computed(() => {
-  const raw = amountInput.value.trim();
+  const raw = normalizeClearAmount(amountInput.value);
   if (!raw) return { atoms: null, error: '' };
   try {
     if (amountUnit.value === 'XPI') {
