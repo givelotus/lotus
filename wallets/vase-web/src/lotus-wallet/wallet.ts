@@ -3160,13 +3160,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       await onSigned?.(transaction);
       await this.indexer.broadcast(signed.raw, signed.txid);
     } catch (reason) {
-      if (!(reason instanceof LotusBroadcastRefused)) {
-        this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
-        throw this.unresolved;
-      }
-      if (reason.feeTooLow) {
+      const refused = reason instanceof LotusBroadcastRefused ? reason : undefined;
+      if (refused?.feeTooLow) {
         await this.exclusive(async () => this.dropPending(signed.txid));
-        let fee = reason.feeTooLow.required;
+        let fee = refused.feeTooLow.required;
         if (requote) {
           try {
             const { coins, rate } = await this.readPaymentView();
@@ -3184,12 +3181,20 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       try {
         state = await this.transactionState(signed.txid);
       } catch (lookup) {
-        this.unresolved = new NativeTransactionSubmissionError({ transaction, reason: lookup });
+        this.unresolved = new NativeTransactionSubmissionError({
+          transaction,
+          reason: refused ? lookup : reason,
+        });
         throw this.unresolved;
       }
+      // The answer can be lost after the node took the call. Then it is sent, not failed.
       if (state === "unknown") {
+        if (!refused) {
+          this.unresolved = new NativeTransactionSubmissionError({ transaction, reason });
+          throw this.unresolved;
+        }
         await this.exclusive(async () => this.dropPending(signed.txid));
-        throw new NativeTransactionRefusedError(reason.reason);
+        throw new NativeTransactionRefusedError(refused.reason);
       }
       if (state === "confirmed") {
         await this.dropMined(signed.txid);

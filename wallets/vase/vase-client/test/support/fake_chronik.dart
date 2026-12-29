@@ -78,6 +78,9 @@ class FakeChronik {
   bool omitFeeQuote = false;
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
+
+  /// How many of the next broadcasts never arrive.
+  int loseBroadcastRequests = 0;
   bool reverseBroadcastTxid = false;
 
   late final client = ChronikV2Client(
@@ -283,6 +286,10 @@ class FakeChronik {
     }
 
     if (path == '/broadcast-tx') {
+      if (loseBroadcastRequests > 0) {
+        loseBroadcastRequests--;
+        throw http.ClientException('Connection reset by peer', req.url);
+      }
       final wire = Uint8List.fromList(
         BroadcastTxRequest.fromBuffer(req.bodyBytes).rawTx,
       );

@@ -1806,6 +1806,54 @@ void main() {
     });
   }
 
+  for (final refused in [false, true]) {
+    test('a payment that never arrived does not stop the wallet '
+        '(${refused ? 'refused later' : 'sent again'})', () async {
+      final storage = _MemoryPaymentStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      final refund = coinTo(keys.changeKey(0), xpi * BigInt.from(3));
+      final other = coinTo(keys.receiveKey, xpi * BigInt.two, n: 2);
+      chronik.confirmed.addAll([refund, other]);
+      final sender = open();
+      addTearDown(sender.close);
+      await sender.updateUtxosChronik();
+      chronik.loseBroadcastRequests = 1;
+      await expectLater(
+        sender.sendTransaction(payee, xpi * BigInt.two),
+        throwsA(isA<PendingPaymentException>()),
+      );
+      expect(chronik.mempool, isEmpty);
+      await sender.close();
+      if (refused) {
+        // A reorg took back the coin that it spends.
+        chronik.confirmed.remove(refund);
+        chronik.rejectBroadcast = 'bad-txns-inputs-missingorspent';
+      }
+
+      // The network is good again, also after a restart.
+      final reopened = open();
+      addTearDown(reopened.close);
+      String? found;
+      try {
+        found = await reopened.checkPendingPayment();
+      } on PendingPaymentException {
+        fail('the phone can never pay again');
+      }
+      expect(
+        found,
+        refused
+            ? isNull
+            : reopened.receiptTransactionId(chronik.mempool.values.single.txid),
+      );
+      expect(chronik.broadcasts, hasLength(1));
+      chronik.rejectBroadcast = null;
+      await reopened.updateUtxosChronik();
+      await reopened.sendTransaction(payee, xpi);
+      expect(chronik.mempool, hasLength(refused ? 1 : 2));
+    });
+  }
+
   test(
     'wallet can retry an unreadable journal without losing reservations',
     () async {

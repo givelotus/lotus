@@ -942,6 +942,65 @@ void main() {
     );
   });
 
+  test('broadcastUntilKnown tells a refusal from a lost answer', () async {
+    final digest = Uint8List(32)..[0] = 1;
+    var known = false;
+    var lost = 0;
+    var arrives = true;
+    String? refusal;
+    var sent = 0;
+    final client = ChronikV2Client(
+      'http://h',
+      client: MockClient((request) async {
+        if (request.url.path != '/broadcast-tx') {
+          return known
+              ? http.Response.bytes(Tx(txid: digest).writeToBuffer(), 200)
+              : http.Response.bytes(Error(msg: 'none').writeToBuffer(), 404);
+        }
+        sent++;
+        if (refusal case final msg?) {
+          return http.Response.bytes(Error(msg: msg).writeToBuffer(), 400);
+        }
+        known = arrives;
+        if (lost-- > 0) throw http.ClientException('Connection reset');
+        return http.Response.bytes(
+          BroadcastTxResponse(txid: digest).writeToBuffer(),
+          200,
+        );
+      }),
+    );
+    Future<Uint8List> send({int attempts = 3}) =>
+        client.broadcastUntilKnown(Uint8List(1), digest, attempts: attempts);
+
+    // The node has it; only its answer is lost.
+    lost = 1;
+    expect(await send(attempts: 1), digest);
+    expect(sent, 1);
+
+    // It says that it has it already.
+    refusal = 'txn-already-in-mempool';
+    expect(await send(attempts: 1), digest);
+
+    // It never arrived: the same bytes go out again.
+    refusal = null;
+    known = arrives = false;
+    lost = 1;
+    await expectLater(
+      send(attempts: 1),
+      throwsA(isA<BroadcastConfirmationException>()),
+    );
+    lost = 1;
+    sent = 0;
+    expect(await send(attempts: 2), digest);
+    expect(sent, 2);
+
+    // Only a clear refusal of an unknown transaction is one.
+    refusal = 'txn-mempool-conflict';
+    await expectLater(send(), throwsA(isA<ChronikV2Exception>()));
+    known = true;
+    expect(await send(), digest);
+  });
+
   test(
     'tx preserves mint input positions without inventing a spent coin',
     () async {

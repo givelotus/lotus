@@ -46,6 +46,14 @@ class ChronikV2Exception implements Exception {
   final String? code;
   final String message;
   ChronikV2Exception(this.statusCode, this.code, this.message);
+
+  /// The node read a broadcast and did not take it. Any other error, or
+  /// "already known", does not say what became of the transaction.
+  bool get isRefusal =>
+      statusCode == 400 &&
+      message != 'Invalid error response' &&
+      !message.toLowerCase().contains('already');
+
   @override
   String toString() =>
       'ChronikV2Exception($statusCode${code == null ? '' : ' $code'}): $message';
@@ -1553,6 +1561,40 @@ extension VerifiedChronikBroadcast on ChronikV2Client {
       throw const BroadcastConfirmationException();
     }
     return reported;
+  }
+
+  /// Hands [wire] to the node and finds out what became of it. The answer can
+  /// be lost on the way, so it asks for the transaction, and sends the same
+  /// bytes again if the node does not have it. That never pays twice.
+  ///
+  /// Throws a [ChronikV2Exception] only if the node refused the transaction and
+  /// does not have it. Throws [BroadcastConfirmationException] if there was no
+  /// clear answer: the node may have it.
+  Future<Uint8List> broadcastUntilKnown(
+    Uint8List wire,
+    Uint8List expectedTxid, {
+    int attempts = 3,
+  }) async {
+    for (var attempt = 1; ; attempt++) {
+      ChronikV2Exception? refusal;
+      try {
+        return await broadcastVerified(wire, expectedTxid);
+      } on ChronikV2Exception catch (error) {
+        if (error.isRefusal) refusal = error;
+      } catch (_) {
+        // No answer, or one that names another transaction.
+      }
+      try {
+        await tx(expectedTxid);
+        return expectedTxid;
+      } on ChronikV2Exception catch (error) {
+        if (error.statusCode == 404 && refusal != null) throw refusal;
+      } catch (_) {
+        // Still no answer.
+      }
+      if (attempt >= attempts) throw const BroadcastConfirmationException();
+      await Future<void>.delayed(Duration(seconds: attempt));
+    }
   }
 }
 

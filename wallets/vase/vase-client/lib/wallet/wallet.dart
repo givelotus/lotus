@@ -1009,30 +1009,23 @@ class Wallet {
     _PaymentReservation payment,
     Set<String> unspent,
   ) async {
-    if (!payment.accepted) return false;
     final wire = payment.wire;
-    if (wire == null) return !unspent.containsAll(payment.inputs!);
-    final id = Uint8List.fromList(HEX.decode(txid));
-    try {
-      await chronik.broadcastVerified(Uint8List.fromList(HEX.decode(wire)), id);
-      return false;
-    } catch (error) {
-      if (!_isRefusal(error)) return false;
+    if (wire == null) {
+      return payment.accepted && !unspent.containsAll(payment.inputs!);
     }
     try {
-      await chronik.tx(id);
+      await chronik.broadcastUntilKnown(
+        Uint8List.fromList(HEX.decode(wire)),
+        Uint8List.fromList(HEX.decode(txid)),
+        attempts: 1,
+      );
       return false;
-    } on ChronikV2Exception catch (error) {
-      return error.statusCode == 404;
+    } on ChronikV2Exception {
+      return true;
+    } catch (_) {
+      return false;
     }
   }
-
-  /// The node's explicit pre-acceptance rejection of a broadcast.
-  static bool _isRefusal(Object error) =>
-      error is ChronikV2Exception &&
-      error.statusCode == 400 &&
-      error.message != 'Invalid error response' &&
-      !error.message.toLowerCase().contains('already');
 
   V2SpendableCoin? _ownedOutput(
     V2ChronikUtxo output,
@@ -1394,7 +1387,19 @@ class Wallet {
     if (uncertain == null) return null;
     try {
       final txid = HEX.decode(uncertain.key);
-      final transaction = await client.tx(txid);
+      V2ChronikTx transaction;
+      try {
+        transaction = await client.tx(txid);
+      } on ChronikV2Exception catch (error) {
+        if (error.statusCode != 404) rethrow;
+        // The payment may never have arrived. This sends it again.
+        if (await _isLost(client, uncertain.key, uncertain.value, const {})) {
+          await _saveReservations({..._reservations}..remove(uncertain.key));
+          refreshBalanceLocal();
+          return null;
+        }
+        transaction = await client.tx(txid);
+      }
       final pending = _pendingFromIndex(transaction);
       final inputs = uncertain.value.inputs;
       if (inputs != null && !setEquals(inputs, pending.spent)) {
@@ -1422,7 +1427,8 @@ class Wallet {
     }
   }
 
-  /// Looks up an earlier payment without constructing or broadcasting one.
+  /// Looks up an earlier payment, and sends its bytes again if the node does not
+  /// have it. Never makes another payment.
   Future<String?> checkPendingPayment() async {
     if (_sending || _closed) throw const PendingPaymentException();
     _sending = true;
@@ -1611,7 +1617,7 @@ class Wallet {
           // The node's explicit pre-acceptance rejection is the only response
           // that permits a new attempt. Ambiguous or already-known responses
           // must reconcile before an unrelated send can proceed.
-          if (_isRefusal(error)) {
+          if (error.isRefusal) {
             await _saveReservations({..._reservations}..remove(txidHex));
             refreshBalanceLocal();
             rethrow;

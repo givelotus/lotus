@@ -552,6 +552,29 @@ test('a refused contract call gives its coins back, and a sent one keeps them', 
   });
 });
 
+test('a contract call whose answer is lost is sent when the node has it', async () => {
+  await withViteModules(async (mods) => {
+    const { NativeTransactionSubmissionError } = mods.chainTypesMod;
+    const { wallet, node, recipient, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    await wallet.estimateFee({ recipient, value: 1_000_000n });
+    indexer.broadcast = async () => { throw new Error('offline'); };
+    const call = (txid) => wallet.signAndBroadcastCoFundedTransaction({
+      selectedCoins: wallet.coins(),
+      changeAtoms: 0n,
+      nativeOutflowAtoms: 3_000_000n,
+      feeAtoms: 1_000n,
+      buildAndSign: () => ({ txid, txHash: txid, rawHex: '00', rawTx: Uint8Array.of(0) }),
+    });
+    node.stateOf = async () => 'pending';
+    const sent = await call('71'.repeat(32)).catch((err) => err);
+    assert.equal(sent.broadcast, true, 'the wallet does not say that the node has the call');
+    assert.equal(wallet.pendingSends().length, 1);
+    // Nobody can say: the user hears exactly that.
+    node.stateOf = async () => { throw new Error('offline'); };
+    await assert.rejects(() => call('72'.repeat(32)), (err) => err instanceof NativeTransactionSubmissionError);
+  });
+});
+
 test('a mined call that a reorg takes back gives its coins back', async () => {
   await withViteModules(async (mods) => {
     const { wallet, node, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);

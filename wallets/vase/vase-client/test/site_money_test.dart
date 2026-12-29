@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lotus_dart/chronik_v2.dart' show ChronikV2Exception;
 import 'package:lotus_dart/relay_connect.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
@@ -194,4 +195,61 @@ void main() {
       );
     },
   );
+
+  /// A wallet with one coin, and what the site hears about a call for 3 XPI.
+  Future<RelayRpcExecutionResult> lockOnBadNetwork() async {
+    chronik.confirmed.add(
+      coin(1, xpi * BigInt.from(5), keys.receiveKey.branchRoot),
+    );
+    final wallet = open();
+    await balance(wallet);
+    return lock(wallet, xpi * BigInt.from(3));
+  }
+
+  test('a call whose answer is lost is not reported as failed', () async {
+    chronik.loseBroadcastResponse = true;
+    var sent = false;
+    try {
+      sent = (await lockOnBadNetwork()).isOk;
+    } on ChronikV2Exception {
+      // The site hears this as a failure.
+    }
+    expect(chronik.mempool, hasLength(1));
+    expect(
+      sent,
+      isTrue,
+      reason: 'the phone says that a call failed, but the node has it',
+    );
+    expect(chronik.broadcasts, hasLength(1));
+  });
+
+  test('a call that did not arrive is sent again with the same bytes', () async {
+    chronik.loseBroadcastRequests = 1;
+    final result = await lockOnBadNetwork();
+    expect(result.isOk, isTrue, reason: result.errorMessage);
+    expect(chronik.mempool, hasLength(1));
+  });
+
+  test('without any answer the phone says that it does not know', () async {
+    chronik.loseBroadcastRequests = 99;
+    final result = await lockOnBadNetwork();
+    expect(result.isOk, isFalse);
+    expect(result.errorDataCode, 'SUBMISSION_UNKNOWN');
+    expect(result.errorMessage, contains('may still go through'));
+  });
+
+  test('a call that the node refuses says why', () async {
+    chronik.rejectBroadcast = 'txn-mempool-conflict';
+    await expectLater(
+      lockOnBadNetwork(),
+      throwsA(
+        isA<ChronikV2Exception>().having(
+          (error) => error.message,
+          'message',
+          contains('txn-mempool-conflict'),
+        ),
+      ),
+    );
+    expect(chronik.broadcasts, hasLength(1));
+  });
 }

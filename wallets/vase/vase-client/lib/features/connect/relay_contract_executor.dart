@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 
 import 'package:hex/hex.dart';
-import 'package:lotus_dart/chronik_v2.dart' show VerifiedChronikBroadcast;
+import 'package:lotus_dart/chronik_v2.dart'
+    show BroadcastConfirmationException, VerifiedChronikBroadcast;
 import 'package:lotus_dart/relay_connect.dart';
 import 'package:lotus_dart/v2.dart';
 import 'package:vase/config/constants.dart' as constants;
@@ -1071,7 +1072,16 @@ class RelayContractCallExecutor {
           dataCode: 'INTERNAL_ERROR',
         );
       }
-      await broadcaster(finalized.wire, finalized.txid);
+      try {
+        await broadcaster(finalized.wire, finalized.txid);
+      } on BroadcastConfirmationException {
+        throw const _ContractCallRejection(
+          'Vase sent this, but the network did not answer. It may still go '
+          'through. Look on the site before you try again.',
+          errorCode: -32603,
+          dataCode: 'SUBMISSION_UNKNOWN',
+        );
+      }
     }
 
     return RelayRpcExecutionResult.ok(
@@ -1316,7 +1326,7 @@ class RelayContractCallExecutor {
     final chronik = wallet.chronik;
     if (chronik == null) return null;
     return (Uint8List wire, Uint8List expectedTxid) =>
-        chronik.broadcastVerified(wire, expectedTxid);
+        chronik.broadcastUntilKnown(wire, expectedTxid);
   }
 
   /// The rate that the node asks for now. A call with any other rate is refused.
