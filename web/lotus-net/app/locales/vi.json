@@ -2435,7 +2435,9 @@
     "publishPrefix": "Công bố trang liên kết Công dân của tôi tại ",
     "showReceiveAddressLabel": "Hiển thị địa chỉ nhận Lotus đã liên kết (các nút Thanh toán bằng XPI & Mở trong Vase)",
     "saving": "Đang lưu…",
-    "saveButton": "Lưu trang liên kết",
+    "cardGroup": "Trên thẻ của bạn",
+    "pageGroup": "Trên trang công khai của bạn",
+    "saveButton": "Lưu thẻ và trang",
     "openPublicPage": "Mở trang công khai của tôi ↗",
     "status": {
       "savedPublic": "Đã lưu! Quét mã QR trên thẻ của bạn giờ sẽ mở {url}",
