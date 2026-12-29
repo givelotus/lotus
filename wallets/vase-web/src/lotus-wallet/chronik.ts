@@ -117,6 +117,8 @@ export interface LotusIndexer extends LotusCoinReader {
   getAssetMetadata?(tokenId: string): Promise<LotusAssetMetadataRecord | undefined>;
   /** The transfer rules root that a mined mint of the token demands on every coin, if it does. */
   tokenMintRules?(tokenId: string): Promise<string | undefined>;
+  /** The mined transactions that made coins of the token under these transfer rules, the oldest first when it can. */
+  transactionsUnderRules?(tokenId: string, rulesRoot: string): AsyncIterable<Uint8Array>;
   /** Return outputs of a confirmed transaction for deterministic contract recovery. */
   listTransactionOutputs?(txid: string): Promise<readonly LotusTxOutputSummary[]>;
   /** Look up an output (confirmed or mempool) by branch root + outpoint. */
@@ -261,12 +263,12 @@ export function chronikLotusIndexer(params: {
     kind: "utxos" | "outputs",
     roots: readonly string[],
     pageSize: number,
-    snapshot?: Snapshot
+    snapshot?: Snapshot,
+    maxPages = 100 * Math.max(1, roots.length)
   ) {
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let { view, token } = snapshot ?? {};
-    const maxPages = 100 * Math.max(1, roots.length);
     for (let page = 0; page < maxPages; page++) {
       const query = { anyBranch: [...roots], pageSize, ...(cursor ? { cursor } : {}) };
       const opts = { snapshotToken: token, signal: snapshot?.signal };
@@ -938,6 +940,37 @@ export function chronikLotusIndexer(params: {
           script?.includes(root) &&
           coins.every((o) => o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === root)))
       );
+    },
+    async *transactionsUnderRules(tokenId, rulesRoot) {
+      if (!hash.test(tokenId) || !hash.test(rulesRoot)) return;
+      const raw = async (txid: string) =>
+        fromHex((await chronik.rawTx(chronik.coreHashFromDigest(txid))).rawTx);
+      // The pages are not in the order of the chain. The oldest transaction so far goes first: rules
+      // start with the oldest one, and later there can be many thousands.
+      const later = new Map<string, bigint>();
+      const seen = new Set<string>();
+      let oldest: bigint | undefined;
+      for await (const page of nativePages("outputs", [rulesRoot], 100, undefined, Infinity)) {
+        const made = page.items
+          .map(({ record }): LotusOutputRecord => record)
+          .filter(
+            (o) =>
+              o.creation && o.hasToken && o.tokenId === tokenId && o.value > 0n && !o.isBurn &&
+              o.paths.every((path) => path.length > 1 && path.some((i) => o.branches[i] === rulesRoot))
+          )
+          .sort((a, b) => Number(a.creation!.height - b.creation!.height));
+        for (const { txid, creation } of made) {
+          if (seen.has(txid)) continue;
+          seen.add(txid);
+          if (oldest !== undefined && creation!.height > oldest) {
+            later.set(txid, creation!.height);
+            continue;
+          }
+          oldest = creation!.height;
+          yield await raw(txid);
+        }
+      }
+      for (const [txid] of [...later].sort((a, b) => Number(a[1] - b[1]))) yield await raw(txid);
     },
     async listTransactionOutputs(txid) {
       if (!hash.test(txid)) return [];

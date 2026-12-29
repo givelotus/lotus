@@ -1256,21 +1256,17 @@ class RelayContractCallExecutor {
 
   /// Whether coins of [tokenId] really carry the transfer rules [rulesRoot].
   /// A coin does not prove it: the holder of any coin without rules can move it
-  /// under a branch of their own next to the user's. The mint proves it. A token
-  /// that is minted under rules keeps them, or upgrades them as they allow; the
-  /// standard rules allow no other. The standard rules need nobody's signature,
-  /// so they are always safe to use.
+  /// under a branch of their own next to the user's. See
+  /// [ChronikV2Client.tokenHasTransferRules]. The standard rules need nobody's
+  /// signature, so they are always safe to use.
   Future<bool> _tokenHasTransferRules(
     Wallet wallet,
     String tokenId,
     String rulesRoot,
-  ) async {
-    if (rulesRoot == universalStandardTransferRulesRootHex) return true;
-    final minted = await wallet.chronik?.tokenMintRules(tokenId);
-    return minted != null &&
-        (minted == rulesRoot ||
-            minted != universalStandardTransferRulesRootHex);
-  }
+  ) async =>
+      rulesRoot == universalStandardTransferRulesRootHex ||
+      await (wallet.chronik?.tokenHasTransferRules(tokenId, rulesRoot) ??
+          Future.value(false));
 
   RelayCoinResolver? _chronikCoinResolver(Wallet wallet) {
     final chronik = wallet.chronik;

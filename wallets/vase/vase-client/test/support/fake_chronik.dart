@@ -55,6 +55,10 @@ class FakeChronik {
   final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
 
+  /// Coins that `/branches/outputs` lists, and transactions by transaction ID.
+  final outputHistory = <FakeCoin>[];
+  final rawTransactions = <String, Uint8List>{};
+
   /// By token ID.
   final assetMints = <String, FakeAssetMint>{};
   FakeChronik({V2Network? network})
@@ -118,6 +122,9 @@ class FakeChronik {
         for (final root in roots)
           for (final entry in explorerHistory[root] ?? const [])
             _historyMapToMatch(entry),
+        for (final coin in outputHistory)
+          if (coin.output.branches.any((b) => roots.contains(HEX.encode(b))))
+            BranchMatch(record: _record(coin)),
       ];
       final resp = BranchQueryResponse(
         snapshotToken: 'aabb',
@@ -236,6 +243,12 @@ class FakeChronik {
           ),
         );
         return http.Response.bytes(tx.writeToBuffer(), 200);
+      }
+    }
+
+    for (final MapEntry(key: txid, value: wire) in rawTransactions.entries) {
+      if (path == '/raw-tx/${formatRpcHash(HEX.decode(txid))}') {
+        return http.Response.bytes(RawTx(rawTx: wire).writeToBuffer(), 200);
       }
     }
 

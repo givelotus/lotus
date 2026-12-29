@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { createSSRApp } from 'vue';
@@ -6,12 +7,14 @@ import { renderToString } from 'vue/server-renderer';
 import {
   LOTUS_REGTEST,
   decodeLotusTransaction,
+  encodeLotusTransaction,
   lotusBranchLeaf,
   lotusTransactionIdentities,
 } from '@givelotus/nakamoto/lotus';
 import { deriveSlip13Identity } from '@givelotus/browser-connect/wallet';
 import { schnorr } from '@noble/curves/secp256k1';
-import { lotusHolderWalletProgram } from '../src/lotus-wallet/transfer-rules.js';
+import { blake3 } from '@noble/hashes/blake3';
+import * as transferRules from '../src/lotus-wallet/transfer-rules.js';
 import {
   BROWSER_CONNECT_PROTOCOL,
   LOTUS_REGTEST_CAIP2,
@@ -104,7 +107,39 @@ async function withViteModules(fn) {
   }
 }
 
-function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = new Map()) {
+const GOVERNANCE = new Uint8Array(32).fill(77);
+
+/** The transaction that moves a coin of `tokenId` from the std `UpgradableRules` to `newRules`, as governance signed it. */
+function upgradeTransaction(rules, tokenId, newRules, { secret = GOVERNANCE, method = 'upgrade_contract' } = {}) {
+  const version = Uint8Array.of(1, ...new Uint8Array(15));
+  const values = {
+    new_rules: hexToUint8(newRules),
+    upgrade_version: version,
+    gov_sig: schnorr.sign(blake3(Buffer.concat([hexToUint8(tokenId + newRules), version.subarray(0, 8)])), secret, new Uint8Array(32)),
+  };
+  const { scriptHex, proof, args } = rules.methods.find((m) => m.name === method);
+  return encodeLotusTransaction(LOTUS_REGTEST, {
+    lock: { kind: 0, value: 0n },
+    inputs: [
+      {
+        kind: 'spend',
+        prevTxid: new Uint8Array(32).fill(3),
+        prevIndex: 0,
+        sequence: 0xffffffff,
+        pathIndex: 0,
+        witnesses: [{ script: hexToUint8(scriptHex), siblings: proof.map(hexToUint8), arguments: args.map((a) => values[a.name]) }],
+      },
+    ],
+    outputs: [{ value: 7000n, tokenId: hexToUint8(tokenId), branches: [hexToUint8(newRules), new Uint8Array(32).fill(4)], paths: [[0, 1]] }],
+  });
+}
+
+const upgradableRules = async (secret = GOVERNANCE) =>
+  (await import('@givelotus/compiler/std')).compileStandardContract('std/tokens/upgradable-rules', {
+    governance: uint8ToHex(schnorr.getPublicKey(secret)),
+  }).artifact;
+
+function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = new Map(), underRules = new Map()) {
   const broadcasted = [];
   return {
     broadcasted,
@@ -133,6 +168,9 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = n
     async tokenMintRules(tokenId) {
       return mintRules.get(tokenId);
     },
+    async *transactionsUnderRules(tokenId, rules) {
+      yield* underRules.get(rules) ?? [];
+    },
     async transactionState(txid) {
       return txOutputsByTxid.has(txid) ? 'confirmed' : 'unknown';
     },
@@ -144,12 +182,12 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = n
 
 async function createFundedWallet(
   { walletMod, networkMod },
-  { nativeCoins = [5_000_000n], tokenCoins = [], seedByte = 7, txOutputsByTxid = new Map(), mintRules } = {},
+  { nativeCoins = [5_000_000n], tokenCoins = [], seedByte = 7, txOutputsByTxid = new Map(), mintRules, underRules } = {},
 ) {
   const seed = new Uint8Array(64).fill(seedByte);
   const checkpoint = { height: 1, hash: '11'.repeat(32) };
   const utxosByRoot = new Map();
-  const indexer = makeMockIndexer(utxosByRoot, txOutputsByTxid, mintRules);
+  const indexer = makeMockIndexer(utxosByRoot, txOutputsByTxid, mintRules, underRules);
   const store = walletMod.memoryLotusWalletStore();
 
   const wallet = await walletMod.LotusWallet.create({
@@ -1071,7 +1109,7 @@ contract HolderWallet<owner: PublicKey> {
       contract: 'HolderWallet',
       bindings: { HolderWallet: { owner: identityPubHex } },
     });
-    const expectedHolderProgram = lotusHolderWalletProgram(hexToUint8(identityPubHex));
+    const expectedHolderProgram = transferRules.lotusHolderWalletProgram(hexToUint8(identityPubHex));
     const expectedHolderRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, expectedHolderProgram));
     assert.equal(holderArt.policy.root, expectedHolderRoot, 'HolderWallet compiled root must match lotusHolderWalletProgram');
 
@@ -1304,7 +1342,7 @@ test('SLIP-13 origin identity key enforces strict per-origin isolation (blocks c
 
     // 4. End-to-end intent fulfillment: evilOrigin submitting a contractCall that tries to cancel
     //    padmaOrigin's LimitOrder MUST be refused by the wallet BEFORE any approval prompt!
-    const holderRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(padmaPub))));
+    const holderRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, transferRules.lotusHolderWalletProgram(hexToUint8(padmaPub))));
     const orderArt = compileContract(TOKEN_LIMIT_ORDER_SOURCE, {
       contract: 'TokenLimitOrder',
       bindings: {
@@ -1466,7 +1504,7 @@ test('W9.2: no-input contractCall funds ruled token sell order ([R, orderRoot]) 
     const makerPub = makerId.pubkey.toLowerCase();
     makerId.dispose();
     const makerPayoutRoot = uint8ToHex(
-      lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(makerPub))),
+      lotusBranchLeaf(LOTUS_REGTEST, transferRules.lotusHolderWalletProgram(hexToUint8(makerPub))),
     );
 
     // Token sell order: maker sells 500,000 TOK for 5,000,000 XPI (quote_token = 00..00 for native XPI?
@@ -2003,9 +2041,8 @@ contract OwnRules<version: Bytes32> {
     for out in tx.outputs { if out.token_id == this.coin.token_id { require(out.requires_branch(this.root)); } }
   }
 }`;
-    const [oldRules, newRules] = ['01', '02'].map((v) =>
-      compileContract(RULES, { contract: 'OwnRules', bindings: { OwnRules: { version: v.repeat(32) } } }),
-    );
+    const oldRules = await upgradableRules();
+    const newRules = compileContract(RULES, { contract: 'OwnRules', bindings: { OwnRules: { version: '02'.repeat(32) } } });
     const OLD = oldRules.policy.root;
     const NEW = newRules.policy.root;
     assert.notEqual(OLD, NEW);
@@ -2019,7 +2056,8 @@ contract OwnRules<version: Bytes32> {
         [shopTxid, [{ outIdx: 0, value, tokenId: T, branches: [buyUnder, shop.policy.root], paths: [[0, 1]] }]],
       ]);
       const mintRules = new Map(buyUnder ? [[T, OLD]] : []);
-      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid, mintRules });
+      const underRules = new Map([[NEW, [upgradeTransaction(oldRules, T, NEW)]]]);
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid, mintRules, underRules });
       const prepared = await contractCallMod.prepareVerifiedContractCall({
         intent: {
           artifact: shop,
@@ -2175,7 +2213,7 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
     const T = 'c8'.repeat(32);
     const asset = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, T);
 
-    const run = async ({ held, listed, mintedUnder }) => {
+    const run = async ({ held, listed, mintedUnder, underRules }) => {
       const lockTxid = 'e3'.repeat(32);
       const baitTxid = 'e4'.repeat(32);
       const txOutputsByTxid = new Map([
@@ -2186,6 +2224,7 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
         tokenCoins: held.map(([value, rules]) => ({ value, tokenId: T, ...(rules ? { transferRulesRoot: rules } : {}) })),
         txOutputsByTxid,
         mintRules: new Map(mintedUnder ? [[T, mintedUnder]] : []),
+        underRules: new Map(underRules),
       });
       const origin = 'https://shop.test';
       await f.wallet.watchOriginIdentity(origin);
@@ -2222,12 +2261,32 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
     };
 
     const R = mods.walletMod.UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+    const [old, next] = [await upgradableRules(), await upgradableRules(new Uint8Array(32).fill(78))];
+    const [OLD, NEXT] = [old.policy.root, next.policy.root];
+    const letGo = upgradeTransaction(old, T, TOLL, { method: 'transfer' });
+    const bait = { held: [[1n, TOLL]], mintedUnder: OLD };
     const cases = [
       ['the user holds only the bait', { held: [[1n, TOLL]] }, 'none'],
       ['the page lists the bait as an input', { held: [[1000n]], listed: true }, 'none'],
       ['a token minted under the standard rules', { held: [[1n, TOLL]], mintedUnder: R }, 'none'],
       ['a token that is minted under these rules', { held: [[1n, TOLL]], mintedUnder: TOLL }, TOLL],
-      ['a token that upgraded to these rules', { held: [[1n, TOLL]], mintedUnder: 'c9'.repeat(32) }, TOLL],
+      ['a token that upgraded to these rules', { ...bait, underRules: [[TOLL, [letGo, upgradeTransaction(old, T, TOLL)]]] }, TOLL],
+      ['a token that upgraded to them in two steps', {
+        ...bait,
+        underRules: [
+          [TOLL, [upgradeTransaction(next, T, TOLL, { secret: new Uint8Array(32).fill(78) })]],
+          [NEXT, [upgradeTransaction(old, T, NEXT)]],
+        ],
+      }, TOLL],
+      ['a token whose own rules let the coins go', { ...bait, underRules: [[TOLL, [letGo]]] }, 'none'],
+      ['the same, the bait is listed as an input', { ...bait, underRules: [[TOLL, [letGo]]], listed: true }, 'none'],
+      ['a token that upgraded to rules that let the coins go', {
+        ...bait,
+        underRules: [[TOLL, [upgradeTransaction(next, T, TOLL, { method: 'transfer' })]], [NEXT, [upgradeTransaction(old, T, NEXT)]]],
+      }, 'none'],
+      ['an upgrade that somebody else signed', { ...bait, underRules: [[TOLL, [upgradeTransaction(old, T, TOLL, { secret: new Uint8Array(32).fill(9) })]]] }, 'none'],
+      ['an upgrade of another token', { ...bait, underRules: [[TOLL, [upgradeTransaction(old, 'c9'.repeat(32), TOLL)]]] }, 'none'],
+      ['rules of the shop that name themselves', { ...bait, underRules: [[TOLL, [upgradeTransaction(next, T, TOLL, { secret: new Uint8Array(32).fill(78) })]]] }, 'none'],
       ['such a token, the coin is listed as an input', { held: [[1n, TOLL]], listed: true, mintedUnder: TOLL }, TOLL],
     ];
     const got = [];
@@ -2238,6 +2297,25 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
     }
     assert.deepEqual(got, cases.map(([label, , wanted]) => [label, [wanted]]));
   });
+});
+
+test('Vase Web and Vase Mobile read a signed upgrade of transfer rules alike', async () => {
+  const fixture = new URL('../../../sdk/dart/test/fixtures/v2/transfer_rules_upgrade.json', import.meta.url);
+  const vector = JSON.parse(fs.readFileSync(fixture, 'utf8'));
+  const rules = await upgradableRules();
+  const { tokenId, newRules } = vector;
+  assert.deepEqual(vector, {
+    tokenId,
+    newRules,
+    oldRules: rules.policy.root,
+    upgrade: uint8ToHex(upgradeTransaction(rules, tokenId, newRules)),
+    transfer: uint8ToHex(upgradeTransaction(rules, tokenId, newRules, { method: 'transfer' })),
+  });
+  const read = (wire, token = tokenId, next = newRules) => transferRules.rulesReplacedBy(LOTUS_REGTEST, hexToUint8(wire), token, next);
+  assert.equal(read(vector.upgrade), vector.oldRules);
+  assert.equal(read(vector.transfer), undefined);
+  assert.equal(read(vector.upgrade, newRules), undefined);
+  assert.equal(read(vector.upgrade, tokenId, tokenId), undefined);
 });
 
 test('A stranger\'s coins of several tokens never stop a contract that takes them all', async () => {

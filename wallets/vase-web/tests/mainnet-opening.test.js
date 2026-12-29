@@ -370,7 +370,7 @@ test('the gateway serves mainnet under /mainnet beside testnet, and each path re
   assert.equal((await request(without, '/node-profile')).status, 200);
 });
 
-test('the gateway serves the asset events that prove the transfer rules of a token', async () => {
+test('the gateway serves the asset events and raw transactions that prove the transfer rules of a token', async () => {
   const asked = [];
   const gateway = createLiveGateway({ output: 'dist-live', hosted: true, networks: 'testnet', testnetProfileId: 'lotus-testnet',
     paymentMarker: '<meta>', readIdentity: async () => ({ network: 'test' }),
@@ -385,8 +385,10 @@ test('the gateway serves the asset events that prove the transfer rules of a tok
     await assert.rejects(client.explorerAssetEvents('ab'.repeat(32), page));
   }
   assert.deepEqual([...new Set(statuses)], [200], 'the wallet cannot read the mint of a token');
-  assert.match(asked.at(-1), /cursor=(?:ab){174}/);
-  for (const path of [asked[0] + '&other=1', asked[0].replace('/events', '/../x'), asked[0] + '/x']) {
+  await assert.rejects(client.rawTx('ab'.repeat(32)));
+  assert.equal(statuses.at(-1), 200, 'the wallet cannot read an upgrade of a token');
+  assert.match(asked.at(-2), /cursor=(?:ab){174}/);
+  for (const path of [asked[0] + '&other=1', asked[0].replace('/events', '/../x'), asked[0] + '/x', '/raw-tx/ab', `/raw-tx/${'ab'.repeat(32)}/x`]) {
     assert.equal((await request(gateway, '/api/v1/chronik' + path)).status, 404, path);
   }
 });

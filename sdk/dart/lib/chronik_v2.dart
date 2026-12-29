@@ -13,6 +13,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
@@ -29,6 +30,7 @@ import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
 import 'src/v2/signing_profiles.g.dart';
 import 'src/v2/transaction.dart';
+import 'src/v2/transfer_rules.dart';
 
 export 'src/chronik/chronik.pb.dart';
 export 'src/chronik/lotus_index.pb.dart';
@@ -752,6 +754,92 @@ class ChronikV2Client {
               ),
         )
         .firstOrNull;
+  }
+
+  /// Whether coins of [tokenIdHex] really carry the transfer rules [rulesRoot].
+  /// The mint proves it ([tokenMintRules]), and after it a chain of upgrades
+  /// that the old rules' own key signed ([rulesReplacedBy]). Rules of the token
+  /// that merely let the coins go, as a launch lock does, prove nothing about
+  /// the next ones.
+  Future<bool> tokenHasTransferRules(
+    String tokenIdHex,
+    String rulesRoot,
+  ) async {
+    final id = tokenIdHex.toLowerCase();
+    final minted = await tokenMintRules(id);
+    if (minted == null) return false;
+    final seen = <String>{};
+    Future<bool> prove(String root) async {
+      if (root == minted) return true;
+      if (!seen.add(root)) return false;
+      await for (final wire in _transactionsUnderRules(id, root)) {
+        final before = rulesReplacedBy(wire, id, root);
+        if (before != null && await prove(before)) return true;
+      }
+      return false;
+    }
+
+    return prove(rulesRoot.toLowerCase());
+  }
+
+  /// The mined transactions that made coins of the token under these rules.
+  /// The pages are not in the order of the chain. The oldest transaction so far
+  /// goes first: rules start with the oldest one, and later there can be many
+  /// thousands.
+  Stream<Uint8List> _transactionsUnderRules(String id, String root) async* {
+    Future<Uint8List> raw(List<int> txid) async => Uint8List.fromList(
+      pb.RawTx.fromBuffer(
+        await _protobuf('raw-tx/${formatRpcHash(txid)}'),
+      ).rawTx,
+    );
+    final later = <({List<int> txid, Int64 height})>[];
+    final seen = <String>{};
+    Int64? oldest;
+    li.BranchQueryResponse? page;
+    do {
+      final query = li.BranchQueryRequest(
+        anyBranch: [HEX.decode(root)],
+        pageSize: 100,
+        cursor: page?.nextCursor ?? '',
+      );
+      page = li.BranchQueryResponse.fromBuffer(
+        await _protobuf(
+          page == null
+              ? 'branches/outputs'
+              : 'branches/outputs?snapshot_token=${page.snapshotToken}',
+          body: query.writeToBuffer(),
+        ),
+      );
+      final made = [
+        for (final li.BranchMatch(record: coin) in page.items)
+          if (coin.hasCreation() &&
+              coin.hasToken &&
+              HEX.encode(coin.tokenId) == id &&
+              !coin.value.isZero &&
+              !coin.isBurn &&
+              coin.paths.every(
+                (path) =>
+                    path.indices.length > 1 &&
+                    path.indices.any(
+                      (i) => HEX.encode(coin.branches[i]) == root,
+                    ),
+              ))
+            (txid: coin.txid, height: coin.creation.height),
+      ]..sort((a, b) => a.height.compareTo(b.height));
+      for (final tx in made) {
+        if (!seen.add(HEX.encode(tx.txid))) continue;
+        if (oldest != null && tx.height > oldest) {
+          later.add(tx);
+          continue;
+        }
+        oldest = tx.height;
+        yield await raw(tx.txid);
+      }
+    } while (page.nextCursor.isNotEmpty);
+    later.sort((a, b) => a.height.compareTo(b.height));
+    for (final tx in later) {
+      yield await raw(tx.txid);
+    }
   }
 
   /// Read a [ChronikFeeQuote] from one status response.

@@ -1788,6 +1788,57 @@ void main() {
         // The mint of a token without rules, and of one that demands `toll`.
         final plainMint = Uint8List.fromList(const [0x75, 0x51]);
         final ruledMint = Uint8List.fromList([0x20, ...toll.root, 0x75, 0x51]);
+        // Rules that let the coins go later, as a launch lock does.
+        final lockRules = fixtureKey(67).branchRoot;
+        final lockMint = Uint8List.fromList([0x20, ...lockRules, 0x75, 0x51]);
+        // Rules that a governance key can replace, and the transaction that
+        // moves the shop's coin of such a token under `toll`.
+        final governance = fixtureKey(68);
+        final oldScript = Uint8List.fromList([
+          ...[0x20, ...governance.xOnlyPublicKey, 0x75, 0x51],
+        ]);
+        final oldRules = branchLeaf(oldScript);
+        final oldMint = Uint8List.fromList([0x20, ...oldRules, 0x75, 0x51]);
+        void replaceRules(Uint8List tokenId, {required bool signed}) {
+          final version = Uint8List(16)..[0] = 1;
+          final attested = blake3([
+            ...[...tokenId, ...toll.root, ...version.take(8)],
+          ]);
+          final moved = V2Output(
+            flags: 1,
+            value: BigInt.from(7000),
+            tokenId: tokenId,
+            branches: [toll.root, shop.root],
+            paths: [
+              [0, 1],
+            ],
+          );
+          final txid = branchLeaf([...tokenId, 1]);
+          fakeChronik.outputHistory
+            ..clear()
+            ..add(FakeCoin(txid, 0, moved, 11, 1));
+          fakeChronik.rawTransactions[HEX.encode(txid)] = V2Transaction(
+            inputs: [
+              V2Input.spend(
+                prevTxid: _hex('b5' * 32),
+                prevIndex: 0,
+                witnesses: [
+                  V2Witness(
+                    script: oldScript,
+                    arguments: [
+                      if (signed) ...[
+                        toll.root,
+                        version,
+                        governance.sign(attested, auxRand: Uint8List(32)),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ],
+            outputs: [moved],
+          ).encode();
+        }
 
         fakeChronik.confirmed.add(
           FakeCoin(
@@ -1803,12 +1854,16 @@ void main() {
         );
         await wallet.updateUtxosChronik();
 
-        for (final (label, mint, mintedUnder, wanted) in [
-          ('a token without rules', plainMint, null, 1),
-          ('an open mint used by the shop', plainMint, toll.root, 1),
-          ('a token with these rules', ruledMint, toll.root, 2),
+        for (final (label, mint, mintedUnder, signed, wanted) in [
+          ('a token without rules', plainMint, null, false, 1),
+          ('an open mint used by the shop', plainMint, toll.root, false, 1),
+          ('a token with these rules', ruledMint, toll.root, false, 2),
+          ('rules that let the coins go', lockMint, lockRules, false, 1),
+          ('rules left without an upgrade', oldMint, oldRules, false, 1),
+          ('rules that governance replaced', oldMint, oldRules, true, 2),
         ]) {
           final tokenId = branchLeaf(mint);
+          replaceRules(tokenId, signed: signed);
           V2Output coin(int value, List<Uint8List> branches) => V2Output(
             flags: 1,
             value: BigInt.from(value),
@@ -1825,7 +1880,7 @@ void main() {
             '${HEX.encode(baitTxid)}:0': coin(1, [toll.root, holder.root]),
           };
           fakeChronik.assetMints[HEX.encode(tokenId)] = FakeAssetMint(
-            _hex((identical(mint, plainMint) ? 'b3' : 'b4') * 32),
+            branchLeaf(tokenId),
             mint,
             [
               coin(8000, [?mintedUnder, fixtureKey(66).branchRoot]),

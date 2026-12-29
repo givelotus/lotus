@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { schnorr } from '@noble/curves/secp256k1';
+import { blake3 } from '@noble/hashes/blake3';
 import {
   LOTUS_NO_LOCK,
   LOTUS_REGTEST,
@@ -125,9 +126,9 @@ async function startRegtestNodeWithChronik() {
   };
 }
 
-function signAndEncode({ chain, inputs, resolvedCoins, outputs, signers }) {
+function signAndEncode({ chain, inputs, resolvedCoins, outputs, signers, lock = LOTUS_NO_LOCK }) {
   const tx = {
-    lock: LOTUS_NO_LOCK,
+    lock,
     inputs: inputs.map((inp) => ({
       ...inp,
       ...(inp.kind === 'spend'
@@ -470,7 +471,8 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       paths: [branches.map((_, i) => i)],
     });
     // One mined transaction of the stranger. `mint` is a token artifact when an output holds new tokens.
-    const send = async (outputs, mint) => {
+    // `move` spends the stranger's coin `[rules, stranger]`, the first output of an earlier one.
+    const send = async (outputs, mint, move) => {
       const block = await rpc('getblock', [blocks.shift(), 2]);
       const coinbase = decodeLotusTransaction(chain, hexToUint8(block.tx[0].hex));
       const spent = outputs.reduce((sum, o) => (o.tokenId ? sum : sum + o.value), 0n);
@@ -499,10 +501,23 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
                 },
               ]
             : []),
+          ...(move
+            ? [
+                {
+                  kind: 'spend',
+                  prevTxid: hexToUint8(move.from.wireTxid),
+                  prevIndex: 0,
+                  sequence: move.lock ? 0 : 0xffffffff,
+                  pathIndex: 0,
+                  witnesses: [move.witness, { script: program, siblings: [], arguments: [null] }],
+                },
+              ]
+            : []),
         ],
-        resolvedCoins: [coinbase.outputs[0], ...(mint ? [null] : [])],
+        lock: move?.lock,
+        resolvedCoins: [coinbase.outputs[0], ...(mint ? [null] : []), ...(move ? [move.coin] : [])],
         outputs: [...outputs, out(null, coinbase.outputs[0].value - spent - 500_000n, [stranger])],
-        signers: [[secret], []],
+        signers: [[secret], ...(mint ? [[]] : []), [null, secret]],
       });
       await rpc('sendrawtransaction', [tx.rawHex]);
       await mine();
@@ -626,13 +641,42 @@ token Ruled<rules: BranchRoot> {
     for out in tx.outputs { if out.token_id == this.root { require(out.requires_branch(rules)); } }
   }
 }`;
+    // Rules of the token itself that let the coins go: a launch lock, and rules without any condition.
+    const launchLock = compileContract(
+      `pragma edition "2026.2";
+pragma optimizer "v2";
+contract LaunchLock<until: Int> {
+  function transfer() { for out in tx.outputs { if out.token_id == this.coin.token_id { require(out.requires_branch(this.root)); } } }
+  function open() { require(check_lock(1, until)); }
+}`,
+      { contract: 'LaunchLock', bindings: { LaunchLock: { until: 100n } } },
+    );
+    const noRules = compileContract(
+      'pragma edition "2026.2";\npragma optimizer "v2";\ncontract NoRules { function transfer() { require(this.coin.value > 0); } }',
+      { contract: 'NoRules', bindings: {} },
+    );
+    const governance = new Uint8Array(32).fill(77);
+    const [upgradable, upgraded] = [governance, secret].map(
+      (key) =>
+        compileStandardContract('std/tokens/upgradable-rules', { governance: uint8ToHex(schnorr.getPublicKey(key)) }).artifact,
+    );
+    const witness = (artifact, name, values = {}) => {
+      const { scriptHex, proof, args } = artifact.methods.find((m) => m.name === name);
+      return { script: hexToUint8(scriptHex), siblings: proof.map(hexToUint8), arguments: args.map((a) => values[a.name]) };
+    };
     const openToken = compileContract(OPEN_MINT_TOKEN_SRC.replace('amount > 0', 'amount > 7'), { contract: 'TestA5Token', bindings: {} });
     const ruledToken = compileContract(ruledSource, { contract: 'Ruled', bindings: { Ruled: { rules: TOLL } } });
-    for (const [i, [label, token, wanted]] of [
+    for (const [i, [label, token, wanted, { minted, next, sold = toll } = {}]] of [
       ['a token without rules', openToken, 1],
       ['a token minted under these rules', ruledToken, 2],
+      ['a token whose launch lock has ended', null, 1, { minted: launchLock }],
+      ['a token that upgraded to rules without any condition', null, 1, { minted: upgradable, next: noRules }],
+      ['a token that upgraded to new rules', null, 2, { minted: upgradable, next: upgraded, sold: upgraded }],
     ].entries()) {
-      const tokenId = token.policy.root;
+      const ruled = minted && compileContract(ruledSource.replace('amount > 9', `amount > ${10 + i}`), {
+        contract: 'Ruled', bindings: { Ruled: { rules: minted.policy.root } },
+      });
+      const tokenId = (token ?? ruled).policy.root;
       const { paymentCodeApi: _unused, ...indexer } = chronikLotusIndexer({ url: node.chronikUrl });
       const wallet = await LotusWallet.create({
         chainIdentifier: 'lotus-regtest',
@@ -645,8 +689,31 @@ token Ruled<rules: BranchRoot> {
       const addr = (await wallet.getReceiveAddress()).raw;
       const root = net.lotusAddressRoot('regtest', addr);
       await send([out(tokenId, 0n, [stranger])]); // an event of the token before its first mint
-      const lock = await send([out(null, 50_000_000n, [root]), out(tokenId, 7_000n, [TOLL, shop.policy.root])], token);
-      await send([out(tokenId, 10n, [TOLL, root])], token);
+      const SOLD = sold.policy.root;
+      const goods = [out(null, 50_000_000n, [root]), out(tokenId, 7_000n, [SOLD, shop.policy.root])];
+      let lock;
+      if (minted) {
+        // The stranger's own coins leave the rules, or go into the next ones as governance signed it.
+        let coin = out(tokenId, 9_000n, [minted.policy.root, stranger]);
+        let from = await send([coin], ruled);
+        if (next) {
+          const version = Uint8Array.of(1, ...new Uint8Array(15));
+          const newRules = hexToUint8(next.policy.root);
+          const attested = blake3(Buffer.concat([hexToUint8(tokenId), newRules, version.subarray(0, 8)]));
+          const values = { new_rules: newRules, upgrade_version: version, gov_sig: schnorr.sign(attested, governance) };
+          const to = out(tokenId, 9_000n, [next.policy.root, stranger]);
+          from = await send([to], null, { from, coin, witness: witness(minted, 'upgrade_contract', values) });
+          coin = to;
+        }
+        lock = await send(
+          [...goods, out(tokenId, 10n, [SOLD, root]), out(tokenId, 1_990n, next === sold ? [SOLD, stranger] : [stranger])],
+          null,
+          { from, coin, witness: witness(next ?? minted, next ? 'transfer' : 'open'), ...(next ? {} : { lock: { kind: 1, value: 100n } }) },
+        );
+      } else {
+        lock = await send(goods, token);
+        await send([out(tokenId, 10n, [TOLL, root])], token);
+      }
       const prepared = await prepareVerifiedContractCall({
         intent: {
           artifact: shop,
@@ -656,7 +723,7 @@ token Ruled<rules: BranchRoot> {
             {
               prevTxid: lock.rpcTxid,
               prevIndex: 1,
-              spend: { path: [0, 1], witnesses: [{ artifact: toll, method: 'sell', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] },
+              spend: { path: [0, 1], witnesses: [{ artifact: sold, method: sold === toll ? 'sell' : 'transfer', args: {} }, { artifact: shop, method: 'take', args: { n: 1 } }] },
             },
           ],
           outputs: [

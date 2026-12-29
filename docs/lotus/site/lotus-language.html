@@ -3177,6 +3177,7 @@ token StatefulToken&lt;issuer: PublicKey&gt; {
 }</code></pre>
 <h4 id="17-upgradablerules-in-place-token-contract-upgrade-same-token-id">17. <code>UpgradableRules</code> — In-Place Token Contract Upgrade (Same <code>token_id</code>)</h4>
 <p>Instead of burning an old token ID to mint a replacement asset, a token can keep its exact <code>token_id</code> and upgrade its governing rules covenant in place. Governance signs <strong>one</strong> reusable off-chain <code>checkdatasig</code> attestation over <code>blake3(token_id || new_rules || upgrade_version)</code>, and any holder can asynchronously migrate their UTXOs to <code>new_rules</code> alongside their wallet signature while conserving supply and wallet ownership.</p>
+<p>A wallet keeps the new rules on the tokens a user buys only after it finds this attestation in a mined transaction, signed by a key in the old rules' script. Rules that upgrade in another way still work on chain, but a wallet cannot tell their upgrade from a coin that somebody moved under rules of their own, so it leaves the new rules off and the contract refuses the purchase.</p>
 <p><em>(Compile-verified source: <code>tools/lotus-compiler/examples/gallery/upgradable-token-rules.lotus</code>.)</em></p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;

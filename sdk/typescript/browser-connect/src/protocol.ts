@@ -3404,7 +3404,8 @@ export interface TokenRulesCoinLike {
  *
  * Rules other than the universal ones are only a guess: the holder of any coin
  * without rules can move it under a branch of their own next to the user's. Use
- * them for the user's outputs only if the token's mint demands them.
+ * them for the user's outputs only if the token's mint, or an upgrade that its
+ * rules signed, demands them.
  */
 export function inferTokenTransferRulesRoot(
   coin: TokenRulesCoinLike | null | undefined,

@@ -15,6 +15,7 @@ import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   lotusHolderWalletProgram,
   chooseTokenCoins,
+  rulesReplacedBy,
 } from "./transfer-rules.js";
 import {
   deriveSlip13Identity,
@@ -794,7 +795,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   readonly networkId: string;
   private coinList: LotusCoin[] = [];
   /** Transfer rules that tokens were minted under, by token ID. A token ID commits to its mint. */
-  private readonly mintRules = new Map<string, string>();
+  private readonly tokenRules = new Map<string, Set<string>>();
   private pendingPaymentCodeWatchRoots: readonly string[] = [];
   private coinSnapshotIdentity?: string;
   private unresolved: NativeTransactionSubmissionError | undefined;
@@ -2166,18 +2167,37 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   /**
    * Whether coins of `tokenId` really carry the transfer rules `rulesRoot`. A coin does not prove it:
    * the holder of any coin without rules can move it under a branch of their own next to the user's.
-   * The mint proves it. A token that is minted under rules keeps them, or upgrades them as they allow;
-   * the standard rules allow no other. The standard rules need nobody's signature, so they are always
-   * safe to use.
+   * The mint proves it, and after it a chain of upgrades that the old rules' own key signed
+   * (`rulesReplacedBy`). Rules of the token that merely let the coins go, as a launch lock does, prove
+   * nothing about the next ones. The standard rules need nobody's signature, so they are always safe.
    */
   async tokenHasTransferRules(tokenId: string, rulesRoot: string): Promise<boolean> {
     const rules = rulesRoot.toLowerCase();
     if (rules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT) return true;
     const normalized = normalizeTokenIdHex(tokenId);
-    const minted = this.mintRules.get(normalized) ?? (await this.indexer.tokenMintRules?.(normalized));
-    if (!minted) return false;
-    this.mintRules.set(normalized, minted);
-    return minted === rules || minted !== UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT;
+    let known = this.tokenRules.get(normalized);
+    if (!known) {
+      const minted = await this.indexer.tokenMintRules?.(normalized);
+      if (!minted) return false;
+      known = new Set([minted]);
+      this.tokenRules.set(normalized, known);
+    }
+    const proven = known;
+    const seen = new Set<string>();
+    const prove = async (root: string): Promise<boolean> => {
+      if (proven.has(root)) return true;
+      if (seen.has(root) || !this.indexer.transactionsUnderRules) return false;
+      seen.add(root);
+      for await (const raw of this.indexer.transactionsUnderRules(normalized, root)) {
+        const before = rulesReplacedBy(this.chain, raw, normalized, root);
+        if (before && (await prove(before))) {
+          proven.add(root);
+          return true;
+        }
+      }
+      return false;
+    };
+    return prove(rules);
   }
 
   /**

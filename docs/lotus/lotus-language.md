@@ -1815,6 +1815,8 @@ token StatefulToken<issuer: PublicKey> {
 
 Instead of burning an old token ID to mint a replacement asset, a token can keep its exact `token_id` and upgrade its governing rules covenant in place. Governance signs **one** reusable off-chain `checkdatasig` attestation over `blake3(token_id || new_rules || upgrade_version)`, and any holder can asynchronously migrate their UTXOs to `new_rules` alongside their wallet signature while conserving supply and wallet ownership.
 
+A wallet keeps the new rules on the tokens a user buys only after it finds this attestation in a mined transaction, signed by a key in the old rules' script. Rules that upgrade in another way still work on chain, but a wallet cannot tell their upgrade from a coin that somebody moved under rules of their own, so it leaves the new rules off and the contract refuses the purchase.
+
 *(Compile-verified source: `tools/lotus-compiler/examples/gallery/upgradable-token-rules.lotus`.)*
 
 ```lotus

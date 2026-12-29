@@ -2,6 +2,11 @@
 // and PadmaSwap Profile A HolderWallet<owner: PublicKey> spend template helpers.
 // Lives in a plain JS module so both Vite-bundled TypeScript (`wallet.ts`, `network.ts`)
 // and Node-loaded modules (`contract-call.js`) share one source of truth.
+import { schnorr } from '@noble/curves/secp256k1';
+import { blake3 } from '@noble/hashes/blake3';
+import { bytesToHex, concatBytes, hexToBytes } from '@noble/hashes/utils';
+import { decodeLotusTransaction, lotusBranchLeaf, lotusBranchProofRoot } from '@givelotus/nakamoto/lotus';
+
 export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
   '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
@@ -61,6 +66,40 @@ export function chooseTokenCoins(coins, needed = 0n, fits = () => true) {
     choices.find((choice) => coinsNeeded(choice.coins) < Infinity) ??
     (plain.length === 1 ? under(plain[0]) : together)
   );
+}
+
+/**
+ * The transfer rules that this transaction replaces with `rules` for the token, or undefined.
+ *
+ * A coin that leaves its old rules proves nothing: rules may let the coins go, and then the holder moves
+ * them under any branch. Only a signature by a key that the old rules name does, over
+ * `blake3(token_id || new_rules || num2bin(version, 8))`: the attestation of `UpgradableRules`
+ * (`tools/lotus-compiler/std/tokens/upgradable-token-rules.lotus`).
+ *
+ * @param {import('@givelotus/nakamoto/lotus').LotusChainDescriptor} chain
+ * @param {Uint8Array} rawTransaction
+ * @param {string} tokenId
+ * @param {string} rules
+ * @returns {string | undefined}
+ */
+export function rulesReplacedBy(chain, rawTransaction, tokenId, rules) {
+  const subject = hexToBytes(tokenId + rules);
+  const signs = (signature, version, script) => {
+    const message = blake3(concatBytes(subject, version.subarray(0, 8)));
+    return script.some(
+      (op, i) => op === 0x20 && i + 33 <= script.length && schnorr.verify(signature, message, script.subarray(i + 1, i + 33)),
+    );
+  };
+  for (const input of decodeLotusTransaction(chain, rawTransaction).inputs) {
+    for (const { script, siblings, arguments: args } of input.kind === 'spend' ? input.witnesses : []) {
+      const signatures = args.filter((arg) => arg.length === 64);
+      const versions = args.filter((arg) => arg.length === 16);
+      if (signatures.some((signature) => versions.some((version) => signs(signature, version, script)))) {
+        return bytesToHex(lotusBranchProofRoot(chain, lotusBranchLeaf(chain, script), siblings));
+      }
+    }
+  }
+  return undefined;
 }
 
 /**
