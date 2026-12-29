@@ -134,9 +134,8 @@ export function ReceiveView({ app, state }) {
 }
 
 function RequestModal({ app, profile, req, onClose }) {
-  const fmt = profile.addressFormat;
-  const uri = buildUri(req, fmt);
-  const qrText = buildUri(req, fmt, { qr: true });
+  const uri = buildUri(req);
+  const qrText = buildUri(req, { qr: true });
   const base = `payment-request-${req.address.replace(/^[a-z]+:/, '').slice(0, 12)}`;
   return html`
     <${Modal} title=${req.kind === 'address' ? 'Receiving address' : 'Payment request'} onClose=${onClose}>

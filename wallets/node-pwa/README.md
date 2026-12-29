@@ -40,6 +40,13 @@ an already-unlocked wallet unlocked. Passphrases are cleared and never saved;
 a relock failure is shown explicitly. Forms and signatures are not stored in
 browser history or local storage.
 
+## Payment requests
+
+Requests are `lotus:<address>?amount=…&label=…&message=…` on Lotus and
+`ecash:…` (the address prefix) on eCash; Pay to accepts both, and the older
+`xpi:` form. `test/fixtures/payment_uris.json` is read by this app's tests and by
+the parsers in the Dart SDK and Vase Web, so the wallets cannot drift apart.
+
 ## Status of the daemon side
 
 Node builds containing the PWA integration serve this app under `/wallet/`,
