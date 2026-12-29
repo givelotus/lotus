@@ -366,6 +366,18 @@
 <td>15</td>
 <td>37</td>
 </tr>
+<tr>
+<td>Shortest coin life (<a href="monetary.html#coin-expiry">coin expiry</a>)</td>
+<td>262,980 blocks</td>
+<td>262,980 blocks</td>
+<td>1,000 blocks</td>
+</tr>
+<tr>
+<td>Longest coin life</td>
+<td>21,024,000 blocks</td>
+<td>21,024,000 blocks</td>
+<td>21,024,000 blocks</td>
+</tr>
 </tbody></table></div>
 <ul>
 <li>A chain id is the tagged hash of the network's name, <code>ChainID = H_chain(ASCII(name))</code>, that is <code>B3(&quot;Lotus/chain&quot; || 00 || ASCII(name))</code>. Every network uses this rule, regtest included. The tag is listed in <a href="serialization.html#tagged-hash-labels">Serialization formats</a>.</li>
@@ -435,7 +447,7 @@
 <li>The id need not meet the genesis target, because nothing checks a genesis block's proof of work.</li>
 <li>The node refuses to start on mainnet unless the block built with the nonce has the id.</li>
 <li>The mainnet CAIP-2 identifier, derived from the genesis block id, is <code>bip122:00000000000079514549e150a0954d63</code>.</li>
-<li>Mainnet has no block 1 before the genesis time. The network registry (<code>docs/lotus/network-profiles/v1.json</code>) therefore records the mainnet genesis with status <code>genesis-published-mainnet</code> and no block-1 checkpoint or index profile; both are added once the network has produced blocks. The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.</li>
+<li>Mainnet has no block 1 before the genesis time. The network registry (<code>docs/lotus/network-profiles/v1.json</code>) therefore records the mainnet genesis with status <code>genesis-published-mainnet</code> and no block-1 checkpoint or index profile; both are added once the network has produced blocks. It names the node release that carries this genesis by <code>source_commit</code>, <code>source_tree</code> and <code>daemon_sha256</code> (the <code>lotusd</code> binary of the x86_64 Linux build of <code>lotus-v20.0.0</code>). The registry writes the nonce as a decimal string because it is larger than a JSON reader's exact integers.</li>
 </ul>
 <h2 id="avalanche-stakes-and-quorum">Avalanche stakes and quorum</h2>
 <p>The rules that use these values are in <a href="blocks.html">Blocks, headers and proof of work</a> and <a href="networking.html#stake-ownership">Networking and sync</a>.</p>
@@ -459,14 +471,14 @@
 </tr>
 <tr>
 <td>Least total stake of known proofs</td>
-<td>62,500,000,000 XPI (about 5,040 blocks of issuance at launch)</td>
-<td>62,500,000,000 XPI</td>
+<td>10,000,000 XPI</td>
+<td>10,000,000 XPI</td>
 <td>10,000 XPI</td>
 </tr>
 <tr>
 <td>Least share of the issued supply staked</td>
-<td>1%</td>
-<td>1%</td>
+<td>none</td>
+<td>none</td>
 <td>0.1%</td>
 </tr>
 <tr>

@@ -2503,7 +2503,7 @@ expiry     = H + lifespan</code></pre>
 </tr>
 <tr>
 <td><code>-avaminquorumstake</code></td>
-<td>default from each network's chain parameters: 62,500,000,000 XPI on mainnet and testnet, 10,000 XPI on regtest (<code>avalancheMinQuorumStake</code>)</td>
+<td>default from each network's chain parameters: 10,000,000 XPI on mainnet and testnet, 10,000 XPI on regtest (<code>avalancheMinQuorumStake</code>)</td>
 <td><code>src/init.cpp</code>; <code>Processor::MakeProcessor</code>, <code>src/avalanche/processor.cpp</code>; <code>src/kernel/chainparams.cpp</code></td>
 </tr>
 <tr>
@@ -2998,16 +2998,16 @@ expiry     = H + lifespan</code></pre>
 </tr>
 <tr>
 <td>Total stake for a quorum</td>
-<td>62,500,000,000 XPI</td>
-<td>62,500,000,000 XPI</td>
+<td>10,000,000 XPI</td>
+<td>10,000,000 XPI</td>
 <td>10,000 XPI</td>
 <td><code>avalancheMinQuorumStake</code></td>
 <td><code>-avaminquorumstake</code></td>
 </tr>
 <tr>
 <td>Stake as a share of the issued supply</td>
-<td>10 per mille (1%)</td>
-<td>10 per mille (1%)</td>
+<td>none</td>
+<td>none</td>
 <td>1 per mille (0.1%)</td>
 <td><code>avalancheMinQuorumSupplyPermille</code></td>
 <td><code>-avaminquorumsupplypermille</code></td>
@@ -3023,9 +3023,9 @@ expiry     = H + lifespan</code></pre>
 </tbody></table></div>
 <p>A stake at height <code>h</code> is mature once the tip is at <code>h + confirmations − 1</code> or higher.</p>
 <ul>
-<li><strong>When a quorum is established</strong> (<code>Processor::isQuorumEstablished</code>): the node is out of initial block download; at least the network's number of connected Avalanche nodes, 8 on mainnet and regtest and 15 on testnet (<code>-avaminquorumnodes</code>); at least 8 peers have sent <code>avaproofs</code> (<code>-avaminavaproofsnodecount</code>); the total stake of known proofs is at least the quorum amount; the node has a connected node for at least 80% of that stake (<code>-avaminquorumconnectedstakeratio</code>); and the total stake is at least the per-mille share of the supply the tip's state commits. Once true it is latched for the life of the process, except the node count, which is checked every time.</li>
+<li><strong>When a quorum is established</strong> (<code>Processor::isQuorumEstablished</code>): the node is out of initial block download; at least the network's number of connected Avalanche nodes, 8 on mainnet and regtest and 15 on testnet (<code>-avaminquorumnodes</code>); at least 8 peers have sent <code>avaproofs</code> (<code>-avaminavaproofsnodecount</code>); the total stake of known proofs is at least the quorum amount; the node has a connected node for at least 80% of that stake (<code>-avaminquorumconnectedstakeratio</code>); and, on a network that sets one, the total stake is at least the per-mille share of the supply the tip's state commits. Once true it is latched for the life of the process, except the node count, which is checked every time.</li>
 <li><strong>Node:</strong> <code>avalancheStakeDust</code>, <code>avalancheStakeMaturity</code>, <code>avalancheMinQuorumStake</code>, <code>avalancheMinQuorumSupplyPermille</code>, <code>src/consensus/params.h</code> and <code>src/kernel/chainparams.cpp</code>; <code>Processor::MakeProcessor</code> and <code>Processor::isQuorumEstablished</code>, <code>src/avalanche/processor.cpp</code>; <code>avalancheMinQuorumNodes</code>, <code>src/kernel/chainparams.cpp</code>; the defaults <code>AVALANCHE_DEFAULT_MIN_AVAPROOFS_NODE_COUNT</code>, <code>AVALANCHE_DEFAULT_MIN_QUORUM_CONNECTED_STAKE_RATIO</code>, <code>src/avalanche/avalanche.h</code>; the option checks in <code>src/init.cpp</code>.</li>
-<li><strong>Test:</strong> <code>test/functional/abc_p2p_avalanche_quorum.py</code> (quorum detection), <code>abc_feature_avalanche_options.py</code> (how the options interact); <code>src/avalanche/test/processor_tests.cpp</code> asserts the node counts of the three networks. No test was found that asserts the mainnet and testnet amounts; read them from <code>src/kernel/chainparams.cpp</code> or from the defaults <code>lotusd -help</code> prints for the four options.</li>
+<li><strong>Test:</strong> <code>test/functional/abc_p2p_avalanche_quorum.py</code> (quorum detection), <code>abc_feature_avalanche_options.py</code> (how the options interact); <code>src/avalanche/test/processor_tests.cpp</code> asserts the node counts of the three networks. <code>audit_avalanche_stake_params.py</code> asserts the amounts of the three networks from the defaults <code>lotusd -help</code> prints.</li>
 </ul>
 <h3 id="13-3-parked-blocks">13.3 Parked blocks</h3>
 <ul>
@@ -3046,11 +3046,11 @@ expiry     = H + lifespan</code></pre>
 <li><strong>Node:</strong> <code>Chainstate::SetAvalancheFinalizedBlock</code>, <code>RestoreAvalancheFinalizedBlock</code>, <code>AvalancheFinalizeBlock</code>, <code>ApplyPendingAvalancheFinalization</code>, <code>src/validation.cpp</code>; <code>BlockManager::SetFinalizedBlock</code> and <code>GetFinalizedBlock</code>, <code>src/node/blockstorage.h</code>; the call at startup in <code>src/node/chainstate.cpp</code>; the peers file in the <code>Processor</code> constructor and destructor, <code>src/avalanche/processor.cpp</code>. Commits <code>6c53b70afb</code>, <code>f775933be7</code>.</li>
 <li><strong>Test:</strong> <code>test/functional/abc_feature_resync_follows_quorum.py</code> (finality is kept across a restart; with no quorum yet the rejected chain stays parked at three times the work; the operator can still release it), <code>abc_rpc_getblockchaininfo_avalanche_finalized.py</code> (<code>getblockchaininfo</code> <code>finalized_blockhash</code>). An explorer reads <code>finalized_blockhash</code> after a node restart instead of assuming finality was lost.</li>
 </ul>
-<h3 id="13-5-finality-after-a-reset-none-for-at-least-two-weeks">13.5 Finality after a reset: none for at least two weeks</h3>
-<p>Unchanged in the node at <code>44e9532708</code>; stated here because every client that shows or waits on finality meets it on the first day.</p>
+<h3 id="13-5-finality-after-a-reset-none-for-at-least-a-week">13.5 Finality after a reset: none for at least a week</h3>
+<p>As of node 20.0.3 (up to 20.0.2 a quorum needed 62,500,000,000 XPI and 1% of the issued supply); stated here because every client that shows or waits on finality meets it on the first day.</p>
 <ul>
-<li><strong>What a quorum needs on mainnet and testnet</strong> (13.2): 62,500,000,000 XPI staked in total, which must also be at least 1% of the issued supply; every staked coin at least 100,000 XPI and 5,040 blocks old; at least 8 connected Avalanche nodes on mainnet and 15 on testnet, and <code>avaproofs</code> received from at least 8 peers; a connected node for 80% of the known stake.</li>
-<li><strong>What that takes.</strong> A new chain starts with no coins (2.1). Block 1 issues 12,413,580.322265 XPI and the subsidy falls slowly from there, so the chain has issued 62,500,000,000 XPI only after about 5,040 blocks, one week at 120 seconds a block. A coin staked then is 5,040 blocks old a week later. So no node has a quorum before about block 10,080, two weeks after the first block, and only if the whole issue of the first week is staked the moment it exists, in coins of at least 100,000 XPI. Any smaller share staked puts the date later.</li>
+<li><strong>What a quorum needs on mainnet and testnet</strong> (13.2): 10,000,000 XPI staked in total; every staked coin at least 100,000 XPI and 5,040 blocks old; at least 8 connected Avalanche nodes on mainnet and 15 on testnet, and <code>avaproofs</code> received from at least 8 peers; a connected node for 80% of the known stake.</li>
+<li><strong>What that takes.</strong> A new chain starts with no coins (2.1), but block 1 alone issues 12,413,580.322265 XPI, more than a quorum needs. What takes time is the age of the stakes: a coin is 5,040 blocks old a week after it is made, at 120 seconds a block. So no node has a quorum before about block 5,040, one week after the first block, and only once 10,000,000 XPI is staked and enough nodes are connected.</li>
 <li><strong>What a client sees until then.</strong></li>
 <li>RPC <code>isfinalblock</code> and <code>isfinaltransaction</code> do not return <code>false</code>. They fail with error code <code>-1</code> (<code>RPC_MISC_ERROR</code>) and the message "Avalanche is not ready to poll yet.".</li>
 <li>Chronik's <code>is_final</code> is <code>false</code> wherever the field appears: blocks, transactions and UTXOs.</li>
