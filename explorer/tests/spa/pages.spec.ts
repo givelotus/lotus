@@ -462,8 +462,40 @@ describe('waiting transaction', () => {
     expect(outputs.findAll('a[href^="/address/"]')).toHaveLength(3);
     expect(outputs.text()).toContain('306 XPI');
     expect(wrapper.html()).toContain(waiting['/outputs'].data.items[1]!.unconfirmed_spend!.txid);
-    expect(wrapper.text()).toContain('Inspect exact transaction wire');
+    expect(wrapper.text()).toContain('Show raw data');
     expect(wrapper.text()).not.toMatch(/undefined|null/);
+    wrapper.unmount();
+  });
+
+  it('loads long raw data in parts, with one button for the next part', async () => {
+    const reply = fetch;
+    const size = 70_000;
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input);
+      const answer = await reply(input);
+      if (url.pathname.endsWith('/pending')) {
+        const page = await answer.json();
+        page.data.wire_size = String(size);
+        return Response.json(page);
+      }
+      if (!url.pathname.endsWith('/pending/wire')) return answer;
+      const page = await answer.json();
+      const offset = Number(url.searchParams.get('offset'));
+      const end = Math.min(offset + Number(url.searchParams.get('length')), size);
+      Object.assign(page.data, { offset: String(offset), total_bytes: String(size), bytes_hex: '00'.repeat(end - offset), next_offset: end < size ? String(end) : null });
+      return Response.json(page);
+    }));
+    const wrapper = await open();
+    const buttons = () => wrapper.findAll('button').filter(b => b.text() === 'Show more raw data');
+    await wrapper.findAll('button').find(b => b.text() === 'Show raw data')!.trigger('click');
+    await settle();
+    for (const at of [32_768, 65_536]) {
+      expect(buttons()).toHaveLength(1);
+      buttons()[0]!.element.click();
+      await settle();
+      expect(wrapper.text()).toContain('Raw data, from byte ' + at);
+    }
+    expect(buttons()).toHaveLength(0);
     wrapper.unmount();
   });
 
