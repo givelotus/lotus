@@ -3,6 +3,7 @@ export const PRIMARY_NAV_TABS = ['home', 'send', 'receive', 'contacts', 'more'];
 export const MORE_SUB_SCREENS = new Set([
   'mine',
   'plugins',
+  'more-wallets',
   'more-shipping',
   'more-account',
   'more-backup',
@@ -20,7 +21,7 @@ export const SETTINGS_GROUPS = Object.freeze([
   Object.freeze({
     id: 'wallet-security',
     title: 'Wallet & Security',
-    screens: Object.freeze(['more-account', 'more-backup', 'more-pairing', 'more-shipping']),
+    screens: Object.freeze(['more-wallets', 'more-account', 'more-backup', 'more-pairing', 'more-shipping']),
   }),
   Object.freeze({
     id: 'notifications',
