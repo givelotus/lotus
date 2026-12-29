@@ -166,7 +166,7 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), mintRules = n
       return txOutputsByTxid.get(txid) ?? [];
     },
     async tokenMintRules(tokenId) {
-      return [mintRules.get(tokenId) ?? []].flat();
+      return mintRules.has(tokenId) ? [mintRules.get(tokenId)] : undefined;
     },
     async *transactionsUnderRules(tokenId, rules) {
       yield* underRules.get(rules) ?? [];
@@ -2292,9 +2292,9 @@ test('A shop\'s own rules on a token coin never decide who signs for the tokens 
     const cases = [
       ['the user holds only the bait', { held: [[1n, TOLL]] }, 'none'],
       ['the page lists the bait as an input', { held: [[1000n]], listed: true }, 'none'],
-      ['a token minted under the standard rules', { held: [[1n, TOLL]], mintedUnder: R }, 'none'],
       ['a token whose own rules let the coins go', { ...bait, underRules: [[TOLL, [letGo(TOLL)]]] }, 'none'],
       ['the same, the bait is listed as an input', { ...bait, underRules: [[TOLL, [letGo(TOLL)]]], listed: true }, 'none'],
+      ['a token minted under the standard rules', { held: [[1n, TOLL]], mintedUnder: R }, 'none'],
       // Every mint so far carries the branch, as when only the team has minted. The branch does not ask for it.
       ['a branch that the mint only names', { held: [[1n, TOLL]], mintedUnder: TOLL }, 'none'],
       ['the same, the bait is listed as an input', { held: [[1n, TOLL]], listed: true, mintedUnder: TOLL }, 'none'],
