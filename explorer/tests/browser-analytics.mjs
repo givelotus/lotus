@@ -234,15 +234,15 @@ async function verify(page, width, height, slow=false) {
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(bad,[]);
-  // A waiting transaction reads like a confirmed one, with nothing to unfold.
+  // A waiting transaction reads like a confirmed one, from inputs to outputs.
   if(!slow){
     await page.goto(origin+'/tx/'+waiting[''].txid);
     await page.getByTestId('tx-status').getByText('Waiting for a block',{exact:true}).waitFor();
     const facts=await page.getByTestId('tx-hero').innerText();
-    for(const text of ['None yet','9999.949946 XPI','0.050054 XPI','150,765','332 B'])assert.ok(facts.includes(text),text+' at '+width);
+    for(const text of ['None yet','9,999.949946 XPI','0.050054 XPI','150,765','332 B'])assert.ok(facts.includes(text),text+' at '+width);
     assert.equal(await page.getByTestId('tx-inputs').locator('a[href^="/address/"]').count(),1);
     assert.equal(await page.getByTestId('tx-outputs').locator('a[href^="/address/"]').count(),3);
-    assert.equal(await page.getByText('Previous transaction').isVisible(),true);
+    assert.equal(await page.getByTestId('tx-inputs').getByText('Spends',{exact:true}).isVisible(),true);
     await noOverflow();
     if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,390].includes(width)) await page.screenshot({fullPage:true,path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-waiting-tx.png'});
     // It is looked up among the confirmed ones first.

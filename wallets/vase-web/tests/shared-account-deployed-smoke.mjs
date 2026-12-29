@@ -58,6 +58,8 @@ const origins = [origin, ...(citizensOrigin ? [citizensOrigin] : [])];
 async function newDevice() {
   const d = await browserDevice(browser, origins, { ignoreHTTPSErrors: false });
   const secrets = [password];
+  // A new browser starts on mainnet; this smoke test works on testnet.
+  await d.context.addInitScript(() => localStorage.setItem('vase.network', 'testnet'));
   const traffic = observeWalletTraffic(d.context, origins, secrets);
   const item = { ...d, traffic, secrets }; records.push(item); return item;
 }

@@ -79,36 +79,23 @@ const facts = computed<Fact[]>(() => {
   else if (t && typeof t.genesis_output_atoms === 'string') out.push({ label: 'Genesis outputs', value: compactNativeAmount(t.genesis_output_atoms), title: nativeAmount(t.genesis_output_atoms) });
   const difficulty = difficultyFromBits(String(header.value.bits));
   if (difficulty !== null) out.push({ label: 'Difficulty', value: significant(difficulty), title: difficulty });
+  for (const [label, atoms] of t ? [['Amount spent', t.spent_atoms], ['Amount sent', t.sent_atoms], ['Amount burned', t.burned_atoms]] as const : []) {
+    if (atoms !== '0') out.push({ label, value: nativeAmount(atoms) });
+  }
+  out.push({ label: 'Version', value: String(header.value.version) }, { label: 'Bits', value: String(header.value.bits) }, { label: 'Nonce', value: String(header.value.nonce) });
   return out;
 });
 
-// Everything else, each value once.
-const detailFacts = computed<Fact[]>(() => {
+const hashes = computed<Fact[]>(() => {
   const b = block.value;
   if (!b) return [];
   const h = header.value;
-  const out: Fact[] = [];
-  if (prevId.value) out.push({ label: 'Previous block', value: String(b.prev_id), mono: true });
+  const out: Fact[] = [{ label: 'Block ID', value: String(b.block_id), mono: true }];
+  if (prevId.value) out.push({ label: 'Previous block', value: prevId.value, to: '/block/' + prevId.value, mono: true });
   out.push(
-    { label: 'Block finalized', value: b.finality === 'finalized' ? 'Yes' : 'Unknown' },
-    { label: 'Status', value: String(b.status) },
-    { label: 'Body availability', value: String(b.body_availability) },
-  );
-  const t = totals.value;
-  if (t) {
-    out.push(
-      { label: 'Amount spent', value: String(t.spent_atoms) },
-      { label: 'Transaction outputs (including burns)', value: String(t.sent_atoms) },
-      { label: 'Amount burned', value: String(t.burned_atoms) },
-    );
-  }
-  out.push(
-    { label: 'Version', value: String(h.version) },
-    { label: 'Bits', value: String(h.bits) },
-    { label: 'Nonce', value: String(h.nonce) },
     { label: 'Transaction root', value: String(h.tx_root), mono: true },
     { label: 'State root', value: String(h.state_root), mono: true },
-    { label: 'Header wire', value: String(b.header_wire), mono: true },
+    { label: 'Header bytes', value: String(b.header_wire), mono: true },
   );
   return out;
 });
@@ -120,31 +107,28 @@ const nextHeight = computed(() => {
 </script>
 
 <template>
-  <div class="explorer-page">
+  <div class="explorer-page record-page">
     <h2 class="explorer-page__title">Block</h2>
     <template v-if="block">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="block-hero">
         <div class="explorer-hero__top">
           <strong class="explorer-hero__height lotus-tabular">#{{ block.height }}</strong>
           <UiBadge :label="block.finality === 'finalized' ? 'Finalized' : 'Confirmed'" :color="block.finality === 'finalized' ? 'positive' : 'primary'" rounded outline />
+          <div class="explorer-hero__nav">
+            <UiButton v-if="prevId" :to="'/block/' + prevId" flat dense no-caps label="← Previous block" />
+            <UiButton v-if="nextHeight" :to="'/block/' + nextHeight" flat dense no-caps label="Next block →" />
+          </div>
         </div>
-        <FactList :facts="facts" grid />
-        <LotusCopyField label="Block ID" :value="String(block.block_id)" monospace />
-        <div class="explorer-hero__nav">
-          <UiButton v-if="prevId" :to="'/block/' + prevId" flat dense no-caps label="← Previous block" />
-          <UiButton v-if="nextHeight" :to="'/block/' + nextHeight" flat dense no-caps label="Next block →" />
-        </div>
+        <FactList :facts="facts" layout="tiles" />
+        <FactList :facts="hashes" data-testid="block-details" />
+        <p v-if="totals && totals.sent_atoms !== '0'" class="explorer-muted">The amounts spent and sent also count the units of any tokens moved.</p>
       </UiCard>
       <section v-if="minerMessage.length" class="explorer-panel miner-message" data-testid="miner-message">
         <h3 class="explorer-panel__title">Coinbase message</h3>
         <p v-for="(text, i) in minerMessage" :key="i"><CoinbaseMessage class="miner-message-text" :text="text" /></p>
       </section>
       <RecordMount :nodes="transactionNodes" />
-      <section class="explorer-panel explorer-technical record-details" data-testid="block-details">
-        <h3 class="explorer-panel__title">Details</h3>
-        <FactList :facts="detailFacts" />
-        <p v-if="totals" class="explorer-muted">Totals can include both Lotus amounts and token units.</p>
-      </section>
+      <RawData :links="[['Block', '/blocks/' + block.block_id], ['Transactions', '/blocks/' + block.block_id + '/transactions']]" />
     </template>
   </div>
 </template>

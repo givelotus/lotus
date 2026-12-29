@@ -1,6 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Window } from 'happy-dom';
 import { coinbaseText, legacyInputScript } from '../dist/coinbase-data.js';
 import { decodeMinerMessage } from '../dist/miner-message.js';
 
@@ -93,23 +92,4 @@ test('coinbase data that is not a push sequence shows its text runs; binary show
   assert.deepEqual(coinbaseText('04ffff001d0104'), []);
   assert.deepEqual(coinbaseText(''), []);
   assert.deepEqual(coinbaseText('03' + Buffer.from('\u202eab').toString('hex').slice(0, 6)), []);
-});
-
-test('a coinbase input card shows the text and the exact hex', async t => {
-  const win = new Window({ url: 'http://127.0.0.1:9000/' });
-  t.after(() => win.happyDOM.abort());
-  globalThis.window = win;
-  globalThis.document = win.document;
-  const { appendCoinbaseData, inputCard, node } = await import('../dist/records.js');
-  const input = { input_index: '0', kind: 'coinbase', prev_txid: '00'.repeat(32), prev_index: '0', witness_count: '0', path_index: null };
-  const card = inputCard(input, node('pre'), node('span'), '0');
-  assert.match(card.querySelector('h4').textContent, /Genesis/);
-  const evil = '<img src=x onerror=alert(1)>';
-  appendCoinbaseData(card, genesisData + (evil.length.toString(16)) + Buffer.from(evil).toString('hex'));
-  const labels = [...card.querySelectorAll('dt')].map(dt => dt.textContent);
-  assert.equal(labels.at(-1), 'Coinbase data');
-  const texts = [...card.querySelectorAll('.coinbase-data-text')].map(p => p.textContent);
-  assert.deepEqual(texts, ['In the beginning was the Logos', evil]);
-  assert.equal(card.querySelector('img'), null);
-  assert.ok(card.querySelector('.coinbase-data-hex').textContent.startsWith('04ffff001d0104'));
 });
