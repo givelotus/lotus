@@ -53,9 +53,9 @@ The address must be an ordinary receive address for the node's network: it start
 The pool pays workers directly in the coinbase of each block it finds. It holds no funds and keeps no balances. What it keeps is the work it has not paid yet, as share weights, in `pool_unpaid_shares.dat` in the node's data directory.
 
 - A share's weight is its difficulty.
-- Each block the pool finds pays for one eighth of all unpaid work, the oldest first, in proportion to weight. A share is therefore paid about seven pool blocks after it is found.
-- A coinbase has room for about 217 worker outputs. When more addresses than that are owed, the ones not reached keep their work and are paid by a later block.
-- A payment below the dust limit is not made. The work stays unpaid and waits for more, and expires only if it is still below the dust limit after 128 pool blocks.
+- Each block the pool finds pays every address for one eighth of its own unpaid work, in proportion to weight.
+- A coinbase has room for about 217 worker outputs. When more addresses than that are owed, those that have waited longest since their last payment go first. The others keep all their work and are paid by a later block.
+- When one eighth would be less than the dust limit, the address is paid for all its work instead. A payment below the dust limit is not made. The work stays unpaid and waits for more, and expires only if it is still below the dust limit after 128 pool blocks.
 - Unpaid work is a claim on blocks the pool has yet to find. If a pool stops finding blocks, its unpaid work is never paid.
 
 Coinbase outputs can be spent after 100 blocks, like any other coinbase output.
