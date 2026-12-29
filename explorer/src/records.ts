@@ -791,12 +791,7 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     item.append(copyableWrap(anchor, branch, 'branch root'));
     branchList.append(item);
   }
-  const technical = node('div');
-  technical.append(
-    fields([['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None']]),
-    details('Ordered branch roots (' + branches.length + ')', branchList),
-    raw,
-  );
+  rows.push(['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None']);
 
   const badges = compact ? [] : outputBadges(record);
 
@@ -814,8 +809,9 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     head.append(amt);
   }
 
-  if (rows.length) card.append(head, fields(rows), details('Technical details', technical));
-  else card.append(head, details('Technical details', technical));
+  card.append(head, fields(rows), details('Ordered branch roots (' + branches.length + ')', branchList));
+  // A compact card links to the output's own page, which shows every raw field.
+  if (!compact) card.append(details('Technical details', raw));
   return card;
 }
 
