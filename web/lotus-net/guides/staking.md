@@ -8,6 +8,8 @@ A Lotus validator proves stake by signing a cryptographic **proof** over one or 
 
 The tradeoff is simple and direct: the moment you spend any UTXO included in a proof, the network detects that the outpoint is gone and invalidates that proof. You lose your validator weight until you build a fresh proof with your remaining confirmed UTXOs.
 
+Staking does not extend a coin's life. Like any other coin, a staked UTXO [expires](/developers/specs/monetary/#coin-expiry), one year after it was created unless its fee bought longer, and then anyone can take it. Before that date, send it to yourself, wait for the confirmations below, and build a new proof. Coins paid directly by a block last about 80 years.
+
 Every proof must meet three consensus thresholds:
 
 - **Minimum per UTXO:** `10,000 XPI`

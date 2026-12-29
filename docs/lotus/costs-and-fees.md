@@ -328,6 +328,10 @@ With `F` the block's total fees, `T_tok` its token burns and `G = F - T_tok` the
 - `T_tok` is burned in full, outside the 50% split.
 - Value burned by a burn output is an output, not fee: it is not halved and buys no coin lifetime.
 
+### What a fee buys
+
+The whole fee, divided evenly among the coins a transaction creates, also sets how long they live: one year at least, and longer for a larger fee. [Coin expiry](monetary.md#coin-expiry) gives the formula and prices.
+
 ### No block burn floor
 
 No block owes a burn, on every network. Fees are enforced on each transaction, not on the block when it is mined: the [fee floor](#consensus-fee-floor) each transaction owes rises with the fullness of the block that holds it. A floor on the whole block creates template-construction failures and liveness problems: a set of transactions that had each paid the relay fee could together owe more burn than the block's entitlement, so that no coinbase made the block valid. The [fee floor](#consensus-fee-floor) is owed by each transaction instead.

@@ -690,11 +690,13 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
     popup.textContent = point.label + ' · ' + spec.text(point.value!);
     popup.title = exact;
     const left = x(i) / width * 100;
+    // Shifted back by the same share of its own width, the popup stays inside
+    // the plot at every point and every window width.
     popup.style.left = left + '%';
+    popup.style.setProperty('--shift', -left + '%');
     const top = y(Number(point.value)) / height * 100;
     popup.style.top = top + '%';
     popup.dataset.below = String(top < 30);
-    popup.dataset.align = left < 20 ? 'start' : left > 80 ? 'end' : 'center';
     area.setAttribute('aria-valuenow', String(i));
     area.setAttribute('aria-valuetext', point.label + ' · ' + exact + ' · ' + point.status);
     cursor.setAttribute('x1', String(x(i)));
@@ -703,12 +705,6 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
   function show(visible: boolean) {
     popup.hidden = !visible;
     cursor.setAttribute('visibility', visible ? 'visible' : 'hidden');
-    // With layout, keep the whole popup inside the plot.
-    const w = area.clientWidth, pw = popup.offsetWidth;
-    if (visible && w > 0 && pw > 0) {
-      popup.style.left = Math.min(Math.max(x(current) / width * w, pw / 2), Math.max(pw / 2, w - pw / 2)) + 'px';
-      popup.dataset.align = 'center';
-    }
   }
   function nearest(clientX: number): number {
     const box = plot.getBoundingClientRect();

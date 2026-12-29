@@ -609,15 +609,11 @@
 .explorer-records .analytics-plot-area { position: relative; min-inline-size: 0; cursor: crosshair; touch-action: pan-y; border-radius: 4px; }
 .explorer-records .analytics-plot-area:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .explorer-records .analytics-popup {
-  position: absolute; z-index: 2; pointer-events: none; transform: translate(-50%, calc(-100% - .5rem));
+  position: absolute; z-index: 2; pointer-events: none; transform: translate(var(--shift), calc(-100% - .5rem));
   padding: .2rem .45rem; border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
   font-size: .8rem; font-weight: 650; font-variant-numeric: tabular-nums; inline-size: max-content; max-inline-size: 100%; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
 }
-.explorer-records .analytics-popup[data-align="start"] { transform: translate(-.5rem, calc(-100% - .5rem)); }
-.explorer-records .analytics-popup[data-align="end"] { transform: translate(calc(-100% + .5rem), calc(-100% - .5rem)); }
-.explorer-records .analytics-popup[data-below="true"] { transform: translate(-50%, .5rem); }
-.explorer-records .analytics-popup[data-below="true"][data-align="start"] { transform: translate(-.5rem, .5rem); }
-.explorer-records .analytics-popup[data-below="true"][data-align="end"] { transform: translate(calc(-100% + .5rem), .5rem); }
+.explorer-records .analytics-popup[data-below="true"] { transform: translate(var(--shift), .5rem); }
 .explorer-records .analytics-plot-area svg { display: block; }
 .explorer-records .analytics-panel [aria-busy="true"] { opacity: .55; transition: opacity .2s ease; }
 .explorer-records .analytics-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin-block: .2rem .8rem; }
