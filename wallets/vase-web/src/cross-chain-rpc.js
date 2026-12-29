@@ -342,6 +342,37 @@ function resolveWalletSigningKey(seed, chain, swapId, walletNetwork, expectedPub
   );
 }
 
+/**
+ * An open swap that this page cannot finish, because its keys are in another wallet of the user or
+ * its coins are on another network. Says what the user has to open, or returns null.
+ */
+function swapNeedsAnother(swap, seed, walletNetwork) {
+  const lockChain = swap.lockChain ?? swap.foreignChain;
+  let code = null;
+  let where;
+  if (swap.network && swap.network !== walletNetwork) {
+    code = 'other_network';
+    where = `on the ${swap.network} network`;
+  } else if (swap.senderPubkeyHex && SWAP_ID_RE.test(swap.swapId) && Object.hasOwn(SWAP_CHAINS, lockChain)) {
+    const isOurs = [swap.swapId, 'default-account'].some((id) =>
+      pubkeyMatches(lockChain, swap.senderPubkeyHex, deriveForeignSwapKey(seed, lockChain, id, walletNetwork)),
+    );
+    if (!isOurs) {
+      code = 'other_wallet';
+      where = swap.walletName ? `in your wallet "${swap.walletName}"` : 'in another wallet of yours';
+    }
+  }
+  if (!code) return null;
+  const until =
+    swap.role === 'responder' && Number.isSafeInteger(swap.initiatorRefundUnix)
+      ? ` before ${new Date(swap.initiatorRefundUnix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC. After that the other side can take back their coins`
+      : '';
+  return {
+    code,
+    message: `You have an open swap ${where}. Vase cannot finish it from here. Open that ${code === 'other_network' ? 'network' : 'wallet'} and keep it open${until}.`,
+  };
+}
+
 function lotusChainDescriptorFor(walletNetwork, wallet) {
   if (wallet?.chain?.address?.hrp) return wallet.chain;
   return LOTUS_CHAIN_DESCRIPTORS[walletNetwork] ?? LOTUS_MAINNET_DESC;
@@ -1610,6 +1641,14 @@ export async function refundExpiredSwaps({
   };
   const settleSwap = async (rawSwap) => {
     let swap = rawSwap;
+    const elsewhere = swapNeedsAnother(swap, seed, walletNetwork);
+    if (elsewhere) {
+      if (swap.state === 'refunded' || swap.state === 'claimed') return;
+      const entry = { swapId: swap.swapId, chain: swap.lockChain ?? swap.foreignChain, role: swap.role ?? '', action: 'open', ...elsewhere };
+      errors.push(entry);
+      if (typeof onError === 'function') onError(entry);
+      return;
+    }
     const isResponder =
       swap.state === 'responder_locked' ||
       swap.state === 'counterparty_claimed' ||
@@ -2398,6 +2437,7 @@ export async function handleCrossChainRpcRequest(
     lotusChronik: configuredLotusChronik,
     adaptorHandler,
     lotusHtlcHandler,
+    getWalletName,
   } = {},
 ) {
   const id = extractRequestId(request);
@@ -2868,6 +2908,7 @@ export async function handleCrossChainRpcRequest(
             initiatorChain,
             responderChain,
             network: walletNetwork,
+            walletName: getWalletName?.() || undefined,
             protocol: 'htlc',
             hashLockHex,
             amountAtoms: amountAtoms.toString(),

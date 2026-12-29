@@ -59,6 +59,7 @@ export function startOpenerAuthSession({
   onOrigin,
   onState,
   onAccountUnsupported,
+  beforeClose,
   onClose,
 }) {
   const controller = new AbortController();
@@ -250,6 +251,7 @@ export function startOpenerAuthSession({
         // until the user explicitly closes it.
         setTimeout(() => close({ keepWindowOpen: true, reason: 'account_unsupported' }), 0);
       } else {
+        await beforeClose?.();
         closeSoon();
       }
     }

@@ -380,7 +380,11 @@ test('958 lifecycle ' + PART, { timeout: 240000 }, async () => {
         );
         // Broadcast succeeds on the network, then the wallet tab crashes immediately!
         await origBroadcast(raw, txid);
-        throw new Error('SIMULATED_CRASH_AFTER_BROADCAST');
+        // A crashed tab asks the node nothing more. With only this answer lost, the wallet finds its call and reports it as sent.
+        const crash = async () => { throw new Error('SIMULATED_CRASH_AFTER_BROADCAST'); };
+        alice.wallet.indexer.readSnapshot = crash;
+        alice.wallet.indexer.transactionState = crash;
+        return crash();
       };
       const crashedReply = await alice.call('lotus_htlcCreateLock', {
         terms: { swapId: s.swapId, chain: 'lotus', hashLockHex: s.hashLockHex, amountAtoms: '850000', refundTimeUnix: T, recipientPubkeyHex: bob.xpi },

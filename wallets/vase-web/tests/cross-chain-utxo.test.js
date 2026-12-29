@@ -35,6 +35,7 @@ import {
   deriveForeignSwapKey,
   deriveSwapSecret,
   getSwapRecord,
+  mergeSwapRecords,
   listAllSwaps,
   listPendingSwaps,
   savePendingSwap,
@@ -1266,6 +1267,93 @@ test('A3b: the copy of the swaps in the account keeps the other side\'s lock, th
   assert.equal(kept.counterparty?.txid, counterparty.txid, 'A3b older copy: the terms of the other side\'s lock were erased');
 });
 
+test('A3a: a swap with a lock never goes back to "created", whatever clock the copy was made with', () => {
+  const storage = memoryStorage();
+  savePendingSwap({ swapId: 'locked', role: 'initiator', foreignChain: 'bitcoin', lockTxid: 'cd'.repeat(32), state: 'initiator_locked' }, { storage, now: () => 1_000 });
+  mergeSwapRecords([{ swapId: 'locked', foreignChain: 'bitcoin', state: 'created', updatedAtMs: 5_000 }], { storage });
+  assert.equal(getSwapRecord('locked', { storage }).state, 'initiator_locked', 'A3a clock ahead: Vase forgot the lock');
+  mergeSwapRecords([{ swapId: 'locked', foreignChain: 'bitcoin', state: 'refunded', updatedAtMs: 6_000 }], { storage });
+  assert.equal(getSwapRecord('locked', { storage }).state, 'refunded', 'news from another device still counts');
+});
+
+test('A3b: a swap reaches the account although the approval window closes at once', async () => {
+  // Runs the real session of the window and the real sync code of WalletAccess.vue; only the account server is a stub.
+  const src = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
+  const from = src.indexOf('function clearSessionAccountSync(');
+  const flush = src.indexOf('async function flushAccountStateSync(');
+  const code = `${src.slice(from, src.indexOf('\nlet lastCloudReconcileAt', from))}\n${src.slice(flush, src.indexOf('\nconst localPwCurrent', flush))}`;
+  let copies = 0;
+  let open = [{ state: 'responder_locked' }];
+  const env = {
+    seed: { value: seedAlice }, unlockedAccountSession: { value: {} }, clearUnlockedAccountSession() {}, inspectMode() {}, walletNameVersion: { value: 0 },
+    SWAP_LEDGER_STORAGE_KEY, listPendingSwaps: () => open,
+    loadAccountStateSync: async () => ({
+      syncAccountStateToCloud: async () => { await new Promise((r) => setTimeout(r, 120)); copies += 1; return { synced: true }; },
+    }),
+  };
+  const page = () => new Function(...Object.keys(env), `let stateSyncTimer = null, stateSyncInFlight = false, stateSyncQueued = false;
+    let sessionAccountSync = { dek: new Uint8Array(32) };\n${code}
+    return { schedule: scheduleAccountStateSync, close: clearSessionAccountSync,
+      beforeClose: ${/beforeClose: (\w+),/.exec(src)?.[1]}, onStorage: ${/addEventListener\('storage', (onLedger\w+)\)/.exec(src)?.[1]} };`)(...Object.values(env));
+
+  const approval = page();
+  const origin = 'https://padmaswap.com';
+  let listener;
+  const win = {
+    opener: { closed: false, postMessage() {} }, location: { hash: `#origin=${encodeURIComponent(origin)}` },
+    addEventListener: (type, fn) => { if (type === 'message') listener = fn; }, removeEventListener() {},
+  };
+  win.top = win;
+  const port = { start() {}, close() {}, postMessage() {} };
+  const closed = new Promise((resolve) => {
+    startOpenerAuthSession({
+      win,
+      getOptions: () => ({ keys: { isUnlocked: async () => true }, crossChain: { getSeed: () => seedAlice, network: 'regtest', storage: memoryStorage() } }),
+      beforeClose: approval.beforeClose,
+      onClose: () => { approval.close(); resolve(); }, // window.close() locks the page, which drops the timer
+    });
+  });
+  listener({ isTrusted: true, origin, source: win.opener, data: { protocol: BROWSER_CONNECT_PROTOCOL, type: 'handshake-init' }, ports: [port] });
+  approval.schedule(); // the ledger changed
+  await port.onmessage({ isTrusted: true, data: { protocol: BROWSER_CONNECT_PROTOCOL, id: 'r1', method: 'lotus_htlcPrepareSecret', params: { chain: 'bitcoin' } } });
+  await closed;
+  await new Promise((r) => setTimeout(r, 1_800));
+  assert.equal(copies, 1, `A3b window closed: expected 1 copy of the swap in the account, got ${copies}`);
+
+  // The Vase page that stays open sends what a window of a browser extension could not.
+  const main = page();
+  main.onStorage({ key: 'something else' });
+  main.onStorage({ key: SWAP_LEDGER_STORAGE_KEY });
+  await new Promise((r) => setTimeout(r, 1_800));
+  assert.equal(copies, 2, 'the open Vase page sends the swap');
+  open = [{ state: 'created' }];
+  main.onStorage({ key: SWAP_LEDGER_STORAGE_KEY });
+  await new Promise((r) => setTimeout(r, 1_800));
+  assert.equal(copies, 2, 'nothing is locked');
+  assert.match(src, /\.finally\(sendOpenSwaps\)/, 'and so does the next time the wallet is opened');
+  assert.equal(src.match(/await sendPendingAccountState\(\);/g)?.length, 2, 'both ways to switch wallets send it before they leave');
+});
+
+test('A3b: Vase shows which wallet to open, next to a failure of its own', async () => {
+  const src = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
+  const from = src.indexOf('const SWAP_CHECK_MS');
+  const code = src.slice(from, src.indexOf('\n/**\n * Refresh funds', from)).replace("await import('./cross-chain-rpc.js')", 'rpc');
+  const shown = { value: '' };
+  const env = {
+    mounted: true, props: { seed: seedAlice }, crossChainRefundError: shown, currentNetwork: () => ({ id: 'regtest' }), console: { error() {} },
+    listAllSwaps: () => [{ state: 'responder_locked' }],
+    rpc: {
+      resolveConfiguredForeignEndpoints: () => ({}),
+      refundExpiredSwaps: async () => ({ refunded: [], errors: [
+        { swapId: 'a', chain: 'bitcoin', action: 'claim', message: 'server down' },
+        { swapId: 'b', chain: 'bitcoin', action: 'open', message: 'Open your wallet "Savings".' },
+      ] }),
+    },
+  };
+  await new Function(...Object.keys(env), `${code}\nreturn checkExpiredCrossChainSwaps;`)(...Object.values(env))({});
+  assert.equal(shown.value, 'Open your wallet "Savings". Auto-claim failed for bitcoin swap (server down). Retrying on next sync.', 'A3b shown: the wallet to open');
+});
+
 test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpiredResponderSwaps in periodic sync', async () => {
   const accessSrc = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
   assert.match(accessSrc, /crossChain:\s*\{[\s\S]*?approve:\s*requestCrossChainApproval/);
@@ -1291,6 +1379,7 @@ test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpir
     ))?.[1].replace(/<[^>]+>/g, '');
     const notice = await openVaseNotice('responder');
     assert.match(notice ?? '', /takes your 1 XPI for you, but only while Vase is open and unlocked/, 'A3b approval: the user must be told to open Vase');
+    assert.match(notice, /with this same wallet and on this same network/, 'A3b approval: the user must be told which wallet to open');
     const year = (unix) => new Date(unix * 1000).getUTCFullYear();
     assert.ok(notice.includes(String(year(T_B))) && notice.includes(String(year(T_A))), notice);
     assert.equal(await openVaseNotice('initiator'), undefined);

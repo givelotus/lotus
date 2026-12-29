@@ -1100,6 +1100,9 @@ export async function applyVasePairingBundleData(
   } = {},
   storage,
 ) {
+  // First, so that nothing else in the copy can keep an open swap from this device.
+  const pendingSwapsImported = mergeSwapRecords(pendingSwaps, { storage });
+
   let contactsImported = 0;
   const contactTsKey = contactTimestampsStorageKey(checkpoint);
   const contactTsMap = readTimestampMap(contactTsKey, storage);
@@ -1222,10 +1225,13 @@ export async function applyVasePairingBundleData(
 
   let passwordRecipesImported = false;
   if (isValidEncryptedRecipeVault(passwordRecipesVault)) {
-    // Verify the encrypted recipe vault decrypts cleanly under the paired seed before storing.
-    await decryptRecipeVault(seed, passwordRecipesVault);
-    saveEncryptedRecipeVault(checkpoint, passwordRecipesVault, storage);
-    passwordRecipesImported = true;
+    // A browser with two wallets can put the vault of the other wallet in the copy. This wallet
+    // cannot open it, so it is left out; the rest of the copy still counts.
+    const opens = await decryptRecipeVault(seed, passwordRecipesVault).then(() => true, () => false);
+    if (opens) {
+      saveEncryptedRecipeVault(checkpoint, passwordRecipesVault, storage);
+      passwordRecipesImported = true;
+    }
   }
 
   if (preferences?.customServerUrl) {
@@ -1243,8 +1249,6 @@ export async function applyVasePairingBundleData(
   if (cleanWalletName || replaceWallet) {
     setStoredWalletName(checkpoint, cleanWalletName, storage);
   }
-
-  const pendingSwapsImported = mergeSwapRecords(pendingSwaps, { storage, replaceWallet });
 
   return {
     ...(cleanWalletName ? { walletName: cleanWalletName } : {}),

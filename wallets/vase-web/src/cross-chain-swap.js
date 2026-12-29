@@ -309,10 +309,11 @@ export function removePendingSwap(swapId, { storage = defaultStorage() } = {}) {
 
 /**
  * Merge swap records restored from encrypted cloud state (`StateCiphertext`) or
- * device pairing without overwriting newer local updates unless `replaceWallet`
- * is true. Strips any secret fields defensively.
+ * device pairing. A copy never overwrites a newer local update, whichever wallet
+ * was just opened: a copy from before a lock would make Vase forget the lock.
+ * Strips any secret fields defensively.
  */
-export function mergeSwapRecords(records, { storage = defaultStorage(), replaceWallet = false } = {}) {
+export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
   if (!Array.isArray(records) || records.length === 0) return 0;
   const ledger = readLedger(storage);
   let imported = 0;
@@ -320,7 +321,6 @@ export function mergeSwapRecords(records, { storage = defaultStorage(), replaceW
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     if (typeof raw.swapId !== 'string' || !LEGACY_SWAP_ID_RE.test(raw.swapId)) continue;
     if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
-    const state = typeof raw.state === 'string' && SWAP_STATES.includes(raw.state) ? raw.state : 'created';
     const incomingUpdated =
       typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)
         ? Math.trunc(raw.updatedAtMs)
@@ -334,9 +334,10 @@ export function mergeSwapRecords(records, { storage = defaultStorage(), replaceW
       typeof local?.updatedAtMs === 'number' && Number.isFinite(local.updatedAtMs)
         ? Math.trunc(local.updatedAtMs)
         : 0;
-    if (!replaceWallet && local && localUpdated > 0 && incomingUpdated > 0 && incomingUpdated < localUpdated) {
-      continue;
-    }
+    if (local && incomingUpdated < localUpdated) continue;
+    const known = typeof raw.state === 'string' && SWAP_STATES.includes(raw.state) ? raw.state : 'created';
+    // The clock of another device can be ahead: a swap with a lock never goes back to `created`.
+    const state = known === 'created' && local ? local.state : known;
     ledger[raw.swapId] = {
       // What a copy does not know (an older Vase left out the other side's lock) is never erased.
       ...local,

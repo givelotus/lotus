@@ -154,8 +154,8 @@ const timelockMarginText = computed(() => {
             If this swap does not finish, your {{ amountFormatted }} stays locked until <strong>{{ plainRefundDate }}</strong> ({{ plainRefundDuration }}).
           </p>
           <p v-if="role === 'responder' && openVaseWindow" class="small cc-notice" data-testid="cross-chain-open-vase">
-            Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked.
-            Open it and unlock it between <strong>{{ openVaseWindow.from }}</strong> and <strong>{{ openVaseWindow.to }}</strong>.
+            Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked,
+            with this same wallet and on this same network. Open it and unlock it between <strong>{{ openVaseWindow.from }}</strong> and <strong>{{ openVaseWindow.to }}</strong>.
             After that the other side can take back their coins, even if they already have yours.
           </p>
         </div>

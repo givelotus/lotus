@@ -1415,15 +1415,21 @@ async function checkExpiredCrossChainSwaps(client) {
     if (!mounted) return;
     if (errors.length > 0) {
       for (const entry of errors) {
-        if (entry.action === 'save') continue; // already logged where it failed
+        if (entry.action === 'save' || entry.action === 'open') continue; // already logged where it failed, or for the user
         const label = entry.action === 'claim' ? 'auto-claim' : 'auto-refund';
         console.error(`[vase] cross-chain ${label} failed for ${entry.swapId} (${entry.chain}, ${entry.role}): ${entry.message}`);
       }
-      const first = errors.find((entry) => entry.action !== 'save') ?? errors[0];
-      const prefix = first.action === 'claim' ? 'Auto-claim' : 'Auto-refund';
-      crossChainRefundError.value = first.action === 'save'
-        ? first.message
-        : `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`;
+      // What only the user can do comes first: open the wallet or the network of the swap.
+      const notes = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.message));
+      const rest = errors.filter((entry) => entry.action !== 'open');
+      const first = rest.find((entry) => entry.action !== 'save') ?? rest[0];
+      if (first) {
+        const prefix = first.action === 'claim' ? 'Auto-claim' : 'Auto-refund';
+        notes.add(first.action === 'save'
+          ? first.message
+          : `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`);
+      }
+      crossChainRefundError.value = [...notes].join(' ');
     } else {
       crossChainRefundError.value = '';
     }

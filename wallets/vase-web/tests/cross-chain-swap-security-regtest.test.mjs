@@ -2747,3 +2747,90 @@ test(
     }
   },
 );
+
+test(
+  'A3a: an older copy from the account never stops the refund',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A: Other, V: User, D, now, warp, prep, lockT, lMined, bMined, lUnspent, bUnspent } = env;
+      const checkpoint = 'aa'.repeat(32);
+      const TA = (await now()) + 6 * DAY;
+      const locks = [];
+      for (const [chain, answer, amount, theirKey] of [['lotus', 'bitcoin', 1_000_000, Other.xpi], ['bitcoin', 'lotus', 100_000, Other.btc]]) {
+        const s = await prep(User, 'bitcoin');
+        const beforeTheLock = D.buildVaseStateBundleBytes({ checkpoint, ...D.collectLocalWalletState(checkpoint, User.storage) });
+        await User.wallet.sync();
+        const lock = await User.call('lotus_htlcCreateLock', { ...lockT(s.swapId, chain, s.hashLockHex, amount, TA, theirKey), responderRefundTimeUnix: TA - 3 * DAY, responderChain: answer });
+        assert.ok(lock.result, errOf(lock));
+        assert.equal(await (chain === 'lotus' ? lMined : bMined)(lock.result.txid), true);
+        // The user switches to another wallet and back: Vase applies the copy that the account has.
+        await D.applyVasePairingBundleData(checkpoint, User.seed, { ...D.parseVaseStateBundleBytes(beforeTheLock, checkpoint), replaceWallet: true }, User.storage);
+        locks.push({ chain, id: s.swapId, txid: lock.result.txid });
+      }
+      await warp(TA);
+      const auto = await User.auto();
+      for (const { chain, id, txid } of locks) {
+        const refund = auto.refunded.find((r) => r.swapId === id);
+        assert.ok(refund, `A3a older copy (${chain}): expected our refund, got refunded=0 state="${User.rec(id).state}"`);
+        assert.equal(await (chain === 'lotus' ? lMined : bMined)(refund.txid), true);
+        assert.equal(await (chain === 'lotus' ? lUnspent : bUnspent)(txid), false);
+      }
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: Vase open with another wallet or network says what to open, and there the claim goes out',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V, R } = env;
+      const { common, seed } = V;
+      V.common = () => ({ ...common(), getWalletName: () => 'Savings' });
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      await thiefClaims(env, x);
+      const deadline = new Date(x.TA * 1000).toISOString().slice(0, 16).replace('T', ' ');
+      const otherSeed = Uint8Array.from({ length: 32 }, (_, i) => i + 55);
+      for (const [what, opts] of [['wallet "Savings"', { seed: otherSeed }], ['the regtest network', { seed, network: 'testnet' }]]) {
+        const { claimed, errors } = await R.refundExpiredSwaps({ ...common(), ...opts });
+        assert.equal(claimed.length, 0);
+        assert.equal(errors.length, 1);
+        assert.ok(errors[0].message.includes(what), `A3b opened elsewhere: Vase must name ${what}, got "${errors[0].message}"`);
+        assert.ok(errors[0].message.includes(`before ${deadline} UTC`), errors[0].message);
+        assert.equal(V.rec(x.swapId).state, 'responder_locked');
+      }
+      await assertVictimPaid(env, x, 'A3b back in the right wallet');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: the saved passwords of another wallet never keep a swap from the second device',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V } = env;
+      const { savePasswordRecipes, loadEncryptedRecipeVault } = await import('../src/password-vault.js');
+      // One browser, two wallets: the copy of this wallet carries the password vault of the other one.
+      await savePasswordRecipes(Uint8Array.from({ length: 32 }, (_, i) => i + 55), 'aa'.repeat(32), [], V.storage);
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      const second = memoryStorage();
+      await copyThroughAccount(env, V, V.storage, second).catch(() => {}); // Vase opens the wallet all the same
+      V.storage = second;
+      assert.ok(V.rec(x.swapId), 'A3b password vault: the open swap is missing on the second device');
+      assert.equal(loadEncryptedRecipeVault('aa'.repeat(32), second), null, 'a vault that this wallet cannot open is left out');
+      await thiefClaims(env, x);
+      await assertVictimPaid(env, x, 'A3b second device');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);

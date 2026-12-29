@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
+import { SWAP_LEDGER_STORAGE_KEY, listPendingSwaps } from './cross-chain-swap.js';
 import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, networkToReloadFor, refuseSignInForAnotherNetwork, waitingNetworks, watchNetworkOpening, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel, opensAtLaunch } from './networks.js';
 import { openNotice, startedFromOneTimeLink } from './network-notice.js';
@@ -871,6 +872,7 @@ function startAuthBridge() {
           const current = activeSeed();
           return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
         },
+        getWalletName: () => activeWalletName.value,
         approve: requestCrossChainApproval,
       },
       couponDrops: {
@@ -928,6 +930,7 @@ function startAuthBridge() {
     onAccountUnsupported: (err) => {
       accountUnsupportedMessage.value = err?.message || 'This Vase account does not support browser sign-in yet.';
     },
+    beforeClose: sendPendingAccountState,
     onClose: (info) => {
       connectSession = null;
       if (!props.extSilent && !info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
@@ -1178,6 +1181,7 @@ async function quickSwitchWallet(targetBackup) {
   }
   walletSwitching.value = true;
   walletSwitchError.value = '';
+  await sendPendingAccountState(); // after the switch it would go to the other wallet's copy
   cancelPendingApprovals('wallet_switched');
   const opening = generation;
   const check = () => {
@@ -1229,6 +1233,7 @@ async function quickSwitchWallet(targetBackup) {
       switched.dek?.fill(0);
       switched = undefined;
       resetTimer();
+      sendOpenSwaps();
       void refreshCloudWallets();
     } finally {
       clearUnlocked(switched);
@@ -1265,6 +1270,28 @@ function scheduleAccountStateSync() {
     stateSyncTimer = null;
     void flushAccountStateSync();
   }, 1500);
+}
+
+/** The window of an approval closes at once: what it changed goes to the account first. */
+async function sendPendingAccountState() {
+  const until = Date.now() + 10_000;
+  while ((stateSyncTimer !== null || stateSyncInFlight) && Date.now() < until) {
+    if (stateSyncTimer !== null && !stateSyncInFlight) {
+      clearTimeout(stateSyncTimer);
+      stateSyncTimer = null;
+      void flushAccountStateSync();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+// A swap that another window of this browser locked, or whose copy never left it, is not in the
+// account yet. Without it no other device can claim.
+function sendOpenSwaps() {
+  if (listPendingSwaps().some((swap) => swap.state !== 'created')) scheduleAccountStateSync();
+}
+function onLedgerChanged(event) {
+  if (event.key === SWAP_LEDGER_STORAGE_KEY) sendOpenSwaps();
 }
 
 let lastCloudReconcileAt = 0;
@@ -1622,6 +1649,8 @@ async function performAccount(action,args) {
         }
       }
       if(action==='switch-wallet' || action==='create-named') {
+        await sendPendingAccountState();
+        check();
         cancelPendingApprovals('wallet_switched');
         let switched;
         try {
@@ -1659,6 +1688,7 @@ async function performAccount(action,args) {
           switched.dek?.fill(0);
           switched=undefined;
           resetTimer();
+          sendOpenSwaps();
           void refreshCloudWallets();
           return action === 'create-named'
             ? 'Created and opened your new wallet.'
@@ -1783,7 +1813,8 @@ async function performAccount(action,args) {
               if (res.synced) void refreshCloudWallets();
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(sendOpenSwaps);
       }
     }
     walletNameVersion.value += 1;
@@ -1998,6 +2029,7 @@ onMounted(() => {
   }
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
+  window.addEventListener('storage', onLedgerChanged);
   document.addEventListener('visibilitychange', onVisible);
   if (!props.extSilent && !props.extApproval) {
     networkOpening = watchNetworkOpening(onNetworkOpened);
@@ -2022,6 +2054,7 @@ onBeforeUnmount(() => {
   unsubscribeExtAccountSession = null;
   window.removeEventListener('pagehide', onPageHide);
   window.removeEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
+  window.removeEventListener('storage', onLedgerChanged);
   document.removeEventListener('visibilitychange', onVisible);
   connectSession?.close({ keepWindowOpen: true, reason: 'closed' });
   connectSession = null;
