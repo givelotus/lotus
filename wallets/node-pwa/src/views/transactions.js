@@ -57,17 +57,17 @@ export function TransactionsView({ app, state, route }) {
       </div>
       <${ErrorText} error=${list.error} />
       ${list.loading && !list.value ? html`<${Spinner} />` : rows.length === 0 ? html`<p class="muted">No matching transactions on this page.</p>` : html`
-        <table class="table" data-testid="tx-table">
+        <table class="table phone-cards" data-testid="tx-table">
           <thead><tr><th>Date</th><th>Type</th><th>Label / address</th><th class="num">Amount</th><th class="num">Conf.</th></tr></thead>
           <tbody>
             ${rows.map((t) => html`
               <tr key=${`${t.txid}:${t.vout}:${t.category}`} class="clickable"
                   onClick=${() => { location.hash = routeHash('tx', t.txid, w); }}>
-                <td>${formatTime(t.time)}</td>
-                <td>${txKind(t)}</td>
-                <td class="wrap">${t.label ? html`${t.label} <span class="muted mono">${shortHash(t.address, 8)}</span>` : html`<span class="mono">${t.address ?? ''}</span>`}</td>
-                <td class="num"><${Amount} value=${t.amount} profile=${p} sign=${true} /></td>
-                <td class="num">${(t.confirmations ?? 0) < 1 ? html`<span class="badge warn">${t.confirmations ?? 0}</span>` : t.confirmations}</td>
+                <td class="card-left">${formatTime(t.time)}</td>
+                <td class="card-main">${txKind(t)}</td>
+                <td class="wrap card-text">${t.label ? html`${t.label} <span class="muted mono">${shortHash(t.address, 8)}</span>` : html`<span class="mono">${t.address ?? ''}</span>`}</td>
+                <td class="num card-amount"><${Amount} value=${t.amount} profile=${p} sign=${true} /></td>
+                <td class="num card-right" data-unit="conf.">${(t.confirmations ?? 0) < 1 ? html`<span class="badge warn">${t.confirmations ?? 0}</span>` : t.confirmations}</td>
               </tr>`)}
           </tbody>
         </table>`}
@@ -116,12 +116,12 @@ function TxDetail({ app, state, txid, onClose }) {
           ${(t.walletconflicts ?? []).length ? html`<dt>Conflicts</dt><dd class="mono wrap">${t.walletconflicts.join(', ')}</dd>` : null}
         </dl>
         <h3>Entries</h3>
-        <table class="table">
+        <table class="table phone-cards">
           <thead><tr><th>Type</th><th>Address</th><th>Label</th><th class="num">Output</th><th class="num">Amount</th></tr></thead>
           <tbody>
             ${(t.details ?? []).map((d) => html`
-              <tr><td>${txKind(d)}</td><td class="mono wrap">${d.address ?? ''}</td><td>${d.label ?? ''}</td>
-                  <td class="num">${d.vout}</td><td class="num"><${Amount} value=${d.amount} profile=${p} sign=${true} /></td></tr>`)}
+              <tr><td class="card-main">${txKind(d)}</td><td class="mono wrap card-text">${d.address ?? ''}</td><td class="card-left">${d.label ?? ''}</td>
+                  <td class="num card-right" data-prefix="output">${d.vout}</td><td class="num card-amount"><${Amount} value=${d.amount} profile=${p} sign=${true} /></td></tr>`)}
           </tbody>
         </table>
         <${ErrorText} error=${actionError} />
