@@ -131,10 +131,7 @@ void main() {
         expect(coin.isKeyHashCoin, isTrue);
         expect(coin.isSpendableAt(200), isTrue);
 
-        const policy = V2FeePolicy(
-          feePerKb: 40000,
-          dustLimit: 10000,
-        );
+        const policy = V2FeePolicy(feePerKb: 40000, dustLimit: 10000);
 
         final built = buildV2Payment(
           network: V2Network.regtest,

@@ -1858,7 +1858,8 @@ ContractCallActionSummary deriveContractCallActionSummary({
           negativeTokens.isEmpty &&
           positiveTokens.isEmpty) {
         return ContractCallActionSummary(
-          actionTitle: 'Bid ${formatExactXpiCompact(nonFeeXpiOut)} on $nftLabel',
+          actionTitle:
+              'Bid ${formatExactXpiCompact(nonFeeXpiOut)} on $nftLabel',
           contractDetailLabel: contractDetailLabel,
           nftTokenIds: List<String>.unmodifiable(nftTokenIds),
         );

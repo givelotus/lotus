@@ -53,7 +53,11 @@ void main() {
           spentContractRoots: spentRoots,
           excludedRoots: excludedRoots,
         );
-        expect(actual, equals(expected), reason: testCase['description'] as String?);
+        expect(
+          actual,
+          equals(expected),
+          reason: testCase['description'] as String?,
+        );
 
         final rawExpectedBacking = testCase['expectedBackingRoots'];
         if (rawExpectedBacking is List<dynamic>) {
@@ -63,13 +67,13 @@ void main() {
             paths: paths,
             spentContractRoots: spentRoots,
             excludedRoots: excludedRoots,
-          ).toList()
-            ..sort();
-          final expectedBacking = rawExpectedBacking
-              .cast<String>()
-              .map((r) => r.toLowerCase())
-              .toList()
-            ..sort();
+          ).toList()..sort();
+          final expectedBacking =
+              rawExpectedBacking
+                  .cast<String>()
+                  .map((r) => r.toLowerCase())
+                  .toList()
+                ..sort();
           expect(
             actualBacking,
             equals(expectedBacking),
@@ -79,63 +83,66 @@ void main() {
       });
     }
 
-    test('inferTokenTransferRulesRoot trusts only wallet-owned or universal rules (B9)', () {
-      final universal = '77' * 32;
-      final owned = '11' * 32;
-      final customRules = '22' * 32;
-      final baitA = 'aa' * 32;
-      final baitB = 'bb' * 32;
-      bool ownsRoot(String r) => r.toLowerCase() == owned;
+    test(
+      'inferTokenTransferRulesRoot trusts only wallet-owned or universal rules (B9)',
+      () {
+        final universal = '77' * 32;
+        final owned = '11' * 32;
+        final customRules = '22' * 32;
+        final baitA = 'aa' * 32;
+        final baitB = 'bb' * 32;
+        bool ownsRoot(String r) => r.toLowerCase() == owned;
 
-      expect(
-        inferTokenTransferRulesRoot(
-          hasToken: true,
-          branches: [customRules, owned],
-          paths: const [
-            [0, 1],
-          ],
-          ownsRoot: ownsRoot,
-          universalStandardTransferRulesRootHex: universal,
-        ),
-        equals(customRules),
-      );
-      expect(
-        inferTokenTransferRulesRoot(
-          hasToken: true,
-          branches: [owned, customRules],
-          paths: const [
-            [0, 1],
-          ],
-          ownsRoot: ownsRoot,
-          universalStandardTransferRulesRootHex: universal,
-        ),
-        equals(customRules),
-      );
-      expect(
-        inferTokenTransferRulesRoot(
-          hasToken: true,
-          branches: [universal, baitA],
-          paths: const [
-            [0, 1],
-          ],
-          ownsRoot: ownsRoot,
-          universalStandardTransferRulesRootHex: universal,
-        ),
-        equals(universal),
-      );
-      expect(
-        inferTokenTransferRulesRoot(
-          hasToken: true,
-          branches: [baitA, baitB],
-          paths: const [
-            [0, 1],
-          ],
-          ownsRoot: ownsRoot,
-          universalStandardTransferRulesRootHex: universal,
-        ),
-        isNull,
-      );
-    });
+        expect(
+          inferTokenTransferRulesRoot(
+            hasToken: true,
+            branches: [customRules, owned],
+            paths: const [
+              [0, 1],
+            ],
+            ownsRoot: ownsRoot,
+            universalStandardTransferRulesRootHex: universal,
+          ),
+          equals(customRules),
+        );
+        expect(
+          inferTokenTransferRulesRoot(
+            hasToken: true,
+            branches: [owned, customRules],
+            paths: const [
+              [0, 1],
+            ],
+            ownsRoot: ownsRoot,
+            universalStandardTransferRulesRootHex: universal,
+          ),
+          equals(customRules),
+        );
+        expect(
+          inferTokenTransferRulesRoot(
+            hasToken: true,
+            branches: [universal, baitA],
+            paths: const [
+              [0, 1],
+            ],
+            ownsRoot: ownsRoot,
+            universalStandardTransferRulesRootHex: universal,
+          ),
+          equals(universal),
+        );
+        expect(
+          inferTokenTransferRulesRoot(
+            hasToken: true,
+            branches: [baitA, baitB],
+            paths: const [
+              [0, 1],
+            ],
+            ownsRoot: ownsRoot,
+            universalStandardTransferRulesRootHex: universal,
+          ),
+          isNull,
+        );
+      },
+    );
 
     for (final testCase in spentRootCases) {
       final name = testCase['name'] as String;
@@ -151,18 +158,22 @@ void main() {
         ];
         final excludedRoots = (testCase['excludedRoots'] as List<dynamic>)
             .cast<String>();
-        final expected = (testCase['expectedSpentContractRoots'] as List<dynamic>)
-            .cast<String>()
-            .map((r) => r.toLowerCase())
-            .toList()
-          ..sort();
+        final expected =
+            (testCase['expectedSpentContractRoots'] as List<dynamic>)
+                .cast<String>()
+                .map((r) => r.toLowerCase())
+                .toList()
+              ..sort();
 
         final actual = collectExecutedSpentContractRoots(
           spentInputs,
           excludedRoots: excludedRoots,
-        ).toList()
-          ..sort();
-        expect(actual, equals(expected), reason: testCase['description'] as String?);
+        ).toList()..sort();
+        expect(
+          actual,
+          equals(expected),
+          reason: testCase['description'] as String?,
+        );
       });
     }
 
@@ -186,10 +197,9 @@ void main() {
         );
         final budgetEntries = <ContinuationBudgetEntry>[];
         for (var i = 0; i < rawInputs.length; i++) {
-          final executedRoots = collectExecutedSpentContractRoots(
-            [spentInputs[i]],
-            excludedRoots: excludedRoots,
-          );
+          final executedRoots = collectExecutedSpentContractRoots([
+            spentInputs[i],
+          ], excludedRoots: excludedRoots);
           final value = BigInt.parse(rawInputs[i]['value'] as String);
           if (executedRoots.isNotEmpty && value > BigInt.zero) {
             budgetEntries.add(
@@ -235,8 +245,8 @@ void main() {
     );
     final data =
         jsonDecode(vectorFile.readAsStringSync()) as Map<String, dynamic>;
-    final vectors =
-        (data['vectors'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final vectors = (data['vectors'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
 
     test('real mined regtest tx matches canonical RPC and wire txid order', () {
       expect(
@@ -253,7 +263,9 @@ void main() {
         final wireTxhash = (v['wireTxhash'] as String).toLowerCase();
 
         // Decode real mined transaction and verify consensus txid/txhash digests.
-        final tx = V2Transaction.decode(Uint8List.fromList(HEX.decode(rawTxHex)));
+        final tx = V2Transaction.decode(
+          Uint8List.fromList(HEX.decode(rawTxHex)),
+        );
         final ids = tx.identities(V2Network.regtest.chainId);
         expect(HEX.encode(ids.txid), equals(wireTxid));
         expect(HEX.encode(ids.txhash), equals(wireTxhash));
@@ -274,32 +286,35 @@ void main() {
       }
     });
 
-    test('ChronikV2Client.txByRpcId queries node RPC path and verifies wire txid', () async {
-      final v = vectors.first;
-      final rpcTxid = (v['rpcTxid'] as String).toLowerCase();
-      final wireTxidBytes = Uint8List.fromList(
-        HEX.decode(v['wireTxid'] as String),
-      );
-      String? requestedPath;
+    test(
+      'ChronikV2Client.txByRpcId queries node RPC path and verifies wire txid',
+      () async {
+        final v = vectors.first;
+        final rpcTxid = (v['rpcTxid'] as String).toLowerCase();
+        final wireTxidBytes = Uint8List.fromList(
+          HEX.decode(v['wireTxid'] as String),
+        );
+        String? requestedPath;
 
-      final mockHttp = MockClient((request) async {
-        requestedPath = request.url.path;
-        final proto = Tx()
-          ..txid = wireTxidBytes
-          ..version = 7;
-        return http.Response.bytes(proto.writeToBuffer(), 200);
-      });
+        final mockHttp = MockClient((request) async {
+          requestedPath = request.url.path;
+          final proto = Tx()
+            ..txid = wireTxidBytes
+            ..version = 7;
+          return http.Response.bytes(proto.writeToBuffer(), 200);
+        });
 
-      final client = ChronikV2Client(
-        'https://chronik.example',
-        client: mockHttp,
-        nodeHashOrder: LotusNodeHashOrder.reversed,
-      );
-      final fetched = await client.txByRpcId(rpcTxid);
-      expect(requestedPath, equals('/tx/$rpcTxid'));
-      expect(HEX.encode(fetched.txid), equals(v['wireTxid']));
-      expect(wireTxidBytesToRpcHex(fetched.txid), equals(rpcTxid));
-    });
+        final client = ChronikV2Client(
+          'https://chronik.example',
+          client: mockHttp,
+          nodeHashOrder: LotusNodeHashOrder.reversed,
+        );
+        final fetched = await client.txByRpcId(rpcTxid);
+        expect(requestedPath, equals('/tx/$rpcTxid'));
+        expect(HEX.encode(fetched.txid), equals(v['wireTxid']));
+        expect(wireTxidBytesToRpcHex(fetched.txid), equals(rpcTxid));
+      },
+    );
 
     test('rejects invalid hex lengths', () {
       expect(() => rpcTxidToWireHex('abcd'), throwsArgumentError);
@@ -330,144 +345,155 @@ void main() {
       );
     }
 
-    test('approval display vector file matches schema and token formatting parity', () {
-      expect(
-        data['schema'],
-        equals('lotus-browser-connect-contract-approval-display-vectors/1'),
-      );
-      expect(tokenFormatCases, isNotEmpty);
-      for (final tc in tokenFormatCases) {
-        final name = tc['name'] as String;
-        final atoms = BigInt.parse(tc['atoms'] as String);
-        final tokenId = tc['tokenId'] as String;
-        final meta = parseMeta(tc['metadata']);
-        final isNftContext = tc['isNftContext'] as bool? ?? false;
+    test(
+      'approval display vector file matches schema and token formatting parity',
+      () {
+        expect(
+          data['schema'],
+          equals('lotus-browser-connect-contract-approval-display-vectors/1'),
+        );
+        expect(tokenFormatCases, isNotEmpty);
+        for (final tc in tokenFormatCases) {
+          final name = tc['name'] as String;
+          final atoms = BigInt.parse(tc['atoms'] as String);
+          final tokenId = tc['tokenId'] as String;
+          final meta = parseMeta(tc['metadata']);
+          final isNftContext = tc['isNftContext'] as bool? ?? false;
 
-        expect(
-          formatTokenAmountPlain(
-            atoms,
-            tokenId,
-            metadata: meta,
-            isNftContext: isNftContext,
-          ),
-          equals(tc['expectedPlain']),
-          reason: '$name plain amount',
-        );
-        expect(
-          formatSignedTokenDeltaPlain(
-            atoms,
-            tokenId,
-            metadata: meta,
-            isNftContext: isNftContext,
-          ),
-          equals(tc['expectedPositiveDelta']),
-          reason: '$name positive delta',
-        );
-        expect(
-          formatSignedTokenDeltaPlain(
-            -atoms,
-            tokenId,
-            metadata: meta,
-            isNftContext: isNftContext,
-          ),
-          equals(tc['expectedNegativeDelta']),
-          reason: '$name negative delta',
-        );
-      }
-    });
+          expect(
+            formatTokenAmountPlain(
+              atoms,
+              tokenId,
+              metadata: meta,
+              isNftContext: isNftContext,
+            ),
+            equals(tc['expectedPlain']),
+            reason: '$name plain amount',
+          );
+          expect(
+            formatSignedTokenDeltaPlain(
+              atoms,
+              tokenId,
+              metadata: meta,
+              isNftContext: isNftContext,
+            ),
+            equals(tc['expectedPositiveDelta']),
+            reason: '$name positive delta',
+          );
+          expect(
+            formatSignedTokenDeltaPlain(
+              -atoms,
+              tokenId,
+              metadata: meta,
+              isNftContext: isNftContext,
+            ),
+            equals(tc['expectedNegativeDelta']),
+            reason: '$name negative delta',
+          );
+        }
+      },
+    );
 
-    test('approval display action derivation matches TypeScript vectors byte-for-byte', () {
-      expect(actionCases, isNotEmpty);
-      for (final tc in actionCases) {
-        final name = tc['name'] as String;
-        final inp = tc['input'] as Map<String, dynamic>;
-        final rawArt = inp['artifact'] as Map<String, dynamic>?;
-        final artifact = rawArt == null
-            ? null
-            : ContractArtifactDescriptor(
-                contract: rawArt['contract'] as String,
-                methods: (rawArt['methods'] as List<dynamic>).cast<String>(),
+    test(
+      'approval display action derivation matches TypeScript vectors byte-for-byte',
+      () {
+        expect(actionCases, isNotEmpty);
+        for (final tc in actionCases) {
+          final name = tc['name'] as String;
+          final inp = tc['input'] as Map<String, dynamic>;
+          final rawArt = inp['artifact'] as Map<String, dynamic>?;
+          final artifact = rawArt == null
+              ? null
+              : ContractArtifactDescriptor(
+                  contract: rawArt['contract'] as String,
+                  methods: (rawArt['methods'] as List<dynamic>).cast<String>(),
+                  bindings: Map<String, Object?>.from(
+                    rawArt['bindings'] as Map? ?? const <String, Object?>{},
+                  ),
+                );
+          final executed = [
+            for (final w
+                in (inp['executedWitnesses'] as List<dynamic>? ?? const []))
+              ExecutedContractWitnessDescriptor(
+                contract: (w as Map)['contract'] as String,
+                methodName: w['methodName'] as String,
+                root: w['root'] as String,
+                methods: (w['methods'] as List<dynamic>? ?? const [])
+                    .cast<String>(),
                 bindings: Map<String, Object?>.from(
-                  rawArt['bindings'] as Map? ?? const <String, Object?>{},
+                  w['bindings'] as Map? ?? const <String, Object?>{},
                 ),
-              );
-        final executed = [
-          for (final w in (inp['executedWitnesses'] as List<dynamic>? ?? const []))
-            ExecutedContractWitnessDescriptor(
-              contract: (w as Map)['contract'] as String,
-              methodName: w['methodName'] as String,
-              root: w['root'] as String,
-              methods: (w['methods'] as List<dynamic>? ?? const []).cast<String>(),
-              bindings: Map<String, Object?>.from(
-                w['bindings'] as Map? ?? const <String, Object?>{},
               ),
-            ),
-        ];
-        final mints = [
-          for (final m in (inp['mintInputs'] as List<dynamic>? ?? const []))
-            MintInputDescriptor(
-              contract: (m as Map)['contract'] as String,
-              methodName: m['methodName'] as String,
-              tokenId: m['tokenId'] as String,
-            ),
-        ];
-        final deltas = [
-          for (final d in (inp['tokenDeltas'] as List<dynamic>? ?? const []))
-            (
-              tokenId: (d as Map)['tokenId'] as String,
-              deltaAtoms: BigInt.parse(d['deltaAtoms'] as String),
-            ),
-        ];
-        final lockedTokens = [
-          for (final t in (inp['lockedInContractTokens'] as List<dynamic>? ?? const []))
-            (
-              tokenId: (t as Map)['tokenId'] as String,
-              value: BigInt.parse(t['value'] as String),
-            ),
-        ];
-        final rawMetaMap =
-            (inp['tokenMetadataById'] as Map<String, dynamic>? ?? const {});
-        final metaMap = <String, VerifiedTokenMetadata>{
-          for (final entry in rawMetaMap.entries)
-            if (parseMeta(entry.value) != null)
-              entry.key.toLowerCase(): parseMeta(entry.value)!,
-        };
+          ];
+          final mints = [
+            for (final m in (inp['mintInputs'] as List<dynamic>? ?? const []))
+              MintInputDescriptor(
+                contract: (m as Map)['contract'] as String,
+                methodName: m['methodName'] as String,
+                tokenId: m['tokenId'] as String,
+              ),
+          ];
+          final deltas = [
+            for (final d in (inp['tokenDeltas'] as List<dynamic>? ?? const []))
+              (
+                tokenId: (d as Map)['tokenId'] as String,
+                deltaAtoms: BigInt.parse(d['deltaAtoms'] as String),
+              ),
+          ];
+          final lockedTokens = [
+            for (final t
+                in (inp['lockedInContractTokens'] as List<dynamic>? ??
+                    const []))
+              (
+                tokenId: (t as Map)['tokenId'] as String,
+                value: BigInt.parse(t['value'] as String),
+              ),
+          ];
+          final rawMetaMap =
+              (inp['tokenMetadataById'] as Map<String, dynamic>? ?? const {});
+          final metaMap = <String, VerifiedTokenMetadata>{
+            for (final entry in rawMetaMap.entries)
+              if (parseMeta(entry.value) != null)
+                entry.key.toLowerCase(): parseMeta(entry.value)!,
+          };
 
-        final summary = deriveContractCallActionSummary(
-          contractName: inp['contractName'] as String,
-          methodName: inp['methodName'] as String,
-          artifact: artifact,
-          executedWitnesses: executed,
-          mintInputs: mints,
-          mode: inp['mode'] as String? ?? 'cofund',
-          xpiDeltaAtoms: BigInt.parse(inp['xpiDeltaAtoms'] as String),
-          feeAtoms: BigInt.parse(inp['feeAtoms'] as String),
-          contractContinuationAtoms: BigInt.parse(
-            inp['contractContinuationAtoms'] as String? ?? '0',
-          ),
-          tokenDeltas: deltas,
-          lockedInContractXpiAtoms: BigInt.parse(
-            inp['lockedInContractXpiAtoms'] as String? ?? '0',
-          ),
-          lockedInContractTokens: lockedTokens,
-          thirdPartyNativeOutAtoms: BigInt.parse(
-            inp['thirdPartyNativeOutAtoms'] as String? ?? '0',
-          ),
-          thirdPartyTokenOutCount: inp['thirdPartyTokenOutCount'] as int? ?? 0,
-          tokenMetadataById: metaMap,
-        );
+          final summary = deriveContractCallActionSummary(
+            contractName: inp['contractName'] as String,
+            methodName: inp['methodName'] as String,
+            artifact: artifact,
+            executedWitnesses: executed,
+            mintInputs: mints,
+            mode: inp['mode'] as String? ?? 'cofund',
+            xpiDeltaAtoms: BigInt.parse(inp['xpiDeltaAtoms'] as String),
+            feeAtoms: BigInt.parse(inp['feeAtoms'] as String),
+            contractContinuationAtoms: BigInt.parse(
+              inp['contractContinuationAtoms'] as String? ?? '0',
+            ),
+            tokenDeltas: deltas,
+            lockedInContractXpiAtoms: BigInt.parse(
+              inp['lockedInContractXpiAtoms'] as String? ?? '0',
+            ),
+            lockedInContractTokens: lockedTokens,
+            thirdPartyNativeOutAtoms: BigInt.parse(
+              inp['thirdPartyNativeOutAtoms'] as String? ?? '0',
+            ),
+            thirdPartyTokenOutCount:
+                inp['thirdPartyTokenOutCount'] as int? ?? 0,
+            tokenMetadataById: metaMap,
+          );
 
-        expect(
-          summary.actionTitle,
-          equals(tc['expectedActionTitle']),
-          reason: '$name actionTitle',
-        );
-        expect(
-          summary.contractDetailLabel,
-          equals(tc['expectedContractDetailLabel']),
-          reason: '$name contractDetailLabel',
-        );
-      }
-    });
+          expect(
+            summary.actionTitle,
+            equals(tc['expectedActionTitle']),
+            reason: '$name actionTitle',
+          );
+          expect(
+            summary.contractDetailLabel,
+            equals(tc['expectedContractDetailLabel']),
+            reason: '$name contractDetailLabel',
+          );
+        }
+      },
+    );
   });
 }
