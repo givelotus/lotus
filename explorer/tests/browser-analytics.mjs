@@ -144,7 +144,7 @@ async function verify(page, width, height, slow=false) {
   await historyPanel.locator('.analytics-plot-area').waitFor();
   const metric=page.getByLabel('Metric',{exact:true});
   await metric.selectOption('burned');
-  await page.getByText(/No available cumulative protocol burns observations/).waitFor();
+  await page.getByText(/No available protocol burns, total observations/).waitFor();
   await page.getByLabel('From (UTC)',{exact:true}).fill('2026-11-01');
   await page.getByLabel('To (UTC, exclusive)',{exact:true}).fill('2026-11-08');
   await page.getByRole('button',{name:'Apply dates'}).click();

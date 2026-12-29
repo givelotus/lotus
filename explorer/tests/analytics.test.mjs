@@ -185,7 +185,7 @@ test('all available shows explicit bounded history with at most four pages',asyn
     assert.equal(main.querySelectorAll('.analytics-warning').length,0);
     assert.equal(calls.filter(c=>c.path==='/stats/history').length,4);
     assert.equal(main.querySelectorAll('table tbody tr:not(.analytics-basis)').length,366);
-    assert.match(main.textContent,/No available cumulative protocol burns observations/);
+    assert.match(main.textContent,/No available protocol burns, total observations/);
     assert.equal(main.querySelector('svg'),null);
   } finally {controller.abort();await win.happyDOM.close();}
 });
@@ -200,6 +200,35 @@ test('aborted navigation ignores late results',async()=>{
     controller.abort();release();
     await new Promise(r=>setTimeout(r,25));
     assert.equal(main.querySelector('.analytics-hero-value'),null);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('supply and reward cards name their block, tell the two burns apart and say what the supply counts',async()=>{
+  const win=mount();const controller=new AbortController();
+  try {
+    const known={...stats,
+      supply:{through_height:'999',circulating_atoms:'1186469496804567',cumulative_burned_atoms:'41873',gross_issuance_atoms:'1186469496846440',annualized_inflation_pct:null},
+      rewards:{height:'999',total_subsidy_atoms:'10702713423447',miner_atoms:'8027035067586',staker_atoms:'0',treasury_atoms:'2675678355861',net_issuance_atoms:'10702713423447',burned_fees_atoms:'0',coinbase_payout_atoms:'10702713423447'}};
+    const main=win.document.querySelector('main');
+    const view=networkAnalytics(clientFor([],{stats:known}),controller.signal);
+    main.append(...view.elements);view.start();
+    const card=id=>main.querySelector('a[href="#/stats?metric='+id+'&range=7d"]');
+    await wait(()=>card('supply'));
+    const shown=id=>[...card(id).children].map(e=>e.textContent);
+    assert.deepEqual(shown('supply'),['Supply','1,186,000,000 XPI','Through block 999 · Includes block rewards that cannot be spent yet · View chart']);
+    assert.equal(card('supply').querySelector('strong').title,'1186469496.804567');
+    assert.deepEqual(shown('burned'),['Protocol burns, total','0.04187 XPI','Through block 999 · View chart']);
+    assert.deepEqual(shown('period-burns'),['Protocol burns, latest block','0 XPI','Block 999 · View chart']);
+    assert.deepEqual(shown('issuance').slice(1),['1,186,000,000 XPI','Through block 999 · View chart']);
+    assert.deepEqual(shown('net-issuance').slice(1),['10,700,000 XPI','Block 999 · View chart']);
+    assert.deepEqual(shown('miner').slice(0,2),['Miner reward','8,027,000 XPI']);
+    assert.deepEqual(shown('treasury').slice(0,2),['Treasury share','2,676,000 XPI']);
+    assert.doesNotMatch(main.textContent,/Foundation/);
+    main.replaceChildren();
+    const detail=analyticsDetail('/stats?metric=supply&range=7d',clientFor([],{stats:known}),controller.signal,technical);
+    main.append(...detail.elements);detail.start();
+    await wait(()=>main.querySelector('.analytics-hero-context'));
+    assert.equal(main.querySelector('.analytics-hero-context').textContent,'Through block 999. Includes block rewards that cannot be spent yet.');
   } finally {controller.abort();await win.happyDOM.close();}
 });
 

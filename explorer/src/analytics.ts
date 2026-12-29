@@ -7,9 +7,11 @@ type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
 type Range = PresetRange | 'custom';
 type Technical = (data: ObjectValue) => HTMLElement;
-type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string; perBlock?: boolean };
+type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string; perBlock?: boolean; now?: string; note?: string };
 type DateRange = { from: string; to: string };
 type Selection = { area: Area; metric: Metric; range: Range; window: string | null; note: string | null; custom?: DateRange };
+// `now` names the current value where the chart shows something else, and `note`
+// says what a value counts.
 // Counts are per hour or day. A metric of the blocks themselves (`perBlock`) is
 // drawn at their own times instead.
 type Interval = '1h' | '1d' | 'block';
@@ -25,17 +27,16 @@ const statsMetrics: readonly Metric[] = [
   { id: 'transactions', label: 'Transactions (excluding block rewards)', unit: 'transactions', current: ['activity', 'non_coinbase_tx_count'], history: 'non_coinbase_tx_count' },
   { id: 'blocks', label: 'Blocks', unit: 'blocks', current: ['window_blocks'], history: 'block_count' },
   { id: 'height', label: 'Indexed height', unit: 'blocks', current: [], history: 'through_height' },
-  { id: 'supply', label: 'Spendable supply', unit: 'XPI', current: ['supply', 'circulating_atoms'], history: 'circulating_atoms', atoms: true },
-  { id: 'burned', label: 'Cumulative protocol burns', unit: 'XPI', current: ['supply', 'cumulative_burned_atoms'], history: 'cumulative_burned_atoms', atoms: true },
+  { id: 'supply', label: 'Supply', unit: 'XPI', current: ['supply', 'circulating_atoms'], history: 'circulating_atoms', atoms: true, note: 'Includes block rewards that cannot be spent yet' },
+  { id: 'burned', label: 'Protocol burns, total', unit: 'XPI', current: ['supply', 'cumulative_burned_atoms'], history: 'cumulative_burned_atoms', atoms: true },
   { id: 'issuance', label: 'Cumulative gross issuance', unit: 'XPI', current: ['supply', 'gross_issuance_atoms'], history: 'cumulative_issuance_atoms', atoms: true },
-  { id: 'period-burns', label: 'Protocol burns', unit: 'XPI', current: ['rewards', 'burned_fees_atoms'], history: 'burned_atoms', atoms: true },
+  { id: 'period-burns', label: 'Protocol burns per period', unit: 'XPI', current: ['rewards', 'burned_fees_atoms'], history: 'burned_atoms', atoms: true, now: 'Protocol burns, latest block' },
   { id: 'explicit_burn', label: 'Explicit native burns', unit: 'XPI', current: ['accounting', 'totals', 'explicit_burn_atoms'], history: 'explicit_burn_atoms', atoms: true, context: 'Cumulative through indexed tip' },
   { id: 'period-issuance', label: 'Gross issuance', unit: 'XPI', current: ['rewards', 'total_subsidy_atoms'], history: 'issuance_atoms', atoms: true },
   { id: 'net-issuance', label: 'Net issuance', unit: 'XPI', current: ['rewards', 'net_issuance_atoms'], history: 'net_issuance_atoms', atoms: true },
   { id: 'gross_payout', label: 'Gross native coinbase payout', unit: 'XPI', current: ['accounting', 'totals', 'gross_coinbase_payout_atoms'], history: 'gross_coinbase_payout_atoms', atoms: true, context: 'Cumulative through indexed tip' },
   { id: 'miner', label: 'Miner reward', unit: 'XPI', current: ['rewards', 'miner_atoms'], history: 'miner_atoms', atoms: true },
-  { id: 'foundation', label: 'Foundation reward', unit: 'XPI', current: ['rewards', 'foundation_atoms'], history: 'foundation_atoms', atoms: true },
-  { id: 'treasury', label: 'Treasury reward', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'treasury_atoms', atoms: true },
+  { id: 'treasury', label: 'Treasury share', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'treasury_atoms', atoms: true },
 ];
 const priceMetrics: readonly Metric[] = [
   { id: 'usd', label: 'USD energy-spend reference', unit: 'USD/XPI', current: ['usd_per_xpi'], history: 'usd_per_xpi' },
@@ -84,6 +85,13 @@ function currentValue(env: Envelope, metric: Metric) {
       totals.priced_block_count !== env.snapshot.height || !completeNativeMetric(metric, totals)) return null;
   }
   return amount(metric.id === 'height' ? env.snapshot.height : field(env.data, metric.current), metric.atoms);
+}
+/** The block a supply or reward value belongs to; it can trail the newest block by a few seconds. */
+function moneyBlock(env: Envelope, metric: Metric): string | null {
+  if (metric.current[0] !== 'supply' && metric.current[0] !== 'rewards') return null;
+  const supply = metric.current[0] === 'supply';
+  const height = field(env.data, supply ? ['supply', 'through_height'] : ['rewards', 'height']);
+  return typeof height !== 'string' ? supply ? 'Through indexed tip' : 'Latest block' : (supply ? 'Through block ' : 'Block ') + height;
 }
 function historyValue(row: ObjectValue | undefined, metric: Metric) {
   if (metric.id === 'explicit_burn' || metric.id === 'gross_payout') {
@@ -317,12 +325,12 @@ function currentCards(env: Envelope, area: Area, selection?: Selection, chartTar
   const grid = node('div');
   grid.className = 'analytics-grid';
   // Hashrate, difficulty and block interval are the overview's tiles, so this grid leaves them out.
-  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
+  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','treasury'].includes(m.id));
   for (const metric of selectedMetrics) {
     const value = currentValue(env, metric);
-    const window = metric.context ?? (metric.current[0] === 'rewards' ? 'Latest block' : metric.current[0] === 'supply' ? 'Through indexed tip' : metric.id === 'difficulty' ? 'Indexed tip' : 'Current window');
+    const window = [metric.context ?? moneyBlock(env, metric) ?? (metric.id === 'difficulty' ? 'Indexed tip' : 'Current window'), metric.note].filter(Boolean).join(' · ');
     const isActive = selection?.metric.id === metric.id;
-    const item = card(metric.label, numberWithUnit(value, metric), area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
+    const item = card(metric.now ?? metric.label, numberWithUnit(value, metric), area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
       routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value);
     if (selection && chartTarget) {
       if (isActive) item.setAttribute('aria-current', 'true');
@@ -905,14 +913,15 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     const value = currentValue(env, shown.metric);
     const hero = node('div');
     hero.className = 'analytics-hero';
-    const heroLabel = node('span', shown.metric.label);
+    const heroLabel = node('span', shown.metric.now ?? shown.metric.label);
     heroLabel.className = 'analytics-hero-label';
     const heroValue = node('strong', numberWithUnit(value, shown.metric));
     heroValue.className = 'analytics-hero-value';
     if (value !== null) heroValue.title = value;
     hero.append(heroLabel, heroValue);
-    if (shown.metric.context) {
-      const context = node('span', shown.metric.context + '.');
+    const about = [shown.metric.context ?? moneyBlock(env, shown.metric), shown.metric.note].filter(Boolean);
+    if (about.length) {
+      const context = node('span', about.join('. ') + '.');
       context.className = 'analytics-hero-context';
       hero.append(context);
     }
