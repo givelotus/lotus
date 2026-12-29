@@ -582,9 +582,13 @@ class KeyHashWitnessSpec extends LotusWitnessSpec {
   final Uint8List xOnlyPublicKey;
   final V2SigMode mode;
 
+  /// The branch is `HolderWallet<xOnlyPublicKey>` and takes `[signature]`.
+  final bool isHolder;
+
   KeyHashWitnessSpec({
     required List<int> xOnlyPublicKey,
     this.mode = V2SigMode.full,
+    this.isHolder = false,
   }) : xOnlyPublicKey = Uint8List.fromList(xOnlyPublicKey) {
     if (this.xOnlyPublicKey.length != 32) {
       throw ArgumentError('xOnlyPublicKey must be 32 bytes');
@@ -594,7 +598,11 @@ class KeyHashWitnessSpec extends LotusWitnessSpec {
   factory KeyHashWitnessSpec.forKey(
     V2KeyPair key, {
     V2SigMode mode = V2SigMode.full,
-  }) => KeyHashWitnessSpec(xOnlyPublicKey: key.xOnlyPublicKey, mode: mode);
+  }) => KeyHashWitnessSpec(
+    xOnlyPublicKey: key.xOnlyPublicKey,
+    mode: mode,
+    isHolder: key.isHolder,
+  );
 }
 
 /// ABI-driven contract method branch witness.
@@ -874,8 +882,9 @@ LotusContractCallPlan prepareContractTransaction({
 
           switch (wSpec) {
             case KeyHashWitnessSpec():
-              final kh = nativeKeyHash(wSpec.xOnlyPublicKey);
-              final script = keyHashProgram(kh);
+              final script = wSpec.isHolder
+                  ? lotusHolderWalletProgram(wSpec.xOnlyPublicKey)
+                  : keyHashProgram(nativeKeyHash(wSpec.xOnlyPublicKey));
               final leaf = branchLeaf(script);
               if (!_bytesEqual(leaf, expectedBranchRoot)) {
                 throw ArgumentError(
@@ -885,7 +894,10 @@ LotusContractCallPlan prepareContractTransaction({
               witnesses.add(
                 V2Witness(
                   script: script,
-                  arguments: [Uint8List(0), wSpec.xOnlyPublicKey],
+                  arguments: [
+                    Uint8List(0),
+                    if (!wSpec.isHolder) wSpec.xOnlyPublicKey,
+                  ],
                 ),
               );
               pendingSlots.add(

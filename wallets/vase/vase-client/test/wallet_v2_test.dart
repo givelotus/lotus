@@ -1750,13 +1750,61 @@ void main() {
         reopened.sendTransaction(payee, xpi),
         throwsA(isA<V2PaymentException>()),
       );
-      expect(chronik.broadcasts, hasLength(1));
+      // The node gets the same bytes again, never another payment.
+      expect(chronik.broadcasts, everyElement(first.wire));
 
       chronik.mempool[ref] = indexed;
       await reopened.updateUtxosChronik();
       expect(reopened.spendableCoins.single.txid, first.txid);
     },
   );
+
+  for (final olderVersion in [false, true]) {
+    test('a payment that can never be mined gives its other coins back '
+        '(${olderVersion ? 'journal of an older version' : 'refused by the node'})', () async {
+      final storage = _MemoryPaymentStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      // The change of a bid that waits, and a coin that has nothing to do with it.
+      final change = coinTo(keys.changeKey(0), xpi * BigInt.two);
+      final other = coinTo(keys.receiveKey, xpi * BigInt.two, n: 2);
+      chronik.confirmed.addAll([change, other]);
+      final sender = open();
+      addTearDown(sender.close);
+      await sender.updateUtxosChronik();
+      final paid = await sender.sendTransaction(payee, xpi * BigInt.from(3));
+      expect(paid.spent, hasLength(2));
+      await sender.close();
+      if (olderVersion) {
+        storage.values.updateAll((key, value) {
+          final journal = jsonDecode(value) as Map;
+          if (journal['payments'] case final Map payments) {
+            for (final payment in payments.values) {
+              (payment as Map).remove('wire');
+            }
+          }
+          return jsonEncode(journal);
+        });
+      }
+
+      // The block has a higher bid of somebody else: bid and payment are gone.
+      chronik.confirmed.remove(change);
+      chronik.mempool.clear();
+      chronik.rejectBroadcast = 'bad-txns-inputs-missingorspent';
+      final reopened = open();
+      addTearDown(reopened.close);
+      await reopened.updateUtxosChronik();
+      reopened.refreshBalanceLocal();
+      expect(
+        reopened.balanceSatoshis(),
+        xpi * BigInt.two,
+        reason: 'the phone holds back a coin that nobody spent',
+      );
+      expect(reopened.recentTransactions.where((t) => t.amountAtoms < BigInt.zero), isEmpty);
+      chronik.rejectBroadcast = null;
+      await reopened.sendTransaction(payee, xpi);
+    });
+  }
 
   test(
     'wallet can retry an unreadable journal without losing reservations',

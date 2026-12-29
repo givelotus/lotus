@@ -614,6 +614,52 @@ test('a mined call that a reorg takes back gives its coins back', async () => {
   });
 });
 
+test('coins that an older version wrote off are free when the chain never spent them', async () => {
+  await withViteModules(async (mods) => {
+    const { wallet, node } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    await wallet.balance();
+    // Before the bytes of mined sends were kept, only the coins stayed on record.
+    const record = JSON.parse(node.stored || JSON.stringify(wallet.state));
+    const [{ txid, outIdx }] = wallet.coins();
+    node.stored = JSON.stringify({ ...record, consumedInputs: [{ txid, outIdx }] });
+    await wallet.balance();
+    assert.deepEqual(
+      wallet.coins().map((c) => c.state),
+      ['unspent'],
+      'the money of a trade that was lost before the update stays held back'
+    );
+    assert.deepEqual(JSON.parse(node.stored).consumedInputs, []);
+  });
+});
+
+test('an index that is behind takes no mined call out of the record', async () => {
+  await withViteModules(async (mods) => {
+    const { wallet, node, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    const txid = '71'.repeat(32);
+    let state = 'confirmed';
+    node.stateOf = async () => state;
+    await wallet.balance();
+    await wallet.signAndBroadcastCoFundedTransaction({
+      selectedCoins: wallet.coins(),
+      changeAtoms: 0n,
+      nativeOutflowAtoms: 3_000_000n,
+      feeAtoms: 1_000n,
+      buildAndSign: () => ({ txid, txHash: txid, rawHex: '01', rawTx: Uint8Array.of(1) }),
+    });
+    await wallet.getNativeTransfers();
+    // Another copy of the index answers. It has not read the block yet; the node has.
+    state = 'unknown';
+    node.refuse = 'bad-txns-inputs-missingorspent';
+    indexer.tipHeight = async () => 199;
+    await wallet.balance();
+    assert.deepEqual(
+      [wallet.coins().map((c) => c.state), JSON.parse(node.stored).sends.map((send) => send.txid)],
+      [['pending'], [txid]],
+      'an index that is behind makes the wallet forget a mined call'
+    );
+  });
+});
+
 test('the Chronik adapter reads the rate from /status and maps a fee refusal', async () => {
   await withViteModules(async ({ chronikMod }) => {
     const pb = (bytes, status = 200) =>

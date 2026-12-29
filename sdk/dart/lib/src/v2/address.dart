@@ -81,6 +81,15 @@ Uint8List keyHashProgram(List<int> keyHash) {
   return Uint8List.fromList([0x7a, 0xba, 0x20, ...keyHash, 0x92, 0xbb]);
 }
 
+/// The 35-byte script of `HolderWallet<owner: PublicKey>`: `20 <x-only key> bc 4e`
+/// (push the key, CHECKSIGVERIFY, 1). Sites pay a user's sign-in key with it.
+Uint8List lotusHolderWalletProgram(List<int> xOnlyPublicKey) {
+  if (xOnlyPublicKey.length != 32) {
+    throw ArgumentError('xOnlyPublicKey must be 32 bytes');
+  }
+  return Uint8List.fromList([0x20, ...xOnlyPublicKey, 0xbc, 0x4e]);
+}
+
 class V2Address {
   final V2Network network;
   final V2AddressType type;

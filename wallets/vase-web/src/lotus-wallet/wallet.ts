@@ -327,6 +327,8 @@ interface PendingSend {
 /** A send seen mined, kept with its bytes while a reorg can still take it back. */
 interface MinedSend extends PendingSend {
   readonly minedAt: number;
+  /** Tip of the index that saw it mined. An index below that is behind; it proves no reorg. */
+  readonly tip?: number;
 }
 
 /** Far longer than any reorg. Later only the inputs stay on record. */
@@ -362,7 +364,7 @@ interface StoredState {
   readonly changeIndex: number;
   /** Signed sends not yet seen mined. Their inputs are claimed. */
   readonly pending: readonly PendingSend[];
-  /** Inputs of mined sends: not selectable while the send is in the chain, whatever an index says. */
+  /** Inputs of mined sends: not selectable until an index lists them as unspent (`recallMined`). */
   readonly consumedInputs: readonly Outpoint[];
   /** The last mined sends. One whose inputs are unspent again returns to `pending`. */
   readonly mined?: readonly MinedSend[];
@@ -430,7 +432,12 @@ function parseState(
     !state.pending.every(validSend) ||
     (state.mined !== undefined &&
       (!Array.isArray(state.mined) ||
-        !state.mined.every((send) => validSend(send) && Number.isSafeInteger(send.minedAt)))) ||
+        !state.mined.every(
+          (send) =>
+            validSend(send) &&
+            Number.isSafeInteger(send.minedAt) &&
+            (send.tip === undefined || Number.isSafeInteger(send.tip))
+        ))) ||
     !Array.isArray(state.consumedInputs) ||
     !state.consumedInputs.every(validOutpoint) ||
     !Array.isArray(state.sends) ||
@@ -3158,7 +3165,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         throw this.unresolved;
       }
       if (reason.feeTooLow) {
-        await this.exclusive(async () => this.dropPending(signed.txid, false));
+        await this.exclusive(async () => this.dropPending(signed.txid));
         let fee = reason.feeTooLow.required;
         if (requote) {
           try {
@@ -3181,11 +3188,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         throw this.unresolved;
       }
       if (state === "unknown") {
-        await this.exclusive(async () => this.dropPending(signed.txid, false));
+        await this.exclusive(async () => this.dropPending(signed.txid));
         throw new NativeTransactionRefusedError(reason.reason);
       }
       if (state === "confirmed") {
-        await this.exclusive(async () => this.dropPending(signed.txid, true));
+        await this.dropMined(signed.txid);
       }
     } finally {
       this.inFlight.delete(signed.txid);
@@ -3484,7 +3491,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       try {
         const state = await this.transactionState(send.txid);
         if (state === "confirmed") {
-          await this.exclusive(async () => this.dropPending(send.txid, true));
+          await this.dropMined(send.txid);
           continue;
         }
         if (state === "pending") continue;
@@ -3494,7 +3501,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           if (!(reason instanceof LotusBroadcastRefused)) throw reason;
           // A payment refused for its fee is in no mempool; any other refusal is checked first.
           if (reason.feeTooLow || (await this.transactionState(send.txid)) === "unknown")
-            await this.exclusive(async () => this.dropPending(send.txid, false));
+            await this.exclusive(async () => this.dropPending(send.txid));
         }
       } catch (reason) {
         unresolved = new NativeTransactionSubmissionError({
@@ -3536,9 +3543,16 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     this.state = next;
   }
 
-  private dropPending(txid: string, mined: boolean): void {
+  private async dropMined(txid: string): Promise<void> {
+    const tip = await (await this.coinReader()).tipHeight();
+    await this.exclusive(async () => this.dropPending(txid, tip));
+  }
+
+  /** `minedTip` is the tip of the index that says the send is mined; without it, it never was. */
+  private dropPending(txid: string, minedTip?: number): void {
     const send = this.state.pending.find((row) => row.txid === txid);
     if (!send) return;
+    const mined = minedTip !== undefined;
     const consumed = mined
       ? [
           ...new Map(
@@ -3554,7 +3568,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         ? {
             mined: [
               ...(this.state.mined ?? []).filter((row) => Date.now() - row.minedAt < MINED_SEND_KEPT_MS),
-              { ...send, minedAt: Date.now() },
+              { ...send, minedAt: Date.now(), tip: minedTip },
             ],
           }
         : {}),
@@ -3564,13 +3578,21 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
-   * A mined send whose inputs the index lists as unspent: a reorg took it back, or the index is
-   * behind. It becomes pending again, and `finishPending` asks the node which of the two it is.
+   * A mined send whose inputs the index lists as unspent was taken back by a reorg. It becomes
+   * pending again, and `finishPending` asks the node. An index that is behind recalls nothing.
+   * Inputs without the bytes of their send, from older versions of the wallet, are free at once:
+   * if the index is wrong, the node refuses to spend them again.
    */
-  private recallMined(unspent: ReadonlySet<string>): boolean {
+  private recallMined(unspent: ReadonlySet<string>, tip: number): boolean {
     const mined = this.state.mined ?? [];
-    const recalled = mined.filter((send) => send.inputs.some((o) => unspent.has(outpointKey(o))));
-    if (recalled.length === 0) return false;
+    const recalled = mined.filter(
+      (send) => tip >= (send.tip ?? 0) && send.inputs.some((o) => unspent.has(outpointKey(o)))
+    );
+    const kept = new Set(
+      mined.filter((send) => !recalled.includes(send)).flatMap((send) => send.inputs.map(outpointKey))
+    );
+    const free = (o: Outpoint) => unspent.has(outpointKey(o)) && !kept.has(outpointKey(o));
+    if (recalled.length === 0 && !this.state.consumedInputs.some(free)) return false;
     const inputs = new Set(recalled.flatMap((send) => send.inputs.map(outpointKey)));
     this.persist({
       ...this.state,
@@ -3579,9 +3601,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         ...recalled.map(({ txid, raw, inputs }) => ({ txid, raw, inputs })),
       ],
       mined: mined.filter((send) => !recalled.includes(send)),
-      consumedInputs: this.state.consumedInputs.filter((o) => !inputs.has(outpointKey(o))),
+      consumedInputs: this.state.consumedInputs.filter(
+        (o) => !inputs.has(outpointKey(o)) && !free(o)
+      ),
     });
-    return true;
+    return recalled.length > 0;
   }
 
   private claimed(): Set<string> {
@@ -3940,7 +3964,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       this.coinList = coins;
       this.pendingPaymentCodeWatchRoots = pendingRoots;
       this.coinSnapshotIdentity = reader.snapshotIdentity;
-      const recalled = this.recallMined(new Set(coins.map(outpointKey)));
+      const recalled = this.recallMined(new Set(coins.map(outpointKey)), tip);
       this.markClaims();
       return recalled;
     });

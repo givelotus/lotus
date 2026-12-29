@@ -16,20 +16,6 @@ const String universalStandardTransferRulesRoot =
 /// Maximum number of explicit contract inputs in a single relayed `contractCall`.
 const int maxRelayContractInputs = 16;
 
-/// 35-byte script of `HolderWallet<owner: PublicKey>`:
-/// `0x20 <32-byte x-only BIP-340 pubkey> 0xbc (CHECKSIGVERIFY) 0x4e (OP_1)`.
-Uint8List lotusHolderWalletProgram(List<int> xOnlyPublicKey) {
-  if (xOnlyPublicKey.length != 32) {
-    throw ArgumentError('xOnlyPublicKey must be 32 bytes');
-  }
-  final script = Uint8List(35);
-  script[0] = 0x20;
-  script.setRange(1, 33, xOnlyPublicKey);
-  script[33] = 0xbc;
-  script[34] = 0x4e;
-  return script;
-}
-
 /// Net change for a single native token in a planned contract call.
 class RelayTokenDelta {
   final String tokenId;
@@ -172,14 +158,6 @@ typedef RelayTokenMetadataResolver =
 typedef RelayRawBroadcaster =
     Future<Uint8List> Function(Uint8List wire, Uint8List expectedTxid);
 
-/// Default fallback fee parameters used only when a wallet has no indexed
-/// [V2FeePolicy] and no [FeePolicy] override is supplied.
-final FeeParameters _defaultFallbackFeeParameters = FeeParameters(
-  relayAtomsPerKcu: BigInt.from(1000),
-  floorAtomsPerKcu: BigInt.from(1000),
-  dustLimitAtoms: BigInt.from(546),
-);
-
 /// Executes incoming `lotus-relay/v1` JSON-RPC requests (`wallet_fulfillIntent`
 /// for `contractCall` and `wallet_authenticate`) against the active Vase
 /// [Wallet].
@@ -314,6 +292,7 @@ class RelayContractCallExecutor {
         action: action,
         allowLoopbackHttp: allowLocalhost,
       );
+      await wallet.watchSite(verifiedOrigin);
       return RelayRpcExecutionResult.ok(response.toJson());
     } on BrowserConnectAuthException catch (e) {
       return RelayRpcExecutionResult.error(
@@ -387,6 +366,7 @@ class RelayContractCallExecutor {
     V2KeyPair? originIdentityKeyPair;
     final originIdentityRoots = <String>{};
     if (verifiedOrigin != null) {
+      await wallet.watchSite(verifiedOrigin);
       final seedBytes = _resolveSeedBytes(wallet);
       if (seedBytes != null) {
         try {
@@ -799,7 +779,7 @@ class RelayContractCallExecutor {
       if (!o.hasToken) requestedOutNative += o.value;
     }
 
-    final resolvedFeePolicy = _resolveFeePolicy(wallet);
+    final resolvedFeePolicy = await _resolveFeePolicy(wallet);
     final selectedWalletCoins = <V2SpendableCoin>[];
     final allOutputs = <V2Output>[...requestedOutputs];
     final allInputs = <LotusTxInputSpec>[...preparedSpendInputs];
@@ -838,6 +818,7 @@ class RelayContractCallExecutor {
           excludedOutpoints: seenOutpoints,
           contractInNative: contractInNative,
           requestedOutNative: requestedOutNative,
+          ownsRoot: ownsRoot,
         );
         plan = coFunded.plan;
         feeReq = coFunded.feeReq;
@@ -859,6 +840,7 @@ class RelayContractCallExecutor {
         excludedOutpoints: seenOutpoints,
         contractInNative: contractInNative,
         requestedOutNative: requestedOutNative,
+        ownsRoot: ownsRoot,
       );
       plan = coFunded.plan;
       feeReq = coFunded.feeReq;
@@ -1337,11 +1319,17 @@ class RelayContractCallExecutor {
         chronik.broadcastVerified(wire, expectedTxid);
   }
 
-  FeePolicy _resolveFeePolicy(Wallet wallet) {
-    if (feePolicy != null) return feePolicy!;
-    final rates = wallet.policy?.feeParameters;
-    if (rates != null) return FeePolicy(parameters: rates);
-    return FeePolicy(parameters: _defaultFallbackFeeParameters);
+  /// The rate that the node asks for now. A call with any other rate is refused.
+  Future<FeePolicy> _resolveFeePolicy(Wallet wallet) async {
+    if (feePolicy case final override?) return override;
+    final rates =
+        wallet.policy?.feeParameters ?? await wallet.chronik?.feeParameters();
+    if (rates == null) {
+      throw const _ContractCallRejection(
+        'The network fee is not available. Try again.',
+      );
+    }
+    return FeePolicy(parameters: rates);
   }
 
   ({
@@ -1361,10 +1349,16 @@ class RelayContractCallExecutor {
     required Set<String> excludedOutpoints,
     required BigInt contractInNative,
     required BigInt requestedOutNative,
+    required bool Function(String rootHex) ownsRoot,
   }) {
+    // The keys of this session sign: those of the wallet and of this site.
     final availableNative = [
       for (final coin in wallet.spendableCoins)
-        if (!coin.output.hasToken &&
+        if (coin.isSpendableAt(
+              wallet.tipHeight,
+              commitments: wallet.keys.commitments,
+            ) &&
+            ownsRoot(HEX.encode(coin.output.branches.single)) &&
             !excludedOutpoints.contains(
               '${HEX.encode(coin.txid)}:${coin.outIndex}',
             ))
