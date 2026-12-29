@@ -13,7 +13,6 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1718,52 +1717,60 @@ func formatEfficiencyObs(effs []sourceRecord) []map[string]any {
 // over the time they took, up to now, so the estimate falls while no block
 // arrives. Mirrors recentHashrate in src/oracle.ts.
 func recentHashrate(blocksAsc []oracleBlockMetric, now int64) any {
-	return hashrateAt(blocksAsc, workSums(blocksAsc), len(blocksAsc)-1, now)
-}
-
-// workSums returns, for each block, the work of the blocks up to and including it.
-func workSums(blocksAsc []oracleBlockMetric) []*big.Int {
-	sums := make([]*big.Int, len(blocksAsc))
-	sum := new(big.Int)
-	for i, b := range blocksAsc {
-		if w, _, err := targetFacts(b.bits); err == nil {
-			sum = new(big.Int).Add(sum, w)
-		}
-		sums[i] = sum
+	var chain chainWindow
+	for _, b := range blocksAsc[max(0, len(blocksAsc)-oracleMaxWindow):] {
+		chain.add(b)
 	}
-	return sums
+	return chain.hashrate(now)
 }
 
-// hashrateAt is recentHashrate as of block i. It counts from the last block at
-// least a day old, among the oracleMaxWindow blocks up to i, and always covers
-// at least one block.
-func hashrateAt(blocksAsc []oracleBlockMetric, sums []*big.Int, i int, now int64) any {
-	if i < 1 {
+// chainWindow holds the last oracleMaxWindow blocks of a chain read in height
+// order, so reading a year of blocks takes no more memory than a day.
+type chainWindow struct {
+	times [oracleMaxWindow]int64
+	works [oracleMaxWindow]big.Int // the work of all blocks up to and including each one
+	count int
+	facts targetMath // of the last block
+}
+
+func (c *chainWindow) add(b oracleBlockMetric) {
+	i := c.count % oracleMaxWindow
+	c.times[i] = b.time
+	c.facts.set(b.bits)
+	c.works[i].Add(&c.works[(i+oracleMaxWindow-1)%oracleMaxWindow], &c.facts.work)
+	c.count++
+}
+
+// hashrate is recentHashrate as of the last block. It counts from the last block
+// at least a day old in the window, and always covers at least one block.
+func (c *chainWindow) hashrate(now int64) any {
+	if c.count < 2 {
 		return nil
 	}
-	end := max(now, blocksAsc[i].time)
-	first := max(0, i-oracleMaxWindow+1)
-	start := i - 1
-	for start > first && blocksAsc[start].time > end-86400 {
+	last := c.count - 1
+	end := max(now, c.times[last%oracleMaxWindow])
+	start := last - 1
+	for start > max(0, c.count-oracleMaxWindow) && c.times[start%oracleMaxWindow] > end-86400 {
 		start--
 	}
-	span := end - blocksAsc[start].time
+	span := end - c.times[start%oracleMaxWindow]
 	if span <= 0 {
 		return nil
 	}
-	work := new(big.Int).Sub(sums[i], sums[start])
+	work := new(big.Int).Sub(&c.works[last%oracleMaxWindow], &c.works[start%oracleMaxWindow])
 	work.Add(work.Lsh(work, 1), big.NewInt(span))
 	return work.Quo(work, big.NewInt(2*span)).String()
 }
 
-// historicHashrate is recentHashrate as of block i, for history. Without the
+// historicHashrate is the last block's hashrate at its own time. Without the
 // whole day before it a block has none: the first block or two of a chain would
 // otherwise draw a spike.
-func historicHashrate(blocksAsc []oracleBlockMetric, sums []*big.Int, i int) any {
-	if i < oracleMaxWindow-1 && blocksAsc[0].time > blocksAsc[i].time-86400 {
+func (c *chainWindow) historicHashrate() any {
+	at := c.times[(c.count-1)%oracleMaxWindow]
+	if c.count < oracleMaxWindow && c.times[0] > at-86400 {
 		return nil
 	}
-	return hashrateAt(blocksAsc, sums, i, blocksAsc[i].time)
+	return c.hashrate(at)
 }
 
 // maxBlockPoints is the most points a block series has. A day at the target
@@ -1781,58 +1788,64 @@ type blockPoint struct {
 	Interval      any    `json:"avg_block_interval_secs"`
 }
 
-// blockPoints is the series of the blocks with a timestamp in [from, to). Each
-// point is one block, or the same number of consecutive blocks when there are
-// more than maxBlockPoints. Runs count back from the newest block, so only the
-// oldest can be shorter. Hashrate is recentHashrate as of the point's block, once
-// there is a day of blocks to measure.
-// Earlier blocks in blocksAsc only supply that day and the previous timestamp.
-// Mirrors blockPoints in src/oracle.ts.
-func blockPoints(blocksAsc []oracleBlockMetric, from, to int64) []blockPoint {
-	points := []blockPoint{}
-	inRange := func(b oracleBlockMetric) bool { return b.time >= from && b.time < to }
-	first := slices.IndexFunc(blocksAsc, inRange)
-	if first < 0 {
-		return points
+// blockSeries builds the points of the blocks low to high, from blocks added in
+// height order. Each point is one block, or the same number of consecutive
+// blocks when there are more than maxBlockPoints. Runs count back from high, so
+// only the oldest can be shorter. Hashrate is recentHashrate as of the point's
+// block, once there is a day of blocks to measure. Blocks added before low only
+// supply that day and the previous timestamp. A point outside [from, to) is left
+// out. Mirrors blockPoints in src/oracle.ts.
+type blockSeries struct {
+	from, to   int64
+	low, high  uint64
+	chain      chainWindow
+	points     []blockPoint
+	since      int64 // when the run's intervals start
+	intervals  int64
+	count      uint64
+	difficulty big.Int
+}
+
+func (s *blockSeries) add(b oracleBlockMetric) {
+	first := s.chain.count == 0
+	s.chain.add(b)
+	if first || b.height < s.low {
+		s.since = b.time
 	}
-	last := len(blocksAsc) - 1
-	for !inRange(blocksAsc[last]) {
-		last--
+	if b.height < s.low {
+		return
 	}
-	sums := workSums(blocksAsc)
-	size := (last - first + maxBlockPoints) / maxBlockPoints
-	for i := first + (last-first)%size; i <= last; i += size {
-		b := blocksAsc[i]
-		if !inRange(b) {
-			continue
-		}
-		start := max(first, i-size+1)
-		count := int64(i - start + 1)
+	if !first {
+		s.intervals++
+	}
+	s.count++
+	s.difficulty.Add(&s.difficulty, &s.chain.facts.difficulty)
+	size := (s.high - s.low + maxBlockPoints) / maxBlockPoints
+	if (s.high-b.height)%size != 0 {
+		return
+	}
+	if b.time >= s.from && b.time < s.to {
 		p := blockPoint{
 			Time:          strconv.FormatInt(b.time, 10),
-			FromHeight:    strconv.FormatUint(blocksAsc[start].height, 10),
+			FromHeight:    strconv.FormatUint(b.height-s.count+1, 10),
 			ThroughHeight: strconv.FormatUint(b.height, 10),
-			BlockCount:    strconv.FormatInt(count, 10),
-			Hashrate:      historicHashrate(blocksAsc, sums, i),
+			BlockCount:    strconv.FormatUint(s.count, 10),
+			Difficulty:    decimalTextRat(new(big.Rat).SetFrac(&s.difficulty, new(big.Int).Mul(new(big.Int).SetUint64(s.count), big.NewInt(difficultyScale))), 24),
+			Hashrate:      s.chain.historicHashrate(),
 		}
-		difficulty := new(big.Int)
-		for _, covered := range blocksAsc[start : i+1] {
-			if _, d, err := targetFacts(covered.bits); err == nil {
-				difficulty.Add(difficulty, d)
-			}
-		}
-		p.Difficulty = decimalTextRat(new(big.Rat).SetFrac(difficulty, new(big.Int).Mul(big.NewInt(count), big.NewInt(difficultyScale))), 24)
 		// Timestamps can go backwards, so an interval can be negative.
-		if previous := max(0, start-1); i > previous {
-			elapsed := big.NewRat(b.time-blocksAsc[previous].time, int64(i-previous))
-			p.Interval = decimalTextRat(new(big.Rat).Abs(elapsed), 24)
+		if s.intervals > 0 {
+			elapsed := big.NewRat(b.time-s.since, s.intervals)
+			sign := ""
 			if elapsed.Sign() < 0 {
-				p.Interval = "-" + decimalTextRat(new(big.Rat).Abs(elapsed), 24)
+				sign = "-"
 			}
+			p.Interval = sign + decimalTextRat(elapsed.Abs(elapsed), 24)
 		}
-		points = append(points, p)
+		s.points = append(s.points, p)
 	}
-	return points
+	s.since, s.intervals, s.count = b.time, 0, 0
+	s.difficulty.SetInt64(0)
 }
 
 func observedUnix(observedAt string, fallback int64) int64 {
@@ -2120,15 +2133,17 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 		step = 3600
 	}
 	buckets := make(map[int64][]oracleBlockMetric)
-	sums, hashrates := workSums(blocksAsc), make(map[int64]any) // as of each bucket's last block
+	hashrates := make(map[int64]any) // as of each bucket's last block
+	var chain chainWindow
 	keys := []int64{}
-	for i, b := range blocksAsc {
+	for _, b := range blocksAsc {
 		bs := (b.time / step) * step
 		if _, ok := buckets[bs]; !ok {
 			keys = append(keys, bs)
 		}
 		buckets[bs] = append(buckets[bs], b)
-		hashrates[bs] = historicHashrate(blocksAsc, sums, i)
+		chain.add(b)
+		hashrates[bs] = chain.historicHashrate()
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	items := make([]any, 0, len(keys))
@@ -2183,9 +2198,13 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 			})
 		}
 	}
-	if interval == intervalBlock {
+	if interval == intervalBlock && len(blocksAsc) > 0 {
 		items = items[:0]
-		for _, p := range blockPoints(blocksAsc, 0, math.MaxInt64) {
+		series := blockSeries{to: math.MaxInt64, low: blocksAsc[0].height, high: blocksAsc[len(blocksAsc)-1].height}
+		for _, b := range blocksAsc {
+			series.add(b)
+		}
+		for _, p := range series.points {
 			items = append(items, p)
 		}
 	}

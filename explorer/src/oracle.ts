@@ -479,7 +479,7 @@ export const MAX_BLOCK_POINTS = 720;
  * from the newest block, so only the oldest can be shorter. Hashrate is
  * recentHashrate as of the point's block, once there is a day of blocks to measure. Earlier blocks in `blocksAsc` only
  * supply that day and the previous timestamp.
- * Mirrors blockPoints in stats/oracle_web.go.
+ * Mirrors blockSeries in stats/oracle_web.go.
  */
 export function blockPoints(blocksAsc: readonly ChainBlock[], from = 0, to = Infinity) {
   const inRange = (b: ChainBlock) => b.time >= from && b.time < to;

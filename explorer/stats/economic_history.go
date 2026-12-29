@@ -200,9 +200,7 @@ FROM lotus_stats.economic_totals WHERE slot=$1`, v.activeSlot).Scan(&t.BlockCoun
 			return errors.New("economic aggregates do not cover published height")
 		}
 		if q.interval == intervalBlock {
-			var blocks []oracleBlockMetric
-			blocks, err = readBlocks(ctx, tx, v.activeSlot, q.from.Unix(), q.to.Unix())
-			result.Points = blockPoints(blocks, q.from.Unix(), q.to.Unix())
+			result.Points, err = readPoints(ctx, tx, v.activeSlot, q)
 		} else {
 			err = readBuckets(ctx, tx, v.activeSlot, q, now, &result)
 		}
@@ -276,35 +274,62 @@ GROUP BY bucket ORDER BY bucket`, slot, q.from.Unix()/3600, q.to.Unix()/3600, wi
 	if err := rows.Err(); err != nil {
 		return err
 	}
-	blocks, err := readBlocks(ctx, tx, slot, q.from.Unix(), q.to.Unix())
-	if err != nil {
-		return err
-	}
-	sums := workSums(blocks)
+	ending := make(map[uint64]*economicBucket, len(result.Items))
 	for i := range result.Items {
-		last, err := strconv.ParseUint(result.Items[i].LastHeight, 10, 64)
+		height, err := strconv.ParseUint(result.Items[i].LastHeight, 10, 64)
 		if err != nil {
 			return err
 		}
-		result.Items[i].Hashrate = historicHashrate(blocks, sums, int(last-blocks[0].height))
+		ending[height] = &result.Items[i]
 	}
-	return nil
+	low, high, err := heightSpan(ctx, tx, slot, q)
+	if err != nil {
+		return err
+	}
+	var chain chainWindow
+	return readBlocks(ctx, tx, slot, low, high, func(b oracleBlockMetric) {
+		chain.add(b)
+		if bucket := ending[b.height]; bucket != nil {
+			bucket.Hashrate = chain.historicHashrate()
+		}
+	})
 }
 
-// readBlocks reads the blocks of a time range, and before them the ones the
-// first one's hashrate looks back over.
-func readBlocks(ctx context.Context, tx pgx.Tx, slot int16, from, to int64) ([]oracleBlockMetric, error) {
-	rows, err := tx.Query(ctx, `
-SELECT height,timestamp_seconds,bits FROM lotus_stats.blocks,
- (SELECT min(height) AS low,max(height) AS high FROM lotus_stats.blocks WHERE slot=$1 AND timestamp_seconds>=$2 AND timestamp_seconds<$3) AS shown
-WHERE slot=$1 AND height BETWEEN low-$4::bigint AND high ORDER BY height`, slot, from, to, oracleMaxWindow-1)
+func readPoints(ctx context.Context, tx pgx.Tx, slot int16, q economicQuery) ([]blockPoint, error) {
+	low, high, err := heightSpan(ctx, tx, slot, q)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (b oracleBlockMetric, err error) {
-		err = row.Scan(&b.height, &b.time, &b.bits)
-		return b, err
+	series := blockSeries{from: q.from.Unix(), to: q.to.Unix(), low: uint64(low), high: uint64(high), points: []blockPoint{}}
+	err = readBlocks(ctx, tx, slot, low, high, series.add)
+	return series.points, err
+}
+
+// heightSpan is the lowest and highest block with a timestamp in the query's
+// range, or an empty span.
+func heightSpan(ctx context.Context, tx pgx.Tx, slot int16, q economicQuery) (low, high int64, err error) {
+	err = tx.QueryRow(ctx, `
+SELECT COALESCE(min(first_height),0),COALESCE(max(last_height),-1)
+FROM lotus_stats.economic_hourly WHERE slot=$1 AND utc_hour>=$2 AND utc_hour<$3`, slot, q.from.Unix()/3600, q.to.Unix()/3600).Scan(&low, &high)
+	return low, high, err
+}
+
+// readBlocks passes on the blocks low to high in height order, and before them
+// the ones the first one's hashrate looks back over. It holds one at a time: a
+// year is 262,800 blocks.
+func readBlocks(ctx context.Context, tx pgx.Tx, slot int16, low, high int64, add func(oracleBlockMetric)) error {
+	rows, err := tx.Query(ctx, `
+SELECT height,timestamp_seconds,bits FROM lotus_stats.blocks
+WHERE slot=$1 AND height BETWEEN $2 AND $3 ORDER BY height`, slot, low-oracleMaxWindow+1, high)
+	if err != nil {
+		return err
+	}
+	var b oracleBlockMetric
+	_, err = pgx.ForEachRow(rows, []any{&b.height, &b.time, &b.bits}, func() error {
+		add(b)
+		return nil
 	})
+	return err
 }
 
 func (s store) serveEconomic(w http.ResponseWriter, r *http.Request, active chan struct{}) {
