@@ -930,6 +930,29 @@ async function startBlockbook(btc, { extendedIndex = false } = {}) {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
   return { url: `http://127.0.0.1:${srv.address().port}`, log, stop: () => new Promise((r) => srv.close(r)) };
 }
+/**
+ * Chronik, as Vase reads Bitcoin Cash and eCash, in front of the regtest bitcoind. Its transaction
+ * has no raw bytes in it: those are at /raw-tx/<txid>.
+ */
+async function startChronik(btc) {
+  const spends = new Map();
+  const index = (tx) => tx.vin.forEach((i) => i.txid && spends.set(`${i.txid}:${i.vout}`, tx.txid));
+  const srv = http.createServer(async (req, res) => {
+    const out = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
+    const [, kind, txid] = /^\/(tx|raw-tx)\/([0-9a-f]{64})$/.exec(req.url) ?? [];
+    const tx = txid && (await btc.rpc('getrawtransaction', [txid, true]).catch(() => null));
+    if (!tx) return out(404, { msg: `404: ${req.url} not found` });
+    if (kind === 'raw-tx') return out(200, { rawTx: tx.hex });
+    for (let h = await btc.rpc('getblockcount'), i = 0; i < 10; i += 1) (await btc.rpc('getblock', [await btc.rpc('getblockhash', [h - i]), 2])).tx.forEach(index);
+    return out(200, {
+      txid,
+      outputs: tx.vout.map((o) => ({ sats: String(Math.round(o.value * 1e8)), outputScript: o.scriptPubKey.hex, ...(spends.has(`${txid}:${o.n}`) ? { spentBy: { txid: spends.get(`${txid}:${o.n}`), outIdx: 0 } } : {}) })),
+      ...(tx.blockhash ? { block: { height: (await btc.rpc('getblockheader', [tx.blockhash])).height, hash: tx.blockhash } } : {}),
+    });
+  });
+  await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${srv.address().port}`, stop: () => { srv.closeAllConnections(); srv.close(); } };
+}
 const DAY = 86_400;
 
 test(
@@ -2917,7 +2940,7 @@ const openVase = ({ S, R, EP, lotus }, person, lotusWallet = Promise.resolve(per
   rpc: {
     resolveConfiguredForeignEndpoints: () => EP,
     refundExpiredSwaps: async (options) => R.refundExpiredSwaps({
-      ...options, storage: person.storage, ...((await options.getWallet()) ? { lotusChronik: lotus.chronik } : {}),
+      ...options, storage: person.storage, ...((await options.getWallet().catch(() => null)) ? { lotusChronik: lotus.chronik } : {}),
     }),
   },
 });
@@ -3059,6 +3082,78 @@ test(
       assert.equal(await bUnspent(theirs.result.txid), false, `A3b Lotus server down: expected our BTC claim after 3 minutes, got ${vase.checks.length} checks`);
     } finally {
       await doge?.stop();
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: our Bitcoin refund goes out while the Lotus server is down',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, R, EP, warp, bUnspent, lUnspent, mineL } = env;
+      const swap = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 };
+      const down = () => Promise.reject(new Error('Vase could not verify the network.'));
+
+      // 1. Vase is open the whole time.
+      const x = await lockBothSides(env, swap);
+      await warp(x.TB + 600);
+      const vase = openVase(env, V, down());
+      await vase.minutes(3);
+      await btc.mine(1);
+      assert.equal(await bUnspent(x.lock.txid), false, `A3b Lotus down: our BTC is still locked after 3 minutes, Vase says "${vase.problem()}"`);
+
+      // 2. The user presses Refund on the site. The live wallet names its network, and no page can.
+      const y = await lockBothSides(env, swap);
+      await warp(y.TB + 600);
+      const refund = await R.handleCrossChainRpcRequest(
+        { protocol: BROWSER_CONNECT_PROTOCOL, id: 'x1', method: 'lotus_htlcRefund', params: { swapId: y.swapId, chain: 'bitcoin' } },
+        { verifiedOrigin: 'https://swap.example' },
+        { getSeed: () => V.seed, getWallet: down, getNetwork: () => 'regtest', storage: V.storage, endpoints: EP, approve: async () => ({ approved: true }) },
+      );
+      assert.ok(refund.result, `A3b Lotus down, refund on the site: ${errOf(refund)}`);
+      await btc.mine(1);
+      assert.equal(await bUnspent(y.lock.txid), false);
+      assert.match(readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8'), /crossChain: \{[^}]*\}[\s\S]{0,200}getNetwork: \(\) => network\?\.id/, 'A3b live wallet: it does not name its network');
+
+      // 3. What does need Lotus says why it waits, and goes on when the server is back.
+      const z = await lockBothSides(env, swap);
+      await thiefClaims(env, z);
+      const waits = openVase(env, V, down());
+      await waits.minutes(2);
+      assert.match(waits.problem(), /could not verify the network/);
+      assert.equal(await lUnspent(z.xpiLock), true);
+      await openVase(env, V).minutes(2);
+      await mineL(1);
+      assert.equal(await lUnspent(z.xpiLock), false, 'our XPI claim');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: the secret is found on a chain that Vase reads through Chronik (Bitcoin Cash, eCash)',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    let chronik;
+    try {
+      const { btc, A, V, R, U, lUnspent, lMined } = env;
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      await thiefClaims(env, x);
+      chronik = await startChronik(btc);
+      const auto = await R.refundExpiredSwaps({
+        seed: V.seed, ...V.common(), endpoints: { bitcoin: { regtest: chronik.url } },
+        createClient: (options) => U.createForeignChainClient({ ...options, adapter: 'chronik' }),
+      });
+      assert.equal(auto.claimed.length, 1, `A3b Chronik: expected our XPI claim, got claimed=0 errors=${J(auto.errors)}`);
+      assert.equal(await lMined(auto.claimed[0].txid), true);
+      assert.equal(await lUnspent(x.xpiLock), false, 'the thief can no longer take the XPI back');
+    } finally {
+      chronik?.stop();
       await env.stopAll();
     }
   },

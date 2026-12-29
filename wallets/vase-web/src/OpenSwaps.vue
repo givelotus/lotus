@@ -81,11 +81,10 @@ async function checkSwapsOfPair(onlyPair) {
   swapChecksRunning.add(onlyPair);
   try {
     const { refundExpiredSwaps, resolveConfiguredForeignEndpoints } = await import('./cross-chain-rpc.js');
-    const wallet = onlyPair.split('|').includes('lotus') ? await openWallet() : null;
     const { errors } = await refundExpiredSwaps({
       seed: props.seed,
-      getWallet: async () => wallet,
-      network: currentNetwork()?.id ?? wallet?.network,
+      getWallet: async () => (onlyPair.split('|').includes('lotus') ? openWallet() : null),
+      network: currentNetwork()?.id,
       endpoints: resolveConfiguredForeignEndpoints(),
       onlyPair,
     });

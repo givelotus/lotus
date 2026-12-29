@@ -877,6 +877,7 @@ function startAuthBridge() {
           const current = activeSeed();
           return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
         },
+        getNetwork: () => network?.id,
         getWalletName: () => activeWalletName.value,
         approve: requestCrossChainApproval,
       },

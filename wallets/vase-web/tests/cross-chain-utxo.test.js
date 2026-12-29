@@ -2595,7 +2595,8 @@ test('A3a: a lock under another txid is found on every page of the address histo
         if (path === `/tx/${spendTxid}/hex`) return new Response(raw);
         const tx = /\/tx\/([0-9a-f]{64})$/.exec(path)?.[1];
         if (tx === lockTxid) return json(entry(history.at(-1)));
-        if (tx === spendTxid) return json({ txid: tx, hex: raw, rawTx: raw, confirmations: 1, block: { height: 10 } });
+        if (adapter === 'chronik' && path === `/raw-tx/${spendTxid}`) return json({ rawTx: raw }); // Chronik's /tx has no raw bytes
+        if (tx === spendTxid) return json({ txid: tx, ...(adapter === 'chronik' ? {} : { hex: raw }), confirmations: 1, block: { height: 10 } });
         if (tx) return json({ error: `Transaction '${tx}' not found` }, adapter === 'blockbook' ? 400 : 404);
         pages.push(path + url.search);
         const size = 25;

@@ -1817,10 +1817,14 @@ export function createForeignChainClient({
       const res = await request(`/tx/${cleanTxid}/hex`, { method: 'GET' });
       return (await readResponseText(res)).trim().toLowerCase();
     }
+    if (mode === 'chronik') {
+      // Chronik's own answer for a transaction has no raw bytes in it, and no secret that is in them.
+      const res = await request(`/raw-tx/${cleanTxid}`, { method: 'GET', headers: { Accept: 'application/json' } });
+      const raw = await readResponseJson(res);
+      return typeof raw?.rawTx === 'string' ? raw.rawTx.trim().toLowerCase() : null;
+    }
     const tx = await getTx(cleanTxid);
-    if (typeof tx?.hex === 'string') return tx.hex.trim().toLowerCase();
-    if (typeof tx?.rawTx === 'string') return tx.rawTx.trim().toLowerCase();
-    return null;
+    return typeof tx?.hex === 'string' ? tx.hex.trim().toLowerCase() : null;
   }
 
   /**

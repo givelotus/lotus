@@ -392,6 +392,12 @@ function resolveLotusChronik({ wallet, lotusChronik, fetchImpl, timeoutMs }) {
   return null;
 }
 
+/** Stands for the Lotus server while the Lotus wallet does not open: every question fails with that reason. */
+function failingLotusChronik(reason) {
+  const fail = async () => { throw reason; };
+  return { status: fail, blocks: fail, block: fail, output: fail, branchUtxos: fail, branchOutputs: fail, rawTx: fail, broadcastTx: fail };
+}
+
 /**
  * Derive a Lotus payout/refund destination EXCLUSIVELY from this wallet's own
  * keys (NEVER from page-supplied `recipientAddress` or `refundAddress`).
@@ -1620,13 +1626,24 @@ export async function refundExpiredSwaps({
   });
   if (candidates.length === 0) return { refunded: [], claimed: [], errors: [] };
 
-  const wallet = typeof getWallet === 'function' ? await getWallet() : null;
-  const walletNetwork =
+  // A Lotus server that is down holds up only what is on Lotus. The refund of our lock on the other
+  // chain does not need it, and it has a deadline.
+  let wallet = null;
+  let walletError = null;
+  try {
+    wallet = typeof getWallet === 'function' ? await getWallet() : null;
+  } catch (err) {
+    walletError = err;
+  }
+  const knownNetwork =
     normalizeWalletNetwork(network) ??
     normalizeWalletNetwork(typeof getNetwork === 'function' ? await getNetwork() : null) ??
-    normalizeWalletNetwork(wallet?.network) ??
-    'mainnet';
-  const chronik = resolveLotusChronik({ wallet, lotusChronik, timeoutMs: requestTimeoutMs });
+    normalizeWalletNetwork(wallet?.network);
+  if (!knownNetwork && walletError) throw walletError;
+  const walletNetwork = knownNetwork ?? 'mainnet';
+  const chronik = walletError && !lotusChronik
+    ? failingLotusChronik(walletError)
+    : resolveLotusChronik({ wallet, lotusChronik, timeoutMs: requestTimeoutMs });
   const makeForeignClient = (chain) =>
     createClient({
       chain,
@@ -2805,10 +2822,9 @@ export async function handleCrossChainRpcRequest(
         }
       }
 
-      const wallet = chain === 'lotus' || normalizeChainName(rawCounterparty?.chain) === 'lotus'
-        ? await loadWallet().catch(() => null)
-        : null;
-      const lotusChronik = await getLotusChronik();
+      const needsLotus = chain === 'lotus' || normalizeChainName(rawCounterparty?.chain) === 'lotus';
+      const wallet = needsLotus ? await loadWallet().catch(() => null) : null;
+      const lotusChronik = needsLotus ? await getLotusChronik() : null;
 
       let verifiedCounterparty = null;
       let counterpartyTerms = null;
@@ -3347,7 +3363,7 @@ export async function handleCrossChainRpcRequest(
       });
 
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
-      const lotusChronik = await getLotusChronik();
+      const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
 
       // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
       const verified = await verifyCounterpartyLockOnOwnConnection({
@@ -3640,7 +3656,7 @@ export async function handleCrossChainRpcRequest(
 
       const existing = getSwapRecord(swapId, { storage });
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
-      const lotusChronik = await getLotusChronik();
+      const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
       const shouldBroadcast = params.broadcast !== false;
 
       const prepared = await prepareHtlcRefund({
@@ -3726,7 +3742,7 @@ export async function handleCrossChainRpcRequest(
       }
 
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
-      const lotusChronik = await getLotusChronik();
+      const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
       const caip2 = caip2ForChain(chain, walletNetwork, wallet);
       const isOwnLock = Boolean(
         swap &&
