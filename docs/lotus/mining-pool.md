@@ -88,7 +88,7 @@ A new worker takes the next 24-bit prefix, counting up from 1; the prefix wraps 
 A worker may send a message with its job request: the `message` query parameter of `/pool/jobs`, or the third parameter of `getminingjob`. The pool pushes its bytes, unchanged, as the last data push of the job's coinbase data, after the block height, `OP_0` and the job's 16-byte tag. A block found on that job carries the message; the explorer shows a push that is readable text as the block's coinbase message.
 
 - A message may be at most 1,024 bytes (`POOL_MAX_MESSAGE_BYTES`). This is a pool rule; the consensus limits (coinbase data of at most 8,192 bytes, a coinbase of at most 10,000 bytes) are unchanged.
-- A message of up to 1,024 bytes always goes in. When the payouts leave too little room, the job pays fewer workers: the payout rule (see [Who is paid](#payout-calculation)) runs with just enough fewer worker outputs, at most 23 fewer (each takes about 45 bytes). The rule itself picks who is paid with fewer outputs, those not paid for longest first, so those left out are the ones it would have reached last; no new choice is made. The worker reward is the same, split among those paid; the workers left out keep their unpaid work, and later blocks pay it as usual.
+- A message of up to 1,024 bytes always goes in. When the payouts leave too little room, the job pays fewer workers: the payout rule (see [Who is paid](#payout-calculation)) runs with just enough fewer worker outputs, at most 23 fewer (each takes about 45 bytes). The rule itself picks who is paid with fewer outputs, the most unpaid work first, so those left out are the ones it would have reached last; no new choice is made. The worker reward is the same, split among those paid; the workers left out keep their unpaid work, and later blocks pay it as usual.
 - A longer message is left out, and the job is handed out without it (`message_included: false`, with `message_max_bytes`). The pool does not shorten it.
 - A request without a message gets the job it got before, with no message fields.
 
@@ -162,19 +162,20 @@ A coinbase is limited to 10,000 bytes and 256 outputs, which leaves room for abo
 1. **Payment.** The block pays each recipient for one eighth of its own
    unpaid work, rounded up and taken from its oldest. The payment is
    `floor(R * weight / total)` by the weight paid for.
-2. **Turns.** When there are more recipients than `N`, those that have waited
-   longest since they were last paid, or since their first share if they
-   never were, are paid. Being paid sends a recipient to the back of the
-   line, and the others keep all their work. Those last paid by the same
-   block go in the order of their address roots, going round from the last
-   recipient before them in line.
+2. **When they do not all fit.** When there are more recipients than `N`,
+   those with the most unpaid work are paid (of equals the one whose work is
+   oldest, then the lowest address root). The others keep all their work.
 3. **Dust.** A recipient whose payment would be less than the dust limit is
-   paid for all its work instead. If that is still less, it keeps its work and
-   waits for more, and the next in line takes its place.
+   paid for all its work instead. If that is still less, it is not paid and
+   keeps its work.
 4. **Remainder.** The few atoms the division leaves go to the recipient
    with the most work paid (of equals, the lowest address root).
 
-While all recipients fit, each is paid in proportion to its work, whether it uses one address or many. When they do not fit, they are not: each is paid once a turn, and one address is paid at most one block's reward a turn, so a large miner is paid less than its part.
+While all recipients fit, each is paid in proportion to its work, whether it uses one address or many. When they do not:
+
+- Everyone who mines on is paid, but the smaller a miner is the longer it waits. In the node's simulations 1,000 equal miners have all been paid within about 34 pool blocks. A miner with a tenth of the work of each of 1,000 others waited up to 365.
+- A miner that stops while more than 217 others have more unpaid than it does is not paid until they no longer do.
+- Splitting work across addresses gains a miner with 5% of the pool up to 1.02 times, and one with 90% up to 1.20 times.
 
 Timing pays a little. A share found while little work is unpaid is paid more, and the unpaid weight is public. In the node's simulations a miner that mines only while the unpaid work is below 80% of the usual is paid 1.18 times what a steady miner is for the same work, for the 22% of the time that this is so; one that waits for 60% is paid 1.31 times, for 3% of the time. The steady miners bear it.
 
@@ -196,9 +197,8 @@ The worker outputs sum to exactly `R`, each is at least the dust limit, and the 
 
 What is kept is bounded:
 
-- A recipient's work is kept by round. What it has left when a block pays it
-  moves to the round that begins, so it holds no more rounds than the pool
-  blocks it has waited.
+- A recipient's work is kept by round for 16 rounds; later shares join its
+  newest round.
 - At most 16,384 recipients have unpaid work. When they do, a share of a new
   recipient takes the place of the recipient with the least unpaid work if
   it weighs more than that work, and is not recorded if it does not.

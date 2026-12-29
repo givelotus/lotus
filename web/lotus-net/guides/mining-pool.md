@@ -54,7 +54,7 @@ The pool pays workers directly in the coinbase of each block it finds. It holds 
 
 - A share's weight is its difficulty.
 - Each block the pool finds pays every address for one eighth of its own unpaid work, in proportion to weight.
-- A coinbase has room for about 217 worker outputs. When more addresses than that are owed, those that have waited longest since their last payment go first. The others keep all their work and are paid by a later block.
+- A coinbase has room for about 217 worker outputs. When more addresses than that are owed, those with the most unpaid work go first. The others keep all their work, and are paid when theirs is among the most.
 - When one eighth would be less than the dust limit, the address is paid for all its work instead. A payment below the dust limit is not made. The work stays unpaid and waits for more, and expires only if it is still below the dust limit after 128 pool blocks.
 - Unpaid work is a claim on blocks the pool has yet to find. If a pool stops finding blocks, its unpaid work is never paid.
 
