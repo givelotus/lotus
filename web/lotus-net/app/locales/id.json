@@ -2435,7 +2435,9 @@
     "publishPrefix": "Publikasikan halaman tautan Citizen saya di ",
     "showReceiveAddressLabel": "Tampilkan alamat penerima Lotus tertaut saya (tombol Bayar dengan XPI & Buka di Vase)",
     "saving": "Menyimpan…",
-    "saveButton": "Simpan halaman tautan",
+    "cardGroup": "Di kartu Anda",
+    "pageGroup": "Di halaman publik Anda",
+    "saveButton": "Simpan kartu dan halaman",
     "openPublicPage": "Buka halaman publik saya ↗",
     "status": {
       "savedPublic": "Tersimpan! Memindai QR kartu Anda sekarang membuka {url}",

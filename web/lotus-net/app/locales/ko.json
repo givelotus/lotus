@@ -2435,7 +2435,9 @@
     "publishPrefix": "내 Citizen 링크 페이지 게시 주소: ",
     "showReceiveAddressLabel": "연결된 Lotus 수신 주소 표시하기 (XPI로 결제 & Vase에서 열기 버튼)",
     "saving": "저장 중…",
-    "saveButton": "링크 페이지 저장",
+    "cardGroup": "카드에 표시",
+    "pageGroup": "공개 페이지에 표시",
+    "saveButton": "카드와 페이지 저장",
     "openPublicPage": "내 공개 페이지 열기 ↗",
     "status": {
       "savedPublic": "저장되었습니다! 이제 카드 QR을 스캔하면 {url} 페이지가 열립니다",
