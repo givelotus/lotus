@@ -42,15 +42,14 @@ export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes
     return { shown: crossChainRefundError, open: openSwaps };`)(...Object.values(env));
   return {
     checks,
-    /** Vase stays open for `n` minutes. Waits at most `patience` ms for the checks that began. */
+    /** Vase stays open for `n` minutes. Waits at most `patience` ms for the checks that run, also the one of the unlock. */
     minutes: async (n = 1, patience = 60_000) => {
-      const before = checks.length;
       for (let i = 0; i < n * 6; i += 1) {
         clock += 12_000;
         tick();
         await delay(5);
       }
-      await Promise.race([Promise.allSettled(checks.slice(before)), delay(patience, undefined, { ref: false })]);
+      await Promise.race([Promise.allSettled(checks), delay(patience, undefined, { ref: false })]);
       await delay(5);
     },
     notice: () => page.open.value,
