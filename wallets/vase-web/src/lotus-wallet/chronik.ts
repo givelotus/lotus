@@ -75,6 +75,10 @@ export interface LotusCoinReader extends BaseLotusCoinReader {
   listOutputs(root: string): Promise<readonly LotusIndexedCoin[]>;
   listAvailable?(root: string): Promise<readonly LotusBranchCoin[]>;
   listObservedOutputs?(root: string): Promise<readonly LotusBranchCoin[]>;
+  listUnspentMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusIndexedCoin[]>>;
+  listOutputsMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusIndexedCoin[]>>;
+  listAvailableMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>>;
+  listObservedOutputsMany?(roots: readonly string[]): Promise<ReadonlyMap<string, readonly LotusBranchCoin[]>>;
   transactionStatus?(txid: string): Promise<LotusCoinStatus | "unknown">;
   /** Read the current fee only if it applies to this reader's confirmed view. */
   readFeeRate?(): Promise<LotusFeeRate | undefined>;
@@ -130,6 +134,9 @@ export interface LotusIndexer extends LotusCoinReader {
 
 const ZERO_TOKEN = "00".repeat(32);
 const hash = /^[0-9a-f]{64}$/;
+/** Matches `MAX_NATIVE_BRANCH_ROOTS` in `scripts/branch-query.mjs`. */
+const NATIVE_BRANCH_BATCH_SIZE = 64;
+const NATIVE_BRANCH_BATCH_CONCURRENCY = 8;
 
 interface NativeReadProfile {
   readonly chainId: string;
@@ -230,15 +237,16 @@ export function chronikLotusIndexer(params: {
 
   const nativePages = async function* (
     kind: "utxos" | "outputs",
-    root: string,
+    roots: readonly string[],
     pageSize: number,
     snapshot?: Snapshot
   ) {
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let { view, token } = snapshot ?? {};
-    for (let page = 0; page < 100; page++) {
-      const query = { anyBranch: [root], pageSize, ...(cursor ? { cursor } : {}) };
+    const maxPages = 100 * Math.max(1, roots.length);
+    for (let page = 0; page < maxPages; page++) {
+      const query = { anyBranch: [...roots], pageSize, ...(cursor ? { cursor } : {}) };
       const opts = { snapshotToken: token, signal: snapshot?.signal };
       const response = await (kind === "utxos"
         ? chronik.branchUtxos(query, opts)
@@ -282,12 +290,12 @@ export function chronikLotusIndexer(params: {
 
   const parseCoin = (
     record: LotusOutputRecord,
-    root: string,
+    rootSet: ReadonlySet<string>,
     unspentOnly: boolean,
     viewHeight: bigint,
     outpoints: Set<string>,
     pending: boolean
-  ): LotusBranchCoin | null => {
+  ): { readonly root: string; readonly coin: LotusBranchCoin } | null => {
     const isNativeXpi =
       record.flags === 0 && record.tokenId === ZERO_TOKEN && record.hasToken === false;
     const isNativeToken =
@@ -301,13 +309,14 @@ export function chronikLotusIndexer(params: {
       record.hasState !== false ||
       record.isBurn !== false ||
       record.branches.length !== 1 ||
-      record.branches[0] !== root ||
+      !rootSet.has(record.branches[0]) ||
       record.paths.length !== 1 ||
       record.paths[0].length !== 1 ||
       record.paths[0][0] !== 0
     ) {
       return null;
     }
+    const matchedRoot = record.branches[0];
     const key = `${record.txid}:${record.outIdx}`;
     if (
       !hash.test(record.txid) ||
@@ -345,7 +354,7 @@ export function chronikLotusIndexer(params: {
       ) {
         throw new Error("Lotus Chronik returned an invalid pending wallet output");
       }
-      return { ...coin, txStatus: record.txStatus };
+      return { root: matchedRoot, coin: { ...coin, txStatus: record.txStatus } };
     }
     if (
       !creation || creation.height < 0n || creation.height > viewHeight ||
@@ -377,12 +386,86 @@ export function chronikLotusIndexer(params: {
         ? Number(record.expiryHeight)
         : undefined;
     return {
-      ...coin,
-      height: safeHeight(creation.height),
-      coinbase: creation.txIndex === 0,
-      ...(spentBy && { spentBy }),
-      ...(expiryHeight !== undefined && !spentBy ? { expiryHeight } : {}),
+      root: matchedRoot,
+      coin: {
+        ...coin,
+        height: safeHeight(creation.height),
+        coinbase: creation.txIndex === 0,
+        ...(spentBy && { spentBy }),
+        ...(expiryHeight !== undefined && !spentBy ? { expiryHeight } : {}),
+      },
     };
+  };
+
+  const listNativeBatch = async (
+    kind: "utxos" | "outputs",
+    roots: readonly string[],
+    unspentOnly: boolean,
+    snapshot?: Snapshot
+  ) => {
+    const uniqueRoots = [...new Set(roots)];
+    const rootSet = new Set(uniqueRoots);
+    const confirmedByRoot = new Map<string, LotusIndexedCoin[]>();
+    const unconfirmedByRoot = new Map<string, LotusPendingCoin[]>();
+    const confirmedOutpointsByRoot = new Map<string, Set<string>>();
+    for (const root of uniqueRoots) {
+      confirmedByRoot.set(root, []);
+      unconfirmedByRoot.set(root, []);
+      confirmedOutpointsByRoot.set(root, new Set());
+    }
+    if (uniqueRoots.length === 0) {
+      return { confirmedByRoot, unconfirmedByRoot, confirmedOutpointsByRoot };
+    }
+    const confirmedOutpoints = new Set<string>();
+    const pendingOutpoints = new Set<string>();
+    for await (const page of nativePages(kind, uniqueRoots, 100, snapshot)) {
+      for (const { record } of page.items) {
+        const parsed = parseCoin(record, rootSet, unspentOnly, page.view.height, confirmedOutpoints, false);
+        if (parsed && "height" in parsed.coin) {
+          confirmedByRoot.get(parsed.root)!.push(parsed.coin);
+          confirmedOutpointsByRoot.get(parsed.root)!.add(`${parsed.coin.txid}:${parsed.coin.outIdx}`);
+        }
+      }
+      for (const { record } of page.unconfirmedItems) {
+        const parsed = parseCoin(record, rootSet, unspentOnly, page.view.height, pendingOutpoints, true);
+        if (parsed && !("height" in parsed.coin)) {
+          unconfirmedByRoot.get(parsed.root)!.push(parsed.coin);
+        }
+      }
+    }
+    return { confirmedByRoot, unconfirmedByRoot, confirmedOutpointsByRoot };
+  };
+
+  const listNativeMany = async (
+    kind: "utxos" | "outputs",
+    roots: readonly string[],
+    unspentOnly: boolean,
+    snapshot?: Snapshot
+  ) => {
+    const uniqueRoots = [...new Set(roots)];
+    const confirmedByRoot = new Map<string, LotusIndexedCoin[]>();
+    const unconfirmedByRoot = new Map<string, LotusPendingCoin[]>();
+    const confirmedOutpointsByRoot = new Map<string, Set<string>>();
+    if (uniqueRoots.length === 0) {
+      return { confirmedByRoot, unconfirmedByRoot, confirmedOutpointsByRoot };
+    }
+    const chunks: string[][] = [];
+    for (let i = 0; i < uniqueRoots.length; i += NATIVE_BRANCH_BATCH_SIZE) {
+      chunks.push(uniqueRoots.slice(i, i + NATIVE_BRANCH_BATCH_SIZE));
+    }
+    for (let i = 0; i < chunks.length; i += NATIVE_BRANCH_BATCH_CONCURRENCY) {
+      snapshot?.signal?.throwIfAborted();
+      const wave = chunks.slice(i, i + NATIVE_BRANCH_BATCH_CONCURRENCY);
+      const batchResults = await Promise.all(
+        wave.map((chunk) => listNativeBatch(kind, chunk, unspentOnly, snapshot))
+      );
+      for (const batch of batchResults) {
+        for (const [root, list] of batch.confirmedByRoot) confirmedByRoot.set(root, list);
+        for (const [root, list] of batch.unconfirmedByRoot) unconfirmedByRoot.set(root, list);
+        for (const [root, set] of batch.confirmedOutpointsByRoot) confirmedOutpointsByRoot.set(root, set);
+      }
+    }
+    return { confirmedByRoot, unconfirmedByRoot, confirmedOutpointsByRoot };
   };
 
   const listNative = async (
@@ -391,21 +474,17 @@ export function chronikLotusIndexer(params: {
     unspentOnly: boolean,
     snapshot?: Snapshot
   ) => {
-    const confirmed: LotusIndexedCoin[] = [];
-    const unconfirmed: LotusPendingCoin[] = [];
-    const confirmedOutpoints = new Set<string>();
-    const pendingOutpoints = new Set<string>();
-    for await (const page of nativePages(kind, root, 100, snapshot)) {
-      for (const { record } of page.items) {
-        const coin = parseCoin(record, root, unspentOnly, page.view.height, confirmedOutpoints, false);
-        if (coin && "height" in coin) confirmed.push(coin);
-      }
-      for (const { record } of page.unconfirmedItems) {
-        const coin = parseCoin(record, root, unspentOnly, page.view.height, pendingOutpoints, true);
-        if (coin && !("height" in coin)) unconfirmed.push(coin);
-      }
-    }
-    return { confirmed, unconfirmed, confirmedOutpoints };
+    const { confirmedByRoot, unconfirmedByRoot, confirmedOutpointsByRoot } = await listNativeBatch(
+      kind,
+      [root],
+      unspentOnly,
+      snapshot
+    );
+    return {
+      confirmed: confirmedByRoot.get(root) ?? [],
+      unconfirmed: unconfirmedByRoot.get(root) ?? [],
+      confirmedOutpoints: confirmedOutpointsByRoot.get(root) ?? new Set<string>(),
+    };
   };
   const blockTimestamps = new Map<number, number>();
   const parseUnixSeconds = (value: unknown): number | undefined => {
@@ -463,8 +542,39 @@ export function chronikLotusIndexer(params: {
       const { confirmed, unconfirmed, confirmedOutpoints } = await listNative("outputs", root, false, snapshot);
       return [...confirmed, ...unconfirmed.filter((coin) => !confirmedOutpoints.has(`${coin.txid}:${coin.outIdx}`))];
     },
+    listUnspentMany: async (roots) => (await listNativeMany("utxos", roots, true, snapshot)).confirmedByRoot,
+    listOutputsMany: async (roots) => (await listNativeMany("outputs", roots, false, snapshot)).confirmedByRoot,
+    async listAvailableMany(roots) {
+      const { confirmedByRoot, unconfirmedByRoot } = await listNativeMany("utxos", roots, true, snapshot);
+      const available = new Map<string, readonly LotusBranchCoin[]>();
+      for (const [root, confirmed] of confirmedByRoot) {
+        available.set(
+          root,
+          spendableLotusBranchItems<LotusBranchCoin>(confirmed, unconfirmedByRoot.get(root) ?? [], (coin) => coin)
+        );
+      }
+      return available;
+    },
+    async listObservedOutputsMany(roots) {
+      const { confirmedByRoot, unconfirmedByRoot, confirmedOutpointsByRoot } = await listNativeMany(
+        "outputs",
+        roots,
+        false,
+        snapshot
+      );
+      const observed = new Map<string, readonly LotusBranchCoin[]>();
+      for (const [root, confirmed] of confirmedByRoot) {
+        const confirmedOutpoints = confirmedOutpointsByRoot.get(root) ?? new Set<string>();
+        const unconfirmed = unconfirmedByRoot.get(root) ?? [];
+        observed.set(root, [
+          ...confirmed,
+          ...unconfirmed.filter((coin) => !confirmedOutpoints.has(`${coin.txid}:${coin.outIdx}`)),
+        ]);
+      }
+      return observed;
+    },
     async hasHistory(root) {
-      for await (const page of nativePages("outputs", root, 1, snapshot)) {
+      for await (const page of nativePages("outputs", [root], 1, snapshot)) {
         if (page.items.length) return true;
       }
       return false;

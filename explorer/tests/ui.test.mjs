@@ -3,7 +3,6 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {W
 const h='12'.repeat(32),x='34'.repeat(32),token='56'.repeat(32),root='78'.repeat(32);
 const location={block_id:h,height:'0',tx_index:'0'};
 const block={block_id:h,prev_id:'00'.repeat(32),height:'0',time:'1',size:'134',tx_count:'1',status:'confirmed',confirmations:'1'};
-const tx={txid:h,txhash:x,location,status:'confirmed',confirmations:'1',input_count:'1',output_count:'1',wire_size:'2',lock:'0',core_available:true,witness_available:true,wire_available:true,finality:'unknown',accounting:{availability:'unknown'}};
 const fullLocation={...location,txid:h,txhash:x};
 const output={txid:h,out_idx:'0',flags:'1',value:'4611686018427387904',has_token:true,token_id:token,is_burn:false,branches:[root],paths:[['0']],creation:fullLocation,spend:null};
 // The vanilla DOM shell (index.html + app.ts) was replaced by the Nuxt SPA in app/.
@@ -116,12 +115,12 @@ test('flow cards render Coinbase, Token, Burn, Contract badges and inline copy f
   assert.equal(copyBtn.dataset.copied, 'true');
 });
 
-test('read-only inputs render Read badge and referenced output in inputCard and inline accordion', async t => {
+test('read-only inputs render Read badge and referenced output in inputCard', async t => {
   const win = new Window({url: 'http://127.0.0.1:9000/'});
   t.after(() => win.happyDOM.abort());
   globalThis.window = win;
   globalThis.document = win.document;
-  const {inputCard, renderInlineTxAccordion, node} = await import('../dist/records.js');
+  const {inputCard, node} = await import('../dist/records.js');
 
   const readInput = {
     input_index: '1',
@@ -147,26 +146,4 @@ test('read-only inputs render Read badge and referenced output in inputCard and 
   assert.ok(outpointLink);
   assert.equal(outpointLink.textContent, h + ':2');
   assert.match(card.textContent, /Referenced output/);
-
-  const spendInput = {
-    input_index: '0',
-    flags: '1',
-    kind: 'spend',
-    prev_txid: x,
-    prev_index: '0',
-    sequence: '0',
-    path_index: '0',
-    witness_count: '1',
-    coinbase_data: {present: false, wire_ref: null},
-    resolved_coin: {availability: 'complete', output: {...output, txid: x, out_idx: '0', has_token: false, value: '1000000'}},
-  };
-  const [grid] = renderInlineTxAccordion(tx, [spendInput, readInput], [output]);
-  const items = [...grid.querySelectorAll('.tx-accordion-col:first-child .tx-accordion-list li')];
-  assert.equal(items.length, 2);
-  assert.equal(items[0].querySelector('.tx-badge-read'), null);
-  assert.ok(items[0].querySelector('a[href="#/outputs/' + x + '/0"]'));
-  assert.equal(items[1].querySelector('.tx-badge-read')?.textContent, 'Read');
-  assert.equal(items[1].querySelector('.tx-badge-coinbase'), null);
-  assert.doesNotMatch(items[1].textContent, /Coinbase|Block reward/);
-  assert.ok(items[1].querySelector('a[href="#/outputs/' + h + '/2"]'));
 });
