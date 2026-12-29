@@ -117,7 +117,7 @@
     "moreLinks": "เพิ่มเติมจาก Lotus",
     "rapture": "Rapture Messenger",
     "research": "งานวิจัย",
-    "writing": "บทความ",
+    "writing": "บล็อก",
     "history": "ประวัติศาสตร์ของเงินและ Bitcoin",
     "gameplan": "แผนยุทธศาสตร์",
     "community": "ชุมชน",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "บทความ",
+    "metaTitle": "บล็อก",
     "metaDescription": "บทความว่าด้วยเงินที่มีจริยธรรม เงินเฟียต Bitcoin, Lotus และ Rapture",
-    "heading": "บทความ",
+    "heading": "บล็อก",
     "lead": "คนส่วนใหญ่มักไม่เคยคิดว่าตัวเองมีสิทธิ์เลือกเงินที่จะใช้ มีแค่ดอลลาร์แล้วก็จบกันไป บทความเหล่านี้ไล่เรียงว่าทำไมเงินจึงเป็นการตัดสินใจเชิงจริยธรรม จุดที่ Bitcoin ติดข้อจำกัด และเหตุผลที่เราสร้าง Lotus และ Rapture",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "ไม่พบบทความ",
-      "allWriting": "บทความทั้งหมด",
+      "allWriting": "บทความบล็อกทั้งหมด",
       "originalSource": "อ่านต้นฉบับภาษาอังกฤษ"
     }
   },

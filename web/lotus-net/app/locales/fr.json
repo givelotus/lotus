@@ -117,7 +117,7 @@
     "moreLinks": "Plus sur Lotus",
     "rapture": "Rapture Messenger",
     "research": "Recherche",
-    "writing": "Articles",
+    "writing": "Blog",
     "history": "Histoire de la monnaie et de Bitcoin",
     "gameplan": "Feuille de route",
     "community": "Communauté",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Articles",
+    "metaTitle": "Blog",
     "metaDescription": "Essais sur l’éthique monétaire, la monnaie fiduciaire, Bitcoin, Lotus et Rapture.",
-    "heading": "Articles",
+    "heading": "Blog",
     "lead": "La plupart des gens n’imaginent même pas pouvoir choisir la monnaie qu’ils utilisent. Il y a le dollar, et l’affaire semble entendue. Ces essais examinent pourquoi la monnaie est un choix éthique, où Bitcoin a rencontré ses limites et pourquoi nous avons créé Lotus et Rapture.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Essai introuvable",
-      "allWriting": "Tous les articles",
+      "allWriting": "Tous les articles du blog",
       "originalSource": "Lire la source originale"
     }
   },
