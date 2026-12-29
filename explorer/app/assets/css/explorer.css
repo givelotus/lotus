@@ -161,7 +161,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .explorer-muted { color: var(--ui-ink-muted); font-size: .9rem; margin: 0; }
 .explorer-more { display: flex; justify-content: center; padding-block-start: .75rem; }
 
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .75rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; }
 .stat-tile { display: grid; align-content: start; gap: .2rem; padding: .85rem 1rem; }
 .stat-tile__label { color: var(--ui-ink-muted); font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
 .stat-tile__value { font-size: 1.35rem; font-weight: 750; overflow-wrap: anywhere; }
@@ -187,7 +187,6 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   border: 1px solid var(--ui-border-default);
   border-radius: var(--ui-radius-lg, .85rem);
 }
-.explorer-technical summary { cursor: pointer; font-weight: 650; }
 .json-view__fields { display: grid; grid-template-columns: minmax(6.5rem, 12rem) minmax(0, 1fr); gap: .35rem .8rem; margin: .45rem 0; }
 .json-view__fields dt { color: var(--ui-ink-muted); font-size: .86rem; }
 .json-view__fields dd { margin: 0; overflow-wrap: anywhere; }
@@ -200,7 +199,6 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .address-hero .lotus-payment-qr svg { inline-size: 100%; block-size: 100%; }
 
 .branch-form { display: grid; gap: .8rem; margin-block-start: .75rem; }
-.branch-advanced summary { cursor: pointer; color: var(--ui-ink-secondary); font-weight: 600; }
 .branch-options, .branch-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
 
 .explorer-footer {
@@ -214,7 +212,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   font-size: .82rem;
 }
 .explorer-footer p { margin: 0; }
-.explorer-footer__links { display: flex; gap: 1rem; margin-inline-start: auto; }
+.explorer-footer__links { flex-wrap: wrap; display: flex; gap: 1rem; margin-inline-start: auto; }
 
 @media (max-width: 48rem) {
   .explorer-nav__link,
@@ -294,7 +292,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   .stat-grid--glance .stat-tile__detail { font-size: .75rem; }
 }
 
-/* Record pages: facts at a glance, and one folded details section. */
+/* Record pages: facts at a glance, and one details section. */
 .fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .6rem 1rem; margin: 0; }
 .fact-grid .fact { min-inline-size: 0; }
 .fact-grid dt { color: var(--ui-ink-muted); font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -306,7 +304,6 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .fact__detail { color: var(--ui-ink-secondary); font-size: .82rem; font-weight: 500; }
 .record-details { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-inline-size: 0; }
 .record-details > *, .fact-rows dd > * { min-inline-size: 0; max-inline-size: 100%; }
-.record-details > summary { font-size: 1rem; }
 .record-details h4 { margin: .9rem 0 .2rem; font-size: .95rem; }
 .record-message { margin: 0; font-size: 1.08rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-table .mono, .record-table .id-pill { font-family: var(--lotus-font-mono, monospace); font-size: .84rem; }
@@ -323,3 +320,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .status-features { display: flex; flex-wrap: wrap; gap: .45rem; margin: 0; padding: 0; list-style: none; }
 .status-feature { padding: .25rem .7rem; border: 1px solid var(--ui-border-default); border-radius: 999px; font-size: .88rem; }
 .status-feature--off { color: var(--ui-ink-muted); }
+
+/* The page of one chart: a way back, the graph and all its values. */
+.chart-page__back { justify-self: start; display: inline-flex; align-items: center; min-block-size: 44px; margin-block-end: -.9rem; color: var(--ui-accent-text); font-weight: 600; text-decoration: none; }
+.chart-page__back:hover { text-decoration: underline; }

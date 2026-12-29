@@ -10,6 +10,13 @@ const config = computed(() => explorer.state.config);
 const notice = computed(() => explorer.state.notice);
 const base = ref(explorer.state.apiBase);
 
+// A chart page belongs to the section its chart comes from. (Named here so the
+// first load does not carry the chart code.)
+const section = computed(() => {
+  const path = route.path.replace(/\/+$/, '') || '/';
+  if (!path.startsWith('/charts/')) return path;
+  return ['/charts/usd', '/charts/avu'].includes(path) ? '/economics' : '/';
+});
 const nav = computed(() => [
   { to: '/', label: 'Network', match: ['/', '/stats', '/history'] },
   ...(config.value.liveTraffic ? [{ to: '/live', label: 'Live', match: ['/live'] }] : []),
@@ -24,7 +31,7 @@ const nav = computed(() => [
 ]);
 
 function isActive(match: string[]): boolean {
-  const path = route.path.replace(/\/+$/, '') || '/';
+  const path = section.value;
   return match.some(prefix => prefix === '/' ? path === '/' : path === prefix || path.startsWith(prefix + '/'));
 }
 

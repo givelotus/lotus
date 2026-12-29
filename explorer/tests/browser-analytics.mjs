@@ -99,7 +99,7 @@ async function verify(page, width, height, slow=false) {
   await page.locator('.explorer-nav a[href="/economics"][aria-current="page"]').waitFor();
   assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/economics');
   const historyPanel=page.locator('section[aria-label$=" history"]');
-  await historyPanel.locator('.analytics-table-details').waitFor();
+  await historyPanel.locator('.analytics-plot-area').waitFor();
   await page.getByRole('slider',{name:'Inspect chart point'}).waitFor();
   const slider=page.getByRole('slider',{name:'Inspect chart point'});
   await slider.focus();
@@ -108,17 +108,24 @@ async function verify(page, width, height, slow=false) {
   assert.match(await slider.getAttribute('aria-valuetext'),/Provisional/,'arrow keys step over the empty second bucket');
   assert.ok(await page.locator('.analytics-popup').isVisible(),'focus shows the point popup');
   assert.ok((await slider.boundingBox()).height>=44);
-  await historyPanel.getByText(/View exact data table/).click();
-  assert.ok(await page.getByRole('table',{name:/USD energy-spend reference/}).isVisible());
-  assert.ok(await page.getByRole('cell',{name:priceValue,exact:true}).first().isVisible());
+  // The title opens the chart's own page, with every value; its way back keeps the range.
+  await historyPanel.getByRole('link',{name:'USD energy-spend reference history'}).click();
+  await page.waitForURL(/\/charts\/usd\?range=7d$/);
+  await page.getByRole('table',{name:/USD energy-spend reference/}).waitFor();
+  assert.ok(await page.getByRole('cell',{name:priceValue}).first().isVisible());
   assert.ok(await page.getByText('No observation returned',{exact:true}).first().isVisible());
+  assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/economics');
   await noOverflow();
+  if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({fullPage:true,path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-chart-page.png'});
+  await page.locator('.chart-page__back').click();
+  await page.waitForURL(/\/economics\?metric=usd&range=7d$/);
+  await historyPanel.locator('.analytics-plot-area').waitFor();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-chart.png'});
   const range=page.getByRole('navigation',{name:'Chart time range'}).getByRole('link',{name:'24 hours'});
   assert.ok((await range.boundingBox()).height>=44);
   if(width<=390)await range.tap();else await range.click();
   await page.getByRole('navigation',{name:'Chart time range'}).locator('[aria-current]').filter({hasText:'24 hours'}).waitFor();
-  await historyPanel.locator('.analytics-table-details').waitFor();
+  await historyPanel.locator('.analytics-plot-area').waitFor();
   assert.equal(route(),'/economics?metric=usd&range=24h');
   assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.get('interval'),'1h');
   assert.equal(api.filter(u=>u.pathname==='/api/v1/explorer/price/history').at(-1).searchParams.has('metric'),false);
@@ -128,7 +135,7 @@ async function verify(page, width, height, slow=false) {
   await page.waitForURL(/\/stats\?metric=hashrate&range=7d$/);
   await page.locator('.explorer-nav a[href="/"][aria-current="page"]').waitFor();
   assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/');
-  await historyPanel.locator('.analytics-table-details').waitFor();
+  await historyPanel.locator('.analytics-plot-area').waitFor();
   const metric=page.getByLabel('Metric',{exact:true});
   await metric.selectOption('burned');
   await page.getByText(/No available cumulative protocol burns observations/).waitFor();

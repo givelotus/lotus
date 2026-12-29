@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter, type RouteLocationNormalized } from 'vue-router';
+import ChartPage from '~/pages/charts/[id].vue';
 import StatsPage from '~/pages/stats.vue';
 import routerOptions from '~/router.options';
 import { connect, resetExplorerForTests } from '~/composables/useExplorer';
@@ -35,7 +36,7 @@ describe('chart range changes', () => {
     await router.push('/stats?metric=difficulty&range=7d');
     await router.isReady();
     const wrapper = mount(StatsPage, { global: { plugins: [router] } });
-    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(7));
+    await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('6'));
     const section = wrapper.findAll('.analytics-panel')[1]!.element;
     expect(wrapper.find('.analytics-hero-label').text()).toBe('Difficulty');
     expect(calls.filter(path => path === '/stats')).toHaveLength(1);
@@ -44,7 +45,7 @@ describe('chart range changes', () => {
     await flushPromises();
     // The previous chart stays in place while the new range loads.
     expect(wrapper.element.contains(section)).toBe(true);
-    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(24));
+    await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('23'));
     expect(wrapper.element.contains(section)).toBe(true);
     expect(wrapper.find('.analytics-ranges [aria-current]').text()).toBe('24 hours');
     expect(calls.filter(path => path === '/stats')).toHaveLength(1);
@@ -60,5 +61,25 @@ describe('chart range changes', () => {
     expect(wrapper.element.contains(section)).toBe(true);
     expect(calls.filter(path => path === '/stats')).toHaveLength(2);
     wrapper.unmount();
+  });
+
+  it('give a chart its own page with its values, and a way back at the range chosen there', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(envelope(history(new URL(input))))));
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/charts/:id', component: ChartPage }, { path: '/:rest(.*)*', component: StatsPage }] });
+    await router.push('/charts/difficulty?range=7d');
+    await router.isReady();
+    const wrapper = mount(ChartPage, { global: { plugins: [router] } });
+    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(7));
+    expect(wrapper.find('h2').text()).toBe('Difficulty');
+    expect(wrapper.find('.chart-page__back').text()).toBe('← Network statistics');
+    await router.push('/charts/difficulty?range=24h');
+    await vi.waitFor(() => expect(wrapper.findAll('.analytics-table tbody tr')).toHaveLength(24));
+    expect(wrapper.find('.chart-page__back').attributes('href')).toBe('/stats?metric=difficulty&range=24h');
+    wrapper.unmount();
+
+    await router.push('/charts/nope');
+    const unknown = mount(ChartPage, { global: { plugins: [router] } });
+    expect(unknown.text()).toContain('Unknown chart');
+    unknown.unmount();
   });
 });

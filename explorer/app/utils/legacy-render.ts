@@ -3,7 +3,7 @@
 // keep that contract while the surrounding page structure is Vue.
 // All text goes through `textContent` (via `node`); nothing here parses HTML.
 import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
-import { formatFieldLabel, link, node, outputCard, renderInlineTxAccordion } from '~~/src/records';
+import { formatFieldLabel, link, node, outputCard } from '~~/src/records';
 import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from '~~/src/address-codec';
 import type { AddressWatches } from '~~/src/address-watches';
 
@@ -239,21 +239,4 @@ export function describeLoadError(e: unknown, context: { route: string; hasPrevi
     return { message: e.code + ': ' + e.message, retry: true };
   }
   return { message: 'Invalid or unavailable response: ' + (e instanceof Error ? e.message : String(e)), retry: true };
-}
-
-/** Inline accordion expansion for transaction tables (block and recent transactions). */
-export function transactionExpander(pinned: PinnedView) {
-  return async (tx: ObjectValue, container: HTMLElement) => {
-    const txid = hash(tx.txid);
-    const [ins, outs] = await Promise.all([
-      pinned.get('/transactions/by-id/' + txid + '/inputs?page_size=25'),
-      pinned.get('/transactions/by-id/' + txid + '/outputs?page_size=25'),
-    ]);
-    pinned.signal.throwIfAborted();
-    container.replaceChildren(...renderInlineTxAccordion(
-      tx,
-      (ins.data.items as Json[]).map(object),
-      (outs.data.items as Json[]).map(object),
-    ));
-  };
 }

@@ -203,11 +203,10 @@ test('history navigation renders exact source and counts and distinguishes provi
   assert.match(text(), /Last verified at2026-11-29 01:03:04 UTC/);
   assert.match(text(), new RegExp('Last observed source block' + BigInt(asOf.height).toLocaleString() + ' · ' + asOf.block_id));
   const table = query('#results table');
-  const details = query('#results details');
+  const details = query('#results .history-series > section');
   assert.match(table.previousElementSibling.textContent, /^Counts through block /);
   assert.ok(table.compareDocumentPosition(details) & win.Node.DOCUMENT_POSITION_FOLLOWING);
-  assert.equal(details.open, false);
-  assert.equal(details.querySelector('summary').textContent, 'Observation details');
+  assert.equal(details.querySelector('h4').textContent, 'Observation details');
   assert.deepEqual([...details.querySelectorAll('code')].map(code => code.textContent),
     [asOf.block_id, asOf.block_id]);
   assert.equal(query('caption').textContent, 'Confirmed daily activity (UTC)');
@@ -231,7 +230,7 @@ test('history navigation renders exact source and counts and distinguishes provi
   await resubmit({...response, freshness: 'catching_up', fresh: false, last_observed_source_tip: sourceTip},
     () => text().includes('Catching up.'));
   assert.match(text(), new RegExp('Last observed source block' + BigInt(sourceTip.height).toLocaleString() + ' · ' + sourceTip.block_id));
-  assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+  assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
     [asOf.block_id, sourceTip.block_id]);
   await resubmit({...response, freshness: 'rebuilding', fresh: false}, () => text().includes('Stale.'));
   assert.match(text(), new RegExp(asOf.block_id));
@@ -242,17 +241,17 @@ test('history navigation renders exact source and counts and distinguishes provi
     assert.match(status(), /2026-11-28 through 2026-11-29/);
     assert.match(status(), /stale/i);
     assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '23');
-    assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+    assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
       [asOf.block_id, asOf.block_id]);
-    assert.match(query('#results details').textContent, /Last verified at2026-11-29 01:03:04 UTC/);
+    assert.match(query('#results .history-series > section').textContent, /Last verified at2026-11-29 01:03:04 UTC/);
   }
   const recovered = {...response, as_of: sourceTip, last_observed_source_tip: sourceTip, revision: '8',
     coverage: {...response.coverage, through_height: sourceTip.height},
     buckets: [{...buckets[0], transactions: '24'}]};
   await resubmit(recovered, () => status() === '' && query('tbody tr:first-child td:nth-child(3)')?.textContent === '24');
   assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
-  assert.match(query('#results details').textContent, /Revision8/);
-  assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+  assert.match(query('#results .history-series > section').textContent, /Revision8/);
+  assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
     [sourceTip.block_id, sourceTip.block_id]);
   assert.doesNotMatch(status(), /stale/i);
 
@@ -295,7 +294,7 @@ test('history navigation renders exact source and counts and distinguishes provi
   releaseOlder();
   await new Promise(resolve => setTimeout(resolve, 30));
   assert.equal(query('tbody tr:first-child td:nth-child(3)').textContent, '24');
-  assert.deepEqual([...query('#results details').querySelectorAll('code')].map(code => code.textContent),
+  assert.deepEqual([...query('#results .history-series > section').querySelectorAll('code')].map(code => code.textContent),
     [sourceTip.block_id, sourceTip.block_id]);
 
   await resubmit({...response, buckets: []}, () => text().includes('No blocks were recorded'));

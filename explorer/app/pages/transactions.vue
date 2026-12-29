@@ -3,7 +3,6 @@ import { ref, shallowRef } from 'vue';
 import { hash, object, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
 import { appendTransactionRows, blockTransactions } from '~~/src/records';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { transactionExpander } from '~/utils/legacy-render';
 
 useHead({ title: 'Transactions · Lotus Explorer' });
 const nodes = shallowRef<Node[]>([]);
@@ -28,7 +27,7 @@ const load = usePageLoad(() => 'transactions', async ({ pinned }) => {
   const blocks = (env.data.items as Json[]).map(object);
   empty.value = !blocks.length;
   if (!blocks.length) { nodes.value = []; cursor.value = null; return; }
-  options = { showBlockColumn: true, onExpand: transactionExpander(pinned) };
+  options = { showBlockColumn: true };
   table = blockTransactions(await blockTxs(pinned, blocks), options);
   cursor.value = table.tagName === 'TABLE' && typeof env.data.next_cursor === 'string' ? env.data.next_cursor : null;
   nodes.value = [table];

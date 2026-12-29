@@ -108,6 +108,7 @@ function numberWithUnit(value: string | null, metric: Metric): string {
   if (value === null) return 'Unavailable';
   const unit = metricUnit(metric);
   if (unit === 'H/s') return hashrateText(value);
+  if (unit === 's') return durationText(Number(value));
   return significant(value) + (unit ? ' ' + unit : '');
 }
 function utc(value: unknown): string {
@@ -118,15 +119,52 @@ function utcIso(t: number): string { return new Date(t).toISOString().replace('.
 /** The chart page of one network metric, as the overview's tiles link to it. */
 export function statsChart(metric: string, range: PresetRange = '7d'): string { return routeFor('stats', metric, range); }
 function routeFor(area: Area, metric: string, range: Range = '7d', window: string | null = null, custom?: DateRange) {
-  const params = new URLSearchParams({ metric, range });
-  if (window) params.set('window_blocks', window);
-  if (range === 'custom' && custom) { params.set('from', custom.from); params.set('to', custom.to); }
-  return '/' + area + '?' + params;
+  return '/' + area + '?' + rangeParams({ metric, range }, window, custom);
+}
+function rangeParams(params: { metric?: string; range: Range }, window: string | null, custom?: DateRange): URLSearchParams {
+  const query = new URLSearchParams(params);
+  if (window) query.set('window_blocks', window);
+  if (params.range === 'custom' && custom) { query.set('from', custom.from); query.set('to', custom.to); }
+  return query;
+}
+/** The route of a metric's own chart page, with the same range as `routeFor`. */
+function chartRoute(_area: Area, metric: string, range: Range = '7d', window: string | null = null, custom?: DateRange) {
+  return '/charts/' + metric + '?' + rangeParams({ range }, window, custom);
+}
+/** A link to a client route on this page's own network. */
+function pageLink(path: string, text: string): HTMLAnchorElement {
+  const a = node('a', text) as HTMLAnchorElement;
+  a.href = networkBase() + path;
+  return a;
+}
+const blockChartTitles = { 'block-time': 'Block time', 'block-transactions': 'Transactions per block' } as const;
+type BlockChartId = keyof typeof blockChartTitles;
+function chartId(route: string): string | undefined {
+  return new URL(route, 'http://local').pathname.match(/^\/charts\/([^/]+)$/)?.[1];
+}
+function blockChartId(route: string): BlockChartId | null {
+  const id = chartId(route);
+  return id && Object.hasOwn(blockChartTitles, id) ? id as BlockChartId : null;
+}
+/**
+ * The title of a `/charts/<id>` page and the page its chart comes from, at the
+ * same range; null for an unknown chart.
+ */
+export function chartInfo(route: string): { title: string; back: string; backLabel: string } | null {
+  const perBlock = blockChartId(route);
+  if (perBlock) return { title: blockChartTitles[perBlock], back: '/', backLabel: 'Network overview' };
+  const { area, metric, range, window, custom } = selectionFor(route);
+  if (metric.id !== chartId(route)) return null;
+  const back = routeFor(area, metric.id, range, window, custom);
+  return area === 'price'
+    ? { title: metric.label, back: back.replace('/price', '/economics'), backLabel: 'Economics' }
+    : { title: metric.label, back, backLabel: 'Network statistics' };
 }
 export function selectionFor(route: string): Selection {
   const url = new URL(route, 'http://local');
-  const area: Area = url.pathname === '/price' ? 'price' : 'stats';
-  const rawMetric = url.searchParams.get('metric');
+  const ownChart = chartId(route);
+  const area: Area = url.pathname === '/price' || priceMetrics.some(m => m.id === ownChart) ? 'price' : 'stats';
+  const rawMetric = ownChart ?? url.searchParams.get('metric');
   const rawRange = url.searchParams.get('range');
   const rawWindow = url.searchParams.get('window_blocks');
   const metric = metrics(area).find(m => m.id === rawMetric) ?? metrics(area)[0]!;
@@ -237,20 +275,6 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
     });
   };
 }
-function infoTip(label: string, bodyNodes: (string | HTMLElement)[]) {
-  const wrap = node('details');
-  wrap.className = 'analytics-info-tip';
-  const btn = node('summary', '?');
-  btn.setAttribute('aria-label', label);
-  btn.title = label;
-  const body = node('div');
-  body.className = 'analytics-info-body';
-  for (const item of bodyNodes) {
-    body.append(typeof item === 'string' ? node('p', item) : item);
-  }
-  wrap.append(btn, body);
-  return wrap;
-}
 
 /** "Reward basis: 1/2 of coinbase payout." from a reported share basis, else ''. */
 function shareBasis(owner: ObjectValue | undefined): string {
@@ -282,7 +306,7 @@ function sourceStatus(env: Envelope): HTMLElement[] {
   observed.className = 'analytics-observed';
   const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
   methodApi.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-  metaRow.append(observed, infoTip('Methodology and source notes', [source, methodApi]));
+  metaRow.append(observed, source, methodApi);
   return [metaRow];
 }
 let scrollChartIntoView = false;
@@ -345,7 +369,10 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
   return { elements: [price.section, grid, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
-function chartOptions(selection: Selection) {
+// The range controls of a chart. A metric's own page (`ownPage`) has no metric
+// menu, and its ranges stay on that page.
+function chartOptions(selection: Selection, ownPage: boolean) {
+  const routeTo = ownPage ? chartRoute : routeFor;
   const controls = node('div');
   controls.className = 'analytics-controls';
   const metricField = node('div');
@@ -366,7 +393,7 @@ function chartOptions(selection: Selection) {
   ranges.className = 'analytics-ranges';
   ranges.setAttribute('aria-label', 'Chart time range');
   for (const [range, name] of Object.entries(rangeLabels) as [PresetRange, string][]) {
-    const item = link(routeFor(selection.area, selection.metric.id, range, selection.window), name);
+    const item = link(routeTo(selection.area, selection.metric.id, range, selection.window), name);
     if (selection.range === range) item.setAttribute('aria-current', 'page');
     ranges.append(item);
   }
@@ -405,10 +432,11 @@ function chartOptions(selection: Selection) {
     const chosen = validatedDates(from.value, to.value);
     if (!chosen) { validation.textContent = 'Choose a UTC date range between 1970 and 2200, of 1–366 days, with the end date after the start.'; return; }
     validation.textContent = '';
-    location.hash = routeFor(selection.area, selection.metric.id, 'custom', selection.window, chosen);
+    location.hash = routeTo(selection.area, selection.metric.id, 'custom', selection.window, chosen);
   });
   dates.append(form);
-  controls.append(metricField, ranges, dates);
+  if (!ownPage) controls.append(metricField);
+  controls.append(ranges, dates);
   if (selection.note) controls.append(statusText(selection.note));
   return { controls, showDates };
 }
@@ -485,20 +513,21 @@ function svgPart(tag: string, attrs: Record<string, string | number>) {
 function bucketLabel(point: Point, interval: Series['interval']) {
   return interval === '1h' ? utcIso(point.time).slice(0, 16).replace('T', ' ') + ' UTC' : utcIso(point.time).slice(0, 10);
 }
-// One plotted value. `key` heads its exact-table row, `label` names it in the
-// readout and `tick` is its short axis label.
-type ChartPoint = { key: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string };
+// One plotted value. `key` heads its table row (linked to `path`), `label`
+// names it in the readout and `tick` is its short axis label.
+type ChartPoint = { key: string; path?: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string };
 type ChartSpec = {
-  name: string; unit: string; keyHeader: string; statusHeader: string; noun: string; inspect: string;
-  text: (value: string) => string; axis: (n: number, max: number) => string;
+  name: string; unit: string; keyHeader: string; valueHeader: string; statusHeader: string; inspect: string; empty: string;
+  text: (value: string) => string; cell?: (value: string) => string; axis: (n: number, max: number) => string;
   bars?: boolean; reference?: number;
 };
 function metricSpec(metric: Metric, interval: Series['interval']): ChartSpec {
-  const hashrate = metricUnit(metric) === 'H/s';
+  const unit = metricUnit(metric);
   return {
-    name: metric.label, unit: metricUnit(metric), keyHeader: interval === '1h' ? 'Hour' : 'Date', statusHeader: 'Status', noun: 'buckets', inspect: 'Inspect chart point',
+    name: metric.label, unit, keyHeader: interval === '1h' ? 'Hour' : 'Date', valueHeader: 'Value', statusHeader: 'Status', inspect: 'Inspect chart point',
+    empty: 'No available ' + metric.label.toLowerCase() + ' observations in this range.',
     text: value => numberWithUnit(value, metric),
-    axis: (n, max) => hashrate ? hashrateText(String(n), hashrateStep(max)) : significant(String(n)),
+    axis: (n, max) => unit === 'H/s' ? hashrateText(String(n), hashrateStep(max)) : unit === 's' ? durationText(n) : significant(String(n)),
   };
 }
 function seriesPoints(series: Series): ChartPoint[] {
@@ -508,45 +537,55 @@ function seriesPoints(series: Series): ChartPoint[] {
     return { key: label, label, tick, value: p.value, status: p.status, provisional: p.provisional, provenance: p.provenance };
   });
 }
-function exactTable(points: ChartPoint[], spec: ChartSpec) {
-  const details = node('details');
-  details.className = 'analytics-table-details';
+// Every value of a chart, newest first: the readable value, then the exact one
+// where the readable one is rounded or in other units.
+function valueTable(points: ChartPoint[], spec: ChartSpec) {
   const table = node('table') as HTMLTableElement;
   table.className = 'analytics-table';
-  table.createCaption().textContent = spec.name + (spec.unit ? ' (' + spec.unit + ')' : '') + ' · UTC';
+  table.createCaption().textContent = spec.name + (spec.unit && !spec.name.toLowerCase().startsWith(spec.unit) ? ' (' + spec.unit + ')' : '') + ' · UTC';
   const headers = table.createTHead().insertRow();
-  for (const name of [spec.keyHeader, 'Exact value', spec.statusHeader]) {
+  for (const name of [spec.keyHeader, spec.valueHeader, spec.statusHeader]) {
     const th = node('th', name) as HTMLTableCellElement;
     th.scope = 'col';
     headers.append(th);
   }
   const body = table.createTBody();
-  for (const point of points) {
+  for (const point of [...points].reverse()) {
     const row = body.insertRow();
-    const th = node('th', point.key) as HTMLTableCellElement;
+    const th = node('th') as HTMLTableCellElement;
     th.scope = 'row';
+    th.append(point.path ? pageLink(point.path, point.key) : point.key);
     row.append(th);
-    row.insertCell().textContent = point.value ?? 'Unavailable';
-    const status = row.insertCell();
-    status.textContent = point.status;
-    if (point.provenance) status.append(node('p', point.provenance));
+    const value = row.insertCell();
+    const readable = point.value === null ? 'Unavailable' : (spec.cell ?? spec.text)(point.value);
+    value.append(node('span', readable));
+    if (point.value !== null && readable.replaceAll(',', '').split(' ')[0] !== point.value) {
+      const exact = node('span', point.value + (spec.unit ? ' ' + spec.unit : ''));
+      exact.className = 'analytics-exact';
+      value.append(' ', exact);
+    }
+    row.insertCell().textContent = point.status;
+    // What a value was worked out from takes the full width under it.
+    if (point.provenance) {
+      const basis = body.insertRow();
+      basis.className = 'analytics-basis';
+      const cell = basis.insertCell();
+      cell.colSpan = 3;
+      cell.textContent = point.provenance;
+    }
   }
-  details.append(node('summary', 'View exact data table (' + points.length + ' ' + spec.noun + ')'), table);
-  return details;
-}
-function chart(series: Series, metric: Metric) {
-  return plotChart(seriesPoints(series), metricSpec(metric, series.interval), 'No available ' + metric.label.toLowerCase() + ' observations in this range.');
+  return table;
 }
 // Draws a line (time series) or bars (one per block), with a slider to inspect
-// each point and the exact values in a table.
-function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
+// each point.
+function plotChart(points: ChartPoint[], spec: ChartSpec) {
   const root = node('div');
   root.className = 'analytics-chart';
-  // Only points with a value can be selected; empty buckets stay in the table.
+  // Only points with a value can be selected; empty buckets are only in the table.
   const known = points.flatMap((p, i) => p.value !== null && Number.isFinite(Number(p.value)) ? [i] : []);
   const valid = known.map(i => Number(points[i]!.value));
   if (valid.length === 0) {
-    root.append(node('p', empty), exactTable(points, spec));
+    root.append(node('p', spec.empty));
     return root;
   }
   const min = Math.min(0, ...valid);
@@ -575,7 +614,10 @@ function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
     plot.append(svgPart('path', { d: path, class: 'analytics-series-line' }));
     points.forEach((p, i) => {
       if (p.value === null || !Number.isFinite(Number(p.value))) return;
-      plot.append(svgPart('circle', { cx: x(i), cy: y(Number(p.value)), r: p.provisional ? 4 : 2.6, class: p.provisional ? 'analytics-provisional-dot' : 'analytics-dot' }));
+      // A round-capped stroke of no length: a circle however the plot is stretched.
+      const dot = (name: string) => plot.append(svgPart('path', { d: 'M ' + x(i) + ' ' + y(Number(p.value)) + ' h .001', class: name }));
+      dot(p.provisional ? 'analytics-provisional-dot' : 'analytics-dot');
+      if (p.provisional) dot('analytics-provisional-core');
     });
   }
   if (spec.reference !== undefined) {
@@ -658,7 +700,7 @@ function plotChart(points: ChartPoint[], spec: ChartSpec, empty: string) {
   });
   select(current);
   layout.append(axis, area, dates);
-  root.append(layout, exactTable(points, spec));
+  root.append(layout);
   return root;
 }
 
@@ -676,43 +718,59 @@ function blockTimeText(seconds: string): string {
   const t = Number(seconds) * 1000;
   return Number.isFinite(t) && Math.abs(t) <= 8.64e15 ? utc(utcIso(t)) : seconds + ' Unix seconds';
 }
-/**
- * Two per-block bar charts for a page of blocks (any order): the seconds since
- * the previous block, with the target interval marked, and the transactions in
- * each block. The oldest block on the page has no previous block to measure from.
- */
-export function blockCharts(blocks: ObjectValue[]): HTMLElement[] {
+// A per-block bar chart of some blocks (any order): the seconds since the
+// previous block, with the target interval marked, or the transactions in each
+// block. The oldest block has no previous block here to measure from.
+function blockChart(id: BlockChartId, blocks: ObjectValue[]): { points: ChartPoint[]; spec: ChartSpec } {
   const asc = [...blocks].sort((a, b) => Number(a.height) - Number(b.height));
   const point = (b: ObjectValue, value: string | null): ChartPoint => ({
-    key: String(b.height), label: 'Block ' + String(b.height), tick: String(b.height), value,
-    status: blockTimeText(String(b.time)), provisional: false, provenance: '',
+    key: String(b.height), path: '/block/' + String(b.block_id), label: 'Block ' + String(b.height), tick: String(b.height), value,
+    status: blockTimeText(String(b.time)).replace(/ UTC$/, ''), provisional: false, provenance: '',
   });
-  const intervals: ChartPoint[] = [];
-  for (let i = 1; i < asc.length; i++) {
-    const prev = asc[i - 1]!, b = asc[i]!;
-    const consecutive = Number(b.height) === Number(prev.height) + 1;
-    intervals.push(point(b, consecutive ? String(Number(b.time) - Number(prev.time)) : null));
+  const base = { name: blockChartTitles[id], keyHeader: 'Block', statusHeader: 'Time (UTC)', bars: true } as const;
+  if (id === 'block-time') {
+    return {
+      points: asc.slice(1).map((b, i) => {
+        const prev = asc[i]!;
+        return point(b, Number(b.height) === Number(prev.height) + 1 ? String(Number(b.time) - Number(prev.time)) : null);
+      }),
+      spec: {
+        ...base, valueHeader: 'Block time', unit: 's', inspect: 'Inspect block time', empty: asc.length > 1 ? 'No block times available.' : 'No block times yet.',
+        reference: TARGET_BLOCK_INTERVAL_SECS, text: v => durationText(Number(v)), axis: v => durationText(v),
+      },
+    };
   }
-  const counts = asc.map(b => point(b, typeof b.tx_count === 'string' ? b.tx_count : null));
-  const base = { keyHeader: 'Block', statusHeader: 'Time (UTC)', noun: 'blocks' } as const;
-  const time = panel('Block time');
-  time.content.append(intervals.length
-    ? plotChart(intervals, {
-      ...base, name: 'Block time', unit: 's', inspect: 'Inspect block time', bars: true,
-      reference: TARGET_BLOCK_INTERVAL_SECS,
-      text: v => durationText(Number(v)), axis: v => durationText(v),
-    }, 'No block times available.')
-    : statusText('No block times yet.'));
+  const count = (v: string) => new Intl.NumberFormat('en-US').format(Number(v));
+  return {
+    points: asc.map(b => point(b, typeof b.tx_count === 'string' ? b.tx_count : null)),
+    spec: {
+      ...base, valueHeader: 'Transactions', unit: 'transactions', inspect: 'Inspect transactions per block', empty: 'No blocks available.',
+      text: v => count(v) + (v === '1' ? ' transaction' : ' transactions'), cell: count, axis: v => significant(String(Math.round(v * 10) / 10)),
+    },
+  };
+}
+function targetLegend(): HTMLElement {
   const legend = node('span', 'Target ' + durationText(TARGET_BLOCK_INTERVAL_SECS));
   legend.className = 'analytics-reference-label';
-  time.section.querySelector('h3')!.append(legend);
-  const txs = panel('Transactions per block');
-  txs.content.append(plotChart(counts, {
-    ...base, name: 'Transactions per block', unit: 'transactions', inspect: 'Inspect transactions per block', bars: true,
-    text: v => new Intl.NumberFormat('en-US').format(Number(v)) + (v === '1' ? ' transaction' : ' transactions'),
-    axis: v => significant(String(Math.round(v * 10) / 10)),
-  }, 'No blocks available.'));
-  return [time.section, txs.section];
+  return legend;
+}
+function chartLink(path: string, text: string): HTMLAnchorElement {
+  const a = pageLink(path, text);
+  a.className = 'analytics-chart-link';
+  a.title = 'Larger graph and all values';
+  return a;
+}
+/** The block time and transactions charts of some blocks, each titled with a link to its own page. */
+export function blockCharts(blocks: ObjectValue[]): HTMLElement[] {
+  return (Object.keys(blockChartTitles) as BlockChartId[]).map(id => {
+    const { points, spec } = blockChart(id, blocks);
+    const { section, content } = panel(spec.name);
+    const title = section.querySelector('h3')!;
+    title.replaceChildren(chartLink('/charts/' + id, spec.name));
+    if (id === 'block-time') title.append(targetLegend());
+    content.append(plotChart(points, spec));
+    return section;
+  });
 }
 
 /** Blocks and non-reward transactions in the hourly buckets of the last 24 hours. */
@@ -739,6 +797,61 @@ function fact(label: string, value: string) {
   return item;
 }
 
+// One metric's chart over a range, with its range controls. On its own page
+// (`ownPage`) every value follows in a table; elsewhere the title links there.
+function historyPanel(initial: Selection, client: Client, signal: AbortSignal, ownPage: boolean, onLoad?: (env: Envelope) => void) {
+  let selection = initial;
+  const { section, content } = panel('');
+  const title = section.querySelector('h3')!;
+  let options = chartOptions(selection, ownPage);
+  const startHistory = independent(content, signal, async run => {
+    const shown = selection, shownOptions = options;
+    const series = await fetchSeries(client, run, shown);
+    run.throwIfAborted();
+    shownOptions.showDates(series.from, series.to);
+    onLoad?.(series.anchor);
+    const metaRow = node('div');
+    metaRow.className = 'analytics-meta-row';
+    const rangeSummary = node('span', rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
+    rangeSummary.className = 'analytics-observed';
+    metaRow.append(rangeSummary);
+    if (scrollChartIntoView) {
+      scrollChartIntoView = false;
+      queueMicrotask(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+    }
+    const points = seriesPoints(series), spec = metricSpec(shown.metric, series.interval);
+    return [metaRow, plotChart(points, spec), ...(ownPage ? [valueTable(points, spec)] : [])];
+  });
+  const label = () => {
+    const name = selection.metric.label + ' history';
+    section.setAttribute('aria-label', name);
+    if (ownPage) title.remove();
+    else title.replaceChildren(chartLink(chartRoute(selection.area, selection.metric.id, selection.range, selection.window, selection.custom), name));
+  };
+  label();
+  section.insertBefore(options.controls, content);
+  return {
+    section,
+    start: () => startHistory(),
+    show(chosen: Selection) {
+      selection = chosen;
+      label();
+      const replaced = chartOptions(selection, ownPage);
+      // Keep keyboard focus on the same control across the rebuild.
+      const active = document.activeElement as HTMLElement | null;
+      const focused = active && options.controls.contains(active) ? active : null;
+      options.controls.replaceWith(replaced.controls);
+      options = replaced;
+      if (focused) {
+        const same = focused.id ? replaced.controls.querySelector<HTMLElement>('#' + focused.id)
+          : Array.from(replaced.controls.querySelectorAll<HTMLElement>(focused.tagName)).find(el => el.textContent === focused.textContent);
+        same?.focus();
+      }
+      void startHistory(true);
+    },
+  };
+}
+
 /**
  * The chart page for one metric. `navigate` moves it to another metric or range
  * of the same area in place: the current panel and the chart reload where they
@@ -748,14 +861,12 @@ function fact(label: string, value: string) {
 export function analyticsDetail(route: string, client: Client, signal: AbortSignal, technical: Technical) {
   let selection = selectionFor(route);
   const current = panel(selection.area === 'price' ? 'Current energy-spend reference' : 'Current network statistics');
-  const history = panel('');
-  const historyTitle = history.section.querySelector('h3')!;
+  const history = historyPanel(selection, client, signal, false);
   // Only the price area carries an intro: its reference-only notice.
   const intro = selection.area === 'price' ? node('p', networkNotice()) : null;
   if (intro) intro.className = 'analytics-warning';
   // Keep controls present and preserve current route even if an independent request fails.
   current.content.append(statusText('Loading…'));
-  history.content.append(statusText('Loading…'));
   const startCurrent = independent(current.content, signal, async run => {
     const shown = selection;
     const query = shown.window ? '?window_blocks=' + shown.window : '';
@@ -775,8 +886,8 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
       context.className = 'analytics-hero-context';
       hero.append(context);
     }
-    const details = node('details');
-    details.append(node('summary', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
+    const details = node('section');
+    details.append(node('h4', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
     if (shown.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
     details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
@@ -797,51 +908,116 @@ export function analyticsDetail(route: string, client: Client, signal: AbortSign
     }
     return [hero, ...summary, details];
   });
-  let options = chartOptions(selection);
-  const startHistory = independent(history.content, signal, async run => {
-    const shown = selection, shownOptions = options;
-    const series = await fetchSeries(client, run, shown);
-    run.throwIfAborted();
-    shownOptions.showDates(series.from, series.to);
-    const metaRow = node('div');
-    metaRow.className = 'analytics-meta-row';
-    const rangeSummary = node('span', rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
-    rangeSummary.className = 'analytics-observed';
-    metaRow.append(rangeSummary);
-    if (scrollChartIntoView) {
-      scrollChartIntoView = false;
-      queueMicrotask(() => history.section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }
-    return [metaRow, chart(series, shown.metric)];
-  });
-  const label = () => {
-    historyTitle.textContent = selection.metric.label + ' history';
-    history.section.setAttribute('aria-label', historyTitle.textContent);
-  };
-  label();
-  history.section.insertBefore(options.controls, history.content);
   return {
     elements: [...(intro ? [intro] : []), current.section, history.section],
-    start: () => Promise.all([startCurrent(), startHistory()]).then(() => {}),
+    start: () => Promise.all([startCurrent(), history.start()]).then(() => {}),
     navigate(next: string): boolean {
       const chosen = selectionFor(next);
       if (signal.aborted || chosen.area !== selection.area) return false;
       const currentChanged = chosen.metric.id !== selection.metric.id || chosen.window !== selection.window;
       selection = chosen;
-      label();
-      const replaced = chartOptions(selection);
-      // Keep keyboard focus on the same control across the rebuild.
-      const active = document.activeElement as HTMLElement | null;
-      const focused = active && options.controls.contains(active) ? active : null;
-      options.controls.replaceWith(replaced.controls);
-      options = replaced;
-      if (focused) {
-        const same = focused.id ? replaced.controls.querySelector<HTMLElement>('#' + focused.id)
-          : Array.from(replaced.controls.querySelectorAll<HTMLElement>(focused.tagName)).find(el => el.textContent === focused.textContent);
-        same?.focus();
-      }
       if (currentChanged) void startCurrent(true);
-      void startHistory(true);
+      history.show(chosen);
+      return true;
+    },
+  };
+}
+
+const BLOCK_PAGE = 100;
+/** How many of the newest blocks a per-block chart page covers (`?blocks=`). */
+function blockCount(route: string): number {
+  const value = new URL(route, 'http://local').searchParams.get('blocks');
+  return value && /^[1-9][0-9]{0,8}$/.test(value) ? Number(value) : BLOCK_PAGE;
+}
+// A per-block chart over the newest blocks, with every value in a table and a
+// link that adds older blocks, down to genesis.
+function blockChartPanel(id: BlockChartId, client: Client, signal: AbortSignal) {
+  const { section, content } = panel(blockChartTitles[id]);
+  section.querySelector('h3')!.remove();
+  let count = BLOCK_PAGE;
+  // Pages read so far, all in one snapshot. A failure drops them.
+  let view = new PinnedView(client, signal), blocks: ObjectValue[] = [], cursor: string | null | undefined;
+  async function fill(run: AbortSignal, retry = true): Promise<void> {
+    try {
+      while (blocks.length < count && cursor !== null) {
+        const env = await view.get('/blocks?page_size=' + BLOCK_PAGE + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
+        run.throwIfAborted();
+        const next = env.data.next_cursor as string | null;
+        if (!Array.isArray(env.data.items) || !(next === null ? env.data.exhausted === true : typeof next === 'string' && next !== cursor && env.data.items.length > 0)) {
+          throw new Error('Invalid page continuation');
+        }
+        blocks.push(...env.data.items.map(object));
+        cursor = next;
+      }
+    } catch (error) {
+      // A newer load owns the pages now.
+      if (run.aborted) throw error;
+      view = new PinnedView(client, signal);
+      blocks = [];
+      cursor = undefined;
+      // A new block replaced the snapshot: read again from the new tip.
+      if (retry && error instanceof ApiError && error.status === 409) return fill(run, false);
+      throw error;
+    }
+  }
+  const start = independent(content, signal, async run => {
+    await fill(run);
+    const { points, spec } = blockChart(id, blocks.slice(0, count));
+    const metaRow = node('div');
+    metaRow.className = 'analytics-meta-row';
+    const span = node('span', points.length ? 'Blocks ' + points[0]!.key + ' to ' + points.at(-1)!.key : '');
+    span.className = 'analytics-observed';
+    metaRow.append(span);
+    if (id === 'block-time') metaRow.append(targetLegend());
+    const elements = [metaRow, plotChart(points, spec), valueTable(points, spec)];
+    if (blocks.length > count || cursor !== null) {
+      const older = pageLink('/charts/' + id + '?blocks=' + (count + BLOCK_PAGE), 'Show ' + BLOCK_PAGE + ' older blocks');
+      older.className = 'analytics-older';
+      elements.push(older);
+    }
+    return elements;
+  });
+  return {
+    section,
+    async show(next: number, refresh: boolean) {
+      const asked = document.activeElement?.className === 'analytics-older', shown = content.querySelectorAll('tbody tr').length;
+      count = next;
+      await start(refresh);
+      // The link that asked for older blocks is gone: go on from the first of them.
+      if (asked) content.querySelectorAll<HTMLElement>('tbody a')[shown]?.focus({ preventScroll: true });
+    },
+  };
+}
+
+/**
+ * The page of one chart (`/charts/<id>`, see `chartInfo`): the graph and every
+ * value in it. `navigate` changes its range in place, as in `analyticsDetail`.
+ */
+export function chartDetail(route: string, client: Client, signal: AbortSignal) {
+  const perBlock = blockChartId(route);
+  if (perBlock) {
+    const chart = blockChartPanel(perBlock, client, signal);
+    return {
+      elements: [chart.section],
+      start: () => chart.show(blockCount(route), false),
+      navigate(next: string): boolean {
+        if (signal.aborted || blockChartId(next) !== perBlock) return false;
+        void chart.show(blockCount(next), true);
+        return true;
+      },
+    };
+  }
+  const initial = selectionFor(route);
+  const notice = node('p', networkNotice());
+  notice.className = 'analytics-warning';
+  const history = historyPanel(initial, client, signal, true, env => { notice.textContent = networkNotice(env); });
+  return {
+    elements: [...(initial.area === 'price' ? [notice] : []), history.section],
+    start: () => history.start(),
+    navigate(next: string): boolean {
+      const chosen = selectionFor(next);
+      if (signal.aborted || chosen.metric !== initial.metric) return false;
+      history.show(chosen);
       return true;
     },
   };

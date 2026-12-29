@@ -7,7 +7,7 @@ import { difficultyFromBits } from '~~/src/block-header';
 import { significant } from '~~/src/analytics';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { ValidationError, loadSection, transactionExpander } from '~/utils/legacy-render';
+import { ValidationError, loadSection } from '~/utils/legacy-render';
 import { loadMinerMessage } from '~/utils/miner-message-loader';
 import { blockApiRoute } from '~/utils/routes';
 import { blockTimeUtc, formatBytes } from '~/utils/format';
@@ -29,7 +29,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
   const container = document.createElement('div');
   const transactions = await loadSection(pinned, 'Transactions', '/blocks/' + blockId + '/transactions', {
     presentation: data => {
-      const el = blockTransactions((data.items as Json[]).map(object), { onExpand: transactionExpander(pinned) });
+      const el = blockTransactions((data.items as Json[]).map(object));
       if (el.tagName !== 'TABLE') return [el];
       const wrap = document.createElement('div');
       wrap.className = 'table-scroll';
@@ -140,11 +140,11 @@ const nextHeight = computed(() => {
         <p v-for="(text, i) in minerMessage" :key="i"><CoinbaseMessage class="miner-message-text" :text="text" /></p>
       </section>
       <RecordMount :nodes="transactionNodes" />
-      <details class="explorer-panel explorer-technical record-details" data-testid="block-details">
-        <summary>Details</summary>
+      <section class="explorer-panel explorer-technical record-details" data-testid="block-details">
+        <h3 class="explorer-panel__title">Details</h3>
         <FactList :facts="detailFacts" />
         <p v-if="totals" class="explorer-muted">Totals can include both Lotus amounts and token units.</p>
-      </details>
+      </section>
     </template>
   </div>
 </template>
