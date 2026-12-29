@@ -193,6 +193,78 @@ describe('/live page', () => {
     wrapper.unmount();
   });
 
+  it('says in the picture that nothing is frozen, and what the last block took', async () => {
+    const { wrapper, es } = openLive();
+    const empty = () => wrapper.find('[data-testid="live-storm-empty"]');
+    // Not before the page knows what is waiting.
+    expect(empty().exists()).toBe(false);
+    es.emit('snapshot', snapshot({ tx_count: 2, bytes: 1388 }));
+    es.emit('waiting', { txs: [waiting(2), waiting(1)] });
+    await nextTick();
+    expect(empty().text()).toContain('Snowstorm runs only when enough nodes take part.');
+    expect(wrapper.get('.live-canvas').attributes('aria-label')).toBe('2 transactions blowing in the mempool, 0 frozen together by Snowstorm');
+    es.emit('tx', { kind: 'tx', type: 'status', txid: id(1), status: 'frozen' });
+    await nextTick();
+    expect(empty().exists()).toBe(false);
+    es.emit('block', { kind: 'block', type: 'connected', block_id: BLK1, height: '110', timestamp: 2 });
+    es.emit('mined', { txids: [id(1)], mempool: { tx_count: 1, bytes: 694 } });
+    await nextTick();
+    expect(wrapper.get('.live-canvas-wrap').text()).toContain('Block 110 took in 1 of these');
+    expect(empty().exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('lets the keyboard go from flake to flake and open one', async () => {
+    const { wrapper, es } = openLive();
+    es.emit('snapshot', snapshot({ tx_count: 3, bytes: 2000 }));
+    es.emit('waiting', { txs: [waiting(3), waiting(2), waiting(1)] });
+    await nextTick();
+    const keys = wrapper.get('[data-testid="live-scene-keys"]');
+    const named = () => wrapper.get('.live-canvas__tooltip').text().slice(0, 4);
+    await keys.trigger('focus');
+    expect(named()).toBe('0003');
+    await keys.trigger('keydown', { key: 'ArrowRight' });
+    expect(named()).toBe('0002');
+    expect(keys.attributes('aria-label')).toContain('waiting in the mempool');
+    await keys.trigger('keydown', { key: 'End' });
+    expect(named()).toBe('0001');
+    await keys.trigger('click');
+    await vi.waitFor(() => expect(document.body.textContent).toContain(id(1)));
+    // It left while the keyboard was on it.
+    es.emit('tx', { kind: 'tx', type: 'removed', txid: id(1) });
+    await nextTick();
+    expect(wrapper.find('.live-canvas__tooltip').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('does no animation work while hidden, paused or calm', async () => {
+    let frames = 0;
+    vi.stubGlobal('requestAnimationFrame', () => ++frames);
+    const { wrapper, es, drawn } = openLive();
+    const seen = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      expect(frames).toBe(1);
+      seen(true);
+      es.emit('waiting', { txs: [waiting(2), waiting(1)] });
+      expect(drawn()).toEqual({ mempool: 2, snowstorm: 0 });
+      await wrapper.get('[data-testid="live-pause-btn"]').trigger('click');
+      seen(false);
+      expect(frames).toBe(1);
+      await wrapper.get('[data-testid="live-calm-btn"]').trigger('click');
+      await wrapper.get('[data-testid="live-pause-btn"]').trigger('click');
+      expect(frames).toBe(1);
+      await wrapper.get('[data-testid="live-calm-btn"]').trigger('click');
+      expect(frames).toBe(2);
+    } finally {
+      Reflect.deleteProperty(document, 'hidden');
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('says how many are waiting when it cannot show them all', async () => {
     const { wrapper, es, drawn, rows } = openLive();
     es.emit('snapshot', snapshot({ tx_count: 4312, bytes: 1_000_000 }));

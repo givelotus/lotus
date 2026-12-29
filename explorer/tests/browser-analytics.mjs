@@ -106,6 +106,27 @@ async function verify(page, width, height, slow=false) {
   assert.equal(await page.locator('.live-activity__item').count(),1);
   assert.equal(await page.getByText('Quiet network').count(),0);
   await noOverflow();
+  // Nothing is frozen, and the picture says so. The snowflake keeps blowing
+  // about, until the keyboard is on it; Enter opens it.
+  await page.getByTestId('live-storm-empty').getByText('Snowstorm runs only when enough nodes take part.').waitFor();
+  const held=page.locator('.live-canvas__tooltip');
+  const place=async()=>{
+    await page.getByTestId('live-scene-keys').focus();
+    const style=await held.getAttribute('style');
+    await page.waitForTimeout(400);
+    assert.equal(await held.getAttribute('style'),style,'The snowflake is held still at '+width);
+    await page.getByTestId('live-scene-keys').blur();
+    return style;
+  };
+  const before=await place();
+  await page.waitForTimeout(1200);
+  assert.notEqual(await place(),before,'The waiting transaction blows about at '+width);
+  await page.getByTestId('live-scene-keys').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText(waitingTx.txid).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  await page.getByTestId('live-scene-keys').blur();
   await page.getByTestId('live-calm-btn').click();
   const scene=page.locator('.live-canvas');
   const box=await scene.boundingBox();
