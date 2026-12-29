@@ -118,7 +118,7 @@ function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   through.className = 'history-through';
   content.append(through);
   if (series.buckets.length) content.append(dailyTable(series.buckets));
-  const details = document.createElement('details');
+  const details = node('section');
   const anchors = node('dl');
   for (const [label, value] of [
     ['Network profile', series.profile],
@@ -138,7 +138,7 @@ function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
     detail.append(count(block.height) + ' · ', node('code', block.id));
     anchors.append(node('dt', label), detail);
   }
-  details.append(node('summary', 'Observation details'), anchors);
+  details.append(node('h4', 'Observation details'), anchors);
   content.append(details);
   return content;
 }

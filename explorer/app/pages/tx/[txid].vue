@@ -356,8 +356,8 @@ async function inspectWire(offset = '0') {
           <UiButton outline rounded no-caps data-next-page :loading="loadingMore" :disabled="loadingMore" label="Load next page" @click="more('outputs')" />
         </div>
       </UiCard>
-      <details class="explorer-panel explorer-technical record-details" data-testid="tx-details">
-        <summary>Details</summary>
+      <section class="explorer-panel explorer-technical record-details" data-testid="tx-details">
+        <h3 class="explorer-panel__title">Details</h3>
         <FactList :facts="detailFacts" />
         <h4>Inputs</h4>
         <RecordMount :nodes="inputCards" />
@@ -365,7 +365,7 @@ async function inspectWire(offset = '0') {
         <RecordMount :nodes="outputCards" />
         <UiButton v-if="wireLabel" outline rounded no-caps :label="wireLabel" @click="inspectWire()" />
         <RecordMount :nodes="wireNodes" />
-      </details>
+      </section>
     </template>
   </div>
 </template>
