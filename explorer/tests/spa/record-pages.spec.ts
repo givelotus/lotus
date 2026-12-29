@@ -61,6 +61,17 @@ describe('what a coin says about itself', () => {
     expect(labels(short)).toEqual({ 'Spent in block': '1,300', How: 'Claimed after expiry', 'Spending paths': '0: branch 0 · 1: branches 0, 1' });
   });
 
+  it('shows the script that can spend an output without branches', () => {
+    const script = '41' + '04'.repeat(65) + 'ac';
+    const legacy = coin({ branches: [], paths: [], is_legacy: true, legacy_script: script });
+    expect(labels(outputFacts(legacy, format).hashes)).toEqual({ 'Spending script': script });
+  });
+
+  it('names the Bitcoin coin the genesis block spends, without a link to a block', () => {
+    const { hashes } = inputFacts({ input_index: '0', kind: 'legacy_coinbase', prev_txid: spender, prev_index: '0', sequence: '4294967295', resolved_coin: { availability: 'not_applicable' } }, format, '0');
+    expect(hashes).toEqual([{ label: 'Spends', value: spender + ':0', to: undefined, mono: true }]);
+  });
+
   it('leaves out the token the page is about', () => {
     expect(labels(outputFacts(coin({ has_token: true, token_id: token }), format, token).hashes)).not.toHaveProperty('Token');
   });
@@ -128,7 +139,7 @@ describe('token page', () => {
 
 describe('branch inspector', () => {
   it('names the root once and lists the matches in blocks and waiting', async () => {
-    const waitingCoin = { ...coin({ txid: spender, value: '69000000' }), creation: null, expiry_height: undefined, tx_status: 'unconfirmed' };
+    const waitingCoin = { ...coin({ txid: spender, value: '69000000' }), creation: null, expiry_height: undefined, tx_status: 'frozen' };
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(env(page([{ record: coin(), matching_positions: ['0'] }],
       { unconfirmed_items: [{ record: waitingCoin, matching_positions: ['0'] }] })))));
     const wrapper = await open(BranchesPage, '/branches?root=' + root, '/branches');
@@ -136,6 +147,7 @@ describe('branch inspector', () => {
     expect(wrapper.findAll('h3').map(h => h.text())).toEqual(['In a block', 'Waiting for a block']);
     expect(wrapper.findAll('.coin').map(c => c.find('.coin__amount').text())).toEqual(['1.5 XPI', '69 XPI']);
     expect(wrapper.find('.coin').findAll('dt').map(dt => dt.text())).toEqual(['Block', 'Expires at block', 'Output']);
+    expect(wrapper.findAll('.coin')[1]!.text()).toContain('Frozen by Snowstorm');
     expect(wrapper.find('a[href="/output/' + txid + '/0"]').exists()).toBe(true);
     wrapper.unmount();
   });

@@ -29,6 +29,8 @@ function coinHashes(coin: ObjectValue, format: AddressFormat, omit?: string): Fa
     if (address) out.push({ label: 'Address', value: address, to: '/address/' + address, mono: true });
     else branches.forEach((root, i) => out.push({ label: branches.length > 1 ? 'Branch ' + i : 'Branch', value: root, to: '/branches?root=' + root, mono: true }));
   }
+  // The genesis output that returns Satoshi's coins has no branch: its script holds the key that can spend it.
+  if (coin.is_legacy) out.push({ label: 'Spending script', value: String(coin.legacy_script), mono: true });
   if (coin.has_token && coin.token_id !== omit) out.push({ label: 'Token', value: String(coin.token_id), to: '/token/' + String(coin.token_id), mono: true });
   if (coin.has_state) out.push({ label: 'State root', value: String(coin.state_root), mono: true });
   return out;
@@ -76,6 +78,9 @@ export function inputFacts(input: ObjectValue, format: AddressFormat, blockHeigh
   else if (input.kind === 'mint') {
     hashes.push({ label: 'Token', value: previous, to: '/token/' + previous, mono: true });
     short.push({ label: 'Selector index', value: index });
+  } else if (input.kind === 'legacy_coinbase') {
+    // A coin of the Bitcoin chain, so there is no page to link to.
+    hashes.push({ ...outpoint('Spends'), to: undefined });
   } else {
     if (!NULL_HASH.test(previous)) hashes.push({ label: 'Parent', value: previous, to: '/block/' + previous, mono: true });
     if (!hasNormalizedCoinbaseSelector(input) && index !== FINAL_SEQUENCE && index !== blockHeight) short.push({ label: 'Height selector', value: index });

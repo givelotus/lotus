@@ -8,6 +8,7 @@ import { usePageLoad } from '~/composables/usePageLoad';
 import { useRecordPages } from '~/composables/useRecordPages';
 import { useExplorer } from '~/composables/useExplorer';
 import { ValidationError, parseBranchForm } from '~/utils/legacy-render';
+import { transactionStatusLabel } from '~~/src/records';
 import { grouped } from '~/utils/coin-facts';
 
 useHead({ title: 'Branch inspector · Lotus Explorer' });
@@ -75,6 +76,7 @@ function matchFacts(match: ObjectValue): Fact[] {
   const record = object(match.record), at = record.creation ? object(record.creation) : null;
   return [
     ...at ? [{ label: 'Block', value: grouped(at.height), to: '/block/' + String(at.block_id) }] : [],
+    ...record.tx_status === 'frozen' ? [{ label: 'Status', value: transactionStatusLabel('frozen') }] : [],
     ...(record.branches as Json[]).length > 1 ? [{ label: 'Matching branches', value: (match.matching_positions as string[]).join(', ') }] : [],
   ];
 }

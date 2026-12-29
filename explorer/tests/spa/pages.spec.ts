@@ -289,6 +289,21 @@ describe('output page & auto hash search fallback', () => {
     badWrapper.unmount();
   });
 
+  it('shows the script that can spend the genesis output of Satoshi\'s coins', async () => {
+    const script = '41' + '04'.repeat(65) + 'ac';
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(env({
+      txid: h, out_idx: '0', flags: '0', value: '50000000', has_token: false, has_state: false, token_id: '00'.repeat(32), state_root: '00'.repeat(32),
+      is_burn: false, is_legacy: true, legacy_script: script, branches: [], paths: [], creation: { ...location, txid: h, txhash: tx.txhash }, spend: null,
+    }))));
+    const router = routerFor('/output/' + h + '/0');
+    await router.isReady();
+    const wrapper = mount(OutputPage, { global: { plugins: [router] } });
+    await settle();
+    expect(useExplorer().state.notice).toBeNull();
+    expect(wrapper.findAll('.fact').find(f => f.find('dt').text() === 'Spending script')?.find('code').text()).toBe(script);
+    wrapper.unmount();
+  });
+
   it('auto=1 falls back to /block/:id on 404 and preserves 503 retry when block lookup is unavailable', async () => {
     let blockUnavailable = false;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
