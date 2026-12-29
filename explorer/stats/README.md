@@ -45,7 +45,7 @@ needs `USAGE` on `lotus_stats` and `SELECT, INSERT, UPDATE, DELETE` only on
 `state`, `blocks`, `daily`, `economic_hourly` and `economic_totals`. Keep
 reference observation ingestion credentials separate (see [sources.md](sources.md)). Run `/tmp/lotus-stats serve` with a separate DSN that has only
 `USAGE` on the schema and `SELECT` on `lotus_stats.state` and
-`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, timestamp_seconds)` on `lotus_stats.blocks`, plus `SELECT` on `source_state`, `source_observations`,
+`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, height, timestamp_seconds, bits)` on `lotus_stats.blocks`, plus `SELECT` on `source_state`, `source_observations`,
 and `source_health`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
@@ -138,7 +138,9 @@ curl 'http://127.0.0.1:8091/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2
 ```
 
 Aligned RFC 3339 UTC `from` and exclusive `to` (years 1970–2200) are required; `interval=1h`
-allows at most 168 hours, `interval=1d` at most 366 days per query. Repeatable
+allows at most 168 hours, `interval=1d` at most 366 days per query. `interval=block`
+(hour-aligned, at most 366 days) returns `points` instead of `items`: difficulty, hashrate and block
+interval at real block times ([Block series](../../docs/lotus/explorer-api.md#block-series)). Repeatable
 reads join the same published chain revision, lifetime aggregate and bounded
 hour/day history. Optional positive decimal `revision` and `source_revision` guards return HTTP
 409 when either the canonical publication or the dataset revision changes,
@@ -314,7 +316,7 @@ The chain ingester reads/writes only its canonical tables; the source ingester
 can insert observations, update last-verification times and manage source
 revision/health/poll records but cannot update historical observation contents
 or delete them. The API login has read-only access only to the required chain
-aggregates, timestamp columns and source data. The dedicated schema has no
+aggregates, the height, timestamp and target of each block, and source data. The dedicated schema has no
 PUBLIC schema/table privileges. Missing precreated roles or any failed grant
 rolls the entire init transaction back. Without the environment variable,
 local development uses the explicitly documented manual grants instead.

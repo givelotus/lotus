@@ -235,7 +235,7 @@ function wire(o: ObjectValue, query: URLSearchParams) {
   if (end === total) literal(o.next_offset, null);
   else if (BigInt(u64(o.next_offset)) !== end) throw new Error('Invalid wire continuation');
 }
-function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
+function list(data:ObjectValue,max=100){const entries=array(data.items,max).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
 const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>128) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
  text(o.observed_at,64); decimal(o.window_blocks,720n); requireFields(o,['difficulty']); if(o.difficulty!==null)decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
@@ -258,6 +258,11 @@ function statsHistoryItem(o:ObjectValue){
  for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
  for(const k of ['circulating_atoms','miner_atoms','foundation_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
  if('net_issuance_atoms' in o&&o.net_issuance_atoms!==null){if(typeof o.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(o.net_issuance_atoms))throw new Error('Invalid signed atom count');}
+}
+function blockPoint(o:ObjectValue){
+ fields(o,[],{time:281474976710655n,from_height:U64,through_height:U64}); decimal(o.block_count);
+ requireFields(o,['avg_difficulty','hashrate_hs','avg_block_interval_secs']);
+ if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
@@ -296,6 +301,7 @@ export function validateRoute(route:string,data:ObjectValue,body?:ObjectValue){
  const url=new URL(route,'http://local'),path=url.pathname;let match:RegExpMatchArray|null;
  if(path==='/blocks'){for(const o of list(data))block(o);}
  else if(path==='/stats'){statsData(data);}
+ else if(path==='/stats/history'&&url.searchParams.get('interval')==='block'){for(const o of list(data,720))blockPoint(o);}
  else if(path==='/stats/history'){for(const o of list(data))statsHistoryItem(o);}
  else if(path==='/price'){priceData(data);}
  else if(path==='/price/history'){for(const o of list(data))priceHistoryItem(o);}

@@ -428,6 +428,11 @@ func TestPostgresManagedRoles(t *testing.T) {
 	if err != nil || series.SourceRevision != "1" || series.Revision != "1" {
 		t.Fatalf("managed reader cannot read initialized history+sources: %+v %v", series, err)
 	}
+	perBlock := q
+	perBlock.interval = intervalBlock
+	if points, err := reader.economicHistory(ctx, perBlock); err != nil || len(points.Points) != 4 {
+		t.Fatalf("managed reader cannot read block points: %+v %v", points.Points, err)
+	}
 	if _, err := sources.db.Exec(ctx, `UPDATE lotus_stats.source_observations SET last_verified_at=last_verified_at WHERE false`); err != nil {
 		t.Fatal("source writer verification permission", err)
 	}
