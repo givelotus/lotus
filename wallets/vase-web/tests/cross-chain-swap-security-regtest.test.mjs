@@ -178,6 +178,24 @@ async function startRegtestLotusd() {
   };
 }
 
+/** All transactions that pay or spend `script`, newest first, as an address index lists them. */
+async function scriptHistory(rpc, script) {
+  const tip = await rpc('getblockcount');
+  const own = new Set();
+  const found = [];
+  const take = (tx) => {
+    const pays = tx.vout.filter((o) => o.scriptPubKey.hex === script);
+    for (const o of pays) own.add(`${tx.txid}:${o.n}`);
+    if (pays.length > 0 || tx.vin.some((i) => own.has(`${i.txid}:${i.vout}`))) found.unshift(tx);
+  };
+  for (let height = 102; height <= tip; height += 1) {
+    const block = await rpc('getblock', [await rpc('getblockhash', [height]), 2]);
+    for (const tx of block.tx) take({ ...tx, blockhash: block.hash, confirmations: block.confirmations });
+  }
+  for (const txid of await rpc('getrawmempool')) take(await rpc('getrawtransaction', [txid, true]));
+  return found;
+}
+
 async function startRegtestBitcoindAndEsplora() {
   const rpcPort = await freePort();
   const password = randomBytes(16).toString('hex');
@@ -249,7 +267,7 @@ async function startRegtestBitcoindAndEsplora() {
     }
 
     async function txStatusFor(tx) {
-      if (tx.blockhash) {
+      if (tx.confirmations > 0) {
         const header = await rpc('getblockheader', [tx.blockhash, true]);
         return {
           confirmed: true,
@@ -324,6 +342,25 @@ async function startRegtestBitcoindAndEsplora() {
       const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
       try {
+        if (req.method === 'GET' && pathname === '/fee-estimates' && state.feeRate) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ 3: state.feeRate }));
+          return;
+        }
+        const historyMatch = /^\/address\/([^/]+)\/txs(?:\/chain\/([0-9a-f]{64}))?$/.exec(pathname);
+        if (req.method === 'GET' && historyMatch) {
+          const { scriptPubKey } = await rpc('validateaddress', [decodeURIComponent(historyMatch[1])]);
+          const all = await scriptHistory(rpc, scriptPubKey);
+          const from = historyMatch[2] ? all.findIndex((t) => t.txid === historyMatch[2]) + 1 : 0;
+          const page = await Promise.all(all.slice(from, from + 25).map(async (tx) => ({
+            txid: tx.txid,
+            vout: tx.vout.map((o) => ({ value: Math.round(o.value * 1e8), scriptpubkey: o.scriptPubKey.hex })),
+            status: await txStatusFor(tx),
+          })));
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(page));
+          return;
+        }
         if (req.method === 'GET' && pathname === '/blocks/tip/height') {
           const height = await rpc('getblockcount');
           res.writeHead(200, { 'content-type': 'text/plain' });
@@ -361,6 +398,8 @@ async function startRegtestBitcoindAndEsplora() {
           let tx;
           try {
             tx = await rpc('getrawtransaction', [txJsonMatch[1].toLowerCase(), true]);
+            // bitcoind still knows a transaction that a reorg replaced; an Esplora server does not.
+            if (!(tx.confirmations > 0) && !(await rpc('getrawmempool')).includes(tx.txid)) throw new Error('replaced');
           } catch {
             res.writeHead(404, { 'content-type': 'application/json' });
             res.end(JSON.stringify({ error: 'Transaction not found' }));
@@ -431,8 +470,17 @@ async function startRegtestBitcoindAndEsplora() {
           const chunks = [];
           for await (const chunk of req) chunks.push(chunk);
           const rawHex = Buffer.concat(chunks).toString('utf8').trim();
-          const txid = await rpc('sendrawtransaction', [rawHex]);
-          await indexTxSpends(txid);
+          let { txid } = await rpc('decoderawtransaction', [rawHex]);
+          if (state.dropNextTx) {
+            state.dropNextTx = false; // accepted, but it never gets into a block
+          } else {
+            await rpc('sendrawtransaction', [rawHex]);
+            await indexTxSpends(txid);
+          }
+          if (state.answerTxid) {
+            txid = state.answerTxid;
+            state.answerTxid = null;
+          }
           res.writeHead(200, { 'content-type': 'text/plain' });
           res.end(txid);
           return;
@@ -463,6 +511,11 @@ async function startRegtestBitcoindAndEsplora() {
           await indexBlockSpends(h);
         }
         return hashes;
+      },
+      /** One block with exactly these raw transactions, whatever the mempool holds. */
+      async mineOnly(rawTxs) {
+        const { hash } = await rpc('generateblock', [minerAddr, rawTxs], 'miner');
+        await indexBlockSpends(hash);
       },
       async fundAddress(address, btcAmount = 0.05) {
         const txid = await rpc('sendtoaddress', [address, btcAmount], 'miner');
@@ -841,13 +894,21 @@ async function startBlockbook(btc, { extendedIndex = false } = {}) {
       }
       if ((m = /^\/api\/v2\/tx\/([0-9a-f]{64})$/.exec(p))) {
         await idx();
-        const tx = await btc.rpc('getrawtransaction', [m[1], true]);
+        const tx = await btc.rpc('getrawtransaction', [m[1], true]).catch(() => null);
+        if (!tx) return out(400, { error: `Transaction '${m[1]}' not found` });
         const names = extendedIndex || u.searchParams.get('spending') === 'true';
         const ht = tx.blockhash ? (await btc.rpc('getblockheader', [tx.blockhash])).height : -1;
         return out(200, { txid: tx.txid, hex: tx.hex, blockHeight: ht, confirmations: tx.confirmations ?? 0,
           vout: tx.vout.map((o) => { const sp = spends.get(`${tx.txid}:${o.n}`);
             return { value: String(Math.round(o.value * 1e8)), n: o.n, hex: o.scriptPubKey.hex, addresses: [], isAddress: true,
               ...(sp ? { spent: true, ...(names ? { spentTxId: sp } : {}) } : {}) }; }) });
+      }
+      if ((m = /^\/api\/v2\/address\/(.+)$/.exec(p))) {
+        const all = await scriptHistory(btc.rpc, scriptOf(m[1]));
+        const size = Number(u.searchParams.get('pageSize'));
+        const page = Number(u.searchParams.get('page'));
+        return out(200, { page, totalPages: Math.ceil(all.length / size), transactions: all.slice((page - 1) * size, page * size).map((tx) => ({
+          txid: tx.txid, vout: tx.vout.map((o) => ({ value: String(Math.round(o.value * 1e8)), n: o.n, hex: o.scriptPubKey.hex, addresses: [] })) })) });
       }
       if (req.method === 'POST' && p === '/api/v2/sendtx') {
         const c = []; for await (const x of req) c.push(x);
@@ -2117,7 +2178,7 @@ test(
 );
 
 /** The thief locks 1 XPI, the victim answers on `chain`; the page is silent after that. */
-async function lockBothSides(env, { chain, amount, thiefKey, victimKey, depth }) {
+async function lockBothSides(env, { chain, amount, thiefKey, victimKey, depth, relock = async (txid) => txid }) {
   const { btc, A, V, mineL, lMined, now, prep, lockT, cp } = env;
   const t = await now();
   const TA = t + 6 * DAY;
@@ -2138,16 +2199,19 @@ async function lockBothSides(env, { chain, amount, thiefKey, victimKey, depth })
     counterparty: cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, la.result.lockId),
   });
   assert.ok(lb.result, errOf(lb));
+  const [sent] = await btc.rpc('getrawmempool');
+  const lockTxid = await relock(sent);
   await btc.mine(depth);
+  const lockId = `${lockTxid}:0`;
   const claimed = await A.call('lotus_htlcClaim', {
     swapId: s.swapId,
     chain,
     hashLockHex: H,
-    counterparty: cp(chain, H, amount, TB, victimKey, thiefKey, lb.result.lockId),
+    counterparty: cp(chain, H, amount, TB, victimKey, thiefKey, lockId),
     broadcast: false,
   });
   assert.ok(claimed.result, errOf(claimed));
-  return { swapId: s.swapId, H, TB, xpiLock: la.result.txid, lock: lb.result, terms: cp(chain, H, amount, TB, victimKey, thiefKey, lb.result.lockId) };
+  return { swapId: s.swapId, H, TB, xpiLock: la.result.txid, TA, lock: { ...lb.result, txid: lockTxid, lockId }, terms: cp(chain, H, amount, TB, victimKey, thiefKey, lockId) };
 }
 
 async function assertVictimPaid(env, x, label) {
@@ -2196,7 +2260,7 @@ test(
       const length = parseInt(raw.slice(lengthAt, lengthAt + 2), 16);
       assert.ok(length < 249 && raw.includes(`20${secret}`), 'a script with a one-byte length and a plain push');
       const odd = raw.slice(0, lengthAt) + (length + 4).toString(16) + raw.slice(lengthAt + 2).replace(`20${secret}`, `4e20000000${secret}`);
-      await btc.rpc('generateblock', [btc.minerAddr, [odd]], 'miner');
+      await btc.mineOnly([odd]);
       await assertVictimPaid(env, y, 'A3b secret pushed with OP_PUSHDATA4');
 
       // 3. The user bought DOGE: their mined claim ends as "claimed", with no error left on the screen.
@@ -2281,6 +2345,234 @@ test(
     } finally {
       for (const c of sockets) c.destroy();
       stalled.close();
+      await env.stopAll();
+    }
+  },
+);
+
+/** The same signed one-input transaction with the other valid S in its signature, so with another txid. */
+function withOtherTxid(rawHex) {
+  const raw = Buffer.from(rawHex, 'hex');
+  const at = 4 + 1 + 36; // version, input count, outpoint
+  const script = raw.subarray(at + 1, at + 1 + raw[at]);
+  const sig = script.subarray(1, 1 + script[0]);
+  const r = sig.subarray(4, 4 + sig[3]);
+  const order = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  const s = order - BigInt(`0x${sig.subarray(6 + r.length, -1).toString('hex')}`);
+  const highS = Buffer.from(`00${s.toString(16).padStart(64, '0')}`, 'hex');
+  const body = Buffer.concat([Buffer.from([0x02, r.length]), r, Buffer.from([0x02, highS.length]), highS]);
+  const der = Buffer.concat([Buffer.from([0x30, body.length]), body, sig.subarray(-1)]);
+  const newScript = Buffer.concat([Buffer.from([der.length]), der, script.subarray(1 + script[0])]);
+  return Buffer.concat([raw.subarray(0, at), Buffer.from([newScript.length]), newScript, raw.subarray(at + 1 + raw[at])]).toString('hex');
+}
+
+/** A miner puts the lock `txid` in a block under another txid. Returns that txid. */
+async function mineUnderOtherTxid({ btc }, txid) {
+  const other = withOtherTxid(await btc.rpc('getrawtransaction', [txid]));
+  const { txid: otherTxid } = await btc.rpc('decoderawtransaction', [other]);
+  assert.notEqual(otherTxid, txid);
+  await btc.mineOnly([other]);
+  return otherTxid;
+}
+
+const thiefClaims = async ({ A, btc }, x) => {
+  const claim = await A.call('lotus_htlcClaim', { swapId: x.swapId, chain: x.terms.chain, hashLockHex: x.H, counterparty: x.terms });
+  assert.ok(claim.result, errOf(claim));
+  await btc.mine(1);
+};
+
+test(
+  'A3a: a lock that is on the chain under another txid than the saved one is still found',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, bMined, bUnspent, now, warp, prep, lockT, cp, lMined, rawLotusSpend, secretOf } = env;
+      const swap = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 };
+
+      // 1. The other side's lock is mined again under another txid after a reorg.
+      const TA = (await now()) + 6 * DAY;
+      const TB = TA - 3 * DAY;
+      const s = await prep(A, 'bitcoin');
+      const H = s.hashLockHex;
+      const la = await A.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' });
+      assert.ok(la.result, errOf(la));
+      const raw = await btc.rpc('getrawtransaction', [la.result.txid]);
+      const [block] = await btc.mine(6);
+      await V.wallet.sync();
+      const lb = await V.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, la.result.lockId) });
+      assert.ok(lb.result, errOf(lb));
+      assert.equal(await lMined(lb.result.txid), true);
+      await btc.rpc('invalidateblock', [block]);
+      const other = withOtherTxid(raw);
+      const { txid: theirs } = await btc.rpc('decoderawtransaction', [other]);
+      await btc.mineOnly([other]);
+      await btc.mine(7);
+      await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), lb.result.txid, 1_000_000, 'claim', secretOf(A, s.swapId).preimageHex);
+      await env.mineL(1);
+      const bought = await V.auto();
+      assert.equal(bought.claimed.length, 1, `A3a other txid after a reorg: expected our BTC claim, got claimed=${bought.claimed.length} errors=${J(bought.errors)}`);
+      assert.equal(await bMined(bought.claimed[0].txid), true);
+      assert.equal(await bUnspent(theirs), false);
+
+      // 2. Our own lock: mined under another txid, or named wrongly by the server. Nobody claims it.
+      const mined = await lockBothSides(env, { ...swap, relock: (txid) => mineUnderOtherTxid(env, txid) });
+      btc.state.answerTxid = 'ee'.repeat(32);
+      const misnamed = await lockBothSides(env, swap);
+      await warp(Math.max(mined.TB, misnamed.TB) + 60);
+      const auto = await V.auto();
+      await btc.mine(1);
+      for (const [label, x] of [['other txid', mined], ['wrong txid from the server', misnamed]]) {
+        assert.equal(await bUnspent(x.lock.txid), false, `A3a ${label}: expected our BTC back after the refund time, errors=${J(auto.errors)}`);
+      }
+      await V.auto();
+      assert.equal(V.rec(mined.swapId).state, 'refunded');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: a lock that is on the chain under another txid than the saved one never stops the claim',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    let doge;
+    try {
+      const { btc, A, V, U, EP } = env;
+      const swap = { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 };
+      const relock = (txid) => mineUnderOtherTxid(env, txid);
+
+      const x = await lockBothSides(env, { ...swap, relock });
+      // The thief also leaves a coin of the same amount at the lock address.
+      const { address } = U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', hashLockHex: x.H, recipientPubkeyHex: A.btc, senderPubkeyHex: V.btc, refundTimeUnix: x.TB });
+      await btc.dustAddress(address, 60);
+      await btc.fundAddress(address, 0.001);
+      await thiefClaims(env, x);
+      await assertVictimPaid(env, x, 'A3b Bitcoin lock under another txid');
+
+      btc.state.answerTxid = 'ee'.repeat(32);
+      const y = await lockBothSides(env, swap);
+      await thiefClaims(env, y);
+      await assertVictimPaid(env, y, 'A3b server named another txid');
+
+      const account = async (p) => (await p.call('lotus_getMultiChainAccounts', { chains: ['dogecoin'] })).result.accounts[0];
+      doge = await startBlockbook(btc);
+      EP.dogecoin = { regtest: doge.url };
+      const dA = await account(A);
+      const dV = await account(V);
+      await btc.fundAddress(encodeAddress(decodeAddress(dV.address, DOGE_TESTNET).value.destination, BTC_REGTEST, 'base58check').value, 5);
+      const z = await lockBothSides(env, { chain: 'dogecoin', amount: 300_000_000, thiefKey: dA.publicKeyHex, victimKey: dV.publicKeyHex, depth: 45, relock });
+      await thiefClaims(env, z);
+      await assertVictimPaid(env, z, 'A3b Dogecoin lock under another txid');
+    } finally {
+      await doge?.stop();
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: a peak of the Bitcoin fee never stops the claim of a small coin',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A, V, now, prep, lockT, cp, lMined, mineL, bMined, rawLotusSpend, secretOf } = env;
+      const TA = (await now()) + 6 * DAY;
+      const TB = TA - 3 * DAY;
+      const s = await prep(A, 'bitcoin');
+      const H = s.hashLockHex;
+      const la = await A.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'bitcoin', H, 30_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' });
+      assert.ok(la.result, errOf(la));
+      await btc.mine(6);
+      await V.wallet.sync();
+      const lb = await V.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 30_000, TA, A.btc, V.btc, la.result.lockId) });
+      assert.ok(lb.result, errOf(lb));
+      assert.equal(await lMined(lb.result.txid), true);
+      btc.state.feeRate = 160; // 31,200 sats for a claim
+      await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), lb.result.txid, 1_000_000, 'claim', secretOf(A, s.swapId).preimageHex);
+      await mineL(1);
+      const auto = await V.auto();
+      assert.equal(auto.claimed.length, 1, `A3b fee peak: expected our BTC claim, got claimed=${auto.claimed.length} errors=${J(auto.errors)}`);
+      assert.equal(await bMined(auto.claimed[0].txid), true);
+      const paid = await btc.rpc('gettxout', [auto.claimed[0].txid, 0]);
+      assert.equal(Math.round(paid.value * 1e8), 15_000, 'at most half of the coin goes to the fee');
+      assert.equal(paid.scriptPubKey.address, V.btcAddr);
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: the claim of the user who started the swap is sent until it is mined, and the claim of the other side never counts as ours',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, A: Other, V: User, U, key, now, warp, prep, lockT, cp, lMined, mineL, bMined, bUnspent, rawLotusSpend, secretOf } = env;
+      const open = async () => {
+        const TA = (await now()) + 6 * DAY;
+        const TB = TA - 3 * DAY;
+        const s = await prep(User, 'lotus');
+        const H = s.hashLockHex;
+        await User.wallet.sync();
+        const la = await User.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'lotus', H, 1_000_000, TA, Other.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' });
+        assert.ok(la.result, errOf(la));
+        assert.equal(await lMined(la.result.txid), true);
+        await mineL(8);
+        const ours = cp('lotus', H, 1_000_000, TA, User.xpi, Other.xpi, la.result.lockId);
+        const lb = await Other.call('lotus_htlcCreateLock', { ...lockT(s.swapId, 'bitcoin', H, 100_000, TB, User.btc), counterparty: ours });
+        assert.ok(lb.result, errOf(lb));
+        await btc.mine(6);
+        const claim = () => User.call('lotus_htlcClaim', { swapId: s.swapId, chain: 'bitcoin', hashLockHex: H, counterparty: cp('bitcoin', H, 100_000, TB, Other.btc, User.btc, lb.result.lockId) });
+        const otherTakesOurs = async () => {
+          await rawLotusSpend(Other, ours, la.result.txid, 1_000_000, 'claim', secretOf(User, s.swapId).preimageHex);
+          await mineL(1);
+        };
+        return { id: s.swapId, H, TA, TB, theirLock: lb.result.txid, claim, otherTakesOurs };
+      };
+
+      // 1. The server takes our claim, but it never gets into a block. The other side read the secret.
+      const x = await open();
+      btc.state.dropNextTx = true;
+      const sent = await x.claim();
+      assert.ok(sent.result, errOf(sent));
+      await btc.mine(1);
+      await x.otherTakesOurs();
+      const again = await User.auto();
+      assert.equal(again.claimed.length, 1, `A3b lost claim: expected our BTC claim again, got claimed=${again.claimed.length} state="${User.rec(x.id).state}" errors=${J(again.errors)}`);
+      assert.notEqual(User.rec(x.id).state, 'claimed', 'not yet mined');
+      assert.equal(await bMined(again.claimed[0].txid), true);
+      assert.equal(await bUnspent(x.theirLock), false);
+      assert.deepEqual((await User.auto()).errors, []);
+      assert.equal(User.rec(x.id).state, 'claimed');
+      assert.equal(User.rec(x.id).claimTxid, again.claimed[0].txid);
+
+      // 2. A reorg replaces our mined claim by the other side's refund: the user has neither coin.
+      const y = await open();
+      const mined = await y.claim();
+      assert.ok(mined.result, errOf(mined));
+      const [block] = await btc.mine(1);
+      await User.auto();
+      assert.equal(User.rec(y.id).state, 'claimed');
+      await y.otherTakesOurs();
+      await btc.rpc('invalidateblock', [block]);
+      await btc.rpc('setmocktime', [y.TB + 61]);
+      for (let i = 0; i < 12; i += 1) await btc.mineOnly([]);
+      const { redeemScript } = U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', hashLockHex: y.H, recipientPubkeyHex: User.btc, senderPubkeyHex: Other.btc, refundTimeUnix: y.TB });
+      const refund = U.buildAndSignHtlcRefundTx({ chain: 'bitcoin', network: 'regtest', utxo: { txid: y.theirLock, vout: 0, valueSats: '100000' }, htlcScript: redeemScript, refundTimeUnix: y.TB, senderSecretKey: key(Other, 'bitcoin').secretKey, destinationAddress: Other.btcAddr });
+      await btc.mineOnly([refund.rawTxHex]);
+      await btc.mine(1);
+      for (const at of ['at once', 'after the last deadline']) {
+        const auto = await User.auto();
+        assert.notEqual(User.rec(y.id).state, 'claimed', `A3b lost swap ${at}: Vase says "claimed", but only the other side was paid`);
+        assert.ok(auto.errors.some((e) => e.swapId === y.id && e.code === 'counterparty_already_refunded'), J(auto));
+        await warp(y.TA + 60);
+      }
+    } finally {
       await env.stopAll();
     }
   },

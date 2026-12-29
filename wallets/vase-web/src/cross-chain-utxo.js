@@ -274,6 +274,7 @@ export function computeForeignHtlcFee({
   hasChange = true,
   hasWitnessInputs = false,
   feeRateSatPerVbyte,
+  spentValueSats,
 }) {
   const info = resolveForeignChain(chain, network);
   let rate = info.defaultFeeRateSatPerVbyte;
@@ -308,6 +309,15 @@ export function computeForeignHtlcFee({
   const minRelayFee = BigInt(estimatedVbytes) * info.minFeeRateSatPerVbyte;
   if (feeSats < minRelayFee) feeSats = minRelayFee;
   if (feeSats > info.maxFeeSats) feeSats = info.maxFeeSats;
+  if (spentValueSats !== undefined) {
+    // A claim or refund must go out even when the fee rate asks for more than the coin is worth:
+    // until it is mined, the other side can take the coin. At most half of it goes to the fee.
+    const value = toBigIntSats(spentValueSats, 'spentValueSats');
+    const half = value / 2n;
+    const leavesDust = value - info.dustSats;
+    const most = half < leavesDust ? half : leavesDust;
+    if (feeSats > most) feeSats = most > minRelayFee ? most : minRelayFee;
+  }
 
   return {
     feeSats,
@@ -317,7 +327,7 @@ export function computeForeignHtlcFee({
   };
 }
 
-function resolveBoundedForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats }) {
+function resolveBoundedForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats, spentValueSats }) {
   if (feeSats !== undefined) {
     const explicit = toBigIntSats(feeSats, 'feeSats');
     if (explicit <= 0n) {
@@ -336,6 +346,7 @@ function resolveBoundedForeignFee(info, { txKind, inputCount = 1, hasChange = tr
     hasChange,
     hasWitnessInputs,
     feeRateSatPerVbyte,
+    spentValueSats,
   }).feeSats;
 }
 
@@ -488,7 +499,7 @@ export function buildAndSignHtlcClaimTx({
   const preimageBytes = hexToBytes(preimageHex.toLowerCase());
   const privKey = normalizeSecretKey(recipientSecretKey);
   const valueSats = toBigIntSats(utxo.valueSats ?? utxo.value, 'utxo.valueSats');
-  const fee = resolveBoundedForeignFee(info, { txKind: 'claim', feeRateSatPerVbyte, feeSats });
+  const fee = resolveBoundedForeignFee(info, { txKind: 'claim', feeRateSatPerVbyte, feeSats, spentValueSats: valueSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
     throw new RangeError(`HTLC claim output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
@@ -602,7 +613,7 @@ export function buildAndSignHtlcRefundTx({
   const scriptBytes = normalizeHtlcScript(htlcScript);
   const privKey = normalizeSecretKey(senderSecretKey);
   const valueSats = toBigIntSats(utxo.valueSats ?? utxo.value, 'utxo.valueSats');
-  const fee = resolveBoundedForeignFee(info, { txKind: 'refund', feeRateSatPerVbyte, feeSats });
+  const fee = resolveBoundedForeignFee(info, { txKind: 'refund', feeRateSatPerVbyte, feeSats, spentValueSats: valueSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
     throw new RangeError(`HTLC refund output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
@@ -1079,10 +1090,13 @@ export async function inspectLotusHtlcLock({
 
   const { height: tipHeight, medianTimePast, status } = await readLotusTipInfo(chronik);
 
-  const matchesFilter = (rec) => {
+  const isUnspentLock = (rec) => {
     if (!isExclusiveLotusNativeOutput(rec, expectedRoot)) return false;
     if (rec.spend !== undefined || rec.unconfirmedSpend !== undefined) return false;
-    if (expectedValue !== null && BigInt(rec.value) !== expectedValue) return false;
+    return expectedValue === null || BigInt(rec.value) === expectedValue;
+  };
+  const matchesFilter = (rec) => {
+    if (!isUnspentLock(rec)) return false;
     if (targetTxid !== null && String(rec.txid).toLowerCase() !== targetTxid) return false;
     if (targetVout !== null && Number(rec.outIdx) !== targetVout) return false;
     return true;
@@ -1177,12 +1191,20 @@ export async function inspectLotusHtlcLock({
     return bv > av ? 1 : -1;
   };
 
-  const confirmedMatches = confirmed.filter(matchesFilter).sort(sortLargestFirst);
+  // After a reorg the lock can be on the chain under another txid than the saved one.
+  const isLock =
+    targetTxid !== null &&
+    expectedValue !== null &&
+    ![...confirmed, ...unconfirmed].some((rec) => String(rec.txid).toLowerCase() === targetTxid)
+      ? isUnspentLock
+      : matchesFilter;
+
+  const confirmedMatches = confirmed.filter(isLock).sort(sortLargestFirst);
   if (confirmedMatches.length > 0) {
     return buildConfirmedResult(confirmedMatches[0]);
   }
 
-  const unconfirmedMatches = unconfirmed.filter(matchesFilter).sort(sortLargestFirst);
+  const unconfirmedMatches = unconfirmed.filter(isLock).sort(sortLargestFirst);
   if (unconfirmedMatches.length > 0) {
     return buildUnconfirmedResult(unconfirmedMatches[0]);
   }
@@ -1320,7 +1342,11 @@ export async function watchLotusHtlcSpend({
   );
   const records = [...confirmed, ...unconfirmed].filter((rec) => matchesLockRecord(rec));
 
-  if (targetTxid !== null) {
+  const savedTxidIsGone =
+    targetTxid !== null &&
+    expectedValue !== null &&
+    !records.some((rec) => String(rec.txid ?? '').toLowerCase() === targetTxid);
+  if (targetTxid !== null && !savedTxidIsGone) {
     const match = records.find(
       (rec) =>
         String(rec.txid ?? '').toLowerCase() === targetTxid &&
@@ -1343,7 +1369,7 @@ export async function watchLotusHtlcSpend({
     };
   }
 
-  // No txid hint: scan spent records preferring one that reveals the expected preimage
+  // No txid hint, or one that is not on the chain (any more): scan spent records preferring one that reveals the expected preimage
   // (confirmed over unconfirmed) so a spent dust output cannot hide the real claim spend.
   const spentRecords = records.filter((rec) => Boolean(spendTxidOf(rec)));
   if (spentRecords.length === 0) {
@@ -1381,6 +1407,9 @@ export async function watchLotusHtlcSpend({
     }
     if (unconfirmedClaim) return unconfirmedClaim;
     if (firstUnreadable) return firstUnreadable;
+    if (savedTxidIsGone && records.length > spentRecords.length) {
+      return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+    }
     const first = spentRecords[0];
     const confirmedId = confirmedSpendTxidOf(first)?.toLowerCase() ?? null;
     const spendTxid = spendTxidOf(first).toLowerCase();
@@ -1787,6 +1816,49 @@ export function createForeignChainClient({
     return null;
   }
 
+  /**
+   * Every output that ever paid exactly `exactSats` to `address`, from the whole address history.
+   */
+  async function findLockOutputs(address, exactSats) {
+    const { kind, hash } = decodeAddress(address, info.descriptor).value.destination;
+    const script = bytesToHex(decodeDestinationScript(address, info.descriptor)).toLowerCase();
+    const found = new Map();
+    const get = async (path) =>
+      readResponseJson(await request(path, { method: 'GET', headers: { Accept: 'application/json' } }));
+    const add = (txs) => {
+      for (const tx of txs) {
+        (tx.vout ?? tx.outputs ?? []).forEach((out, vout) => {
+          const outScript = String(out.scriptpubkey ?? out.outputScript ?? out.hex ?? '').toLowerCase();
+          if (outScript ? outScript !== script : !out.addresses?.includes(address)) return;
+          if (toBigIntSats(out.value ?? out.sats ?? 0, 'output.value') !== exactSats) return;
+          found.set(`${tx.txid}:${vout}`, { txid: String(tx.txid).toLowerCase(), vout });
+        });
+      }
+    };
+    const path = encodeURIComponent(address);
+    if (mode === 'esplora') {
+      const seen = new Set();
+      for (let next = `/address/${path}/txs`; next; ) {
+        const txs = await get(next);
+        add(txs);
+        const last = txs.filter((tx) => tx.status?.confirmed).at(-1)?.txid;
+        next = last && !seen.has(last) ? `/address/${path}/txs/chain/${last}` : null;
+        seen.add(last);
+      }
+    } else {
+      for (let page = 0, pages = 1; page < pages; page += 1) {
+        const data = await get(
+          mode === 'chronik'
+            ? `/script/${encodeURIComponent(kind)}/${bytesToHex(hash)}/history?page=${page}&page_size=200`
+            : `/api/v2/address/${path}?details=txs&pageSize=1000&page=${page + 1}`,
+        );
+        add(data?.txs ?? data?.transactions ?? []);
+        pages = Number(data?.numPages ?? data?.totalPages ?? 1);
+      }
+    }
+    return [...found.values()];
+  }
+
   async function lookupOutpoint({ address, txid, vout, exactSats, minSats, tipHeight }) {
     let expectedScriptHex;
     try {
@@ -1798,8 +1870,8 @@ export function createForeignChainClient({
     let tx;
     try {
       tx = await getTx(txid);
-    } catch {
-      return { handled: false, utxo: null };
+    } catch (err) {
+      return { handled: false, utxo: null, gone: isNotFoundForeignError(err) };
     }
     if (!tx || typeof tx !== 'object') {
       return { handled: false, utxo: null };
@@ -1940,8 +2012,8 @@ export function createForeignChainClient({
       medianTimePast = tip.medianTimePast;
     }
 
-    const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
-    const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
+    let targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
+    let targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
 
     if (targetTxid !== null) {
       const direct = await lookupOutpoint({
@@ -1960,6 +2032,11 @@ export function createForeignChainClient({
           tipHeight,
           medianTimePast,
         };
+      }
+      if (direct.gone && exactSats !== null) {
+        // The saved txid is not on the chain, but the lock can be: see `watchHtlcSpend`.
+        targetTxid = null;
+        targetVout = null;
       }
     }
 
@@ -2068,7 +2145,7 @@ export function createForeignChainClient({
    * Returns `spendTxRead: true` only when raw spending transaction bytes were
    * fetched and parsed cleanly (or when no preimage lookup was requested).
    */
-  async function watchHtlcSpend({
+  async function watchOutpointSpend({
     txid,
     vout = 0,
     address = null,
@@ -2227,6 +2304,40 @@ export function createForeignChainClient({
       spendTxRead,
       ...(spendTxError ? { spendTxError } : {}),
     };
+  }
+
+  /**
+   * `watchOutpointSpend` for our lock, wherever it is. The saved txid may not exist on the chain:
+   * whoever mines a transaction can give it another txid (the other valid form of a signature),
+   * and after a reorg the same lock can come back in another transaction. Then every coin of this
+   * amount at the lock address is looked at, and a spend that shows the secret comes first.
+   */
+  async function watchHtlcSpend(lock) {
+    const { txid, address, expectedAmountSats } = lock;
+    const canSearch = Boolean(address) && expectedAmountSats !== undefined && expectedAmountSats !== null;
+    let named;
+    try {
+      named = await watchOutpointSpend(lock);
+      if (named.spent || !canSearch || typeof txid !== 'string' || !HEX_32_RE.test(txid)) return named;
+      // An Esplora server says "not spent" for a transaction that it does not know.
+      if (mode === 'esplora') await getTx(txid);
+      return named;
+    } catch (err) {
+      if (!canSearch || !isNotFoundForeignError(err)) throw err;
+    }
+    let unspent = null;
+    let unread = null;
+    let refunded = null;
+    for (const outpoint of await findLockOutputs(address, toBigIntSats(expectedAmountSats, 'expectedAmountSats'))) {
+      const spend = await watchOutpointSpend({ ...lock, ...outpoint });
+      if (spend.preimageHex) return spend;
+      if (!spend.spent) unspent = spend;
+      else if (spend.spendTxRead) refunded = spend;
+      else unread = spend;
+    }
+    return (
+      unread ?? unspent ?? refunded ?? { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false }
+    );
   }
 
   /**

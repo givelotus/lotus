@@ -16,6 +16,7 @@ import {
   decodeAddress,
   lockingScript,
   parseTransaction,
+  transactionId,
 } from '@givelotus/nakamoto';
 import {
   BROWSER_CONNECT_PROTOCOL,
@@ -127,6 +128,9 @@ const T_B = 1_900_000_000;
 const T_A = 1_900_086_400; // 24h after T_B (well above 4h minimum margin)
 const MTP_SAFE = T_B - 20_000; // well before responderLock (T_B - 8400) and initiatorClaim (T_B - 4200)
 const DUMMY_TXID = '11'.repeat(32);
+/** The txid that a Bitcoin server answers for a raw transaction. */
+const txidOf = (rawHex) =>
+  bytesToHex(Uint8Array.from(transactionId(parseTransaction(hexToBytes(rawHex), BTC_REGTEST).value, BTC_REGTEST).value).reverse());
 
 test('Vase HTLC script bytes equal SDK vectors and no local HTLC script builder exists in src', () => {
   for (const vec of HTLC_VECTORS.bitcoinFamilyScripts) {
@@ -481,7 +485,7 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
       return Response.json(btcUtxosByAddr.get(addr) ?? []);
     }
     if (url.endsWith('/tx') && init.method === 'POST') {
-      const txid = bytesToHex(sha256(hexToBytes(init.body)));
+      const txid = txidOf(init.body);
       btcBroadcasts.set(txid, init.body);
       return new Response(txid, { status: 200 });
     }
@@ -1489,7 +1493,7 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
       const rawHex = String(init.body);
       const parsed = parseTransaction(hexToBytes(rawHex), BTC_REGTEST);
       assert.equal(parsed.ok, true);
-      const txid = bytesToHex(sha256(hexToBytes(rawHex)));
+      const txid = txidOf(rawHex);
       broadcasts.set(txid, rawHex);
       for (const inp of parsed.value.inputs) {
         const prevTxid = bytesToHex(Uint8Array.from(inp.prevout.txid).reverse());
@@ -2437,4 +2441,85 @@ test('A3a/A3b unit: watchLotusHtlcSpend and foreign watchHtlcSpend reject spoofe
   assert.equal(largest.found, true);
   assert.equal(largest.utxo.txid, lockTxid);
   assert.equal(largest.utxo.valueAtoms, 1_000_000n);
+});
+
+test('A3a: a lock under another txid is found on every page of the address history, on every kind of server', async () => {
+  const secret = deriveSwapSecret(seedAlice, 'swap-a3a-history');
+  const [recipient, sender] = [seedBob, seedAlice].map((seed) => deriveForeignSwapKey(seed, 'bitcoin', 'default-account', 'mainnet').publicKeyHex);
+  const lockTxid = '7a'.repeat(32);
+  const savedTxid = '7b'.repeat(32);
+  const spendTxid = '7c'.repeat(32);
+  const dust = (i) => i.toString(16).padStart(64, '0');
+  const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+  for (const [chain, adapter] of [['bitcoin', 'esplora'], ['ecash', 'chronik'], ['dogecoin', 'blockbook']]) {
+    const htlc = deriveHtlcContract({ chain, network: 'mainnet', hashLockHex: secret.hashLockHex, recipientPubkeyHex: recipient, senderPubkeyHex: sender, refundTimeUnix: T_A });
+    const script = htlc.lockingScriptHex;
+    // 60 transactions of dust are newer than the lock.
+    const history = [...Array.from({ length: 60 }, (_, i) => [dust(i + 1), 1_000]), [lockTxid, 5_000_000]];
+    const raw = `00${secret.preimageHex}00`;
+    const entry = ([txid, value]) => adapter === 'chronik'
+      ? { txid, block: { height: 9 }, outputs: [{ outputScript: script, sats: value, ...(txid === lockTxid ? { spentBy: { txid: spendTxid } } : {}) }] }
+      : { txid, hex: raw, confirmations: 3, status: { confirmed: true }, vout: [{ value, scriptpubkey: script, hex: script, addresses: [], ...(txid === lockTxid ? { spent: true, spentTxId: spendTxid } : {}) }] };
+    const pages = [];
+    const client = createForeignChainClient({
+      chain,
+      network: 'mainnet',
+      endpoint: 'http://server.example',
+      fetchImpl: async (input) => {
+        const url = new URL(input);
+        const { pathname: path, searchParams } = url;
+        if (path === `/tx/${savedTxid}/outspend/0`) return json({ spent: false });
+        if (path === `/tx/${lockTxid}/outspend/0`) return json({ spent: true, txid: spendTxid, status: { confirmed: true } });
+        if (path === `/tx/${spendTxid}/hex`) return new Response(raw);
+        const tx = /\/tx\/([0-9a-f]{64})$/.exec(path)?.[1];
+        if (tx === lockTxid) return json(entry(history.at(-1)));
+        if (tx === spendTxid) return json({ txid: tx, hex: raw, rawTx: raw, confirmations: 1, block: { height: 10 } });
+        if (tx) return json({ error: `Transaction '${tx}' not found` }, adapter === 'blockbook' ? 400 : 404);
+        pages.push(path + url.search);
+        const size = 25;
+        const after = /\/txs\/chain\/([0-9a-f]{64})$/.exec(path)?.[1];
+        const from = adapter === 'esplora'
+          ? (after ? history.findIndex(([id]) => id === after) + 1 : 0)
+          : size * (Number(searchParams.get('page')) - (adapter === 'blockbook' ? 1 : 0));
+        const list = history.slice(from, from + size).map(entry);
+        if (adapter === 'esplora') return json(list);
+        return json(adapter === 'chronik' ? { txs: list, numPages: 3 } : { transactions: list, totalPages: 3 });
+      },
+    });
+    const spend = await client.watchHtlcSpend({ txid: savedTxid, vout: 0, address: htlc.address, expectedAmountSats: 5_000_000n, expectedHashLockHex: secret.hashLockHex });
+    assert.equal(spend.preimageHex, secret.preimageHex, `A3a ${adapter} history: expected the secret, got ${JSON.stringify(spend)}`);
+    assert.equal(spend.spendTxid, spendTxid);
+    assert.ok(pages.length >= 3, `${adapter}: ${pages.join(' ')}`);
+  }
+});
+
+test('A3a: a Lotus lock under another txid than the saved one is found by its root and amount', async () => {
+  const secret = deriveSwapSecret(seedAlice, 'swap-a3a-lotus-txid');
+  const root = 'ab'.repeat(32);
+  const lockTxid = '8a'.repeat(32);
+  const savedTxid = '8b'.repeat(32);
+  const spendTxid = '8c'.repeat(32);
+  const record = (extra = {}) => ({
+    txid: lockTxid, outIdx: 0, value: 1_000_000n, flags: 0, hasToken: false, tokenId: '00'.repeat(32), hasState: false,
+    isBurn: false, branches: [root], paths: [[0]], creation: { height: 100n }, ...extra,
+  });
+  const chronik = (rec) => {
+    const page = async () => ({ snapshotToken: 's', items: [{ record: rec }], unconfirmedItems: [], exhausted: true, nextCursor: '' });
+    return {
+      status: async () => ({ indexedAnchor: { height: 110n } }),
+      blocks: async () => [{ timestamp: MTP_SAFE }],
+      block: async () => ({ blockInfo: { isFinal: true } }),
+      output: async () => { throw Object.assign(new Error('404: not found'), { status: 404 }); },
+      branchUtxos: page,
+      branchOutputs: page,
+      rawTx: async () => ({ rawTx: `00${secret.preimageHex}00` }),
+    };
+  };
+  const ask = { root, txid: savedTxid, vout: 0, expectedAmountAtoms: 1_000_000n };
+  const found = await inspectLotusHtlcLock({ chronik: chronik(record()), ...ask });
+  assert.equal(found.utxo?.txid, lockTxid, 'A3a Lotus: expected the lock at the same root');
+  const none = await inspectLotusHtlcLock({ chronik: chronik(record({ value: 999_999n })), ...ask });
+  assert.equal(none.found, false, 'a coin of another amount is not the lock');
+  const spend = await watchLotusHtlcSpend({ chronik: chronik(record({ spend: { txid: spendTxid } })), ...ask, expectedHashLockHex: secret.hashLockHex });
+  assert.equal(spend.preimageHex, secret.preimageHex);
 });
