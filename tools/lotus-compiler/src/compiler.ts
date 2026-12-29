@@ -34,12 +34,12 @@ export function hex(bytes: Uint8Array): string {
   }
   return out;
 }
+/** The value of a lowercase hex digit, given its character code. */
+function nibble(code: number): number { return code < 58 ? code - 48 : code - 87; }
 export function unhex(value: string, length?: number): Uint8Array {
   if (!/^(?:[0-9a-f]{2})*$/.test(value) || (length !== undefined && value.length !== length * 2)) throw new Error(`expected lowercase hex${length === undefined ? '' : ` of ${length} bytes`}`);
   const out = new Uint8Array(value.length / 2);
-  for (let i = 0; i < out.length; i++) {
-    out[i] = parseInt(value.slice(i * 2, i * 2 + 2), 16);
-  }
+  for (let i = 0; i < out.length; i++) out[i] = (nibble(value.charCodeAt(i * 2)) << 4) | nibble(value.charCodeAt(i * 2 + 1));
   return out;
 }
 export function concat(...parts: Uint8Array[]): Uint8Array {
