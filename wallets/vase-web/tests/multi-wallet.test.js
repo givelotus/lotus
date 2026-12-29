@@ -52,38 +52,23 @@ test('sumWalletBalances aggregates spendable, immature, and total atoms across w
   });
 });
 
-test('mergeWalletHistories deduplicates cross-wallet txids, combines net delta, and sorts newest first', () => {
+test('mergeWalletHistories lists each payment once, pending first, then the newest block', () => {
   const merged = mergeWalletHistories([
-    {
-      walletId: 'w1',
-      walletLabel: 'Main Wallet',
-      items: [
-        { txid: 'tx-older', direction: 'received', amount: 1000n, height: 10, timestamp: 1000, state: 'confirmed' },
-        { txid: 'tx-sweep', direction: 'sent', amount: 5000n, height: 20, timestamp: 2000, state: 'confirmed' },
-      ],
-    },
-    {
-      walletId: 'w2',
-      walletLabel: 'Mining Rig',
-      items: [
-        { txid: 'tx-sweep', direction: 'received', amount: 4950n, height: 20, timestamp: 2000, state: 'confirmed' },
-        { txid: 'tx-pending', direction: 'received', amount: 2500n, height: 0, timestamp: 3000, state: 'pending' },
-      ],
-    },
+    { walletId: 'w1', walletLabel: 'Main Wallet', items: [
+      { txid: 'older', direction: 'received', value: 1000n, height: 10, timestamp: 1000, state: 'confirmed' },
+      { txid: 'moved', direction: 'sent', value: 4950n, fee: 50n, recipient: 'xpi1', height: 20, state: 'confirmed' },
+    ] },
+    { walletId: 'w2', walletLabel: 'Mining Rig', items: undefined },
+    { walletId: 'w3', walletLabel: 'Savings', items: [
+      { txid: 'moved', direction: 'received', value: 4950n, height: 20, state: 'confirmed' },
+      { txid: 'waiting', direction: 'received', value: 2500n, state: 'pending', txStatus: 'unconfirmed' },
+    ] },
   ]);
-
-  assert.equal(merged.length, 3);
-  assert.equal(merged[0].txid, 'tx-pending');
-  assert.equal(merged[0].walletLabel, 'Mining Rig');
-
-  assert.equal(merged[1].txid, 'tx-sweep');
-  assert.equal(merged[1].direction, 'sent');
-  assert.equal(merged[1].amount, 50n, 'self-transfer net delta equals the 50-atom fee');
-  assert.deepEqual(merged[1].walletLabels, ['Main Wallet', 'Mining Rig']);
-  assert.equal(merged[1].walletLabel, 'Main Wallet + Mining Rig');
-
-  assert.equal(merged[2].txid, 'tx-older');
-  assert.equal(merged[2].walletLabel, 'Main Wallet');
+  assert.deepEqual(merged.map(({ txid, direction, value, walletLabel }) => ({ txid, direction, value, walletLabel })), [
+    { txid: 'waiting', direction: 'received', value: 2500n, walletLabel: 'Savings' },
+    { txid: 'moved', direction: 'sent', value: 50n, walletLabel: 'Main Wallet + Savings' },
+    { txid: 'older', direction: 'received', value: 1000n, walletLabel: 'Main Wallet' },
+  ]);
 });
 
 test('zeroSeedMap wipes every decrypted seed buffer and clears the map', () => {

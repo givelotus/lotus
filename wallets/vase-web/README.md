@@ -405,6 +405,12 @@ verification that export and import recover the same wallet on each client.
 
 The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)
 
+## Payments from several wallets
+
+In the merged view one payment can spend coins of every wallet on the account. `LotusWallet.sendMultiSeed` in `src/lotus-wallet/wallet.ts` reads all of them again, holds all their locks, and stores the whole payment in every wallet that gives a coin or takes the change. That is why any of them, opened alone, holds the coins back, shows the amount and fee, and can finish a payment that was interrupted. When the network turns the payment down, the first wallet to learn it removes the record from the others, so none of them sends it later. `mergeWalletHistories` in `src/multi-wallet.js` turns the records into one Ledger row. **Sweep to default** sends the most a payment can carry (`planMaxSend`) and repeats until nothing worth its fee is left.
+
+Tests: `tests/multi-wallet-payments.test.js` uses real wallets on an in-memory chain. `node tests/multi-wallet-browser.mjs` runs the built app with funded test wallets; set `ENGINE=webkit` for WebKit.
+
 ## Funds that expire
 
 Every coin on Lotus has an expiry date. After it, anyone can claim the coin. The wallet keeps its
