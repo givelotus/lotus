@@ -402,7 +402,7 @@ describe('waiting transaction', () => {
   const creation = { block_id: h, height: '0', tx_index: '1', txid: id, txhash: tx.txhash };
 
   beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
     state = 'waiting';
     calls = [];
     source = undefined;
@@ -481,6 +481,38 @@ describe('waiting transaction', () => {
     const settled = calls.length;
     await vi.advanceTimersByTimeAsync(120_000);
     expect(calls.length).toBe(settled);
+    wrapper.unmount();
+  });
+
+  it('keeps looking after it was mined until the index has the block', async () => {
+    const wrapper = await open();
+    source!.onmessage!({ data: JSON.stringify({ kind: 'status', txid: id, status: 'confirmed' }) });
+    await settle();
+    // The server's shared reading may still call it waiting.
+    expect(status(wrapper)).toContain('just mined');
+    expect(facts(wrapper).Block).toBe('Just mined');
+    state = 'gone';
+    calls = [];
+    for (let i = 0; i < 24; i++) { await vi.advanceTimersByTimeAsync(5000); await settle(); }
+    expect(status(wrapper)).toContain('just mined');
+    expect(status(wrapper)).not.toContain('not in a block');
+    expect(calls.filter(path => path === base).length).toBeLessThan(10);
+    source!.onmessage!({ data: JSON.stringify({ kind: 'refresh' }) });
+    state = 'mined';
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(facts(wrapper).Block).toBe('#0');
+    expect(status(wrapper)).not.toContain('just mined');
+    wrapper.unmount();
+  });
+
+  it('waits again when its block is undone', async () => {
+    const wrapper = await open();
+    source!.onmessage!({ data: JSON.stringify({ kind: 'status', txid: id, status: 'confirmed' }) });
+    await vi.advanceTimersByTimeAsync(20_000);
+    await settle();
+    expect(status(wrapper)).toBe('Waiting for a block');
+    expect(facts(wrapper).Block).toBe('None yet');
     wrapper.unmount();
   });
 
