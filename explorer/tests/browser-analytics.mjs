@@ -27,6 +27,9 @@ const coinbase={txid:'33'.repeat(32),txhash:'44'.repeat(32),location:{block_id:b
 const coinbaseRoute='/api/v1/explorer/transactions/by-id/'+coinbase.txid;
 const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:block.height,sequence:'0',path_index:null,witness_count:'0',
   coinbase_data:{present:true,wire_ref:{offset:'59',length:String(messageHex.length/2)}},resolved_coin:{availability:'not_applicable'}};
+// A mainnet transaction while it waited for a block, as the server replies.
+const waiting=JSON.parse(await readFile(new URL('./fixtures/waiting-tx.json',import.meta.url),'utf8'));
+const waitingRoute='/api/v1/explorer/transactions/by-id/'+waiting[''].txid+'/pending';
 const waitingTx={txid:'ab12'.repeat(16),total_output_atoms:'2000000',fee_atoms:'1000',size:694,has_token:false,has_covenant:false,is_coinbase:false,tx_status:'unconfirmed'};
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
@@ -43,6 +46,9 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname===coinbaseRoute+'/inputs')return send(page([coinbaseInput]));
   if(url.pathname===coinbaseRoute+'/outputs')return send(page([]));
   if(url.pathname===coinbaseRoute+'/wire')return send({txid:coinbase.txid,txhash:coinbase.txhash,total_bytes:coinbase.wire_size,offset:'59',bytes_hex:messageHex,next_offset:null});
+  if(url.pathname+'/pending'===waitingRoute){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Not found'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage}));return;}
+  if(url.pathname.startsWith(waitingRoute)){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(waiting[url.pathname.slice(waitingRoute.length)]));return;}
+  if(url.pathname==='/api/v1/explorer/watch-events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.flushHeaders();return;}
   // One transaction was already waiting when the page opened.
   if(url.pathname==='/api/v1/explorer/live-events'){
     res.writeHead(200,{'Content-Type':'text/event-stream'});
@@ -205,6 +211,21 @@ async function verify(page, width, height, slow=false) {
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(bad,[]);
+  // A waiting transaction reads like a confirmed one, with nothing to unfold.
+  if(!slow){
+    await page.goto(origin+'/tx/'+waiting[''].txid);
+    await page.getByTestId('tx-status').getByText('Waiting for a block',{exact:true}).waitFor();
+    const facts=await page.getByTestId('tx-hero').innerText();
+    for(const text of ['None yet','9999.949946 XPI','0.050054 XPI','150,765','332 B'])assert.ok(facts.includes(text),text+' at '+width);
+    assert.equal(await page.getByTestId('tx-inputs').locator('a[href^="/address/"]').count(),1);
+    assert.equal(await page.getByTestId('tx-outputs').locator('a[href^="/address/"]').count(),3);
+    assert.equal(await page.getByText('Previous transaction').isVisible(),true);
+    await noOverflow();
+    if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,390].includes(width)) await page.screenshot({fullPage:true,path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-waiting-tx.png'});
+    // It is looked up among the confirmed ones first.
+    assert.deepEqual(bad.splice(0),['404: '+origin+waitingRoute.replace('/pending','')]);
+    assert.equal(errors.length,1);
+  }
   console.log(page.context().browser().browserType().name(),width+'x'+height,slow?'3G':'normal','passed',Date.now()-start+'ms');
 }
 

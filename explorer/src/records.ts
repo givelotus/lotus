@@ -596,6 +596,12 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   return table;
 }
 
+/** The state of a transaction that is in no block. */
+export function waitingBadges(status: 'unconfirmed' | 'frozen'): HTMLElement[] {
+  const waiting = txBadge('Waiting for a block', 'unconfirmed');
+  return status === 'frozen' ? [waiting, txBadge('Frozen by Snowstorm', 'frozen')] : [waiting];
+}
+
 export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
   const txStatus = record.tx_status ?? record.status;
   if (txStatus === 'frozen') return txBadge('Frozen by Snowstorm', 'frozen');
@@ -671,7 +677,7 @@ export function inputAmount(record: ObjectValue): string | null {
 }
 
 /** `compact` leaves out the title badges and amount, for a card listed under a summary table that shows them. */
-export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string, compact = false) {
+export function inputCard(record: ObjectValue, raw: HTMLElement, witness?: HTMLElement, blockHeight?: string, compact = false) {
   const card = node('article');
   card.className = 'flow-card flow-card-input';
   const desc: [string, string | HTMLElement][] = [];
@@ -688,8 +694,9 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
     outpointLink.className = 'id-pill';
     headerAmount = amount(coin);
     if (coin.has_token) badges.push(txBadge('Token', 'token'));
-    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')]);
-    if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
+    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')],
+      ['Previous transaction', wireIdentity('Previous transaction', previous, '/transactions/by-id/')]);
+    if (record.kind === 'spend' && record.path_index !== null) desc.push(['Selected spending path', String(record.path_index)]);
   } else if (record.kind === 'mint') {
     title = 'Mints a native asset';
     badges.push(txBadge('Token', 'token'));
@@ -711,7 +718,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
       : wireIdentity('Parent block', previous, '/blocks/');
     desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
   }
-  if (record.kind !== 'expired_spend' && record.kind !== 'read') desc.push(['Public witnesses', String(record.witness_count)]);
+  if (record.kind !== 'expired_spend' && record.kind !== 'read' && record.witness_count !== null) desc.push(['Public witnesses', String(record.witness_count)]);
 
   const head = node('div');
   head.className = 'flow-card-head';
@@ -726,7 +733,7 @@ export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLEl
   }
   card.append(head, fields(desc));
   const expanded = details('All input fields', raw);
-  if (record.witness_count !== '0') card.append(witness);
+  if (witness && record.witness_count !== '0') card.append(witness);
   card.append(expanded);
   return card;
 }
@@ -775,8 +782,8 @@ export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: H
     rows.push(['Spent by', wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')]);
   }
   if (pendingSpend) {
-    rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
-      ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
+    rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')]);
+    if (pendingSpend.tx_status !== undefined) rows.push(['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
   }
   if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
   if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
@@ -848,7 +855,7 @@ export function outputBadges(record: ObjectValue, inTransaction = false): HTMLEl
     } else {
       badges.push(txBadge('Spent (pending)', 'spent'));
     }
-  } else if (creation) {
+  } else if (creation || record.tx_status === 'unconfirmed' || record.tx_status === 'frozen') {
     badges.push(txBadge('Unspent', 'unspent'));
   }
   if (!inTransaction && creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));

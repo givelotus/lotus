@@ -4,9 +4,11 @@ This browser client implements the private `/api/v1/explorer` contract in
 [the explorer API specification](../docs/lotus/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
-are exact integer strings. A pinned Explorer can look up an unconfirmed or
-Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
-index for block locations, transaction history and wire bytes.
+are exact integer strings. A pinned Explorer shows a transaction that waits for a
+block on the same page as a confirmed one. The page becomes the confirmed one when
+the transaction is mined, and says so when it is dropped or replaced
+([API](../docs/lotus/explorer-api.md#waiting-transactions),
+[stats/pending_tx.go](stats/pending_tx.go)).
 
 A block and its coinbase transaction can display a **Coinbase message**: the
 text of a recognized Lotus `lotus:vanity:v1` coinbase payload, without that
@@ -224,8 +226,9 @@ and mine at least 22 blocks one at a time after the last restart before sending.
 The network-size estimate needs to cover the connected peers.
 
 1. Submit a payment to a known branch on the supplied node. Before mining, open
-   the transaction by ID in the Explorer. It should show **Unconfirmed**, or
-   **Frozen by Snowstorm** when the node reports it frozen. The pending lookup,
+   the transaction by ID in the Explorer. It should show **Waiting for a block**,
+   and also **Frozen by Snowstorm** when the node reports it frozen, with its
+   addresses, amounts and fee. The pending lookup,
    `GET /api/v1/explorer/transactions/by-id/<txid>/pending`, should report that
    same ID and status.
 2. Post the branch filter to `/api/v1/explorer/branches/outputs` and
@@ -238,8 +241,8 @@ The network-size estimate needs to cover the connected peers.
    `unconfirmed_items` list.
 3. Mine the payment. If it was just frozen, allow one more block for inclusion.
    Check that the live transaction and address watches show **Confirmed**.
-   Refresh the transaction and branch pages. The transaction should have a
-   confirmed block location, the branch result should be in `data.items`,
+   The open transaction page should become the confirmed one without a reload.
+   Refresh the branch page. The transaction should have a confirmed block location, the branch result should be in `data.items`,
    and the pending lookup should return HTTP 404. Saved confirmed history and
    watch results continue to use the confirmed snapshot.
 4. Watch a payment that freezes, leaves its frozen layer while still in the

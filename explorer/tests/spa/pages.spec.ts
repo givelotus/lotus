@@ -1,3 +1,4 @@
+import waiting from '../fixtures/waiting-tx.json';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
@@ -385,6 +386,133 @@ describe('transaction page', () => {
     expect(wrapper.find('.flow-card-input h4').text()).toContain('Genesis');
     expect(calls.some(call => call.startsWith('/transactions/by-id/' + coinbaseId + '/wire?offset=59&length=' + data.length / 2))).toBe(true);
     wrapper.unmount();
+  });
+});
+
+describe('waiting transaction', () => {
+  const id = waiting[''].txid;
+  const base = '/transactions/by-id/' + id;
+  const spent = waiting['/inputs'].data.items[0]!;
+  const other = '5e'.repeat(32);
+  type State = 'waiting' | 'frozen' | 'mined' | 'gone' | 'replaced';
+  let state: State;
+  let calls: string[];
+  let source: { onopen?: () => void; onmessage?: (event: { data: string }) => void; readyState: number; close(): void } | undefined;
+  const missing = () => Response.json({ api_version: '1', error: { code: 'not_in_covered_chain', meaning: 'Not found' }, snapshot: env({}).snapshot, coverage: env({}).coverage }, { status: 404 });
+  const creation = { block_id: h, height: '0', tx_index: '1', txid: id, txhash: tx.txhash };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    state = 'waiting';
+    calls = [];
+    source = undefined;
+    vi.stubGlobal('EventSource', function (this: NonNullable<typeof source>) { this.readyState = 1; this.close = () => {}; source = this; });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      const path = new URL(url).pathname.replace('/api/v1/explorer', '');
+      calls.push(path);
+      if (path.startsWith(base + '/pending')) {
+        if (state !== 'waiting' && state !== 'frozen') return new Response(null, { status: 404 });
+        const reply = structuredClone(waiting[path.slice((base + '/pending').length) as keyof typeof waiting]);
+        if (state === 'frozen') reply.tx_status = 'frozen';
+        return Response.json(reply);
+      }
+      if (path.startsWith(base) && state !== 'mined') return missing();
+      if (path === base) return Response.json(env({ ...tx, txid: id, location: { ...location, tx_index: '1' }, input_count: '1', output_count: '3', wire_size: '394', accounting: { availability: 'unknown' }, core_available: true, wire_available: true, witness_available: true, totals: waiting[''].data.totals }));
+      if (path === base + '/inputs') return Response.json(env({ ...waiting['/inputs'].data, items: [{ ...spent, resolved_coin: { ...spent.resolved_coin, output: { ...spent.resolved_coin.output, creation: { ...creation, txid: spent.prev_txid } } } }] }));
+      if (path === base + '/outputs') return Response.json(env({ ...waiting['/outputs'].data, items: waiting['/outputs'].data.items.map(({ unconfirmed_spend: _, ...o }: Record<string, unknown>) => ({ ...o, tx_status: 'confirmed', expiry_height: '21024000', creation })) }));
+      if (path === '/blocks/' + h) return Response.json(env({ ...block, header_wire: '00'.repeat(134), body_availability: 'complete', finality: 'unknown', header: { prev_id: block.prev_id, tx_root: h, state_root: h, bits: '0', time: block.time, nonce: '0', version: '0', size: block.size, height: block.height } }));
+      if (path === '/outputs/' + spent.prev_txid + '/' + spent.prev_index) {
+        return Response.json(env({ ...spent.resolved_coin.output, spend: null, tx_status: 'confirmed', expiry_height: '21024000', creation: { ...creation, txid: spent.prev_txid },
+          ...(state === 'replaced' && { unconfirmed_spend: { txid: other, input_index: '0', tx_status: 'unconfirmed' } }) }));
+      }
+      return missing();
+    }));
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function open(path = '/tx/' + id) {
+    const router = routerFor(path);
+    await router.isReady();
+    const wrapper = mount(path.startsWith('/tx/') ? TxPage : OutputPage, { global: { plugins: [router] } });
+    await settle();
+    return wrapper;
+  }
+  type Page = Awaited<ReturnType<typeof open>>;
+  const facts = (wrapper: Page) => Object.fromEntries(wrapper.findAll('[data-testid="tx-hero"] .fact').map(f => [f.find('dt').text(), f.find('dd').text()]));
+  const status = (wrapper: Page) => wrapper.find('[data-testid="tx-status"]').text();
+  const announce = async (event: object) => {
+    source!.onmessage!({ data: JSON.stringify(event) });
+    for (let i = 0; i < 4; i++) { await settle(); await vi.advanceTimersByTimeAsync(8000); }
+    await settle();
+  };
+
+  it('shows who pays whom, how much, the fee and when it was first seen', async () => {
+    const wrapper = await open();
+    expect(useExplorer().state.notice).toBeNull();
+    expect(status(wrapper)).toBe('Waiting for a block');
+    expect(facts(wrapper)).toMatchObject({ Block: 'None yet', Inputs: '1', Outputs: '3', 'Output total': '9999.949946 XPI', Fee: '0.050054 XPI', Size: '332 B' });
+    expect(facts(wrapper)['First seen']).toContain('2026-12-29 09:08:18 UTC');
+    expect(facts(wrapper)['Fee rate']).toContain('150,765');
+    const from = rootAddress(spent.resolved_coin.output.branches[0]!, nativeHrp());
+    const inputTable = wrapper.find('[data-testid="tx-inputs"]');
+    expect(inputTable.find('a[href="/address/' + from + '"]').exists()).toBe(true);
+    expect(inputTable.text()).toContain('10000 XPI');
+    expect(wrapper.find('a[href$="/transactions/by-id/' + spent.prev_txid + '"]').exists()).toBe(true);
+    const outputs = wrapper.find('[data-testid="tx-outputs"]');
+    expect(outputs.findAll('a[href^="/address/"]')).toHaveLength(3);
+    expect(outputs.text()).toContain('306 XPI');
+    expect(wrapper.html()).toContain(waiting['/outputs'].data.items[1]!.unconfirmed_spend!.txid);
+    expect(wrapper.text()).toContain('Inspect exact transaction wire');
+    expect(wrapper.text()).not.toMatch(/undefined|null/);
+    wrapper.unmount();
+  });
+
+  it('says when Snowstorm froze it, then becomes the confirmed page by itself', async () => {
+    const wrapper = await open();
+    state = 'frozen';
+    await announce({ kind: 'status', txid: id, status: 'frozen' });
+    expect(status(wrapper)).toContain('Waiting for a block');
+    expect(status(wrapper)).toContain('Frozen by Snowstorm');
+    state = 'mined';
+    await announce({ kind: 'status', txid: id, status: 'confirmed' });
+    expect(facts(wrapper)).toMatchObject({ Block: '#0', Outputs: '3', Fee: '0.050054 XPI', Size: '394 B' });
+    expect(status(wrapper)).not.toContain('Waiting');
+    expect(wrapper.findAll('[data-testid="tx-outputs"] a[href^="/address/"]')).toHaveLength(3);
+    const settled = calls.length;
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(calls.length).toBe(settled);
+    wrapper.unmount();
+  });
+
+  it('finds the block without the watch feed', async () => {
+    vi.stubGlobal('EventSource', undefined);
+    const wrapper = await open();
+    state = 'mined';
+    await vi.advanceTimersByTimeAsync(30_000);
+    await settle();
+    expect(facts(wrapper).Block).toBe('#0');
+    wrapper.unmount();
+  });
+
+  it.each(['gone', 'replaced'] as const)('says so when it is %s, and keeps what it was', async next => {
+    const wrapper = await open();
+    state = next;
+    await announce({ kind: 'refresh' });
+    expect(status(wrapper)).toContain('no longer waiting, and it is not in a block');
+    expect(status(wrapper)).not.toContain('Waiting for a block');
+    expect(wrapper.find('[data-testid="tx-gone"] a[href="/tx/' + other + '"]').exists()).toBe(next === 'replaced');
+    expect(wrapper.find('[data-testid="tx-outputs"]').text()).toContain('306 XPI');
+    wrapper.unmount();
+  });
+
+  it('opens an output of a waiting transaction', async () => {
+    const wrapper = await open('/output/' + id + '/0');
+    expect(useExplorer().state.notice).toBeNull();
+    expect(wrapper.text()).toContain('306 XPI');
+    wrapper.unmount();
+    const none = await open('/output/' + id + '/3');
+    expect(useExplorer().state.notice).not.toBeNull();
+    none.unmount();
   });
 });
 

@@ -128,11 +128,10 @@ func (p *chronikProxy) serveWatchFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	defer socket.Close()
 	socket.SetReadLimit(65536)
-	checkBinding := func() bool {
-		fresh, ready := p.ready(ctx)
+	sameEpoch := func(fresh readyResult, ready bool) bool {
 		return ready && fresh.state.Epoch == admitted.state.Epoch
 	}
-	if !checkBinding() {
+	if !sameEpoch(p.ready(ctx)) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
@@ -205,7 +204,7 @@ func (p *chronikProxy) serveWatchFeed(w http.ResponseWriter, r *http.Request) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if !checkBinding() || !write(": connected\n\n") {
+			if !sameEpoch(p.recentlyReady(ctx, 10*time.Second)) || !write(": connected\n\n") {
 				return
 			}
 		case event, open := <-events:
