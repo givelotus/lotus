@@ -11,63 +11,90 @@ import (
 	"sync"
 	"time"
 
+	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 )
 
-// The /stats mempool figure is read from the node's Chronik /unconfirmed-txs
-// route (a chronik.TxHistoryPage holding every mempool transaction). The body
-// is decoded as it arrives and only the count and each Tx.size are kept, so
-// the figure does not depend on how large the mempool is. A reading is reused
-// for mempoolCacheFor so many open pages make one request to the node.
+// Every mempool figure the Explorer shows comes from this one reading of the
+// node's Chronik /unconfirmed-txs route (a chronik.TxHistoryPage holding every
+// mempool transaction, oldest first): the /stats tile and the Live page. The
+// body is decoded one transaction at a time. The count and the sizes cover all
+// of them; details are kept for the newest mempoolNewest only, so memory does
+// not depend on how large the mempool is. A reading is reused for
+// mempoolCacheFor so many open pages make one request to the node.
 
 const (
 	mempoolRoute    = "/unconfirmed-txs"
 	mempoolCacheFor = 10 * time.Second
-	// Field numbers in chronik.proto.
+	mempoolNewest   = 250
+	// Field number in chronik.proto.
 	txHistoryPageTxs = 1
-	txSize           = 11
 )
 
+type mempoolReading struct {
+	startedAt   time.Time
+	count, size uint64
+	newest      []liveTxMeta // oldest first, as the node sorts them
+}
+
 type mempoolReader struct {
-	read func(ctx context.Context) (count, size uint64, err error)
+	read func(ctx context.Context) (*mempoolReading, error)
 	now  func() time.Time
 
 	mu     sync.Mutex
-	cached map[string]any
+	cached *mempoolReading // the last reading, or
+	err    error           // why it failed
+	start  time.Time
 	at     time.Time
+}
+
+// reading returns the last reading, or a new one if that is too old or was
+// started before notBefore. A failure is reused like a reading, so a failing
+// node is not asked again by every visitor. The read is shared: it goes on if
+// the visitor who started it leaves.
+func (m *mempoolReader) reading(ctx context.Context, notBefore time.Time) (*mempoolReading, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.at.IsZero() && m.now().Sub(m.at) < mempoolCacheFor && !m.start.Before(notBefore) {
+		return m.cached, m.err
+	}
+	readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), proxyRequestDeadline)
+	defer cancel()
+	m.start = m.now()
+	m.cached, m.err = m.read(readCtx)
+	m.at = m.now()
+	if m.err != nil {
+		return nil, m.err
+	}
+	m.cached.startedAt = m.start
+	return m.cached, nil
 }
 
 // stats returns tx_count and bytes as decimal strings. The node publishes no
 // minimum fee rate, so min_fee_per_kb_atoms is null.
 func (m *mempoolReader) stats(ctx context.Context) (map[string]any, bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.cached != nil && m.now().Sub(m.at) < mempoolCacheFor {
-		return m.cached, true
-	}
-	count, size, err := m.read(ctx)
+	reading, err := m.reading(ctx, time.Time{})
 	if err != nil {
 		return nil, false
 	}
-	m.cached = map[string]any{
-		"tx_count":             strconv.FormatUint(count, 10),
-		"bytes":                strconv.FormatUint(size, 10),
+	return map[string]any{
+		"tx_count":             strconv.FormatUint(reading.count, 10),
+		"bytes":                strconv.FormatUint(reading.size, 10),
 		"min_fee_per_kb_atoms": nil,
-	}
-	m.at = m.now()
-	return m.cached, true
+	}, true
 }
 
-// readMempool counts the node's mempool, under the native read gate like
+// readMempool reads the node's mempool, under the native read gate like
 // every other pinned read.
-func (p *chronikProxy) readMempool(ctx context.Context) (count, size uint64, err error) {
+func (p *chronikProxy) readMempool(ctx context.Context) (reading *mempoolReading, err error) {
 	read := func() error {
 		body, err := p.openMempool(ctx)
 		if err != nil {
 			return err
 		}
 		defer body.Close()
-		count, size, err = countMempool(bufio.NewReader(body))
+		reading, err = decodeMempool(bufio.NewReader(body), p.hashOrder())
 		return err
 	}
 	if p.pinned {
@@ -75,7 +102,7 @@ func (p *chronikProxy) readMempool(ctx context.Context) (count, size uint64, err
 	} else {
 		err = read()
 	}
-	return count, size, err
+	return reading, err
 }
 
 func (p *chronikProxy) openMempool(ctx context.Context) (io.ReadCloser, error) {
@@ -103,58 +130,37 @@ func (p *chronikProxy) openMempool(ctx context.Context) (io.ReadCloser, error) {
 
 var errMempoolWire = errors.New("malformed mempool page")
 
-// countMempool walks a TxHistoryPage and returns how many txs it holds and the
-// sum of their serialized sizes.
-func countMempool(r *bufio.Reader) (count, size uint64, err error) {
+// decodeMempool walks a TxHistoryPage.
+func decodeMempool(r *bufio.Reader, order string) (*mempoolReading, error) {
+	reading := &mempoolReading{}
 	for {
 		num, typ, err := readTag(r)
 		if err == io.EOF {
-			return count, size, nil
+			return reading, nil
 		}
 		if err != nil {
-			return 0, 0, err
+			return nil, err
 		}
 		if num != txHistoryPageTxs || typ != protowire.BytesType {
 			if err := skipField(r, typ); err != nil {
-				return 0, 0, err
+				return nil, err
 			}
 			continue
 		}
 		n, err := binary.ReadUvarint(r)
 		if err != nil || n > 1<<40 {
-			return 0, 0, errMempoolWire
+			return nil, errMempoolWire
 		}
-		tx := &io.LimitedReader{R: r, N: int64(n)}
-		txBytes, err := txSizeField(bufio.NewReader(tx))
-		if err != nil {
-			return 0, 0, err
+		raw, err := io.ReadAll(io.LimitReader(r, int64(n)))
+		var tx chronikpb.Tx
+		if err != nil || uint64(len(raw)) != n || proto.Unmarshal(raw, &tx) != nil {
+			return nil, errMempoolWire
 		}
-		if tx.N != 0 {
-			return 0, 0, errMempoolWire
-		}
-		count++
-		size += txBytes
-	}
-}
-
-func txSizeField(r *bufio.Reader) (uint64, error) {
-	var size uint64
-	for {
-		num, typ, err := readTag(r)
-		if err == io.EOF {
-			return size, nil
-		}
-		if err != nil {
-			return 0, err
-		}
-		if num == txSize && typ == protowire.VarintType {
-			if size, err = binary.ReadUvarint(r); err != nil {
-				return 0, errMempoolWire
-			}
-			continue
-		}
-		if err := skipField(r, typ); err != nil {
-			return 0, err
+		reading.count++
+		reading.size += uint64(tx.GetSize())
+		reading.newest = append(reading.newest, summarizeTx(&tx, order))
+		if len(reading.newest) > 2*mempoolNewest {
+			reading.newest = append(reading.newest[:0], reading.newest[len(reading.newest)-mempoolNewest:]...)
 		}
 	}
 }

@@ -27,9 +27,11 @@ const coinbase={txid:'33'.repeat(32),txhash:'44'.repeat(32),location:{block_id:b
 const coinbaseRoute='/api/v1/explorer/transactions/by-id/'+coinbase.txid;
 const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:block.height,sequence:'0',path_index:null,witness_count:'0',
   coinbase_data:{present:true,wire_ref:{offset:'59',length:String(messageHex.length/2)}},resolved_coin:{availability:'not_applicable'}};
+const waitingTx={txid:'ab12'.repeat(16),total_output_atoms:'2000000',fee_atoms:'1000',size:694,has_token:false,has_covenant:false,is_coinbase:false,tx_status:'unconfirmed'};
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
-  .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>');
+  .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>')
+  .replace('data-live-traffic=""','data-live-traffic="1"');
 // Deterministic, read-only fixture server, bound to localhost.
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
@@ -41,6 +43,13 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname===coinbaseRoute+'/inputs')return send(page([coinbaseInput]));
   if(url.pathname===coinbaseRoute+'/outputs')return send(page([]));
   if(url.pathname===coinbaseRoute+'/wire')return send({txid:coinbase.txid,txhash:coinbase.txhash,total_bytes:coinbase.wire_size,offset:'59',bytes_hex:messageHex,next_offset:null});
+  // One transaction was already waiting when the page opened.
+  if(url.pathname==='/api/v1/explorer/live-events'){
+    res.writeHead(200,{'Content-Type':'text/event-stream'});
+    res.write('event: snapshot\ndata: '+JSON.stringify({height:block.height,block_id:block.block_id,block_time:Number(block.time),mempool:{tx_count:1,bytes:694},tps_10s:0,sampled:false,server_time_ms:0})+'\n\n'+
+      'event: waiting\ndata: '+JSON.stringify({txs:[waitingTx]})+'\n\n');
+    return;
+  }
   if(url.pathname==='/api/v1/explorer/price')return send(price);
   if(url.pathname==='/api/v1/explorer/stats')return send({...stats,mempool:{tx_count:'3',bytes:'1200',min_fee_per_kb_atoms:null}});
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
@@ -89,6 +98,25 @@ async function verify(page, width, height, slow=false) {
   // The mempool card is a record link (`#/live`); it must open the Live page.
   await page.locator('a[href="#/live"]').first().click();
   await page.waitForURL(/\/live$/);
+  // It is counted, listed and drawn: calm mode holds its snowflake still, so
+  // pointing at its place in the top band names it.
+  await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('1 tx',{exact:true}).waitFor();
+  assert.equal(await page.locator('.live-activity__item').count(),1);
+  assert.equal(await page.getByText('Quiet network').count(),0);
+  await noOverflow();
+  await page.getByTestId('live-calm-btn').click();
+  const scene=page.locator('.live-canvas');
+  const box=await scene.boundingBox();
+  await scene.scrollIntoViewIfNeeded();
+  const tooltip=page.locator('.live-canvas__tooltip');
+  let drawnAt=null;
+  for(let y=8;y<box.height*0.38&&!drawnAt;y+=12)for(let x=8;x<box.width&&!drawnAt;x+=12){
+    await scene.dispatchEvent('pointermove',await scene.evaluate((el,[x,y])=>{const r=el.getBoundingClientRect();return{clientX:r.left+x,clientY:r.top+y};},[x,y]));
+    if(await tooltip.count())drawnAt=[x,y];
+  }
+  assert.ok(drawnAt,'The waiting transaction is drawn in the mempool band at '+width);
+  assert.match(await tooltip.textContent(),/ab12ab12ab…12ab12\s*Mempool/);
+  if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-live.png'});
   await page.goBack();
   await page.locator('.stat-tile',{hasText:'Mempool'}).waitFor();
   const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});

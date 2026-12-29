@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import LivePage from '~/pages/live.vue';
+import LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 import { resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
 import { ApiError } from '~~/src/client';
 
@@ -77,9 +78,7 @@ describe('/live page', () => {
       height: '54',
       block_id: BLK1,
       block_time: Math.floor(Date.now() / 1000) - 30,
-      mempool_tx_count: 2,
-      mempool_bytes: 512,
-      min_fee_per_kb_atoms: '1000',
+      mempool: { tx_count: 2, bytes: 512 },
       tps_10s: 0.4,
       sampled: false,
       server_time_ms: Date.now(),
@@ -122,5 +121,101 @@ describe('/live page', () => {
 
     wrapper.unmount();
     expect(es.closed).toBe(true);
+  });
+
+  function openLive() {
+    globalThis.EventSource = FakeEventSource as unknown as typeof EventSource;
+    useExplorer().state.config.liveTraffic = true;
+    const wrapper = mount(LivePage);
+    const es = FakeEventSource.instances[0]!;
+    const canvas = wrapper.findComponent(LiveSnowstormCanvas);
+    return {
+      wrapper,
+      es,
+      drawn: () => (canvas.vm as unknown as { drawn: () => { mempool: number; snowstorm: number } }).drawn(),
+      rows: () => wrapper.findAll('.live-activity__txid').map(row => row.text().slice(0, 4)),
+      tile: () => wrapper.findAll('.stat-tile').find(tile => tile.text().includes('Mempool'))!.text(),
+    };
+  }
+  const id = (n: number) => n.toString(16).padStart(4, '0').repeat(16);
+  const snapshot = (mempool: { tx_count: number; bytes: number } | null) => ({
+    height: '109', block_id: BLK1, block_time: 1, mempool, tps_10s: 0, sampled: false, server_time_ms: Date.now(),
+  });
+  const waiting = (n: number, tx_status = 'unconfirmed') => ({
+    txid: id(n), total_output_atoms: '2000', fee_atoms: '1000', size: 694, has_token: false, has_covenant: false, is_coinbase: false, tx_status,
+  });
+
+  it('shows what was already waiting, once, until it is mined or dropped', async () => {
+    const { wrapper, es, drawn, rows, tile } = openLive();
+    await nextTick();
+    expect(tile()).toContain('Loading…');
+
+    // The stream reconnects every few minutes and sends the list again.
+    for (let i = 0; i < 2; i++) {
+      es.emit('snapshot', snapshot({ tx_count: 1, bytes: 694 }));
+      es.emit('waiting', { txs: [waiting(1)] });
+      await nextTick();
+      expect(tile()).toMatch(/1 tx(?!s)/);
+      expect(rows()).toEqual([id(1).slice(0, 4)]);
+      expect(drawn()).toEqual({ mempool: 1, snowstorm: 0 });
+      expect(wrapper.text()).not.toContain('Quiet network');
+      expect(wrapper.find('[data-testid="live-partial-note"]').exists()).toBe(false);
+    }
+
+    es.emit('waiting', { txs: [waiting(3), waiting(2, 'frozen'), waiting(1)] });
+    await nextTick();
+    expect(drawn()).toEqual({ mempool: 2, snowstorm: 1 });
+    expect(wrapper.findAll('.live-activity__item')[1]!.text()).toContain('Snowstorm');
+
+    // The inspector shows what the list already says about it.
+    await wrapper.findAll('.live-activity__btn')[2]!.trigger('click');
+    await vi.waitFor(() => expect(document.body.textContent).toContain('694 B'));
+    expect(document.body.textContent).toContain('0.002 ');
+
+    // A block takes only what it includes.
+    es.emit('block', { kind: 'block', type: 'connected', block_id: BLK1, height: '110', timestamp: 2 });
+    await nextTick();
+    expect(rows()).toHaveLength(3);
+    es.emit('mined', { txids: [id(2)], mempool: { tx_count: 2, bytes: 1388 } });
+    await nextTick();
+    expect(rows()).toEqual([id(3).slice(0, 4), id(1).slice(0, 4)]);
+    expect(drawn()).toEqual({ mempool: 2, snowstorm: 0 });
+    expect(tile()).toContain('2 txs');
+
+    es.emit('tx', { kind: 'tx', type: 'removed', txid: id(3), mempool: { tx_count: 1, bytes: 694 } });
+    // Left while the page was disconnected.
+    es.emit('waiting', { txs: [] });
+    es.emit('stats', snapshot({ tx_count: 0, bytes: 0 }));
+    await nextTick();
+    expect(rows()).toEqual([]);
+    expect(drawn()).toEqual({ mempool: 0, snowstorm: 0 });
+    expect(wrapper.text()).toContain('Quiet network');
+    wrapper.unmount();
+  });
+
+  it('says how many are waiting when it cannot show them all', async () => {
+    const { wrapper, es, drawn, rows } = openLive();
+    es.emit('snapshot', snapshot({ tx_count: 4312, bytes: 1_000_000 }));
+    es.emit('waiting', { txs: Array.from({ length: 250 }, (_, i) => waiting(4312 - i)) });
+    await nextTick();
+    expect(rows()).toHaveLength(28);
+    expect(drawn().mempool).toBe(250);
+    const note = () => wrapper.get('[data-testid="live-partial-note"]').text();
+    expect(note()).toBe('Listing the newest 28 of 4,312 waiting transactions; the scene above shows the newest 250.');
+    es.emit('snapshot', snapshot({ tx_count: 40, bytes: 1000 }));
+    es.emit('waiting', { txs: Array.from({ length: 40 }, (_, i) => waiting(40 - i)) });
+    await nextTick();
+    expect(note()).toBe('Listing the newest 28 of 40 waiting transactions; the scene above shows them all.');
+    wrapper.unmount();
+  });
+
+  it('says the count is unavailable instead of calling the network quiet', async () => {
+    const { wrapper, es, tile } = openLive();
+    es.emit('snapshot', snapshot(null));
+    await nextTick();
+    expect(tile()).toContain('Unavailable right now');
+    expect(wrapper.text()).not.toContain('Quiet network');
+    expect(wrapper.text()).not.toContain('Cached every');
+    wrapper.unmount();
   });
 });

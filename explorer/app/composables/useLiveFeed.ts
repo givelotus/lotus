@@ -6,13 +6,17 @@ import { networkBase } from '~~/src/network-base';
 export type LiveConnectionStatus = 'disabled' | 'connecting' | 'connected' | 'reconnecting' | 'error';
 export type LiveTxState = 'mempool' | 'snowstorm' | 'confirmed';
 
+/** Every waiting transaction, shown on the page or not. */
+export interface LiveMempool {
+  tx_count: number;
+  bytes: number;
+}
+
 export interface LiveSnapshot {
   height: string | null;
   block_id: string | null;
   block_time: number | null;
-  mempool_tx_count: number | null;
-  mempool_bytes: number | null;
-  min_fee_per_kb_atoms: string | null;
+  mempool: LiveMempool | null;
   tps_10s: number;
   sampled: boolean;
   server_time_ms: number;
@@ -32,9 +36,6 @@ export interface LiveTxMeta {
 export interface LiveTxItem {
   txid: string;
   state: LiveTxState;
-  firstSeenMs: number;
-  frozenAtMs?: number;
-  confirmedAtMs?: number;
   meta?: LiveTxMeta;
 }
 
@@ -47,11 +48,15 @@ export interface LiveBlockItem {
 }
 
 export interface LiveFeedCallbacks {
+  /** The server's whole waiting list, newest first: replaces what is shown. */
+  onWaiting?: (items: LiveTxItem[]) => void;
+  /** Shown transactions that a block confirmed. */
+  onMined?: (txids: string[]) => void;
   onTxAdded?: (item: LiveTxItem) => void;
   onTxStatus?: (txid: string, state: LiveTxState) => void;
   onTxMeta?: (meta: LiveTxMeta) => void;
   onTxDissolve?: (txid: string) => void;
-  onBlockConnected?: (block: LiveBlockItem) => number;
+  onBlockConnected?: (block: LiveBlockItem) => void;
   onBlockDisconnected?: (blockId: string | null, height: string) => void;
 }
 
@@ -67,7 +72,8 @@ export interface LiveTxInspection {
   source: 'cached' | 'pending' | 'confirmed' | 'unavailable';
 }
 
-const MAX_RECENT_TXS = 28;
+/** The server lists the newest 250 waiting transactions (mempoolNewest in stats/mempool.go). */
+export const MAX_WAITING_TXS = 250;
 const MAX_RECENT_BLOCKS = 8;
 
 function safeParse<T>(raw: string): T | null {
@@ -75,67 +81,50 @@ function safeParse<T>(raw: string): T | null {
 }
 
 /**
- * Connects to `/api/v1/explorer/live-events` SSE stream when enabled, maintains
- * bounded recent tx/block lists for accessible inspection, and dispatches live
- * events to the Snowstorm canvas without triggering per-frame Vue reactivity.
+ * Connects to `/api/v1/explorer/live-events` SSE stream when enabled, keeps
+ * the newest waiting transactions and recent blocks for accessible inspection,
+ * and dispatches live events to the Snowstorm canvas without triggering
+ * per-frame Vue reactivity. The server sends its waiting list on every
+ * (re)connect and every 12 seconds, so a missed event never lasts.
  */
 export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
   const explorer = useExplorer();
   const status = ref<LiveConnectionStatus>('disabled');
   const snapshot = shallowRef<LiveSnapshot | null>(null);
-  const recentTxs = ref<LiveTxItem[]>([]);
+  const waitingTxs = shallowRef<LiveTxItem[]>([]);
   const recentBlocks = ref<LiveBlockItem[]>([]);
   const metaByTxid = new Map<string, LiveTxMeta>();
 
   let source: EventSource | null = null;
 
-  function upsertRecentTx(item: LiveTxItem) {
-    const idx = recentTxs.value.findIndex(t => t.txid === item.txid);
-    if (idx >= 0) {
-      recentTxs.value[idx] = { ...recentTxs.value[idx], ...item };
+  function setTxState(txid: string, state: LiveTxState) {
+    if (waitingTxs.value.some(t => t.txid === txid)) {
+      waitingTxs.value = waitingTxs.value.map(t => t.txid === txid ? { ...t, state } : t);
     } else {
-      recentTxs.value = [item, ...recentTxs.value.slice(0, MAX_RECENT_TXS - 1)];
+      waitingTxs.value = [{ txid, state, meta: metaByTxid.get(txid) }, ...waitingTxs.value].slice(0, MAX_WAITING_TXS);
     }
   }
 
-  function updateRecentTxState(txid: string, nextState: LiveTxState) {
-    const idx = recentTxs.value.findIndex(t => t.txid === txid);
-    const now = Date.now();
-    if (idx >= 0) {
-      const prev = recentTxs.value[idx]!;
-      recentTxs.value[idx] = {
-        ...prev,
-        state: nextState,
-        frozenAtMs: nextState === 'snowstorm' ? (prev.frozenAtMs ?? now) : prev.frozenAtMs,
-        confirmedAtMs: nextState === 'confirmed' ? now : prev.confirmedAtMs,
-      };
-    } else {
-      upsertRecentTx({
-        txid,
-        state: nextState,
-        firstSeenMs: now,
-        frozenAtMs: nextState === 'snowstorm' ? now : undefined,
-        confirmedAtMs: nextState === 'confirmed' ? now : undefined,
-        meta: metaByTxid.get(txid),
-      });
-    }
+  function removeTxs(txids: string[]) {
+    waitingTxs.value = waitingTxs.value.filter(t => !txids.includes(t.txid));
   }
 
-  function removeRecentTx(txid: string) {
-    recentTxs.value = recentTxs.value.filter(t => t.txid !== txid);
+  function setMempool(mempool: LiveMempool | null | undefined) {
+    if (mempool && snapshot.value) snapshot.value = { ...snapshot.value, mempool };
   }
 
-  function recordMeta(meta: LiveTxMeta) {
+  function rememberMeta(meta: LiveTxMeta) {
     metaByTxid.set(meta.txid, meta);
     while (metaByTxid.size > 256) {
       const oldest = metaByTxid.keys().next().value;
       if (!oldest) break;
       metaByTxid.delete(oldest);
     }
-    const idx = recentTxs.value.findIndex(t => t.txid === meta.txid);
-    if (idx >= 0) {
-      recentTxs.value[idx] = { ...recentTxs.value[idx]!, meta };
-    }
+  }
+
+  function recordMeta(meta: LiveTxMeta) {
+    rememberMeta(meta);
+    waitingTxs.value = waitingTxs.value.map(t => t.txid === meta.txid ? { ...t, meta } : t);
   }
 
   function connectStream(EventSourceImpl: typeof EventSource = EventSource) {
@@ -181,28 +170,42 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
       snapshot.value = data;
     });
 
+    es.addEventListener('waiting', (ev: Event) => {
+      const data = safeParse<{ txs: LiveTxMeta[] }>((ev as MessageEvent<string>).data);
+      if (!data?.txs) return;
+      // Size 0: announced to the server, not yet read.
+      for (const meta of data.txs) if (meta.size) rememberMeta(meta);
+      waitingTxs.value = data.txs.map((meta): LiveTxItem => ({
+        txid: meta.txid,
+        state: meta.tx_status === 'frozen' ? 'snowstorm' : 'mempool',
+        meta: metaByTxid.get(meta.txid),
+      }));
+      callbacks.onWaiting?.(waitingTxs.value);
+    });
+
+    es.addEventListener('mined', (ev: Event) => {
+      const data = safeParse<{ txids: string[]; mempool: LiveMempool | null }>((ev as MessageEvent<string>).data);
+      if (!data?.txids) return;
+      setMempool(data.mempool);
+      removeTxs(data.txids);
+      callbacks.onMined?.(data.txids);
+      const [latest, ...older] = recentBlocks.value;
+      if (latest) recentBlocks.value = [{ ...latest, harvestedCount: latest.harvestedCount + data.txids.length }, ...older];
+    });
+
     es.addEventListener('tx', (ev: Event) => {
-      const data = safeParse<{ kind: 'tx'; type: string; txid: string; status?: string }>((ev as MessageEvent<string>).data);
+      const data = safeParse<{ kind: 'tx'; type: string; txid: string; status?: string; mempool?: LiveMempool | null }>((ev as MessageEvent<string>).data);
       if (!data?.txid) return;
-      const now = Date.now();
+      setMempool(data.mempool);
       if (data.type === 'added') {
-        const item: LiveTxItem = {
-          txid: data.txid,
-          state: 'mempool',
-          firstSeenMs: now,
-          meta: metaByTxid.get(data.txid),
-        };
-        upsertRecentTx(item);
-        callbacks.onTxAdded?.(item);
+        setTxState(data.txid, 'mempool');
+        callbacks.onTxAdded?.(waitingTxs.value.find(t => t.txid === data.txid)!);
       } else if (data.type === 'status') {
         const next: LiveTxState = data.status === 'frozen' ? 'snowstorm' : 'mempool';
-        updateRecentTxState(data.txid, next);
+        setTxState(data.txid, next);
         callbacks.onTxStatus?.(data.txid, next);
-      } else if (data.type === 'confirmed') {
-        updateRecentTxState(data.txid, 'confirmed');
-        callbacks.onTxStatus?.(data.txid, 'confirmed');
       } else if (data.type === 'removed' || data.type === 'invalidated') {
-        removeRecentTx(data.txid);
+        removeTxs([data.txid]);
         callbacks.onTxDissolve?.(data.txid);
       }
     });
@@ -225,8 +228,7 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
           receivedAtMs: Date.now(),
           harvestedCount: 0,
         };
-        const harvested = callbacks.onBlockConnected?.(block) ?? 0;
-        block.harvestedCount = harvested;
+        callbacks.onBlockConnected?.(block);
         recentBlocks.value = [block, ...recentBlocks.value.filter(b => b.height !== block.height).slice(0, MAX_RECENT_BLOCKS - 1)];
         if (snapshot.value) {
           snapshot.value = {
@@ -237,10 +239,6 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
             server_time_ms: Date.now(),
           };
         }
-        // Mark visible unconfirmed/snowstorm recent items as confirmed on block sweep.
-        recentTxs.value = recentTxs.value.map(item => item.state === 'confirmed'
-          ? item
-          : { ...item, state: 'confirmed', confirmedAtMs: Date.now() });
       } else if (data.type === 'disconnected' || data.type === 'invalidated') {
         recentBlocks.value = recentBlocks.value.filter(b => b.block_id !== data.block_id && b.height !== data.height);
         callbacks.onBlockDisconnected?.(data.block_id, data.height);
@@ -327,7 +325,7 @@ export function useLiveFeed(callbacks: LiveFeedCallbacks = {}) {
   return {
     status,
     snapshot,
-    recentTxs,
+    waitingTxs,
     recentBlocks,
     connectStream,
     disconnectStream,
