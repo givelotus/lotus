@@ -131,6 +131,7 @@ contract StatefulAllowance<spender: PublicKey, recipient: ContractRootHash, per_
                 require(output.branch(1) == sha256(num_bytes(budget - amount)));
             } else {
                 payments += 1;
+                require(output.branch_count() == 1 && output.path_count() == 1);
                 require(output.exclusive_branch(recipient));
                 require(output.value >= amount);
                 require(amount >= output.value);

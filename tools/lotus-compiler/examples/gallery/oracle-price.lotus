@@ -37,6 +37,8 @@ contract PriceOption<feed: TokenId, strike: Int, above: BranchRoot, below: Branc
     function settle(price: Int) {
         require(tx.reads[0].token_id == feed);
         require(tx.reads[0].branch(1) == price_commitment(price));
+        // One branch, one path: an extra path would hide the payout from the winner's wallet.
+        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
         if price >= strike {
             require(tx.outputs[0].exclusive_branch(above));
         } else {

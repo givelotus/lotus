@@ -26,6 +26,7 @@ contract LinearVesting<beneficiary: BranchRoot, total: Amount, start: Int, end: 
             }
         }
         require(coins == 1);
+        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
         require(tx.outputs[0].exclusive_branch(beneficiary));
         require(tx.outputs[0].token_id == this.coin.token_id);
         require(tx.outputs[0].value == this.coin.value - locked);

@@ -3,13 +3,16 @@ pragma optimizer "v2";
 
 // Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
 // Requires a plain single-branch, single-path native XPI royalty to `creator_wallet` scaled by the
-// number of royalty-bearing inputs in the transaction (preventing ransom-lock, hidden extra-path,
-// and multi-input batching bypasses).
+// number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of
+// one creator have different token ids and the same rules root, and each owes its own royalty.
+// Known limit: an output to `creator_wallet` that another contract in the same transaction also
+// requires (such as an order's maker payout) counts for both. A creator who sells through such a
+// contract should be paid at another wallet than `creator_wallet`.
 contract RoyaltyTransferRules<creator: PublicKey, creator_wallet: ContractRootHash, min_royalty_xpi: Amount> {
   function transfer_with_royalty() {
     same_in = 0;
     for inp in tx.inputs {
-      if inp.is_spend && inp.coin.token_id == this.coin.token_id && inp.requires_branch(this.root) {
+      if inp.is_spend && inp.requires_branch(this.root) {
         same_in += 1;
       }
     }

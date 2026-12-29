@@ -9,6 +9,7 @@ import { compileContract } from '../dist/generic.js';
 import { UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, compileStandardContract } from '../dist/std.js';
 import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
 import { stateHash } from '../dist/vm.js';
+import { readFileSync } from 'node:fs';
 import { coinbaseMaturity, openRegtestChain, skipWithoutNode, withRegtest } from './lotusd-regtest-harness.mjs';
 
 // Public test vectors, regtest only.
@@ -841,6 +842,17 @@ test('std royalty transfer rules refuse hidden extra-path royalty payouts on reg
       '0:0', '1:0',
     );
 
+    // Attack R9: two different tokens under the same royalty rules (as one-of-one NFTs of one creator are) owe two royalties.
+    const twoTokens = async royalty => sign(await plan([
+      spend(nftCoin, call(royaltyRules, 'transfer_with_royalty'), call(taker, 'spend', { signature: null })),
+      spend(batchCoinA, call(royaltyRules, 'transfer_with_royalty'), call(taker, 'spend', { signature: null })),
+      ownNative(taker, fees[0]),
+    ], [nftHeld(taker), batchHeld(taker, 10n), native(maker, royalty)]));
+    await scriptRefusedNamed('R9 two tokens, one royalty', await twoTokens(100_000n), '0:0', '1:0');
+    await scriptRefusedNamed('R9b two tokens, one atom short of two royalties', await twoTokens(199_999n), '0:0', '1:0');
+    const twoRoyalties = await check(await twoTokens(200_000n));
+    assert.equal(twoRoyalties.mempool.allowed, true, `R9c two tokens, two royalties: ${JSON.stringify(twoRoyalties.mempool)}`);
+
     // Honest two-input batch royalty transfer (200k honest XPI) mines cleanly and is Vase-visible.
     const batchHonestPlan = await plan([
       spend(batchCoinA, call(royaltyRules, 'transfer_with_royalty'), call(taker, 'spend', { signature: null })),
@@ -875,5 +887,26 @@ test('std royalty transfer rules refuse hidden extra-path royalty payouts on reg
       [nftHeld(maker)],
     );
     await mine(sign(exemptPlan));
+
+    // The example contracts pay by the same rule: a stranger cannot hide the seller's or beneficiary's payment.
+    const gallery = (file, contract, bindings) => compileContract(
+      readFileSync(new URL(`../examples/gallery/${file}.lotus`, import.meta.url), 'utf8'),
+      { contract, bindings: { [contract]: bindings } },
+    );
+    const sale = gallery('fixed-price-sale', 'FixedPriceSale', { owner: makerKey, seller: maker.policy.root, price_num: 10n, price_den: 1n });
+    const vesting = gallery('vesting', 'LinearVesting', { beneficiary: maker.policy.root, total: 2_000_000n, start: 1n, end: 50n });
+    const offerPlan = await plan([ownNative(taker, freeCoin), ownNative(taker, fees.shift())], [bareFree(sale, 200_000n), native(vesting, 2_000_000n)]);
+    const offered = sign(offerPlan);
+    await mine(offered);
+    const hide = output => ({ ...output, branches: [maker.policy.root, JUNK_ROOT], paths: [[0], [0, 1]] });
+    const buyAll = async payment => sign(await plan([spend(coinAt(offered, offerPlan, 0), call(sale, 'buy', { tokens: 200_000n })), ownNative(taker, fees[0])],
+      [payment, bareFree(taker, 200_000n)]));
+    await scriptRefusedNamed('G1 FixedPriceSale hidden payment', await buyAll(hide(native(maker, 2_000_000n))), '0:0');
+    await mine(await buyAll(native(maker, 2_000_000n)));
+    fees.shift();
+    const claimAll = async payment => sign(await plan([spend(coinAt(offered, offerPlan, 1), call(vesting, 'claim', { height: 60n })), ownNative(taker, fees[0])],
+      [payment], { lock: (60n << 8n) | 1n }));
+    await scriptRefusedNamed('G2 LinearVesting hidden payment', await claimAll(hide(native(maker, 2_000_000n))), '0:0');
+    await mine(await claimAll(native(maker, 2_000_000n)));
   }),
 );

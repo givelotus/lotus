@@ -27,7 +27,8 @@ The Python runtime applies the same checks to named spends.
 
 With a current Lotus daemon built with Chronik, run the isolated node suites from this directory.
 They are skipped when `LOTUS_REGTEST_BIN` is unset, so CI does not run them; run them
-locally when you change a std contract they cover:
+locally when you change a std contract they cover. `hidden-payment.test.mjs` checks the
+payment shapes and the royalty count on the compiler's own VM, needs no node, and runs in CI:
 
 ```sh
 npm run build
@@ -54,6 +55,7 @@ New regtest suites use the same harness.
   Chronik UTXO shapes verified for wallet visibility. The node refuses burn-flagged
   outputs, index/remainder reuse, `HAS_STATE` stamps, hidden extra-path payouts
   (`[maker, extra]` with `[[0], [0, 1]]` or `[extra, maker]` with `[[0, 1], [1]]`),
+  the same shapes in the example sale and vesting contracts, one royalty for two tokens,
   a standard token sent to a covenant-only output, a fill below the price, payouts
   to `[R, maker, extra]`, 31- and 33-byte preimages, and an early refund, and the
   suite checks which script refused each one.

@@ -463,6 +463,9 @@ contract LimitOrder&lt;pay_to: Root, price: Amount&gt; {
             value    &gt;= this.coin.value * price;
             // Spendable by the maker&#x27;s tree alone, and never without it.
             exclusive_branch == pay_to;
+            // One branch and one path, so the maker&#x27;s wallet shows the coin.
+            branch_count == 1;
+            path_count   == 1;
         }
     }
 }
@@ -474,7 +477,7 @@ policy = {
                [1]],         // the maker, to withdraw it
 }</code></pre>
 <p>The order coin holds the tokens for sale, so <code>this.coin.value</code> is the number of units. The order lasts until it is filled or the maker spends it through the second path. Both spend the coin, so nothing has to expire. If the token has a rules contract, its branch is added to both paths.</p>
-<p><code>exclusive_branch</code> compiles to <code>INPUTINDEX &lt;pay_to&gt; OUTPUTEXCLUSIVEBRANCH</code>. It is true when the payment output has a path that is <code>pay_to</code> alone and every other path includes <code>pay_to</code>. A presence check would not do here: a taker could add a branch of their own to the payment and leave the maker unable to spend it without them.</p>
+<p><code>exclusive_branch</code> compiles to <code>INPUTINDEX &lt;pay_to&gt; OUTPUTEXCLUSIVEBRANCH</code>. It is true when the payment output has a path that is <code>pay_to</code> alone and every other path includes <code>pay_to</code>. A presence check would not do here: a taker could add a branch of their own to the payment and leave the maker unable to spend it without them. The two counts are needed as well: <code>[pay_to, X]</code> with the paths <code>[[0], [0, 1]]</code> passes <code>exclusive_branch</code>, but standard wallets do not show such a coin.</p>
 <p>The terms are template parameters, so each order has its own root and an order coin is not recognizable by scanning the chain. The maker announces the coin and its terms; anyone can rebuild the script from them and confirm its root is a branch of that coin.</p>
 <p>Pairing: with two order coins from one maker at inputs 0 and 1, each requires its own payment at outputs 0 and 1. Without pairing both could be satisfied by one payment.</p>
 <p><strong>Partial fills, Dutch auctions and expiring offers (preserving C22a):</strong></p>

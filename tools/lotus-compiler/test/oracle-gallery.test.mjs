@@ -110,7 +110,7 @@ test('a price option settles on the oracle\'s current price coin', () => {
   // and paying the losing side fails.
   expectReject(settle(90n, bob), /PriceOption\.settle \(<source>:39:/); // the price check
   chain.restore(snap);
-  expectReject(settle(120n, bob), /PriceOption\.settle \(<source>:41:/); // the payout
+  expectReject(settle(120n, bob), /PriceOption\.settle \(<source>:43:/); // the payout
   chain.restore(snap);
   // Without a read there is no price.
   expectReject(settle(120n, alice, []), /read index out of range/);

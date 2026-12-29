@@ -2422,6 +2422,7 @@ contract TokenRules implements InlineStatefulTransferRules {
 
 contract Sale&lt;seller: BranchRoot, price_num: Int, price_den: Int&gt; {
     function buy(tokens: Amount) {
+        require(tx.outputs[0].branch_count() == 1 &amp;&amp; tx.outputs[0].path_count() == 1);
         require(tx.outputs[0].exclusive_branch(seller));
         require(tx.outputs[0].value &gt;= cost(tokens, price_num, price_den));
     }
@@ -2884,7 +2885,7 @@ token UniqueNFT&lt;
 <p>Acyclic bounded NFT collection (<code>seed -&gt; AuthorityToken -&gt; NFTCollectionMint -&gt; NFTCollectionAuthority</code>). The authority coin carries the singleton <code>AuthorityToken</code> (<code>value == 1</code>), starts with zero state (<code>prev_count = 0</code>), enforces 1-item-per-mint via <code>tx_token_balance</code>, and advances state via <code>continue_stateful_coin</code> (<code>ENFORCEOUTPUT</code> state_mode 1). <code>NFTCollectionMint</code> authorizes minting on <code>authority_token</code> being an input and enforces <code>value == 1</code> plus <code>transfer_rules</code> on minted outputs.</p>
 <p>See <code>tools/lotus-compiler/std/nft/nft-collection.lotus</code>.</p>
 <h4 id="13-royaltytransferrules">13. <code>RoyaltyTransferRules</code></h4>
-<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires <code>out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path.</p>
+<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of one creator share the rules root) to prevent multi-input batching bypasses, and requires <code>out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path. An output to <code>creator_wallet</code> that another contract in the same transaction also requires, such as an <code>IndexedLimitOrder</code> maker payout, counts for both: a creator who sells through orders should set <code>maker_payout</code> to another wallet.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
 
@@ -2895,11 +2896,11 @@ contract RoyaltyTransferRules&lt;
     min_royalty_xpi: Amount
 &gt; {
     function transfer_with_royalty() {
-        // Count every spend input carrying this token &amp; royalty branch so batching N items
+        // Count every spend input under these rules, whatever its token id, so batching N items
         // cannot bypass paying N * min_royalty_xpi (also satisfies lint W0701).
         same_in = 0;
         for inp in tx.inputs {
-            if inp.is_spend &amp;&amp; inp.coin.token_id == this.coin.token_id &amp;&amp; inp.requires_branch(this.root) {
+            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) {
                 same_in += 1;
             }
         }

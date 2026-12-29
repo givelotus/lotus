@@ -6,6 +6,7 @@ contract LimitOrder<quote: TokenId, price: Amount, settlement: ContractRootHash>
             if output.token_id == quote {
                 count += 1;
                 require(output.value == price);
+                require(output.branch_count() == 1 && output.path_count() == 1);
                 require(output.exclusive_branch(settlement));
             }
         }
@@ -99,6 +100,7 @@ contract PartialLimitOrder<quote: TokenId, price: Amount, seller: ContractRootHa
                 require(output.token_id == quote);
                 payments += 1;
                 require(output.value == sold * price);
+                require(output.branch_count() == 1 && output.path_count() == 1);
                 require(output.exclusive_branch(seller));
             }
         }

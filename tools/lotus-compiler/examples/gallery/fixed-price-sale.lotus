@@ -1,6 +1,8 @@
 // A coin of tokens offered at a fixed price of price_num / price_den atoms
 // per token. A buyer takes any amount; the payment goes to the seller's
-// policy and the unsold tokens stay under this contract.
+// policy and the unsold tokens stay under this contract. The payment has one
+// branch and one path: with an extra path, `exclusive_branch` still holds but
+// the seller's wallet does not show the coin.
 //
 // The views and the buy method share `cost`, so a quote has the script's
 // rounding (up, in the seller's favour).
@@ -25,6 +27,7 @@ contract FixedPriceSale<owner: PublicKey, seller: BranchRoot, price_num: Int, pr
             }
         }
         require(sales == 1);
+        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
         require(tx.outputs[0].exclusive_branch(seller));
         require(tx.outputs[0].flags == 0);
         require(tx.outputs[0].value >= cost(tokens, price_num, price_den));

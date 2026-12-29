@@ -1031,6 +1031,7 @@ function cost(tokens: Amount, num: Int, den: Int): Amount {
 
 contract Sale<seller: BranchRoot, price_num: Int, price_den: Int> {
     function buy(tokens: Amount) {
+        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
         require(tx.outputs[0].exclusive_branch(seller));
         require(tx.outputs[0].value >= cost(tokens, price_num, price_den));
     }
@@ -1498,7 +1499,7 @@ Acyclic bounded NFT collection (`seed -> AuthorityToken -> NFTCollectionMint -> 
 See `tools/lotus-compiler/std/nft/nft-collection.lotus`.
 
 #### 13. `RoyaltyTransferRules`
-Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires `out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path.
+Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of one creator share the rules root) to prevent multi-input batching bypasses, and requires `out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path. An output to `creator_wallet` that another contract in the same transaction also requires, such as an `IndexedLimitOrder` maker payout, counts for both: a creator who sells through orders should set `maker_payout` to another wallet.
 
 ```lotus
 pragma edition "2026.2";
@@ -1511,11 +1512,11 @@ contract RoyaltyTransferRules<
     min_royalty_xpi: Amount
 > {
     function transfer_with_royalty() {
-        // Count every spend input carrying this token & royalty branch so batching N items
+        // Count every spend input under these rules, whatever its token id, so batching N items
         // cannot bypass paying N * min_royalty_xpi (also satisfies lint W0701).
         same_in = 0;
         for inp in tx.inputs {
-            if inp.is_spend && inp.coin.token_id == this.coin.token_id && inp.requires_branch(this.root) {
+            if inp.is_spend && inp.requires_branch(this.root) {
                 same_in += 1;
             }
         }
