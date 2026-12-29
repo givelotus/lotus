@@ -193,6 +193,145 @@ describe('/live page', () => {
     wrapper.unmount();
   });
 
+  it('says in the picture that nothing is frozen, and what the last block took', async () => {
+    const { wrapper, es } = openLive();
+    const empty = () => wrapper.find('[data-testid="live-storm-empty"]');
+    // Not before the page knows what is waiting.
+    expect(empty().exists()).toBe(false);
+    es.emit('snapshot', snapshot({ tx_count: 2, bytes: 1388 }));
+    await nextTick();
+    expect(empty().exists()).toBe(false);
+    es.emit('waiting', { txs: [waiting(2), waiting(1)] });
+    await nextTick();
+    expect(empty().text()).toContain('Snowstorm runs only when enough nodes take part.');
+    expect(wrapper.get('.live-canvas').attributes('aria-label')).toBe('2 transactions blowing in the mempool, 0 frozen together by Snowstorm');
+    es.emit('tx', { kind: 'tx', type: 'status', txid: id(1), status: 'frozen' });
+    await nextTick();
+    expect(empty().exists()).toBe(false);
+    es.emit('block', { kind: 'block', type: 'connected', block_id: BLK1, height: '110', timestamp: 2 });
+    es.emit('mined', { txids: [id(1)], mempool: { tx_count: 1, bytes: 694 } });
+    await nextTick();
+    expect(wrapper.get('.live-canvas-wrap').text()).toContain('Block 110 took in 1 of these');
+    expect(empty().exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it('lets the keyboard go from flake to flake and open one', async () => {
+    const { wrapper, es } = openLive();
+    es.emit('snapshot', snapshot({ tx_count: 3, bytes: 2000 }));
+    es.emit('waiting', { txs: [waiting(3), waiting(2), waiting(1)] });
+    await nextTick();
+    const keys = wrapper.get('[data-testid="live-scene-keys"]');
+    const named = () => wrapper.get('.live-canvas__tooltip').text().slice(0, 4);
+    await keys.trigger('focus');
+    expect(named()).toBe('0003');
+    await keys.trigger('keydown', { key: 'ArrowRight' });
+    expect(named()).toBe('0002');
+    expect(keys.attributes('aria-label')).toContain('waiting in the mempool');
+    await keys.trigger('keydown', { key: 'End' });
+    expect(named()).toBe('0001');
+    await keys.trigger('click');
+    await vi.waitFor(() => expect(document.body.textContent).toContain(id(1)));
+    // It left while the keyboard was on it.
+    es.emit('tx', { kind: 'tx', type: 'removed', txid: id(1) });
+    await nextTick();
+    expect(wrapper.find('.live-canvas__tooltip').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  /** Counts what the page draws: every picture, and every image in the last one. */
+  function countDrawing() {
+    const seen = { pictures: 0, images: 0 };
+    const context = new Proxy({}, {
+      get: (_, name) => {
+        if (name === 'drawImage') return () => { seen.images++; };
+        if (String(name).startsWith('create')) return () => ({ addColorStop() {} });
+        return () => undefined;
+      },
+      set: () => true,
+    });
+    const spy = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      if (this.classList.contains('live-canvas')) {
+        seen.pictures++;
+        seen.images = 0;
+      }
+      return context as never;
+    });
+    return { seen, restore: () => spy.mockRestore() };
+  }
+
+  it('keeps nothing of what left while it is paused', async () => {
+    const { seen, restore } = countDrawing();
+    const { wrapper, es } = openLive();
+    try {
+      await wrapper.get('[data-testid="live-pause-btn"]').trigger('click');
+      for (let block = 0; block < 10; block++) {
+        const txs = Array.from({ length: 50 }, (_, i) => waiting(1 + block * 50 + i));
+        es.emit('waiting', { txs });
+        es.emit('mined', { txids: txs.slice(1).map(tx => tx.txid), mempool: null });
+        es.emit('tx', { kind: 'tx', type: 'removed', txid: txs[0]!.txid });
+      }
+      es.emit('waiting', { txs: [waiting(999)] });
+      expect(seen.pictures).toBeGreaterThan(10);
+      expect(seen.images).toBeLessThan(5);
+    } finally {
+      wrapper.unmount();
+      restore();
+    }
+  });
+
+  it('draws nothing in a hidden tab, and the current state when it is shown', async () => {
+    const { seen, restore } = countDrawing();
+    const { wrapper, es, drawn } = openLive();
+    const show = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      await wrapper.get('[data-testid="live-pause-btn"]').trigger('click');
+      show(true);
+      const before = seen.pictures;
+      es.emit('waiting', { txs: [waiting(2), waiting(1)] });
+      es.emit('mined', { txids: [id(1)], mempool: null });
+      expect(drawn()).toEqual({ mempool: 1, snowstorm: 0 });
+      expect(seen.pictures).toBe(before);
+      show(false);
+      expect(seen.pictures).toBe(before + 1);
+    } finally {
+      Reflect.deleteProperty(document, 'hidden');
+      wrapper.unmount();
+      restore();
+    }
+  });
+
+  it('does no animation work while hidden, paused or calm', async () => {
+    let frames = 0;
+    vi.stubGlobal('requestAnimationFrame', () => ++frames);
+    const { wrapper, es, drawn } = openLive();
+    const seen = (hidden: boolean) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    try {
+      expect(frames).toBe(1);
+      seen(true);
+      es.emit('waiting', { txs: [waiting(2), waiting(1)] });
+      expect(drawn()).toEqual({ mempool: 2, snowstorm: 0 });
+      await wrapper.get('[data-testid="live-pause-btn"]').trigger('click');
+      seen(false);
+      expect(frames).toBe(1);
+      await wrapper.get('[data-testid="live-calm-btn"]').trigger('click');
+      await wrapper.get('[data-testid="live-pause-btn"]').trigger('click');
+      expect(frames).toBe(1);
+      await wrapper.get('[data-testid="live-calm-btn"]').trigger('click');
+      expect(frames).toBe(2);
+    } finally {
+      Reflect.deleteProperty(document, 'hidden');
+      wrapper.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('says how many are waiting when it cannot show them all', async () => {
     const { wrapper, es, drawn, rows } = openLive();
     es.emit('snapshot', snapshot({ tx_count: 4312, bytes: 1_000_000 }));
@@ -202,10 +341,16 @@ describe('/live page', () => {
     expect(drawn().mempool).toBe(250);
     const note = () => wrapper.get('[data-testid="live-partial-note"]').text();
     expect(note()).toBe('Listing the newest 28 of 4,312 waiting transactions; the scene above shows the newest 250.');
+    const label = () => wrapper.get('.live-canvas').attributes('aria-label');
+    const empty = () => wrapper.get('[data-testid="live-storm-empty"]').text();
+    expect(label()).toBe('The newest 250 of 4,312 waiting transactions: 250 blowing in the mempool, 0 frozen together by Snowstorm');
+    expect(empty()).toContain('None of the newest 250 transactions are frozen together right now.');
     es.emit('snapshot', snapshot({ tx_count: 40, bytes: 1000 }));
     es.emit('waiting', { txs: Array.from({ length: 40 }, (_, i) => waiting(40 - i)) });
     await nextTick();
     expect(note()).toBe('Listing the newest 28 of 40 waiting transactions; the scene above shows them all.');
+    expect(label()).toBe('40 transactions blowing in the mempool, 0 frozen together by Snowstorm');
+    expect(empty()).toContain('No transactions are frozen together right now.');
     wrapper.unmount();
   });
 
