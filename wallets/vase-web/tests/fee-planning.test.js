@@ -509,6 +509,49 @@ test('other refusals keep their path, and a stored payment refused for its fee i
   });
 });
 
+test('a refused contract call gives its coins back, and a sent one keeps them', async () => {
+  await withViteModules(async (mods) => {
+    const { NativeTransactionSubmissionError } = mods.chainTypesMod;
+    const { wallet, node, recipient, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    const free = () => wallet.coins().filter((c) => c.state === 'unspent').length;
+    await wallet.estimateFee({ recipient, value: 1_000_000n });
+    let n = 0;
+    const call = () => {
+      const txid = (0x60 + (n += 1)).toString(16).repeat(32);
+      return wallet.signAndBroadcastCoFundedTransaction({
+        selectedCoins: wallet.coins(),
+        changeAtoms: 0n,
+        nativeOutflowAtoms: 3_000_000n,
+        feeAtoms: 1_000n,
+        buildAndSign: () => ({ txid, txHash: txid, rawHex: '00', rawTx: Uint8Array.of(0) }),
+      });
+    };
+
+    // Somebody else was first, for example with a higher bid. Nothing was sent.
+    for (let lost = 1; lost <= 2; lost += 1) {
+      node.refuse = 'txn-mempool-conflict';
+      await assert.rejects(call, /txn-mempool-conflict/);
+      assert.deepEqual(
+        [free(), wallet.pendingSends().length],
+        [1, 0],
+        'the wallet keeps the coins of a refused contract call',
+      );
+    }
+    // The money can go elsewhere at once.
+    assert.ok(await wallet.estimateFee({ recipient, value: 3_000_000n }));
+
+    // No answer: the node may have it, so the coins stay with the call until the node says no.
+    const { broadcast } = indexer;
+    indexer.broadcast = async () => { throw new Error('offline'); };
+    await assert.rejects(call, (err) => err instanceof NativeTransactionSubmissionError);
+    assert.deepEqual([free(), wallet.pendingSends().length], [0, 1]);
+    indexer.broadcast = broadcast;
+    node.refuse = 'txn-mempool-conflict';
+    assert.equal((await call()).broadcast, true);
+    assert.deepEqual([free(), wallet.pendingSends().length], [0, 1], 'only the last call was sent');
+  });
+});
+
 test('the Chronik adapter reads the rate from /status and maps a fee refusal', async () => {
   await withViteModules(async ({ chronikMod }) => {
     const pb = (bytes, status = 200) =>

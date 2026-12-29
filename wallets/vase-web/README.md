@@ -63,6 +63,8 @@ On the public Lotus testnet (`lotus-testnet`, `extension_signing_enabled: true`,
 - `wallet_authenticate` (`browser-connect-auth/1`) for origin-bound SLIP-0013 sign-in
 - `wallet_fulfillIntent` (`kind: "payment"`) with `broadcast: true` (sign and broadcast) or `broadcast: false` (off-chain checkout returning signed transaction bytes)
 
+The wallet reserves the coins of each call that it signs. If the node refuses the call, for example because somebody else spent the same offer first, the coins must be free again at once (`broadcastSigned` in `src/lotus-wallet/wallet.ts`, tested in `tests/fee-planning.test.js`).
+
 Exercise both flows against the hosted demo page at [`merchant.html`](merchant.html) (`https://wallet.lotus.net/merchant.html`).
 
 For the isolated local regtest lab, open the [Browser Connect check](http://127.0.0.1:4181/connect.html) and select **Check wallet connection**. The page uses the regtest capture supplied at build time when one is configured. The default build uses the active regtest entry in the [network profile registry](../../docs/lotus/network-profiles/v1.json).

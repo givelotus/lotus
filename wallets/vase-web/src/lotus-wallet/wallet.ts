@@ -3086,11 +3086,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       }
       return result;
     });
-    const broadcastResult = await this.broadcastRawTransaction({
-      txid: signed.txid,
-      rawHex: signed.rawHex,
-      broadcast: params.broadcast,
-    });
+    // The node refuses a call when somebody else was first. Nothing was sent, so the coins come back.
+    const broadcastResult =
+      params.broadcast === false
+        ? await this.broadcastRawTransaction({ ...signed, broadcast: false })
+        : await this.broadcastSigned({ txid: signed.txid, raw: signed.rawHex }, undefined);
     return {
       ...broadcastResult,
       txid: signed.txid,
