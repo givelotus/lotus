@@ -2435,7 +2435,9 @@
     "publishPrefix": "Publicar minha página de links de Cidadão em ",
     "showReceiveAddressLabel": "Mostrar meu endereço de recebimento Lotus vinculado (botões Pagar em XPI e Abrir na Vase)",
     "saving": "Salvando…",
-    "saveButton": "Salvar página de links",
+    "cardGroup": "No seu cartão",
+    "pageGroup": "Na sua página pública",
+    "saveButton": "Salvar cartão e página",
     "openPublicPage": "Abrir minha página pública ↗",
     "status": {
       "savedPublic": "Salvo! Escanear o QR do seu cartão agora abre {url}",

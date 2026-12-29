@@ -280,81 +280,81 @@ onMounted(loadProfile)
         </label>
       </div>
 
-      <fieldset class="cpe-fieldset">
-        <legend>{{ t('citizenProfileEditor.avatarLegend') }}</legend>
-        <LotusTabs class="cpe-seg" :items="avatarTabs" :model-value="avatarMode"
-          :aria-label="t('citizenProfileEditor.avatarSourceAria')" @update:model-value="selectAvatarMode" />
+      <div class="cpe-groups">
+        <section class="cpe-group" aria-labelledby="cpe-card-group">
+          <h4 id="cpe-card-group">{{ t('citizenProfileEditor.cardGroup') }}</h4>
+          <fieldset class="cpe-fieldset">
+            <legend>{{ t('citizenProfileEditor.avatarLegend') }}</legend>
+            <LotusTabs class="cpe-seg" :items="avatarTabs" :model-value="avatarMode"
+              :aria-label="t('citizenProfileEditor.avatarSourceAria')" @update:model-value="selectAvatarMode" />
 
-        <p v-if="avatarMode === 'gravatar'" class="cpe-hint">
-          {{ t('citizenProfileEditor.avatarGravatarHint') }}
-        </p>
+            <p v-if="avatarMode === 'gravatar'" class="cpe-hint">
+              {{ t('citizenProfileEditor.avatarGravatarHint') }}
+            </p>
 
-        <div v-if="avatarMode === 'upload'" class="cpe-upload-row">
-          <div class="cpe-avatar-preview" aria-hidden="true">
-            <img v-if="previewAvatarUrl" :src="previewAvatarUrl" alt="">
-            <img v-else src="/assets/lotus-icon.png" class="cpe-avatar-fallback" alt="">
-          </div>
-          <div class="cpe-upload-controls">
-            <label class="cpe-file-label">
-              {{ t('citizenProfileEditor.avatarChooseFile') }}
-              <input type="file" accept="image/png,image/jpeg,image/webp" @change="onAvatarFile">
-            </label>
-            <p class="cpe-hint">{{ t('citizenProfileEditor.avatarUploadHint') }}</p>
-          </div>
-        </div>
-        <p v-if="avatarError" class="cpe-err" role="alert">{{ avatarError }}</p>
-      </fieldset>
-
-      <fieldset class="cpe-fieldset">
-        <legend>{{ t('citizenProfileEditor.backLegend') }}</legend>
-        <LotusTabs class="cpe-seg" :items="backTabs" :model-value="backMode"
-          :aria-label="t('citizenProfileEditor.backLayoutAria')" @update:model-value="selectBackMode" />
-        <p class="cpe-hint">
-          {{ backMode === 'handout'
-            ? t('citizenProfileEditor.backHandoutHint')
-            : t('citizenProfileEditor.backStandardHint') }}
-        </p>
-      </fieldset>
-
-      <label>
-        <span class="cpe-label-row">
-          <span>{{ t('citizenProfileEditor.taglineLabel') }}</span>
-          <span class="cpe-counter">{{ cardTagline.length }} / 90</span>
-        </span>
-        <input
-          v-model="cardTagline"
-          type="text"
-          maxlength="90"
-          :placeholder="backMode === 'handout' ? t('citizenProfileEditor.taglineHandoutPlaceholder') : t('citizenProfileEditor.taglineStandardPlaceholder')"
-          @input="emitCurrent"
-        >
-      </label>
-
-      <label>{{ t('citizenProfileEditor.bioLabel') }}
-        <textarea v-model="bio" rows="2" maxlength="220" :placeholder="t('citizenProfileEditor.bioPlaceholder')"></textarea>
-      </label>
-
-      <fieldset class="cpe-links">
-        <legend>{{ t('citizenProfileEditor.linksLegend') }}</legend>
-        <div v-for="(item, idx) in links" :key="idx" class="cpe-link-row">
-          <input v-model="item.label" :placeholder="t('citizenProfileEditor.linkLabelPlaceholder')" maxlength="40">
-          <input v-model="item.url" type="url" :placeholder="t('citizenProfileEditor.linkUrlPlaceholder')" maxlength="300">
-          <button type="button" class="cpe-rm" :aria-label="t('citizenProfileEditor.removeLinkAria')" @click="removeLink(idx)">×</button>
-        </div>
-        <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">{{ t('citizenProfileEditor.addLink') }}</button>
-      </fieldset>
-
-      <LotusSwitch :model-value="acceptsXpi" :label="t('citizenProfileEditor.acceptsXpiLabel')"
-        @update:model-value="(v) => { acceptsXpi = v; emitCurrent() }" />
-
-      <LotusSwitch :model-value="showStamps" :label="t('citizenProfileEditor.showStampsLabel')"
-        @update:model-value="(v) => { showStamps = v; emitCurrent() }" />
-
-      <LotusSwitch :model-value="publicEnabled" :label="`${t('citizenProfileEditor.publishPrefix')}lotus.net/citizens/@${handle.trim().replace(/^@/, '').toLowerCase() || 'handle'}`"
-        @update:model-value="(v) => { publicEnabled = v; emitCurrent() }" />
-
-      <LotusSwitch :model-value="showReceiveAddress" :label="t('citizenProfileEditor.showReceiveAddressLabel')"
-        @update:model-value="(v) => { showReceiveAddress = v }" />
+            <div v-if="avatarMode === 'upload'" class="cpe-upload-row">
+              <div class="cpe-avatar-preview" aria-hidden="true">
+                <img v-if="previewAvatarUrl" :src="previewAvatarUrl" alt="">
+                <img v-else src="/assets/lotus-icon.png" class="cpe-avatar-fallback" alt="">
+              </div>
+              <div class="cpe-upload-controls">
+                <label class="cpe-file-label">
+                  {{ t('citizenProfileEditor.avatarChooseFile') }}
+                  <input type="file" accept="image/png,image/jpeg,image/webp" @change="onAvatarFile">
+                </label>
+                <p class="cpe-hint">{{ t('citizenProfileEditor.avatarUploadHint') }}</p>
+              </div>
+            </div>
+            <p v-if="avatarError" class="cpe-err" role="alert">{{ avatarError }}</p>
+          </fieldset>
+          <fieldset class="cpe-fieldset">
+            <legend>{{ t('citizenProfileEditor.backLegend') }}</legend>
+            <LotusTabs class="cpe-seg" :items="backTabs" :model-value="backMode"
+              :aria-label="t('citizenProfileEditor.backLayoutAria')" @update:model-value="selectBackMode" />
+            <p class="cpe-hint">
+              {{ backMode === 'handout'
+                ? t('citizenProfileEditor.backHandoutHint')
+                : t('citizenProfileEditor.backStandardHint') }}
+            </p>
+          </fieldset>
+          <label>
+            <span class="cpe-label-row">
+              <span>{{ t('citizenProfileEditor.taglineLabel') }}</span>
+              <span class="cpe-counter">{{ cardTagline.length }} / 90</span>
+            </span>
+            <input
+              v-model="cardTagline"
+              type="text"
+              maxlength="90"
+              :placeholder="backMode === 'handout' ? t('citizenProfileEditor.taglineHandoutPlaceholder') : t('citizenProfileEditor.taglineStandardPlaceholder')"
+              @input="emitCurrent"
+            >
+          </label>
+          <LotusSwitch :model-value="acceptsXpi" :label="t('citizenProfileEditor.acceptsXpiLabel')"
+            @update:model-value="(v) => { acceptsXpi = v; emitCurrent() }" />
+          <LotusSwitch :model-value="showStamps" :label="t('citizenProfileEditor.showStampsLabel')"
+            @update:model-value="(v) => { showStamps = v; emitCurrent() }" />
+        </section>
+        <section class="cpe-group" aria-labelledby="cpe-page-group">
+          <h4 id="cpe-page-group">{{ t('citizenProfileEditor.pageGroup') }}</h4>
+          <LotusSwitch :model-value="publicEnabled" :label="`${t('citizenProfileEditor.publishPrefix')}lotus.net/citizens/@${handle.trim().replace(/^@/, '').toLowerCase() || 'handle'}`"
+            @update:model-value="(v) => { publicEnabled = v; emitCurrent() }" />
+          <LotusSwitch :model-value="showReceiveAddress" :label="t('citizenProfileEditor.showReceiveAddressLabel')"
+            @update:model-value="(v) => { showReceiveAddress = v }" />
+          <label>{{ t('citizenProfileEditor.bioLabel') }}
+            <textarea v-model="bio" rows="3" maxlength="220" :placeholder="t('citizenProfileEditor.bioPlaceholder')"></textarea>
+          </label>
+          <fieldset class="cpe-links">
+            <legend>{{ t('citizenProfileEditor.linksLegend') }}</legend>
+            <div v-for="(item, idx) in links" :key="idx" class="cpe-link-row">
+              <input v-model="item.label" :placeholder="t('citizenProfileEditor.linkLabelPlaceholder')" maxlength="40">
+              <input v-model="item.url" type="url" :placeholder="t('citizenProfileEditor.linkUrlPlaceholder')" maxlength="300">
+              <button type="button" class="cpe-rm" :aria-label="t('citizenProfileEditor.removeLinkAria')" @click="removeLink(idx)">×</button>
+            </div>
+            <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">{{ t('citizenProfileEditor.addLink') }}</button>
+          </fieldset>
+        </section>
+      </div>
 
       <div class="cpe-actions">
         <LotusButton type="submit" :disabled="saving">{{ saving ? t('citizenProfileEditor.saving') : t('citizenProfileEditor.saveButton') }}</LotusButton>
@@ -370,6 +370,8 @@ onMounted(loadProfile)
 
 <style scoped>
 .cpe {
+  container-type: inline-size;
+  max-inline-size: 67rem;
   margin-block: 1.35rem;
   padding: 1.15rem 1.25rem;
   border: 1px solid #d9cbe0;
@@ -406,7 +408,33 @@ onMounted(loadProfile)
 }
 .cpe-form {
   display: grid;
-  gap: 0.8rem;
+  gap: 1.1rem;
+}
+/* What the card shows, and what the public page shows: side by side when there
+   is room for two readable columns. */
+.cpe-groups {
+  display: grid;
+  gap: 1.1rem;
+}
+@container (width >= 46rem) {
+  .cpe-groups {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cpe-group {
+  display: grid;
+  align-content: start;
+  gap: 1rem;
+  min-inline-size: 0;
+  padding: 1rem;
+  border: 1px solid #dfd2e6;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+.cpe-group h4 {
+  margin: 0;
+  font-size: 0.98rem;
+  color: #361942;
 }
 .cpe-grid {
   display: grid;
@@ -427,6 +455,7 @@ onMounted(loadProfile)
   gap: 0.5rem;
 }
 .cpe-counter {
+  white-space: nowrap;
   font-size: 0.76rem;
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -446,40 +475,24 @@ onMounted(loadProfile)
 }
 .cpe-fieldset,
 .cpe-links {
+  min-inline-size: 0;
   margin: 0;
-  padding: 0.75rem;
-  border: 1px solid #dfd2e6;
-  border-radius: 0.65rem;
+  padding: 0;
+  border: 0;
   display: grid;
   gap: 0.55rem;
 }
 .cpe-fieldset legend,
 .cpe-links legend {
-  padding: 0 0.35rem;
-  font-size: 0.82rem;
+  padding: 0 0 0.4rem;
+  font-size: 0.84rem;
   font-weight: 700;
-  color: #4f3d5c;
+  color: #3a2a44;
 }
 .cpe-seg {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-}
-.cpe-seg-btn {
-  padding: 0.38rem 0.82rem;
-  border: 1.5px solid #cbbad4;
-  border-radius: 999px;
-  background: #fff;
-  color: #362242;
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-.cpe-seg-btn.active {
-  background: var(--purple, #6b0080);
-  border-color: var(--purple, #6b0080);
-  color: #fff;
 }
 .cpe-hint {
   margin: 0;
@@ -527,6 +540,7 @@ onMounted(loadProfile)
   max-width: 100%;
 }
 .cpe-link-row {
+  font-size: 0.84rem;
   display: grid;
   grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.4fr) auto;
   gap: 0.45rem;
@@ -560,12 +574,6 @@ onMounted(loadProfile)
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
-}
-.cpe-form label.cpe-check {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-weight: 600;
 }
 .cpe-actions {
   display: flex;
