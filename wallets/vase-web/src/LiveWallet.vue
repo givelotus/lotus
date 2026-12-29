@@ -157,9 +157,24 @@ const pendingUnbackedSwitch = ref(null);
 const visibleAccountWallets = computed(() =>
   (props.accountWallets ?? []).filter((item) => item && !item.deleted && item.scope?.WalletID),
 );
+function shortAddress(address) {
+  const clean = typeof address === 'string' ? address.trim() : '';
+  if (!clean) return '';
+  if (clean.length <= 20) return clean;
+  return `${clean.slice(0, 10)}…${clean.slice(-6)}`;
+}
 function walletLabel(item) {
   const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
-  return name || 'Default';
+  return name || shortAddress(item?.defaultAddress) || 'Default';
+}
+function walletSubLabel(item) {
+  const name = typeof item?.walletName === 'string' ? item.walletName.trim() : '';
+  const addr = shortAddress(item?.defaultAddress);
+  const parts = [];
+  if (name && addr) parts.push(addr);
+  else if (!addr && item?.scope?.WalletID) parts.push(item.scope.WalletID.slice(0, 8));
+  parts.push(`rev ${item.revision}`);
+  return parts.join(' · ');
 }
 function toggleWalletMenu() {
   walletMenuOpen.value = !walletMenuOpen.value;
@@ -1758,7 +1773,7 @@ function composeScanned(request) {
 
 function handleScannedIntent(intent) {
   if (!intent || busy.value || unresolved.value) return;
-  if (intent.kind === 'connect') {
+  if (intent.kind === 'connect' || intent.kind === 'auth') {
     sendScannerOpen.value = false;
     emit('connect-intent', intent);
   }
@@ -2606,9 +2621,9 @@ onBeforeUnmount(() => {
                   :disabled="walletSwitching"
                   @click="selectWalletFromMenu(item)"
                 >
-                  <span class="wallet-menu-item-text">
+                  <span class="wallet-menu-item-text" :title="item.defaultAddress || item.scope.WalletID">
                     <span class="wallet-menu-item-name">{{ walletLabel(item) }}</span>
-                    <span class="wallet-menu-item-sub">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
+                    <span class="wallet-menu-item-sub">{{ walletSubLabel(item) }}</span>
                   </span>
                   <span v-if="item.scope.WalletID === activeWalletId" class="wallet-menu-badge">Active</span>
                 </button>
@@ -3330,9 +3345,9 @@ onBeforeUnmount(() => {
                 :disabled="walletSwitching || busy || externalBusy"
                 @click="selectWalletFromMenu(item)"
               >
-                <span class="more-row-text">
+                <span class="more-row-text" :title="item.defaultAddress || item.scope.WalletID">
                   <span class="more-row-title">{{ walletLabel(item) }}</span>
-                  <span class="more-row-subtitle">{{ item.scope.WalletID.slice(0, 8) }} · rev {{ item.revision }}</span>
+                  <span class="more-row-subtitle">{{ walletSubLabel(item) }}</span>
                 </span>
                 <span class="more-status-pill">Switch</span>
               </button>

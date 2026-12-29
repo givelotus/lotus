@@ -17,6 +17,79 @@ import {
 import { decodeRecoveryCode } from './recovery-code.js';
 import { createAccountClient } from '../../../sdk/typescript/lotus-account/index.mjs';
 import { selectWalletAccountRealm } from './account-realm.js';
+import { deriveHdPath, deriveHdPrivate, hdPrivateFromSeed } from '@givelotus/nakamoto';
+import {
+  deriveLotusPaymentCodeKeys,
+  encodeLotusPaymentCodeAddress,
+  LOTUS_TESTNET,
+} from '@givelotus/nakamoto/lotus';
+import { LOTUS_ACCOUNT_PATH } from '@givelotus/lotus-wallet';
+import { bindLotusPaymentCodec, lotusXOnlyKey } from './lotus-wallet/network.ts';
+import { lotusMainnetDescriptor } from './lotus-wallet/mainnet-chain.js';
+
+export function shortWalletAddress(address) {
+  const clean = typeof address === 'string' ? address.trim() : '';
+  if (!clean) return '';
+  if (clean.length <= 20) return clean;
+  return `${clean.slice(0, 10)}…${clean.slice(-6)}`;
+}
+
+/**
+ * Deterministically derives a wallet's default receiving address (receive index 0)
+ * and reusable Type-2 payment code from its decrypted master seed. Both private
+ * key trees live encrypted inside the wallet envelope; ephemeral key bytes are
+ * zeroed immediately after derivation.
+ */
+export function deriveWalletPrimaryIdentifiers(seed, chain) {
+  if (!(seed instanceof Uint8Array) || seed.length < 16 || !chain?.ChainID) {
+    return { defaultAddress: '', paymentCode: '' };
+  }
+  const profileId = String(chain.ProfileID || '');
+  const isMainnet = profileId === 'lotus-mainnet' || profileId.includes('mainnet');
+  const genesis = typeof chain.Genesis === 'string' && /^[0-9a-f]{64}$/i.test(chain.Genesis) && !/^0+$/.test(chain.Genesis)
+    ? chain.Genesis
+    : '11'.repeat(32);
+  const descriptor = isMainnet
+    ? lotusMainnetDescriptor('lotus-mainnet', chain.ChainID, genesis)
+    : LOTUS_TESTNET;
+  let defaultAddress = '';
+  let paymentCode = '';
+  try {
+    const master = hdPrivateFromSeed(seed);
+    if (master.ok) {
+      const account = deriveHdPath(master.value, LOTUS_ACCOUNT_PATH);
+      if (account.ok) {
+        const branch = deriveHdPrivate(account.value, 0);
+        if (branch.ok) {
+          const node = deriveHdPrivate(branch.value, 0);
+          if (node.ok) {
+            const secret = Uint8Array.from(node.value.privateKey.bytes);
+            try {
+              const codec = bindLotusPaymentCodec(descriptor);
+              defaultAddress = codec.keyhashDestination(lotusXOnlyKey(secret)).address;
+            } finally {
+              secret.fill(0);
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Non-fatal: fall back to WalletID / Default label if derivation fails.
+  }
+  try {
+    const paymentCodeKeys = deriveLotusPaymentCodeKeys(seed);
+    try {
+      paymentCode = encodeLotusPaymentCodeAddress(descriptor, paymentCodeKeys.code);
+    } finally {
+      paymentCodeKeys.scanSecret?.fill?.(0);
+      paymentCodeKeys.spendSecret?.fill?.(0);
+    }
+  } catch {
+    // Non-fatal: payment code display is optional.
+  }
+  return { defaultAddress, paymentCode };
+}
 
 function accountRealm() {
   return selectWalletAccountRealm(import.meta.env?.VITE_LOTUS_ACCOUNT_REALMS,globalThis.location?.origin);
@@ -102,21 +175,26 @@ export async function inspectCloudWallets(authority, auth, chain, { credential }
     const enriched = [];
     for (const record of chainBackups) {
       if (record.deleted) {
-        enriched.push({ ...record, walletName: '' });
+        enriched.push({ ...record, walletName: '', defaultAddress: '', paymentCode: '' });
         continue;
       }
       let opened = null;
       let walletName = '';
+      let defaultAddress = '';
+      let paymentCode = '';
       try {
         const remote = await api.get(record.scope);
         opened = await unlockWalletEnvelope(remote.scope, remote.envelope, credential);
         walletName = extractWalletNameFromStateBundle(opened.stateBundle);
+        const ids = deriveWalletPrimaryIdentifiers(opened.seed, chain);
+        defaultAddress = ids.defaultAddress;
+        paymentCode = ids.paymentCode;
       } catch {
-        // Non-fatal: keep unnamed fallback if a backup uses another credential or has no state bundle.
+        // Non-fatal: keep fallback if a backup uses another credential or has no state bundle.
       } finally {
         clearUnlocked(opened);
       }
-      enriched.push({ ...record, walletName });
+      enriched.push({ ...record, walletName, defaultAddress, paymentCode });
     }
     return { backups: enriched, previousTestnet };
   }
@@ -422,9 +500,29 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       try {
         const binding={AccountID:auth.accountId,...chain};
         const scope={...binding,WalletID:await deriveAccountWalletId(binding,seed)};
-        const envelope=await createWalletEnvelope(scope,seed,credential);
+        const cleanName=normalizeWalletName(walletName || '');
+        const stateBundle=cleanName ? buildVaseStateBundleBytes({checkpoint,walletName:cleanName}) : undefined;
+        let envelope=await createWalletEnvelope(scope,seed,credential,{stateBundle});
+        let revision=0;
+        let synced=false;
+        if(backupNow) {
+          ensureCurrent();
+          try {
+            const remote=await api.put(scope,0,envelope);
+            const readback=await api.get(scope);
+            if(readback.revision===remote.revision && await walletEnvelopeDigest(readback.envelope)===await walletEnvelopeDigest(envelope)) {
+              envelope=readback.envelope;
+              revision=readback.revision;
+              synced=true;
+            }
+          } catch {
+            // Non-fatal: keep the newly created wallet locally (revision 0) and
+            // auto-backup on next online unlock rather than failing wallet creation.
+          }
+        }
         ensureCurrent();
-        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision:0,synced:false,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
+        opened=await saveAccountWallet(scope,envelope,credential,{slot:checkpoint,expected:null,revision,synced,passkeyCredentials:credential.kind==='webauthn-prf'?[{credentialId:auth.credentialId,publicCredentialId:auth.publicCredentialId}]:[]});
+        if(cleanName) setStoredWalletName(checkpoint,cleanName);
         ensureCurrent();
         return opened;
       } finally {seed.fill(0);}
@@ -436,6 +534,54 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       ensureCurrent();
       opened=await migrateAccountWallet(checkpoint,legacyPassword,scope,credential,legacySeed);
       if(!equalSeed(opened.seed,legacySeed)) throw new Error('Account migration did not preserve the open wallet.');
+      ensureCurrent();
+      if(backupNow) {
+        const migratedRecord=inspectAccountWallet(checkpoint);
+        if(migratedRecord && sameWalletScope(migratedRecord.scope,scope) && migratedRecord.revision===0 && !migratedRecord.deleted) {
+          try {
+            await api.qualify();
+            ensureCurrent();
+            let envelope=migratedRecord.envelope;
+            const localState=collectLocalWalletState(checkpoint);
+            const hasStatePayload=Boolean(localState.walletName)
+              || localState.contactRecords.length > 0 || localState.txNotes.length > 0
+              || localState.pendingGifts.length > 0 || localState.pendingSwaps.length > 0
+              || localState.blockedSenders.length > 0 || Boolean(localState.passwordRecipesVault);
+            if(hasStatePayload) {
+              const stateBytes=buildVaseStateBundleBytes({
+                checkpoint,
+                walletName:localState.walletName,
+                contactRecords:localState.contactRecords,
+                txNotes:localState.txNotes,
+                shippingProfile:localState.shippingProfile,
+                pendingGifts:localState.pendingGifts,
+                pendingSwaps:localState.pendingSwaps,
+                blockedSenders:localState.blockedSenders,
+                preferences:localState.preferences,
+                passwordRecipesVault:localState.passwordRecipesVault,
+              });
+              envelope=await updateWalletEnvelopeState(scope,envelope,opened,stateBytes);
+            }
+            const remote=await api.put(scope,0,envelope);
+            const readback=await api.get(scope);
+            if(readback.revision===remote.revision && await walletEnvelopeDigest(readback.envelope)===await walletEnvelopeDigest(envelope)) {
+              ensureCurrent();
+              const syncedOpened=await saveAccountWallet(scope,readback.envelope,credential,{
+                slot:checkpoint,
+                expected:migratedRecord,
+                revision:readback.revision,
+                synced:true,
+                passkeyCredentials:migratedRecord.passkeyCredentials,
+              });
+              clearUnlocked(opened);
+              opened=syncedOpened;
+            }
+          } catch {
+            // Non-fatal (including 409 if this exact wallet already exists on the
+            // server): preserve the locally migrated wallet untouched.
+          }
+        }
+      }
       ensureCurrent();
       return opened;
     }
@@ -491,7 +637,6 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       return 'Restored the verified server revision '+remote.revision+'.';
     }
     if(action==='backup') {
-      if(!confirm) throw new Error('Choose to back up your encrypted wallet first.');
       await api.qualify();
       ensureCurrent();
       if(walletName !== undefined) {

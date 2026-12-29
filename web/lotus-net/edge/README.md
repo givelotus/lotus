@@ -14,6 +14,10 @@ All Citizens browser API calls go directly to `https://citizens.lotus.net`, and
 all other static pages and assets (docs, specs, updates, images, `/_nuxt/*`)
 bypass the Worker completely and are served directly by Cloudflare Pages.
 
+`/api/member/vase-auth/verify` must stay in the list. Account traffic goes straight to
+`citizens.lotus.net`, but a wallet answering a Sign in with Vase QR code only posts to the
+origin that asked, which is `lotus.net`.
+
 ## Bundling into `.output/public/`
 
 - Automatically runs during `npm run generate` when `LOTUS_PUBLIC_BUILD=1`

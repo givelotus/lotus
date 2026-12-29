@@ -271,7 +271,7 @@ test('canonical node pool origins default per network in hosted mode and remain 
   assert.equal(resolveMiningPoolOrigin({}, { hosted: false }), '');
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet' }),
-    "'self' https://testnet.lotus.net",
+    "'self' https://lotus.net/api/member/vase-auth/verify https://testnet.lotus.net",
   );
   const launched = Object.freeze({
     ...knownNetworks,
@@ -279,7 +279,7 @@ test('canonical node pool origins default per network in hosted mode and remain 
   });
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: 'https://testnet.lotus.net', hosted: true, networks: 'testnet,mainnet', known: launched }),
-    "'self' https://testnet.lotus.net https://mainnet.lotus.net",
+    "'self' https://lotus.net/api/member/vase-auth/verify https://testnet.lotus.net https://mainnet.lotus.net",
   );
   assert.equal(
     connectSrcDirective({ miningPoolOrigin: '', hosted: false, networks: 'testnet' }),

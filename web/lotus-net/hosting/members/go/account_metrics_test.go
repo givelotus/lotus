@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -118,5 +119,88 @@ func TestAccountMetricsPostgreSQL(t *testing.T) {
 	}
 	if strings.Contains(after, "metrics.example.test") || strings.Contains(after, signedIn.String()) {
 		t.Error("the totals name an account")
+	}
+}
+
+// The server runs as a role that owns no tables. After the real migration it
+// must be able to read every count, link Patreon and take a card order.
+func TestRuntimeRoleAfterMigrationPostgreSQL(t *testing.T) {
+	dsn := os.Getenv("LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("Set LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL to a disposable PostgreSQL database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	owner, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.Close()
+	const role = "citizens_stage_api" // the migration accepts only the deployed role names
+	identifier := pgx.Identifier{role}.Sanitize()
+	if _, err := owner.Exec(ctx, "CREATE ROLE "+identifier+" NOLOGIN"); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_, _ = owner.Exec(context.Background(), "DROP OWNED BY "+identifier)
+		_, _ = owner.Exec(context.Background(), "DROP ROLE "+identifier)
+	}()
+	t.Setenv("DATABASE_URL", dsn)
+	t.Setenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE", role)
+	if err := runMigrations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	// Access that production set up before the migration managed grants.
+	if _, err := owner.Exec(ctx, "GRANT USAGE ON SCHEMA citizens TO "+identifier); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"accounts", "sessions", "wallet_links", "newsletter_preferences", "account_mail_queue"} {
+		if _, err := owner.Exec(ctx, "GRANT SELECT, INSERT, UPDATE, DELETE ON "+pgx.Identifier{"citizens", table}.Sanitize()+" TO "+identifier); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		_, err := conn.Exec(ctx, "SET ROLE "+identifier)
+		return err
+	}
+	runtime, err := pgxpool.NewWithConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer runtime.Close()
+
+	for _, metric := range accountMetrics {
+		if _, err := metric.read(ctx, runtime); err != nil {
+			t.Errorf("%s: %v", metric.name, err)
+		}
+	}
+	if !(&signup{pool: runtime}).patreonSchemaReady(ctx) {
+		t.Error("Patreon tables are not readable")
+	}
+	for _, table := range []string{"card_orders", "patreon_links", "patreon_oauth_states"} {
+		var allowed bool
+		if err := owner.QueryRow(ctx, `SELECT bool_and(has_table_privilege($1, $2, p))
+			FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p`, role, "citizens."+table).Scan(&allowed); err != nil || !allowed {
+			t.Errorf("%s: runtime access %v, %v", table, allowed, err)
+		}
+	}
+	tx, err := runtime.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	id := uuid.New()
+	if _, err := tx.Exec(ctx, `INSERT INTO citizens.accounts(id, email, name, password_hash, created_at)
+		VALUES ($1, $2, 'Card Person', 'x', now())`, id, id.String()+"@metrics.example.test"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO citizens.card_orders(account_id, tier_id, edition, pack_size, qr_url,
+		recipient_name, address_line1, city_locality, postal_code, country, next_eligible_at)
+		VALUES ($1, 'steward', 'steward', 50, 'https://lotus.net/', 'Card Person', '1 Test Street', 'Testville', '00000', 'US', now())`, id); err != nil {
+		t.Errorf("card order: %v", err)
 	}
 }

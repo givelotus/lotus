@@ -19,6 +19,13 @@ test('LiveWallet.vue never renders Scanner on History/Ledger and collapses Scann
   assert.match(src, /data-testid="recipient-scan-btn"/);
 });
 
+test('the Send scanner opens a scanned Sign in with Vase code', () => {
+  const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
+  const access = readFileSync(resolve(APP_DIR, 'src/WalletAccess.vue'), 'utf8');
+  assert.match(live, /intent\.kind === 'auth'\) \{\s*sendScannerOpen\.value = false;\s*emit\('connect-intent', intent\);/);
+  assert.match(access, /intent\?\.kind === 'auth'\) \{[\s\S]{0,80}pendingAuthEntry\.value = intent;/);
+});
+
 test('Scanner.vue supports autoStart for single-tap scanning and emits close on cancel', () => {
   const src = readFileSync(resolve(APP_DIR, 'src/Scanner.vue'), 'utf8');
   assert.match(src, /autoStart:\s*\{\s*type:\s*Boolean,\s*default:\s*false\s*\}/);
@@ -112,17 +119,18 @@ test('Offline unlock does not crash inspectMode and LiveWallet shows indexer-off
   assert.match(live, /cachedCheckpointBalanceSnapshot\(props\.checkpoint\)/);
 });
 
-test('AccountWalletPanel displays signed-in Lotus email and stays signed in after backup', () => {
+test('AccountWalletPanel displays signed-in Lotus email, stays signed in after backup, and auto-downloads single backup', () => {
   const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
   assert.match(panel, /data-testid="lotus-signed-in-email"/);
   assert.match(panel, /async function loadSignedInAccount\(\)/);
-  assert.match(panel, /if \(name === 'backup'\)\s*\{[\s\S]*?confirmBackup\.value = false;/);
+  assert.match(panel, /if \(name === 'backup'\)\s*\{[\s\S]*?void loadSignedInAccount\(\);/);
+  assert.match(panel, /availableBackups\.value\.length === 1[\s\S]*?props\.perform\('restore'/);
 });
 
-test('AccountWalletPanel defaults existing unnamed wallets to Default for backwards compatibility', () => {
+test('AccountWalletPanel uses default receiving address in lieu of wallet name and falls back to Default', () => {
   const panel = readFileSync(resolve(APP_DIR, 'src/AccountWalletPanel.vue'), 'utf8');
   assert.match(panel, /const DEFAULT_WALLET_NAME\s*=\s*'Default'/);
   assert.match(panel, /function walletTitle\(item\)/);
-  assert.match(panel, /return name \|\| DEFAULT_WALLET_NAME/);
+  assert.match(panel, /return name \|\| shortWalletAddress\(item\?\.defaultAddress\) \|\| DEFAULT_WALLET_NAME/);
   assert.match(panel, /activeMatch\?\.walletName \|\| DEFAULT_WALLET_NAME/);
 });

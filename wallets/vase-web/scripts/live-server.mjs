@@ -552,6 +552,8 @@ export function connectSrcDirective({
 } = {}) {
   const origins = new Set();
   if (walletRelay) origins.add('wss://relay.lotus.net');
+  // Vase answers a lotus.net sign-in QR code by posting to this one address.
+  if (hosted) origins.add('https://lotus.net/api/member/vase-auth/verify');
   if (miningPoolOrigin) origins.add(miningPoolOrigin);
   if (hosted && !miningPoolDisabled) {
     for (const network of offeredNetworks(networks, known)) {

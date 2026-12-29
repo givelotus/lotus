@@ -361,6 +361,8 @@ func (s *signup) protectVaseVerify(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+const vaseAuthVerifyPath = "/api/member/vase-auth/verify"
+
 func buildVaseAuthQRURL(origin, nonce, issuedAt, expiresAt, action, challengeID string) string {
 	q := url.Values{}
 	q.Set("v", "1")
@@ -371,7 +373,7 @@ func buildVaseAuthQRURL(origin, nonce, issuedAt, expiresAt, action, challengeID 
 	q.Set("expiresAt", expiresAt)
 	q.Set("state", challengeID)
 	q.Set("responseMode", "post")
-	q.Set("callback", origin+"/api/member/vase-auth/verify")
+	q.Set("callback", origin+vaseAuthVerifyPath)
 	return vaseShortAuthOrigin + "/a?" + q.Encode()
 }
 
@@ -391,7 +393,7 @@ func buildVaseAuthWebURL(origin, nonce, issuedAt, expiresAt, action, challengeID
 
 func (s *signup) registerVaseAuth(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/member/vase-auth/challenge", s.protect("POST", s.vaseAuthChallenge))
-	mux.HandleFunc("POST /api/member/vase-auth/verify", s.protectVaseVerify(s.vaseAuthVerify))
+	mux.HandleFunc("POST "+vaseAuthVerifyPath, s.protectVaseVerify(s.vaseAuthVerify))
 	mux.HandleFunc("GET /api/member/vase-auth/status", s.protect("GET", s.vaseAuthStatus))
 }
 

@@ -8,6 +8,7 @@ import 'package:lotus_dart/v2.dart';
 import 'package:pointycastle/digests/sha256.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/utils/payment.dart';
+import 'package:vase/wallet/recovery_material.dart';
 
 /// Normative error codes defined in `docs/lotus/browser-connect.md` §4.1.
 enum BrowserConnectErrorCode {
@@ -911,6 +912,23 @@ Uint8List computeBrowserConnectChallengeDigest({
     ..setRange(tagHash.length, tagHash.length * 2, tagHash)
     ..setRange(tagHash.length * 2, tagHash.length * 2 + challengeBytes.length, challengeBytes);
   return _sha256(preimage);
+}
+
+/// The key this wallet signs in to [origin] with, as in Vase Web. Each site gets
+/// its own, so no site learns a payment key or can match the wallet elsewhere.
+V2KeyPair browserConnectSiteKey(
+  String material,
+  String passphrase,
+  String origin,
+) {
+  final seed = walletSeedBytes(material, passphrase);
+  final site = deriveSlip13AuthKey(seed, origin);
+  seed.fillRange(0, seed.length, 0);
+  try {
+    return V2KeyPair.fromSecret(site.secret);
+  } finally {
+    site.dispose();
+  }
 }
 
 /// Signs the normative BIP-340 tagged hash challenge for `browser-connect-auth/1`.

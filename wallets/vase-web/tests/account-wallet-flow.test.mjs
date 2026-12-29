@@ -288,12 +288,11 @@ test(name+': wallet backup, clean-device restoration and staged rotation preserv
   const seed=opened.seed.slice();
   flow.clearUnlocked(opened);
   const first=local.inspectAccountWallet(slot);
-  assert.equal(first.revision,0);
-  assert.equal(records.size,0,'new wallets are not backed up without consent');
-  await assert.rejects(flow.manageAccountWallet({...base,action:'backup',seed}),/Choose to back up/);
-  assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed,confirm:true}),1);
+  assert.equal(first.revision,1,'new account wallets are automatically backed up and verified on creation');
+  assert.equal(records.size,1,'initial encrypted backup is uploaded on wallet creation');
+  assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed}),2);
   const backed=local.inspectAccountWallet(slot);
-  assert.equal(backed.revision,1);
+  assert.equal(backed.revision,2);
   const legacySeedKey='vase-regtest-disposable-seed:'+slot;
   globalThis.localStorage.setItem(legacySeedKey,Buffer.from(seed).toString('hex'));
   const resumed=await flow.openAccountWallet({...base,action:'unlock'});
@@ -384,7 +383,7 @@ test(name+': wallet backup, clean-device restoration and staged rotation preserv
   const passkeyAuth={accountId,credentialEpoch:2,credentialId:passkeyId,keyEpoch:1,prfKey:passkeySecret.slice()};
   const passkeyOpened=await flow.openAccountWallet({...base,auth:passkeyAuth,credential:flow.walletCredential(passkeyAuth,'webauthn-prf'),action:'unlock'});
   assert.deepEqual(passkeyOpened.seed,seed);flow.clearUnlocked(passkeyOpened);
-  assert.equal(await flow.manageAccountWallet({...newerBase,action:'backup',seed,confirm:true}),3);
+  assert.equal(await flow.manageAccountWallet({...newerBase,action:'backup',seed,confirm:true}),4);
   const latest=records.get(first.scope.WalletID);
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===oldId),false,'retired OPAQUE wrappers are not re-uploaded');
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===passkeyId),true);
@@ -550,8 +549,8 @@ test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys
   const credential=flow.walletCredential(auth,'opaque-export');
   const base={auth,credential,authority,chain,checkpoint:slot,ensureCurrent:()=>{}};
 
-  // 1. Create wallet, enroll passkey, attach full WalletStateBundle in StateCiphertext, and back up at rev 1
-  const created=await flow.openAccountWallet({...base,action:'create'});
+  // 1. Create wallet (explicitly deferring upload with backupNow: false), attach state & passkey, then back up at rev 1
+  const created=await flow.openAccountWallet({...base,action:'create',backupNow:false});
   const seed=created.seed.slice();
   const txid='fe'.repeat(32);
   const giftTxid='dc'.repeat(32);
@@ -685,11 +684,12 @@ test(name+': multiple named wallets can be backed up, listed with decrypted name
    throw new Error('Unexpected URL '+url);
   };
 
-  // 1. Create first wallet and back it up with a human-readable name.
+  // 1. Create first wallet (auto-backed up at rev 1), then name & sync it at rev 2.
   const first=await flow.openAccountWallet({...base,action:'create'});
   const firstSeed=new Uint8Array(first.seed);
   const firstRecord=local.inspectAccountWallet(checkpoint);
-  assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed:firstSeed,confirm:true,walletName:'Main Wallet'}),1);
+  assert.equal(firstRecord.revision,1);
+  assert.equal(await flow.manageAccountWallet({...base,action:'backup',seed:firstSeed,walletName:'Main Wallet'}),2);
   assert.equal(pairing.getStoredWalletName(checkpoint),'Main Wallet');
 
   // 2. Create a second named wallet under the same Lotus account while unlocked.
@@ -700,12 +700,20 @@ test(name+': multiple named wallets can be backed up, listed with decrypted name
   assert.equal(secondRecord.revision,1);
   assert.equal(pairing.getStoredWalletName(checkpoint),'Mining Rig');
 
-  // 3. Listing cloud wallets with credential returns both decrypted names.
+  // 3. Listing cloud wallets with credential returns decrypted names, default addresses, and payment codes.
   const listed=await flow.inspectCloudWallets(authority,auth,chain,{credential});
   assert.equal(listed.backups.length,2);
   const byId=new Map(listed.backups.map(item=>[item.scope.WalletID,item]));
-  assert.equal(byId.get(firstRecord.scope.WalletID)?.walletName,'Main Wallet');
-  assert.equal(byId.get(secondRecord.scope.WalletID)?.walletName,'Mining Rig');
+  const firstListed=byId.get(firstRecord.scope.WalletID);
+  const secondListed=byId.get(secondRecord.scope.WalletID);
+  assert.equal(firstListed?.walletName,'Main Wallet');
+  assert.equal(secondListed?.walletName,'Mining Rig');
+  assert.match(firstListed?.defaultAddress || '', /^txpi1[a-z0-9]+$/);
+  assert.match(secondListed?.defaultAddress || '', /^txpi1[a-z0-9]+$/);
+  assert.notEqual(firstListed?.defaultAddress, secondListed?.defaultAddress);
+  assert.match(firstListed?.paymentCode || '', /^txpi1z[a-z0-9]+$/);
+  assert.match(secondListed?.paymentCode || '', /^txpi1z[a-z0-9]+$/);
+  assert.notEqual(firstListed?.paymentCode, secondListed?.paymentCode);
 
   // 4. Switch back to the first wallet cleanly.
   const switched=await flow.openAccountWallet({

@@ -1154,7 +1154,7 @@ async function changeSponsorRecognition(show) {
 </script>
 
 <template>
-  <main id="content" tabindex="-1" class="article" data-ui-theme="lotus-dark" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
+  <main id="content" tabindex="-1" class="article" :data-ui-theme="publicCitizens && !member ? 'lotus-dark' : undefined" :class="{ 'citizens-console': publicCitizens, 'citizens-auth-screen': publicCitizens && !member }">
     <h1 v-if="!publicCitizens || member">{{ publicCitizens ? 'Citizens' : 'Your Lotus account' }}</h1>
     <p v-if="!publicCitizens && hostedReview">Use this account to take part in Lotus and manage your email preferences.</p>
     <p v-else-if="!publicCitizens">Private pilot. Use a test email and a password you haven’t used anywhere else.</p>
@@ -1191,7 +1191,6 @@ async function changeSponsorRecognition(show) {
             <nav class="citizens-more-list" :aria-label="t('citizensUi.moreTitle')">
               <NuxtLink v-for="[panel, target, label] in secondarySections" :key="panel" :to="target"
                 :aria-current="activePanel === panel ? 'page' : undefined" @click="focusAccountLink($event, target)">{{ label }}</NuxtLink>
-              <NuxtLink to="/citizens/start-lotus/" :aria-current="route.path.startsWith('/citizens/start-lotus') ? 'page' : undefined">{{ t('genesisPage.title') }}</NuxtLink>
               <a :href="vaseWebUrl" target="_blank" rel="noopener noreferrer">Vase</a>
               <a :href="explorerUrl" target="_blank" rel="noopener noreferrer">Explorer</a>
               <button type="button" :disabled="busy" @click="signOut">Sign out</button>
@@ -1207,12 +1206,6 @@ async function changeSponsorRecognition(show) {
               <svg v-else-if="panel === 'membership'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
             </span>
             <span class="nav-label-full">{{ label }}</span>
-          </NuxtLink>
-          <NuxtLink to="/citizens/start-lotus/">
-            <span class="nav-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 11c0 5.5-7 10-7 10z"/></svg>
-            </span>
-            <span class="nav-label-full">{{ t('genesisPage.title') }}</span>
           </NuxtLink>
           <a :href="vaseWebUrl" target="_blank" rel="noopener noreferrer" aria-label="Vase (opens in a new tab)">
             <span class="nav-icon" aria-hidden="true">
@@ -1260,7 +1253,6 @@ async function changeSponsorRecognition(show) {
           <p>{{ t('memberMining.accountHint') }}</p>
           <div class="citizens-hero-actions">
             <NuxtLink :to="miningHash" class="citizens-btn-primary" @click="focusAccountLink($event, miningHash)">Open Mining Pool</NuxtLink>
-            <NuxtLink to="/citizens/start-lotus/" class="citizens-btn-secondary">{{ t('genesisPage.entryLink') }}</NuxtLink>
             <NuxtLink v-if="member.canLinkWallet" :to="walletAddressHash" class="citizens-btn-secondary"
               @click="focusAccountLink($event, walletAddressHash)">Save Vase address</NuxtLink>
             <a class="citizens-btn-secondary" :href="vaseMiningUrl" target="_blank" rel="noopener noreferrer">{{ t('memberMining.openVase') }}</a>

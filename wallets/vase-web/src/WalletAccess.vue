@@ -805,6 +805,11 @@ function returnToConnectSite() {
   });
 }
 function handleScannedConnectIntent(intent) {
+  if (intent?.kind === 'auth') {
+    directAuthError.value = '';
+    pendingAuthEntry.value = intent;
+    return;
+  }
   if (!intent || intent.kind !== 'connect') return;
   relayEntryError.value = '';
   const allowInsecureLocalhost =
@@ -1105,6 +1110,10 @@ const activeWalletName = computed(() => {
   if (activeId) {
     const match = cloudWallets.value.find(row => !row.deleted && row.scope?.WalletID === activeId);
     if (match?.walletName) return match.walletName;
+    if (match?.defaultAddress) {
+      const addr = match.defaultAddress.trim();
+      return addr.length > 20 ? `${addr.slice(0, 10)}…${addr.slice(-6)}` : addr;
+    }
   }
   return 'Default';
 });
@@ -1258,6 +1267,52 @@ function scheduleAccountStateSync() {
   }, 1500);
 }
 
+let lastCloudReconcileAt = 0;
+let cloudReconcileInFlight = false;
+
+async function reconcileCloudAccountState({ force = false } = {}) {
+  const snap = sessionAccountSync;
+  const sess = unlockedAccountSession.value;
+  const activeSeed = seed.value;
+  const rec = accountRecord.value;
+  if (!snap || !sess?.credential || !activeSeed || !rec || rec.deleted) return null;
+  const now = Date.now();
+  if (!force && (cloudReconcileInFlight || now - lastCloudReconcileAt < 30_000)) return null;
+  cloudReconcileInFlight = true;
+  lastCloudReconcileAt = now;
+  try {
+    const { ensureInitialAccountBackup, pullAccountStateFromCloud } = await loadAccountStateSync();
+    const res = rec.revision === 0
+      ? await ensureInitialAccountBackup({
+          auth: snap.auth,
+          authority: snap.authority,
+          chain: snap.chain,
+          checkpoint: snap.checkpoint,
+          seed: activeSeed,
+          dek: snap.dek,
+          credential: sess.credential,
+        })
+      : await pullAccountStateFromCloud({
+          auth: snap.auth,
+          authority: snap.authority,
+          chain: snap.chain,
+          checkpoint: snap.checkpoint,
+          seed: activeSeed,
+          credential: sess.credential,
+        });
+    if (seed.value === activeSeed && (res?.synced || res?.pulled)) {
+      try { inspectMode(); } catch { /* ignore */ }
+      walletNameVersion.value += 1;
+      if (res.synced) void refreshCloudWallets();
+    }
+    return res;
+  } catch {
+    return null;
+  } finally {
+    cloudReconcileInFlight = false;
+  }
+}
+
 async function flushAccountStateSync() {
   if (!sessionAccountSync || !seed.value) return;
   if (stateSyncInFlight) {
@@ -1268,8 +1323,8 @@ async function flushAccountStateSync() {
   const snap = sessionAccountSync;
   const activeSeed = seed.value;
   try {
-    const { syncAccountStateToCloud } = await loadAccountStateSync();
-    await syncAccountStateToCloud({
+    const { syncAccountStateToCloud, pullAccountStateFromCloud } = await loadAccountStateSync();
+    const result = await syncAccountStateToCloud({
       auth: snap.auth,
       authority: snap.authority,
       chain: snap.chain,
@@ -1277,6 +1332,28 @@ async function flushAccountStateSync() {
       seed: activeSeed,
       dek: snap.dek,
     });
+    if (result?.reason === 'conflict' && unlockedAccountSession.value?.credential && seed.value === activeSeed) {
+      const pulled = await pullAccountStateFromCloud({
+        auth: snap.auth,
+        authority: snap.authority,
+        chain: snap.chain,
+        checkpoint: snap.checkpoint,
+        seed: activeSeed,
+        credential: unlockedAccountSession.value.credential,
+      });
+      if (pulled?.pulled && seed.value === activeSeed) {
+        try { inspectMode(); } catch { /* ignore */ }
+        walletNameVersion.value += 1;
+        await syncAccountStateToCloud({
+          auth: snap.auth,
+          authority: snap.authority,
+          chain: snap.chain,
+          checkpoint: snap.checkpoint,
+          seed: activeSeed,
+          dek: snap.dek,
+        });
+      }
+    }
   } catch {
     // Non-fatal: local storage retains all edits; next edit or unlock retries.
   } finally {
@@ -1520,10 +1597,29 @@ async function performAccount(action,args) {
     const task=(async()=>{
       if(action==='migrate') {
         const opened=await openAccountWallet({...base,action,legacySeed:original});
-        clearUnlocked(opened);
-        check();
-        inspectMode();
-        return 'This wallet is now connected to your Lotus account.';
+        try {
+          check();
+          clearSessionAccountSync({ keepAccountSession: true });
+          if (args.auth && args.authority && args.credential) {
+            captureUnlockedAccountSession(args.auth, args.authority, args.credential);
+          }
+          if (args.auth && args.authority && accountChain.value && opened.dek instanceof Uint8Array) {
+            const retained = unlockedAccountSession.value;
+            sessionAccountSync = {
+              auth: retained?.auth ?? args.auth,
+              authority: retained?.authority ?? args.authority,
+              chain: accountChain.value,
+              checkpoint: checkpoint.value,
+              dek: new Uint8Array(opened.dek),
+            };
+          }
+          inspectMode();
+          walletNameVersion.value += 1;
+          void refreshCloudWallets();
+          return 'This wallet is now connected to your Lotus account.';
+        } finally {
+          clearUnlocked(opened);
+        }
       }
       if(action==='switch-wallet' || action==='create-named') {
         cancelPendingApprovals('wallet_switched');
@@ -1580,6 +1676,32 @@ async function performAccount(action,args) {
           captureUnlockedAccountSession(args.auth, args.authority, args.credential);
         }
         void refreshCloudWallets();
+      } else if (action === 'status' && args.auth && args.authority && args.credential) {
+        if (!unlockedAccountSession.value) {
+          captureUnlockedAccountSession(args.auth, args.authority, args.credential);
+        }
+        if (!sessionAccountSync && accountRecord.value && !accountRecord.value.deleted && accountChain.value) {
+          try {
+            const unlockedLocal = await openAccountWallet({ ...base, action: 'unlock' });
+            try {
+              if (unlockedLocal.dek instanceof Uint8Array) {
+                const retained = unlockedAccountSession.value;
+                sessionAccountSync = {
+                  auth: retained?.auth ?? args.auth,
+                  authority: retained?.authority ?? args.authority,
+                  chain: accountChain.value,
+                  checkpoint: checkpoint.value,
+                  dek: new Uint8Array(unlockedLocal.dek),
+                };
+              }
+            } finally {
+              clearUnlocked(unlockedLocal);
+            }
+          } catch {
+            // Non-fatal: status check still succeeds even if local envelope unlock fails.
+          }
+        }
+        void reconcileCloudAccountState({ force: true });
       } else if (action === 'change-password' || action === 'delete-backup') {
         clearUnlockedAccountSession();
       }
@@ -1628,20 +1750,39 @@ async function performAccount(action,args) {
         checkpoint: checkpoint.value,
         dek: new Uint8Array(opened.dek),
       };
-      if (action === 'unlock' && retained?.credential) {
+      if (action === 'unlock' && retained?.credential && accountRecord.value && !accountRecord.value.deleted) {
         const pullSnap = sessionAccountSync;
         const pullSeed = opened.seed;
         const pullCred = retained.credential;
+        const needsInitialBackup = accountRecord.value.revision === 0;
         void loadAccountStateSync()
-          .then(({ pullAccountStateFromCloud }) => pullAccountStateFromCloud({
-            auth: pullSnap.auth,
-            authority: pullSnap.authority,
-            chain: pullSnap.chain,
-            checkpoint: pullSnap.checkpoint,
-            seed: pullSeed,
-            credential: pullCred,
-          }))
-          .then(() => { walletNameVersion.value += 1; })
+          .then(({ ensureInitialAccountBackup, pullAccountStateFromCloud }) => (
+            needsInitialBackup
+              ? ensureInitialAccountBackup({
+                  auth: pullSnap.auth,
+                  authority: pullSnap.authority,
+                  chain: pullSnap.chain,
+                  checkpoint: pullSnap.checkpoint,
+                  seed: pullSeed,
+                  dek: pullSnap.dek,
+                  credential: pullCred,
+                })
+              : pullAccountStateFromCloud({
+                  auth: pullSnap.auth,
+                  authority: pullSnap.authority,
+                  chain: pullSnap.chain,
+                  checkpoint: pullSnap.checkpoint,
+                  seed: pullSeed,
+                  credential: pullCred,
+                })
+          ))
+          .then((res) => {
+            if (res?.synced || res?.pulled) {
+              try { inspectMode(); } catch { /* ignore */ }
+              walletNameVersion.value += 1;
+              if (res.synced) void refreshCloudWallets();
+            }
+          })
           .catch(() => {});
       }
     }
@@ -1818,6 +1959,8 @@ function onVisible() {
     resetTimer();
   } else if (shouldAutoLockOnVisibilityChange({ hidden: false, now: Date.now(), deadline, busy: false })) {
     lock();
+  } else {
+    void reconcileCloudAccountState({ force: false });
   }
 }
 function onPageHide() {
