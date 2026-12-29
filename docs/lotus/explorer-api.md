@@ -213,7 +213,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 | `hashrate_hs` | The `/stats` hashrate as of `time`: the work of the day of blocks up to `through_height` (up to 720) over the time they took. Null while there is less than a day of blocks before it |
 
 - Items are in height order; `time` can go backwards.
-- In the `1h` and `1d` buckets, `hashrate_hs` uses only the blocks inside the bucket, over the time between the first and the last. With few blocks it is far off: two blocks seconds apart give a very high figure. Use `interval=block` to follow hashrate.
+- In the `1h` and `1d` buckets of `/stats/history` and `/price/history`, `hashrate_hs` is the same figure as of the bucket's last block. `/price` reports the `/stats` hashrate.
 
 #### Envelope, paging and errors
 

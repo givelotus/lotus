@@ -222,6 +222,20 @@ func TestBlockPoints(t *testing.T) {
 		}
 	}
 
+	// Hour and day buckets carry the figure of their last block, not one of their own.
+	for _, route := range []string{"/stats/history", "/price/history"} {
+		for interval, want := range map[string][]any{"1h": {nil, first[2].Hashrate, first[4].Hashrate}, "1d": {nil, first[4].Hashrate}} {
+			items, _ := computeRecentHistoryItems(chain(0, 1848, day, day+7200, day+7237), route, interval, rewardShare, nil, nil)
+			got := []any{}
+			for _, item := range items {
+				got = append(got, item.(map[string]any)["hashrate_hs"])
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%s %s: %v, want %v", route, interval, got, want)
+			}
+		}
+	}
+
 	// A timestamp that goes backwards.
 	reversed := all(chain(0, day+100, day))
 	if reversed[2].Time != "86400" || reversed[2].Interval != "-100" || reversed[2].Hashrate != rate(2, day) {

@@ -37,7 +37,7 @@ test('current oracle routes bind verified snapshot and distinguish qualified pay
   const price = await request('/price', 'window_blocks=2');
   assert.equal(price.status, 200);
   assert.equal(price.body.snapshot_token, 'pinned');
-  assert.equal(calls.at(-1), 2);
+  assert.equal(calls.at(-1), 720, 'its hashrate covers a day, whatever the window');
   assert.equal(price.body.data.window_blocks, '2');
   assert.ok(Number(price.body.data.usd_per_xpi) > 0);
   assert.equal(price.body.data.assumptions.reward_basis, 'native_coinbase_payout_share');
@@ -124,7 +124,7 @@ test('durable history validates identity, revision, bounded dates and same-snaps
           bucket_start,first_height:String(i*2+1),last_height:String(i*2+2),first_time:String(Date.parse(bucket_start)/1000),last_time:String(Date.parse(bucket_start)/1000+100),
           block_count:'2',priced_block_count:'2',work_known_blocks:'2',payout_known_blocks:'2',burn_known_blocks:'2',
           expected_work:'262144',gross_coinbase_payout_atoms:'10000000000',explicit_burn_atoms:'2',sum_difficulty_scaled:'2',
-          non_coinbase_tx_count:'1',provisional:false,
+          non_coinbase_tx_count:'1',hashrate_hs:null,provisional:false,
         })),
         ...(interval==='block'?{items:[],points:[{time:String(Date.parse('2026-12-03T07:12:13Z')/1000),from_height:'4',through_height:'4',block_count:'1',avg_difficulty:'1',hashrate_hs:'9',avg_block_interval_secs:'37'}]}:{})};
     }};

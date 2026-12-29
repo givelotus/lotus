@@ -778,6 +778,9 @@ func TestPostgresEconomicMigrationAndReorg(t *testing.T) {
 			t.Fatalf("block point %d: %+v", i, p)
 		}
 	}
+	if first.Items[0].Hashrate != nil || first.Items[1].Hashrate == nil || first.Items[1].Hashrate != perBlock.Points[3].Hashrate {
+		t.Fatalf("bucket hashrate differs from its last block: %+v", first.Items)
+	}
 	// The blocks before a range still count towards its first point.
 	blockQuery.from = time.Unix(testChain()[3].timestamp, 0).UTC().Truncate(time.Hour)
 	if later, err := db.economicHistory(ctx, blockQuery); err != nil || len(later.Points) == 0 || !reflect.DeepEqual(later.Points[len(later.Points)-1], perBlock.Points[3]) {

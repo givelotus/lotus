@@ -74,6 +74,7 @@ type economicBucket struct {
 	GrossCoinbasePayoutAtoms *string `json:"gross_coinbase_payout_atoms"`
 	ExplicitBurnAtoms        *string `json:"explicit_burn_atoms"`
 	SumDifficultyScaled      *string `json:"sum_difficulty_scaled"`
+	Hashrate                 any     `json:"hashrate_hs"` // as of the last block
 	NonCoinbaseTxCount       string  `json:"non_coinbase_tx_count"`
 	Provisional              bool    `json:"provisional"`
 }
@@ -199,7 +200,9 @@ FROM lotus_stats.economic_totals WHERE slot=$1`, v.activeSlot).Scan(&t.BlockCoun
 			return errors.New("economic aggregates do not cover published height")
 		}
 		if q.interval == intervalBlock {
-			result.Points, err = readBlockPoints(ctx, tx, v.activeSlot, q.from.Unix(), q.to.Unix())
+			var blocks []oracleBlockMetric
+			blocks, err = readBlocks(ctx, tx, v.activeSlot, q.from.Unix(), q.to.Unix())
+			result.Points = blockPoints(blocks, q.from.Unix(), q.to.Unix())
 		} else {
 			err = readBuckets(ctx, tx, v.activeSlot, q, now, &result)
 		}
@@ -270,12 +273,27 @@ GROUP BY bucket ORDER BY bucket`, slot, q.from.Unix()/3600, q.to.Unix()/3600, wi
 		bucket.Provisional = !result.Fresh || start.Add(time.Duration(width)*time.Hour).After(now)
 		result.Items = append(result.Items, bucket)
 	}
-	return rows.Err()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	blocks, err := readBlocks(ctx, tx, slot, q.from.Unix(), q.to.Unix())
+	if err != nil {
+		return err
+	}
+	sums := workSums(blocks)
+	for i := range result.Items {
+		last, err := strconv.ParseUint(result.Items[i].LastHeight, 10, 64)
+		if err != nil {
+			return err
+		}
+		result.Items[i].Hashrate = historicHashrate(blocks, sums, int(last-blocks[0].height))
+	}
+	return nil
 }
 
-// readBlockPoints reads the blocks of a time range, and before them the ones the
-// first point's hashrate looks back over.
-func readBlockPoints(ctx context.Context, tx pgx.Tx, slot int16, from, to int64) ([]blockPoint, error) {
+// readBlocks reads the blocks of a time range, and before them the ones the
+// first one's hashrate looks back over.
+func readBlocks(ctx context.Context, tx pgx.Tx, slot int16, from, to int64) ([]oracleBlockMetric, error) {
 	rows, err := tx.Query(ctx, `
 SELECT height,timestamp_seconds,bits FROM lotus_stats.blocks,
  (SELECT min(height) AS low,max(height) AS high FROM lotus_stats.blocks WHERE slot=$1 AND timestamp_seconds>=$2 AND timestamp_seconds<$3) AS shown
@@ -283,14 +301,10 @@ WHERE slot=$1 AND height BETWEEN low-$4::bigint AND high ORDER BY height`, slot,
 	if err != nil {
 		return nil, err
 	}
-	blocks, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (b oracleBlockMetric, err error) {
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (b oracleBlockMetric, err error) {
 		err = row.Scan(&b.height, &b.time, &b.bits)
 		return b, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return blockPoints(blocks, from, to), nil
 }
 
 func (s store) serveEconomic(w http.ResponseWriter, r *http.Request, active chan struct{}) {

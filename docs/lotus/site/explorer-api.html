@@ -757,7 +757,7 @@
 </tbody></table></div>
 <ul>
 <li>Items are in height order; <code>time</code> can go backwards.</li>
-<li>In the <code>1h</code> and <code>1d</code> buckets, <code>hashrate_hs</code> uses only the blocks inside the bucket, over the time between the first and the last. With few blocks it is far off: two blocks seconds apart give a very high figure. Use <code>interval=block</code> to follow hashrate.</li>
+<li>In the <code>1h</code> and <code>1d</code> buckets of <code>/stats/history</code> and <code>/price/history</code>, <code>hashrate_hs</code> is the same figure as of the bucket's last block. <code>/price</code> reports the <code>/stats</code> hashrate.</li>
 </ul>
 <h4 id="envelope-paging-and-errors">Envelope, paging and errors</h4>
 <ul>

@@ -267,6 +267,14 @@ test('block points sit at real block times and use the current hashrate method',
   assert.deepEqual(brief(blockPoints(spaced, 3 * day / 2, 2 * day)), [[String(3 * day / 2), rate(2, day), '43200']]);
   assert.deepEqual(blockPoints(spaced, 3 * day, 4 * day), []);
   assert.equal(blockPoints(spaced).at(-1).hashrate_hs, recentHashrate(spaced, 2 * day), 'the end agrees with the current figure');
+  // Hour and day buckets carry the figure of their last block, not one of their own.
+  const close = chain(0, day / 2, day, day + 7200, day + 7237);
+  const points5 = blockPoints(close);
+  for (const compute of [computeNetworkStatsHistory, computeEnergyPriceHistory]) {
+    const blocks = close.map(b => ({...b, minerRewardAtoms: null, totalSubsidyAtoms: null}));
+    assert.deepEqual(compute(blocks, {interval: '1h'}).map(b => b.hashrate_hs), [null, null, points5[2].hashrate_hs, points5[4].hashrate_hs]);
+    assert.deepEqual(compute(blocks, {interval: '1d'}).map(b => b.hashrate_hs), [null, points5[4].hashrate_hs]);
+  }
   // More blocks than points: runs of the same length, at the last block of each.
   const many = chain(...Array.from({length: 7201}, (_, i) => i * 120)), points = blockPoints(many);
   assert.equal(points.length, 655);

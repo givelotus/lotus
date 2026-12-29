@@ -1223,7 +1223,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 	}
 
 	collected := windowBlocks
-	if route == "/stats" {
+	if route == "/stats" || route == "/price" {
 		collected = oracleMaxWindow // its hashrate covers a day, whatever the window
 	}
 	obs, err := o.collect(ctx, collected)
@@ -1568,18 +1568,9 @@ func buildDurableItems(series economicSeries, ds oracleDataset, route string, ba
 		span := new(big.Int).Add(new(big.Int).Sub(lastH, firstH), big.NewInt(1))
 		contiguous := span.Cmp(count) == 0
 		var avgInterval any
-		var hashrate any
 		if contiguous && elapsed.Sign() > 0 && count.Cmp(big.NewInt(1)) > 0 {
 			cMinus1 := new(big.Int).Sub(count, big.NewInt(1))
 			avgInterval = decimalTextRat(new(big.Rat).SetFrac(elapsed, cMinus1), 24)
-			if work != nil && priced.Cmp(count) == 0 {
-				num := new(big.Int).Add(
-					new(big.Int).Mul(new(big.Int).Mul(big.NewInt(2), work), cMinus1),
-					new(big.Int).Mul(count, elapsed),
-				)
-				den := new(big.Int).Mul(new(big.Int).Mul(big.NewInt(2), count), elapsed)
-				hashrate = new(big.Int).Quo(num, den).String()
-			}
 		}
 		var avgDiff any
 		if diff != nil && count.Sign() > 0 {
@@ -1592,7 +1583,7 @@ func buildDurableItems(series economicSeries, ds oracleDataset, route string, ba
 			"block_count":             b.BlockCount,
 			"provisional":             b.Provisional,
 			"avg_difficulty":          avgDiff,
-			"hashrate_hs":             hashrate,
+			"hashrate_hs":             b.Hashrate,
 			"avg_block_interval_secs": avgInterval,
 			"metric_coverage": map[string]any{
 				"block_count":         b.BlockCount,
@@ -1765,6 +1756,16 @@ func hashrateAt(blocksAsc []oracleBlockMetric, sums []*big.Int, i int, now int64
 	return work.Quo(work, big.NewInt(2*span)).String()
 }
 
+// historicHashrate is recentHashrate as of block i, for history. Without the
+// whole day before it a block has none: the first block or two of a chain would
+// otherwise draw a spike.
+func historicHashrate(blocksAsc []oracleBlockMetric, sums []*big.Int, i int) any {
+	if i < oracleMaxWindow-1 && blocksAsc[0].time > blocksAsc[i].time-86400 {
+		return nil
+	}
+	return hashrateAt(blocksAsc, sums, i, blocksAsc[i].time)
+}
+
 // maxBlockPoints is the most points a block series has. A day at the target
 // block interval has this many blocks, so it shows each one.
 const maxBlockPoints = 720
@@ -1812,6 +1813,7 @@ func blockPoints(blocksAsc []oracleBlockMetric, from, to int64) []blockPoint {
 			FromHeight:    strconv.FormatUint(blocksAsc[start].height, 10),
 			ThroughHeight: strconv.FormatUint(b.height, 10),
 			BlockCount:    strconv.FormatInt(count, 10),
+			Hashrate:      historicHashrate(blocksAsc, sums, i),
 		}
 		difficulty := new(big.Int)
 		for _, covered := range blocksAsc[start : i+1] {
@@ -1820,11 +1822,6 @@ func blockPoints(blocksAsc []oracleBlockMetric, from, to int64) []blockPoint {
 			}
 		}
 		p.Difficulty = decimalTextRat(new(big.Rat).SetFrac(difficulty, new(big.Int).Mul(big.NewInt(count), big.NewInt(difficultyScale))), 24)
-		// Without the whole day before it a block has no hashrate: the first
-		// block or two of a chain would otherwise draw a spike.
-		if i >= oracleMaxWindow-1 || blocksAsc[0].time <= b.time-86400 {
-			p.Hashrate = hashrateAt(blocksAsc, sums, i, b.time)
-		}
 		// Timestamps can go backwards, so an interval can be negative.
 		if previous := max(0, start-1); i > previous {
 			elapsed := big.NewRat(b.time-blocksAsc[previous].time, int64(i-previous))
@@ -1836,6 +1833,13 @@ func blockPoints(blocksAsc []oracleBlockMetric, from, to int64) []blockPoint {
 		points = append(points, p)
 	}
 	return points
+}
+
+func observedUnix(observedAt string, fallback int64) int64 {
+	if at, err := time.Parse(time.RFC3339Nano, observedAt); err == nil {
+		return at.Unix()
+	}
+	return fallback
 }
 
 func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, observedAt string) map[string]any {
@@ -1856,11 +1860,7 @@ func computeNetworkStatsData(blocksAsc []oracleBlockMetric, windowBlocks int, ob
 			avgInterval = fmt.Sprintf("%.2f", float64(span)/float64(len(slice)-1))
 		}
 	}
-	now := tip.time
-	if at, err := time.Parse(time.RFC3339Nano, observedAt); err == nil {
-		now = at.Unix()
-	}
-	hashrate := recentHashrate(blocksAsc, now)
+	hashrate := recentHashrate(blocksAsc, observedUnix(observedAt, tip.time))
 	diffStr := "0"
 	if target, err := compactTarget(tip.bits); err == nil {
 		diffOne, _ := compactTarget(0x1d00ffff)
@@ -1945,19 +1945,6 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 	if ref.energy != nil && priceCount.Sign() > 0 {
 		kwhPerBlock = decimalTextRat(new(big.Rat).Quo(ref.energy, new(big.Rat).SetInt(priceCount)), 24)
 	}
-	var hashrate any
-	if len(slice) >= 2 {
-		span := tip.time - slice[0].time
-		if span > 0 {
-			num := new(big.Int).Mul(totalWork, big.NewInt(int64(len(slice)-1)))
-			den := new(big.Int).Mul(big.NewInt(span), big.NewInt(int64(len(slice))))
-			hashrate = new(big.Int).Quo(
-				new(big.Int).Add(new(big.Int).Mul(big.NewInt(2), num), den),
-				new(big.Int).Mul(big.NewInt(2), den),
-			).String()
-		}
-	}
-
 	var effProfile any = "unavailable"
 	var effVal any
 	if len(ref.efficiencies) == 1 {
@@ -2012,7 +1999,7 @@ func computePriceSnapshotData(blocksAsc []oracleBlockMetric, windowBlocks int, o
 		"usd_per_xpi":               ref.usd,
 		"kwh_per_block":             kwhPerBlock,
 		"expected_hashes_per_block": avgExpected,
-		"hashrate_hs":               hashrate,
+		"hashrate_hs":               recentHashrate(blocksAsc, observedUnix(observedAt, tip.time)),
 		"avg_miner_reward_atoms":    nil,
 		"assumptions": map[string]any{
 			"algorithm":                "BLAKE3",
@@ -2133,13 +2120,15 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 		step = 3600
 	}
 	buckets := make(map[int64][]oracleBlockMetric)
+	sums, hashrates := workSums(blocksAsc), make(map[int64]any) // as of each bucket's last block
 	keys := []int64{}
-	for _, b := range blocksAsc {
+	for i, b := range blocksAsc {
 		bs := (b.time / step) * step
 		if _, ok := buckets[bs]; !ok {
 			keys = append(keys, bs)
 		}
 		buckets[bs] = append(buckets[bs], b)
+		hashrates[bs] = historicHashrate(blocksAsc, sums, i)
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
 	items := make([]any, 0, len(keys))
@@ -2156,7 +2145,7 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 				"through_height":            strconv.FormatUint(list[len(list)-1].height, 10),
 				"block_count":               strconv.Itoa(len(list)),
 				"avg_difficulty":            snap["difficulty"],
-				"hashrate_hs":               snap["hashrate_hs"],
+				"hashrate_hs":               hashrates[bs],
 				"avg_block_interval_secs":   snap["avg_block_interval_secs"],
 				"non_coinbase_tx_count":     act["non_coinbase_tx_count"],
 				"issuance_atoms":            nil,
@@ -2182,7 +2171,7 @@ func computeRecentHistoryItems(blocksAsc []oracleBlockMetric, route, interval st
 				"calculation_inputs":       snap["calculation_inputs"],
 				"avu_per_xpi":              snap["avu_per_xpi"],
 				"usd_per_xpi":              snap["usd_per_xpi"],
-				"hashrate_hs":              snap["hashrate_hs"],
+				"hashrate_hs":              hashrates[bs],
 				"avg_miner_reward_atoms":   nil,
 				"efficiency_j_per_gh":      assump["efficiency_j_per_gh"],
 				"usd_per_kwh":              assump["usd_per_kwh"],
