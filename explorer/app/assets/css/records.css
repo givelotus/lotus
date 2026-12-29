@@ -654,6 +654,8 @@
   color: var(--muted);
 }
 .explorer-records .analytics-observed { min-inline-size: 0; }
+.explorer-records .analytics-footer { display: grid; justify-items: start; gap: .5rem; margin-block: .8rem 0; font-size: .85rem; color: var(--muted); }
+.explorer-records .analytics-footer p { max-inline-size: 75ch; margin: 0; }
 .explorer-records .analytics-card[aria-current="true"] {
   border-color: rgba(244, 114, 182, 0.55);
   background: rgba(232, 93, 153, 0.08);

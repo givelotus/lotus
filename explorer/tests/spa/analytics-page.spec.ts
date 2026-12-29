@@ -38,6 +38,12 @@ describe('chart range changes', () => {
     const wrapper = mount(StatsPage, { global: { plugins: [router] } });
     await vi.waitFor(() => expect(wrapper.find('.analytics-plot-area').attributes('aria-valuemax')).toBe('5'));
     const section = wrapper.findAll('.analytics-panel')[1]!.element;
+    // The page ends with the chart: no dump of the API's fields, only a link to them.
+    const footer = wrapper.find('.analytics-footer');
+    expect(section.nextElementSibling).toBe(footer.element);
+    expect(footer.text()).toBe('Raw data');
+    expect(footer.find('a').attributes('href')).toBe('/api/v1/explorer/stats');
+    expect(wrapper.text()).not.toMatch(/Technical details|Canonical snapshot|Index coverage/);
     expect(wrapper.find('.analytics-hero-label').text()).toBe('Difficulty');
     expect(calls.filter(path => path === '/stats')).toHaveLength(1);
 
