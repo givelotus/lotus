@@ -937,6 +937,24 @@ function trySaveSwapState(swapId, state, patch, { storage, onSaveError }) {
 }
 
 /**
+ * Send a claim. The secret in the claim of the user who started the swap may be public from here
+ * on (`claimMayBeOut`), unless the server says no: an answer that got lost proves nothing.
+ */
+async function broadcastClaim(send, swapId, { storage, onSaveError }) {
+  const swap = getSwapRecord(swapId, { storage });
+  const firstTry = swap?.role === 'initiator' && !swap.claimMayBeOut;
+  const save = (claimMayBeOut) =>
+    firstTry && trySaveSwapState(swapId, swap.state, { claimMayBeOut }, { storage, onSaveError });
+  save(true);
+  try {
+    await send();
+  } catch (err) {
+    if (err?.status >= 400 && err.status < 500 && err.status !== 408) save(false);
+    throw err;
+  }
+}
+
+/**
  * Sign, optionally broadcast, and record a prepared HTLC refund.
  */
 async function executeHtlcRefund(
@@ -1252,6 +1270,7 @@ async function autoClaimCounterpartyLock({
             expectedAmountAtoms: cpTerms.amountAtoms,
             txid: cpTerms.txid,
             vout: cpTerms.vout,
+            includeTipInfo: false,
           })
         : lotusChronik
           ? await inspectLotusHtlcLock({
@@ -1260,6 +1279,7 @@ async function autoClaimCounterpartyLock({
               expectedAmountAtoms: cpTerms.amountAtoms,
               txid: cpTerms.txid,
               vout: cpTerms.vout,
+              includeTipInfo: false,
             })
           : null;
     if (!inspected?.found || !inspected.utxo) {
@@ -1315,7 +1335,7 @@ async function autoClaimCounterpartyLock({
       txid = signed.txid;
       if (broadcast) {
         try {
-          await lotusChronik.broadcastTx(signed.wire);
+          await broadcastClaim(() => lotusChronik.broadcastTx(signed.wire), swap.swapId, { storage, onSaveError });
           broadcasted = true;
         } catch (bcastErr) {
           const prevClaimTxid = swap.pendingClaimTxid ?? swap.claimTxid ?? null;
@@ -1368,7 +1388,7 @@ async function autoClaimCounterpartyLock({
       expectedAmountSats: cpTerms.amountAtoms,
       txid: cpTerms.txid ?? null,
       vout: cpTerms.vout ?? null,
-      includeTipInfo: true,
+      includeTipInfo: false, // a claim needs no clock and no depth
     });
     if (!lockCheck.funded || !lockCheck.utxo) {
       throw new WalletConnectError(
@@ -1391,7 +1411,7 @@ async function autoClaimCounterpartyLock({
     txid = signed.txid;
     if (broadcast) {
       try {
-        await client.broadcastTx(signed.rawTxHex);
+        await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), swap.swapId, { storage, onSaveError });
         broadcasted = true;
       } catch (bcastErr) {
         const prevClaimTxid = swap.pendingClaimTxid ?? swap.claimTxid ?? null;
@@ -2062,11 +2082,37 @@ export async function refundExpiredSwaps({
       // 1b. The user started this swap and has sent their claim, so the secret
       //     is public: until the claim is mined the other side can take both
       //     coins. Send it again whenever it is gone from the chain. A claim
-      //     that the server refused is sent again only while its window is open.
+      //     that never went out carries a secret nobody knows: it is sent only
+      //     for a lock as deep as at the approval, while its window is open. If
+      //     the server's answer got lost, it may be out: then until the other
+      //     side can refund.
       // -------------------------------------------------------------------
       if (!isResponder && swap.counterparty && swap.state !== 'refunded') {
         try {
           let mayClaim = Boolean(swap.pendingClaimTxid ?? swap.claimTxid ?? swap.counterpartyRefundTxid);
+          if (!mayClaim) {
+            // A lock that was spent with our secret, on either chain, shows that it is public.
+            const ours = await inspectHtlcLockAndSpendOnChain({
+              chain: lockChain,
+              lockTxid,
+              lockVout,
+              lotusHtlcRoot: lockRoot,
+              htlcAddress: lockAddr,
+              expectedAmountAtoms: swap.amountAtoms,
+              expectedHashLockHex: swap.hashLockHex,
+              lotusChronik: chronik,
+              makeForeignClient,
+              lotusHtlcHandler,
+            });
+            const theirs = await inspectResponderCounterpartyLock({
+              swap,
+              walletNetwork,
+              makeForeignClient,
+              lotusChronik: chronik,
+              lotusHtlcHandler,
+            });
+            mayClaim = Boolean(ours.preimageHex ?? theirs.onChain.preimageHex);
+          }
           if (!mayClaim) {
             const { initiatorClaim } = computeSwapDeadlines({
               initiatorChain: lockChain,
@@ -2080,7 +2126,21 @@ export async function refundExpiredSwaps({
               lotusChronik: chronik,
               lotusHtlcHandler,
             });
-            mayClaim = isSwapStepOpen(initiatorClaim, clock.medianTimePast);
+            mayClaim = swap.claimMayBeOut
+              ? clock.medianTimePast < swap.counterparty.refundTimeUnix
+              : isSwapStepOpen(initiatorClaim, clock.medianTimePast);
+            if (mayClaim) {
+              await verifyCounterpartyLockOnOwnConnection({
+                counterparty: normalizeCounterpartyTerms(swap.counterparty),
+                expectedHashLockHex: swap.hashLockHex,
+                seed,
+                swapId: swap.swapId,
+                walletNetwork,
+                makeForeignClient,
+                lotusChronik: chronik,
+                lotusHtlcHandler,
+              });
+            }
           }
           if (mayClaim) {
             const receipt = await autoClaimCounterpartyLock({
@@ -3362,7 +3422,7 @@ export async function handleCrossChainRpcRequest(
           });
           txid = signed.txid;
           if (shouldBroadcast) {
-            await lotusChronik.broadcastTx(signed.wire);
+            await broadcastClaim(() => lotusChronik.broadcastTx(signed.wire), swapId, { storage });
             broadcasted = true;
           }
         }
@@ -3422,7 +3482,7 @@ export async function handleCrossChainRpcRequest(
         });
         txid = signed.txid;
         if (shouldBroadcast) {
-          await client.broadcastTx(signed.rawTxHex);
+          await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), swapId, { storage });
           broadcasted = true;
         }
       }

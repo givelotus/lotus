@@ -1073,6 +1073,7 @@ function isExclusiveLotusNativeOutput(rec, expectedRoot) {
  * unspent exclusive-branch output at `root` matching `expectedAmountAtoms`.
  * Uses direct `txid:vout` lookup when known and paginates all Chronik pages
  * so pre-mined dust outputs at `root` can never hide the lock.
+ * A claim needs no clock and no depth: it passes `includeTipInfo: false`.
  */
 export async function inspectLotusHtlcLock({
   chronik,
@@ -1080,6 +1081,7 @@ export async function inspectLotusHtlcLock({
   expectedAmountAtoms,
   txid,
   vout,
+  includeTipInfo = true,
 }) {
   const expectedValue = expectedAmountAtoms !== undefined && expectedAmountAtoms !== null
     ? toBigIntSats(expectedAmountAtoms, 'expectedAmountAtoms')
@@ -1088,7 +1090,9 @@ export async function inspectLotusHtlcLock({
   const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
   const expectedRoot = String(root ?? '').toLowerCase();
 
-  const { height: tipHeight, medianTimePast, status } = await readLotusTipInfo(chronik);
+  const { height: tipHeight, medianTimePast, status } = includeTipInfo
+    ? await readLotusTipInfo(chronik)
+    : { height: 0, medianTimePast: 0, status: await chronik.status() };
 
   const isUnspentLock = (rec) => {
     if (!isExclusiveLotusNativeOutput(rec, expectedRoot)) return false;
@@ -1595,8 +1599,11 @@ export function createForeignChainClient({
     const res = await fetchImpl(url, init);
     if (!res || !res.ok) {
       const detail = res ? (await readResponseText(res).catch(() => '')).trim() : 'no response';
-      throw new Error(
-        `Foreign chain RPC failed (${info.chain} ${init.method || 'GET'} ${path}): ${res?.status ?? 'ERR'}${detail ? ` ${detail}` : ''}`,
+      throw Object.assign(
+        new Error(
+          `Foreign chain RPC failed (${info.chain} ${init.method || 'GET'} ${path}): ${res?.status ?? 'ERR'}${detail ? ` ${detail}` : ''}`,
+        ),
+        { status: res?.status },
       );
     }
     return res;

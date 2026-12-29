@@ -338,6 +338,8 @@ export function mergeSwapRecords(records, { storage = defaultStorage(), replaceW
       continue;
     }
     ledger[raw.swapId] = {
+      // What a copy does not know (an older Vase left out the other side's lock) is never erased.
+      ...local,
       ...stripSecretSwapFields(raw),
       swapId: raw.swapId,
       foreignChain: raw.foreignChain,

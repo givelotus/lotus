@@ -1232,6 +1232,40 @@ test('StateCiphertext bundle round-trips pending swaps without secrets and prese
   assert.deepEqual(parsedLegacy.pendingSwaps, []);
 });
 
+test('A3b: the copy of the swaps in the account keeps the other side\'s lock, the newest open swaps, and never erases what this browser knows', async () => {
+  const checkpoint = 'aa'.repeat(32);
+  const counterparty = {
+    chain: 'lotus', hashLockHex: 'ab'.repeat(32), amountAtoms: '1000000', refundTimeUnix: T_A,
+    senderPubkeyHex: `02${'11'.repeat(32)}`, recipientPubkeyHex: `02${'22'.repeat(32)}`, txid: '33'.repeat(32), vout: 0,
+  };
+  const storage = memoryStorage();
+  // Far more than fits, and a page can add "created" ones at will.
+  const swap = (i, state) => ({
+    swapId: `swap_${i}`, role: 'responder', foreignChain: 'bitcoin', state, createdAtMs: i, updatedAtMs: i,
+    counterparty: { ...counterparty, preimageHex: '55'.repeat(32) }, htlcAddress: 'x'.repeat(300),
+  });
+  const ledger = { swap_0: swap(0, 'responder_locked') };
+  for (let i = 1; i < 1_000; i += 1) ledger[`swap_${i}`] = swap(i, i % 2 ? 'claimed' : 'created');
+  storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
+
+  const bytes = buildVaseStateBundleBytes({ checkpoint, ...collectLocalWalletState(checkpoint, storage), walletName: '€'.repeat(64) });
+  assert.ok(bytes.byteLength <= 256 * 1024 - 16, 'the copy fits in the encrypted envelope');
+  assert.ok(!new TextDecoder().decode(bytes).includes('55'.repeat(32)), 'no secret in the copy');
+  const parsed = parseVaseStateBundleBytes(bytes, checkpoint);
+  assert.equal(parsed.walletName, '€'.repeat(64));
+  assert.equal(parsed.pendingSwaps[0].swapId, 'swap_0', 'A3b copy: the swap with locked money comes first');
+  assert.equal(parsed.pendingSwaps[1].swapId, 'swap_999', 'A3b copy: the newest swap is missing');
+  assert.ok(parsed.pendingSwaps.length > 200, `${parsed.pendingSwaps.length} swaps`);
+  assert.deepEqual(parsed.pendingSwaps[0].counterparty, counterparty);
+
+  // An older Vase on another device sends the swap back without the other side's lock.
+  const { counterparty: _dropped, ...older } = parsed.pendingSwaps[0];
+  await applyVasePairingBundleData(checkpoint, seedAlice, { ...parsed, pendingSwaps: [{ ...older, updatedAtMs: 5 }] }, storage);
+  const kept = getSwapRecord('swap_0', { storage });
+  assert.equal(kept.updatedAtMs, 5);
+  assert.equal(kept.counterparty?.txid, counterparty.txid, 'A3b older copy: the terms of the other side\'s lock were erased');
+});
+
 test('WalletAccess wires CrossChainApproval modal & LiveWallet wires refundExpiredResponderSwaps in periodic sync', async () => {
   const accessSrc = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
   assert.match(accessSrc, /crossChain:\s*\{[\s\S]*?approve:\s*requestCrossChainApproval/);

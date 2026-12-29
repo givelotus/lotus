@@ -71,7 +71,6 @@ const TXID_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const MAX_PAIRED_CONTACTS = 500;
 const MAX_PAIRED_TX_NOTES = 1000;
 const MAX_PAIRED_PENDING_GIFTS = 200;
-const MAX_PAIRED_PENDING_SWAPS = 100;
 const MAX_PAIRED_BLOCKED_SENDERS = 500;
 // Proto3 optional extension field 12 (wire type 2: length-delimited UTF-8 JSON)
 // and field 13 (wire type 2: length-delimited UTF-8 wallet name) appended after
@@ -82,6 +81,8 @@ const WALLET_NAME_PROTO_FIELD = 13;
 const WALLET_NAME_PROTO_TAG = (WALLET_NAME_PROTO_FIELD << 3) | 2;
 const MAX_WALLET_NAME_LENGTH = 64;
 const MAX_STATE_BUNDLE_BYTES = 256 * 1024;
+// Tags, lengths and brackets of both fields, and a wallet name of 64 characters of 4 bytes.
+const SWAPS_AND_NAME_OVERHEAD_BYTES = 32 + 4 * MAX_WALLET_NAME_LENGTH;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const FORBIDDEN_SWAP_SYNC_KEYS = new Set([
   'preimage',
@@ -654,35 +655,50 @@ function encodeProtoVarint(value) {
   return Uint8Array.from(out);
 }
 
+function copySwapFields(raw, nested) {
+  const item = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
+      item[k] = v;
+    } else if (nested && typeof v === 'object' && !Array.isArray(v)) {
+      // The terms of the other side's lock (`counterparty`): without them no device can claim it.
+      item[k] = copySwapFields(v, false);
+    }
+  }
+  return item;
+}
+
 function sanitizePendingSwapRecords(records) {
   if (!Array.isArray(records) || records.length === 0) return [];
   const clean = [];
   for (const raw of records) {
-    if (clean.length >= MAX_PAIRED_PENDING_SWAPS) break;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     if (typeof raw.swapId !== 'string' || !raw.swapId.trim()) continue;
     if (typeof raw.foreignChain !== 'string' || !raw.foreignChain.trim()) continue;
-    const item = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
-      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
-        item[k] = v;
-      }
-    }
-    clean.push(item);
+    clean.push(copySwapFields(raw, true));
   }
   return clean;
 }
 
 function appendPendingSwapsProtoField(baseBytes, pendingSwaps) {
-  const clean = sanitizePendingSwapRecords(pendingSwaps);
-  if (clean.length === 0) return baseBytes;
-  const payload = textEncoder.encode(JSON.stringify(clean));
+  // Swaps with locked money first, then the newest, as many as fit next to the wallet name.
+  const hasMoney = (s) => /_locked$|^counterparty_claimed$/.test(s.state);
+  const ordered = sanitizePendingSwapRecords(pendingSwaps).sort(
+    (a, b) => Number(hasMoney(b)) - Number(hasMoney(a)) || (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0),
+  );
+  let room = MAX_STATE_BUNDLE_BYTES - baseBytes.byteLength - SWAPS_AND_NAME_OVERHEAD_BYTES;
+  const fitting = [];
+  for (const swap of ordered) {
+    const json = JSON.stringify(swap);
+    room -= textEncoder.encode(json).byteLength + 1;
+    if (room < 0) break;
+    fitting.push(json);
+  }
+  if (fitting.length === 0) return baseBytes;
+  const payload = textEncoder.encode(`[${fitting.join(',')}]`);
   const lenBytes = encodeProtoVarint(payload.byteLength);
   const totalLen = baseBytes.byteLength + 1 + lenBytes.byteLength + payload.byteLength;
-  if (totalLen > MAX_STATE_BUNDLE_BYTES) {
-    throw new Error(`WalletStateBundle with pending swaps exceeds ${MAX_STATE_BUNDLE_BYTES} bytes.`);
-  }
   const combined = new Uint8Array(totalLen);
   combined.set(baseBytes, 0);
   combined[baseBytes.byteLength] = PENDING_SWAPS_PROTO_TAG;
