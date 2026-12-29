@@ -1869,6 +1869,7 @@ void main() {
           for (final rules in [toll.root, keep.root, lockRules, oldRules])
             [rules, minter],
         ];
+        const blocksArrive = 'two blocks while the mints are read';
         for (final (label, mint, mintedUnder, wanted) in [
           (
             'a token without rules',
@@ -1923,6 +1924,7 @@ void main() {
             ],
             1,
           ),
+          (blocksArrive, ruledMint, [underKeep, underKeep], 2),
         ]) {
           final asks = mint == ruledMint || wanted == 2;
           final (rules, rulesJson) = asks ? (keep, keepJson) : (toll, tollJson);
@@ -1958,7 +1960,7 @@ void main() {
                     : coin(8000, under),
               ]),
           ];
-          fakeChronik.blocksWhileReadingMints = 2;
+          if (label == blocksArrive) fakeChronik.blocksWhileReadingMints = 2;
           Uint8List? wire;
           late RelayContractCallSummary shown;
           final executor = RelayContractCallExecutor(
