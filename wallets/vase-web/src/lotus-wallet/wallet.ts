@@ -14,7 +14,7 @@ import { lotusMainnetDescriptor } from "./mainnet-chain.js";
 import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   lotusHolderWalletProgram,
-  transferRulesOfTokenCoins,
+  chooseTokenCoins,
 } from "./transfer-rules.js";
 import {
   deriveSlip13Identity,
@@ -2140,18 +2140,24 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
-   * Look up the transfer rules root (e.g. StandardTransferRules) carried by this
-   * wallet's unspent coins of `tokenId`. A copy of the token coin sent by a stranger
-   * does not count: see `transferRulesOfTokenCoins`.
+   * The transfer rules root (e.g. StandardTransferRules) that outputs of `tokenId` carry when this
+   * wallet pays `needed` of it. `planCoFundedInputs` picks the coins by the same rule. A copy of the
+   * token coin sent by a stranger does not count: see `chooseTokenCoins`.
    */
-  async resolveTokenTransferRulesRoot(tokenId: string): Promise<string | undefined> {
+  async resolveTokenTransferRulesRoot(
+    tokenId: string,
+    needed = 0n,
+    fits?: (rules: string | undefined) => boolean
+  ): Promise<string | undefined> {
     const normalized = normalizeTokenIdHex(tokenId);
     // The view that also funds the payment. A cached list can miss the wallet's newest coins and
     // leave only the stranger's.
     const { coins } = await this.readPaymentView();
-    return transferRulesOfTokenCoins(
-      coins.filter((coin) => coin.state === "unspent" && coin.tokenId === normalized)
-    );
+    return chooseTokenCoins(
+      coins.filter((coin) => coin.state === "unspent" && coin.tokenId === normalized),
+      needed,
+      fits
+    ).rules;
   }
 
   /**
@@ -2687,6 +2693,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     readonly deficitAtoms: bigint;
     readonly nativeSurplusAtoms?: bigint;
     readonly tokenDeficits?: ReadonlyMap<string, bigint> | Readonly<Record<string, bigint>>;
+    /** Whether the token outputs of this call can carry these transfer rules. */
+    readonly tokenRulesFit?: (tokenId: string, rules: string | undefined) => boolean;
     readonly allowedTransferRulesRoots?: ReadonlySet<string>;
     readonly feeForShape?: (
       walletInputCount: number,
@@ -2790,31 +2798,25 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     }[] = [];
 
     for (const [tokenId, needed] of deficitEntries) {
-      const tokenCandidates = coins
-        .filter(
+      const { rules: rulesRoot, coins: tokenCandidates } = chooseTokenCoins(
+        coins.filter(
           (coin) =>
             coin.state === "unspent" &&
             coin.tokenId === tokenId &&
-            coin.value > 0n &&
             !params.excludedOutpoints?.has(outpointKey(coin)) &&
             (!coin.transferRulesRoot ||
               coin.transferRulesRoot === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT ||
               Boolean(params.allowedTransferRulesRoots?.has(coin.transferRulesRoot)))
-        )
-        .sort((a, b) => (b.value > a.value ? 1 : b.value < a.value ? -1 : 0));
+        ),
+        needed,
+        (rules) => params.tokenRulesFit?.(tokenId, rules) ?? true
+      );
 
       let tokenTotal = 0n;
-      let rulesRoot: string | undefined;
-      let rulesSeen = false;
       for (const coin of tokenCandidates) {
         if (selectedTokenCoins.length >= maxWalletInputs) break;
         const resolved = resolveWalletCoinMeta(coin);
         if (!resolved) continue;
-        if (rulesSeen && resolved.transferRulesRoot !== rulesRoot) {
-          throw new Error(`Wallet holds token coins with conflicting transfer rules for ${tokenId}.`);
-        }
-        rulesSeen = true;
-        rulesRoot = resolved.transferRulesRoot;
         selectedTokenCoins.push(resolved);
         tokenTotal += resolved.value;
         if (tokenTotal >= needed) break;

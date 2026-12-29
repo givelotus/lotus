@@ -513,8 +513,9 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       { label: 'no rules, 1-atom copy', copy: [stranger, 1n] },
       { label: 'no rules, 1 atom under the standard rules', copy: [R, 1n] },
       { label: 'standard rules, 0-value copy', rules: R, copy: [stranger, 0n] },
+      { label: 'no rules, 2000 atoms under the standard rules', copy: [R, 2_000n], payAll: true },
     ];
-    for (const [i, { label, rules, copy }] of cases.entries()) {
+    for (const [i, { label, rules, copy, payAll }] of cases.entries()) {
       const name = `CopyToken${i}`;
       const token = compileContract(OPEN_MINT_TOKEN_SRC.replace('TestA5Token', name), { contract: name, bindings: {} });
       const tokenId = token.policy.root;
@@ -573,6 +574,15 @@ test('A9 regtest: a stranger\'s copy of a token coin cannot lock the tokens a Va
       const paid = await call({ outputs: [{ value: 3_000n, asset, recipient: friendAddr }] });
       assert.deepEqual(paid.tokenDeltas.map((d) => d.deltaAtoms), [-3_000n], `${label}: the approval shows what the user pays`);
       await call({ outputs: [{ value: 4_000n, asset, recipient: addr }] });
+      if (!payAll) continue;
+      // Own coins of 3000 and 1000 with the stranger's 2000 between them: the user pays the 4000, then the rest.
+      await call({ outputs: [{ value: 1_000n, asset, recipient: addr }] });
+      for (const value of [4_000n, copy[1]]) {
+        const all = await call({ outputs: [{ value, asset, recipient: friendAddr }] }).catch((e) =>
+          assert.fail(`${label}: the user cannot pay ${value} of the own tokens: ${e.message}`),
+        );
+        assert.deepEqual(all.tokenDeltas.map((d) => d.deltaAtoms), [-value], `${label}: the approval shows what the user pays`);
+      }
     }
   } finally {
     for (const wallet of wallets) wallet.dispose?.();

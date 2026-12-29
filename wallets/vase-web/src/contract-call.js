@@ -808,6 +808,7 @@ function computeTransactionAccounting({
   preparedInputs,
   walletCoins,
   allOutputs,
+  walletTokenChange,
   spentContractRoots,
   tokenRulesByTokenId,
   mintedTokenRulesByTokenId,
@@ -950,7 +951,13 @@ function computeTransactionAccounting({
   }
 
   for (const out of allOutputs) {
-    const toWallet = isWalletOwnedCoin(out, ownsRoot, verifiedOutputTokenRules);
+    // The page does not write the wallet's own token change. Under the standard rules it stays the
+    // user's, also when a coin without rules paid part of it.
+    const ownChangeRules =
+      walletTokenChange.includes(out) && out.branches[0] === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT
+        ? new Map([[out.tokenId.toLowerCase(), UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]])
+        : undefined;
+    const toWallet = isWalletOwnedCoin(out, ownsRoot, ownChangeRules ?? verifiedOutputTokenRules);
     const excludedContractRoots = [];
     const tokenRules = out.tokenId
       ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
@@ -1897,13 +1904,34 @@ export async function prepareVerifiedContractCall({
     resolvedMintInputs.some(
       (m) => m.tokenId.toLowerCase() === tid && !toHex(m.scriptBytes).includes(rules),
     );
-  for (const rawOut of intent.outputs ?? []) {
-    const rawAsset = rawOut?.asset ?? rawOut?.tokenId;
-    if (!rawAsset) continue;
-    const tid = parseLotusTokenAsset(rawAsset, caip2).tokenId;
+  const requestedTokenOutputs = (intent.outputs ?? []).flatMap((out) => {
+    const rawAsset = out?.asset ?? out?.tokenId;
+    return rawAsset ? [{ out, tid: parseLotusTokenAsset(rawAsset, caip2).tokenId }] : [];
+  });
+  // Coins under transfer rules can pay only when every output of the token may carry those rules.
+  const tokenRulesFit = (tid, rules) =>
+    !rules ||
+    (!contradictedByThisCall(tid, rules) &&
+      requestedTokenOutputs.every(
+        (o) => o.tid !== tid || !o.out.branches || o.out.branches.some((b) => b.toLowerCase() === rules),
+      ));
+  for (const { out: rawOut, tid } of requestedTokenOutputs) {
     if (!rawOut.branches && rawOut.recipient && !tokenRulesByTokenId.has(tid)) {
       if (typeof wallet.resolveTokenTransferRulesRoot === 'function') {
-        const walletRules = (await wallet.resolveTokenTransferRulesRoot(tid))?.toLowerCase();
+        const requested = requestedTokenOutputs.reduce(
+          (sum, o) => (o.tid === tid ? sum + BigInt(o.out.value) : sum),
+          0n,
+        );
+        const supplied = preparedInputs.reduce(
+          (sum, { coin }) => (coin.tokenId?.toLowerCase() === tid ? sum + coin.value : sum),
+          0n,
+        );
+        const minted = resolvedMintInputs.some((m) => m.tokenId.toLowerCase() === tid);
+        const walletRules = (
+          await wallet.resolveTokenTransferRulesRoot(tid, minted ? 0n : requested - supplied, (rules) =>
+            tokenRulesFit(tid, rules),
+          )
+        )?.toLowerCase();
         if (walletRules && !contradictedByThisCall(tid, walletRules)) {
           tokenRulesByTokenId.set(tid, walletRules);
         }
@@ -2154,6 +2182,7 @@ export async function prepareVerifiedContractCall({
         nativeSurplusAtoms,
         tokenDeficits,
         allowedTransferRulesRoots,
+        tokenRulesFit,
         feeForFundingShape,
         feeForShape: (walletInputCount, hasChange, rate) =>
           feeForFundingShape({
@@ -2546,6 +2575,7 @@ export async function prepareVerifiedContractCall({
     preparedInputs,
     walletCoins: selectedCoins,
     allOutputs: allResolvedOutputs,
+    walletTokenChange: tokenChangeOutputs,
     spentContractRoots: allSpentContractRoots,
     tokenRulesByTokenId,
     mintedTokenRulesByTokenId,

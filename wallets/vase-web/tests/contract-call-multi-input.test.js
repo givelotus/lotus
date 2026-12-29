@@ -1978,3 +1978,98 @@ token Ruled<rules: BranchRoot> {
     assert.deepEqual(got, cases.map(([label, , rules, delta]) => [label, rules, delta]));
   });
 });
+
+// A9 / L6. The same copy with a few atoms in it must not stop the user from paying or buying either.
+test('A stranger\'s small token coin never stops the user from paying, selling or buying', async () => {
+  await withViteModules(async (mods) => {
+    const { contractCallMod, compilerGenericMod } = mods;
+    const { compileContract } = compilerGenericMod;
+    const R = compileContract(STANDARD_TRANSFER_RULES_SOURCE, { contract: 'StandardTransferRules', bindings: {} }).policy.root;
+    const shop = compileContract(
+      'pragma edition "2026.2";\npragma optimizer "v2";\ncontract Shop { function take(n: Int) { require(n > 0); } }',
+      { contract: 'Shop', bindings: {} },
+    );
+    const RULES = `pragma edition "2026.2";
+pragma optimizer "v2";
+contract OwnRules<version: Bytes32> {
+  function transfer() {
+    require(version != bytes32(this.root));
+    for out in tx.outputs { if out.token_id == this.coin.token_id { require(out.requires_branch(this.root)); } }
+  }
+}`;
+    const [oldRules, newRules] = ['01', '02'].map((v) =>
+      compileContract(RULES, { contract: 'OwnRules', bindings: { OwnRules: { version: v.repeat(32) } } }),
+    );
+    const OLD = oldRules.policy.root;
+    const NEW = newRules.policy.root;
+    assert.notEqual(OLD, NEW);
+    const T = 'c7'.repeat(32);
+    const coin = (value, rules) => ({ value, tokenId: T, ...(rules ? { transferRulesRoot: rules } : {}) });
+    const asset = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, T);
+
+    const run = async ({ tokenCoins, value, sell, buyUnder }) => {
+      const shopTxid = 'e2'.repeat(32);
+      const txOutputsByTxid = new Map([
+        [shopTxid, [{ outIdx: 0, value, tokenId: T, branches: [buyUnder, shop.policy.root], paths: [[0, 1]] }]],
+      ]);
+      const f = await createFundedWallet(mods, { nativeCoins: [50_000_000n], tokenCoins, txOutputsByTxid });
+      const prepared = await contractCallMod.prepareVerifiedContractCall({
+        intent: {
+          artifact: shop,
+          method: 'take',
+          ...(buyUnder ? { args: { n: 1 } } : {}),
+          contractInputs: buyUnder
+            ? [
+                {
+                  prevTxid: shopTxid,
+                  prevIndex: 0,
+                  spend: {
+                    path: [0, 1],
+                    witnesses: [
+                      { artifact: newRules, method: 'transfer', args: {} },
+                      { artifact: shop, method: 'take', args: { n: 1 } },
+                    ],
+                  },
+                },
+              ]
+            : [],
+          outputs: [
+            {
+              value,
+              asset,
+              ...(sell
+                ? { branches: [shop.policy.root], paths: [[0]] }
+                : { recipient: buyUnder ? f.firstAddr : f.thirdPartyAddr }),
+            },
+          ],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: f.wallet,
+        originSigner: null,
+        requestingOrigin: 'https://shop.test',
+      });
+      await prepared.execute({ broadcast: true });
+      const tx = decodeLotusTransaction({ ...LOTUS_REGTEST, chainId: f.wallet.chainId }, hexToUint8(f.indexer.broadcasted.at(-1)));
+      return {
+        delta: prepared.summary.tokenDeltas.map((d) => d.deltaAtoms),
+        outputs: tx.outputs
+          .filter((o) => o.tokenId)
+          .map((o) => `${o.value} ${o.branches.length === 1 ? 'none' : uint8ToHex(o.branches[0])}`),
+      };
+    };
+
+    const cases = [
+      ['pay all own coins, 5 atoms came under the standard rules', { value: 603n, tokenCoins: [coin(600n), coin(3n), coin(5n, R)] }, ['603 none'], -603n],
+      ['pay from the smaller coins, the stranger\'s is the largest', { value: 900n, tokenCoins: [coin(601n, R), coin(600n), coin(400n)] }, ['900 none', '100 none'], -900n],
+      ['pay own and received coins together', { value: 1000n, tokenCoins: [coin(600n), coin(500n, R)] }, [`1000 ${R}`, `100 ${R}`], -1000n],
+      ['sell to a contract without rules, the stranger\'s coin is the largest', { value: 50n, sell: true, tokenCoins: [coin(101n, R), coin(100n)] }, ['50 none', '50 none'], -50n],
+      ['buy an upgraded token, own coins under the old and the new rules', { value: 400n, buyUnder: NEW, tokenCoins: [coin(5n, OLD), coin(5n, NEW)] }, [`400 ${NEW}`], 400n],
+    ];
+    const got = [];
+    for (const [label, input] of cases) {
+      const r = await run(input).catch((e) => ({ outputs: [`the user is stopped: ${e.message}`], delta: [undefined] }));
+      got.push([label, r.outputs, r.delta[0]]);
+    }
+    assert.deepEqual(got, cases.map(([label, , outputs, delta]) => [label, outputs, delta]));
+  });
+});

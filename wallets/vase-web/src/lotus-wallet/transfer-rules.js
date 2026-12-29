@@ -6,24 +6,47 @@ export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
   '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
 /**
- * The transfer rules of one token, read from this wallet's own unspent coins of it.
+ * Chooses which of this wallet's coins of one token pay `needed`, and the transfer rules that the
+ * token outputs of the same transaction then carry.
  *
  * Anybody can send the wallet a coin with branches `[stranger, wallet]`: with value 0 for any token,
  * with a real value for a token without rules. Outputs built with that branch would need the
  * stranger's signature. So a coin with value 0 says nothing, and a root other than the standard rules
- * counts only when every coin with a value carries it: real rules are on all coins of their token.
- * When coins with and without the standard rules are mixed, the largest decides, because a payment
- * spends it first.
+ * counts only when the wallet holds no coin without rules or under the standard rules: real rules are
+ * on all coins of their token.
+ *
+ * Coins without rules and coins under the standard rules are both the user's to spend. One kind pays
+ * when it can: first the kind that `fits` the call, then the kind of the largest coin. Together they
+ * pay only under the standard rules, which every output of the token must then carry.
+ *
+ * @template {{ readonly value: bigint, readonly transferRulesRoot?: string }} Coin
+ * @param {readonly Coin[]} coins unspent coins of one token
+ * @param {bigint} [needed]
+ * @param {(rules: string | undefined) => boolean} [fits] whether the outputs of the call can carry these rules
+ * @returns {{ rules: string | undefined, coins: Coin[] }}
  */
-export function transferRulesOfTokenCoins(coins) {
+export function chooseTokenCoins(coins, needed = 0n, fits = () => true) {
   const held = coins
     .filter((coin) => coin.value > 0n)
     .sort((a, b) => (b.value > a.value ? 1 : b.value < a.value ? -1 : 0));
-  const rules = held[0]?.transferRulesRoot;
-  if (held.every((coin) => coin.transferRulesRoot === rules)) return rules;
-  return held.find(
-    ({ transferRulesRoot: r }) => !r || r === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
-  )?.transferRulesRoot;
+  const under = (rules) => ({ rules, coins: held.filter((coin) => coin.transferRulesRoot === rules) });
+  const total = (list) => list.reduce((sum, coin) => sum + coin.value, 0n);
+  const kinds = [...new Set(held.map((coin) => coin.transferRulesRoot))];
+  const plain = kinds.filter((rules) => !rules || rules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT);
+  if (plain.length === 0) {
+    const own = kinds.length > 1 ? kinds.filter(fits) : kinds;
+    return own.length === 1 ? under(own[0]) : { rules: undefined, coins: held };
+  }
+  const choices = [...plain.filter(fits), ...plain.filter((rules) => !fits(rules))].map(under);
+  return (
+    choices.find((choice) => total(choice.coins) >= needed) ??
+    (plain.length === 1
+      ? choices[0]
+      : {
+          rules: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+          coins: held.filter((coin) => plain.includes(coin.transferRulesRoot)),
+        })
+  );
 }
 
 /**
