@@ -98,8 +98,7 @@ async function trySample() {
           placeholder="Paste a txpi1… / xpi1… address or 64-hex branch root"
           hide-bottom-space
         />
-        <details class="branch-advanced">
-          <summary>Advanced: position predicates (AND)</summary>
+        <div>
           <p class="explorer-muted">Roots use the active network's hex order. Each path is an ordered list of zero-based branch positions.</p>
           <UiInput
             v-model="positions"
@@ -108,7 +107,7 @@ async function trySample() {
             label='Position predicates (AND): [{"position":0,"roots":["64 lowercase hex"]}] (numeric or string position)'
             hide-bottom-space
           />
-        </details>
+        </div>
         <div class="branch-options">
           <UiCheckbox v-model="unspent" label="Unspent only" />
           <UiCheckbox v-model="includeBurn" label="Include burns in history" :disabled="unspent" />

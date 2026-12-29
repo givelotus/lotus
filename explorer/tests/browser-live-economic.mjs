@@ -101,9 +101,12 @@ try{
       await slider.focus();
       await page.keyboard.press('End');
       await page.locator('.analytics-popup').first().waitFor();
-      await page.getByText(/View exact data table/).click();
-      await page.getByRole('table',{name:/USD energy-spend reference/}).waitFor();
       await checkWidths('price chart');
+      await page.setViewportSize({width:1440,height:900});
+      await page.locator('.analytics-chart-link').click();
+      await page.waitForURL(/\/charts\/usd\?range=7d$/);
+      await page.getByRole('table',{name:/USD energy-spend reference/}).waitFor();
+      await checkWidths('price chart page');
       await page.setViewportSize({width:1440,height:900});
       await page.getByRole('link',{name:'Network',exact:true}).click();
       await hashrate.waitFor();
@@ -111,9 +114,12 @@ try{
       await page.waitForURL(/\/stats\?metric=hashrate&range=7d$/);
       await historyChart.waitFor();
       await page.getByRole('slider',{name:'Inspect chart point'}).waitFor();
-      await page.getByText(/View exact data table/).click();
-      await page.getByRole('table').waitFor();
       await checkWidths('network chart');
+      await page.setViewportSize({width:1440,height:900});
+      await page.locator('.analytics-chart-link').click();
+      await page.waitForURL(/\/charts\/hashrate\?range=7d$/);
+      await page.getByRole('table').waitFor();
+      await checkWidths('network chart page');
       // Genesis: its outputs are not reward, and its coinbase data is readable.
       await page.goto(base+network+'/block/0');
       await page.locator('dt',{hasText:'Genesis outputs'}).waitFor();
@@ -121,7 +127,6 @@ try{
       await page.getByRole('link',{name:'Genesis transaction'}).click();
       await page.waitForURL(/\/tx\/[0-9a-f]{64}$/);
       await page.locator('[data-testid="tx-hero"] .fact',{hasText:'Fee'}).getByText('Coinbase').waitFor();
-      await page.locator('[data-testid="tx-details"] > summary').click();
       const coinbaseHex=page.locator('[data-testid="tx-details"] .coinbase-data-hex');
       await coinbaseHex.waitFor();
       assert.match(await coinbaseHex.textContent(),/^[0-9a-f]+$/);

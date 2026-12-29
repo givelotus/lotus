@@ -87,12 +87,12 @@ const view = computed(() => {
           </li>
         </ul>
       </UiCard>
-      <details class="explorer-panel explorer-technical record-details" data-testid="status-details">
-        <summary>Details for developers</summary>
+      <section class="explorer-panel explorer-technical record-details" data-testid="status-details">
+        <h3 class="explorer-panel__title">Details for developers</h3>
         <FactList :facts="view.technical" />
         <h4>API limits</h4>
         <FactList :facts="view.limits" />
-      </details>
+      </section>
     </template>
   </div>
 </template>
