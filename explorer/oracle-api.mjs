@@ -199,8 +199,13 @@ export async function oracleRead(source,route,search,verified,signal,testnetRefe
         const range={from:iso(to-day),to:iso(to),interval:'1d',limit:1};
         try{
           const raw=await context.readStats('/api/v1/stats/economic?'+new URLSearchParams({from:range.from,to:range.to,interval:range.interval}),signal);
-          durableSeries(raw,context.identity,observation.snapshot,range);
-          data.accounting={...data.accounting,history_revision:raw.revision,totals:raw.totals??null,scope:'genesis_reconciled_native_facts'};
+          durableSeries(raw,context.identity,observation.snapshot,range,true);
+          if(raw.supply){
+            data.supply=raw.supply;data.rewards=raw.rewards;
+            data.accounting.reason='Supply includes block rewards that cannot be spent yet.';
+          }
+          if(raw.as_of.block_id!==observation.snapshot.tip)data.accounting.history_unavailable=true;
+          else data.accounting={...data.accounting,history_revision:raw.revision,totals:raw.totals??null,scope:'genesis_reconciled_native_facts'};
         }catch(error){
           if(signal.aborted)throw error;
           data.accounting.history_unavailable=true;
@@ -382,7 +387,6 @@ export function unpinnedOracleRead(route, search, observation, context = {}) {
         miner_atoms: null,
         staker_atoms: null,
         treasury_atoms: null,
-        foundation_atoms: null,
         net_issuance_atoms: null,
         burned_fees_atoms: null,
       },

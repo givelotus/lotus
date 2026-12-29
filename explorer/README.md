@@ -65,10 +65,9 @@ window, an unknown category, and documented attribution. A coinbase message
 alone does not establish pool identity. Individual worker shares and estimated
 payouts come from the pool operator and do not follow from public blocks.
 
-Before displaying a V2 supply total, agree on which outputs the figure counts
-and reconcile consensus issuance, burns and any maturity treatment against one
-network and block hash. Show gross issuance and outstanding XPI as separate
-metrics. Keep amounts in exact integer atoms and label testnet data. Estimates
+The supply counts every reward paid, including those too recent to spend, less
+everything burned ([stats/README.md](stats/README.md#supply)). Gross issuance is
+a separate metric. Keep amounts in exact integer atoms and label testnet data. Estimates
 such as network hashrate need a stated work and time window.
 
 ### Mining electricity cost
@@ -501,9 +500,9 @@ returning an estimate over partial data. Current queries use a configurable
 by UTC hour or day and uses snapshot-bound pagination of up to 100 buckets.
 
 Native Chronik provides canonical block work, timestamps, transaction counts
-and native coinbase output amounts. Its public accounting API does not establish
-gross subsidy, fee burns, circulating supply or allocation of payouts to miner,
-staker and treasury roles; those fields are explicitly null. The energy-spend
+and native coinbase output amounts. The statistics database works out subsidy,
+burns and supply from them ([stats/README.md](stats/README.md#supply)); without
+it those fields are null. The energy-spend
 reference divides by half of the qualified native coinbase payout on mainnet
 and the approved public testnet, and names that basis in the response
 (`rewardShare` in [stats/oracle_web.go](stats/oracle_web.go), mirrored by

@@ -100,6 +100,7 @@ test('bounded history uses a pinned cursor rather than dropping older buckets', 
 
 test('durable history validates identity, revision, bounded dates and same-snapshot source vintages',async()=>{
   const identity={profile:'testnet',genesis:hash,signing_chain_id:hash,index_profile_id:hash,block_one:hash};
+  let supply=null, asOf={block_id:tip,height:'4'};
   let revision='1', rateRevision='1', badIdentity=false, sourceFresh=true, sourceAuditSeen=false;
   const sourceRows={electricity:[{id:'1'.repeat(64),series:'electricity',series_id:'EIA-EPM-5.3-US-industrial-monthly',kind:'industrial_retail',region:'US (50 states and DC)',unit:'USD/kWh',value:'0.0952',
     effective_from:'2026-09-01',effective_to:'2026-10-01',first_verified_at:'2026-11-24T00:00:00Z',last_verified_at:'2026-12-01T00:00:00Z',
@@ -116,8 +117,8 @@ test('durable history validates identity, revision, bounded dates and same-snaps
         return sourceEnvelope(url.pathname.split('/').at(-1));
       }
       const from=url.searchParams.get('from'),to=url.searchParams.get('to'),interval=url.searchParams.get('interval');
-      return {...identity,profile:badIdentity?'other':'testnet',from,to,interval,revision,economic_version:'1',source_revision:rateRevision,difficulty_scale:'1000000000000000000',as_of:{block_id:tip,height:'4'},last_observed_source_tip:{block_id:tip,height:'4'},fresh:true,
-        coverage:{complete:true,scope:'canonical_confirmed',from_height:'0',through_height:'4'},timestamp_from:String(Date.parse('2026-12-03T00:00:00Z')/1000),timestamp_through:String(Date.parse('2026-12-04T00:00:00Z')/1000+100),
+      return {...identity,profile:badIdentity?'other':'testnet',from,to,interval,revision,economic_version:'1',source_revision:rateRevision,difficulty_scale:'1000000000000000000',as_of:asOf,last_observed_source_tip:asOf,fresh:true,
+        coverage:{complete:true,scope:'canonical_confirmed',from_height:'0',through_height:asOf.height},timestamp_from:String(Date.parse('2026-12-03T00:00:00Z')/1000),timestamp_through:String(Date.parse('2026-12-04T00:00:00Z')/1000+100),
         totals:{block_count:'5',priced_block_count:'4',work_known_blocks:'4',payout_known_blocks:'4',burn_known_blocks:'5',expected_work:'524288',gross_coinbase_payout_atoms:'20000000000',explicit_burn_atoms:'4',non_coinbase_tx_count:'2'},
         sources:{electricity:sourceEnvelope('electricity'),efficiency:sourceEnvelope('efficiency')},
         items:['2026-12-03T00:00:00Z','2026-12-04T00:00:00Z'].map((bucket_start,i)=>({
@@ -126,7 +127,7 @@ test('durable history validates identity, revision, bounded dates and same-snaps
           expected_work:'262144',gross_coinbase_payout_atoms:'10000000000',explicit_burn_atoms:'2',sum_difficulty_scaled:'2',
           non_coinbase_tx_count:'1',hashrate_hs:null,provisional:false,
         })),
-        ...(interval==='block'?{items:[],points:[{time:String(Date.parse('2026-12-03T07:12:13Z')/1000),from_height:'4',through_height:'4',block_count:'1',avg_difficulty:'1',hashrate_hs:'9',avg_block_interval_secs:'37'}]}:{})};
+        ...(interval==='block'?{items:[],points:[{time:String(Date.parse('2026-12-03T07:12:13Z')/1000),from_height:'4',through_height:'4',block_count:'1',avg_difficulty:'1',hashrate_hs:'9',avg_block_interval_secs:'37'}]}:{}),...supply};
     }};
   async function get(route,query=''){
     const r=await oracleRead(source,route,new URLSearchParams(query),verified,new AbortController().signal,true,context);
@@ -181,6 +182,25 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   assert.equal(sourceAuditSeen,true);
   const known=await get('/price','as_known_at=2026-11-01T00:00:00Z');
   assert.equal(known.body.data.usd_per_xpi,null);
+  supply={items:[]};
+  const unknown=await get('/stats');
+  assert.equal(unknown.body.data.supply.circulating_atoms,null);
+  assert.ok(unknown.body.data.accounting.totals);
+  for(const height of ['4','3']){
+    asOf={block_id:height==='4'?tip:'8'.repeat(64),height};
+    supply={supply:{through_height:height,circulating_atoms:'9',cumulative_burned_atoms:'1',gross_issuance_atoms:'10',annualized_inflation_pct:null},
+      rewards:{height,total_subsidy_atoms:'10',miner_atoms:'7',staker_atoms:'0',treasury_atoms:'2',net_issuance_atoms:'9',burned_fees_atoms:'1',coinbase_payout_atoms:'9'},
+      totals:{block_count:String(+height+1),priced_block_count:height,work_known_blocks:height,payout_known_blocks:height,burn_known_blocks:String(+height+1),expected_work:'1',gross_coinbase_payout_atoms:'1',explicit_burn_atoms:'0',non_coinbase_tx_count:'0'},
+      items:[]};
+    const stats=await get('/stats');
+    validateRoute('/stats',stats.body.data);
+    assert.deepEqual(stats.body.data.supply,supply.supply);
+    assert.deepEqual(stats.body.data.rewards,supply.rewards);
+    // An earlier block's supply stays; its lifetime totals and history wait for the tip.
+    assert.equal('totals' in stats.body.data.accounting,height==='4');
+    assert.equal((await get('/stats/history',query)).status,height==='4'?200:503);
+  }
+  asOf={block_id:tip,height:'4'};supply=null;
   badIdentity=true;
   assert.equal((await get('/price/history',query)).status,503);
 });
