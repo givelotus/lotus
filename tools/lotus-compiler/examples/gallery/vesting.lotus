@@ -4,6 +4,9 @@
 // must stay locked; anyone may pay the rest to the beneficiary's policy. The
 // claim sets the transaction lock to h, so it cannot confirm before block h.
 //
+// The coin at input i pays at output 2 * i and leaves the rest at output
+// 2 * i + 1, so one payment cannot settle two vesting coins of one beneficiary.
+//
 // The views and the claim method call the same helpers, so the amounts a
 // wallet computes are the amounts the script checks, rounding included.
 
@@ -26,14 +29,16 @@ contract LinearVesting<beneficiary: BranchRoot, total: Amount, start: Int, end: 
             }
         }
         require(coins == 1);
-        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
-        require(tx.outputs[0].exclusive_branch(beneficiary));
-        require(tx.outputs[0].token_id == this.coin.token_id);
-        require(tx.outputs[0].value == this.coin.value - locked);
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(beneficiary));
+        require((tx.outputs[pay].flags / 4) % 2 == 0);
+        require(tx.outputs[pay].token_id == this.coin.token_id);
+        require(tx.outputs[pay].value == this.coin.value - locked);
         if locked > 0 {
-            require(tx.outputs[1].continues_branch(this.root));
-            require(tx.outputs[1].token_id == this.coin.token_id);
-            require(tx.outputs[1].value == locked);
+            require(tx.outputs[pay + 1].continues_branch(this.root));
+            require(tx.outputs[pay + 1].token_id == this.coin.token_id);
+            require(tx.outputs[pay + 1].value == locked);
         }
     }
 

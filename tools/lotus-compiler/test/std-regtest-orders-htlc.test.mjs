@@ -712,18 +712,18 @@ test('std royalty transfer rules refuse hidden extra-path royalty payouts on reg
     const [firstBlock] = await rpc('generatetoaddress', coinbaseMaturity + 1, address);
     const [{ transaction: coinbase }] = sdk.decodeLotusBlock(chain, unhex(await rpc('getblock', firstBlock, 0))).transactions;
     const reward = coinbase.outputs[0].value;
-    const unit = reward / 16n;
+    const unit = reward / 20n;
     const coinbaseCoin = { txid: hex(sdk.lotusTransactionIdentities(chain, coinbase).txid), index: 0, coin: native(taker, reward) };
     const fundPlan = await plan([ownNative(taker, coinbaseCoin)], [
       native(stamp, unit),
       native(taker, unit),
-      ...Array.from({ length: 10 }, () => native(taker, unit)),
+      ...Array.from({ length: 14 }, () => native(taker, unit)),
     ]);
     const fund = sign(fundPlan);
     await mine(fund);
     const stampCoin = coinAt(fund, fundPlan, 0);
     const seedCoin = coinAt(fund, fundPlan, 1);
-    const fees = Array.from({ length: 10 }, (_, i) => coinAt(fund, fundPlan, i + 2));
+    const fees = Array.from({ length: 14 }, (_, i) => coinAt(fund, fundPlan, i + 2));
 
     const freeToken = freeTokenContract();
     const freeTokenId = freeToken.policy.root;
@@ -908,5 +908,43 @@ test('std royalty transfer rules refuse hidden extra-path royalty payouts on reg
       [payment], { lock: (60n << 8n) | 1n }));
     await scriptRefusedNamed('G2 LinearVesting hidden payment', await claimAll(hide(native(maker, 2_000_000n))), '0:0');
     await mine(await claimAll(native(maker, 2_000_000n)));
+    fees.shift();
+
+    // One payment never counts for two contracts of one payee, and a worthless token is not a payment.
+    const rules2 = std('std/nft/royalty-transfer-rules', { creator: makerKey, creator_wallet: maker.policy.root, min_royalty_xpi: 200_000n });
+    const meta2 = hex(sha256(utf8('std regtest second collection')));
+    const token2 = std('std/tokens/lrc20', { issuer: makerKey, metadata_hash: meta2, transfer_rules: rules2.policy.root });
+    signerFor.set(token2.policy.root, makerScalar);
+    const item1 = owner => batchHeld(owner, 1n);
+    const item2 = owner => ({ flags: 1, value: 1n, tokenId: token2.policy.root, branches: [rules2.policy.root, owner.policy.root], paths: [[0, 1]] });
+    const sale2 = gallery('fixed-price-sale', 'FixedPriceSale', { owner: makerKey, seller: maker.policy.root, price_num: 9n, price_den: 1n });
+    const loan = gallery('oracle-liquidation', 'Loan', { feed: JUNK_ROOT, debt: 1_000_000n, lender: maker.policy.root, borrower_key: takerKey });
+    signerFor.set(loan.policy.root, takerScalar);
+    const pairPlan = await plan([
+      ownNative(taker, fees.shift()),
+      { kind: 'mint', ...call(batchToken, 'issue', { commitment: unhex(batchMeta), signature: null }) },
+      { kind: 'mint', ...call(token2, 'issue', { commitment: unhex(meta2), signature: null }) },
+      { kind: 'mint', ...call(freeToken, 'issue') },
+    ], [item1(taker), item2(taker), bareFree(sale, 100_000n), bareFree(sale2, 100_000n), bareFree(taker, 1_000_000n), native(loan, 1_000_000n)]);
+    const pair = sign(pairPlan);
+    await mine(pair);
+    const at = index => coinAt(pair, pairPlan, index);
+
+    const royaltyMove = (artifact, index) => spend(at(index), call(artifact, 'transfer_with_royalty'), call(taker, 'spend', { signature: null }));
+    const twoCollections = async outputs => sign(await plan([royaltyMove(royaltyRules, 0), royaltyMove(rules2, 1), ownNative(taker, fees[0])], outputs));
+    await scriptRefusedNamed('R10 two collections, one royalty', await twoCollections([item1(taker), item2(taker), native(maker, 200_000n)]), '0:0');
+    await mine(await twoCollections([item1(taker), native(maker, 100_000n), item2(taker), native(maker, 200_000n)]));
+    fees.shift();
+
+    const buyBoth = async outputs => sign(await plan([
+      spend(at(2), call(sale, 'buy', { tokens: 100_000n })), spend(at(3), call(sale2, 'buy', { tokens: 100_000n })), ownNative(taker, fees[0]),
+    ], outputs));
+    await scriptRefusedNamed('G3 two sales, one payment', await buyBoth([native(maker, 1_000_000n), bareFree(taker, 200_000n), native(taker, 10_000n)]), '1:0');
+    await mine(await buyBoth([native(maker, 1_000_000n), bareFree(taker, 100_000n), native(maker, 900_000n), bareFree(taker, 100_000n)]));
+    fees.shift();
+
+    const repay = async (payment, ...coins) => sign(await plan([spend(at(5), call(loan, 'repay', { signature: null })), ...coins, ownNative(taker, fees[0])], [payment]));
+    await scriptRefusedNamed('G4 loan repaid in a worthless token', await repay(bareFree(maker, 1_000_000n), ownNative(taker, at(4))), '0:0');
+    await mine(await repay(native(maker, 1_000_000n)));
   }),
 );

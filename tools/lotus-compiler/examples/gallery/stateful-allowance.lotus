@@ -133,6 +133,7 @@ contract StatefulAllowance<spender: PublicKey, recipient: ContractRootHash, per_
                 payments += 1;
                 require(output.branch_count() == 1 && output.path_count() == 1);
                 require(output.exclusive_branch(recipient));
+                require((output.flags / 4) % 2 == 0);
                 require(output.value >= amount);
                 require(amount >= output.value);
             }

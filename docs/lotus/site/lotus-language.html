@@ -2422,9 +2422,11 @@ contract TokenRules implements InlineStatefulTransferRules {
 
 contract Sale&lt;seller: BranchRoot, price_num: Int, price_den: Int&gt; {
     function buy(tokens: Amount) {
-        require(tx.outputs[0].branch_count() == 1 &amp;&amp; tx.outputs[0].path_count() == 1);
-        require(tx.outputs[0].exclusive_branch(seller));
-        require(tx.outputs[0].value &gt;= cost(tokens, price_num, price_den));
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].flags == 0);
+        require(tx.outputs[pay].branch_count() == 1 &amp;&amp; tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(seller));
+        require(tx.outputs[pay].value &gt;= cost(tokens, price_num, price_den));
     }
 
     view quote(tokens: Amount): Amount {
@@ -2432,6 +2434,7 @@ contract Sale&lt;seller: BranchRoot, price_num: Int, price_den: Int&gt; {
     }
 }</code></pre>
 <ul>
+<li><strong>A payment check names four things.</strong> The asset (<code>flags == 0</code> is plain XPI; otherwise anyone can pay in a worthless token), the payee, the exact shape (one branch, one path), and the output's place: <code>2 * this.input_index</code> gives every input its own output, so one payment cannot settle two contracts of one payee.</li>
 <li><strong>One formula.</strong> <code>buy</code> and <code>quote</code> call the same helper, so both scripts contain the same lowered opcodes and the quote has the script's rounding. Put any formula a view shares with a method in a top-level <code>function</code>.</li>
 <li><strong>Nothing calls a view.</strong> A method, a helper or another view that calls one is rejected (<code>E0426</code>).</li>
 <li><strong>Inputs are parameters.</strong> A view reads its parameters and the constructor values, nothing else. Pass what the wallet knows (the coin's value, its decoded state, the height or time the spend will lock to, a signed oracle message) as parameters. A view whose script would read the transaction, a coin, a signature, a lock or the clock is rejected (<code>E0427</code>); there is no network access.</li>
@@ -2885,51 +2888,61 @@ token UniqueNFT&lt;
 <p>Acyclic bounded NFT collection (<code>seed -&gt; AuthorityToken -&gt; NFTCollectionMint -&gt; NFTCollectionAuthority</code>). The authority coin carries the singleton <code>AuthorityToken</code> (<code>value == 1</code>), starts with zero state (<code>prev_count = 0</code>), enforces 1-item-per-mint via <code>tx_token_balance</code>, and advances state via <code>continue_stateful_coin</code> (<code>ENFORCEOUTPUT</code> state_mode 1). <code>NFTCollectionMint</code> authorizes minting on <code>authority_token</code> being an input and enforces <code>value == 1</code> plus <code>transfer_rules</code> on minted outputs.</p>
 <p>See <code>tools/lotus-compiler/std/nft/nft-collection.lotus</code>.</p>
 <h4 id="13-royaltytransferrules">13. <code>RoyaltyTransferRules</code></h4>
-<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of one creator share the rules root) to prevent multi-input batching bypasses, and requires <code>out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path. An output to <code>creator_wallet</code> that another contract in the same transaction also requires, such as an <code>IndexedLimitOrder</code> maker payout, counts for both: a creator who sells through orders should set <code>maker_payout</code> to another wallet.</p>
+<p>Creator-royalty transfer covenant (distinct <code>BranchRoot</code> from <code>StandardTransferRules</code> so wallets display the royalty obligation transparently). Scales the required native XPI royalty by <code>same_in</code> (the number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of one creator share the rules root) to prevent multi-input batching bypasses, and requires <code>out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet)</code> so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path. A royalty counts only at an output that belongs to an input under these rules: in a transaction with <code>n</code> inputs, outputs <code>2*i</code>, <code>2*i+1</code> (the <code>IndexedLimitOrder</code> layout) and <code>2*n+i</code> belong to input <code>i</code>. So one output is never also the royalty of another collection of the same creator, or the price of an order. When the creator sells such an NFT through an order that pays <code>creator_wallet</code>, the price includes the royalty.</p>
 <pre><code class="language-lotus">pragma edition &quot;2026.2&quot;;
 pragma optimizer &quot;v2&quot;;
 
 // Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
-contract RoyaltyTransferRules&lt;
-    creator: PublicKey,
-    creator_wallet: BranchRoot,
-    min_royalty_xpi: Amount
-&gt; {
-    function transfer_with_royalty() {
-        // Count every spend input under these rules, whatever its token id, so batching N items
-        // cannot bypass paying N * min_royalty_xpi (also satisfies lint W0701).
-        same_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend &amp;&amp; inp.requires_branch(this.root) {
-                same_in += 1;
-            }
-        }
-        require(same_in &gt;= 1);
-
-        royalty_paid = 0;
-        for out in tx.outputs {
-            if out.token_id == this.coin.token_id {
-                require(out.requires_branch(this.root));
-                require(!out.exclusive_branch(this.root));
-            }
-            // Native XPI (flags == 0) paid solely to [creator_wallet] / [[0]] (no extra branches/paths).
-            if out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet) {
-                royalty_paid += out.value;
-            }
-        }
-        require(royalty_paid &gt;= same_in * min_royalty_xpi);
+// Requires a plain single-branch, single-path native XPI royalty to `creator_wallet` scaled by the
+// number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of
+// one creator have different token ids and the same rules root, and each owes its own royalty.
+// A royalty counts only at an output that belongs to an input under these rules (see below), so one
+// output is never also the royalty of another collection or the price of someone&#x27;s order. When the
+// creator sells such an NFT through an order paid to `creator_wallet`, the price includes the royalty.
+contract RoyaltyTransferRules&lt;creator: PublicKey, creator_wallet: ContractRootHash, min_royalty_xpi: Amount&gt; {
+  function transfer_with_royalty() {
+    inputs = 0;
+    same_in = 0;
+    for inp in tx.inputs {
+      inputs += 1;
+      if inp.is_spend &amp;&amp; inp.requires_branch(this.root) {
+        same_in += 1;
+      }
     }
-
-    function creator_exempt_transfer(creator_sig: Signature) {
-        // Optional creator-signed exemption (e.g., primary distribution or migration).
-        require(checksig(creator_sig, creator));
-        for out in tx.outputs {
-            if out.token_id == this.coin.token_id {
-                require(out.requires_branch(this.root));
-                require(!out.exclusive_branch(this.root));
-            }
+    require(same_in &gt;= 1);
+    // Which input an output belongs to: outputs 2*i and 2*i+1 to input i (the layout of the std limit
+    // order), and output 2*inputs+i again to input i.
+    k = 0;
+    owner = 0;
+    royalty_paid = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+      if out.flags == 0 &amp;&amp; out.branch_count() == 1 &amp;&amp; out.path_count() == 1 &amp;&amp; out.exclusive_branch(creator_wallet) {
+        owner = k / 2;
+        if k &gt;= 2 * inputs { owner = k - 2 * inputs; }
+        if owner &lt; inputs {
+          if tx.inputs[owner].is_spend &amp;&amp; tx.inputs[owner].requires_branch(this.root) {
+            royalty_paid += out.value;
+          }
         }
+      }
+      k += 1;
     }
+    require(royalty_paid &gt;= same_in * min_royalty_xpi);
+  }
+
+  function creator_exempt_transfer(creator_sig: Signature) {
+    require(checksig(creator_sig, creator));
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+    }
+  }
 }</code></pre>
 <hr/>
 <h3 id="8-4-defi-primitives">8.4 DeFi Primitives</h3>

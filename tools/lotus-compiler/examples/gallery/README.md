@@ -66,6 +66,11 @@ direct Hashlock example, showing that the helper is copied into its caller.
 | `oracle-price.lotus` | An oracle's price coin read without spending it (`tx.reads`). The contract authenticates the coin by its token id, which only the oracle can mint, then settles a binary option on the price the coin carries. A forged coin is refused by its token id, and a superseded (spent) price coin cannot be read, so a stale price is refused (`test/oracle-gallery.test.mjs`). |
 | `oracle-liquidation.lotus` | A loan liquidated on the oracle's current price coin rather than a signed price: a day-old signed price could be replayed, but a replaced price coin is spent and unreadable, so the stale price is refused. |
 
+The contracts that pay someone (`limit-order`, `fixed-price-sale`, `vesting`, `oracle-price`,
+`oracle-liquidation`) read the payment for input `i` at output `2 * i`, as the std limit order does, and
+check its asset and exact shape. `test/hidden-payment.test.mjs` tries the hidden, worthless, stamped and
+shared payments.
+
 The fungible token gallery can also be generated on its own:
 
 ```sh

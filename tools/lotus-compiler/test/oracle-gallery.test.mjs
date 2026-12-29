@@ -108,9 +108,9 @@ test('a price option settles on the oracle\'s current price coin', () => {
   chain.restore(snap);
   // The settler cannot pick the price: a price other than the coin's fails,
   // and paying the losing side fails.
-  expectReject(settle(90n, bob), /PriceOption\.settle \(<source>:39:/); // the price check
+  expectReject(settle(90n, bob), /PriceOption\.settle \(<source>:40:/); // the price check
   chain.restore(snap);
-  expectReject(settle(120n, bob), /PriceOption\.settle \(<source>:43:/); // the payout
+  expectReject(settle(120n, bob), /PriceOption\.settle \(<source>:47:/); // the payout
   chain.restore(snap);
   // Without a read there is no price.
   expectReject(settle(120n, alice, []), /read index out of range/);
@@ -131,7 +131,7 @@ test('a forged price coin is refused by its token id', () => {
     const snap = chain.snapshot();
     expectReject(chain.call({
       artifact, method: 'settle', utxo: coin, args: { price: 50n }, outputs: [bob.output(995_000n)], payer: mallory, reads: [forged],
-    }), /PriceOption\.settle \(<source>:38:/); // the token id check
+    }), /PriceOption\.settle \(<source>:39:/); // the token id check
     chain.restore(snap);
   }
   // Nor can she mint the oracle's feed token.
@@ -189,10 +189,10 @@ test('loan liquidation reads the current price, and a stale price is refused', (
   expectReject(liquidate(1_000_000n, [old]), /read coin missing/);
   chain.restore(snap);
   // At the current price the loan is healthy.
-  expectReject(liquidate(2_000_000n, [current]), /Loan\.liquidate \(<source>:26:/);
+  expectReject(liquidate(2_000_000n, [current]), /Loan\.liquidate \(<source>:29:/);
   chain.restore(snap);
   // Nor can the liquidator claim the low price against the current coin.
-  expectReject(liquidate(1_000_000n, [current]), /Loan\.liquidate \(<source>:24:/);
+  expectReject(liquidate(1_000_000n, [current]), /Loan\.liquidate \(<source>:27:/);
   chain.restore(snap);
   // The borrower may still repay.
   expectSuccess(chain.call({

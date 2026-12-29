@@ -13,6 +13,9 @@ pragma optimizer "v2";
 //
 // The token id authenticates the price coin: anyone can copy its other fields,
 // but only the oracle can mint the feed token.
+//
+// The loan at input i pays the lender at output 2 * i: the collateral itself on
+// liquidation, plain XPI on repayment. One payment cannot settle two loans.
 
 function price_commitment(price: Int): Bytes32 {
     return bytes32(state_hash(num2bin(price, 16)));
@@ -24,15 +27,20 @@ contract Loan<feed: TokenId, debt: Int, lender: BranchRoot, borrower_key: Public
         require(tx.reads[0].branch(1) == price_commitment(price));
         // The collateral's worth (atoms * price / 1e6) is below 1.5 * debt.
         require(this.coin.value * price * 2 < debt * 3 * 1000000);
-        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
-        require(tx.outputs[0].exclusive_branch(lender));
-        require(tx.outputs[0].value >= this.coin.value - 10000);
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].token_id == this.coin.token_id);
+        require((tx.outputs[pay].flags / 4) % 2 == 0);
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(lender));
+        require(tx.outputs[pay].value >= this.coin.value - 10000);
     }
 
     function repay(signature: Signature) {
         require(checksig(signature, borrower_key));
-        require(tx.outputs[0].branch_count() == 1 && tx.outputs[0].path_count() == 1);
-        require(tx.outputs[0].exclusive_branch(lender));
-        require(tx.outputs[0].value >= debt);
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].flags == 0);
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(lender));
+        require(tx.outputs[pay].value >= debt);
     }
 }

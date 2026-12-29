@@ -9,7 +9,8 @@ pragma optimizer "v2";
 // Both pool reserve UTXOs carry `[AtomicDexPool, token_rules]` with mandatory
 // path `[[0, 1]]`. Reserves are read directly from consensus-enforced UTXO
 // values, and the constant-product invariant is checked with full 256-bit
-// `mul128_wide` arithmetic.
+// `mul128_wide` arithmetic. A new reserve coin has exactly those two branches: a
+// third one would let whoever added it hold the pool to ransom.
 
 contract DexUserWallet<owner: PublicKey> {
     function spend(signature: Signature) {
@@ -55,12 +56,14 @@ contract AtomicDexPool<
         new_b = 0;
         for output in tx.outputs {
             if output.token_id == token_a && output.requires_branch(this.root) {
+                require(output.branch_count() == 2);
                 require(output.requires_branch(rules_a));
                 require(!output.exclusive_branch(this.root));
                 pool_a_out += 1;
                 new_a = output.value;
             }
             if output.token_id == token_b && output.requires_branch(this.root) {
+                require(output.branch_count() == 2);
                 require(output.requires_branch(rules_b));
                 require(!output.exclusive_branch(this.root));
                 pool_b_out += 1;
@@ -116,12 +119,14 @@ contract AtomicDexPool<
         new_b = 0;
         for output in tx.outputs {
             if output.token_id == token_a && output.requires_branch(this.root) {
+                require(output.branch_count() == 2);
                 require(output.requires_branch(rules_a));
                 require(!output.exclusive_branch(this.root));
                 pool_a_out += 1;
                 new_a = output.value;
             }
             if output.token_id == token_b && output.requires_branch(this.root) {
+                require(output.branch_count() == 2);
                 require(output.requires_branch(rules_b));
                 require(!output.exclusive_branch(this.root));
                 pool_b_out += 1;
