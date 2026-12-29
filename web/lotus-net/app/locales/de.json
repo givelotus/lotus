@@ -117,7 +117,7 @@
     "moreLinks": "Mehr von Lotus",
     "rapture": "Rapture-Messenger",
     "research": "Forschung",
-    "writing": "Artikel",
+    "writing": "Blog",
     "history": "Geschichte des Geldes & Bitcoin",
     "gameplan": "Fahrplan",
     "community": "Gemeinschaft",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Artikel",
+    "metaTitle": "Blog",
     "metaDescription": "Essays über ethisches Geld, Fiat-Währung, Bitcoin, Lotus und Rapture.",
-    "heading": "Artikel",
+    "heading": "Blog",
     "lead": "Die meisten Menschen denken nie darüber nach, dass sie eine Wahl haben, welches Geld sie nutzen. Es gibt Dollar, und damit scheint alles gesagt. Diese Essays arbeiten heraus, warum Geld eine ethische Entscheidung ist, wo Bitcoin an Grenzen stieß und warum wir Lotus und Rapture gebaut haben.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Essay nicht gefunden",
-      "allWriting": "Alle Artikel",
+      "allWriting": "Alle Blogbeiträge",
       "originalSource": "Originalquelle lesen"
     }
   },

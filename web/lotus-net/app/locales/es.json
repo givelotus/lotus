@@ -117,7 +117,7 @@
     "moreLinks": "Más sobre Lotus",
     "rapture": "Rapture Messenger",
     "research": "Investigación",
-    "writing": "Artículos",
+    "writing": "Blog",
     "history": "Historia del dinero y Bitcoin",
     "gameplan": "Hoja de ruta",
     "community": "Comunidad",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Artículos",
+    "metaTitle": "Blog",
     "metaDescription": "Ensayos sobre dinero ético, moneda fiduciaria, Bitcoin, Lotus y Rapture.",
-    "heading": "Artículos",
+    "heading": "Blog",
     "lead": "La mayoría de la gente nunca piensa en que puede elegir qué dinero usa. Existen los dólares y parece que eso es todo. Estos ensayos analizan por qué el dinero es una decisión ética, dónde encontró sus límites Bitcoin y por qué construimos Lotus y Rapture.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Ensayo no encontrado",
-      "allWriting": "Todos los artículos",
+      "allWriting": "Todas las entradas",
       "originalSource": "Leer fuente original"
     }
   },

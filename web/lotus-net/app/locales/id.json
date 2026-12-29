@@ -117,7 +117,7 @@
     "moreLinks": "Lainnya dari Lotus",
     "rapture": "Rapture Messenger",
     "research": "Riset",
-    "writing": "Tulisan",
+    "writing": "Blog",
     "history": "Sejarah Uang & Bitcoin",
     "gameplan": "Rencana Aksi",
     "community": "Komunitas",
@@ -1551,9 +1551,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Tulisan",
+    "metaTitle": "Blog",
     "metaDescription": "Esai-esai tentang uang yang etis, mata uang fiat, Bitcoin, Lotus, dan Rapture.",
-    "heading": "Tulisan",
+    "heading": "Blog",
     "lead": "Kebanyakan orang tidak pernah berpikir bahwa mereka punya pilihan soal uang yang digunakan. Ada dolar, dan seolah hanya itu saja. Esai-esai ini mengurai mengapa uang adalah keputusan etis, di mana Bitcoin menemui batasnya, dan mengapa kami membangun Lotus serta Rapture.",
     "sections": {
       "start": {
@@ -1579,7 +1579,7 @@
     },
     "article": {
       "notFound": "Esai tidak ditemukan",
-      "allWriting": "Semua tulisan",
+      "allWriting": "Semua tulisan blog",
       "originalSource": "Baca sumber asli"
     }
   },
