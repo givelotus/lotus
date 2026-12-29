@@ -301,7 +301,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 }
 @media (min-width: 75rem) { .facts--grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 110rem) { .facts--grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-.facts--line { display: flex; flex-wrap: wrap; gap: .1rem 1rem; font-size: .85rem; }
+.facts--line { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem 1rem; font-size: .85rem; }
 .facts--line a { display: inline-block; min-inline-size: 1.5rem; padding-block: .25rem; }
 .facts--rows { line-height: 1.35; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .1rem .5rem; align-items: baseline; }
 .facts--rows .fact { display: contents; }
