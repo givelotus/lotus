@@ -839,8 +839,6 @@ export function buildAndSignHtlcLockTx({
     throw new Error(`Failed to compute HTLC lock txid: ${txidRes.error.code}`);
   }
 
-  // The first coin can be worth less than the fee to take it back.
-  const largest = selected.reduce((best, one) => (one.valueSats > best.valueSats ? one : best));
   return {
     chain: info.chain,
     network: info.network,
@@ -852,22 +850,48 @@ export function buildAndSignHtlcLockTx({
     feeSats: fee.toString(),
     htlcAddress: htlcContract.address,
     lockingScriptHex: htlcContract.lockingScriptHex,
-    lockInput: { txid: largest.txid, vout: largest.vout, valueSats: largest.valueSats.toString() },
+    // Every coin of the lock, `txid:vout` and its value: see `planLockInputReturn`.
+    lockInputs: Object.fromEntries(selected.map((u) => [`${u.txid}:${u.vout}`, u.valueSats.toString()])),
   };
 }
 
 /**
- * Take back one coin (`lockInput`) of a lock that never got into a block. Once this is in a block the lock
- * can never be mined, so its other coins are free too.
+ * Which `coins` of a lock that never got into a block go back to the user, and for what fee. Once one of them is
+ * spent in a block the lock can never be mined, and the other ones are free: so the fewest that pay the fee rate.
+ * When all of them cannot pay it, those that come nearest to it. The whole lock is at stake here, not only
+ * these coins: all but the dust can go to the fee.
  */
-export function buildAndSignLockInputReturnTx({ chain, network = 'mainnet', lockInput, senderSecretKey, destinationAddress, feeSats }) {
+export function planLockInputReturn({ chain, network = 'mainnet', coins, feeRateSatPerVbyte }) {
+  const { dustSats } = resolveForeignChain(chain, network);
+  const ordered = coins
+    .map((coin) => ({ ...coin, valueSats: toBigIntSats(coin.valueSats, 'coin.valueSats') }))
+    .sort((a, b) => Number(b.valueSats - a.valueSats));
+  let best = null;
+  let most = -dustSats;
+  ordered.forEach((coin, i) => {
+    most += coin.valueSats;
+    const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte });
+    if (plan.feeSats > most) plan.feeSats = most;
+    if (plan.feeSats > 0n && (!best || paysMorePerByte(plan, best))) best = { ...plan, coins: ordered.slice(0, i + 1) };
+  });
+  if (!best) throw new RangeError(`The ${chain} coins of the lock are worth less than their fee.`);
+  return best;
+}
+
+/** Whether a miner gets more for a byte with fee `a` than with fee `b`. */
+export function paysMorePerByte(a, b) {
+  return a.feeSats * BigInt(b.estimatedVbytes) > b.feeSats * BigInt(a.estimatedVbytes);
+}
+
+/** Send the `coins` of `planLockInputReturn` back to the user in one transaction. */
+export function buildAndSignLockInputReturnTx({ chain, network = 'mainnet', coins, senderSecretKey, destinationAddress, feeSats }) {
   const lockingScript = decodeDestinationScript(destinationAddress, resolveForeignChain(chain, network).descriptor);
   return buildAndSignHtlcLockTx({
     chain,
     network,
-    utxos: [lockInput],
+    utxos: coins,
     htlcContract: { lockingScript, address: destinationAddress },
-    amountSats: toBigIntSats(lockInput.valueSats) - feeSats,
+    amountSats: coins.reduce((sum, coin) => sum + coin.valueSats, 0n) - feeSats,
     senderSecretKey,
     feeSats,
   });
@@ -1912,12 +1936,13 @@ export function createForeignChainClient({
     return typeof tx?.hex === 'string' ? tx.hex.trim().toLowerCase() : null;
   }
 
-  /** Whether the server has this transaction, in a block or in its mempool. */
-  async function hasTx(txid) {
+  /** Where the server has this transaction: `mined`, `waiting` in its mempool, or null when it does not know it. */
+  async function txState(txid) {
     try {
-      return Boolean(await getTx(txid));
+      const { status, block, confirmations, blockHeight } = await getTx(txid);
+      return status?.confirmed || [block?.height, confirmations, blockHeight].some((n) => Number(n ?? 0) > 0) ? 'mined' : 'waiting';
     } catch (err) {
-      if (isNotFoundForeignError(err)) return false;
+      if (isNotFoundForeignError(err)) return null;
       throw err;
     }
   }
@@ -2390,12 +2415,7 @@ export function createForeignChainClient({
       }
       if (spent && spendTxid) {
         try {
-          const stx = await getTx(spendTxid);
-          confirmed = Boolean(
-            Number(stx?.block?.height ?? 0) > 0 ||
-            Number(stx?.confirmations ?? 0) > 0 ||
-            Number(stx?.blockHeight ?? 0) > 0,
-          );
+          confirmed = (await txState(spendTxid)) === 'mined';
         } catch {
           confirmed = false;
         }
@@ -2532,7 +2552,7 @@ export function createForeignChainClient({
     getTx,
     getRawTxHex,
     blocksUntilSpendable,
-    hasTx,
+    txState,
     paysLock,
     watchHtlcLock,
     watchOutpointSpend,

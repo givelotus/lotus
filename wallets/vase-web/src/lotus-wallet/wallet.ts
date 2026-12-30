@@ -2579,14 +2579,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return tx;
   }
 
-  /** The largest coin that the recorded lock of a cross-chain swap spends. */
-  swapLockInput(lockTxid: string): { readonly txid: string; readonly vout: number } | undefined {
+  /** The coins that the recorded lock of a cross-chain swap spends: `txid:vout` and the value of each one. */
+  swapLockInputs(lockTxid: string): Record<string, string> | undefined {
+    const send = this.pendingSends().find((row) => row.txid === lockTxid);
+    if (!send) return undefined;
     const values = new Map(this.coinList.map((coin) => [outpointKey(coin), coin.value]));
-    const valueOf = (o: Outpoint) => values.get(outpointKey(o)) ?? 0n;
-    const inputs = this.pendingSends().find((send) => send.txid === lockTxid)?.inputs ?? [];
-    const largest = inputs.reduce<Outpoint | undefined>(
-      (best, input) => (best && valueOf(best) >= valueOf(input) ? best : input), undefined);
-    return largest && { txid: largest.txid, vout: largest.outIdx };
+    return Object.fromEntries(send.inputs.map((o) => [`${o.txid}:${o.outIdx}`, (values.get(outpointKey(o)) ?? 0n).toString()]));
   }
 
   /** Send the lock of a cross-chain swap again when no node has it. Never once its refund time is over. */
@@ -2600,28 +2598,41 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   }
 
   /**
-   * Spend `input`, one coin of a swap lock that never got into a block, back to this wallet. Then no
-   * block can take the lock any more. Returns the transaction that spends the coin: this one, or
-   * another payment of the user that already does.
+   * Spend `free`, coins of a swap lock that never got into a block, back to this wallet: the fewest that pay
+   * their fee. Then no block can take the lock any more. Returns the transaction that spends one of them:
+   * this one, or another payment of the user that already does.
    */
-  async takeBackSwapLock(lockTxid: string, input: { readonly txid: string; readonly vout: number }): Promise<string> {
-    const key = outpointKey({ txid: input.txid, outIdx: input.vout });
-    const spends = (send: PendingSend) => send.txid !== lockTxid && send.inputs.some((o) => outpointKey(o) === key);
+  async takeBackSwapLock(lockTxid: string, free: readonly { readonly txid: string; readonly vout: number }[]): Promise<string> {
+    const keys = new Set(free.map(({ txid, vout }) => outpointKey({ txid, outIdx: vout })));
     await this.finishPending();
     const { rate } = await this.readPaymentView();
     const signed = await this.exclusive(async () => {
-      const other = this.state.pending.find(spends);
+      // Another swap lock that spends them is lost too: no node has it.
+      const other = this.state.pending.find(
+        (send) => !this.isSwapLock(send.txid) && send.inputs.some((o) => keys.has(outpointKey(o)))
+      );
       if (other) return other;
-      const coin = this.coinList.find((row) => outpointKey(row) === key);
-      if (!coin) throw new Error(`The coin ${key} of swap lock ${lockTxid} is not in this wallet.`);
-      const plan = planLotusMax([{ ...coin, state: "unspent" }], rate);
-      if (!plan) throw new Error(`The coin ${key} of swap lock ${lockTxid} is worth less than its fee.`);
-      const tx = this.signRenewal([coin], plan.value, plan.fee);
-      this.dropPending(lockTxid);
-      return tx;
+      const coins = this.coinList
+        .filter((row) => keys.has(outpointKey(row)))
+        .map((coin) => ({ ...coin, state: "unspent" as const }))
+        .sort(largestCoinFirst);
+      if (coins.length === 0) throw new Error(`The coins of swap lock ${lockTxid} are not in this wallet.`);
+      for (let count = 1; count <= coins.length; count += 1) {
+        const inputs = coins.slice(0, count);
+        const plan = planLotusMax(inputs, rate);
+        if (!plan) continue;
+        const tx = this.signRenewal(inputs, plan.value, plan.fee);
+        this.dropPending(lockTxid);
+        return tx;
+      }
+      throw new Error(`The coins of swap lock ${lockTxid} are worth less than their fee.`);
     });
     if (this.inFlight.has(signed.txid)) await this.broadcastSigned(signed, undefined);
     return signed.txid;
+  }
+
+  private isSwapLock(txid: string): boolean {
+    return this.state.sends.some((row) => row.txid === txid && row.recipient.startsWith(SWAP_LOCK_LABEL));
   }
 
   private unspentCoins(coins: readonly LotusCoin[], except: ReadonlySet<string>): LotusCoin[] {
@@ -3550,10 +3561,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           continue;
         }
         if (state === "pending") continue;
-        const isSwapLock = this.state.sends.some(
-          (row) => row.txid === send.txid && row.recipient.startsWith(SWAP_LOCK_LABEL)
-        );
-        if (isSwapLock && send.txid !== swapLock) continue;
+        if (this.isSwapLock(send.txid) && send.txid !== swapLock) continue;
         try {
           await this.indexer.broadcast(send.raw, send.txid);
         } catch (reason) {

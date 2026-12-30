@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import http from 'node:http';
 import { createServer as createNetServer } from 'node:net';
@@ -4724,17 +4724,24 @@ swapTest('A3a: a lost BTC lock that spends the change of another lost lock comes
   assert.equal(vase.notice() + vase.problem(), '');
 });
 
-swapTest('A3a: a lost BTC lock with a coin that is worth less than its fee comes back to the user', async (env) => {
-  const { A, V, U, btc, key, warp } = env;
-  // The user has one mined coin of 700 sats, and 1,000,000 sats that just came in.
+/** All BTC of the user goes elsewhere, and then mined coins of these amounts (in sats) come in. */
+async function leaveCoins({ A, V, U, btc, key }, amounts) {
   const utxos = (await btc.rpc('scantxoutset', ['start', [`addr(${V.btcAddr})`]])).unspents.map(({ txid, vout, amount }) => ({ txid, vout, valueSats: String(Math.round(amount * 1e8)) }));
   const total = utxos.reduce((sum, { valueSats }) => sum + BigInt(valueSats), 0n);
   const spent = U.buildAndSignHtlcLockTx({
-    chain: 'bitcoin', network: 'regtest', utxos, amountSats: total - 20_700n, feeSats: 20_000n,
+    chain: 'bitcoin', network: 'regtest', utxos, amountSats: total - 20_000n, feeSats: 20_000n,
     htlcContract: { address: A.btcAddr, lockingScript: lockingScript(valueOf(decodeAddress(A.btcAddr, BTC_REGTEST)).destination) },
     senderSecretKey: key(V, 'bitcoin').secretKey, changeAddress: V.btcAddr,
   });
   await btc.mineOnly([spent.rawTxHex]);
+  for (const sats of amounts) await btc.rpc('sendtoaddress', [V.btcAddr, sats / 1e8], 'miner');
+  await btc.mine(1);
+}
+
+swapTest('A3a: a lost BTC lock with a coin that is worth less than its fee comes back to the user', async (env) => {
+  const { V, btc, warp } = env;
+  // The user has one mined coin of 700 sats, and 1,000,000 sats that just came in.
+  await leaveCoins(env, [700]);
   await btc.rpc('sendtoaddress', [V.btcAddr, 0.01], 'miner');
   const x = await lockThatNeverCame(env);
   assert.equal((await btc.rpc('decoderawtransaction', [x.lockTx])).vin.length, 2, 'both coins are in the lock');
@@ -4813,3 +4820,189 @@ for (const ours of ['XPI', 'BTC']) {
     assert.equal(vase.notice(), '');
   });
 }
+
+for (const [where, isWaiting] of [['the server forgot', false], ['waits for ever', true]]) {
+  swapTest(`A3a: a coin of the other side that ${where} never stops the return of a lost BTC lock`, async (env) => {
+    const { A, V, btc, lotus, mineL, lMined } = env;
+    await leaveCoins(env, [60_000]);
+    const [own] = (await btc.rpc('scantxoutset', ['start', [`addr(${V.btcAddr})`]])).unspents;
+    // The other side pays the user 100,000 sats with a fee that no miner takes, and keeps a copy.
+    const bare = await btc.rpc('createrawtransaction', [[], [{ [V.btcAddr]: 0.001 }]]);
+    const funded = await btc.rpc('fundrawtransaction', [bare, { changePosition: 1, feeRate: 0.00001 }], 'miner');
+    const { hex: gift } = await btc.rpc('signrawtransactionwithwallet', [funded.hex], 'miner');
+    const { txid: giftTxid } = await btc.rpc('decoderawtransaction', [gift]);
+    const fetchImpl = async (url, init) => {
+      const answer = await fetch(url, init);
+      if (!/\/utxo$/.test(String(url))) return answer;
+      return Response.json([...await answer.json(), { txid: giftTxid, vout: 0, value: 100_000, status: { confirmed: false } }]);
+    };
+    const x = await lockThatNeverCame(env, { over: { fetchImpl } });
+    assert.equal((await btc.rpc('decoderawtransaction', [x.lockTx])).vin.length, 2, 'both coins are in the lock');
+    if (isWaiting) await btc.rpc('sendrawtransaction', [gift]);
+
+    // The miners take what Vase sent, except for what spends the coin of the other side.
+    const mineWithoutGift = async () => {
+      const pool = await Promise.all((await btc.rpc('getrawmempool')).map((id) => btc.rpc('getrawtransaction', [id, true])));
+      await btc.mineOnly(pool.filter((tx) => tx.txid !== giftTxid && tx.vin.every((i) => i.txid !== giftTxid)).map((tx) => tx.hex));
+    };
+    const until = async (time) => {
+      await Promise.all([btc, lotus].map(({ rpc }) => rpc('setmocktime', [time])));
+      await mineL(12);
+      for (let i = 0; i < 12; i += 1) await btc.mineOnly([]);
+    };
+    await until(x.TB + 61);
+    const vase = openVase(env, V);
+    await vase.minutes(2);
+    await mineWithoutGift();
+    await vase.minutes(1);
+    await until(x.TA + 61);
+    const terms = { recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: x.H, refundTimeUnix: x.TA };
+    assert.equal(await lMined(await lotusRefundOfThief(env, terms, x.xpiLock, 1_000_000, 'cd'.repeat(32))), true);
+    const stolen = await x.mineLockAndClaim([gift]);
+    assert.notEqual(stolen, 'mined', `A3a coin of the other side (${where}): they took their 1 XPI back, and then mined that coin, our old lock with 60,000 sats of the user, and their claim`);
+    assert.equal(await env.bUnspent(own.txid, own.vout), false, 'the own coin of the user went back to the user');
+    assert.equal(V.rec(x.swapId).state, 'refunded');
+    assert.equal(vase.notice() + vase.problem(), '');
+  });
+}
+
+swapTest('A3a: a lost BTC lock of many small coins comes back to the user when the fees went up', async (env) => {
+  const { V, btc, warp } = env;
+  btc.state.feeRate = 5;
+  await leaveCoins(env, Array(35).fill(5_000));
+  const x = await lockThatNeverCame(env, { sats: 100_000 });
+  btc.state.feeRate = 35; // no coin of the lock can pay that alone, and all of them cannot either: the node asks for 30
+  await warp(x.TB + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(2);
+  await btc.mine(1);
+  await vase.minutes(1);
+  await thiefTakesXpiBack(env, x);
+  const stolen = await x.mineLockAndClaim();
+  assert.notEqual(stolen, 'mined', 'A3a small coins: the other side took their 1 XPI back, and then mined our old lock with their claim of 100,000 sats');
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+}, FEE_FLOOR);
+
+swapTest('A3a: a flood of coins at the address of a lost BTC lock never stops its return', async (env) => {
+  const { A, V, btc, warp } = env;
+  const x = await lockThatNeverCame(env);
+  const { address } = btcHtlc(env, x.H, V, A, x.TB);
+  await flood(env, address, 501);
+  btc.state.failing = (_method, path) => path.startsWith(`/address/${address}/`) && 400; // too many to list
+  await warp(x.TB + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  await thiefTakesXpiBack(env, x);
+  const stolen = await x.mineLockAndClaim();
+  assert.notEqual(stolen, 'mined', 'A3a flood: the other side took their 1 XPI back, and then mined our old lock with their claim of 100,000 sats');
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(vase.notice() + vase.problem(), '');
+});
+
+swapTest('A3a: a lost XPI lock comes back, also when a later lost lock of another device spends the same coin', async (env) => {
+  const { V, now, warp, mineL } = env;
+  const coinsOf = ({ xpiLock }) => V.wallet.pendingSends().find((send) => send.txid === xpiLock).inputs;
+  const first = await lostXpiLock(env);
+  const coins = coinsOf(first);
+  const [one, two] = [V.storage, memoryStorage()];
+  await copyThroughAccount(env, V, one, two);
+  const { store, indexer } = V.wallet;
+  store.save(JSON.stringify({ ...JSON.parse(store.load()), pending: [], sends: [] })); // the wallet of the second device
+  V.wallet.reload();
+  V.storage = two;
+  await warp((await now()) + 2 * DAY);
+  const second = await lostXpiLock(env);
+  assert.deepEqual(coinsOf(second), coins, 'both locks spend the same coin');
+  const { broadcast } = indexer;
+  indexer.broadcast = async (raw, txid) => (txid === second.xpiLock ? undefined : broadcast.call(indexer, raw, txid)); // the server loses it again
+  await warp(first.TB + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await mineL(1);
+  await vase.minutes(1);
+  await warp(first.TA + 60);
+  await first.thiefTakesBtcBack();
+  const stolen = await first.mineLockAndClaim();
+  assert.notEqual(stolen, 'mined', 'A3a same coin: the other side took their 100,000 sats back, and then mined our old lock with their claim of 1 XPI');
+  assert.equal(V.rec(first.swapId).state, 'refunded');
+});
+
+/** The page asks the user to claim a small lock of the other side with a secret of its own, under the id of the swap. */
+async function claimsGift(env, chain, { swapId, TA }) {
+  const { A, V, U, btc, mineL, lMined, cp } = env;
+  const secret = randomBytes(32);
+  const hashLockHex = createHash('sha256').update(secret).digest('hex');
+  let terms;
+  if (chain === 'lotus') {
+    await A.wallet.sync();
+    const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex, refundTimeUnix: TA });
+    const { txid } = await A.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 200_000n, root }] });
+    assert.equal(await lMined(txid), true);
+    await mineL(8);
+    terms = cp('lotus', hashLockHex, 200_000, TA, A.xpi, V.xpi, `${txid}:0`);
+  } else {
+    const { address } = btcHtlc(env, hashLockHex, A, V, TA);
+    const txid = await btc.fundAddress(address, 0.00005);
+    const vout = (await btc.rpc('getrawtransaction', [txid, true])).vout.findIndex((o) => o.scriptPubKey.address === address);
+    await btc.mine(6);
+    terms = cp('bitcoin', hashLockHex, 5_000, TA, A.btc, V.btc, `${txid}:${vout}`);
+  }
+  accepted(await V.call('lotus_htlcClaim', { swapId, chain, hashLockHex, preimageHex: secret.toString('hex'), counterparty: terms }));
+  await Promise.all([btc.mine(1), mineL(1)]);
+}
+
+swapTest('A3b: a gift with another secret under the id of a swap never stops the return of its lost lock', async (env) => {
+  const { V, btc, warp } = env;
+  const x = await lockThatNeverCame(env);
+  await claimsGift(env, 'lotus', x);
+  await warp(x.TB + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  await thiefTakesXpiBack(env, x);
+  const stolen = await x.mineLockAndClaim();
+  assert.notEqual(stolen, 'mined', 'A3b gift, lost lock: the other side took their 1 XPI back, and then mined our old lock with their claim of 100,000 sats');
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(vase.notice() + vase.problem(), '');
+});
+
+swapTest('A3b: a gift with another secret never takes the place of the secret that Vase saw', async (env) => {
+  const { A, V, btc, lotus, mineL, lUnspent } = env;
+  const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+  await thiefClaims(env, x);
+  lotus.chronik.broadcastTx = async () => ({}); // our claim gets lost
+  await V.auto();
+  delete lotus.chronik.broadcastTx;
+  await claimsGift(env, 'lotus', x);
+  btc.state.failing = () => 503;
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await mineL(1);
+  assert.equal(await lUnspent(x.xpiLock), false, 'A3b gift, secret seen: the other side has our 100,000 sats, and our 1 XPI is not claimed');
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+  assert.equal(vase.notice() + vase.problem(), '');
+});
+
+swapTest('A3b: a gift with another secret is never the payment of the swap that the user started', async (env) => {
+  const { V, btc, bUnspent } = env;
+  const x = await userStarts(env);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  const notice = vase.notice();
+  assert.match(notice, /claim them on the site where you started the swap/);
+  await claimsGift(env, 'bitcoin', x);
+  await vase.minutes(1);
+  assert.equal(vase.notice(), notice, 'A3b gift, who started it: the user must still claim 100,000 sats on the site, and Vase does not say so');
+  assert.equal(V.rec(x.swapId).counterparty, undefined);
+  accepted(await x.claim());
+  await btc.mine(1);
+  await x.otherTakesOurs();
+  await vase.minutes(1);
+  assert.equal(await bUnspent(x.btcLock), false);
+  assert.equal(V.rec(x.swapId).state, 'claimed', 'A3b gift, who started it: the user has the 100,000 sats, and Vase still says that the swap is open');
+  assert.equal(vase.notice() + vase.problem(), '');
+});
