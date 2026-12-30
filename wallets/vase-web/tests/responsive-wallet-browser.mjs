@@ -1,3 +1,4 @@
+// ENGINE=webkit or ENGINE=chromium runs one browser; the default is both, one after the other.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
@@ -92,15 +93,16 @@ const server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const req = LotusProto.BranchQueryRequest.decode(Buffer.concat(chunks));
-    const root = toHex(req.anyBranch[0]);
-    const pageSize = req.pageSize;
+    const roots = req.anyBranch.map(root => toHex(root));
     if (fixture.stale === 'one' && pathname.endsWith('/utxos')) {
       fixture.stale = undefined;
       return staleView();
     }
     if (fixture.stale === 'coins' && pathname.endsWith('/utxos')) return staleView();
     const cursor = req.cursor;
-    if (pageSize === 1) {
+    // The wallet looks for used addresses in one read of a whole window of them; every
+    // other read names only the few it already uses.
+    if (pathname.endsWith('/outputs') && roots.length > 20) {
       if (fixture.discovery) {
         fixture.discovery.started.resolve();
         await fixture.discovery.release.promise;
@@ -112,17 +114,17 @@ const server = createServer(async (request, response) => {
     const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
     // Fund the wallet's own address. The payment-code lookup reads outputs of a
     // root every wallet shares, and can arrive first.
-    if (!fixture.root && pathname.endsWith('/utxos')) fixture.root = root;
+    if (!fixture.root && pathname.endsWith('/utxos')) [fixture.root] = roots;
     control.started.resolve();
     await control.release.promise;
     const txidBytes = fromHex((cursor ? '35' : '24').repeat(32));
-    const items = fixture.root === root ? [{
+    const items = roots.includes(fixture.root) ? [{
       record: {
         txid: txidBytes, outIdx: 0, value: BigInt(fixture.coinValue ?? '3000000'), flags: 0,
         tokenId: new Uint8Array(32), hasToken: false, hasState: false, isBurn: false, isLegacy: false,
         txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
         stateRoot: new Uint8Array(32), legacyScript: new Uint8Array(0),
-        branches: [fromHex(root)], paths: [{ indices: [0] }],
+        branches: [fromHex(fixture.root)], paths: [{ indices: [0] }],
         creation: { height: 1n, blockId: fromHex(blockOne), txIndex: fixture.coinbase ? 0 : 1, txid: txidBytes, txhash: txidBytes },
       },
       matchingPositions: [0],
@@ -144,7 +146,7 @@ const server = createServer(async (request, response) => {
 await once(server, 'listening');
 
 try {
-  for (const engine of [webkit, chromium]) {
+  for (const engine of process.env.ENGINE ? [{ chromium, webkit }[process.env.ENGINE]] : [webkit, chromium]) {
     const browser = await engine.launch();
     const phase = () => ({ started: Promise.withResolvers(), release: Promise.withResolvers() });
     fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };

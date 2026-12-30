@@ -1,6 +1,9 @@
 // Isolated component regression: the actual LiveWallet mounts while an account
 // opening action owns the busy flag. No network, funds, or real wallet material.
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startVite } from './vite-server.mjs';
 import { chromium } from 'playwright';
 
@@ -41,7 +44,15 @@ const syntheticWallet = {
     });
   },
 };
-const server=await startVite({ plugins:[syntheticWallet], server:{ middlewareMode:false, host:'127.0.0.1', port:0 } });
+// The browser cannot load the wallet's CommonJS packages until Vite has bundled them. That goes
+// in a folder of this test's own.
+const cacheDir=await mkdtemp(join(tmpdir(),'vase-account-opening-'));
+const server=await startVite({
+  cacheDir,
+  optimizeDeps:{noDiscovery:false,entries:['src/LiveWallet.vue']},
+  plugins:[syntheticWallet],
+  server:{ middlewareMode:false, host:'127.0.0.1', port:0 },
+});
 await server.listen();
 const browser=await chromium.launch({executablePath:process.env.VASE_CHROMIUM_PATH||undefined});
 try {
@@ -65,4 +76,5 @@ try {
 } finally {
   await browser.close();
   await server.close();
+  await rm(cacheDir,{recursive:true,force:true});
 }

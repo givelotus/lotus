@@ -1,11 +1,16 @@
 import QRCode from 'qrcode';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { LOTUS_REGTEST, decodeLotusAddress } from '@givelotus/nakamoto/lotus';
 import { chromium, devices } from 'playwright';
-import { caip2, chainId, intentKind, lifetimeMs, method, origin, protocol } from '../src/protocol.js';
-import { profile, receiveAddress, recipientAddress } from '../src/profile.js';
+import { preview } from 'vite';
+import { liveConnectOrigin } from '../src/connect-check.js';
+import { caip2, chainId, lifetimeMs, method, origin, protocol } from '../src/protocol.js';
+import { receiveAddress, recipientAddress } from '../src/profile.js';
+import { fakeRegtestNode } from './fake-regtest-node.mjs';
 
 const executablePath = process.env.VASE_CHROMIUM_PATH || undefined;
 const invalidChecksum = recipientAddress.slice(0, -1) + 'q';
@@ -35,6 +40,7 @@ async function checkAddressLayout(page, address, leadingChars = 6) {
   });
 }
 
+const site = await preview({ preview: { host: '127.0.0.1', port: Number(new URL(origin).port), strictPort: true } });
 const pwaData = await mkdtemp(resolve(tmpdir(), 'vase-pwa-'));
 let pwaContext;
 try {
@@ -189,28 +195,27 @@ try {
   await button(page, 'Receive').click();
   await page.getByRole('img', { name: 'QR code for the practice address' }).waitFor();
   console.log('Chromium passed mobile layout, keyboard, clipboard, QR scanning, SDK address checks, cancel, fixture receipt, installability and offline reload.');
+} catch (error) {
+  await site.close();
+  throw error;
 } finally {
   await pwaContext?.close();
   await rm(pwaData, { recursive: true, force: true });
 }
 
-const extensionPath = resolve('artifacts/chromium');
+const openExtension = (extension, userData) => chromium.launchPersistentContext(userData, {
+  executablePath, channel: 'chromium', headless: true,
+  args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
+});
+const extensionWorker = async context =>
+  context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 5_000 });
 const userData = await mkdtemp(resolve(tmpdir(), 'vase-browser-'));
 let context;
 try {
-  context = await chromium.launchPersistentContext(userData, {
-    executablePath, channel: 'chromium', headless: true,
-    args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
-  });
-  const page = context.pages()[0];
-  const merchant = `${origin}/merchant.html`;
-  await page.goto(merchant);
-
-  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 5_000 });
-  const extensionOrigin = new URL(worker.url()).origin === 'null'
-    ? worker.url().replace(/\/background\.js$/, '') : new URL(worker.url()).origin;
+  // The practice extension: its toolbar page in a small window with enlarged text.
+  context = await openExtension(resolve('artifacts/chromium'), join(userData, 'practice'));
   const extensionHome = await context.newPage();
-  await extensionHome.goto(`${extensionOrigin}/index.html`);
+  await extensionHome.goto(new URL('/index.html', (await extensionWorker(context)).url()).href);
   await heading(extensionHome, 'Your balance');
   await extensionHome.setViewportSize({ width: 320, height: 480 });
   await button(extensionHome, 'Receive').click();
@@ -224,7 +229,40 @@ try {
 
   await button(extensionHome, 'Show full').click();
   assert.equal(await extensionHome.getByRole('textbox', { name: 'Full receiving address' }).inputValue(), receiveAddress);
-  await extensionHome.close();
+  await context.close();
+
+  // The packaged wallet extension answers the test merchant, with coins on a made-up node.
+  const extension = join(userData, 'extension');
+  execFileSync('python3', ['-m', 'zipfile', '-e', join(process.env.VASE_LIVE_OUT_DIR ?? 'dist-live', 'downloads/vase-chromium.zip'), extension]);
+  context = await openExtension(extension, join(userData, 'wallet'));
+  const node = fakeRegtestNode();
+  await context.route(url => /^https?:$/.test(url.protocol) && url.port !== new URL(origin).port, async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin !== liveConnectOrigin) return route.abort();
+    const reply = node.answer(url.pathname, route.request().postDataBuffer());
+    return route.fulfill({ headers: { 'access-control-allow-origin': '*' }, ...(reply
+      ? { status: reply.status, contentType: reply.type, body: reply.body } : { status: 404 }) });
+  });
+  const worker = await extensionWorker(context);
+  const wallet = await context.newPage();
+  await wallet.goto(new URL('/index.html', worker.url()).href);
+  const password = 'Disposable merchant test password';
+  await wallet.getByLabel('Wallet password', { exact: true }).fill(password);
+  await wallet.getByLabel('Confirm password', { exact: true }).fill(password);
+  await button(wallet, 'Create wallet').click();
+  await button(wallet, 'Receive XPI').click();
+  await wallet.getByRole('tab', { name: 'Address', exact: true }).click();
+  await button(wallet, 'Show full').click();
+  const address = decodeLotusAddress(LOTUS_REGTEST, await wallet.getByLabel('Full receiving address').inputValue());
+  assert.ok(address.ok);
+  // Each approval holds the coin it signed with, sent or not.
+  for (let coin = 0; coin < 5; coin++) node.fund(Buffer.from(address.value.root).toString('hex'), 5_000_000n);
+  await wallet.close();
+
+  const page = context.pages()[0];
+  const merchant = `${origin}/merchant.html`;
+  const status = text => page.locator('#status').filter({ hasText: text }).waitFor({ timeout: 10_000 });
+  await page.goto(merchant);
 
   const cdp = await context.newCDPSession(page);
   const handshake = { protocol, type: 'handshake-init', requestedChains: [caip2] };
@@ -241,23 +279,24 @@ try {
   });
   assert.equal(idleProbe.result.value, 'silent', 'No response without an explicit gesture');
 
-  async function openApproval() {
-    await button(page, 'Connect Vase').click();
-    const receive = button(page, 'Receive 5 practice XPI');
-    if ((await page.locator('#balance').textContent()) === '0.00 XPI') {
-      await receive.click();
-      assert.equal(await page.locator('#balance').textContent(), '5.00 XPI');
-    }
-    const opened = context.waitForEvent('page', { timeout: 5_000 });
-    await button(page, 'Request fixture payment').click();
-    const popup = await opened;
-    await heading(popup, 'Review payment');
-    await checkAddressLayout(popup, recipientAddress);
-    assert.match(await popup.locator('.request').textContent(), /http:\/\/127\.0\.0\.1:4180/);
-    assert.deepEqual(await popup.locator('dd').allTextContents(), [
-      'Practice wallet · Simulated XPI', recipientAddress, '1.00 XPI', '0.287 XPI', '1.287 XPI',
-    ]);
+  async function reviewed(popup, from = origin) {
+    await heading(popup, 'Approve Lotus payment');
+    assert.equal(await popup.getByTitle('Verified requesting origin').textContent(), from);
+    assert.equal(await popup.getByTestId('approval-network-badge').getAttribute('data-network'), 'regtest');
+    const rows = Object.fromEntries((await popup.locator('.checkout-summary-card .checkout-row').allInnerTexts())
+      .map(row => row.split(/\n+/)));
+    assert.equal(rows.Recipient, recipientAddress);
+    assert.equal(rows.Amount, '1.00 XPI');
+    const fee = Number(rows['Network fee'].replace(' XPI', ''));
+    assert.ok(fee > 0 && fee < 0.1, rows['Network fee']);
+    assert.equal(Number(rows.Total.replace(' XPI', '')).toFixed(6), (1 + fee).toFixed(6));
     return popup;
+  }
+
+  async function openApproval() {
+    const opened = context.waitForEvent('page', { timeout: 5_000 });
+    await button(page, 'Buy with Vase (1.00 XPI)').click();
+    return reviewed(await opened);
   }
 
   async function decide(popup, label) {
@@ -267,14 +306,20 @@ try {
     });
   }
 
+  async function approve(popup) {
+    await popup.getByLabel('Full name', { exact: true }).fill('Disposable Customer');
+    await popup.getByLabel('Email', { exact: true }).fill('customer@example.test');
+    await decide(popup, 'Pay & Share');
+  }
+
   let popup = await openApproval();
-  await decide(popup, 'Decline');
-  await page.getByText('Request declined.', { exact: true }).waitFor();
+  await decide(popup, 'Cancel');
+  await status('declined');
   assert.equal(await page.locator('#receipt').isVisible(), false);
 
   popup = await openApproval();
   await popup.close();
-  await page.getByText('Request cancelled.', { exact: true }).waitFor();
+  await status('declined');
   assert.equal(await page.locator('#receipt').isVisible(), false);
 
   popup = await openApproval();
@@ -283,8 +328,8 @@ try {
     const now = Date.now();
     Date.now = () => now + lifetime + 1;
   }, lifetimeMs);
-  await decide(popup, 'Approve fixture payment');
-  await page.getByText('Request expired.', { exact: true }).waitFor();
+  await approve(popup);
+  await status('expired');
   assert.equal(await page.locator('#receipt').isVisible(), false);
   await worker.evaluate(() => {
     Date.now = globalThis.vaseOriginalNow;
@@ -292,68 +337,90 @@ try {
   });
 
   popup = await openApproval();
-  await decide(popup, 'Approve fixture payment');
-  await page.getByText('Fixture payment approved. Broadcast was disabled.', { exact: true }).waitFor();
-  assert.equal(await page.locator('#receipt').textContent(), 'vase-practice-preview-0001 · 1.287 XPI total');
-  assert.equal(await page.locator('#balance').textContent(), '3.713 XPI');
+  await approve(popup);
+  await status('Payment approved (broadcast: false).');
+  const receipt = JSON.parse(await page.locator('#receipt').textContent());
+  assert.match(receipt.txid, /^[0-9a-f]{64}$/);
+  assert.ok(receipt.rawTxBytes > 0);
+  assert.equal(receipt.broadcast, false);
+  assert.equal(receipt.customerInfo.email, 'customer@example.test');
 
-  async function probe({ site = merchant, requestedChains = [caip2], changes = {}, response, duplicate = false }) {
-    await page.goto(site);
-    await page.evaluate(({ protocol, request, requestedChains, chainId, duplicate }) => {
+  async function probe({ at = merchant, requestedChains = [caip2], changes = {}, response, duplicate = false }) {
+    await page.goto(at);
+    await page.evaluate(({ protocol, request, requestedChains, duplicate }) => {
       const trigger = document.createElement('button');
       trigger.textContent = 'Test fixture connection';
       document.body.append(trigger);
       trigger.addEventListener('click', () => {
         const channel = new MessageChannel();
         channel.port1.onmessage = ({ data }) => {
-          if (data.type === 'handshake-ack' && data.chainId === chainId) {
+          if (data.type === 'handshake-ack') {
             channel.port1.postMessage(request);
             if (duplicate) channel.port1.postMessage({ ...request, id: 'duplicate' });
           } else if (data.result) {
             document.body.dataset.receipts = String(Number(document.body.dataset.receipts ?? 0) + 1);
+          } else if (data.id === 'duplicate') {
+            document.body.dataset.duplicate = data.error.code;
           } else {
-            document.body.dataset.result ??= data.error ?? data.type;
+            document.body.dataset.result ??= data.error?.message ?? data.type;
           }
         };
         window.postMessage({ protocol, type: 'handshake-init', requestedChains, origin: 'http://127.0.0.1:4180' },
           location.origin, [channel.port2]);
       });
     }, {
-      protocol, requestedChains, chainId, duplicate,
+      protocol, requestedChains, duplicate,
       request: {
         protocol, method, id: 'probe', caip2, broadcast: false,
-        intent: { kind: intentKind, chainId, amount: '1', recipient: recipientAddress, profile: profile.profile },
+        intent: { kind: 'payment', chainId, amountAtoms: '1000000', recipient: recipientAddress },
         ...changes,
       },
     });
     await button(page, 'Test fixture connection').click();
     if (response) {
-      await page.waitForFunction((response) => document.body.dataset.result === response, response, { timeout: 5_000 });
-    } else if (!duplicate) {
-      await page.waitForTimeout(300);
-      assert.equal(await page.locator('body').getAttribute('data-result'), null);
+      const result = await page.waitForFunction(() => document.body.dataset.result, null, { timeout: 10_000 });
+      assert.equal(await result.jsonValue(), response);
     }
   }
 
-  await probe({ requestedChains: ['eip155:1'], response: 'Unsupported network.' });
-  await probe({ requestedChains: ['bip122:b585aa892e1c53863bcb5810074a187f'], response: 'Unsupported network.' });
-  await probe({ changes: { caip2: 'eip155:1' }, response: 'Unsupported network.' });
-  await probe({ changes: {
-    intent: { kind: intentKind, chainId: '1'.repeat(64), amount: '1', recipient: recipientAddress, profile: profile.profile },
-  }, response: 'Unsupported network.' });
-  await probe({ changes: { method: 'wallet_signMessage' }, response: 'Unsupported method.' });
-  await probe({ changes: { broadcast: true }, response: 'Only the pinned fixture payment with broadcast disabled is supported.' });
-  await probe({ site: `${origin}/` });
-  await probe({ site: 'http://localhost:4180/merchant.html' });
-  const opened = context.waitForEvent('page', { timeout: 5_000 });
+  const payment = { kind: 'payment', chainId, amountAtoms: '1000000', recipient: recipientAddress };
+  const otherChain = 'bip122:b585aa892e1c53863bcb5810074a187f';
+  for (const chain of ['eip155:1', otherChain]) {
+    await probe({ requestedChains: [chain], changes: { caip2: chain }, response: `Unsupported network: ${chain}.` });
+  }
+  await probe({ changes: { caip2: 'eip155:1' }, response: 'Unsupported network: eip155:1.' });
+  await probe({ changes: { intent: { ...payment, chainId: '1'.repeat(64) } },
+    response: `Mismatched network: intent.chainId does not match ${caip2}.` });
+  await probe({ changes: { method: 'wallet_signTransaction' }, response: 'This version of Vase does not support that request.' });
+  await probe({ changes: { intent: { ...payment, kind: 'unknown-payment' } }, response: 'Unsupported intent kind: unknown-payment' });
+
+  // Any site may ask. The window names the site the browser reports, whatever the page claims.
+  let opened = context.waitForEvent('page', { timeout: 5_000 });
+  await probe({ at: 'http://localhost:4180/merchant.html' });
+  popup = await reviewed(await opened, 'http://localhost:4180');
+  await decide(popup, 'Cancel');
+  await page.waitForFunction(() => /declined/.test(document.body.dataset.result), null, { timeout: 5_000 });
+
+  // The window says so when approving would also send the payment.
+  opened = context.waitForEvent('page', { timeout: 5_000 });
+  await probe({ changes: { broadcast: true } });
+  popup = await reviewed(await opened);
+  assert.equal(await popup.locator('.checkout-broadcast-note').textContent().then(text => text.trim()),
+    'Vase signs and broadcasts this Lotus transaction.');
+  await decide(popup, 'Cancel');
+  await page.waitForFunction(() => /declined/.test(document.body.dataset.result), null, { timeout: 5_000 });
+
+  opened = context.waitForEvent('page', { timeout: 5_000 });
   await probe({ duplicate: true });
-  popup = await opened;
-  await heading(popup, 'Review payment');
-  await decide(popup, 'Approve fixture payment');
+  popup = await reviewed(await opened);
+  await decide(popup, 'Pay');
   await page.waitForFunction(() => document.body.dataset.receipts === '1');
+  assert.equal(await page.locator('body').getAttribute('data-duplicate'), 'busy');
   assert.equal(context.pages().length, 1);
+  assert.ok(!node.paths.some(path => path.endsWith('/broadcast-tx')), 'Nothing was sent to the node');
   console.log('Chromium passed unpacked extension loading, gesture and origin checks, network/method rejection, decline, close, expiry, approval and duplicate-request handling.');
 } finally {
   await context?.close();
+  await site.close();
   await rm(userData, { recursive: true, force: true });
 }
