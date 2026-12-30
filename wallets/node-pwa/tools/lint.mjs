@@ -6,7 +6,8 @@
 //    new Function, string setTimeout/setInterval;
 //  - no inline event handlers, inline scripts or inline styles in index.html;
 //  - no http(s):// URLs in src/ outside vendor/ (the app never fetches remote
-//    content; the SVG XML namespace is the one allowed literal).
+//    content; allowed are the SVG XML namespace and the two explorers, which are
+//    only links the user can open).
 // Vendored files are checked only for their hashes (test/unit/vendor.test.js).
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -36,7 +37,8 @@ const BANNED = [
   [/\bnew\s+Function\s*\(/, 'new Function'],
   [/\bset(Timeout|Interval)\s*\(\s*['"`]/, 'string timer'],
 ];
-const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg']);
+const ALLOWED_URLS = new Set(['http://www.w3.org/2000/svg', 'https://explorer.lotus.net/tx/',
+  'https://explorer.lotus.net/testnet/tx/', 'https://explorer.e.cash/tx/']);
 
 /** @returns {string[]} problems in one file's text */
 export function lintText(rel, text) {

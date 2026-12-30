@@ -73,7 +73,7 @@ function count(value: string): string {
 function utcTimestamp(value: string): HTMLElement {
   const time = document.createElement('time');
   time.dateTime = value;
-  time.textContent = value.replace('T', ' ').replace('Z', ' UTC');
+  time.textContent = value.replace('T', ' ').replace(/(\.\d+)?Z$/, ' UTC');
   return time;
 }
 
@@ -89,9 +89,9 @@ function freshnessLabel(freshness: string): string {
 function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTableElement {
   const table = document.createElement('table');
   table.className = 'history-table';
-  table.createCaption().textContent = 'Confirmed daily activity (UTC)';
+  table.createCaption().textContent = 'Blocks and transactions each day (UTC)';
   const headings = table.createTHead().insertRow();
-  for (const heading of ['UTC day', 'Blocks', 'Transactions', 'Day status']) {
+  for (const heading of ['UTC day', 'Blocks', 'Transactions']) {
     const cell = document.createElement('th');
     cell.scope = 'col';
     cell.textContent = heading;
@@ -102,11 +102,10 @@ function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTabl
     const row = rows.insertRow();
     const day = document.createElement('th');
     day.scope = 'row';
-    day.textContent = bucket.day;
+    day.textContent = bucket.day + (bucket.provisional ? ' (so far)' : '');
     row.append(day);
     row.insertCell().textContent = count(bucket.blocks);
     row.insertCell().textContent = count(bucket.transactions);
-    row.insertCell().textContent = bucket.provisional ? 'Provisional' : '—';
   }
   return table;
 }
@@ -114,31 +113,22 @@ function dailyTable(buckets: ReturnType<typeof readSeries>['buckets']): HTMLTabl
 function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
   const content = node('div');
   content.className = 'history-series';
-  const through = node('p', 'Counts through block ' + count(series.asOf.height));
-  through.className = 'history-through';
-  content.append(through);
   if (series.buckets.length) content.append(dailyTable(series.buckets));
   const details = node('section');
-  const anchors = node('dl');
-  for (const [label, value] of [
-    ['Network profile', series.profile],
-    ['Revision', series.revision],
-    ['Revision observed at', utcTimestamp(series.observedAt)],
-    ['Last verified at', utcTimestamp(series.validatedAt)],
-  ] as const) {
+  const facts = node('dl');
+  const add = (label: string, ...value: (string | Node)[]) => {
     const detail = node('dd');
-    detail.append(value);
-    anchors.append(node('dt', label), detail);
-  }
-  for (const [label, block] of [
-    ['Counts through block', series.asOf],
-    ['Last observed source block', series.sourceTip],
-  ] as const) {
-    const detail = node('dd');
-    detail.append(count(block.height) + ' · ', node('code', block.id));
-    anchors.append(node('dt', label), detail);
-  }
-  details.append(node('h4', 'Observation details'), anchors);
+    detail.append(...value);
+    facts.append(node('dt', label), detail);
+  };
+  const block = (at: ReturnType<typeof readAnchor>) => [count(at.height) + ' ', node('code', at.id)];
+  add('Last block counted', ...block(series.asOf));
+  if (series.sourceTip.id !== series.asOf.id) add('Newest block seen', ...block(series.sourceTip));
+  add('Counted at', utcTimestamp(series.observedAt));
+  add('Last checked', utcTimestamp(series.validatedAt));
+  add('Network', series.profile);
+  add('Data revision', series.revision);
+  details.append(node('h4', 'About these counts'), facts);
   content.append(details);
   return content;
 }
@@ -154,8 +144,8 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
   const from = document.createElement('input');
   const to = document.createElement('input');
   for (const [input, id, label, date] of [
-    [from, 'history-from', 'First UTC day', utcDay(today.getTime() - 6 * dayMillis)],
-    [to, 'history-to', 'Last UTC day', utcDay(today.getTime())],
+    [from, 'history-from', 'First day (UTC)', utcDay(today.getTime() - 6 * dayMillis)],
+    [to, 'history-to', 'Last day (UTC)', utcDay(today.getTime())],
   ] as const) {
     const field = node('div');
     field.className = 'history-field';

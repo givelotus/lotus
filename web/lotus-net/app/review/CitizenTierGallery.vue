@@ -224,6 +224,9 @@ const SWATCHES = {
   font-size: 0.9rem;
   color: #2b2033;
 }
+.ctg-perks li {
+  margin: 0;
+}
 .ctg-privacy-note {
   margin: 0 0 0.9rem;
   font-size: 0.83rem;

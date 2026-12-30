@@ -57,7 +57,7 @@ export function AddressInput({ id, value, onInput, onUri, validation, placeholde
     // Only pasted or dropped text (or a jump of several characters, e.g. an
     // autofill) is treated as a URI, so typing a "?" by hand is not eaten.
     const bulk = /^insertFrom/.test(e.inputType ?? '') || v.length - value.length > 1;
-    if (onUri && bulk && (/\?/.test(v) || /^(xpi|web\+xpi|web\+ecash):/i.test(v.trim()))) {
+    if (onUri && bulk && (/\?/.test(v) || /^(lotus|xpi|web\+xpi|web\+ecash):/i.test(v.trim()))) {
       try {
         const u = parseUri(v);
         onInput(u.address);

@@ -82,19 +82,19 @@ test('dashboard links price and metrics without making claims for missing accoun
     await wait(()=>main.querySelector('a[href="#/price?metric=usd&range=7d"]'));
     assert.equal(main.querySelectorAll('.analytics-warning').length,1);
     assert.match(main.querySelector('a[href="#/price?metric=usd&range=7d"]').textContent,/2.78e-14 USD\/XPI/);
-    assert.match(main.textContent,/Electricity source is stale/);
-    assert.match(main.textContent,/Declared hardware model/);
-    assert.match(main.textContent,/Reward basis: 1\/2 of coinbase payout/);
-    assert.match(main.textContent,/not qualified for strict consumers/);
+    assert.match(main.textContent,/That price is out of date/);
+    assert.match(main.textContent,/Power use is assumed, not measured/);
+    assert.match(main.textContent,/Counts 1\/2 of the block payout/);
     assert.match(main.querySelector('a[href="#/stats?metric=supply&range=7d"]').textContent,/Unavailable/);
     assert.match(main.querySelector('a[href="#/stats?metric=miner&range=7d"]').textContent,/Unavailable/);
     // Hashrate, difficulty, block interval, height and latest block are the overview's tiles, not cards here.
     for (const metric of ['hashrate','difficulty','interval','height']) assert.equal(main.querySelector('a[href="#/stats?metric='+metric+'&range=7d"]'),null);
     const titles=[...main.querySelectorAll('.analytics-card-title')].map(t=>t.textContent);
     for (const title of ['Indexed height','Latest block','Estimated hashrate','Difficulty','Average block interval']) assert.ok(!titles.includes(title),title);
-    assert.match(main.querySelector('a[href="#/stats?metric=transactions&range=7d"]').textContent,/7 transactions/);
-    assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/1.235 XPI.*Cumulative/);
-    assert.match(main.querySelector('a[href="#/stats?metric=gross_payout&range=7d"]').textContent,/6,000 XPI.*Cumulative/);
+    assert.match(main.querySelector('a[href="#/stats?metric=transactions&range=7d"]').textContent,/Transactions7/);
+    assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/1.235 XPI.*all blocks/);
+    // Supply stands for these two, which are the same figure before burns; their charts are in the statistics menu.
+    for (const metric of ['issuance','gross_payout']) assert.equal(main.querySelector('a[href="#/stats?metric='+metric+'&range=7d"]'),null);
     assert.deepEqual(calls.map(c=>c.path).sort(),['/price','/stats']);
   } finally {controller.abort();await win.happyDOM.close();}
 });
@@ -146,7 +146,7 @@ test('range chart pages one snapshot, preserves exact values and gaps with keybo
     assert.equal(popup.hidden,true);
     assert.equal(main.querySelector('.analytics-ranges [aria-current]').textContent,'7 days');
     assert.match(main.querySelector('.analytics-ranges a').hash,/range=24h/);
-    assert.equal(main.querySelector('a[href="/api/v1/explorer/oracle/methodology"]').textContent,'Versioned methodology API');
+    assert.equal(main.querySelector('a[href="/api/v1/explorer/oracle/methodology"]').textContent,'Method (API)');
   } finally {controller.abort();await win.happyDOM.close();}
 });
 
@@ -210,14 +210,14 @@ test('supply and reward cards name their block, tell the two burns apart and say
     const card=id=>main.querySelector('a[href="#/stats?metric='+id+'&range=7d"]');
     await wait(()=>card('supply'));
     const shown=id=>[...card(id).children].map(e=>e.textContent);
-    assert.deepEqual(shown('supply'),['Supply','1,186,000,000 XPI','Through block 999 · Includes block rewards that cannot be spent yet · View chart']);
+    assert.deepEqual(shown('supply'),['Supply','1.186B XPI','through block 999']);
     assert.equal(card('supply').querySelector('strong').title,'1186469496.804567');
-    assert.deepEqual(shown('burned'),['Protocol burns, total','0.04187 XPI','Through block 999 · View chart']);
-    assert.deepEqual(shown('period-burns'),['Protocol burns, latest block','0 XPI','Block 999 · View chart']);
-    assert.deepEqual(shown('issuance').slice(1),['1,186,000,000 XPI','Through block 999 · View chart']);
-    assert.deepEqual(shown('net-issuance').slice(1),['10,700,000 XPI','Block 999 · View chart']);
-    assert.deepEqual(shown('miner').slice(0,2),['Miner reward','8,027,000 XPI']);
-    assert.deepEqual(shown('treasury').slice(0,2),['Treasury share','2,676,000 XPI']);
+    assert.deepEqual(shown('burned'),['Burned in total','0.04187 XPI','through block 999']);
+    assert.deepEqual(shown('period-burns'),['Burned','0 XPI','block 999']);
+    assert.match(main.textContent,/Supply includes block rewards that cannot be spent yet/);
+    assert.deepEqual(shown('net-issuance').slice(1),['10.7M XPI','block 999']);
+    assert.deepEqual(shown('miner').slice(0,2),['To the miner','8.027M XPI']);
+    assert.deepEqual(shown('treasury').slice(0,2),['To the treasury','2.676M XPI']);
     assert.doesNotMatch(main.textContent,/Foundation/);
     main.replaceChildren();
     const detail=analyticsDetail('/stats?metric=supply&range=7d',clientFor([],{stats:known}),controller.signal);
@@ -234,9 +234,15 @@ test('partial genesis-known counts cannot establish cumulative native payout or 
     partial.accounting.totals.burn_known_blocks='1000';
     const view=networkAnalytics(clientFor([],{stats:partial}),controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);view.start();
-    await wait(()=>main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]'));
-    assert.match(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]').textContent,/Unavailable/);
-    assert.match(main.querySelector('a[href="#/stats?metric=gross_payout&range=7d"]').textContent,/6,000 XPI/);
+    await wait(()=>main.querySelector('a[href="#/stats?metric=supply&range=7d"]'));
+    assert.equal(main.querySelector('a[href="#/stats?metric=explicit_burn&range=7d"]'),null,'the overview leaves out what the node does not report');
+    for (const [metric,shown] of [['explicit_burn',/^Unavailable$/],['gross_payout',/^6,000 XPI$/]]) {
+      main.replaceChildren();
+      const detail=analyticsDetail('/stats?metric='+metric+'&range=7d',clientFor([],{stats:partial}),controller.signal);
+      main.append(...detail.elements);detail.start();
+      await wait(()=>main.querySelector('.analytics-hero-value'));
+      assert.match(main.querySelector('.analytics-hero-value').textContent,shown);
+    }
   } finally {controller.abort();await win.happyDOM.close();}
 });
 

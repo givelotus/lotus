@@ -1,10 +1,12 @@
-// BIP21-style payment URIs for cashaddr ("ecash:", "ecregtest:", ...) and
-// xpiaddr ("xpi:").
+// BIP21-style payment URIs for Lotus ("lotus:") and eCash ("ecash:").
 //
-// A cashaddr address already carries its prefix, so its URI is the address
-// itself followed by an optional query. An xpiaddr has no ":" and is framed as
-// "xpi:<address>". QR codes use the uppercase "XPI:<ADDRESS>" form when there
-// are no parameters (alphanumeric QR mode is denser).
+// An eCash cashaddr already carries its prefix, so its URI is the address
+// itself followed by an optional query. A Lotus address has no ":" and is
+// framed as "lotus:<address>", which Vase reads; "xpi:" is still accepted.
+// QR codes use the uppercase "LOTUS:<ADDRESS>" form when there are no
+// parameters (alphanumeric QR mode is denser).
+
+import { looksLikeXpi } from './xpiaddr.js';
 
 const KNOWN_KEYS = new Set(['amount', 'label', 'message']);
 
@@ -29,10 +31,12 @@ export function parseUri(input) {
   const colon = s.indexOf(':');
   if (colon >= 0) {
     scheme = s.slice(0, colon).toLowerCase();
-    if (scheme === 'xpi' || scheme === 'web+xpi') {
-      address = s.slice(colon + 1).replace(/^\/\//, '');
+    const rest = s.slice(colon + 1).replace(/^\/\//, '');
+    // "lotus:" is also the prefix of a Lotus cashaddr, which keeps it.
+    if (scheme === 'xpi' || scheme === 'web+xpi' || (scheme === 'lotus' && looksLikeXpi(rest))) {
+      address = rest;
     } else if (scheme === 'web+ecash') {
-      address = 'ecash:' + s.slice(colon + 1).replace(/^\/\//, '');
+      address = 'ecash:' + rest;
       scheme = 'ecash';
     }
   }
@@ -63,19 +67,18 @@ function decodeComponent(s) {
 
 /**
  * @param {{address: string, amount?: string, label?: string, message?: string}} req
- * @param {'xpi'|'cashaddr'} format
  * @param {{qr?: boolean}} [opts] qr: prefer the uppercase form when possible
  */
-export function buildUri(req, format, opts = {}) {
+export function buildUri(req, opts = {}) {
   const params = [];
   for (const key of ['amount', 'label', 'message']) {
     const v = req[key];
     if (v !== undefined && v !== null && v !== '') params.push(`${key}=${encodeURIComponent(v)}`);
   }
   const query = params.length ? '?' + params.join('&') : '';
-  if (format === 'xpi') {
-    if (!query && opts.qr) return 'XPI:' + req.address.toUpperCase();
-    return 'xpi:' + req.address.toLowerCase() + query;
+  if (looksLikeXpi(req.address)) {
+    if (!query && opts.qr) return 'LOTUS:' + req.address.toUpperCase();
+    return 'lotus:' + req.address.toLowerCase() + query;
   }
   return req.address + query;
 }

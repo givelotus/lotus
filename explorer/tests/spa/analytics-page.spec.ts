@@ -11,7 +11,10 @@ beforeEach(() => {
   resetExplorerForTests();
   connect('http://127.0.0.1:9000', false);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 describe('chart range changes', () => {
   it('keep the scroll position on pages that redraw in place', () => {
@@ -22,7 +25,13 @@ describe('chart range changes', () => {
     expect(scroll(at('/blocks', false), at('/blocks', false), null)).toEqual({ top: 0 });
   });
 
-  it('update the chart in place without rebuilding the page or refetching current figures', async () => {
+  // In the last hour of a UTC day the last 24 hours are that whole day, so the page
+  // names the days alone. The clock is fixed: the text must not depend on when this runs.
+  it.each([
+    ['during a day', '2026-12-29T14:28:47Z', 'UTC range: 2026-12-28 15:00 to 2026-12-29 15:00 UTC (end exclusive) · Through block 1000.', ['2026-12-28', '2026-12-30']],
+    ['in the last hour of a day', '2026-12-29T23:28:47Z', 'UTC range: 2026-12-29 to 2026-12-30 (end exclusive) · Through block 1000.', ['2026-12-29', '2026-12-30']],
+  ])('update the chart in place without rebuilding the page or refetching current figures, %s', async (_, now, rangeText, days) => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(now) });
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (input: string) => {
       const url = new URL(input);
@@ -55,12 +64,9 @@ describe('chart range changes', () => {
     expect(wrapper.element.contains(section)).toBe(true);
     expect(wrapper.find('.analytics-ranges [aria-current]').text()).toBe('24 hours');
     expect(calls.filter(path => path === '/stats')).toHaveLength(1);
-    expect(wrapper.find('.analytics-observed').text()).toMatch(/^UTC range: \d{4}-\d{2}-\d{2} \d{2}:00 to \d{4}-\d{2}-\d{2} \d{2}:00 UTC \(end exclusive\) · Through block 1000\.$/);
+expect(wrapper.find('.analytics-observed').text()).toBe(rangeText);
     // The date inputs show the UTC days of the range on the chart.
-    const [from, to] = wrapper.findAll('.analytics-dates-inline input').map(input => (input.element as HTMLInputElement).value);
-    const end = Math.floor(Date.now() / 3_600_000) * 3_600_000 + 3_600_000;
-    expect(from).toBe(new Date(Math.floor((end - 86_400_000) / 86_400_000) * 86_400_000).toISOString().slice(0, 10));
-    expect(to).toBe(new Date(Math.ceil(end / 86_400_000) * 86_400_000).toISOString().slice(0, 10));
+    expect(wrapper.findAll('.analytics-dates-inline input').map(input => (input.element as HTMLInputElement).value)).toEqual(days);
 
     await router.push('/stats?metric=hashrate&range=24h');
     await vi.waitFor(() => expect(wrapper.find('.analytics-hero-label').text()).toBe('Estimated hashrate'));

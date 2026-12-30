@@ -15,6 +15,16 @@ browser runs. The only runtime dependencies are two vendored, hash-pinned files
 in `src/vendor/` (htm 3.1.1's Preact standalone build, and nayuki's QR Code
 generator 1.8.0); `VENDOR.json` records their origin, licence and sha256.
 
+## Name, icon and colours
+
+`lib/brand.js` picks them from `chain.kind` in `getchainconfig`: **Lotus Wallet**
+or **eCash Wallet**, with that chain's icon, web app manifest and colours
+(`:root[data-chain]` in `app.css`). The Lotus mark and palette come from
+`web/lotus-net` and `web/lotus-ui/tokens.json`; the eCash icon and blues come from
+`web/e.cash` in `givelotus/ecashd`. The login screen shows the last chain this
+browser connected to, or a neutral "Node Wallet" the first time. After changing an
+SVG in `src/icons/`, run `node tools/icons.mjs` to redraw the PNGs.
+
 ## Message signatures
 
 Use **Sign / verify message** in the sidebar. Signing calls the selected
@@ -29,6 +39,13 @@ unlock and relocks after the operation, including signing failures. It leaves
 an already-unlocked wallet unlocked. Passphrases are cleared and never saved;
 a relock failure is shown explicitly. Forms and signatures are not stored in
 browser history or local storage.
+
+## Payment requests
+
+Requests are `lotus:<address>?amount=…&label=…&message=…` on Lotus and
+`ecash:…` (the address prefix) on eCash; Pay to accepts both, and the older
+`xpi:` form. `test/fixtures/payment_uris.json` is read by this app's tests and by
+the parsers in the Dart SDK and Vase Web, so the wallets cannot drift apart.
 
 ## Status of the daemon side
 
@@ -104,6 +121,22 @@ to replay a preview.7 node that spells RPC hashes in digest order.
 Its audited historical-reference path requires
 `NODE_PWA_MINING_ALLOW_REFERENCE=1` explicitly and does not enable mining
 on older nodes in the public UI.
+
+## Wallets
+
+A wallet created or opened here is added to the node's own load-on-startup list, so
+it is open again after the node restarts; closing it here takes it off. The browser
+remembers which wallets it opened, and leaves that setting alone for all others.
+
+Backup, restore and encryption use the node's `backupwallet`, `restorewallet` and
+`encryptwallet`. Backup files are read and written by the node on its own computer;
+the suggested place is the folder of the node's debug log. `backupwallet` replaces
+whatever is at its destination, and in a folder it always uses the same file name,
+so `src/lib/backup-path.js` only ever sends it a full path to a file that does not
+exist yet, and never one in the wallets folder. The node has no call that tests a
+path; that file explains how the page asks. Passphrases go straight
+to the node and are never stored. Encrypting makes a new seed, so the screen asks
+for a new backup afterwards.
 
 ## Development
 
@@ -184,6 +217,8 @@ Smoke test (Playwright, headless Chrome, a fresh regtest node on free ports):
 
 ```sh
 LOTUSD=/path/to/lotusd npm run smoke
+# backup and restore, on both chains' nodes
+LOTUSD=/path/to/lotusd ECASHD=/path/to/ecashd npm run smoke -- backup.spec.mjs
 ```
 
 It skips with a message when `LOTUSD` is unset. It starts `lotusd -regtest`
