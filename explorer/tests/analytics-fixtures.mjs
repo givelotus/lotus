@@ -39,6 +39,7 @@ export function history(url, options={}) {
   const bucket = (t,i) => block ? ({
     time:String((t+2241000)/1000),from_height:String(i+1),through_height:String(i+1),block_count:'1',
     avg_difficulty:'0.003181',hashrate_hs:i===3?null:'94',avg_block_interval_secs:String(step/1000),
+    avg_issuance_atoms:String(10702713423447n+BigInt(i)*1000000000n),avg_miner_atoms:'8027035067586',avg_treasury_atoms:i===3?null:'2675678355861',
   }) : url.pathname.endsWith('/price/history') ? ({
     bucket_start:iso(t),from_height:String(i+1),through_height:String(i+1),block_count:'1',
     avu_per_xpi:avuValue,usd_per_xpi:i===3?null:priceValue,avg_difficulty:'0.003181',hashrate_hs:'94',

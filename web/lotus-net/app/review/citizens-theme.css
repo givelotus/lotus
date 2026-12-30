@@ -78,7 +78,7 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.aut
   color: var(--ui-ink);
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-title, .auth-field label) { color: var(--ui-ink); }
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-subtitle, .auth-card-note, .reset-lead) { color: var(--ui-ink-muted); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-subtitle, .auth-card-note, .auth-help, .reset-lead) { color: var(--ui-ink-muted); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(input:not([type="checkbox"]), select, textarea) {
   background: var(--ui-surface-subtle);
   color: var(--ui-ink);
@@ -112,20 +112,6 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-di
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-divider::before, .auth-divider::after) {
   background: var(--ui-border);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure {
-  background: var(--ui-surface-subtle);
-  border-color: var(--ui-border);
-  color: var(--ui-ink);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary {
-  color: var(--ui-ink-secondary);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary:hover {
-  color: var(--ui-ink);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure-body {
-  border-block-start-color: var(--ui-border);
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.quiet-action, .auth-inline-link, .reset-back-link) { color: var(--ui-accent-text); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-tabs {

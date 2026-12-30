@@ -240,7 +240,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 
 #### Block series
 
-`/stats/history?interval=block` describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty and block interval charts from it.
+`/stats/history?interval=block` describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty, block interval and issuance per block charts from it.
 
 | Field | Meaning |
 | --- | --- |
@@ -249,8 +249,11 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 | `avg_difficulty` | Mean difficulty of those blocks |
 | `avg_block_interval_secs` | Mean time per block from the block before `from_height` to `through_height`. Negative when timestamps go backwards; null for the genesis block |
 | `hashrate_hs` | The `/stats` hashrate as of `time`: the work of the day of blocks up to `through_height` (up to 720) over the time they took. Null while there is less than a day of blocks before it |
+| `avg_issuance_atoms` | Mean subsidy per block in whole atoms, rounded down: the block's own subsidy when the item covers one block. Genesis issues nothing: it does not count in the mean, and its own three amounts are null |
+| `avg_miner_atoms`, `avg_treasury_atoms` | Mean paid per block to the miner and to the treasury, rounded down. These parts include half the fees, as in `rewards`. Null when the split of any of the item's blocks is unknown |
 
 - Items are in height order; `time` can go backwards.
+- The three amounts are null where supply is not known: without durable stats, and until the supply columns reach the tip.
 - In the `1h` and `1d` buckets of `/stats/history` and `/price/history`, `hashrate_hs` is the same figure as of the bucket's last block. `/price` reports the `/stats` hashrate.
 
 #### Envelope, paging and errors
