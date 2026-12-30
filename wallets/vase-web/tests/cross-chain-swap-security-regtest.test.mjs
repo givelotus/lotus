@@ -6062,3 +6062,67 @@ for (const chain of ['bitcoin', 'lotus']) {
     assert.equal(await (chain === 'lotus' ? lUnspent : bUnspent)(lock.txid), false);
   });
 }
+
+swapTest('A3b: a user with many notes at their payments finishes the swap with another device', async (env) => {
+  const { A, V, btc, lUnspent, mineL } = env;
+  const { savePaymentAnnotation } = await import('../src/notes.js');
+  const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+  for (let i = 0; i < 1_000; i += 1) {
+    savePaymentAnnotation('aa'.repeat(32), i.toString(16).padStart(64, '0'), { note: 'n'.repeat(240), tag: 'shop' }, V.storage);
+  }
+  const second = memoryStorage();
+  await copyThroughAccount(env, V, V.storage, second).catch(() => {}); // Vase opens the wallet all the same
+  V.storage = second;
+  await thiefClaims(env, x);
+  await btc.mine(1);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await mineL(1);
+  await vase.minutes(1);
+  if (await lUnspent(x.xpiLock)) await thiefTakesXpiBack(env, x);
+  assert.equal(V.rec(x.swapId)?.state, 'claimed', 'A3b many notes: the other side took our 100,000 sats and their own 1 XPI back, because the other device does not know the swap');
+});
+
+for (const reason of ['the storage is full', 'the browser ends']) {
+  swapTest(`A3b: when ${reason} before the swap is saved, no XPI of the user stays in a lock that was never sent`, async (env) => {
+    const { A, V, S, U, btc, now, prep, lockT, cp } = env;
+    const TA = (await now()) + 6 * DAY;
+    const TB = TA - 3 * DAY;
+    const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+    const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' }));
+    await btc.mine(6);
+    await V.wallet.sync();
+    const { spendable } = await V.wallet.balance();
+    const lock = () => V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, theirs.lockId) });
+
+    let answer;
+    if (reason === 'the storage is full') {
+      const { setItem } = V.storage;
+      V.storage.setItem = (key, value) => {
+        if (key === S.SWAP_LEDGER_STORAGE_KEY) throw new Error('QuotaExceededError');
+        setItem(key, value);
+      };
+      answer = await lock();
+      V.storage.setItem = setItem;
+    } else {
+      const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: A.xpi, senderPubkeyHex: V.xpi, hashLockHex: H, refundTimeUnix: TB });
+      await new Promise((onSigned) => {
+        V.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 1_000_000n, root }], memoLabel: `htlc:${swapId}`, onSigned: () => { onSigned(); return new Promise(() => {}); } });
+      });
+      const { store } = V.wallet;
+      V.wallet = await V.openWallet();
+      await V.wallet.sync();
+      assert.notEqual((await V.wallet.balance()).spendable, spendable, 'another window can still be saving it');
+      const state = JSON.parse(store.load());
+      store.save(JSON.stringify({ ...state, pending: state.pending.map((send) => (send.unsavedSince ? { ...send, unsavedSince: send.unsavedSince - 120_000 } : send)) }));
+    }
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    await V.wallet.finishPending();
+    await V.wallet.sync();
+    assert.equal((await V.wallet.balance()).spendable, spendable, `A3b not saved (${reason}): the coins of a lock that no node ever got are gone from the balance`);
+    if (answer) assert.match(answer.error.message, /QuotaExceededError/, 'the site gets the reason');
+    accepted(await lock());
+    assert.equal(V.rec(swapId).state, 'responder_locked');
+  });
+}

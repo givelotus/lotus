@@ -323,6 +323,8 @@ interface PendingSend {
   readonly txid: string;
   readonly raw: string;
   readonly inputs: readonly Outpoint[];
+  /** Since when a swap lock waits for its swap to be saved. It goes to no node before that. */
+  readonly unsavedSince?: number;
 }
 
 /** A send seen mined, kept with its bytes while a reorg can still take it back. */
@@ -528,6 +530,8 @@ type ObservedTransfer = NativeTransferRecord & { readonly txStatus?: LotusCoinSt
 export const COIN_RENEWAL_RECIPIENT = "coin-renewal";
 /** The recorded recipient of the lock of a cross-chain swap starts with this. */
 const SWAP_LOCK_LABEL = "htlc:";
+/** Far longer than it takes to save a swap. After that the browser ended in between. */
+const SWAP_SAVE_MS = 60_000;
 /** A renewal is planned again this many times when the node refuses it for its fee. */
 const RENEWAL_FEE_ATTEMPTS = 3;
 
@@ -2636,6 +2640,36 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return signed.txid;
   }
 
+  private isUnsavedSwapLock(txid: string): boolean {
+    return this.state.pending.some((send) => send.txid === txid && send.unsavedSince !== undefined);
+  }
+
+  /**
+   * The swap of a lock is saved before the lock goes out. When that fails, for example because the storage of
+   * the browser is full, the lock is not sent, and its coins are free: no swap would ever give them back.
+   */
+  private async saveSwapOfLock(
+    transaction: ChainTransaction & { readonly txid: string },
+    onSigned: ((signed: ChainTransaction) => Promise<void>) | undefined
+  ): Promise<void> {
+    const { txid } = transaction;
+    try {
+      await onSigned?.(transaction);
+      await this.exclusive(async () =>
+        this.persist({
+          ...this.state,
+          pending: this.state.pending.map((send) =>
+            send.txid === txid ? { txid, raw: send.raw, inputs: send.inputs } : send
+          ),
+        })
+      );
+    } catch (reason) {
+      await this.forgetSwapLock(txid);
+      this.inFlight.delete(txid);
+      throw reason;
+    }
+  }
+
   private isSwapLock(txid: string): boolean {
     return this.state.sends.some((row) => row.txid === txid && row.recipient.startsWith(SWAP_LOCK_LABEL));
   }
@@ -2722,6 +2756,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             txid: tx.txid,
             raw: tx.raw,
             inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+            ...(params.onSigned && params.memoLabel?.startsWith(SWAP_LOCK_LABEL) ? { unsavedSince: Date.now() } : {}),
           },
         ],
         sends: [
@@ -3184,7 +3219,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     signed: { readonly txid: string; readonly raw: string },
     onSigned?: (signed: ChainTransaction) => Promise<void>
   ): Promise<ChainTransaction> {
-    const transaction: ChainTransaction = {
+    const transaction = {
       txHash: signed.txid,
       txid: signed.txid,
       rawTransactions: [signed.raw],
@@ -3192,7 +3227,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       broadcast: false,
     };
     try {
-      await onSigned?.(transaction);
+      if (this.isUnsavedSwapLock(signed.txid)) await this.saveSwapOfLock(transaction, onSigned);
+      else await onSigned?.(transaction);
     } finally {
       this.inFlight.delete(signed.txid);
     }
@@ -3210,15 +3246,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     onSigned: ((signed: ChainTransaction) => Promise<void>) | undefined,
     requote?: (coins: readonly LotusCoin[], rate: FeeParameters) => bigint
   ): Promise<ChainTransaction> {
-    const transaction: ChainTransaction = {
+    const transaction = {
       txHash: signed.txid,
       txid: signed.txid,
       rawTransactions: [signed.raw],
       rawTx: hexToBytes(signed.raw),
       broadcast: true,
     };
+    const isUnsaved = this.isUnsavedSwapLock(signed.txid);
+    if (isUnsaved) await this.saveSwapOfLock(transaction, onSigned);
     try {
-      await onSigned?.(transaction);
+      if (!isUnsaved) await onSigned?.(transaction);
       await this.indexer.broadcast(signed.raw, signed.txid);
     } catch (reason) {
       const refused = reason instanceof LotusBroadcastRefused ? reason : undefined;
@@ -3566,6 +3604,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           continue;
         }
         if (state === "pending") continue;
+        if (send.unsavedSince !== undefined) {
+          if (Date.now() - send.unsavedSince > SWAP_SAVE_MS) await this.forgetSwapLock(send.txid);
+          continue;
+        }
         if (this.isSwapLock(send.txid) && send.txid !== swapLock) continue;
         try {
           await this.indexer.broadcast(send.raw, send.txid);

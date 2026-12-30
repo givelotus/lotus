@@ -681,18 +681,53 @@ function sanitizePendingSwapRecords(records) {
   return clean;
 }
 
-function appendPendingSwapsProtoField(baseBytes, pendingSwaps) {
+const swapHasMoney = (swap) => /_locked$|^counterparty_claimed$/.test(swap.state);
+const jsonSize = (records) => textEncoder.encode(JSON.stringify(records)).byteLength;
+
+/**
+ * The bundle that `encode` makes with these notes, and the swaps and the name of the wallet behind it.
+ * Swaps with locked money come before everything: a device that does not know one cannot claim it. When space
+ * runs out the oldest notes stay on this device, and then the coins of the locks, which only a lock that never
+ * came needs.
+ */
+function encodeWithSwaps(encode, txNotes, pendingSwaps, walletName) {
+  const swaps = sanitizePendingSwapRecords(pendingSwaps);
+  const locked = swaps.filter(swapHasMoney);
+  const slim = locked.map(({ lockInputs: _inputs, lockParents: _parents, ...swap }) => swap);
+  const fits = (notes, money) => {
+    try {
+      return encode(notes).byteLength + jsonSize(money) + SWAPS_AND_NAME_OVERHEAD_BYTES <= MAX_STATE_BUNDLE_BYTES;
+    } catch {
+      return false; // the notes alone are too long
+    }
+  };
+  const money = fits([], locked) ? locked : slim;
+  let notes = txNotes;
+  if (!fits(notes, money)) {
+    const newest = [...txNotes].sort((a, b) => b.updatedAtUnixMs - a.updatedAtUnixMs);
+    let count = 0;
+    let end = newest.length;
+    while (count < end) {
+      const middle = Math.ceil((count + end) / 2);
+      if (fits(newest.slice(0, middle), money)) count = middle;
+      else end = middle - 1;
+    }
+    notes = newest.slice(0, count);
+  }
+  const others = swaps.filter((swap) => !swapHasMoney(swap));
+  return appendWalletNameProtoField(appendPendingSwapsProtoField(encode(notes), money, others), walletName);
+}
+
+function appendPendingSwapsProtoField(baseBytes, money, others) {
   // Swaps with locked money first, then the newest, as many as fit next to the wallet name.
-  const hasMoney = (s) => /_locked$|^counterparty_claimed$/.test(s.state);
-  const ordered = sanitizePendingSwapRecords(pendingSwaps).sort(
-    (a, b) => Number(hasMoney(b)) - Number(hasMoney(a)) || (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0),
-  );
+  const newestFirst = (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
   let room = MAX_STATE_BUNDLE_BYTES - baseBytes.byteLength - SWAPS_AND_NAME_OVERHEAD_BYTES;
   const fitting = [];
-  for (const swap of ordered) {
+  for (const swap of [...money.sort(newestFirst), ...others.sort(newestFirst)]) {
     const json = JSON.stringify(swap);
-    room -= textEncoder.encode(json).byteLength + 1;
-    if (room < 0) break;
+    const size = textEncoder.encode(json).byteLength + 1;
+    if (size > room) continue; // a shorter one can still fit
+    room -= size;
     fitting.push(json);
   }
   if (fitting.length === 0) return baseBytes;
@@ -841,12 +876,12 @@ export function buildVaseStateBundleBytes({
       : undefined;
   const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
 
-  const encoded = encodeWalletStateBundle({
+  const encode = (notes) => encodeWalletStateBundle({
     schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
     minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
     seed,
     contacts: cleanContacts,
-    txNotes: cleanTxNotes,
+    txNotes: notes,
     customerProfile: cleanProfile,
     pendingGifts: cleanPendingGifts,
     blockedSenders: cleanBlocked,
@@ -854,10 +889,7 @@ export function buildVaseStateBundleBytes({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
-  return appendWalletNameProtoField(
-    appendPendingSwapsProtoField(encoded, pendingSwaps),
-    walletName,
-  );
+  return encodeWithSwaps(encode, cleanTxNotes, pendingSwaps, walletName);
 }
 
 /**
@@ -909,12 +941,12 @@ export function buildVasePairingBundle({
   };
   const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
 
-  const encoded = encodeWalletStateBundleFramed({
+  const encode = (notes) => encodeWalletStateBundleFramed({
     schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
     minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
     seed,
     contacts: cleanContacts,
-    txNotes: cleanTxNotes,
+    txNotes: notes,
     customerProfile: cleanProfile,
     pendingGifts: cleanPendingGifts,
     blockedSenders: cleanBlocked,
@@ -922,10 +954,7 @@ export function buildVasePairingBundle({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
-  return appendWalletNameProtoField(
-    appendPendingSwapsProtoField(encoded, pendingSwaps),
-    walletName,
-  );
+  return encodeWithSwaps(encode, cleanTxNotes, pendingSwaps, walletName);
 }
 
 function parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed = true } = {}) {
