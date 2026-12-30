@@ -72,7 +72,7 @@ payouts come from the pool operator and do not follow from public blocks.
 
 The supply counts every reward paid, including those too recent to spend, less
 everything burned ([stats/README.md](stats/README.md#supply)). Gross issuance is
-a separate metric. Keep amounts in exact integer atoms and label testnet data. Estimates
+a separate metric: its running total has a chart of the issuance of each block under it. Keep amounts in exact integer atoms and label testnet data. Estimates
 such as network hashrate need a stated work and time window.
 
 ### Mining electricity cost
