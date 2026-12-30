@@ -205,7 +205,7 @@ FROM lotus_stats.economic_totals WHERE slot=$1`, v.activeSlot).Scan(&t.BlockCoun
 			return err
 		}
 		if q.interval == intervalBlock {
-			result.Points, err = readPoints(ctx, tx, v.activeSlot, q)
+			result.Points, err = readPoints(ctx, tx, v.activeSlot, q, result.Supply != nil)
 		} else {
 			err = readBuckets(ctx, tx, v.activeSlot, q, now, &result)
 		}
@@ -305,13 +305,18 @@ GROUP BY bucket ORDER BY bucket`, slot, q.from.Unix()/3600, q.to.Unix()/3600, wi
 	})
 }
 
-func readPoints(ctx context.Context, tx pgx.Tx, slot int16, q economicQuery) ([]blockPoint, error) {
+func readPoints(ctx context.Context, tx pgx.Tx, slot int16, q economicQuery, supplyKnown bool) ([]blockPoint, error) {
 	low, high, err := heightSpan(ctx, tx, slot, q)
 	if err != nil {
 		return nil, err
 	}
 	series := blockSeries{from: q.from.Unix(), to: q.to.Unix(), low: uint64(low), high: uint64(high), points: []blockPoint{}}
-	err = readBlocks(ctx, tx, slot, low, high, series.add)
+	if err := readBlocks(ctx, tx, slot, low, high, series.add); err != nil {
+		return nil, err
+	}
+	if supplyKnown && len(series.points) > 0 {
+		err = readBlockIssuance(ctx, tx, slot, low, high, series.run(), series.points)
+	}
 	return series.points, err
 }
 

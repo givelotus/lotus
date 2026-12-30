@@ -230,6 +230,17 @@ func TestPostgresSupply(t *testing.T) {
 		}
 		return series
 	}
+	text := func(n int64) string { return strconv.FormatInt(n, 10) }
+	readBlocks := func() []blockPoint {
+		t.Helper()
+		perBlock := q
+		perBlock.interval = intervalBlock
+		series, err := reader.economicHistory(ctx, perBlock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return series.Points
+	}
 	poll := func() {
 		t.Helper()
 		if err := reconcile(ctx, writer, s); err != nil {
@@ -264,6 +275,9 @@ func TestPostgresSupply(t *testing.T) {
 	if partial.Supply != nil || partial.Rewards != nil || partial.Revision != "1" || !partial.Fresh || partial.Items[0].Supply != nil {
 		t.Fatalf("partial totals shown: %+v", partial)
 	}
+	if points := readBlocks(); len(points) != 4 || points[0].blockIssuance != (blockIssuance{}) {
+		t.Fatalf("partial issuance shown: %+v", points)
+	}
 
 	fixture.setMoney(money)
 	if err := backfillSupply(ctx, writer, s); err != nil {
@@ -282,6 +296,27 @@ func TestPostgresSupply(t *testing.T) {
 	if rewards.TotalSubsidyAtoms != strconv.FormatInt(subsidies[3], 10) || rewards.BurnedFeesAtoms != "50" || rewards.NetIssuanceAtoms != strconv.FormatInt(subsidies[3]-51, 10) {
 		t.Fatalf("rewards of the tip: %+v", rewards)
 	}
+	// Each block's own subsidy, and what it paid.
+	points := readBlocks()
+	for i, p := range points {
+		claim := subsidies[i] + 50
+		if p.IssuanceAtoms == nil || *p.IssuanceAtoms != text(subsidies[i]) {
+			t.Fatalf("issuance of block %d: %+v", i, p)
+		}
+		if i == 1 || i == 2 {
+			assertDecimal(t, p.MinerAtoms, text(claim-claim/4))
+			assertDecimal(t, p.TreasuryAtoms, text(claim/4))
+		}
+	}
+	// Runs of two count back from the last block, whose height finds the point.
+	pairs := []blockPoint{{ThroughHeight: "1"}, {ThroughHeight: "3"}}
+	tx := must(reader.db.Begin(ctx))
+	if err := readBlockIssuance(ctx, tx, 0, 0, 3, 2, pairs); err != nil {
+		t.Fatal(err)
+	}
+	_ = tx.Rollback(ctx)
+	assertDecimal(t, pairs[0].IssuanceAtoms, text(subsidies[1]/2))
+	assertDecimal(t, pairs[1].IssuanceAtoms, text((subsidies[2]+subsidies[3])/2))
 	if err := backfillSupply(ctx, writer, s); err != nil || read().Revision != "2" {
 		t.Fatalf("a filled database was filled again: %v", err)
 	}
@@ -317,6 +352,9 @@ func TestPostgresSupply(t *testing.T) {
 	}
 	if last := voted.Items[len(voted.Items)-1].Supply; last.MinerAtoms != nil || last.TreasuryAtoms != nil || voted.Items[0].Supply.MinerAtoms == nil {
 		t.Fatalf("a bucket's split does not follow its blocks: %+v", last)
+	}
+	if last := readBlocks()[4]; last.MinerAtoms != nil || last.TreasuryAtoms != nil || last.IssuanceAtoms == nil {
+		t.Fatalf("guessed a block's split: %+v", last)
 	}
 
 	// Facts that break the subsidy rule hide the supply, never the blocks.

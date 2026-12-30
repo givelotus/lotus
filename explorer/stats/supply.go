@@ -464,3 +464,30 @@ JOIN lotus_stats.blocks t ON t.slot=$1 AND t.height=s.last_height ORDER BY s.buc
 	}
 	return nil
 }
+
+// readBlockIssuance adds what the blocks of each point created and paid out to
+// the points of the blocks low to high, size blocks each.
+func readBlockIssuance(ctx context.Context, tx pgx.Tx, slot int16, low, high int64, size uint64, points []blockPoint) error {
+	rows, err := tx.Query(ctx, `
+SELECT max(height)::text,div(sum(subsidy_atoms),count(*))::text,
+       CASE WHEN count(miner_atoms)=count(*) THEN div(sum(miner_atoms),count(*))::text END,
+       CASE WHEN count(treasury_atoms)=count(*) THEN div(sum(treasury_atoms),count(*))::text END
+FROM lotus_stats.blocks WHERE slot=$1 AND height BETWEEN $2 AND $3 GROUP BY ($3-height)/$4`,
+		slot, low, high, int64(size))
+	if err != nil {
+		return err
+	}
+	runs := make(map[string]blockIssuance, len(points))
+	var through string
+	var issued blockIssuance
+	if _, err := pgx.ForEachRow(rows, []any{&through, &issued.IssuanceAtoms, &issued.MinerAtoms, &issued.TreasuryAtoms}, func() error {
+		runs[through] = issued
+		return nil
+	}); err != nil {
+		return err
+	}
+	for i := range points {
+		points[i].blockIssuance = runs[points[i].ThroughHeight]
+	}
+	return nil
+}

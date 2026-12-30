@@ -400,6 +400,21 @@ test('a per-block chart of many blocks says how many each point covers',async()=
       assert.equal(main.querySelector('tbody a').getAttribute('href'),'/block/11');
     });
   }
+  // Issuance is each block's own amount, with who was paid in the readout.
+  const paid=(height,seconds,atoms,more={})=>blockRow(height,seconds,{avg_issuance_atoms:atoms,avg_miner_atoms:'8027035067586',avg_treasury_atoms:'2675678355861',...more});
+  await blockPage('block-issuance',[paid(1,60,'10702713423447'),paid(2,900,'10802713423447',{avg_miner_atoms:null})],main=>{
+    assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point is one block, at that block’s time.'));
+    assert.deepEqual([...main.querySelectorAll('tbody .analytics-exact')].map(e=>e.textContent),['10802713.423447 XPI','10702713.423447 XPI']);
+    const area=main.querySelector('.analytics-plot-area'),popup=main.querySelector('.analytics-popup');
+    assert.match(popup.textContent,/^Block 2 · 2026-12-28 00:15 UTC · [0-9.,]+ XPI$/);
+    area.dispatchEvent(new main.ownerDocument.defaultView.KeyboardEvent('keydown',{key:'ArrowLeft'}));
+    assert.match(popup.textContent,/^Block 1 · .* XPI · miner 8\.027M XPI, treasury 2\.676M XPI$/);
+    assert.match(area.getAttribute('aria-valuetext'),/ · miner 8\.027M XPI, treasury 2\.676M XPI · /);
+  });
+  await blockPage('block-issuance',[paid(1,60,'5'),paid(6,900,'7',{from_height:'2',block_count:'5'})],main=>
+    assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point covers 5 blocks in a row, at the time of the last one. The issuance is their average.')));
+  // A server that does not report it yet.
+  await blockPage('block-issuance',[blockRow(1,60)],main=>assert.match(main.textContent,/No available issuance per block observations/));
   await blockPage('hashrate',[blockRow(1,60,{hashrate_hs:null}),blockRow(2,900)],main=>assert.match(main.querySelector('.analytics-meta-row').textContent,/ Blocks without a full day before them have no estimate\.$/));
   await blockPage('hashrate',[],main=>assert.match(main.textContent,/No available estimated hashrate observations/));
   await blockPage('hashrate',[blockRow(1,86400)],main=>assert.match(main.textContent,/Unable to load/));

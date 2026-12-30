@@ -308,6 +308,7 @@ function blockPoint(o:ObjectValue){
  fields(o,[],{time:281474976710655n,from_height:U64,through_height:U64}); decimal(o.block_count);
  requireFields(o,['avg_difficulty','hashrate_hs','avg_block_interval_secs']);
  if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
+ for(const k of ['avg_issuance_atoms','avg_miner_atoms','avg_treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);

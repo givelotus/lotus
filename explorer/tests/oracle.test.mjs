@@ -280,6 +280,7 @@ test('block points sit at real block times and use the current hashrate method',
   assert.equal(points.length, 655);
   assert.deepEqual([points[0].from_height, points[0].block_count], ['0', '7']);
   assert.deepEqual({...points.at(-1), avg_difficulty: null}, {time: String(7200 * 120), from_height: '7190', through_height: '7200', block_count: '11',
-    avg_difficulty: null, hashrate_hs: rate(719, 719 * 120), avg_block_interval_secs: '120'});
+    avg_difficulty: null, hashrate_hs: rate(719, 719 * 120), avg_block_interval_secs: '120',
+    avg_issuance_atoms: null, avg_miner_atoms: null, avg_treasury_atoms: null});
   validateRoute('/stats/history?interval=block', {items: points, exhausted: true, next_cursor: null});
 });

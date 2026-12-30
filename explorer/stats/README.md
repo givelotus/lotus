@@ -138,8 +138,8 @@ curl 'http://127.0.0.1:8091/api/v1/stats/economic?from=2026-11-28T00:00:00Z&to=2
 
 Aligned RFC 3339 UTC `from` and exclusive `to` (years 1970–2200) are required; `interval=1h`
 allows at most 168 hours, `interval=1d` at most 366 days per query. `interval=block`
-(hour-aligned, at most 366 days) returns `points` instead of `items`: difficulty, hashrate and block
-interval at real block times ([Block series](../../docs/lotus/explorer-api.md#block-series)). Repeatable
+(hour-aligned, at most 366 days) returns `points` instead of `items`: difficulty, hashrate, block
+interval and issuance at real block times ([Block series](../../docs/lotus/explorer-api.md#block-series)). Repeatable
 reads join the same published chain revision, lifetime aggregate and bounded
 hour/day history. Optional positive decimal `revision` and `source_revision` guards return HTTP
 409 when either the canonical publication or the dataset revision changes,

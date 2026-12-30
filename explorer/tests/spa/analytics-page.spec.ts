@@ -75,6 +75,43 @@ expect(wrapper.find('.analytics-observed').text()).toBe(rangeText);
     wrapper.unmount();
   });
 
+  it('draw the issuance of each block under the running total, over the same range', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
+      const url = new URL(input);
+      if (!url.pathname.endsWith('/history')) return Response.json(envelope({ ...stats, rewards: { ...stats.rewards, height: '999', total_subsidy_atoms: '10702713423447' } }));
+      asked.push([url.searchParams.get('interval'), url.searchParams.get('from'), url.searchParams.get('to')].join(' '));
+      return Response.json(envelope(history(url)));
+    }));
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/stats', component: StatsPage }] });
+    const range = '&range=custom&from=2026-11-01&to=2026-11-08';
+    await router.push('/stats?metric=issuance' + range);
+    await router.isReady();
+    const wrapper = mount(StatsPage, { global: { plugins: [router] } });
+    const panels = () => wrapper.findAll('.analytics-panel');
+    await vi.waitFor(() => expect(panels()[2]?.find('.analytics-plot-area').exists()).toBe(true));
+    const below = panels()[2]!;
+    expect(panels()[1]!.element.nextElementSibling).toBe(below.element);
+    expect(below.element.nextElementSibling).toBe(wrapper.find('.analytics-footer').element);
+    expect(below.find('h3').text()).toBe('Issuance per block history');
+    expect(below.find('.analytics-hero').text()).toMatch(/^Issuance, latest block10.*XPIBlock 999\.$/);
+    expect(below.find('.analytics-controls').exists()).toBe(false);
+    expect(below.find('.analytics-observed').text()).toContain('2026-11-01 to 2026-11-08');
+    expect(asked).toEqual(['1d 2026-11-01 2026-11-08', 'block 2026-11-01 2026-11-08']);
+
+    // Another range changes both charts; another metric has no second one.
+    await router.push('/stats?metric=issuance&range=custom&from=2026-11-02&to=2026-11-05');
+    await vi.waitFor(() => expect(panels()[2]!.find('.analytics-observed').text()).toContain('2026-11-02 to 2026-11-05'));
+    await router.push('/stats?metric=block-issuance' + range);
+    await vi.waitFor(() => expect(panels()[1]!.find('h3').text()).toBe('Issuance per block history'));
+    expect(panels()).toHaveLength(2);
+    const names = wrapper.findAll('#analytics-metric-select option').map(option => option.text());
+    expect(names).toEqual(expect.arrayContaining(['Issuance per block', 'Gross issuance per hour or day', 'Net issuance per hour or day']));
+    await router.push('/stats?metric=issuance' + range);
+    await vi.waitFor(() => expect(panels()[2]?.find('.analytics-observed').text()).toContain('2026-11-01 to 2026-11-08'));
+    wrapper.unmount();
+  });
+
   it('give a chart its own page with its values, and a way back at the range chosen there', async () => {
     vi.stubGlobal('fetch', vi.fn(async (input: string) => Response.json(envelope(history(new URL(input))))));
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/charts/:id', component: ChartPage }, { path: '/:rest(.*)*', component: StatsPage }] });
