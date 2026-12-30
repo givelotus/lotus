@@ -33,16 +33,21 @@ export function withOpenClaims(record) {
   return { ...record, state: record.role === 'initiator' ? 'initiator_locked' : 'counterparty_claimed' };
 }
 
-/** `record` with the locks of the other side that only `other`, a copy of the same swap, knows. */
+/**
+ * `record` with what only `other`, a copy of the same swap, knows: locks of the other side, that the secret is
+ * public, and that our claim may have shown it. None of that is ever undone, whichever copy is newer.
+ */
 export function withLocksOf(record, other) {
   let result = record;
+  if (other.publicPreimageHex && !record.publicPreimageHex) result = { ...result, publicPreimageHex: other.publicPreimageHex };
+  if (other.claimMayBeOut && !record.claimMayBeOut) result = { ...result, claimMayBeOut: true };
   for (const claim of swapClaims(other)) {
     const { counterparty, claimTxid = null, pendingClaimTxid = null, counterpartyRefundTxid = null } = claim;
     if (!counterparty.txid) continue;
     const progress = { claimTxid, pendingClaimTxid, counterpartyRefundTxid };
     if (!isObject(result.counterparty)) {
       const isOpen = result.state !== 'claimed' && result.state !== 'refunded';
-      result = { ...result, counterparty, ...(isOpen ? { ...progress, claimMayBeOut: result.claimMayBeOut || other.claimMayBeOut } : {}) };
+      result = { ...result, counterparty, ...(isOpen ? progress : {}) };
     } else if (!swapClaims(result).some((known) => isSameLock(known.counterparty, counterparty))) {
       result = { ...result, moreLocks: { ...result.moreLocks, [lockKey(counterparty)]: { ...counterparty, ...progress } } };
     }

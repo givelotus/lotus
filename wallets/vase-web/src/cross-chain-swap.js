@@ -196,18 +196,28 @@ function defaultStorage() {
   }
 }
 
+/** The swaps whose last update a full browser storage refused. Vase works with them for as long as it is open. */
+const unsavedSwaps = new WeakMap();
+
 function readLedger(storage) {
   if (!storage) return {};
+  let ledger = {};
   try {
     const parsed = JSON.parse(storage.getItem(SWAP_LEDGER_STORAGE_KEY) ?? '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ledger = parsed;
   } catch {
-    return {};
+    // nothing that can be read
   }
+  for (const [swapId, unsaved] of unsavedSwaps.get(storage) ?? []) {
+    const saved = ledger[swapId]; // another window can have saved it since
+    ledger[swapId] = saved?.updatedAtMs > unsaved.updatedAtMs ? withLocksOf(saved, unsaved) : unsaved;
+  }
+  return ledger;
 }
 
 function writeLedger(storage, ledger) {
   storage?.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
+  if (storage) unsavedSwaps.delete(storage);
   notifyWalletStateDirty();
 }
 
@@ -296,7 +306,13 @@ export function updateSwapState(swapId, state, patch = {}, { storage = defaultSt
   if (!existing) return null;
   const record = withOpenClaims({ ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() });
   ledger[swapId] = record;
-  writeLedger(storage, ledger);
+  try {
+    writeLedger(storage, ledger);
+  } catch (err) {
+    unsavedSwaps.set(storage, new Map(unsavedSwaps.get(storage)).set(swapId, record));
+    notifyWalletStateDirty();
+    throw err;
+  }
   return { ...record };
 }
 
@@ -359,7 +375,8 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
       createdAtMs: local?.createdAtMs ?? (incomingCreated || Date.now()),
       updatedAtMs: Math.max(localUpdated, incomingUpdated) || Date.now(),
     };
-    ledger[raw.swapId] = local ? withLocksOf(record, local) : record;
+    // A copy that does not know every lock can say `claimed` too early.
+    ledger[raw.swapId] = withOpenClaims(local ? withLocksOf(record, local) : record);
     imported += 1;
   }
   if (imported > 0) {

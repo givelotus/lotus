@@ -915,7 +915,7 @@ async function inspectHtlcLockAndSpendOnChain({
 
   const client = makeForeignClient(chain);
   let watchError = null;
-  if (lockTxid && typeof client.watchHtlcSpend === 'function') {
+  if ((lockTxid || htlcAddress) && typeof client.watchHtlcSpend === 'function') {
     const spend = await client.watchHtlcSpend({
       txid: lockTxid,
       vout: lockVout,
@@ -946,7 +946,7 @@ async function inspectHtlcLockAndSpendOnChain({
       address: htlcAddress,
       expectedAmountSats: expectedAmountAtoms,
       txid: lockTxid,
-      vout: lockVout,
+      vout: lockTxid ? lockVout : null,
       includeTipInfo: false,
     }).catch((err) => {
       watchError ??= err instanceof Error ? err.message : String(err);
@@ -1001,7 +1001,10 @@ function trySaveClaim(claim, state, patch, { storage, onSaveError }) {
   }
 }
 
-/** Save a lock of the other side before the user claims it. Returns its claim, as `swapClaims` does. */
+/**
+ * Save a lock of the other side before the user claims it. Returns its claim, as `swapClaims` does.
+ * With a full browser storage the ledger keeps the lock for as long as Vase is open.
+ */
 function saveTheirLock(swapId, counterparty, patch, { storage }) {
   const existing = getSwapRecord(swapId, { storage });
   const find = (record) => swapClaims(record).find((claim) => isSameLock(claim.counterparty, counterparty));
@@ -1009,7 +1012,8 @@ function saveTheirLock(swapId, counterparty, patch, { storage }) {
   if (known?.counterparty.txid) return known;
   const { moreLocks } = withLocksOf(existing, { counterparty });
   const locks = known || !existing.counterparty ? { counterparty } : { ...patch, moreLocks };
-  return find(updateSwapState(swapId, existing.state, locks, { storage }));
+  trySaveSwapState(swapId, existing.state, locks, { storage });
+  return find(getSwapRecord(swapId, { storage }));
 }
 
 /**
@@ -1551,7 +1555,12 @@ async function autoClaimCounterpartyLock({
     trySaveClaim(
       swap,
       openState,
-      { pendingClaimTxid: txid, counterpartyRefundTxid: null },
+      {
+        pendingClaimTxid: txid,
+        counterpartyRefundTxid: null,
+        // The page did not say which lock it is. Now Vase knows.
+        ...(cpTerms.txid ? {} : { counterparty: { ...swap.counterparty, ...parseLockId(lockId) } }),
+      },
       { storage, onSaveError },
     );
   }
@@ -1618,6 +1627,25 @@ async function inspectResponderCounterpartyLock({
 /** A request of the automatic sync that has no answer after this is given up and sent again at the next sync. */
 const SYNC_REQUEST_TIMEOUT_MS = 60_000;
 const FINISHED_SWAP_CHECK_MS = 120_000;
+
+/** What still runs of earlier checks, by ledger. */
+const runningWork = new WeakMap();
+
+/**
+ * Whether `work` ends within `ms`. Work that a server holds up goes on, and is not started again while
+ * it runs. The rest of the swap does not wait for it: every chain has a server of its own.
+ */
+async function endsInTime(ledger, key, ms, work) {
+  const running = runningWork.get(ledger) ?? new Set();
+  runningWork.set(ledger, running);
+  if (running.has(key)) return false;
+  running.add(key);
+  let timer;
+  const late = new Promise((resolve) => { timer = setTimeout(resolve, ms, false); });
+  const done = work().then(() => true).finally(() => running.delete(key));
+  done.catch(() => {}); // it can fail when nobody waits for it any more
+  return Promise.race([done, late]).finally(() => clearTimeout(timer));
+}
 
 /**
  * Check all pending locked swaps (`initiator_locked`, `responder_locked`, and
@@ -1720,6 +1748,7 @@ export async function refundExpiredSwaps({
     errors.push(entry);
     if (typeof onError === 'function') onError(entry);
   };
+  const isFinished = (swap) => swap.state === 'claimed' || swap.state === 'refunded';
   const settleSwap = async (rawSwap) => {
     let swap = rawSwap;
     const elsewhere = swapNeedsAnother(swap, seed, walletNetwork);
@@ -1867,254 +1896,30 @@ export async function refundExpiredSwaps({
         if (typeof onError === 'function') onError(entry);
       }
     };
-    /** The locks in `moreLocks`, after everything that the swap needs otherwise. */
-    const claimMoreLocks = async () => {
-      for (const { moreLock: id } of swapClaims(getSwapRecord(swap.swapId, { storage }) ?? swap)) {
-        if (!id) continue; // `counterparty`: done above
-        const now = getSwapRecord(swap.swapId, { storage }) ?? swap;
-        const claim = swapClaims(now).find((one) => one.moreLock === id);
-        if (!claim || now.state === 'refunded') return;
-        if (!isResponder) await claimTheirLock(claim, isSecretOut(now));
-        else if (now.publicPreimageHex) await claimTheirLock(claim, true, now.publicPreimageHex);
-      }
+    let isLate = false;
+    const inTime = async (key, work) => {
+      const isDone = await endsInTime(storage ?? globalThis, `${swap.swapId} ${key}`, requestTimeoutMs, work);
+      isLate ||= !isDone;
+      return isDone;
     };
+    /** Claims the lock with the key `id` in `moreLocks`, or `counterparty` without one. */
+    const claimLock = (id) => inTime(`claim ${id ?? ''}`, async () => {
+      const now = getSwapRecord(swap.swapId, { storage }) ?? swap;
+      const claim = swapClaims(now).find((one) => one.moreLock === id);
+      if (!claim || now.state === 'refunded') return;
+      if (!isResponder) await claimTheirLock(claim, isSecretOut(now));
+      else if (now.publicPreimageHex) await claimTheirLock(claim, true, now.publicPreimageHex);
+    });
 
-    try {
-      // -------------------------------------------------------------------
-      // 1. Responder automatic claim check (runs immediately on every sync,
-      //    BEFORE waiting for T_B, whenever the secret may be revealed).
-      // -------------------------------------------------------------------
-      let ownOnChainChecked = null;
-      if (isResponder) {
-        if (swap.state === 'claimed' && swap.counterparty) {
-          const cpStatus = await inspectResponderCounterpartyLock({
-            swap,
-            walletNetwork,
-            makeForeignClient,
-            lotusChronik: chronik,
-            lotusHtlcHandler,
-          }).catch(() => null);
-          // A reorg undid our claim: their lock is unspent, or their refund waits in the mempool.
-          const { unspent, spent, confirmed, spendTxRead, preimageHex } = cpStatus?.onChain ?? {};
-          if (unspent || (spent && !confirmed && spendTxRead && !preimageHex)) {
-            const ownNow = await inspectOwnLock();
-            if (ownNow.spent && ownNow.preimageHex) {
-              // Reorg dropped our claim while our lock is still spent by counterparty!
-              const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
-              swap =
-                trySaveSwapState(
-                  swap.swapId,
-                  'counterparty_claimed',
-                  {
-                    claimTxid: null,
-                    pendingClaimTxid: priorClaimTxid,
-                    counterpartyClaimTxid: ownNow.spendTxid ?? swap.counterpartyClaimTxid ?? null,
-                    publicPreimageHex: ownNow.preimageHex,
-                  },
-                  { storage, onSaveError },
-                ) ?? { ...swap, state: 'counterparty_claimed', pendingClaimTxid: priorClaimTxid };
-              try {
-                const receipt = await autoClaimCounterpartyLock({
-                  swap,
-                  preimageHex: ownNow.preimageHex,
-                  broadcast,
-                  seed,
-                  storage,
-                  wallet,
-                  walletNetwork,
-                  makeForeignClient,
-                  lotusChronik: chronik,
-                  lotusHtlcHandler,
-                  onSaveError,
-                });
-                if (receipt) claimed.push(receipt);
-              } catch (claimErr) {
-                const entry = {
-                  swapId: swap.swapId,
-                  chain: swap.counterparty?.chain ?? lockChain,
-                  role: 'responder',
-                  action: 'claim',
-                  code: claimErr?.code ?? 'claim_failed',
-                  message: claimErr instanceof Error ? claimErr.message : String(claimErr),
-                };
-                errors.push(entry);
-                if (typeof onError === 'function') onError(entry);
-              }
-              return;
-            }
-            if (ownNow.spent && !ownNow.preimageHex && ownNow.spendTxRead !== true) {
-              const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
-              trySaveSwapState(
-                swap.swapId,
-                'counterparty_claimed',
-                { claimTxid: null, pendingClaimTxid: priorClaimTxid },
-                { storage, onSaveError },
-              );
-              const entry = {
-                swapId: swap.swapId,
-                chain: swap.counterparty?.chain ?? lockChain,
-                role: 'responder',
-                action: 'claim',
-                code: 'preimage_unavailable',
-                message: `Unable to read revealed secret from ${lockChain} lock for swap ${swap.swapId}; retrying auto-claim on next sync.`,
-              };
-              errors.push(entry);
-              if (typeof onError === 'function') onError(entry);
-              return;
-            }
-            if (ownNow.unspent) {
-              swap =
-                trySaveSwapState(
-                  swap.swapId,
-                  'responder_locked',
-                  { claimTxid: null, counterpartyClaimTxid: null, pendingClaimTxid: null },
-                  { storage, onSaveError },
-                ) ?? { ...swap, state: 'responder_locked' };
-              ownOnChainChecked = ownNow;
-            } else {
-              return;
-            }
-          } else if (cpStatus?.onChain?.spent) {
-            const spendIsClaim =
-              Boolean(cpStatus.onChain.preimageHex) &&
-              (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex));
-            if (spendIsClaim && !cpStatus.onChain.confirmed) {
-              // Reorg moved our claim back to mempool: drop back to `counterparty_claimed` until re-mined.
-              trySaveSwapState(
-                swap.swapId,
-                'counterparty_claimed',
-                {
-                  claimTxid: null,
-                  pendingClaimTxid: cpStatus.onChain.spendTxid ?? swap.claimTxid ?? null,
-                },
-                { storage, onSaveError },
-              );
-              return;
-            }
-            if (!spendIsClaim && cpStatus.onChain.spendTxRead === true && cpStatus.onChain.confirmed) {
-              // Reorg replaced our claim with the counterparty's refund!
-              trySaveSwapState(
-                swap.swapId,
-                'counterparty_claimed',
-                {
-                  claimTxid: null,
-                  pendingClaimTxid: null,
-                  counterpartyRefundTxid: cpStatus.onChain.spendTxid ?? null,
-                },
-                { storage, onSaveError },
-              );
-              const entry = {
-                swapId: swap.swapId,
-                chain: cpStatus.cpTerms.chain,
-                role: 'responder',
-                action: 'claim',
-                code: 'counterparty_already_refunded',
-                message: `Counterparty refunded their ${cpStatus.cpTerms.chain} lock (${cpStatus.onChain.spendTxid ?? 'unknown tx'}) after a chain reorganization.`,
-              };
-              errors.push(entry);
-              if (typeof onError === 'function') onError(entry);
-              return;
-            }
-            return;
-          } else {
-            return;
-          }
-        }
-
-        // Even if a responder record was previously saved as `refunded` (e.g.
-        // from a stale backup or a reorg that replaced our refund with the
-        // counterparty's claim), verify our own lock on chain so a revealed
-        // preimage ALWAYS triggers automatic claim of the counterparty lock.
-        if (swap.state === 'refunded') {
-          ownOnChainChecked = await inspectOwnLock();
-          if (
-            ownOnChainChecked.spent &&
-            ownOnChainChecked.preimageHex &&
-            (await verifyHtlcPreimage(ownOnChainChecked.preimageHex, swap.hashLockHex))
-          ) {
-            swap =
-              trySaveSwapState(
-                swap.swapId,
-                'counterparty_claimed',
-                {
-                  refundTxid: null,
-                  counterpartyClaimTxid:
-                    ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
-                  publicPreimageHex: ownOnChainChecked.preimageHex,
-                },
-                { storage, onSaveError },
-              ) ?? { ...swap, state: 'counterparty_claimed', refundTxid: null };
-            try {
-              const receipt = await autoClaimCounterpartyLock({
-                swap,
-                preimageHex: ownOnChainChecked.preimageHex,
-                broadcast,
-                seed,
-                storage,
-                wallet,
-                walletNetwork,
-                makeForeignClient,
-                lotusChronik: chronik,
-                lotusHtlcHandler,
-                onSaveError,
-              });
-              if (receipt) claimed.push(receipt);
-            } catch (claimErr) {
-              const entry = {
-                swapId: swap.swapId,
-                chain: swap.counterparty?.chain ?? lockChain,
-                role: 'responder',
-                action: 'claim',
-                code: claimErr?.code ?? 'claim_failed',
-                message: claimErr instanceof Error ? claimErr.message : String(claimErr),
-              };
-              errors.push(entry);
-              if (typeof onError === 'function') onError(entry);
-            }
-            return;
-          }
-          if (ownOnChainChecked.unspent) {
-            swap =
-              trySaveSwapState(
-                swap.swapId,
-                'responder_locked',
-                { refundTxid: null, claimTxid: null },
-                { storage, onSaveError },
-              ) ?? { ...swap, state: 'responder_locked', refundTxid: null };
-          } else if (ownOnChainChecked.spent && !ownOnChainChecked.preimageHex && ownOnChainChecked.spendTxRead !== true) {
-            const lockClock = await readChainLockClock({
-              chain: lockChain,
-              makeForeignClient,
-              lotusChronik: chronik,
-              lotusHtlcHandler,
-            }).catch(() => null);
-            if (lockClock && lockClock.medianTimePast < refundTimeUnix) {
-              trySaveSwapState(
-                swap.swapId,
-                'responder_locked',
-                { refundTxid: null },
-                { storage, onSaveError },
-              );
-              const entry = {
-                swapId: swap.swapId,
-                chain: swap.counterparty?.chain ?? lockChain,
-                role: 'responder',
-                action: 'claim',
-                code: 'preimage_unavailable',
-                message: `Unable to read spending transaction for ${lockChain} lock on swap ${swap.swapId} before refund timelock; retrying on next sync.`,
-              };
-              errors.push(entry);
-              if (typeof onError === 'function') onError(entry);
-            }
-            return;
-          } else {
-            return;
-          }
-        }
-
-        if (swap.state === 'responder_locked' || swap.state === 'counterparty_claimed') {
-          // If we already broadcast a claim, check whether it has now been mined.
-          if (swap.state === 'counterparty_claimed' && swap.counterparty) {
+    const settleFirstLock = async () => {
+      try {
+        // -------------------------------------------------------------------
+        // 1. Responder automatic claim check (runs immediately on every sync,
+        //    BEFORE waiting for T_B, whenever the secret may be revealed).
+        // -------------------------------------------------------------------
+        let ownOnChainChecked = null;
+        if (isResponder) {
+          if (swap.state === 'claimed' && swap.counterparty) {
             const cpStatus = await inspectResponderCounterpartyLock({
               swap,
               walletNetwork,
@@ -2122,47 +1927,156 @@ export async function refundExpiredSwaps({
               lotusChronik: chronik,
               lotusHtlcHandler,
             }).catch(() => null);
-            if (
-              cpStatus?.onChain?.spent &&
-              cpStatus.onChain.confirmed &&
-              cpStatus.onChain.preimageHex &&
-              (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex))
-            ) {
-              trySaveSwapState(
-                swap.swapId,
-                'claimed',
-                {
-                  claimTxid: cpStatus.onChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
-                  pendingClaimTxid: null,
-                },
-                { storage, onSaveError },
-              );
+            // A reorg undid our claim: their lock is unspent, or their refund waits in the mempool.
+            const { unspent, spent, confirmed, spendTxRead, preimageHex } = cpStatus?.onChain ?? {};
+            if (unspent || (spent && !confirmed && spendTxRead && !preimageHex)) {
+              const ownNow = await inspectOwnLock();
+              if (ownNow.spent && ownNow.preimageHex) {
+                // Reorg dropped our claim while our lock is still spent by counterparty!
+                const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
+                swap =
+                  trySaveSwapState(
+                    swap.swapId,
+                    'counterparty_claimed',
+                    {
+                      claimTxid: null,
+                      pendingClaimTxid: priorClaimTxid,
+                      counterpartyClaimTxid: ownNow.spendTxid ?? swap.counterpartyClaimTxid ?? null,
+                      publicPreimageHex: ownNow.preimageHex,
+                    },
+                    { storage, onSaveError },
+                  ) ?? { ...swap, state: 'counterparty_claimed', pendingClaimTxid: priorClaimTxid };
+                try {
+                  const receipt = await autoClaimCounterpartyLock({
+                    swap,
+                    preimageHex: ownNow.preimageHex,
+                    broadcast,
+                    seed,
+                    storage,
+                    wallet,
+                    walletNetwork,
+                    makeForeignClient,
+                    lotusChronik: chronik,
+                    lotusHtlcHandler,
+                    onSaveError,
+                  });
+                  if (receipt) claimed.push(receipt);
+                } catch (claimErr) {
+                  const entry = {
+                    swapId: swap.swapId,
+                    chain: swap.counterparty?.chain ?? lockChain,
+                    role: 'responder',
+                    action: 'claim',
+                    code: claimErr?.code ?? 'claim_failed',
+                    message: claimErr instanceof Error ? claimErr.message : String(claimErr),
+                  };
+                  errors.push(entry);
+                  if (typeof onError === 'function') onError(entry);
+                }
+                return;
+              }
+              if (ownNow.spent && !ownNow.preimageHex && ownNow.spendTxRead !== true) {
+                const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
+                trySaveSwapState(
+                  swap.swapId,
+                  'counterparty_claimed',
+                  { claimTxid: null, pendingClaimTxid: priorClaimTxid },
+                  { storage, onSaveError },
+                );
+                const entry = {
+                  swapId: swap.swapId,
+                  chain: swap.counterparty?.chain ?? lockChain,
+                  role: 'responder',
+                  action: 'claim',
+                  code: 'preimage_unavailable',
+                  message: `Unable to read revealed secret from ${lockChain} lock for swap ${swap.swapId}; retrying auto-claim on next sync.`,
+                };
+                errors.push(entry);
+                if (typeof onError === 'function') onError(entry);
+                return;
+              }
+              if (ownNow.unspent) {
+                swap =
+                  trySaveSwapState(
+                    swap.swapId,
+                    'responder_locked',
+                    { claimTxid: null, counterpartyClaimTxid: null, pendingClaimTxid: null },
+                    { storage, onSaveError },
+                  ) ?? { ...swap, state: 'responder_locked' };
+                ownOnChainChecked = ownNow;
+              } else {
+                return;
+              }
+            } else if (cpStatus?.onChain?.spent) {
+              const spendIsClaim =
+                Boolean(cpStatus.onChain.preimageHex) &&
+                (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex));
+              if (spendIsClaim && !cpStatus.onChain.confirmed) {
+                // Reorg moved our claim back to mempool: drop back to `counterparty_claimed` until re-mined.
+                trySaveSwapState(
+                  swap.swapId,
+                  'counterparty_claimed',
+                  {
+                    claimTxid: null,
+                    pendingClaimTxid: cpStatus.onChain.spendTxid ?? swap.claimTxid ?? null,
+                  },
+                  { storage, onSaveError },
+                );
+                return;
+              }
+              if (!spendIsClaim && cpStatus.onChain.spendTxRead === true && cpStatus.onChain.confirmed) {
+                // Reorg replaced our claim with the counterparty's refund!
+                trySaveSwapState(
+                  swap.swapId,
+                  'counterparty_claimed',
+                  {
+                    claimTxid: null,
+                    pendingClaimTxid: null,
+                    counterpartyRefundTxid: cpStatus.onChain.spendTxid ?? null,
+                  },
+                  { storage, onSaveError },
+                );
+                const entry = {
+                  swapId: swap.swapId,
+                  chain: cpStatus.cpTerms.chain,
+                  role: 'responder',
+                  action: 'claim',
+                  code: 'counterparty_already_refunded',
+                  message: `Counterparty refunded their ${cpStatus.cpTerms.chain} lock (${cpStatus.onChain.spendTxid ?? 'unknown tx'}) after a chain reorganization.`,
+                };
+                errors.push(entry);
+                if (typeof onError === 'function') onError(entry);
+                return;
+              }
+              return;
+            } else {
               return;
             }
           }
 
-          ownOnChainChecked =
-            ownOnChainChecked ??
-            (await inspectOwnLock());
-
-          if (ownOnChainChecked.spent) {
-            const validPreimage =
-              Boolean(ownOnChainChecked.preimageHex) &&
-              (await verifyHtlcPreimage(ownOnChainChecked.preimageHex, swap.hashLockHex));
-            if (validPreimage) {
-              // Counterparty spent OUR lock and revealed the secret!
-              // Record `counterparty_claimed` (NEVER `claimed`!) and auto-claim their lock!
+          // Even if a responder record was previously saved as `refunded` (e.g.
+          // from a stale backup or a reorg that replaced our refund with the
+          // counterparty's claim), verify our own lock on chain so a revealed
+          // preimage ALWAYS triggers automatic claim of the counterparty lock.
+          if (swap.state === 'refunded') {
+            ownOnChainChecked = await inspectOwnLock();
+            if (
+              ownOnChainChecked.spent &&
+              ownOnChainChecked.preimageHex &&
+              (await verifyHtlcPreimage(ownOnChainChecked.preimageHex, swap.hashLockHex))
+            ) {
               swap =
                 trySaveSwapState(
                   swap.swapId,
                   'counterparty_claimed',
                   {
+                    refundTxid: null,
                     counterpartyClaimTxid:
                       ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
                     publicPreimageHex: ownOnChainChecked.preimageHex,
                   },
                   { storage, onSaveError },
-                ) ?? { ...swap, state: 'counterparty_claimed' };
+                ) ?? { ...swap, state: 'counterparty_claimed', refundTxid: null };
               try {
                 const receipt = await autoClaimCounterpartyLock({
                   swap,
@@ -2190,258 +2104,394 @@ export async function refundExpiredSwaps({
                 errors.push(entry);
                 if (typeof onError === 'function') onError(entry);
               }
-            } else if (ownOnChainChecked.spendTxRead !== true) {
-              // Never mark a responder swap `refunded` when we could not read
-              // the spending transaction (e.g. HTTP 503 on rawTx). Keep active
-              // and retry auto-claim on the next sync.
-              const entry = {
-                swapId: swap.swapId,
-                chain: swap.counterparty?.chain ?? lockChain,
-                role: 'responder',
-                action: 'claim',
-                code: 'preimage_unavailable',
-                message: `Unable to read spending transaction for ${lockChain} lock (${ownOnChainChecked.spendTxid ?? 'unknown tx'}) on swap ${swap.swapId}; retrying auto-claim on next sync.`,
-              };
-              errors.push(entry);
-              if (typeof onError === 'function') onError(entry);
-            } else {
-              // We read the spend tx and found no matching preimage. Only mark
-              // `refunded` if the spend is confirmed AND the lock clock has
-              // reached `refundTimeUnix` (a refund is impossible before T_B).
+              return;
+            }
+            if (ownOnChainChecked.unspent) {
+              swap =
+                trySaveSwapState(
+                  swap.swapId,
+                  'responder_locked',
+                  { refundTxid: null, claimTxid: null },
+                  { storage, onSaveError },
+                ) ?? { ...swap, state: 'responder_locked', refundTxid: null };
+            } else if (ownOnChainChecked.spent && !ownOnChainChecked.preimageHex && ownOnChainChecked.spendTxRead !== true) {
               const lockClock = await readChainLockClock({
                 chain: lockChain,
                 makeForeignClient,
                 lotusChronik: chronik,
                 lotusHtlcHandler,
-              });
-              if (lockClock.medianTimePast < refundTimeUnix) {
+              }).catch(() => null);
+              if (lockClock && lockClock.medianTimePast < refundTimeUnix) {
+                trySaveSwapState(
+                  swap.swapId,
+                  'responder_locked',
+                  { refundTxid: null },
+                  { storage, onSaveError },
+                );
                 const entry = {
                   swapId: swap.swapId,
                   chain: swap.counterparty?.chain ?? lockChain,
                   role: 'responder',
                   action: 'claim',
                   code: 'preimage_unavailable',
-                  message: `${lockChain} lock for swap ${swap.swapId} was spent before refund timelock ${refundTimeUnix} without a readable secret; retrying on next sync.`,
+                  message: `Unable to read spending transaction for ${lockChain} lock on swap ${swap.swapId} before refund timelock; retrying on next sync.`,
                 };
                 errors.push(entry);
                 if (typeof onError === 'function') onError(entry);
-              } else if (ownOnChainChecked.confirmed === true) {
+              }
+              return;
+            } else {
+              return;
+            }
+          }
+
+          if (swap.state === 'responder_locked' || swap.state === 'counterparty_claimed') {
+            // If we already broadcast a claim, check whether it has now been mined.
+            if (swap.state === 'counterparty_claimed' && swap.counterparty) {
+              const cpStatus = await inspectResponderCounterpartyLock({
+                swap,
+                walletNetwork,
+                makeForeignClient,
+                lotusChronik: chronik,
+                lotusHtlcHandler,
+              }).catch(() => null);
+              if (
+                cpStatus?.onChain?.spent &&
+                cpStatus.onChain.confirmed &&
+                cpStatus.onChain.preimageHex &&
+                (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex))
+              ) {
                 trySaveSwapState(
                   swap.swapId,
-                  'refunded',
+                  'claimed',
                   {
-                    refundTxid:
-                      ownOnChainChecked.spendTxid ?? swap.refundTxid ?? swap.pendingRefundTxid ?? null,
+                    claimTxid: cpStatus.onChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
+                    pendingClaimTxid: null,
                   },
                   { storage, onSaveError },
                 );
+                return;
               }
+            }
+
+            ownOnChainChecked =
+              ownOnChainChecked ??
+              (await inspectOwnLock());
+
+            if (ownOnChainChecked.spent) {
+              const validPreimage =
+                Boolean(ownOnChainChecked.preimageHex) &&
+                (await verifyHtlcPreimage(ownOnChainChecked.preimageHex, swap.hashLockHex));
+              if (validPreimage) {
+                // Counterparty spent OUR lock and revealed the secret!
+                // Record `counterparty_claimed` (NEVER `claimed`!) and auto-claim their lock!
+                swap =
+                  trySaveSwapState(
+                    swap.swapId,
+                    'counterparty_claimed',
+                    {
+                      counterpartyClaimTxid:
+                        ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
+                      publicPreimageHex: ownOnChainChecked.preimageHex,
+                    },
+                    { storage, onSaveError },
+                  ) ?? { ...swap, state: 'counterparty_claimed' };
+                try {
+                  const receipt = await autoClaimCounterpartyLock({
+                    swap,
+                    preimageHex: ownOnChainChecked.preimageHex,
+                    broadcast,
+                    seed,
+                    storage,
+                    wallet,
+                    walletNetwork,
+                    makeForeignClient,
+                    lotusChronik: chronik,
+                    lotusHtlcHandler,
+                    onSaveError,
+                  });
+                  if (receipt) claimed.push(receipt);
+                } catch (claimErr) {
+                  const entry = {
+                    swapId: swap.swapId,
+                    chain: swap.counterparty?.chain ?? lockChain,
+                    role: 'responder',
+                    action: 'claim',
+                    code: claimErr?.code ?? 'claim_failed',
+                    message: claimErr instanceof Error ? claimErr.message : String(claimErr),
+                  };
+                  errors.push(entry);
+                  if (typeof onError === 'function') onError(entry);
+                }
+              } else if (ownOnChainChecked.spendTxRead !== true) {
+                // Never mark a responder swap `refunded` when we could not read
+                // the spending transaction (e.g. HTTP 503 on rawTx). Keep active
+                // and retry auto-claim on the next sync.
+                const entry = {
+                  swapId: swap.swapId,
+                  chain: swap.counterparty?.chain ?? lockChain,
+                  role: 'responder',
+                  action: 'claim',
+                  code: 'preimage_unavailable',
+                  message: `Unable to read spending transaction for ${lockChain} lock (${ownOnChainChecked.spendTxid ?? 'unknown tx'}) on swap ${swap.swapId}; retrying auto-claim on next sync.`,
+                };
+                errors.push(entry);
+                if (typeof onError === 'function') onError(entry);
+              } else {
+                // We read the spend tx and found no matching preimage. Only mark
+                // `refunded` if the spend is confirmed AND the lock clock has
+                // reached `refundTimeUnix` (a refund is impossible before T_B).
+                const lockClock = await readChainLockClock({
+                  chain: lockChain,
+                  makeForeignClient,
+                  lotusChronik: chronik,
+                  lotusHtlcHandler,
+                });
+                if (lockClock.medianTimePast < refundTimeUnix) {
+                  const entry = {
+                    swapId: swap.swapId,
+                    chain: swap.counterparty?.chain ?? lockChain,
+                    role: 'responder',
+                    action: 'claim',
+                    code: 'preimage_unavailable',
+                    message: `${lockChain} lock for swap ${swap.swapId} was spent before refund timelock ${refundTimeUnix} without a readable secret; retrying on next sync.`,
+                  };
+                  errors.push(entry);
+                  if (typeof onError === 'function') onError(entry);
+                } else if (ownOnChainChecked.confirmed === true) {
+                  trySaveSwapState(
+                    swap.swapId,
+                    'refunded',
+                    {
+                      refundTxid:
+                        ownOnChainChecked.spendTxid ?? swap.refundTxid ?? swap.pendingRefundTxid ?? null,
+                    },
+                    { storage, onSaveError },
+                  );
+                }
+              }
+              return;
+            }
+
+            if (ownOnChainChecked.unspent && swap.state === 'counterparty_claimed') {
+              // A reorg or mempool eviction undid the counterparty's spend of our lock.
+              swap =
+                trySaveSwapState(
+                  swap.swapId,
+                  'responder_locked',
+                  { counterpartyClaimTxid: null },
+                  { storage, onSaveError },
+                ) ?? { ...swap, state: 'responder_locked' };
+            } else if (swap.state === 'counterparty_claimed') {
+              // Could not observe the preimage from our lock (e.g. lock chain temporarily unreachable).
+              const entry = {
+                swapId: swap.swapId,
+                chain: swap.counterparty?.chain ?? lockChain,
+                role: 'responder',
+                action: 'claim',
+                code: 'preimage_unavailable',
+                message: `Unable to read revealed secret from ${lockChain} lock for swap ${swap.swapId}; retrying auto-claim on next sync.`,
+              };
+              errors.push(entry);
+              if (typeof onError === 'function') onError(entry);
+              return;
+            }
+            if (ownOnChainChecked.error) {
+              const entry = {
+                swapId: swap.swapId,
+                chain: swap.counterparty?.chain ?? lockChain,
+                role: 'responder',
+                action: 'claim',
+                code: 'preimage_unavailable',
+                message: `Unable to inspect ${lockChain} lock for swap ${swap.swapId}: ${ownOnChainChecked.error}`,
+              };
+              errors.push(entry);
+              if (typeof onError === 'function') onError(entry);
+              if (!ownOnChainChecked.unspent) return;
+            }
+          }
+        }
+
+        // -------------------------------------------------------------------
+        // 1b. The user started this swap and has sent their claim, so the secret
+        //     is public: until the claim is mined the other side can take both
+        //     coins. Send it again whenever it is gone from the chain. A claim
+        //     that never went out carries a secret nobody knows: it is sent only
+        //     for a lock as deep as at the approval, while its window is open. If
+        //     the server's answer got lost, it may be out: then until the other
+        //     side can refund.
+        //
+        //     When the user claimed with another device, this one can have a copy
+        //     from before that. That the other side took our lock does not show
+        //     that we were paid, and Vase does not know their lock: the user has
+        //     to claim on the site (`openSwapNotice`).
+        // -------------------------------------------------------------------
+        const readOwnLock = async () => {
+          ownOnChainChecked = await inspectOwnLock();
+          const { preimageHex, spendTxid, unspent } = ownOnChainChecked;
+          // `refunded`: a reorg put the claim of the other side in the place of our refund. An earlier
+          // Vase saved a swap that only paid the other side as `claimed`, with their txid.
+          const isWrong = swap.state === 'refunded' || (swap.state === 'claimed' && !swap.counterparty && swap.claimTxid === spendTxid);
+          const isNews = swap.state === refundableState && (swap.counterpartyClaimTxid !== spendTxid || !swap.publicPreimageHex);
+          let patch = null;
+          if (preimageHex && (isWrong || isNews)) {
+            patch = { counterpartyClaimTxid: spendTxid, publicPreimageHex: preimageHex, refundTxid: null, ...(swap.counterparty ? {} : { claimTxid: null }) };
+          } else if (unspent && swap.counterpartyClaimTxid) {
+            patch = { counterpartyClaimTxid: null };
+          }
+          if (!patch) return;
+          const state = preimageHex ? refundableState : swap.state;
+          swap = trySaveSwapState(swap.swapId, state, patch, { storage, onSaveError }) ?? { ...swap, ...patch, state };
+        };
+        // Our claim goes first: it does not wait for the server of our own lock when that is not needed.
+        if (!isResponder && (swap.state === 'refunded' || !swap.counterparty || !isSecretOut(swap))) await readOwnLock();
+        if (!isResponder && swap.counterparty && swap.state !== 'refunded') {
+          await claimLock(); // our refund below does not wait for its server
+          swap = getSwapRecord(swap.swapId, { storage }) ?? swap;
+          // They took their coins back: whether they have ours too decides if there is anything left to do.
+          if (swap.counterpartyRefundTxid && !ownOnChainChecked) await readOwnLock();
+        }
+        if (!isResponder && ownOnChainChecked?.preimageHex) return; // the other side has our coins: no refund
+
+        // -------------------------------------------------------------------
+        // 2. Refund check after timeout (both initiator and responder).
+        // -------------------------------------------------------------------
+        const tip = await readChainLockClock({
+          chain: lockChain,
+          makeForeignClient,
+          lotusChronik: chronik,
+          lotusHtlcHandler,
+        });
+        const deadlines =
+          swap.initiatorChain &&
+          swap.responderChain &&
+          Number.isSafeInteger(swap.initiatorRefundUnix) &&
+          Number.isSafeInteger(swap.responderRefundUnix)
+            ? computeSwapDeadlines({
+                initiatorChain: swap.initiatorChain,
+                responderChain: swap.responderChain,
+                initiatorRefundTimeUnix: swap.initiatorRefundUnix,
+                responderRefundTimeUnix: swap.responderRefundUnix,
+              })
+            : null;
+        const refundWindow = isResponder
+          ? (deadlines?.responderRefund ?? { chain: lockChain, opensAt: refundTimeUnix })
+          : (deadlines?.initiatorRefund ?? { chain: lockChain, opensAt: refundTimeUnix });
+        if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) return;
+
+        // Reconcile on-chain spend status:
+        // - If previously marked `refunded` or `claimed` but a reorg made the lock
+        //   UTXO unspent again, revert to the refundable locked state and refund.
+        // - If still marked locked but the lock is already spent on chain, update
+        //   storage to `claimed` or `refunded` and skip.
+        if (swap.state === 'refunded' || swap.state === 'claimed') {
+          const onChain =
+            ownOnChainChecked ??
+            (await inspectOwnLock());
+          if (!onChain.unspent) {
+            return;
+          }
+          // Reorg removed the spend: revert back to refundable locked state!
+          swap =
+            trySaveSwapState(
+              swap.swapId,
+              refundableState,
+              // The claim of an initiator is on the other chain; a reorg here does not undo it.
+              { refundTxid: null, ...(isResponder ? { claimTxid: null } : {}) },
+              { storage, onSaveError },
+            ) ?? { ...swap, state: refundableState };
+        } else {
+          const onChain =
+            ownOnChainChecked ??
+            (await inspectOwnLock());
+          if (onChain.spent) {
+            if (onChain.preimageHex) return; // The other side took our lock. Whether we were paid is decided in 1b.
+            if (onChain.spendTxRead === true && onChain.confirmed === true) {
+              trySaveSwapState(
+                swap.swapId,
+                'refunded',
+                { refundTxid: onChain.spendTxid ?? swap.refundTxid ?? swap.pendingRefundTxid ?? null },
+                { storage, onSaveError },
+              );
+            } else if (onChain.spendTxRead !== true) {
+              const entry = {
+                swapId: swap.swapId,
+                chain: lockChain,
+                role,
+                code: 'preimage_unavailable',
+                message: `Unable to read spending transaction for ${lockChain} lock on swap ${swap.swapId}; retrying on next sync.`,
+              };
+              errors.push(entry);
+              if (typeof onError === 'function') onError(entry);
             }
             return;
           }
-
-          if (ownOnChainChecked.unspent && swap.state === 'counterparty_claimed') {
-            // A reorg or mempool eviction undid the counterparty's spend of our lock.
-            swap =
-              trySaveSwapState(
-                swap.swapId,
-                'responder_locked',
-                { counterpartyClaimTxid: null },
-                { storage, onSaveError },
-              ) ?? { ...swap, state: 'responder_locked' };
-          } else if (swap.state === 'counterparty_claimed') {
-            // Could not observe the preimage from our lock (e.g. lock chain temporarily unreachable).
-            const entry = {
-              swapId: swap.swapId,
-              chain: swap.counterparty?.chain ?? lockChain,
-              role: 'responder',
-              action: 'claim',
-              code: 'preimage_unavailable',
-              message: `Unable to read revealed secret from ${lockChain} lock for swap ${swap.swapId}; retrying auto-claim on next sync.`,
-            };
-            errors.push(entry);
-            if (typeof onError === 'function') onError(entry);
-            return;
-          }
-          if (ownOnChainChecked.error) {
-            const entry = {
-              swapId: swap.swapId,
-              chain: swap.counterparty?.chain ?? lockChain,
-              role: 'responder',
-              action: 'claim',
-              code: 'preimage_unavailable',
-              message: `Unable to inspect ${lockChain} lock for swap ${swap.swapId}: ${ownOnChainChecked.error}`,
-            };
-            errors.push(entry);
-            if (typeof onError === 'function') onError(entry);
-            if (!ownOnChainChecked.unspent) return;
-          }
         }
+
+        const prepared = await prepareHtlcRefund({
+          swapId: swap.swapId,
+          chain: lockChain,
+          params: {
+            lockId: swap.lockTxid ? `${swap.lockTxid}:${swap.lockVout ?? 0}` : swap.lockId ?? '',
+          },
+          existing: swap,
+          seed,
+          wallet,
+          walletNetwork,
+          makeForeignClient,
+          lotusChronik: chronik,
+          lotusHtlcHandler,
+        });
+        const result = await executeHtlcRefund(prepared, {
+          shouldBroadcast: broadcast,
+          seed,
+          storage,
+          wallet,
+          walletNetwork,
+          existing: swap,
+          lotusChronik: chronik,
+          lotusHtlcHandler,
+          makeForeignClient,
+          onSaveError,
+        });
+        refunded.push(result);
+      } catch (err) {
+        if (swap.state === 'refunded' || swap.state === 'claimed') return;
+        const entry = {
+          swapId: swap.swapId,
+          chain: lockChain,
+          role,
+          code: err?.code ?? 'refund_failed',
+          message: err instanceof Error ? err.message : String(err),
+        };
+        errors.push(entry);
+        if (typeof onError === 'function') onError(entry);
       }
+    };
 
-      // -------------------------------------------------------------------
-      // 1b. The user started this swap and has sent their claim, so the secret
-      //     is public: until the claim is mined the other side can take both
-      //     coins. Send it again whenever it is gone from the chain. A claim
-      //     that never went out carries a secret nobody knows: it is sent only
-      //     for a lock as deep as at the approval, while its window is open. If
-      //     the server's answer got lost, it may be out: then until the other
-      //     side can refund.
-      //
-      //     When the user claimed with another device, this one can have a copy
-      //     from before that. That the other side took our lock does not show
-      //     that we were paid, and Vase does not know their lock: the user has
-      //     to claim on the site (`openSwapNotice`).
-      // -------------------------------------------------------------------
-      const readOwnLock = async () => {
-        ownOnChainChecked = await inspectOwnLock();
-        const { preimageHex, spendTxid, unspent } = ownOnChainChecked;
-        // `refunded`: a reorg put the claim of the other side in the place of our refund. An earlier
-        // Vase saved a swap that only paid the other side as `claimed`, with their txid.
-        const isWrong = swap.state === 'refunded' || (swap.state === 'claimed' && !swap.counterparty && swap.claimTxid === spendTxid);
-        const isNews = swap.state === refundableState && (swap.counterpartyClaimTxid !== spendTxid || !swap.publicPreimageHex);
-        let patch = null;
-        if (preimageHex && (isWrong || isNews)) {
-          patch = { counterpartyClaimTxid: spendTxid, publicPreimageHex: preimageHex, refundTxid: null, ...(swap.counterparty ? {} : { claimTxid: null }) };
-        } else if (unspent && swap.counterpartyClaimTxid) {
-          patch = { counterpartyClaimTxid: null };
-        }
-        if (!patch) return;
-        const state = preimageHex ? refundableState : swap.state;
-        swap = trySaveSwapState(swap.swapId, state, patch, { storage, onSaveError }) ?? { ...swap, ...patch, state };
-      };
-      // Our claim goes first: it does not wait for the server of our own lock when that is not needed.
-      if (!isResponder && (swap.state === 'refunded' || !swap.counterparty || !isSecretOut(swap))) await readOwnLock();
-      if (!isResponder && swap.counterparty && swap.state !== 'refunded') {
-        await claimTheirLock(swap, isSecretOut(swap));
-        swap = getSwapRecord(swap.swapId, { storage }) ?? swap;
-        // They took their coins back: whether they have ours too decides if there is anything left to do.
-        if (swap.counterpartyRefundTxid && !ownOnChainChecked) await readOwnLock();
-      }
-      if (!isResponder && ownOnChainChecked?.preimageHex) return; // the other side has our coins: no refund
-
-      // -------------------------------------------------------------------
-      // 2. Refund check after timeout (both initiator and responder).
-      // -------------------------------------------------------------------
-      const tip = await readChainLockClock({
-        chain: lockChain,
-        makeForeignClient,
-        lotusChronik: chronik,
-        lotusHtlcHandler,
-      });
-      const deadlines =
-        swap.initiatorChain &&
-        swap.responderChain &&
-        Number.isSafeInteger(swap.initiatorRefundUnix) &&
-        Number.isSafeInteger(swap.responderRefundUnix)
-          ? computeSwapDeadlines({
-              initiatorChain: swap.initiatorChain,
-              responderChain: swap.responderChain,
-              initiatorRefundTimeUnix: swap.initiatorRefundUnix,
-              responderRefundTimeUnix: swap.responderRefundUnix,
-            })
-          : null;
-      const refundWindow = isResponder
-        ? (deadlines?.responderRefund ?? { chain: lockChain, opensAt: refundTimeUnix })
-        : (deadlines?.initiatorRefund ?? { chain: lockChain, opensAt: refundTimeUnix });
-      if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) return;
-
-      // Reconcile on-chain spend status:
-      // - If previously marked `refunded` or `claimed` but a reorg made the lock
-      //   UTXO unspent again, revert to the refundable locked state and refund.
-      // - If still marked locked but the lock is already spent on chain, update
-      //   storage to `claimed` or `refunded` and skip.
-      if (swap.state === 'refunded' || swap.state === 'claimed') {
-        const onChain =
-          ownOnChainChecked ??
-          (await inspectOwnLock());
-        if (!onChain.unspent) {
-          return;
-        }
-        // Reorg removed the spend: revert back to refundable locked state!
-        swap =
-          trySaveSwapState(
-            swap.swapId,
-            refundableState,
-            // The claim of an initiator is on the other chain; a reorg here does not undo it.
-            { refundTxid: null, ...(isResponder ? { claimTxid: null } : {}) },
-            { storage, onSaveError },
-          ) ?? { ...swap, state: refundableState };
-      } else {
-        const onChain =
-          ownOnChainChecked ??
-          (await inspectOwnLock());
-        if (onChain.spent) {
-          if (onChain.preimageHex) return; // The other side took our lock. Whether we were paid is decided in 1b.
-          if (onChain.spendTxRead === true && onChain.confirmed === true) {
-            trySaveSwapState(
-              swap.swapId,
-              'refunded',
-              { refundTxid: onChain.spendTxid ?? swap.refundTxid ?? swap.pendingRefundTxid ?? null },
-              { storage, onSaveError },
-            );
-          } else if (onChain.spendTxRead !== true) {
-            const entry = {
-              swapId: swap.swapId,
-              chain: lockChain,
-              role,
-              code: 'preimage_unavailable',
-              message: `Unable to read spending transaction for ${lockChain} lock on swap ${swap.swapId}; retrying on next sync.`,
-            };
-            errors.push(entry);
-            if (typeof onError === 'function') onError(entry);
-          }
-          return;
-        }
-      }
-
-      const prepared = await prepareHtlcRefund({
-        swapId: swap.swapId,
-        chain: lockChain,
-        params: {
-          lockId: swap.lockTxid ? `${swap.lockTxid}:${swap.lockVout ?? 0}` : swap.lockId ?? '',
-        },
-        existing: swap,
-        seed,
-        wallet,
-        walletNetwork,
-        makeForeignClient,
-        lotusChronik: chronik,
-        lotusHtlcHandler,
-      });
-      const result = await executeHtlcRefund(prepared, {
-        shouldBroadcast: broadcast,
-        seed,
-        storage,
-        wallet,
-        walletNetwork,
-        existing: swap,
-        lotusChronik: chronik,
-        lotusHtlcHandler,
-        makeForeignClient,
-        onSaveError,
-      });
-      refunded.push(result);
-    } catch (err) {
-      if (swap.state === 'refunded' || swap.state === 'claimed') return;
+    const isSettled = await inTime('swap', settleFirstLock);
+    const locks = swapClaims(getSwapRecord(swap.swapId, { storage }) ?? swap).filter((claim) => claim.moreLock || !isSettled);
+    // One after the other on each chain, and no chain waits for another one.
+    await Promise.all([...new Set(locks.map((claim) => claim.counterparty.chain))].map(async (chain) => {
+      for (const claim of locks) if (claim.counterparty.chain === chain) await claimLock(claim.moreLock);
+    }));
+    if (isLate && !isFinished(getSwapRecord(swap.swapId, { storage }) ?? swap)) {
       const entry = {
         swapId: swap.swapId,
         chain: lockChain,
         role,
-        code: err?.code ?? 'refund_failed',
-        message: err instanceof Error ? err.message : String(err),
+        action: 'check',
+        code: 'server_slow',
+        message: 'A server needs very long to answer about a swap. Vase goes on asking it, and meanwhile does what it can without it.',
       };
       errors.push(entry);
       if (typeof onError === 'function') onError(entry);
-    } finally {
-      await claimMoreLocks();
     }
   };
 
   // One queue per pair of chains, so a server that is down delays only the swaps that need it. In a
   // queue the open swaps go first. Finished ones are only read again in case of a reorg: newest
   // first, for as long as FINISHED_SWAP_CHECK_MS allows.
-  const isFinished = (swap) => swap.state === 'claimed' || swap.state === 'refunded';
   const startedAt = Date.now();
   const queues = new Map();
   for (const swap of candidates) {
@@ -3463,12 +3513,8 @@ export async function handleCrossChainRpcRequest(
       const saveClaimTerms = () => {
         if (!existing || !shouldBroadcast) return;
         const { txid: cpTxid, vout: cpVout } = verified.utxo;
-        try {
-          const terms = { ...savedTerms, txid: cpTxid.toLowerCase(), vout: cpVout };
-          claim = saveTheirLock(swapId, terms, isInitiatorClaim ? {} : { publicPreimageHex: preimageHex }, { storage });
-        } catch (err) {
-          console.error(`[vase] could not save the lock of swap ${swapId} before its claim:`, err);
-        }
+        const terms = { ...savedTerms, txid: cpTxid.toLowerCase(), vout: cpVout };
+        claim = saveTheirLock(swapId, terms, isInitiatorClaim ? {} : { publicPreimageHex: preimageHex }, { storage });
       };
 
       let txid;

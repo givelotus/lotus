@@ -1345,6 +1345,7 @@ export async function watchLotusHtlcSpend({
   }
 
   // 2. Full paginated branchOutputs scan across every page.
+  const isTheirs = theirRefundTimeUnix !== undefined;
   const { confirmed, unconfirmed } = await collectAllLotusBranchRecords(
     chronik,
     'outputs',
@@ -1394,7 +1395,13 @@ export async function watchLotusHtlcSpend({
   if (spentRecords.length === 0) {
     return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
   }
+  // The other side can have several locks of one amount. The claim of one says nothing about the next one:
+  // every coin that is still there is for the user.
+  if (isTheirs && records.length > spentRecords.length) {
+    return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+  }
   if (wantsPreimage) {
+    let confirmedClaim = null;
     let unconfirmedClaim = null;
     let allReadable = true;
     let firstUnreadable = null;
@@ -1410,8 +1417,9 @@ export async function watchLotusHtlcSpend({
           preimageHex,
           spendTxRead: true,
         };
-        if (confirmedId) return res;
-        unconfirmedClaim ??= res;
+        if (confirmedId && !isTheirs) return res;
+        if (confirmedId) confirmedClaim ??= res;
+        else unconfirmedClaim ??= res;
       } else if (!spendTxRead) {
         allReadable = false;
         firstUnreadable ??= {
@@ -1426,6 +1434,7 @@ export async function watchLotusHtlcSpend({
     }
     if (unconfirmedClaim) return unconfirmedClaim;
     if (firstUnreadable) return firstUnreadable;
+    if (confirmedClaim) return confirmedClaim;
     if (savedTxidIsGone && records.length > spentRecords.length) {
       return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
     }
@@ -2357,33 +2366,39 @@ export function createForeignChainClient({
    * `watchOutpointSpend` for our lock, wherever it is. The saved txid may not exist on the chain:
    * whoever mines a transaction can give it another txid (the other valid form of a signature),
    * and after a reorg the same lock can come back in another transaction. Then every coin of this
-   * amount at the lock address is looked at, and a spend that shows the secret comes first.
+   * amount at the lock address is looked at. For our own lock, a spend that shows the secret comes
+   * first. The other side (`theirRefundTimeUnix`) can have several locks of one amount, and each
+   * coin that is still there is for the user: there an unspent one comes first.
    */
   async function watchHtlcSpend(lock) {
     const { txid, address, expectedAmountSats } = lock;
     const canSearch = Boolean(address) && expectedAmountSats !== undefined && expectedAmountSats !== null;
-    let named;
-    try {
-      named = await watchOutpointSpend(lock);
-      if (named.spent || !canSearch || typeof txid !== 'string' || !HEX_32_RE.test(txid)) return named;
-      // An Esplora server says "not spent" for a transaction that it does not know.
-      if (mode === 'esplora') await getTx(txid);
-      return named;
-    } catch (err) {
-      if (!canSearch || !isNotFoundForeignError(err)) throw err;
+    if (!canSearch) return watchOutpointSpend(lock);
+    if (typeof txid === 'string' && HEX_32_RE.test(txid)) {
+      try {
+        const named = await watchOutpointSpend(lock);
+        // An Esplora server says "not spent" for a transaction that it does not know.
+        if (!named.spent && mode === 'esplora') await getTx(txid);
+        return named;
+      } catch (err) {
+        if (!isNotFoundForeignError(err)) throw err;
+      }
     }
+    const isTheirs = lock.theirRefundTimeUnix !== undefined;
+    let claimed = null;
     let unspent = null;
     let unread = null;
     let refunded = null;
     for (const outpoint of await findLockOutputs(address, toBigIntSats(expectedAmountSats, 'expectedAmountSats'))) {
       const spend = await watchOutpointSpend({ ...lock, ...outpoint });
-      if (spend.preimageHex) return spend;
+      if (isTheirs ? !spend.spent : spend.preimageHex) return spend;
       if (!spend.spent) unspent = spend;
+      else if (spend.preimageHex) claimed = claimed?.confirmed === false ? claimed : spend;
       else if (spend.spendTxRead) refunded = spend;
       else unread = spend;
     }
     return (
-      unread ?? unspent ?? refunded ?? { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false }
+      unread ?? unspent ?? claimed ?? refunded ?? { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false }
     );
   }
 
