@@ -13,7 +13,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createServer as createNetServer } from 'node:net';
@@ -30,7 +30,7 @@ import {
   privateKeyFromSecretBytes, serializeTransaction, sighash, signEcdsa,
 } from '@givelotus/nakamoto';
 import { LOTUS_NO_LOCK, LOTUS_SEQUENCE_FINAL, encodeLotusRawAddress, encodeLotusTransaction } from '@givelotus/nakamoto/lotus';
-import { schnorr } from '@noble/curves/secp256k1';
+import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } from '../scripts/branch-query.mjs';
 import { createLiveGateway } from '../scripts/live-server.mjs';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
@@ -5435,4 +5435,127 @@ swapTest('A3b: the page of Vase claims the BTC when the user locked with another
     assert.notEqual(await btc.mineOnly([back]).then(() => 'mined', (err) => err.message), 'mined', 'A3b page: Vase was open the whole time and may not ask a Bitcoin server; the other side has our 1 XPI and their 100,000 sats');
     assert.equal(V.rec(swapId).state, 'claimed');
   });
+});
+
+/**
+ * 100,000 sats in a lock of Vase until 2.8, and what it saved: no keys, no amount and no role. Its script has no
+ * check of the size of the secret, a site could pick an id with `:` or `.`, and a lock could end at a block height.
+ */
+const earlierLock = (env, chain, H, to, from, refundTime) => {
+  const { redeemScript } = env.U.deriveHtlcContract({ chain, network: 'regtest', hashLockHex: H, recipientPubkeyHex: to, senderPubkeyHex: from, refundTimeUnix: Math.max(refundTime, 500_000_000) });
+  const time = Buffer.alloc(4);
+  time.writeUInt32LE(refundTime);
+  const end = refundTime < 500_000_000 ? time.subarray(0, 2) : time; // a height of 128 to 32767
+  const script = Uint8Array.from([redeemScript[0], ...redeemScript.slice(5, 76), end.length, ...end, ...redeemScript.slice(81)]);
+  const hash = chain === 'bitcoin' ? sha256(script) : createHash('ripemd160').update(sha256(script)).digest();
+  const encode = (network, encoding) => valueOf(encodeAddress({ kind: chain === 'bitcoin' ? 'p2wsh' : 'p2sh', hash: Uint8Array.from(hash) }, network, encoding));
+  return { script, address: chain === 'bitcoin' ? encode(BTC_REGTEST, 'bech32') : encode(BTC_REGTEST, 'base58check') };
+};
+/** The key of the user for one swap, also for an id that new swaps no longer have. */
+const swapPubkey = ({ seed }, chain, swapId) => Buffer.from(secp256k1.getPublicKey(
+  createHmac('sha256', seed).update(`lotus/vase/cross-chain-swap/v1/key/${chain}/${swapId}/0`).digest(), true)).toString('hex');
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest();
+async function lockOfEarlierVase(env, swapId, { refundTime, H = sha256(randomBytes(32)).toString('hex') } = {}) {
+  const { A, V, S, btc, now } = env;
+  const T = refundTime ?? (await now()) + 3 * DAY;
+  const publicKeyHex = swapPubkey(V, 'bitcoin', swapId);
+  const { script, address } = earlierLock(env, 'bitcoin', H, A.btc, publicKeyHex, T);
+  const txid = await btc.fundAddress(address, 0.001);
+  await btc.mine(6);
+  const lockVout = (await btc.rpc('getrawtransaction', [txid, true])).vout.findIndex((o) => o.scriptPubKey.address === address);
+  const redeemScriptHex = Buffer.from(script).toString('hex');
+  V.storage.setItem(S.SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ [swapId]: {
+    swapId, foreignChain: 'bitcoin', network: 'regtest', protocol: 'htlc', hashLockHex: H, htlcAddress: address, redeemScriptHex,
+    locktime: T, lockTxid: txid, lockVout, state: 'initiator_locked', createdAtMs: Date.now(), updatedAtMs: Date.now(),
+  } }));
+  return { swapId, T, H, txid, lockVout, script, publicKeyHex, isLocked: () => env.bUnspent(txid, lockVout) };
+}
+
+for (const swapId of ['swap_1', 'swap:1']) {
+  swapTest(`A3a: the lock that an earlier Vase made under the id ${swapId} comes back to the user`, async (env) => {
+    const { V, btc, warp } = env;
+    const x = await lockOfEarlierVase(env, swapId);
+    if (swapId === 'swap:1') {
+      const two = memoryStorage(); // another device, with the copy of the account
+      await copyThroughAccount(env, V, V.storage, two);
+      V.storage = two;
+    }
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    assert.equal(await x.isLocked(), true, 'not before its time');
+    await warp(x.T + 60);
+    await vase.minutes(1);
+    await btc.mine(1);
+    await vase.minutes(1);
+    assert.equal(await x.isLocked(), false, `A3a earlier Vase: the 100,000 sats under ${swapId} never come back`);
+    assert.equal(V.rec(swapId).state, 'refunded');
+    assert.equal(vase.notice() + vase.problem(), '');
+  });
+}
+
+swapTest('A3a: the lock of an earlier Vase that ends at a block height comes back to the user', async (env) => {
+  const { V, btc } = env;
+  const refundTime = Math.max(130, (await btc.rpc('getblockcount')) + 12);
+  const x = await lockOfEarlierVase(env, 'swap.h', { refundTime });
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  assert.deepEqual(await btc.rpc('getrawmempool'), [], 'not before its height');
+  await btc.mine(refundTime - (await btc.rpc('getblockcount')));
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  assert.equal(await x.isLocked(), false, 'A3a earlier Vase, block height: the 100,000 sats never come back');
+  assert.equal(V.rec('swap.h').state, 'refunded');
+});
+
+swapTest('A3a: a site can ask for the refund of an earlier lock that this browser forgot', async (env) => {
+  const { A, V, btc, warp } = env;
+  const x = await lockOfEarlierVase(env, 'swap:2');
+  V.storage = memoryStorage();
+  await warp(x.T + 60);
+  const answer = await V.call('lotus_htlcRefund', {
+    swapId: 'swap:2', chain: 'bitcoin', lockId: `${x.txid}:${x.lockVout}`,
+    terms: { hashLockHex: x.H, refundTimeUnix: x.T, senderPubkeyHex: x.publicKeyHex, recipientPubkeyHex: A.btc, amountAtoms: '100000' },
+  });
+  await btc.mine(1);
+  assert.equal(await x.isLocked(), false, `A3a earlier Vase, asked by the site: the 100,000 sats never come back: ${errOf(answer)}`);
+});
+
+swapTest('A3b: the user gets the other coins of a swap between two earlier Vases', async (env) => {
+  const { A, V, btc, now, cp, bUnspent, prep, lockT } = env;
+  const doge = await startBlockbook(btc);
+  try {
+    env.EP.dogecoin = { regtest: doge.url };
+    const dA = accepted(await A.call('lotus_getMultiChainAccounts', { chains: ['dogecoin'] })).accounts[0].publicKeyHex;
+    const secret = randomBytes(32);
+    const x = await lockOfEarlierVase(env, 'swap:3', { H: sha256(secret).toString('hex') });
+    const dV = swapPubkey(V, 'dogecoin', 'swap:3');
+    const TA = (await now()) + 6 * DAY;
+    const { address } = earlierLock(env, 'dogecoin', x.H, dV, dA, TA);
+    const lock = await btc.fundAddress(address, 3);
+    await btc.mine(45);
+    const vout = (await btc.rpc('getrawtransaction', [lock, true])).vout.findIndex((o) => o.scriptPubKey.address === address);
+    const terms = cp('dogecoin', x.H, 300_000_000, TA, dA, dV, `${lock}:${vout}`);
+
+    // Nobody can be sure of a claim of such a lock before the secret is known, so Vase never answers one.
+    const fresh = { ...lockT((await prep(A, 'dogecoin')).swapId, 'bitcoin', x.H, 100_000, TA - 3 * DAY, A.btc), counterparty: { ...terms, isEarlierScript: true } };
+    assert.match(errOf(await V.call('lotus_htlcCreateLock', fresh)), /REFUSED/);
+
+    await btc.mineOnly([btcSpendOfThief(env, { txid: x.txid, vout: x.lockVout, sats: 100_000, script: x.script, preimageHex: secret.toString('hex') })]);
+    // The claim never gets to the node, but the site asked for it: from here on Vase sends it by itself.
+    let isSent = false;
+    const createClient = (options) => ({ ...env.U.createForeignChainClient(options), broadcastTx: async () => { isSent = true; throw new Error('the server is down'); } });
+    const answer = await V.call('lotus_htlcClaim', { swapId: 'swap:3', chain: 'dogecoin', hashLockHex: x.H, preimageHex: secret.toString('hex'), counterparty: terms }, { createClient });
+    assert.deepEqual(await btc.rpc('getrawmempool'), []);
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    await btc.mine(1);
+    await vase.minutes(1);
+    assert.equal(await bUnspent(lock, vout), false, `A3b earlier Vase: the other side has our 100,000 sats, and our 3 DOGE are not claimed: ${errOf(answer)}`);
+    assert.equal(isSent, true);
+    assert.equal(V.rec('swap:3').state, 'claimed');
+    assert.equal(vase.notice() + vase.problem(), '');
+  } finally {
+    await doge.stop();
+  }
 });

@@ -342,29 +342,9 @@ function resolveBoundedForeignFee(info, { txKind, inputCount = 1, hasChange = tr
 // Canonical Bitcoin-family HTLC Address Derivation (SDK-owned script builder)
 // ---------------------------------------------------------------------------
 
-/**
- * Derive the Bitcoin-family HTLC redeem/witness script (via `@givelotus/browser-connect`'s
- * `buildBitcoinFamilyHtlcScript`), P2WSH (BTC) or P2SH (BCH/XEC/DOGE) locking
- * script, script hash, and deposit address.
- */
-export function deriveHtlcContract({
-  chain,
-  network = 'mainnet',
-  hashLockHex,
-  recipientPubkeyHex,
-  senderPubkeyHex,
-  refundTimeUnix,
-  locktime,
-}) {
+/** The P2WSH (BTC) or P2SH (BCH/XEC/DOGE) lock of a redeem script: its locking script, script hash and deposit address. */
+export function htlcOfScript({ chain, network = 'mainnet', redeemScript }) {
   const info = resolveForeignChain(chain, network);
-  const effectiveRefundTime = refundTimeUnix ?? locktime;
-  const redeemScript = buildBitcoinFamilyHtlcScript({
-    hashLockHex,
-    recipientPubkeyHex,
-    senderPubkeyHex,
-    refundTimeUnix: effectiveRefundTime,
-  });
-
   const scriptHash =
     info.htlcKind === 'p2wsh'
       ? sha256(redeemScript)
@@ -388,6 +368,36 @@ export function deriveHtlcContract({
     lockingScript: scriptPubKey,
     lockingScriptHex: bytesToHex(scriptPubKey),
     address: encoded.value,
+  };
+}
+
+/**
+ * The lock script of Vase until 2.8: the one of the SDK without `OP_SIZE <32> OP_EQUALVERIFY` after its first
+ * byte. Only for a claim or refund. Never answer such a lock: the other side can take ours with a secret of
+ * another size, and then we cannot claim theirs.
+ */
+const withoutSecretSize = (script) => Uint8Array.of(script[0], ...script.slice(5));
+
+/** The lock of these terms, with the script of `@givelotus/browser-connect`. `isEarlierScript`: see `withoutSecretSize`. */
+export function deriveHtlcContract({
+  chain,
+  network = 'mainnet',
+  hashLockHex,
+  recipientPubkeyHex,
+  senderPubkeyHex,
+  refundTimeUnix,
+  locktime,
+  isEarlierScript = false,
+}) {
+  const effectiveRefundTime = refundTimeUnix ?? locktime;
+  const script = buildBitcoinFamilyHtlcScript({
+    hashLockHex,
+    recipientPubkeyHex,
+    senderPubkeyHex,
+    refundTimeUnix: effectiveRefundTime,
+  });
+  return {
+    ...htlcOfScript({ chain, network, redeemScript: isEarlierScript ? withoutSecretSize(script) : script }),
     hashLockHex: hashLockHex.toLowerCase(),
     recipientPubkeyHex: recipientPubkeyHex.toLowerCase(),
     senderPubkeyHex: senderPubkeyHex.toLowerCase(),
@@ -590,12 +600,9 @@ export function buildAndSignHtlcRefundTx({
   const info = resolveForeignChain(chain, network);
   const effectiveLocktime = refundTimeUnix ?? locktime;
   if (!utxo || typeof utxo !== 'object') throw new TypeError('utxo is required.');
-  if (
-    !Number.isSafeInteger(effectiveLocktime) ||
-    effectiveLocktime < MIN_CLTV_TIMESTAMP_UNIX ||
-    effectiveLocktime > 0xffffffff
-  ) {
-    throw new RangeError(`locktime must be a Unix timestamp in [${MIN_CLTV_TIMESTAMP_UNIX}, 4294967295].`);
+  // A lock of Vase until 2.8 can end at a block height. Those are below `MIN_CLTV_TIMESTAMP_UNIX`.
+  if (!Number.isSafeInteger(effectiveLocktime) || effectiveLocktime <= 0 || effectiveLocktime > 0xffffffff) {
+    throw new RangeError('locktime must be a block height or a Unix timestamp up to 4294967295.');
   }
 
   const scriptBytes = normalizeHtlcScript(htlcScript);

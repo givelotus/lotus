@@ -76,7 +76,8 @@ export const SWAP_CHAINS = Object.freeze({
 
 const enc = new TextEncoder();
 export const SWAP_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-const LEGACY_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+/** Until Vase 2.8 a site could also pick an id with `.` or `:`. Its swaps still need their claim or refund. */
+export const KNOWN_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 // secp256k1 group order
 const CURVE_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 
@@ -89,8 +90,8 @@ function assertSeed(seed) {
 }
 
 export function assertSwapId(swapId) {
-  if (typeof swapId !== 'string' || !SWAP_ID_RE.test(swapId)) {
-    throw new TypeError('swapId must be 1-128 characters of [A-Za-z0-9_-].');
+  if (typeof swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(swapId)) {
+    throw new TypeError('swapId must be 1-128 characters of [A-Za-z0-9_.:-].');
   }
 }
 
@@ -196,6 +197,15 @@ function defaultStorage() {
   }
 }
 
+/** The lock script of Vase until 2.8: that of the SDK without its check of the size of the secret. */
+const EARLIER_LOCK_RE = /^63a820[0-9a-f]{64}8821(0[23][0-9a-f]{64})ac67(?:5[1-9a-f]|60|0[1-5](?:[0-9a-f]{2}){1,5})b17521(0[23][0-9a-f]{64})ac68$/;
+
+/** Vase until 2.8 saved the script of its lock, and not the keys in it. Without them no refund can be made. */
+function withLockKeys(swap) {
+  const keys = swap?.recipientPubkeyHex ? null : EARLIER_LOCK_RE.exec(swap?.redeemScriptHex);
+  return keys ? { ...swap, lockChain: swap.foreignChain, recipientPubkeyHex: keys[1], senderPubkeyHex: keys[2] } : swap;
+}
+
 /** The swaps whose last update a full browser storage refused. Vase works with them for as long as it is open. */
 const unsavedSwaps = new WeakMap();
 
@@ -204,7 +214,9 @@ function readLedger(storage) {
   let ledger = {};
   try {
     const parsed = JSON.parse(storage.getItem(SWAP_LEDGER_STORAGE_KEY) ?? '{}');
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ledger = parsed;
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      ledger = Object.fromEntries(Object.entries(parsed).map(([swapId, swap]) => [swapId, withLockKeys(swap)]));
+    }
   } catch {
     // nothing that can be read
   }
@@ -340,7 +352,7 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
   let imported = 0;
   for (const raw of records) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    if (typeof raw.swapId !== 'string' || !LEGACY_SWAP_ID_RE.test(raw.swapId)) continue;
+    if (typeof raw.swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(raw.swapId)) continue;
     if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
     const incomingUpdated =
       typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)

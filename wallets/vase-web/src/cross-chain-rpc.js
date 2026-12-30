@@ -59,6 +59,7 @@ import {
 } from '@givelotus/nakamoto/lotus';
 import {
   SWAP_CHAINS,
+  KNOWN_SWAP_ID_RE,
   SWAP_ID_RE,
   allocateSwapId,
   deriveForeignSwapKey,
@@ -85,6 +86,7 @@ import {
   extractPreimageFromLotusWire,
   extractPreimageFromTx,
   fetchLotusOutputRecord,
+  htlcOfScript,
   inspectLotusHtlcLock,
   lotusCoinSafeUntil,
   paysLotusLock,
@@ -365,7 +367,7 @@ function swapNeedsAnother(swap, seed, walletNetwork) {
   if (swap.network && swap.network !== walletNetwork) {
     code = 'other_network';
     where = `on the ${swap.network} network`;
-  } else if (swap.senderPubkeyHex && SWAP_ID_RE.test(swap.swapId) && Object.hasOwn(SWAP_CHAINS, lockChain)) {
+  } else if (swap.senderPubkeyHex && KNOWN_SWAP_ID_RE.test(swap.swapId) && Object.hasOwn(SWAP_CHAINS, lockChain)) {
     const isOurs = [swap.swapId, 'default-account'].some((id) =>
       pubkeyMatches(lockChain, swap.senderPubkeyHex, deriveForeignSwapKey(seed, lockChain, id, walletNetwork)),
     );
@@ -489,6 +491,7 @@ function assertSpendableNow(chain, blocksLeft) {
  *
  * Also, that the user can really claim it until the other side can refund it: its coins can be spent
  * now, and do not expire before. `isSecretOut`: too late to ask that, the claim must go out anyway.
+ * `isClaim`: a lock with the script of Vase until 2.8 counts too. It never does before we answer it.
  */
 async function verifyCounterpartyLockOnOwnConnection({
   counterparty,
@@ -500,6 +503,7 @@ async function verifyCounterpartyLockOnOwnConnection({
   lotusChronik,
   lotusHtlcHandler,
   isSecretOut = false,
+  isClaim = false,
 }) {
   if (counterparty.hashLockHex !== expectedHashLockHex) {
     throw new WalletConnectError(
@@ -584,22 +588,16 @@ async function verifyCounterpartyLockOnOwnConnection({
   }
 
   // Foreign Bitcoin-family chain: recompute script via SDK `buildBitcoinFamilyHtlcScript`.
-  const htlc = deriveHtlcContract({
-    chain: counterparty.chain,
-    network: walletNetwork,
-    hashLockHex: expectedHashLockHex,
-    recipientPubkeyHex: counterparty.recipientPubkeyHex,
-    senderPubkeyHex: counterparty.senderPubkeyHex,
-    refundTimeUnix: counterparty.refundTimeUnix,
-  });
   const client = makeForeignClient(counterparty.chain);
-  const lockCheck = await client.watchHtlcLock({
-    address: htlc.address,
-    expectedAmountSats: counterparty.amountAtoms,
-    txid: counterparty.txid ?? null,
-    vout: counterparty.vout ?? null,
-    includeTipInfo: true,
-  });
+  const { htlc, isEarlierScript, lockCheck } = await findLock(
+    client,
+    (isClaim ? [false, true] : [false]).map((isEarlier) => ({
+      htlc: deriveHtlcContract({ ...counterparty, network: walletNetwork, hashLockHex: expectedHashLockHex, isEarlierScript: isEarlier }),
+      isEarlierScript: isEarlier,
+    })),
+    counterparty.amountAtoms,
+    counterparty,
+  );
   if (!lockCheck.funded || !lockCheck.utxo) {
     throw new WalletConnectError(
       'invalid_request',
@@ -619,11 +617,26 @@ async function verifyCounterpartyLockOnOwnConnection({
   return {
     chain: counterparty.chain,
     htlc,
+    isEarlierScript,
     utxo: lockCheck.utxo,
     tipHeight: lockCheck.tipHeight,
     medianTimePast: lockCheck.medianTimePast,
   };
 }
+
+/** The first of these locks that is on the chain, or else the first one. */
+async function findLock(client, locks, amountAtoms, { txid = null, vout = null }) {
+  const checks = [];
+  for (const lock of locks) {
+    const lockCheck = await client.watchHtlcLock({ address: lock.htlc.address, expectedAmountSats: amountAtoms, txid, vout, includeTipInfo: true });
+    checks.push({ ...lock, lockCheck });
+    if (lockCheck.funded) break;
+  }
+  return checks.find(({ lockCheck }) => lockCheck.funded) ?? checks[0];
+}
+
+/** What the refund time of a lock counts: blocks, in some locks of Vase until 2.8, or the time of the chain. */
+const refundClock = (refundTime, tip) => (refundTime < MIN_CLTV_TIMESTAMP_UNIX ? (tip.tipHeight ?? tip.height) : tip.medianTimePast);
 
 async function readChainLockClock({
   chain,
@@ -688,14 +701,15 @@ async function prepareHtlcRefund({
     existing?.hashLockHex ?? rawTerms?.hashLockHex ?? params.hashLockHex,
     'hashLockHex',
   );
-  const refundTimeUnix = normalizeRefundTime(
+  const savedRefundTime =
     existing?.responderRefundUnix && existing.role === 'responder'
       ? existing.responderRefundUnix
       : existing?.initiatorRefundUnix && existing.role === 'initiator'
         ? existing.initiatorRefundUnix
-        : existing?.locktime ?? params.refundTimeUnix ?? rawTerms?.refundTimeUnix ?? rawTerms?.locktime,
-    'refundTimeUnix',
-  );
+        : existing?.locktime;
+  const refundTimeUnix = savedRefundTime > 0 && savedRefundTime < MIN_CLTV_TIMESTAMP_UNIX && existing.redeemScriptHex
+    ? savedRefundTime // see `refundClock`
+    : normalizeRefundTime(savedRefundTime ?? params.refundTimeUnix ?? rawTerms?.refundTimeUnix ?? rawTerms?.locktime, 'refundTimeUnix');
   const senderPubkeyHex =
     typeof (existing?.senderPubkeyHex ?? params.senderPubkeyHex ?? rawTerms?.senderPubkeyHex) === 'string'
       ? String(existing?.senderPubkeyHex ?? params.senderPubkeyHex ?? rawTerms?.senderPubkeyHex).trim().toLowerCase()
@@ -795,26 +809,22 @@ async function prepareHtlcRefund({
     };
   }
 
-  const htlc = deriveHtlcContract({
-    chain,
-    network: walletNetwork,
-    hashLockHex,
-    recipientPubkeyHex,
-    senderPubkeyHex: effectiveSenderPubkey,
-    refundTimeUnix,
-  });
   const client = makeForeignClient(chain);
-  const lockCheck = await client.watchHtlcLock({
-    address: htlc.address,
-    expectedAmountSats: expectedAmountAtoms,
-    txid: hintTxid,
-    vout: hintVout,
-    includeTipInfo: true,
-  });
+  // The saved script is the one that has the coins. Without it the terms say which: that of today, or of Vase until 2.8.
+  const { htlc, lockCheck } = await findLock(
+    client,
+    existing?.redeemScriptHex
+      ? [{ htlc: htlcOfScript({ chain, network: walletNetwork, redeemScript: hexToBytes(existing.redeemScriptHex) }) }]
+      : [false, true].map((isEarlierScript) => ({
+          htlc: deriveHtlcContract({ chain, network: walletNetwork, hashLockHex, recipientPubkeyHex, senderPubkeyHex: effectiveSenderPubkey, refundTimeUnix, isEarlierScript }),
+        })),
+    expectedAmountAtoms,
+    { txid: hintTxid, vout: hintVout },
+  );
   if (!lockCheck.funded || !lockCheck.utxo) {
     throw new WalletConnectError('invalid_request', `Unclaimed ${chain} HTLC output not found at ${htlc.address}.`);
   }
-  assertStepOpenWithSdk(refundWindow, lockCheck.medianTimePast, 'Refund');
+  assertStepOpenWithSdk(refundWindow, refundClock(refundTimeUnix, lockCheck), 'Refund');
   const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
   const waitingVbytes = await waitingWith(client, lockCheck.utxo);
   const feeEstimate = computeForeignHtlcFee({
@@ -1321,6 +1331,7 @@ async function autoClaimCounterpartyLock({
     cpRoot = cpCompiled.root;
   } else {
     cpHtlc = deriveHtlcContract({
+      isEarlierScript: swap.counterparty.isEarlierScript,
       chain: cpTerms.chain,
       network: walletNetwork,
       hashLockHex: swap.hashLockHex,
@@ -1656,6 +1667,7 @@ async function inspectResponderCounterpartyLock({
     }).root;
   } else {
     cpAddress = deriveHtlcContract({
+      isEarlierScript: swap.counterparty.isEarlierScript,
       chain: cpTerms.chain,
       network: walletNetwork,
       hashLockHex: cpTerms.hashLockHex,
@@ -1939,6 +1951,7 @@ export async function refundExpiredSwaps({
               lotusChronik: chronik,
               lotusHtlcHandler,
               isSecretOut: Boolean(claim.claimMayBeOut),
+              isClaim: true,
             });
           }
         }
@@ -2079,14 +2092,15 @@ export async function refundExpiredSwaps({
             })
           : null;
       const refundWindow = (isResponder ? deadlines?.responderRefund : deadlines?.initiatorRefund) ?? { chain: lockChain, opensAt: refundTimeUnix };
-      return isSwapStepOpen(refundWindow, tip.medianTimePast);
+      return isSwapStepOpen(refundWindow, refundClock(refundTimeUnix, tip));
     };
     /** Claims the lock with the key `id` in `moreLocks`, or `counterparty` without one. */
     const claimLock = (id) => inTime(`claim ${id ?? ''}`, async () => {
       const now = getSwapRecord(swap.swapId, { storage }) ?? swap;
       const claim = swapClaims(now).find((one) => one.moreLock === id);
       if (!claim || now.state === 'refunded') return;
-      if (!isResponder) await claimTheirLock(claim, isSecretOut(now));
+      // Vase until 2.8 did not save who started the swap: then the public secret can be the one of the other side.
+      if (!isResponder) await claimTheirLock(claim, isSecretOut(now), now.publicPreimageHex);
       else if (now.publicPreimageHex) await claimTheirLock(claim, true, now.publicPreimageHex);
     });
 
@@ -3515,10 +3529,10 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM) {
       const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
-      if (!SWAP_ID_RE.test(swapId)) {
+      if (!KNOWN_SWAP_ID_RE.test(swapId)) {
         return errorResponse(
           id,
-          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_-].'),
+          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_.:-].'),
           walletName,
         );
       }
@@ -3541,7 +3555,8 @@ export async function handleCrossChainRpcRequest(
 
       let preimageHex;
       if (isInitiatorClaim) {
-        if (!existing || existing.role !== 'initiator') {
+        // Vase until 2.8 saved no role. The secret below shows whose swap it is.
+        if (!existing || (existing.role ?? 'initiator') !== 'initiator') {
           return errorResponse(
             id,
             new WalletConnectError(
@@ -3614,14 +3629,18 @@ export async function handleCrossChainRpcRequest(
             'initiatorRefundTimeUnix',
           )
         : targetTerms.refundTimeUnix;
+      // Vase until 2.8 saved no role and checked no times before the lock. The secret is known, so the claim goes out.
+      const isEarlierSwap = !isInitiatorClaim && Boolean(existing?.lockTxid) && !existing.role;
       const responderRefundTimeUnix = isInitiatorClaim
         ? targetTerms.refundTimeUnix
-        : normalizeRefundTime(
-            existing
-              ? (existing.responderRefundUnix ?? existing.locktime)
-              : params.responderRefundTimeUnix,
-            'responderRefundTimeUnix',
-          );
+        : isEarlierSwap
+          ? existing.locktime
+          : normalizeRefundTime(
+              existing
+                ? (existing.responderRefundUnix ?? existing.locktime)
+                : params.responderRefundTimeUnix,
+              'responderRefundTimeUnix',
+            );
 
       if (!Object.hasOwn(SWAP_CHAINS, initiatorChain) || !Object.hasOwn(SWAP_CHAINS, responderChain)) {
         return errorResponse(
@@ -3632,7 +3651,7 @@ export async function handleCrossChainRpcRequest(
       }
 
       // 1. Check timelock margin & step deadlines via SDK unconditionally.
-      const deadlines = computeSwapDeadlines({
+      const deadlines = isEarlierSwap ? null : computeSwapDeadlines({
         initiatorChain,
         responderChain,
         initiatorRefundTimeUnix,
@@ -3665,10 +3684,11 @@ export async function handleCrossChainRpcRequest(
         lotusChronik,
         lotusHtlcHandler,
         isSecretOut: isSecretPublic || !isInitiatorClaim,
+        isClaim: true,
       });
 
       // 3. Check claim step deadline against the claim chain's lock clock (MTP).
-      if (!isSecretPublic) {
+      if (!isSecretPublic && deadlines) {
         assertStepOpenWithSdk(
           isInitiatorClaim ? deadlines.initiatorClaim : deadlines.responderClaim,
           verified.medianTimePast,
@@ -3698,7 +3718,7 @@ export async function handleCrossChainRpcRequest(
       const saveClaimTerms = () => {
         if (!ofSwap || !shouldBroadcast) return;
         const { txid: cpTxid, vout: cpVout } = verified.utxo;
-        const terms = { ...savedTerms, txid: cpTxid.toLowerCase(), vout: cpVout };
+        const terms = { ...savedTerms, txid: cpTxid.toLowerCase(), vout: cpVout, ...(verified.isEarlierScript ? { isEarlierScript: true } : {}) };
         claim = saveTheirLock(swapId, terms, isInitiatorClaim ? {} : { publicPreimageHex: preimageHex }, { storage });
       };
 
@@ -3922,10 +3942,10 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_REFUND) {
       const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
-      if (!SWAP_ID_RE.test(swapId)) {
+      if (!KNOWN_SWAP_ID_RE.test(swapId)) {
         return errorResponse(
           id,
-          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_-].'),
+          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_.:-].'),
           walletName,
         );
       }
@@ -4220,6 +4240,7 @@ export async function handleCrossChainRpcRequest(
           try {
             const cpNorm = normalizeCounterpartyTerms(counterparty);
             address = deriveHtlcContract({
+              isEarlierScript: counterparty.isEarlierScript,
               chain,
               network: walletNetwork,
               hashLockHex: cpNorm.hashLockHex,
