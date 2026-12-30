@@ -65,11 +65,13 @@ import {
   deriveForeignSwapKey,
   deriveSwapSecret,
   getSwapRecord,
+  hasSwapRecord,
+  knownSwapId,
   listAllSwaps,
   savePendingSwap,
   updateSwapState,
 } from './cross-chain-swap.js';
-import { isClaimOver, isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
+import { hasOwnLock, isClaimOver, isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
 import { swapPair } from './open-swaps.js';
 import { foreignEndpoint, resolveConfiguredForeignEndpoints } from './foreign-endpoints.js';
 import {
@@ -367,9 +369,11 @@ function swapNeedsAnother(swap, seed, walletNetwork) {
   if (swap.network && swap.network !== walletNetwork) {
     code = 'other_network';
     where = `on the ${swap.network} network`;
-  } else if (swap.senderPubkeyHex && Object.hasOwn(SWAP_CHAINS, lockChain)) {
-    const isOurs = [swap.swapId, 'default-account'].some((id) =>
-      pubkeyMatches(lockChain, swap.senderPubkeyHex, deriveForeignSwapKey(seed, lockChain, id, walletNetwork)),
+  } else {
+    // Of a swap whose own lock Vase does not know, the key of the user in the lock of the other side tells.
+    const [chain, key] = swap.senderPubkeyHex ? [lockChain, swap.senderPubkeyHex] : [swap.counterparty?.chain, swap.counterparty?.recipientPubkeyHex];
+    const isOurs = !key || !Object.hasOwn(SWAP_CHAINS, chain) || [swap.swapId, 'default-account'].some((id) =>
+      pubkeyMatches(chain, key, deriveForeignSwapKey(seed, chain, id, walletNetwork)),
     );
     if (!isOurs) {
       code = 'other_wallet';
@@ -675,6 +679,19 @@ function assertStepOpenWithSdk(step, lockClockUnix, label) {
         `${step.closesAt !== undefined ? ` (closesAt ${step.closesAt})` : ''}.`,
     );
   }
+}
+
+/**
+ * Until when the user who started the swap may claim. Only the lock of the other side decides that. Without our
+ * lock, which this Vase can have forgotten, its chain and its time are any that go with the other ones.
+ */
+function initiatorClaimWindow({ initiatorChain, initiatorRefundTimeUnix, responderChain, responderRefundTimeUnix }) {
+  return computeSwapDeadlines({
+    initiatorChain: initiatorRefundTimeUnix ? initiatorChain : responderChain === 'lotus' ? 'bitcoin' : 'lotus',
+    initiatorRefundTimeUnix: initiatorRefundTimeUnix ?? 0xffffffff,
+    responderChain,
+    responderRefundTimeUnix,
+  }).initiatorClaim;
 }
 
 /** What the claim or refund of a lock pays for too: a lock can wait with a fee that is too low by now, also after a reorg. */
@@ -1109,6 +1126,53 @@ async function sendWithEnoughFee(feeAt, rate, send, isTooLow = isBelowFeeFloor) 
   }
 }
 
+/** `savePendingSwap` while a claim or refund goes out: a full browser storage must not stop it. */
+function trySavePendingSwap(record, { storage, onSaveError }) {
+  try {
+    savePendingSwap(record, { storage, keepUnsaved: true });
+  } catch (err) {
+    console.error(`[vase] could not save swap ${record.swapId}:`, err);
+    onSaveError?.(record.swapId, err);
+  }
+  return getSwapRecord(record.swapId, { storage });
+}
+
+/**
+ * Save the lock of a refund that the site asks for and that this Vase did not know, before the refund goes out:
+ * then the automatic sync sends it until it is in a block. Null when the id belongs to another swap by now.
+ */
+function saveForgottenLock(prepared, { seed, storage, walletNetwork, passthrough, onSaveError }) {
+  const { swapId, chain, hashLockHex, lockId, lockDestination } = prepared;
+  const known = getSwapRecord(swapId, { storage });
+  if (known && known.hashLockHex !== hashLockHex) return null;
+  if (known && hasOwnLock(known)) return known;
+  const role = known?.role ?? (deriveSwapSecret(seed, swapId).hashLockHex === hashLockHex ? 'initiator' : 'responder');
+  const { txid: lockTxid, vout: lockVout } = parseLockId(lockId);
+  return trySavePendingSwap(
+    {
+      ...passthrough,
+      ...known,
+      swapId,
+      role,
+      foreignChain: chain === 'lotus' ? (known?.foreignChain ?? 'bitcoin') : chain,
+      lockChain: chain,
+      network: walletNetwork,
+      protocol: 'htlc',
+      hashLockHex,
+      amountAtoms: prepared.amountAtoms.toString(),
+      senderPubkeyHex: prepared.effectiveSenderPubkey,
+      recipientPubkeyHex: prepared.recipientPubkeyHex,
+      ...(chain === 'lotus' ? { lotusHtlcRoot: lockDestination } : { htlcAddress: lockDestination, redeemScriptHex: bytesToHex(prepared.htlc.redeemScript) }),
+      locktime: prepared.refundTimeUnix,
+      lockTxid,
+      lockVout,
+      lockId,
+      state: role === 'initiator' ? 'initiator_locked' : 'responder_locked',
+    },
+    { storage, onSaveError },
+  );
+}
+
 /**
  * Sign, optionally broadcast, and record a prepared HTLC refund. `mayRaiseFee`: nobody approved a fixed fee.
  */
@@ -1129,6 +1193,9 @@ async function executeHtlcRefund(
     mayRaiseFee = false,
   },
 ) {
+  if (shouldBroadcast && (!existing || !hasOwnLock(existing))) {
+    existing = saveForgottenLock(prepared, { seed, storage, walletNetwork, passthrough, onSaveError });
+  }
   let txid;
   let broadcasted = false;
   if (prepared.chain === 'lotus') {
@@ -1206,7 +1273,6 @@ async function executeHtlcRefund(
 
   // A saved swap is `refunded` ONLY when the refund is in a block. Until then the
   // other side can still take the coins, so the swap stays open.
-  let spendSeenOnChain = false;
   let refundMined = false;
   let observedSpendTxid = txid;
   if (broadcasted) {
@@ -1228,7 +1294,6 @@ async function executeHtlcRefund(
       !onChain.preimageHex &&
       (onChain.spendTxid === txid || onChain.spendTxRead === true)
     ) {
-      spendSeenOnChain = true;
       refundMined = onChain.confirmed;
       observedSpendTxid = onChain.spendTxid ?? txid;
     }
@@ -1236,22 +1301,6 @@ async function executeHtlcRefund(
 
   if (existing && refundMined) {
     trySaveSwapState(prepared.swapId, 'refunded', { refundTxid: observedSpendTxid }, { storage, onSaveError });
-  } else if (!existing && spendSeenOnChain) {
-    savePendingSwap(
-      {
-        swapId: prepared.swapId,
-        foreignChain: prepared.chain === 'lotus' ? 'bitcoin' : prepared.chain,
-        lockChain: prepared.chain,
-        network: walletNetwork,
-        protocol: 'htlc',
-        hashLockHex: prepared.hashLockHex,
-        locktime: prepared.refundTimeUnix,
-        refundTxid: observedSpendTxid,
-        ...passthrough,
-        state: 'refunded',
-      },
-      { storage },
-    );
   } else if (existing && broadcasted) {
     trySaveSwapState(prepared.swapId, existing.state, { pendingRefundTxid: txid }, { storage, onSaveError });
   }
@@ -1837,7 +1886,9 @@ export async function refundExpiredSwaps({
     const refundTimeUnix = isResponder
       ? (swap.responderRefundUnix ?? swap.locktime)
       : (swap.initiatorRefundUnix ?? swap.locktime);
-    if (!Object.hasOwn(SWAP_CHAINS, lockChain) || !Number.isSafeInteger(refundTimeUnix)) {
+    // After lost browser data Vase can know only the lock of the other side. Then there is only that to claim.
+    const knowsOwnLock = hasOwnLock(swap) || swapClaims(swap).length === 0;
+    if (knowsOwnLock && (!Object.hasOwn(SWAP_CHAINS, lockChain) || !Number.isSafeInteger(refundTimeUnix))) {
       if (swap.state === 'refunded' || swap.state === 'claimed') return;
       const entry = {
         swapId: swap.swapId,
@@ -1925,7 +1976,7 @@ export async function refundExpiredSwaps({
           mayClaim = Boolean(theirs.onChain.preimageHex);
         }
         if (!mayClaim) {
-          const { initiatorClaim } = computeSwapDeadlines({
+          const initiatorClaim = initiatorClaimWindow({
             initiatorChain: lockChain,
             responderChain: claim.counterparty.chain,
             initiatorRefundTimeUnix: refundTimeUnix,
@@ -1980,6 +2031,9 @@ export async function refundExpiredSwaps({
           code: claimErr?.code ?? 'claim_failed',
           message: claimErr instanceof Error ? claimErr.message : String(claimErr),
         };
+        if (entry.code === 'counterparty_already_refunded' && !isResponder && !knowsOwnLock) {
+          entry.message += ' This Vase does not know your own lock: take your coins back on the site where you started the swap.';
+        }
         errors.push(entry);
         if (typeof onError === 'function') onError(entry);
       }
@@ -2647,7 +2701,7 @@ export async function refundExpiredSwaps({
       }
     };
 
-    const isSettled = await inTime('swap', settleFirstLock);
+    const isSettled = knowsOwnLock && (await inTime('swap', settleFirstLock));
     const settled = getSwapRecord(swap.swapId, { storage }) ?? swap;
     // We have their coins. When a reorg undid our lock, the wallet does not keep its coins reserved for ever.
     if (settled.state === 'claimed' && lockChain === 'lotus' && lockTxid && wallet?.resendSwapLock) {
@@ -3205,6 +3259,15 @@ export async function handleCrossChainRpcRequest(
         );
       }
 
+      const approveLock = async (details) => {
+        await requireCrossChainApproval(details);
+        // The user can have answered another question about this swap meanwhile: its secret can be public by now.
+        const now = getSwapRecord(swapId, { storage });
+        if (now && (!isInitiator || now.state !== 'created' || now.lockTxid)) {
+          throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
+        }
+      };
+
       const persistLockRecord = ({
         lockTxid: recordTxid,
         lockVout: recordVout,
@@ -3342,7 +3405,7 @@ export async function handleCrossChainRpcRequest(
         // Lotus coins expire. The user must know it when the time of the refund comes after that.
         const safeUntil = lotusChronik ? lotusCoinSafeUntil(await readLotusTipInfo(lotusChronik)) : null;
 
-        await requireCrossChainApproval({
+        await approveLock({
           kind: 'lock',
           method,
           role: isInitiator ? 'initiator' : 'responder',
@@ -3460,7 +3523,7 @@ export async function handleCrossChainRpcRequest(
           feeRateSatPerVbyte,
         });
 
-        await requireCrossChainApproval({
+        await approveLock({
           kind: 'lock',
           method,
           role: isInitiator ? 'initiator' : 'responder',
@@ -3528,8 +3591,8 @@ export async function handleCrossChainRpcRequest(
     // 4. lotus_htlcClaim
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM) {
-      const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
-      assertSwapId(swapId);
+      const askedId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      assertSwapId(askedId);
 
       const chain = normalizeChainName(params.chain ?? params.foreignChain);
       if (isUnsupportedNonUtxoChain(chain)) {
@@ -3544,13 +3607,16 @@ export async function handleCrossChainRpcRequest(
       }
 
       const hashLockHex = normalizeHashHex(params.hashLockHex, 'hashLockHex');
-      const existing = getSwapRecord(swapId, { storage });
       const isInitiatorClaim = params.preimageHex === undefined;
+      const swapId = knownSwapId(askedId, { hashLockHex, role: isInitiatorClaim ? 'initiator' : 'responder' }, { storage });
+      const existing = getSwapRecord(swapId, { storage });
 
       let preimageHex;
       if (isInitiatorClaim) {
-        // Vase until 2.8 saved no role. The secret below shows whose swap it is.
-        if (!existing || (existing.role ?? 'initiator') !== 'initiator') {
+        // Vase until 2.8 saved no role, and lost browser data leave no record. The secret, which comes from the
+        // Recovery Code, shows whose swap it is.
+        const derived = deriveSwapSecret(seed, swapId);
+        if (existing ? (existing.role ?? 'initiator') !== 'initiator' : derived.hashLockHex !== hashLockHex) {
           return errorResponse(
             id,
             new WalletConnectError(
@@ -3560,8 +3626,7 @@ export async function handleCrossChainRpcRequest(
             walletName,
           );
         }
-        const derived = deriveSwapSecret(seed, swapId);
-        if (derived.hashLockHex !== hashLockHex || existing.hashLockHex !== hashLockHex) {
+        if (derived.hashLockHex !== hashLockHex || (existing && existing.hashLockHex !== hashLockHex)) {
           return errorResponse(
             id,
             new WalletConnectError('invalid_request', 'hashLockHex does not match wallet secret.'),
@@ -3609,8 +3674,9 @@ export async function handleCrossChainRpcRequest(
         ...(parsedLock.vout !== null && rawTargetTerms.vout === undefined ? { vout: parsedLock.vout } : {}),
       });
 
-      // Resolve both legs' chains and timeouts for unconditional SDK margin + deadline checks.
-      // Initiator claim ALWAYS uses the stored initiator chain & refund timelock (NEVER page-supplied `params.initiatorRefundTimeUnix`).
+      // Resolve both legs' chains and timeouts for the SDK margin + deadline checks. Initiator claim ALWAYS uses the
+      // stored initiator chain & refund timelock (NEVER page-supplied `params.initiatorRefundTimeUnix`): null without
+      // one, and in a swap of Vase until 2.8, which did not check it.
       const initiatorChain = isInitiatorClaim
         ? normalizeChainName(existing?.initiatorChain ?? existing?.lockChain)
         : chain;
@@ -3618,39 +3684,19 @@ export async function handleCrossChainRpcRequest(
         ? chain
         : normalizeChainName(existing?.responderChain ?? existing?.lockChain ?? params.responderChain);
       const initiatorRefundTimeUnix = isInitiatorClaim
-        ? normalizeRefundTime(
-            existing?.initiatorRefundUnix ?? existing?.locktime,
-            'initiatorRefundTimeUnix',
-          )
+        ? (existing?.role ? (existing.initiatorRefundUnix ?? existing.locktime ?? null) : null)
         : targetTerms.refundTimeUnix;
-      // Vase until 2.8 saved no role and checked no times before the lock. The secret is known, so the claim goes out.
-      const isEarlierSwap = !isInitiatorClaim && Boolean(existing?.lockTxid) && !existing.role;
       const responderRefundTimeUnix = isInitiatorClaim
         ? targetTerms.refundTimeUnix
-        : isEarlierSwap
-          ? existing.locktime
-          : normalizeRefundTime(
-              existing
-                ? (existing.responderRefundUnix ?? existing.locktime)
-                : params.responderRefundTimeUnix,
-              'responderRefundTimeUnix',
-            );
+        : (existing?.responderRefundUnix ?? existing?.locktime ?? null);
 
-      if (!Object.hasOwn(SWAP_CHAINS, initiatorChain) || !Object.hasOwn(SWAP_CHAINS, responderChain)) {
-        return errorResponse(
-          id,
-          new WalletConnectError('invalid_request', 'Both initiatorChain and responderChain are required for deadline verification.'),
-          walletName,
-        );
-      }
-
-      // 1. Check timelock margin & step deadlines via SDK unconditionally.
-      const deadlines = isEarlierSwap ? null : computeSwapDeadlines({
-        initiatorChain,
-        responderChain,
-        initiatorRefundTimeUnix,
-        responderRefundTimeUnix,
-      });
+      // 1. Check timelock margin & step deadlines via SDK. Vase until 2.8 saved no role and checked no times before
+      //    the lock, and lost browser data leave no times: the secret is public then, so the claim just goes out.
+      const step = isInitiatorClaim
+        ? initiatorClaimWindow({ initiatorChain, responderChain, initiatorRefundTimeUnix, responderRefundTimeUnix })
+        : existing?.role && responderRefundTimeUnix
+          ? computeSwapDeadlines({ initiatorChain, responderChain, initiatorRefundTimeUnix, responderRefundTimeUnix }).responderClaim
+          : null;
 
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
       const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
@@ -3658,7 +3704,7 @@ export async function handleCrossChainRpcRequest(
 
       // The other side has our coins, and this Vase did not know their lock (see 1b). From here on
       // the automatic sync finishes the swap, also when it is late or the lock is spent already.
-      const isSecretPublic = isInitiatorClaim && Boolean(existing.counterpartyClaimTxid ?? existing.publicPreimageHex);
+      const isSecretPublic = isInitiatorClaim && Boolean(existing?.counterpartyClaimTxid ?? existing?.publicPreimageHex);
       if (isSecretPublic && !existing.counterparty) {
         resolveWalletSigningKey(seed, chain, swapId, walletNetwork, targetTerms.recipientPubkeyHex);
         const { onChain } = await inspectResponderCounterpartyLock({
@@ -3682,9 +3728,9 @@ export async function handleCrossChainRpcRequest(
       });
 
       // 3. Check claim step deadline against the claim chain's lock clock (MTP).
-      if (!isSecretPublic && deadlines) {
+      if (!isSecretPublic && step) {
         assertStepOpenWithSdk(
-          isInitiatorClaim ? deadlines.initiatorClaim : deadlines.responderClaim,
+          step,
           verified.medianTimePast,
           isInitiatorClaim ? 'Initiator claim' : 'Responder claim',
         );
@@ -3707,10 +3753,34 @@ export async function handleCrossChainRpcRequest(
       // lock with the same secret: Vase keeps every one of them until it is claimed.
       // A lock with another secret is not of this swap, whatever id the page gives it: it is claimed, and the
       // swap stays as it is. Its secret in the place of the real one would stop our claim and our refund.
-      const ofSwap = existing?.hashLockHex === hashLockHex;
-      let claim = existing;
+      let ofSwap = false;
+      let claim = null;
       const saveClaimTerms = () => {
-        if (!ofSwap || !shouldBroadcast) return;
+        if (!shouldBroadcast) return;
+        const known = getSwapRecord(swapId, { storage }); // the user can have answered another question meanwhile
+        if (known && known.hashLockHex !== hashLockHex) return;
+        if (!known || (!hasOwnLock(known) && !known.counterparty)) {
+          // Vase lost its data, or has a copy from before the lock. From here on it finishes the claim like any other.
+          trySavePendingSwap(
+            {
+              ...passthrough,
+              ...known,
+              swapId,
+              role: known?.role ?? (isInitiatorClaim ? 'initiator' : 'responder'),
+              foreignChain: chain === 'lotus' ? (known?.foreignChain ?? 'bitcoin') : chain,
+              network: walletNetwork,
+              walletName: getWalletName?.() || undefined,
+              protocol: 'htlc',
+              hashLockHex,
+              ...(isInitiatorClaim ? { responderRefundUnix: responderRefundTimeUnix } : { initiatorRefundUnix: initiatorRefundTimeUnix, publicPreimageHex: preimageHex }),
+              claimTxid: null,
+              state: isInitiatorClaim ? 'initiator_locked' : 'counterparty_claimed',
+            },
+            { storage },
+          );
+        }
+        ofSwap = hasSwapRecord(swapId, { storage }); // not in a browser that keeps nothing at all
+        if (!ofSwap) return;
         const { txid: cpTxid, vout: cpVout } = verified.utxo;
         const terms = { ...savedTerms, txid: cpTxid.toLowerCase(), vout: cpVout, ...(verified.isEarlierScript ? { isEarlierScript: true } : {}) };
         claim = saveTheirLock(swapId, terms, isInitiatorClaim ? {} : { publicPreimageHex: preimageHex }, { storage });
@@ -3868,7 +3938,6 @@ export async function handleCrossChainRpcRequest(
 
       // Mark `claimed` ONLY when our claim is mined. Until then the swap stays
       // open with `pendingClaimTxid`, and the automatic sync looks after it.
-      let claimSeenOnChain = false;
       let claimConfirmedOnChain = false;
       let observedClaimTxid = txid;
       if (broadcasted) {
@@ -3886,7 +3955,6 @@ export async function handleCrossChainRpcRequest(
           lotusHtlcHandler,
         });
         if (onChain.spent && onChain.preimageHex) {
-          claimSeenOnChain = true;
           claimConfirmedOnChain = Boolean(onChain.confirmed);
           observedClaimTxid = onChain.spendTxid ?? txid;
         }
@@ -3898,26 +3966,11 @@ export async function handleCrossChainRpcRequest(
         } else if (broadcasted) {
           trySaveClaim(
             claim,
-            existing.role === 'initiator' ? 'initiator_locked' : 'counterparty_claimed',
+            claim.role === 'initiator' ? 'initiator_locked' : 'counterparty_claimed',
             { pendingClaimTxid: txid },
             { storage },
           );
         }
-      } else if (!existing && claimSeenOnChain) {
-        savePendingSwap(
-          {
-            swapId,
-            role: isInitiatorClaim ? 'initiator' : 'responder',
-            foreignChain: chain === 'lotus' ? 'bitcoin' : chain,
-            network: walletNetwork,
-            protocol: 'htlc',
-            hashLockHex,
-            claimTxid: observedClaimTxid,
-            ...passthrough,
-            state: 'claimed',
-          },
-          { storage },
-        );
       }
 
       return successResponse(id, {
@@ -3935,8 +3988,9 @@ export async function handleCrossChainRpcRequest(
     // 5. lotus_htlcRefund
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_REFUND) {
-      const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
-      assertSwapId(swapId);
+      const askedId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      assertSwapId(askedId);
+      const swapId = knownSwapId(askedId, { hashLockHex: String(params.terms?.hashLockHex ?? '').toLowerCase(), lockId: params.lockId }, { storage });
 
       const chain = normalizeChainName(params.chain ?? params.foreignChain);
       if (isUnsupportedNonUtxoChain(chain)) {
@@ -4022,7 +4076,8 @@ export async function handleCrossChainRpcRequest(
     // 6. lotus_htlcGetStatus
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_GET_STATUS) {
-      const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      const askedId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
+      const swapId = askedId && knownSwapId(askedId, { lockId: params.lockId }, { storage });
       const swap = swapId ? getSwapRecord(swapId, { storage }) : null;
       const rawChain = params.chain ?? swap?.lockChain ?? swap?.foreignChain ?? '';
       const chain = normalizeChainName(rawChain);
@@ -4047,7 +4102,7 @@ export async function handleCrossChainRpcRequest(
       )?.counterparty;
       const counterparty = theirs ?? swap?.counterparty;
       const isOwnLock = Boolean(
-        swap && !theirs &&
+        swap && !theirs && hasOwnLock(swap) &&
           (swap.lockChain === chain || (!swap.lockChain && swap.foreignChain === chain)),
       );
       const isCounterpartyLock = Boolean(

@@ -32,7 +32,7 @@ import {
   publicFromPrivate,
 } from '@givelotus/nakamoto';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
-import { isSameLock, withLocksOf, withOpenClaims } from './swap-locks.js';
+import { hasOwnLock, isSameLock, withLocksOf, withOpenClaims } from './swap-locks.js';
 
 export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
@@ -233,6 +233,17 @@ function writeLedger(storage, ledger) {
   notifyWalletStateDirty();
 }
 
+/** `writeLedger`, for a swap that must go on when the browser storage is full: it is kept while Vase is open. */
+function writeLedgerOrKeep(storage, ledger, swapId) {
+  try {
+    writeLedger(storage, ledger);
+  } catch (err) {
+    unsavedSwaps.set(storage, new Map(unsavedSwaps.get(storage)).set(swapId, ledger[swapId]));
+    notifyWalletStateDirty();
+    throw err;
+  }
+}
+
 const FORBIDDEN_SWAP_KEYS = new Set([
   'preimage',
   'preimageHex',
@@ -277,8 +288,20 @@ export function hasSwapRecord(swapId, { storage = defaultStorage() } = {}) {
   return getSwapRecord(swapId, { storage }) !== null;
 }
 
+/**
+ * The id under which Vase knows the swap that a site asks about: `swapId`, or that of the swap with this hash or
+ * lock. The site can have forgotten the id of the wallet, for example in another browser, and send its own.
+ */
+export function knownSwapId(swapId, { hashLockHex, lockId, role }, { storage = defaultStorage() } = {}) {
+  if (hasSwapRecord(swapId, { storage })) return swapId;
+  const txid = /^[0-9a-f]{64}/i.exec(lockId)?.[0].toLowerCase();
+  const found = listAllSwaps({ storage }).filter((swap) =>
+    (!role || (swap.role ?? role) === role) && ((hashLockHex && swap.hashLockHex === hashLockHex) || (txid && swap.lockTxid === txid)));
+  return (found.find(hasOwnLock) ?? found[0])?.swapId ?? swapId;
+}
+
 /** Persist a pending swap (non-secret metadata only) and mark wallet state dirty for cloud sync. */
-export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.now } = {}) {
+export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.now, keepUnsaved = false } = {}) {
   if (!swap || typeof swap !== 'object') throw new TypeError('swap record required');
   assertSwapId(swap.swapId);
   assertChain(swap.foreignChain);
@@ -299,7 +322,8 @@ export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.n
     updatedAtMs: now(),
   };
   ledger[swap.swapId] = record;
-  writeLedger(storage, ledger);
+  if (keepUnsaved) writeLedgerOrKeep(storage, ledger, swap.swapId);
+  else writeLedger(storage, ledger);
   return { ...record };
 }
 
@@ -321,13 +345,7 @@ export function updateSwapState(swapId, state, patch = {}, { storage = defaultSt
   if (!existing) return null;
   const record = withOpenClaims({ ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() });
   ledger[swapId] = record;
-  try {
-    writeLedger(storage, ledger);
-  } catch (err) {
-    unsavedSwaps.set(storage, new Map(unsavedSwaps.get(storage)).set(swapId, record));
-    notifyWalletStateDirty();
-    throw err;
-  }
+  writeLedgerOrKeep(storage, ledger, swapId);
   return { ...record };
 }
 
@@ -368,7 +386,12 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
         ? Math.trunc(local.updatedAtMs)
         : 0;
     if (local && incomingUpdated < localUpdated) {
-      const merged = withLocksOf(local, raw);
+      // Only the older copy can know the lock of the user, when this device lost it and claimed with the site.
+      const knowsMore = !hasOwnLock(local) && hasOwnLock(raw) && local.hashLockHex === raw.hashLockHex;
+      const known = knowsMore
+        ? { ...withLockKeys(stripSecretSwapFields(raw)), ...local, state: local.state === 'created' && SWAP_STATES.includes(raw.state) ? raw.state : local.state }
+        : local;
+      const merged = withLocksOf(known, raw);
       if (merged === local) continue;
       ledger[raw.swapId] = merged;
       imported += 1;

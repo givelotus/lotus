@@ -322,6 +322,15 @@ export interface HtlcRefundParams {
   chain: CrossChainNetwork
   caip2: string
   lockId: string
+  /** The user's own lock, for a wallet that lost its record of the swap. */
+  terms?: {
+    hashLockHex: string
+    amountAtoms: string
+    recipientPubkeyHex: string
+    refundTimeUnix: number
+    /** Omitted for the wallet's own account key. */
+    senderPubkeyHex?: string
+  }
   refundAddress?: string
   broadcast?: boolean
 }

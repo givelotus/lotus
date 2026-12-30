@@ -478,7 +478,7 @@ transactions that the two wallets build, sign and broadcast.
 | `lotus_htlcPrepareSecret` | `{ chain? }` (the other leg's chain; nothing else) | `{ swapId, hashLockHex, algorithm: "sha256" }` |
 | `lotus_htlcCreateLock` | `{ terms, broadcast? }` | lock receipt (`txid`, `lockId`, ...) |
 | `lotus_htlcClaim` | `{ swapId, chain, caip2, lockId, hashLockHex, counterparty, preimageHex?, recipientAddress?, broadcast? }` | claim receipt, without a preimage |
-| `lotus_htlcRefund` | `{ swapId, chain, caip2, lockId, refundAddress?, broadcast? }` | refund receipt |
+| `lotus_htlcRefund` | `{ swapId, chain, caip2, lockId, terms?, refundAddress?, broadcast? }`; `terms` is the user's own lock, for a wallet that lost its record | refund receipt |
 | `lotus_htlcGetStatus` | `{ swapId, chain, caip2, lockId }` | lock state, confirmations of the lock, `spendConfirmed`, the preimage once revealed on chain |
 
 - **The wallet chooses the swap id.** It is random and kept in the wallet's swap

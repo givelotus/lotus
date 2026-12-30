@@ -5,6 +5,8 @@ const lockKey = ({ chain, txid, vout }) => `${chain}:${String(txid).toLowerCase(
 export const isSameLock = (a, b) => (a.txid && b.txid
   ? lockKey(a) === lockKey(b)
   : ['chain', 'amountAtoms', 'refundTimeUnix', 'senderPubkeyHex', 'recipientPubkeyHex'].every((k) => String(a[k]) === String(b[k])));
+/** Whether Vase knows the lock of the user. After lost browser data it can know only that of the other side. */
+export const hasOwnLock = (swap) => Boolean(swap.lockTxid || swap.lockId || swap.lotusHtlcRoot || swap.htlcAddress);
 const isObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 
 /**
