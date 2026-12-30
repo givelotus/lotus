@@ -272,6 +272,8 @@ try {
       await page.getByText('Switch or reset wallet in this browser', { exact: true }).click();
       await page.getByLabel('Type ERASE to confirm').fill('ERASE');
       await button('Reset active wallet').click();
+      // The reset empties the password field when it is done, so type once the new form is there.
+      await page.getByLabel('Confirm password', { exact: true }).waitFor();
       fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
       await page.getByLabel('Confirm password', { exact: true }).fill(password);
