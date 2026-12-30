@@ -58,6 +58,8 @@ const browser=await chromium.launch({executablePath:process.env.VASE_CHROMIUM_PA
 try {
   const page=await browser.newPage();
   const {port}=server.httpServer.address();
+  // The wallet asks its usual address for prices, where another test's server may be counting requests.
+  await page.route(url=>url.port!==String(port),route=>route.abort());
   await page.goto(`http://127.0.0.1:${port}/account-opening-regression`);
   const receive=page.getByRole('button',{name:'Receive',exact:true});
   await receive.waitFor();

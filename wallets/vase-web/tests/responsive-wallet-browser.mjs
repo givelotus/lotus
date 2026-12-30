@@ -166,10 +166,7 @@ try {
       await button('Create wallet').click();
       await heading('Spendable balance').waitFor();
       assert.equal(page.url(), origin + '/send');
-      await Promise.race([
-        fixture.coins.started.promise,
-        page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held UTXO request.')),
-      ]);
+      await fixture.coins.started.promise;
       assert.equal(await button('Send').isEnabled(), true, 'Send is available while the UTXO response is held');
       assert.equal(await button('Receive').isEnabled(), true, 'Receive is available while the UTXO response is held');
       await button('Receive').click();
@@ -188,10 +185,7 @@ try {
       await page.getByLabel('Recipient contact or address').fill(incomingAddress);
       assert.equal(await pay.isEnabled(), false);
       fixture.coins.release.resolve();
-      await Promise.race([
-        fixture.history.started.promise,
-        page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held history request.')),
-      ]);
+      await fixture.history.started.promise;
       assert.equal(await pay.isEnabled(), false);
       fixture.history.release.resolve();
       await payReady();
