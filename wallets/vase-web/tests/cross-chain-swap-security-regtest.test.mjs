@@ -350,6 +350,7 @@ async function startRegtestBitcoindAndEsplora(feeArgs = ['-fallbackfee=0.0001'])
         if (a.txid !== b.txid) return a.txid.localeCompare(b.txid);
         return a.vout - b.vout;
       });
+      if (state.newestAddressUtxos) return list.reverse().slice(0, state.newestAddressUtxos);
       if (Number.isInteger(state.maxAddressUtxos) && state.maxAddressUtxos > 0) {
         return list.slice(0, state.maxAddressUtxos);
       }
@@ -5916,5 +5917,148 @@ for (const kind of ['refuses to list them', 'lists only 50 of them']) {
     const answer = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, A.btc), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'lotus' });
     assert.ok(answer.result, `A3a many coins: the user has 0.01 BTC, and cannot lock 100,000 sats of it: ${errOf(answer)}`);
     assert.equal((await btc.rpc('getrawtransaction', [answer.result.txid, true])).vin.length, 1, 'the lock takes the big coin');
+  });
+}
+
+/** XPI at `root`, `value` atoms, in a block. */
+async function lockXpiAt({ A, lMined }, root, value = 1_000_000n) {
+  await A.wallet.sync();
+  const { txid } = await A.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value, root }] });
+  assert.equal(await lMined(txid), true);
+  return txid;
+}
+
+/** A new coin of the amount of the lock `txid`, that the Lotus server lists before it. */
+async function hideXpiLock(env, root, txid) {
+  for (let i = 0; i < 24; i += 1) if ((await lockXpiAt(env, root)) < txid) return;
+  assert.fail('precondition: a coin that the server lists before the lock');
+}
+
+/** A coin straight out of a mined block at `root`, and then a lock of the same amount that the server lists after it. */
+async function lockAfterMinedXpi(env, root, lock) {
+  const { lotus, mineL } = env;
+  for (let i = 0; i < 8; i += 1) {
+    await mineL(1, encodeLotusRawAddress('rxpi', 0, fromHex(root)));
+    const height = Number(await lotus.rpc('getblockcount'));
+    const mined = (await lotus.chronik.branchUtxos({ anyBranch: [root], pageSize: 100 })).items.map((item) => item.record).find((out) => Number(out.creation.height) === height);
+    const txid = await lock(BigInt(mined.value));
+    if (txid > mined.txid) return { txid, value: BigInt(mined.value) };
+  }
+  return assert.fail('precondition: a lock that the server lists after the mined coin');
+}
+
+/** The user starts with BTC. The other side locks XPI with `lock(root)`, 8 blocks deep. The PadmaSwap page names a lock by its txid alone. */
+async function userStartsWithBtc(env, lock) {
+  const { A, V, U, btc, now, prep, lockT, cp, mineL } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+  accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, A.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' }));
+  await btc.mine(6);
+  const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: H, refundTimeUnix: TB });
+  const { txid, value } = await lock(root);
+  await mineL(8);
+  const { lockId: _, ...counterparty } = cp('lotus', H, Number(value), TB, A.xpi, V.xpi);
+  return { swapId, root, txid, claim: () => V.call('lotus_htlcClaim', { swapId, chain: 'lotus', lockId: txid, hashLockHex: H, counterparty }) };
+}
+
+swapTest('A3a: new coins of the same amount never hide the XPI of the other side', async (env) => {
+  const { V, lUnspent, mineL } = env;
+  const x = await userStartsWithBtc(env, async (root) => ({ txid: await lockXpiAt(env, root), value: 1_000_000n }));
+  await hideXpiLock(env, x.root, x.txid);
+  const claim = await x.claim();
+  assert.ok(claim.result, `A3a equal XPI coin: their lock is 8 blocks deep, and Vase does not claim it: ${errOf(claim)}`);
+  await mineL(1);
+  assert.equal(await lUnspent(x.txid), false);
+  await V.auto();
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+});
+
+swapTest('A3a: XPI straight out of a mined block never hides the XPI of the other side', async (env) => {
+  const { lUnspent, mineL } = env;
+  const x = await userStartsWithBtc(env, (root) => lockAfterMinedXpi(env, root, (value) => lockXpiAt(env, root, value)));
+  const claim = await x.claim();
+  assert.ok(claim.result, `A3a mined XPI coin: the user can claim their lock now, and Vase does not: ${errOf(claim)}`);
+  await mineL(1);
+  assert.equal(await lUnspent(x.txid), false);
+});
+
+swapTest('A3a: the user can answer an XPI lock with new coins of the same amount beside it', async (env) => {
+  const { A, V, U, now, prep, lockT, cp, mineL } = env;
+  const TA = (await now()) + 6 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'lotus');
+  const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: H, refundTimeUnix: TA });
+  const lock = await lockXpiAt(env, root);
+  await mineL(8);
+  await hideXpiLock(env, root, lock);
+  const answer = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA - 3 * DAY, A.btc), counterparty: cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, lock) });
+  assert.ok(answer.result, `A3a answer: their lock is 8 blocks deep, and Vase does not answer it: ${errOf(answer)}`);
+});
+
+swapTest('A3a: BTC straight out of a mined block never hides the BTC of the other side', async (env) => {
+  const { A, V, btc, bUnspent, cp } = env;
+  const x = await userStarts(env, { sats: 200_000 });
+  const { address } = btcHtlc(env, x.H, A, V, x.TB);
+  const [block] = await btc.rpc('generatetoaddress', [1, address]);
+  const [mined] = (await btc.rpc('getblock', [block, 2])).tx;
+  await btc.mine(1);
+  const lock = await btc.rpc('sendtoaddress', [address, mined.vout[0].value], 'miner');
+  await btc.mine(8);
+  const { lockId: _, ...counterparty } = cp('bitcoin', x.H, Math.round(mined.vout[0].value * 1e8), x.TB, A.btc, V.btc);
+  const claim = await V.call('lotus_htlcClaim', { swapId: x.swapId, chain: 'bitcoin', lockId: 'the-id-of-the-page', hashLockHex: x.H, counterparty });
+  assert.ok(claim.result, `A3a mined BTC coin: the user can claim their lock now, and Vase does not: ${errOf(claim)}`);
+  await btc.mine(1);
+  const { vout } = await btc.rpc('getrawtransaction', [lock, true]);
+  assert.equal(await bUnspent(lock, vout.findIndex((out) => out.scriptPubKey.address === address)), false); // the change can come first
+});
+
+swapTest('A3a: a new coin of the same amount never hides the BTC of the other side on a server that lists only the newest coins', async (env) => {
+  const { A, V, btc, bUnspent } = env;
+  const x = await userStarts(env);
+  const { address } = btcHtlc(env, x.H, A, V, x.TB);
+  await btc.dustAddress(address, 60);
+  await btc.fundAddress(address, 0.001);
+  btc.state.newestAddressUtxos = 50;
+  const { lockId: _, ...counterparty } = x.terms;
+  const claim = await V.call('lotus_htlcClaim', { swapId: x.swapId, chain: 'bitcoin', lockId: 'the-id-of-the-page', hashLockHex: x.H, counterparty });
+  assert.ok(claim.result, `A3a newest coins: their lock is deep enough, and Vase does not claim it: ${errOf(claim)}`);
+  await btc.mine(1);
+  assert.equal(await bUnspent(x.btcLock), false);
+});
+
+for (const chain of ['bitcoin', 'lotus']) {
+  swapTest(`A3a: a coin straight out of a mined block never stops the refund of a lock that this browser forgot (${chain})`, async (env) => {
+    const { A, V, U, S, btc, mineL, bUnspent, lUnspent, now, prep, lockT, warp } = env;
+    const TA = (await now()) + 6 * DAY;
+    const { swapId, hashLockHex } = await prep(V, 'bitcoin');
+    const prepared = V.storage.getItem(S.SWAP_LEDGER_STORAGE_KEY);
+    const recipientPubkeyHex = chain === 'lotus' ? A.xpi : A.btc;
+    const lockOurs = async (amount) => accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, chain, hashLockHex, Number(amount), TA, recipientPubkeyHex), responderRefundTimeUnix: TA - 3 * DAY, responderChain: chain === 'lotus' ? 'bitcoin' : 'lotus' })).txid;
+    let lock;
+    if (chain === 'lotus') {
+      const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex, senderPubkeyHex: V.xpi, hashLockHex, refundTimeUnix: TA });
+      lock = await lockAfterMinedXpi(env, root, async (value) => {
+        V.storage = memoryStorage();
+        V.storage.setItem(S.SWAP_LEDGER_STORAGE_KEY, prepared);
+        await V.wallet.sync();
+        const ours = await lockOurs(value);
+        await mineL(1);
+        return ours;
+      });
+    } else {
+      const [block] = await btc.rpc('generatetoaddress', [1, btcHtlc(env, hashLockHex, V, A, TA).address]);
+      const [mined] = (await btc.rpc('getblock', [block, 2])).tx;
+      await btc.fundAddress(V.btcAddr, mined.vout[0].value + 0.01);
+      await btc.mine(1);
+      const value = BigInt(Math.round(mined.vout[0].value * 1e8));
+      lock = { txid: await lockOurs(value), value };
+      await btc.mine(1);
+    }
+    await warp(TA + 60);
+    V.storage = memoryStorage();
+    const refund = await V.call('lotus_htlcRefund', { swapId, chain, lockId: 'the-id-of-the-page', terms: { hashLockHex, refundTimeUnix: TA, recipientPubkeyHex, amountAtoms: String(lock.value) } });
+    assert.ok(refund.result, `A3a mined coin (${chain}): our coins can be taken back now, and Vase does not: ${errOf(refund)}`);
+    await Promise.all([btc.mine(1), mineL(1)]);
+    assert.equal(await (chain === 'lotus' ? lUnspent : bUnspent)(lock.txid), false);
   });
 }

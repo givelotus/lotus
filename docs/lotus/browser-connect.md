@@ -515,7 +515,9 @@ transactions that the two wallets build, sign and broadcast.
   own connection that the counterparty's lock is unspent, has the agreed
   address and value, and has reached the depth of `HTLC_CHAIN_DEPTHS`. A lock
   seen only in the mempool does not count. On Lotus a lock in a finalized block
-  also counts.
+  also counts. Anyone can send more coins of that value to the lock, on the same
+  terms, so one coin that passes every check is enough: a newer one, or one that
+  cannot be spent yet, never makes the wallet refuse.
 
   | Chain | Confirmations | Block interval (s) | Lock clock lag (s) |
   | --- | --- | --- | --- |

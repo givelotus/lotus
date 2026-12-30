@@ -490,6 +490,20 @@ function assertSpendableNow(chain, blocksLeft) {
   );
 }
 
+/** For `isGood`: whether `check` accepts a coin. One that cannot be read must not stop the look at the others. */
+const passes = (check) => async (...args) => {
+  try {
+    await check(...args);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A coin that `client` can spend now. */
+const isSpendableNow = (client, chain) =>
+  passes(async (utxo) => assertSpendableNow(chain, await client.blocksUntilSpendable(utxo.txid, utxo.confirmations)));
+
 /**
  * Recompute the counterparty's HTLC lock destination (Bitcoin-family address
  * via SDK `buildBitcoinFamilyHtlcScript`, or Lotus MAST root via compiler) and
@@ -498,6 +512,7 @@ function assertSpendableNow(chain, blocksLeft) {
  *
  * Also, that the user can really claim it until the other side can refund it: its coins can be spent
  * now, and do not expire before. `isSecretOut`: too late to ask that, the claim must go out anyway.
+ * Anyone can put more coins of that value there: one that passes is enough (see `isGood`).
  * `isClaim`: a lock with the script of Vase until 2.8 counts too. It never does before we answer it.
  */
 async function verifyCounterpartyLockOnOwnConnection({
@@ -534,22 +549,38 @@ async function verifyCounterpartyLockOnOwnConnection({
       hashLockHex: expectedHashLockHex,
       refundTimeUnix: counterparty.refundTimeUnix,
     });
+    const checkDepth = ({ confirmations, finalized }) => {
+      if (meetsHtlcConfirmationDepth('lotus', confirmations, { finalized: Boolean(finalized) })) return;
+      throw new WalletConnectError(
+        'invalid_request',
+        `Counterparty Lotus HTLC lock has ${confirmations} confirmations (below required depth).`,
+      );
+    };
+    const checkClaimable = ({ blocksUntilSpendable, expiryHeight }, tip) => {
+      assertSpendableNow('lotus', blocksUntilSpendable);
+      const safeUntil = isSecretOut || expiryHeight === undefined ? null : lotusCoinSafeUntil(tip, expiryHeight);
+      if (safeUntil !== null && safeUntil < counterparty.refundTimeUnix) {
+        throw new WalletConnectError(
+          'invalid_request',
+          'The XPI of the other side is in an old coin that expires too soon. After that anyone can take it, before the time of this swap is over. Vase did not sign anything. Ask the other side for a new lock.',
+        );
+      }
+    };
+    const lock = {
+      root: compiled.root,
+      expectedAmountAtoms: counterparty.amountAtoms,
+      txid: counterparty.txid,
+      vout: counterparty.vout,
+      isGood: passes((utxo, tip) => {
+        checkDepth(utxo);
+        checkClaimable(utxo, tip);
+      }),
+    };
     const inspected =
       typeof lotusHtlcHandler?.inspectLock === 'function'
-        ? await lotusHtlcHandler.inspectLock({
-            root: compiled.root,
-            expectedAmountAtoms: counterparty.amountAtoms,
-            txid: counterparty.txid,
-            vout: counterparty.vout,
-          })
+        ? await lotusHtlcHandler.inspectLock(lock)
         : lotusChronik
-          ? await inspectLotusHtlcLock({
-              chronik: lotusChronik,
-              root: compiled.root,
-              expectedAmountAtoms: counterparty.amountAtoms,
-              txid: counterparty.txid,
-              vout: counterparty.vout,
-            })
+          ? await inspectLotusHtlcLock({ chronik: lotusChronik, ...lock })
           : null;
     if (!inspected) {
       throw new WalletConnectError(
@@ -563,27 +594,8 @@ async function verifyCounterpartyLockOnOwnConnection({
         `Counterparty Lotus HTLC lock at root ${compiled.root} with value ${counterparty.amountAtoms.toString()} was not found unspent.`,
       );
     }
-    if (
-      !meetsHtlcConfirmationDepth('lotus', inspected.utxo.confirmations, {
-        finalized: Boolean(inspected.utxo.finalized),
-      })
-    ) {
-      throw new WalletConnectError(
-        'invalid_request',
-        `Counterparty Lotus HTLC lock has ${inspected.utxo.confirmations} confirmations (below required depth).`,
-      );
-    }
-    if (!isSecretOut) {
-      assertSpendableNow('lotus', inspected.utxo.blocksUntilSpendable);
-      const { expiryHeight } = inspected.utxo;
-      const safeUntil = expiryHeight === undefined ? null : lotusCoinSafeUntil(inspected, expiryHeight);
-      if (safeUntil !== null && safeUntil < counterparty.refundTimeUnix) {
-        throw new WalletConnectError(
-          'invalid_request',
-          'The XPI of the other side is in an old coin that expires too soon. After that anyone can take it, before the time of this swap is over. Vase did not sign anything. Ask the other side for a new lock.',
-        );
-      }
-    }
+    checkDepth(inspected.utxo);
+    if (!isSecretOut) checkClaimable(inspected.utxo, inspected);
     return {
       chain: 'lotus',
       compiled,
@@ -596,6 +608,15 @@ async function verifyCounterpartyLockOnOwnConnection({
 
   // Foreign Bitcoin-family chain: recompute script via SDK `buildBitcoinFamilyHtlcScript`.
   const client = makeForeignClient(counterparty.chain);
+  const checkDepth = ({ confirmations }) => {
+    if (meetsHtlcConfirmationDepth(counterparty.chain, Number(confirmations ?? 0))) return;
+    throw new WalletConnectError(
+      'invalid_request',
+      `Counterparty ${counterparty.chain} HTLC lock has ${confirmations ?? 0} confirmations (below required depth).`,
+    );
+  };
+  const checkSpendable = async ({ txid, confirmations }) =>
+    assertSpendableNow(counterparty.chain, await client.blocksUntilSpendable(txid, Number(confirmations ?? 0)));
   const { htlc, isEarlierScript, lockCheck } = await findLock(
     client,
     (isClaim ? [false, true] : [false]).map((isEarlier) => ({
@@ -604,6 +625,10 @@ async function verifyCounterpartyLockOnOwnConnection({
     })),
     counterparty.amountAtoms,
     counterparty,
+    passes(async (utxo) => {
+      checkDepth(utxo);
+      await checkSpendable(utxo);
+    }),
   );
   if (!lockCheck.funded || !lockCheck.utxo) {
     throw new WalletConnectError(
@@ -611,16 +636,8 @@ async function verifyCounterpartyLockOnOwnConnection({
       `Counterparty ${counterparty.chain} HTLC lock at ${htlc.address} with value ${counterparty.amountAtoms.toString()} sats was not found unspent.`,
     );
   }
-  const confirmations = Number(lockCheck.utxo.confirmations ?? 0);
-  if (!meetsHtlcConfirmationDepth(counterparty.chain, confirmations)) {
-    throw new WalletConnectError(
-      'invalid_request',
-      `Counterparty ${counterparty.chain} HTLC lock has ${confirmations} confirmations (below required depth).`,
-    );
-  }
-  if (!isSecretOut) {
-    assertSpendableNow(counterparty.chain, await client.blocksUntilSpendable(lockCheck.utxo.txid, confirmations));
-  }
+  checkDepth(lockCheck.utxo);
+  if (!isSecretOut) await checkSpendable(lockCheck.utxo);
   return {
     chain: counterparty.chain,
     htlc,
@@ -631,15 +648,19 @@ async function verifyCounterpartyLockOnOwnConnection({
   };
 }
 
-/** The first of these locks that is on the chain, or else the first one. */
-async function findLock(client, locks, amountAtoms, { txid = null, vout = null }) {
+/** The first of these locks with a coin that `isGood` accepts, or else that is on the chain, or else the first one. */
+async function findLock(client, locks, amountAtoms, { txid = null, vout = null }, isGood) {
   const checks = [];
   for (const lock of locks) {
-    const lockCheck = await client.watchHtlcLock({ address: lock.htlc.address, expectedAmountSats: amountAtoms, txid, vout, includeTipInfo: true });
-    checks.push({ ...lock, lockCheck });
-    if (lockCheck.funded) break;
+    try {
+      const lockCheck = await client.watchHtlcLock({ address: lock.htlc.address, expectedAmountSats: amountAtoms, txid, vout, includeTipInfo: true, isGood });
+      checks.push({ ...lock, lockCheck });
+      if (lockCheck.isGood) break;
+    } catch (err) {
+      if (!checks.some(({ lockCheck }) => lockCheck.funded)) throw err;
+    }
   }
-  return checks.find(({ lockCheck }) => lockCheck.funded) ?? checks[0];
+  return checks.find(({ lockCheck }) => lockCheck.isGood) ?? checks.find(({ lockCheck }) => lockCheck.funded) ?? checks[0];
 }
 
 /** What the refund time of a lock counts: blocks, in some locks of Vase until 2.8, or the time of the chain. */
@@ -840,6 +861,7 @@ async function prepareHtlcRefund({
         })),
     expectedAmountAtoms,
     { txid: hintTxid, vout: hintVout },
+    isSpendableNow(client, chain),
   );
   if (!lockCheck.funded || !lockCheck.utxo) {
     throw new WalletConnectError('invalid_request', `Unclaimed ${chain} HTLC output not found at ${htlc.address}.`);
@@ -1595,6 +1617,7 @@ async function autoClaimCounterpartyLock({
           txid: cpTerms.txid ?? null,
           vout: cpTerms.vout ?? null,
           includeTipInfo: false, // a claim needs no clock and no depth
+          isGood: isSpendableNow(client, cpTerms.chain),
         });
     if (!lockCheck.funded || !lockCheck.utxo) {
       throw new WalletConnectError(

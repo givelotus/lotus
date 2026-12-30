@@ -1143,6 +1143,8 @@ function isExclusiveLotusNativeOutput(rec, expectedRoot) {
  * Uses direct `txid:vout` lookup when known and paginates all Chronik pages
  * so pre-mined dust outputs at `root` can never hide the lock.
  * A claim needs no clock and no depth: it passes `includeTipInfo: false`.
+ * Anyone can send coins of the same amount to `root`, and each of them is locked on the same terms. The lock is
+ * the first one that `isGood(utxo, tip)` accepts, or else the oldest. Without `isGood`: one that can be spent now.
  */
 export async function inspectLotusHtlcLock({
   chronik,
@@ -1151,6 +1153,7 @@ export async function inspectLotusHtlcLock({
   txid,
   vout,
   includeTipInfo = true,
+  isGood = (utxo) => !utxo.blocksUntilSpendable,
 }) {
   const expectedValue = expectedAmountAtoms !== undefined && expectedAmountAtoms !== null
     ? toBigIntSats(expectedAmountAtoms, 'expectedAmountAtoms')
@@ -1159,9 +1162,12 @@ export async function inspectLotusHtlcLock({
   const targetVout = Number.isInteger(vout) && vout >= 0 ? vout : null;
   const expectedRoot = String(root ?? '').toLowerCase();
 
-  const { height: tipHeight, medianTimePast, status } = includeTipInfo
-    ? await readLotusTipInfo(chronik)
-    : { height: 0, medianTimePast: 0, status: await chronik.status() };
+  const readStatus = async () => {
+    const status = await chronik.status();
+    return { height: Number(status?.indexedAnchor?.height ?? 0), medianTimePast: 0, status };
+  };
+  const tip = await (includeTipInfo ? readLotusTipInfo(chronik) : readStatus());
+  const { height: tipHeight, medianTimePast, status } = tip;
 
   const isUnspentLock = (rec) => {
     if (!isExclusiveLotusNativeOutput(rec, expectedRoot)) return false;
@@ -1251,19 +1257,16 @@ export async function inspectLotusHtlcLock({
   }
 
   // 2. Full paginated branchUtxos scan across every page.
-  const canStopEarly = expectedValue !== null || targetTxid !== null;
   const { confirmed, unconfirmed } = await collectAllLotusBranchRecords(
     chronik,
     'utxos',
     expectedRoot,
-    canStopEarly ? { stopWhen: matchesFilter } : {},
+    targetTxid !== null ? { stopWhen: matchesFilter } : {},
   );
 
-  const sortLargestFirst = (a, b) => {
-    const av = BigInt(a.value);
-    const bv = BigInt(b.value);
-    if (av === bv) return 0;
-    return bv > av ? 1 : -1;
+  const largestThenOldest = (a, b) => {
+    const more = BigInt(b.value) - BigInt(a.value);
+    return more === 0n ? Number(a.creation?.height ?? 0) - Number(b.creation?.height ?? 0) : more > 0n ? 1 : -1;
   };
 
   // After a reorg the lock can be on the chain under another txid than the saved one.
@@ -1274,15 +1277,15 @@ export async function inspectLotusHtlcLock({
       ? isUnspentLock
       : matchesFilter;
 
-  const confirmedMatches = confirmed.filter(isLock).sort(sortLargestFirst);
-  if (confirmedMatches.length > 0) {
-    return buildConfirmedResult(confirmedMatches[0]);
+  let oldest = null;
+  for (const [records, build] of [[confirmed, buildConfirmedResult], [unconfirmed, buildUnconfirmedResult]]) {
+    for (const rec of records.filter(isLock).sort(largestThenOldest)) {
+      const result = await build(rec);
+      if (await isGood(result.utxo, tip)) return result;
+      oldest ??= result;
+    }
   }
-
-  const unconfirmedMatches = unconfirmed.filter(isLock).sort(sortLargestFirst);
-  if (unconfirmedMatches.length > 0) {
-    return buildUnconfirmedResult(unconfirmedMatches[0]);
-  }
+  if (oldest) return oldest;
 
   return {
     found: false,
@@ -2241,6 +2244,9 @@ export function createForeignChainClient({
    * (exact match) or at least `minAmountSats`, annotated with confirmation depth
    * and tip lock clock (MTP). Uses direct `txid:vout` lookup first when known
    * so dust-flooded or capped address UTXO endpoints cannot hide the lock.
+   * Anyone can send coins of the same amount to the address, and each of them is locked on the same terms: the
+   * lock is the first one that `isGood` accepts, also when only the address history has it. `isGood` in the
+   * result says whether there is one.
    */
   async function watchHtlcLock({
     address,
@@ -2249,6 +2255,7 @@ export function createForeignChainClient({
     txid = null,
     vout = null,
     includeTipInfo = true,
+    isGood = () => true,
   }) {
     const exactSats = expectedAmountSats !== undefined ? toBigIntSats(expectedAmountSats, 'expectedAmountSats') : null;
     const minSats = toBigIntSats(minAmountSats, 'minAmountSats');
@@ -2277,6 +2284,7 @@ export function createForeignChainClient({
           funded: Boolean(direct.utxo),
           utxo: direct.utxo,
           utxos: direct.utxo ? [direct.utxo] : [],
+          isGood: Boolean(direct.utxo), // the caller named this one
           tipHeight,
           medianTimePast,
         };
@@ -2293,25 +2301,7 @@ export function createForeignChainClient({
       listError = err;
       return [];
     });
-    if (exactSats !== null && targetTxid === null && !utxos.some((u) => BigInt(u.valueSats) === exactSats)) {
-      for (const { txid: id, vout: idx, valueSats } of await readAddressOutputs(address).catch(() => [])) {
-        if (BigInt(valueSats) !== exactSats) continue;
-        const { utxo } = await lookupOutpoint({ address, txid: id, vout: idx, exactSats, minSats, tipHeight });
-        if (utxo) utxos.push(utxo);
-      }
-    }
-    if (listError && utxos.length === 0) throw listError;
-    const enriched = utxos.map((u) => {
-      let confirmations = 0;
-      if (typeof u.confirmations === 'number' && Number.isSafeInteger(u.confirmations) && u.confirmations >= 0) {
-        confirmations = u.confirmed ? u.confirmations : 0;
-      } else if (u.confirmed && u.blockHeight > 0 && tipHeight >= u.blockHeight) {
-        confirmations = tipHeight - u.blockHeight + 1;
-      }
-      return { ...u, confirmations };
-    });
-
-    const matching = enriched
+    const matchesOf = (coins) => coins
       .filter((u) => {
         const val = BigInt(u.valueSats);
         if (exactSats !== null ? val !== exactSats : val < minSats) return false;
@@ -2319,17 +2309,41 @@ export function createForeignChainClient({
         if (targetVout !== null && u.vout !== targetVout) return false;
         return true;
       })
-      .sort((a, b) => {
-        const aConf = a.confirmed ? 1 : 0;
-        const bConf = b.confirmed ? 1 : 0;
-        if (aConf !== bConf) return bConf - aConf;
-        return (b.confirmations ?? 0) - (a.confirmations ?? 0);
-      });
+      .map((u) => {
+        let confirmations = 0;
+        if (typeof u.confirmations === 'number' && Number.isSafeInteger(u.confirmations) && u.confirmations >= 0) {
+          confirmations = u.confirmed ? u.confirmations : 0;
+        } else if (u.confirmed && u.blockHeight > 0 && tipHeight >= u.blockHeight) {
+          confirmations = tipHeight - u.blockHeight + 1;
+        }
+        return { ...u, confirmations };
+      })
+      .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || b.confirmations - a.confirmations);
+    const firstGood = async (coins) => {
+      for (const coin of coins) if (await isGood(coin)) return coin;
+      return null;
+    };
+
+    let matching = matchesOf(utxos);
+    let good = await firstGood(matching);
+    if (!good && exactSats !== null && targetTxid === null) {
+      const listed = new Set(matching.map((u) => `${u.txid}:${u.vout}`));
+      const others = [];
+      for (const { txid: id, vout: idx, valueSats } of await readAddressOutputs(address).catch(() => [])) {
+        if (BigInt(valueSats) !== exactSats || listed.has(`${id}:${idx}`)) continue;
+        const { utxo } = await lookupOutpoint({ address, txid: id, vout: idx, exactSats, minSats, tipHeight });
+        if (utxo) others.push(utxo);
+      }
+      good = await firstGood(matchesOf(others));
+      matching = matchesOf([...matching, ...others]);
+    }
+    if (listError && matching.length === 0) throw listError;
 
     return {
       funded: matching.length > 0,
-      utxo: matching[0] ?? null,
+      utxo: good ?? matching[0] ?? null,
       utxos: matching,
+      isGood: good !== null,
       tipHeight,
       medianTimePast,
     };
