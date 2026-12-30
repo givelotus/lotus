@@ -321,23 +321,21 @@ test('handleFulfillIntentRequest executes native burn and LRC-20 token payment w
     assert.equal(burnApproval.amountAtoms, 1_000_000n);
 
     // 3. User rejection returns user_rejected and never broadcasts
-    const rejectResp = await handleFulfillIntentRequest(
+    const rejected = async (intent, signal) => (await handleFulfillIntentRequest(
+      { protocol: BROWSER_CONNECT_PROTOCOL, id: 'reject', method: 'wallet_fulfillIntent', caip2: LOTUS_REGTEST_CAIP2, intent },
+      { verifiedOrigin: 'https://gallery.lotus.net', signal },
       {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        id: 'burn-reject',
-        method: 'wallet_fulfillIntent',
-        caip2: LOTUS_REGTEST_CAIP2,
-        intent: { kind: 'burn', amountAtoms: 1000n },
-      },
-      { verifiedOrigin: 'https://gallery.lotus.net' },
-      {
+        walletName: 'Vase',
         expectedCaip2: LOTUS_REGTEST_CAIP2,
         getWallet: async () => ctxBurn.wallet,
         approve: async () => ({ approved: false }),
         now: () => now,
       },
-    );
-    assert.equal(rejectResp.error?.code, 'user_rejected');
+    )).error;
+    assert.deepEqual(await rejected({ kind: 'burn', amountAtoms: 1000n }),
+      { code: 'user_rejected', message: 'The request was declined in Vase.' });
+    assert.deepEqual(await rejected({ kind: 'payment', amountAtoms: 1000n }, AbortSignal.abort()),
+      { code: 'user_rejected', message: 'The payment was declined in Vase.' });
 
     // 4. Cross-chain CAIP-19 asset or mismatched network caip2 fails closed
     const wrongChainResp = await handleFulfillIntentRequest(

@@ -1986,8 +1986,8 @@ onBeforeUnmount(() => {
     <a href="/">Open Vase wallet</a>
   </main>
   <main v-else-if="connectMissingOpener" class="wallet panel wallet-access">
-    <h1>Sign-in request expired</h1>
-    <p role="alert" class="error">Return to the website you were signing in to and start the sign-in request again.</p>
+    <h1>Request expired</h1>
+    <p role="alert" class="error">Return to the website you came from and start again.</p>
     <a href="/">Open Vase wallet</a>
   </main>
   <main v-else-if="accountUnsupportedMessage" class="wallet panel wallet-access" data-testid="account-unsupported-panel">

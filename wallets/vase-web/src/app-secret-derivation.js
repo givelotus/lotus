@@ -7,6 +7,7 @@ import {
   LOTUS_DATA_SIG_SCHEME,
   WalletConnectError,
   deriveSlip13Identity,
+  declinedError,
   errorResponse,
   isOriginAttestation,
   normalizeOrigin,
@@ -406,7 +407,7 @@ export async function handleDeriveAppSecretRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
     const validated = validateDeriveAppSecretRequest(request);
     const { origin, unverifiedSessionId } = await resolveOriginForAppSecret({
@@ -471,7 +472,7 @@ export async function handleSignDataSigRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
     const validated = validateSignDataSigRequest(request);
     const { origin, unverifiedSessionId } = await resolveOriginForAppSecret({

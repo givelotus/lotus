@@ -20,6 +20,7 @@ import {
   type AuthAction,
   type BrowserConnectResponse,
   createWalletConnectMessages,
+  declinedError,
   type CustomerInfoPayload,
   errorResponse,
   formatUtcTimestamp,
@@ -371,7 +372,7 @@ async function approveBefore(
     const rawDecision = await Promise.race([options.approve(approval, controller.signal), cancelled])
     const decision: ApprovalDecision =
       typeof rawDecision === 'boolean' ? { approved: rawDecision } : rawDecision
-    if (!decision.approved) throw new WalletConnectError('user_rejected', messages.user_rejected)
+    if (!decision.approved) throw declinedError({ method: 'wallet_authenticate' }, options.walletName)
     return decision
   } finally {
     clearTimeout(timer)

@@ -54,6 +54,7 @@ export {
   authChallengeDigest,
   createLotusAuthUri,
   createWalletConnectMessages,
+  declinedError,
   errorResponse,
   formatAuthChallenge,
   formatLotusTokenCaip19,

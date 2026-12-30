@@ -3,6 +3,7 @@ import {
   WalletConnectError,
   acceptOpenerHandshake,
   createWalletConnectMessages,
+  declinedError,
   errorResponse,
   handleAuthRequest,
   handshakeAck,
@@ -358,7 +359,7 @@ export function startExtensionApprovalSession({
             (item.request?.method !== 'wallet_fulfillIntent' ||
               item.request?.sessionAllowance !== undefined ||
               !fulfillOptions)
-          ? ((interactiveRequired = true), errorResponse(item.id, new WalletConnectError('user_rejected'), 'Vase'))
+          ? ((interactiveRequired = true), errorResponse(item.id, declinedError(item.request, 'Vase'), 'Vase'))
           : SESSION_ALLOWANCE_METHODS.has(item.request?.method) && fulfillOptions
             ? await handleSessionAllowanceRequest(
                 item.request,
