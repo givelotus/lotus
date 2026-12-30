@@ -4372,7 +4372,7 @@ swapTest('A3b: Vase claims with the secret that it saw, also when the server of 
       await mineL(1);
       assert.equal(await lUnspent(x.xpiLock), true, 'A3b older server: Vase knows the secret and sent no claim, and the other side has our 100,000 sats and their 1 XPI');
     }
-    assert.match(notice, /Keep it open/);
+    assert.match(notice, /Keep it open/, 'A3b older server: Vase claims now, and does not say that it must stay open');
     await vase.minutes(2);
     assert.equal(V.rec(x.swapId).state, 'claimed');
     assert.equal(vase.notice(), '');

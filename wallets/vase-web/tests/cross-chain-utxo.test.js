@@ -2723,6 +2723,21 @@ test('A3b: when the site did not say until when, Vase names no time to claim bef
   assert.match(openSwapNotice([known], early), /claim them on the site where you started the swap, before \d/);
 });
 
+test('A3b: who answered a swap is told to keep Vase open while the claim or the refund is still to come, whatever a server says', async () => {
+  const { openSwapNotice } = await import('../src/open-swaps.js');
+  const early = { now: () => (T_B - 3600) * 1000 };
+  // A server of our own lock that is behind: the lock looks unspent, but Vase saw the secret.
+  const seen = {
+    swapId: 'a', role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A,
+    publicPreimageHex: 'ab'.repeat(32), counterparty: { chain: 'lotus', refundTimeUnix: T_A },
+  };
+  assert.match(openSwapNotice([seen], early), /Keep it open until/, 'A3b secret seen: Vase has to claim now, and says that later is early enough');
+  // Their refund is in a block, and our own lock is still there: the coins of the user wait for our refund.
+  const back = { ...seen, counterpartyRefundTxid: 'cd'.repeat(32) };
+  assert.match(openSwapNotice([back], early), /You have an open swap/, 'A3b our lock is still there: the refund of the user needs Vase, and Vase says nothing');
+  assert.equal(openSwapNotice([{ ...back, state: 'counterparty_claimed' }], early), '', 'both are gone: nothing is left to do');
+});
+
 test('A3b: a clock that is put back never stops the reading of the account copy, nor the session of the extension', () => {
   // Without the copy this device does not know a swap that another one locked; without the session Vase locks itself.
   const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
