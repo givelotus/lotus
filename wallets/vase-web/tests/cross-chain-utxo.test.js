@@ -363,6 +363,57 @@ test('A3a: a refund knows the size of all that it comes after and that is in no 
   }
 });
 
+test('A3a: coins that a server refuses to list, or lists only in part, come from the address history, on every kind of server', async () => {
+  const [big, spent, hidden, spender, listed] = ['a1', 'a2', 'a3', 'a4', 'a5'].map((byte) => byte.repeat(32));
+  for (const chain of ['bitcoin', 'bitcoincash', 'ecash', 'dogecoin']) {
+    const { address } = deriveForeignSwapKey(seedAlice, chain, 'default-account');
+    const script = bytesToHex(lockingScript(decodeAddress(address, resolveForeignChain(chain).descriptor).value.destination));
+    const value = 1_000_000_000;
+    const history = [
+      { txid: spender, spends: spent, pays: '6a' },
+      ...[big, spent, hidden, listed].map((txid) => ({ txid, spends: 'ff'.repeat(32), pays: script })),
+    ];
+    const answerFor = (tx) => {
+      const isHidden = tx.txid === hidden; // spent by a transaction that the history does not show
+      if (chain === 'bitcoin') return { txid: tx.txid, vin: [{ txid: tx.spends, vout: 0 }], vout: [{ value, scriptpubkey: tx.pays }], status: { confirmed: true, block_height: 5 } };
+      if (chain === 'dogecoin') return { txid: tx.txid, vin: [{ txid: tx.spends }], vout: [{ value: String(value), hex: tx.pays, ...(isHidden ? { spentTxId: spender } : {}) }], blockHeight: 5, confirmations: 3 };
+      return { txid: tx.txid, inputs: [{ prevOut: { txid: tx.spends, outIdx: 0 } }], outputs: [{ sats: String(value), outputScript: tx.pays, ...(isHidden ? { spentBy: { txid: spender } } : {}) }], block: { height: 5 } };
+    };
+    for (const isRefused of [true, false]) {
+      const client = createForeignChainClient({ chain, endpoint: 'https://server.example', fetchImpl: async (url) => {
+        const { pathname } = new URL(url);
+        if (/utxos?(\/|$)/.test(pathname)) return isRefused ? new Response('too many', { status: 400 }) : Response.json([{ txid: listed, vout: 0, value: 600, sats: 600, status: { confirmed: true } }]);
+        const outspend = /tx\/([0-9a-f]{64})\/outspend/.exec(pathname);
+        if (outspend) return Response.json(outspend[1] === hidden ? { spent: true, txid: spender, status: { confirmed: false } } : { spent: false });
+        const tx = /tx\/([0-9a-f]{64})$/.exec(pathname);
+        if (tx) return Response.json(answerFor(history.find(({ txid }) => txid === tx[1])));
+        if (/\/txs\/chain\//.test(pathname)) return Response.json([]);
+        const txs = history.map(answerFor);
+        return Response.json(chain === 'bitcoin' ? txs : chain === 'dogecoin' ? { transactions: txs, totalPages: 1 } : { txs, numPages: 1 });
+      } });
+      const coins = await client.getFundingUtxos(address, 1_500_000_000n);
+      const expected = isRefused ? [big, listed] : [listed, big];
+      assert.deepEqual(coins.map((coin) => coin.txid).sort(), expected.sort(), `A3a many coins on ${chain}: the coins of the user are not found`);
+      assert.ok(coins.every((coin) => coin.confirmed && coin.vout === 0));
+    }
+  }
+});
+
+test('A3a: a lock saves what it needs that is in no block, also when a server tells only a part of it', async () => {
+  const { readWaitingParents } = await import('../src/cross-chain-utxo.js');
+  const id = (byte) => byte.repeat(32);
+  const inputs = { [id('a1')]: [`${id('b1')}:1`, `${id('b2')}:0`], [id('b1')]: [`${id('c1')}:7`] };
+  const read = async ({ txid }) => {
+    if (txid === id('b2')) throw new Error('503');
+    return inputs[txid] ?? null; // c1 is mined
+  };
+  assert.deepEqual(await readWaitingParents([`${id('a1')}:0`, `${id('a1')}:1`], read), {
+    [id('a1')]: `${id('b1')}:1 ${id('b2')}:0`,
+    [id('b1')]: `${id('c1')}:7`,
+  });
+  assert.deepEqual(await readWaitingParents([], read), {});
+});
+
 test('injectable foreign-chain HTTP adapters cover BTC Esplora, BCH/XEC Chronik, and DOGE Blockbook with tip MTP and confirmations', async () => {
   const secret = deriveSwapSecret(seedAlice, 'watch_1');
   const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'watch_1');

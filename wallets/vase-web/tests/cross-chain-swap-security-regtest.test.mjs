@@ -380,6 +380,7 @@ async function startRegtestBitcoindAndEsplora(feeArgs = ['-fallbackfee=0.0001'])
           const from = historyMatch[2] ? all.findIndex((t) => t.txid === historyMatch[2]) + 1 : 0;
           const page = await Promise.all(all.slice(from, from + 25).map(async (tx) => ({
             txid: tx.txid,
+            vin: tx.vin.map(({ txid, vout }) => ({ txid, vout })),
             vout: tx.vout.map((o) => ({ value: Math.round(o.value * 1e8), scriptpubkey: o.scriptPubKey.hex })),
             status: await txStatusFor(tx),
           })));
@@ -4417,7 +4418,7 @@ async function thiefTakesXpiBack(env, x) {
   assert.equal(await lMined(await lotusRefundOfThief(env, terms, x.xpiLock, 1_000_000, 'cd'.repeat(32))), true);
 }
 /** The other side starts with XPI, and our answer in BTC is only in the hands of the server and of the thief. */
-async function lockThatNeverCame(env, { sats = 100_000, theirDays = 6, ourDays = 3, over } = {}) {
+async function lockThatNeverCame(env, { sats = 100_000, theirDays = 6, ourDays = 3, over, onSent = async () => {}, waits = 0 } = {}) {
   const { A, V, btc, mineL, lMined, now, prep, lockT, cp, secretOf } = env;
   const TA = (await now()) + theirDays * DAY;
   const TB = TA - (theirDays - ourDays) * DAY;
@@ -4430,8 +4431,9 @@ async function lockThatNeverCame(env, { sats = 100_000, theirDays = 6, ourDays =
   const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, sats, TB, A.btc), counterparty: cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, theirs.lockId) }, over));
   const lockTx = btc.state.lastTx;
   const claimTx = btcSpendOfThief(env, { txid: ours.txid, sats, script: btcHtlc(env, H, V, A, TB).redeemScript, preimageHex: secretOf(A, swapId).preimageHex });
+  await onSent();
   await btc.mine(6);
-  assert.deepEqual(await btc.rpc('getrawmempool'), []);
+  assert.equal((await btc.rpc('getrawmempool')).length, waits);
   return { swapId, H, TA, TB, xpiLock: theirs.txid, btcLock: ours.txid, lockTx, mineLockAndClaim: (before = []) => btc.mineOnly([...before, lockTx, claimTx]).then(() => 'mined', (err) => err.message) };
 }
 
@@ -5725,3 +5727,194 @@ swapTest('A3b: a claim that shows the secret while the lock waits for its answer
   assert.match(errOf(lock), /REFUSED.*already been used/, 'A3b two questions: 1 XPI is locked for a secret that everybody knows');
   assert.equal(V.rec(swapId).counterparty.txid, txid);
 });
+
+/** Blocks without the transactions that wait, until the median time of Lotus is `time`. */
+async function emptyLotusUntil({ lotus, miner }, time) {
+  await lotus.rpc('setmocktime', [time + 1]);
+  for (let i = 0; i < 12; i += 1) await lotus.rpc('generateblock', [miner, []]);
+  await delay(500);
+}
+
+/** Another device of the user: it has the copy from the account, and no list of the payments of the first one. */
+async function openSecondDevice(env, person) {
+  const second = memoryStorage();
+  await copyThroughAccount(env, person, person.storage, second);
+  const { store } = person.wallet;
+  store.save(JSON.stringify({ ...JSON.parse(store.load()), pending: [], sends: [] }));
+  person.storage = second;
+}
+
+for (const device of ['second', 'first']) {
+  swapTest(`A3a: an XPI lock of the change of a payment comes back to the user when both never came, on the ${device} device`, async (env) => {
+    const { A, V, btc, lotus, now, prep, lockT, cp, warp, mineL, rawLotusSpend, secretOf } = env;
+    const TA = (await now()) + 40 * DAY;
+    const TB = TA - 20 * DAY;
+    const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+    const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' }));
+    await btc.mine(6);
+    await A.wallet.sync();
+    await V.wallet.sync();
+    // The user pays somebody, and only the change of that is left for the lock.
+    const payment = await V.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: (await V.wallet.getBalance()) - 50_000_000n, root: '77'.repeat(32) }] });
+    await delay(300);
+    const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, theirs.lockId) }));
+    assert.ok(Object.keys(V.rec(swapId).lockInputs).every((id) => id.startsWith(payment.txid)), 'the lock has only the change of the payment');
+    const old = [payment.txid, ours.txid].map((id) => V.wallet.state.pending.find((send) => send.txid === id).raw);
+    if (device === 'second') await openSecondDevice(env, V);
+    // A node drops what waits for 2 weeks, once something new comes.
+    await emptyLotusUntil(env, (await now()) + 15 * DAY);
+    await A.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 1_000_000n, root: '66'.repeat(32) }] });
+    assert.equal((await lotus.rpc('getrawmempool')).length, 1);
+    await mineL(1);
+
+    await warp(TB + 60);
+    V.wallet = await V.openWallet();
+    const vase = openVase(env, V);
+    for (let i = 0; i < 4; i += 1) {
+      await vase.minutes(1);
+      await mineL(1);
+    }
+    await warp(TA + 60);
+    await btc.mineOnly([btcSpendOfThief(env, { txid: theirs.txid, sats: 100_000, script: btcHtlc(env, H, A, V, TA).redeemScript, locktime: TA })]);
+    for (const raw of old) await lotus.chronik.broadcastTx(raw).catch(() => {});
+    const stolen = await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex).then(() => 'mined', (err) => err.message);
+    assert.notEqual(stolen, 'mined', 'A3a lost payment: the other side took their 100,000 sats back, and then mined our old payment, our old lock and their claim of 1 XPI');
+    assert.equal(V.rec(swapId).state, 'refunded');
+    assert.equal(vase.notice() + vase.problem(), '');
+  });
+}
+
+/** The sender of a waiting deposit replaces it with a higher fee. That kills what comes after it. */
+async function replaceDeposit({ V, btc }, deposit) {
+  const old = await btc.rpc('getrawtransaction', [deposit, true]);
+  const inputs = old.vin.map(({ txid, vout }) => ({ txid, vout, sequence: 0xfffffffd }));
+  const outputs = Object.fromEntries(old.vout.map(({ scriptPubKey: { address }, value }) => [address, address === V.btcAddr ? value : Number((value - 0.0002).toFixed(8))]));
+  const { hex } = await btc.rpc('signrawtransactionwithwallet', [await btc.rpc('createrawtransaction', [inputs, outputs])], 'miner');
+  const replacement = await btc.rpc('sendrawtransaction', [hex]);
+  assert.deepEqual(await btc.rpc('getrawmempool'), [replacement]);
+  return { replacement, oldTx: old.hex };
+}
+const sendDeposit = ({ V, btc }) => btc.rpc('sendtoaddress', [V.btcAddr, 0.002, '', '', false, true, null, 'unset', null, 2], 'miner');
+
+swapTest('A3a: a BTC lock whose deposit was replaced by its sender does not stay open for ever', async (env) => {
+  const { A, V, btc, now, prep, lockT, warp } = env;
+  await leaveCoins(env, []);
+  const deposit = await sendDeposit(env);
+  const TA = (await now()) + 6 * DAY;
+  const { swapId, hashLockHex: H } = await prep(V, 'lotus');
+  accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, A.btc), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'lotus' }));
+  assert.ok(Object.keys(V.rec(swapId).lockInputs).every((id) => id.startsWith(deposit)), 'the lock has only the deposit');
+  const { replacement } = await replaceDeposit(env, deposit);
+  await warp(TA + 60);
+  await btc.mine(1);
+  const vase = openVase(env, V);
+  await vase.minutes(2);
+  assert.equal(V.rec(swapId).state, 'refunded', 'A3a replaced deposit: our lock can never be mined and the user has the coins, but Vase says that the swap is open');
+  assert.equal(V.rec(swapId).refundTxid, replacement);
+  assert.equal(vase.notice() + vase.problem(), '');
+});
+
+swapTest('A3a: a deposit of the other side that waits for ever does not hold up our own coin of a lost lock', async (env) => {
+  const { V, btc, warp } = env;
+  await leaveCoins(env, [60_000]);
+  const deposit = await sendDeposit(env);
+  let sent;
+  const x = await lockThatNeverCame(env, { onSent: async () => {
+    sent = await replaceDeposit(env, deposit);
+    await btc.rpc('prioritisetransaction', [sent.replacement, 0, -10_000_000]); // no miner takes it
+  }, waits: 1 });
+  assert.equal(Object.keys(V.rec(x.swapId).lockInputs).length, 2);
+  const vase = openVase(env, V);
+  await warp(x.TB + 60);
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  await thiefTakesXpiBack(env, x);
+  assert.notEqual(await x.mineLockAndClaim([sent.oldTx]), 'mined', 'A3a waiting deposit: the other side took their 1 XPI back, and then mined their deposit, our old lock and their claim');
+});
+
+swapTest('A3a: an XPI lock whose deposit was taken back by its sender does not stay open for ever', async (env) => {
+  const { A, V, btc, lotus, now, prep, lockT, cp, warp, mineL, miner } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+  const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' }));
+  await btc.mine(6);
+  await A.wallet.sync();
+  await V.wallet.sync();
+  // The user keeps too little XPI, and gets the rest from the other side.
+  await V.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: (await V.wallet.getBalance()) - 900_000n, root: '77'.repeat(32) }] });
+  await delay(300);
+  await mineL(1);
+  const value = (await A.wallet.getBalance()) - 50_000_000n;
+  const [root] = V.wallet.chronikWatchTargets().branchRoots;
+  // One coin of the other side, spent in two ways.
+  const back = await A.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value, root: '66'.repeat(32) }], broadcast: false });
+  await A.wallet.forgetSwapLock(back.txid);
+  const deposit = await A.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value, root }], broadcast: false });
+  await lotus.chronik.broadcastTx(deposit.rawTransactions[0]);
+  await delay(300);
+  await V.wallet.sync();
+  accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, theirs.lockId) }));
+  assert.ok(Object.keys(V.rec(swapId).lockInputs).some((id) => id.startsWith(deposit.txid)), 'the lock needs the deposit');
+  await lotus.rpc('generateblock', [miner, back.rawTransactions]);
+  await delay(300);
+  assert.deepEqual(await lotus.rpc('getrawmempool'), []);
+  await warp(TB + 60);
+  V.wallet = await V.openWallet();
+  const vase = openVase(env, V);
+  await vase.minutes(2);
+  assert.equal(V.rec(swapId).state, 'refunded', 'A3a deposit taken back: our lock can never be mined, but Vase says that the swap is open');
+  assert.equal(V.rec(swapId).refundTxid, back.txid);
+  assert.equal(vase.notice() + vase.problem(), '');
+});
+
+/** A Bitcoin node drops what waits for 2 weeks, once something new comes. */
+async function forgetMempool({ btc, now }) {
+  await btc.rpc('setmocktime', [(await now()) + 15 * DAY]);
+  const txid = await btc.rpc('sendtoaddress', [await btc.rpc('getnewaddress', [], 'miner'), 0.001], 'miner');
+  assert.deepEqual(await btc.rpc('getrawmempool'), [txid]);
+}
+
+swapTest('A3a: a BTC lock of our own refund does not stay open for ever when the refund goes out again with another fee', async (env) => {
+  const { A, V, btc, warp } = env;
+  await leaveCoins(env, [200_000]);
+  const first = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6, ourDays: 1, theirDays: 9 });
+  await warp(first.TB + 60);
+  await leaveCoins(env, []);
+  await V.auto();
+  const [refund] = await btc.rpc('getrawmempool');
+  const [out] = (await btc.rpc('getrawtransaction', [refund, true])).vout;
+  assert.equal(out.scriptPubKey.address, V.btcAddr);
+  const x = await lockThatNeverCame(env, { sats: 50_000, theirDays: 3, ourDays: 1, onSent: () => forgetMempool(env) });
+  assert.deepEqual(Object.keys(V.rec(x.swapId).lockInputs), [`${refund}:0`]);
+  btc.state.feeRate = 25;
+  const vase = openVase(env, V);
+  await vase.minutes(2);
+  await btc.mine(1);
+  await vase.minutes(1);
+  assert.equal(V.rec(first.swapId).state, 'refunded');
+  assert.notEqual(V.rec(first.swapId).refundTxid, refund);
+  await warp(x.TB + 20 * DAY);
+  await vase.minutes(3);
+  assert.equal(V.rec(x.swapId).state, 'refunded', 'A3a new refund: our lock can never be mined and the user has the coins, but Vase says that the swap is open');
+  assert.equal(vase.notice() + vase.problem(), '');
+});
+
+for (const kind of ['refuses to list them', 'lists only 50 of them']) {
+  swapTest(`A3a: the user can lock their BTC with more than 500 coins at their address, on a server that ${kind}`, async (env) => {
+    const { A, V, btc, now, prep, lockT } = env;
+    await leaveCoins(env, []);
+    await flood(env, V.btcAddr, 501);
+    await btc.fundAddress(V.btcAddr, 0.01);
+    await btc.mine(1);
+    if (kind.startsWith('refuses')) btc.state.failing = (_method, path) => path === `/address/${V.btcAddr}/utxo` && 400;
+    else btc.state.maxAddressUtxos = 50;
+    const TA = (await now()) + 6 * DAY;
+    const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+    const answer = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, A.btc), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'lotus' });
+    assert.ok(answer.result, `A3a many coins: the user has 0.01 BTC, and cannot lock 100,000 sats of it: ${errOf(answer)}`);
+    assert.equal((await btc.rpc('getrawtransaction', [answer.result.txid, true])).vin.length, 1, 'the lock takes the big coin');
+  });
+}

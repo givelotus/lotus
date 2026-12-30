@@ -198,6 +198,7 @@ test('958 lifecycle ' + PART, { timeout: 240000 }, async () => {
       getTipInfo: async () => ({ height: 500, medianTimePast: await mtp() }),
       getFeeRate: async () => 2,
       getUtxos: async (a) => btc.utxos.get(a) ?? [],
+      getFundingUtxos: async (a) => btc.utxos.get(a) ?? [],
       broadcastTx: async (raw) => {
         if (typeof btc.onBroadcast === 'function') {
           await btc.onBroadcast(raw);

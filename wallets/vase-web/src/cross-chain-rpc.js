@@ -92,6 +92,9 @@ import {
   inspectLotusHtlcLock,
   lotusCoinSafeUntil,
   paysLotusLock,
+  isLotusCoinOf,
+  readWaitingLotusInputs,
+  readWaitingParents,
   paysMorePerByte,
   planLockInputReturn,
   readLotusTipInfo,
@@ -2057,33 +2060,53 @@ export async function refundExpiredSwaps({
       if (!lockInputs || !lockTxid || foundTxid === lockTxid || swap.state === 'claimed') return false;
       const client = isLotus ? null : makeForeignClient(lockChain);
       const swaps = listAllSwaps({ storage });
+      const lockOf = (txid) => swaps.find((other) => other.lockTxid === txid);
+      const localKey = isLotus ? null : resolveWalletSigningKey(seed, lockChain, swap.swapId, walletNetwork, swap.senderPubkeyHex);
+      const ownRoots = wallet?.chronikWatchTargets?.().branchRoots ?? [];
       const known = [];
+      const seen = new Set();
+      const neverCame = new Set();
       const find = async (inputs) => {
-        for (const [id, valueSats] of Object.entries(inputs)) {
-          const coin = { ...parseLockId(id), valueSats };
-          const at = isLotus
-            ? (await fetchLotusOutputRecord(chronik, coin.txid, coin.vout)) && 'mined'
-            : await client.txState(coin.txid);
-          if (at) known.push({ ...coin, at });
-          // The change of another swap lock that never came either: then our lock needs the coins of that one.
-          else await find(swaps.find((other) => other.lockTxid === coin.txid)?.lockInputs ?? {});
+        for (const [id, saved] of Object.entries(inputs)) {
+          if (seen.has(id)) continue;
+          seen.add(id);
+          const { txid, vout } = parseLockId(id);
+          const record = isLotus ? await fetchLotusOutputRecord(chronik, txid, vout) : null;
+          const at = isLotus ? record && 'mined' : await client.txState(txid);
+          if (!at) {
+            // It comes from a transaction that never came either: another swap lock, or a payment. Then our lock
+            // needs the coins of that one.
+            neverCame.add(txid);
+            const parent = swap.lockParents?.[txid]?.split(' ').map((coin) => [coin, undefined]) ?? [];
+            await find(lockOf(txid)?.lockInputs ?? Object.fromEntries(parent));
+            continue;
+          }
+          const readValue = async () => {
+            if (isLotus) return isLotusCoinOf(record, ownRoots) ? String(record.value) : undefined;
+            return (await client.lookupOutpoint({ address: localKey.address, txid, vout, exactSats: null, minSats: 0n, tipHeight: 0 })).utxo?.valueSats;
+          };
+          // Without a value it is a coin of somebody else, or it is spent.
+          known.push({ txid, vout, at, valueSats: saved ?? (await readValue()) });
         }
       };
       await find(lockInputs);
+      if (known.length === 0) return false; // no block can take our lock
       // The other side can have sent the user a coin that waits for ever, and mine it later, with the lock. What
       // spends it waits as long, so it only counts when the lock has no coin that is in a block.
-      const mined = known.filter((coin) => coin.at === 'mined');
-      const coins = mined.length > 0 ? mined : known;
-      if (coins.length === 0) return false; // no block can take our lock
+      const own = known.filter((coin) => coin.valueSats !== undefined);
+      const mined = own.filter((coin) => coin.at === 'mined');
+      const coins = [...known.filter((coin) => coin.valueSats === undefined), ...(mined.length > 0 ? mined : own)];
       const free = [];
       let isWaiting = false;
       for (const coin of coins) {
         const input = isLotus ? await watchLotusCoinSpend(chronik, coin) : await client.watchOutpointSpend({ txid: coin.txid, vout: coin.vout });
         if (!input.spent) {
-          free.push(coin);
+          if (coin.valueSats !== undefined) free.push(coin);
           continue;
         }
         if (!input.spendTxid || input.spendTxid === lockTxid) return false;
+        // What our lock comes after can still be mined, and our lock with it.
+        if (neverCame.has(input.spendTxid)) continue;
         // Our lock can be mined under another txid. Otherwise it is our own transaction: this one, or a payment.
         const isLock = isLotus
           ? await paysLotusLock(chronik, { txid: input.spendTxid, vout: lockVout, root: lockRoot, amountAtoms: swap.amountAtoms })
@@ -2098,8 +2121,8 @@ export async function refundExpiredSwaps({
           }
           return true;
         }
-        // A lock that this one comes after can still be mined, and this one with it.
-        if (!swaps.some((other) => other.lockTxid === input.spendTxid)) isWaiting = true;
+        // Another lock can be as lost as this one, and somebody else can let theirs wait for ever.
+        if (coin.valueSats !== undefined && !lockOf(input.spendTxid)) isWaiting = true;
       }
       if (isWaiting || free.length === 0) {
         if (swap.state === 'refunded') trySaveSwapState(swap.swapId, refundableState, { refundTxid: null }, { storage, onSaveError });
@@ -2110,7 +2133,6 @@ export async function refundExpiredSwaps({
           if (!wallet?.takeBackSwapLock) throw new WalletConnectError('invalid_request', 'No Lotus wallet is available to take back the coins of the lock.');
           return { txid: broadcast ? await wallet.takeBackSwapLock(lockTxid, free) : null };
         }
-        const localKey = resolveWalletSigningKey(seed, lockChain, swap.swapId, walletNetwork, swap.senderPubkeyHex);
         for (const coin of free) if (coin.at !== 'mined') coin.waitingVbytes = await client.waitingVbytes(coin.txid);
         const feeAt = (feeRateSatPerVbyte) => planLockInputReturn({ chain: lockChain, network: walletNetwork, coins: free, feeRateSatPerVbyte });
         return sendWithEnoughFee(feeAt, await client.getFeeRate().catch(() => undefined), async ({ coins: returned, feeSats }) => {
@@ -3268,6 +3290,16 @@ export async function handleCrossChainRpcRequest(
         }
       };
 
+      /** Before a lock goes out: what it needs that is in no block yet. See `takeBackLockThatNeverCame`. */
+      const saveLockParents = (ids, readInputs) => endsInTime(storage ?? globalThis, `${swapId} parents`, 10_000, async () => {
+        const locks = listAllSwaps({ storage });
+        const lockParents = await readWaitingParents(ids, async (coin) => {
+          const own = locks.find((other) => other.lockTxid === coin.txid)?.lockInputs;
+          return own ? Object.keys(own) : readInputs(coin);
+        });
+        if (Object.keys(lockParents).length > 0) trySaveSwapState(swapId, getSwapRecord(swapId, { storage }).state, { lockParents }, { storage });
+      });
+
       const persistLockRecord = ({
         lockTxid: recordTxid,
         lockVout: recordVout,
@@ -3440,6 +3472,11 @@ export async function handleCrossChainRpcRequest(
             lockInputs,
           });
           persistedBeforeBroadcast = true;
+          await saveLockParents(Object.keys(lockInputs ?? {}), async (coin) => {
+            const send = wallet.pendingSends?.().find((row) => row.txid === coin.txid);
+            if (send) return send.inputs.map((o) => `${o.txid}:${o.outIdx}`);
+            return readWaitingLotusInputs(await getLotusChronik(), lotusChainDescriptorFor(walletNetwork, wallet), coin);
+          });
         };
 
         if (typeof lotusHtlcHandler?.createLock === 'function') {
@@ -3502,7 +3539,7 @@ export async function handleCrossChainRpcRequest(
 
         // Always fetch funding UTXOs and fee rate from the wallet's OWN connection (ignore page-supplied UTXOs & fees).
         const client = makeForeignClient(chain);
-        const utxos = await client.getUtxos(localKey.address);
+        const utxos = await client.getFundingUtxos(localKey.address, amountAtoms);
         if (!Array.isArray(utxos) || utxos.length === 0) {
           return errorResponse(
             id,
@@ -3566,6 +3603,11 @@ export async function handleCrossChainRpcRequest(
           scriptHex,
           lockInputs: signed.lockInputs,
         });
+        const isWaiting = new Set(utxos.filter((u) => !u.confirmed).map((u) => `${u.txid}:${u.vout}`));
+        await saveLockParents(
+          Object.keys(signed.lockInputs).filter((coin) => isWaiting.has(coin)),
+          async ({ txid: parent }) => (await client.readWaitingTx(parent))?.inputs,
+        );
         if (shouldBroadcast) {
           // The txid is the one we signed, whatever the server answers.
           await client.broadcastTx(signed.rawTxHex);

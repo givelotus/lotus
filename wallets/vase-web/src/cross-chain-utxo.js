@@ -52,7 +52,7 @@ import {
   signEcdsa,
   transactionId,
 } from '@givelotus/nakamoto';
-import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
+import { LOTUS_SEQUENCE_FINAL, decodeLotusTransaction } from '@givelotus/nakamoto/lotus';
 import { COIN_RENEWAL_POLICY, blocksToSeconds, coinExpiry, coinLifespanFromStatus } from '@givelotus/lotus-wallet';
 import { DEFAULT_FOREIGN_ENDPOINTS } from './foreign-endpoints.js';
 
@@ -1528,6 +1528,43 @@ export async function watchLotusCoinSpend(chronik, { txid, vout }) {
   return watchLotusHtlcSpend({ chronik, root, txid, vout });
 }
 
+/** What a Lotus transaction that no block has yet spends: `txid:vout` of every coin. Null when it is mined. */
+export async function readWaitingLotusInputs(chronik, chain, { txid, vout }) {
+  if (await fetchLotusOutputRecord(chronik, txid, vout)) return null;
+  const { rawTx } = await chronik.rawTx(typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(txid) : txid);
+  return decodeLotusTransaction(chain, hexToBytes(rawTx)).inputs
+    .filter((input) => input.kind === 'spend' || input.kind === 'expired_spend')
+    .map((input) => `${bytesToHex(input.prevTxid)}:${input.prevIndex}`);
+}
+
+/** Whether a mined Lotus coin holds only XPI, and the key of one of `roots` spends it. */
+export function isLotusCoinOf(record, roots) {
+  const root = String(record?.branches?.[0]).toLowerCase();
+  return isExclusiveLotusNativeOutput(record, root) && roots.includes(root);
+}
+
+/** The most coins that are saved for one transaction. One that is spent in another way is enough to stop the lock. */
+const MOST_PARENT_COINS = 20;
+
+/**
+ * The transactions that the coins `ids` (`txid:vout`) of a lock come from, as far as no block has them, and all that
+ * those come after: the txid of each one, and the coins that it spends. `readInputs` gives those coins, and nothing
+ * for a mined transaction. What a server does not tell is left out: it cannot stop the lock.
+ */
+export async function readWaitingParents(ids, readInputs) {
+  const parents = {};
+  const coins = new Set(ids);
+  for (const id of coins) {
+    const [txid, vout] = id.split(':');
+    if (parents[txid]) continue;
+    const inputs = (await Promise.resolve(readInputs({ txid, vout: Number(vout) })).catch(() => null))?.slice(0, MOST_PARENT_COINS);
+    if (!inputs) continue;
+    parents[txid] = inputs.join(' ');
+    for (const input of inputs) coins.add(input);
+  }
+  return parents;
+}
+
 /** Whether a mined Lotus transaction pays the lock at `root`. */
 export async function paysLotusLock(chronik, { txid, vout, root, amountAtoms }) {
   const record = await fetchLotusOutputRecord(chronik, txid, vout);
@@ -1941,6 +1978,15 @@ export function createForeignChainClient({
     }
   }
 
+  /** This transaction while no block has it, and the coins `txid:vout` that it spends. Null when it is mined or unknown. */
+  async function readWaitingTx(txid) {
+    if ((await txState(txid)) !== 'waiting') return null;
+    const raw = hexToBytes((await getRawTxHex(txid)) ?? '');
+    const { ok, value: tx } = parseTransaction(raw, info.descriptor);
+    if (!ok) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
+    return { raw, tx, inputs: tx.inputs.map(({ prevout }) => `${internalToDisplayTxid(prevout.txid)}:${prevout.vout}`) };
+  }
+
   /**
    * The size of this transaction and of all that it comes after, as far as no block has them: 0 when it is mined.
    * What the server does not tell is left out, because the refund or claim that asks this cannot wait. So is what
@@ -1953,13 +1999,12 @@ export function createForeignChainClient({
     try {
       for (const txid of txids) {
         if (vbytes >= most) break;
-        if ((await txState(txid)) !== 'waiting') continue;
-        const raw = hexToBytes((await getRawTxHex(txid)) ?? '');
-        const { ok, value: tx } = parseTransaction(raw, info.descriptor);
-        if (!ok) break;
+        const waiting = await readWaitingTx(txid);
+        if (!waiting) continue;
+        const { raw, tx, inputs } = waiting;
         const bare = serializeTransaction({ ...tx, inputs: tx.inputs.map((input) => ({ ...input, witness: undefined })) }, info.descriptor);
         vbytes += Math.ceil((3 * bare.value.length + raw.length) / 4);
-        for (const { prevout } of tx.inputs) txids.add(internalToDisplayTxid(prevout.txid));
+        for (const id of inputs) txids.add(id.split(':')[0]);
       }
     } catch {
       // see above
@@ -1987,21 +2032,27 @@ export function createForeignChainClient({
   }
 
   /**
-   * Every output that ever paid exactly `exactSats` to `address`, from the whole address history.
+   * Every output that ever paid `address`, from the whole address history, and whether something spends it. A server
+   * refuses to list the coins of an address that has more than 500, or lists only some. The history has every page.
    */
-  async function findLockOutputs(address, exactSats) {
+  async function readAddressOutputs(address) {
     const { kind, hash } = decodeAddress(address, info.descriptor).value.destination;
     const script = bytesToHex(decodeDestinationScript(address, info.descriptor)).toLowerCase();
     const found = new Map();
+    const spent = new Set();
     const get = async (path) =>
       readResponseJson(await request(path, { method: 'GET', headers: { Accept: 'application/json' } }));
     const add = (txs) => {
       for (const tx of txs) {
+        for (const input of tx.vin ?? tx.inputs ?? []) spent.add(`${input.txid ?? input.prevOut?.txid}:${input.vout ?? input.prevOut?.outIdx ?? 0}`);
+        const blockHeight = Number(tx.status?.block_height ?? tx.block?.height ?? tx.blockHeight ?? 0);
         (tx.vout ?? tx.outputs ?? []).forEach((out, vout) => {
           const outScript = String(out.scriptpubkey ?? out.outputScript ?? out.hex ?? '').toLowerCase();
           if (outScript ? outScript !== script : !out.addresses?.includes(address)) return;
-          if (toBigIntSats(out.value ?? out.sats ?? 0, 'output.value') !== exactSats) return;
-          found.set(`${tx.txid}:${vout}`, { txid: String(tx.txid).toLowerCase(), vout });
+          const [coin] = normalizeUtxoList([{
+            txid: tx.txid, vout, value: out.value ?? out.sats, blockHeight, confirmed: Boolean(tx.status?.confirmed) || blockHeight > 0,
+          }]);
+          if (coin) found.set(`${coin.txid}:${vout}`, coin);
         });
       }
     };
@@ -2026,7 +2077,34 @@ export function createForeignChainClient({
         pages = Number(data?.numPages ?? data?.totalPages ?? 1);
       }
     }
-    return [...found.values()];
+    return [...found].map(([id, coin]) => ({ ...coin, spent: spent.has(id) }));
+  }
+
+  /** The coins at `address` to pay `amountSats` from. When the list of the server is too short, the history has the rest. */
+  async function getFundingUtxos(address, amountSats) {
+    const need = BigInt(amountSats) + info.maxFeeSats;
+    const sumOf = (coins) => coins.reduce((sum, u) => sum + BigInt(u.valueSats), 0n);
+    let listError = null;
+    const utxos = await getUtxos(address).catch((err) => {
+      listError = err;
+      return [];
+    });
+    if (sumOf(utxos) >= need) return utxos;
+    const all = await readAddressOutputs(address).catch((err) => {
+      if (listError) throw listError;
+      console.error(`[vase] could not read the history of ${address}:`, err);
+      return [];
+    });
+    const ids = new Set(utxos.map((u) => `${u.txid}:${u.vout}`));
+    const more = all
+      .filter((u) => !u.spent && !ids.has(`${u.txid}:${u.vout}`))
+      .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || Number(BigInt(b.valueSats) - BigInt(a.valueSats)));
+    for (const coin of more) {
+      if (sumOf(utxos) >= need) break;
+      // The history shows only some of what waits in the mempool, so also only some of what spends a coin.
+      if (!(await watchOutpointSpend(coin)).spent) utxos.push(coin);
+    }
+    return utxos;
   }
 
   async function lookupOutpoint({ address, txid, vout, exactSats, minSats, tipHeight }) {
@@ -2216,10 +2294,9 @@ export function createForeignChainClient({
       return [];
     });
     if (exactSats !== null && targetTxid === null && !utxos.some((u) => BigInt(u.valueSats) === exactSats)) {
-      // A public server refuses to list an address with more than 500 coins, or lists only some.
-      // The address history has every page.
-      for (const outpoint of await findLockOutputs(address, exactSats).catch(() => [])) {
-        const { utxo } = await lookupOutpoint({ address, ...outpoint, exactSats, minSats, tipHeight });
+      for (const { txid: id, vout: idx, valueSats } of await readAddressOutputs(address).catch(() => [])) {
+        if (BigInt(valueSats) !== exactSats) continue;
+        const { utxo } = await lookupOutpoint({ address, txid: id, vout: idx, exactSats, minSats, tipHeight });
         if (utxo) utxos.push(utxo);
       }
     }
@@ -2519,7 +2596,8 @@ export function createForeignChainClient({
     let unspent = null;
     let unread = null;
     let refunded = null;
-    for (const outpoint of await findLockOutputs(address, toBigIntSats(expectedAmountSats, 'expectedAmountSats'))) {
+    const exactSats = toBigIntSats(expectedAmountSats, 'expectedAmountSats');
+    for (const outpoint of (await readAddressOutputs(address)).filter((out) => BigInt(out.valueSats) === exactSats)) {
       const spend = await watchOutpointSpend({ ...lock, ...outpoint });
       if (isTheirs ? !spend.spent : spend.preimageHex) return spend;
       if (!spend.spent) unspent = spend;
@@ -2568,6 +2646,9 @@ export function createForeignChainClient({
     getTipInfo,
     getFeeRate,
     getUtxos,
+    getFundingUtxos,
+    readWaitingTx,
+    lookupOutpoint,
     broadcastTx,
     getTx,
     getRawTxHex,
