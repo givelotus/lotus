@@ -77,7 +77,7 @@ export const SWAP_CHAINS = Object.freeze({
 const enc = new TextEncoder();
 export const SWAP_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 /** Until Vase 2.8 a site could also pick an id with `.` or `:`. Its swaps still need their claim or refund. */
-export const KNOWN_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+const KNOWN_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 // secp256k1 group order
 const CURVE_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 

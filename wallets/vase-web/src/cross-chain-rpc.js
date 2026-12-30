@@ -59,9 +59,9 @@ import {
 } from '@givelotus/nakamoto/lotus';
 import {
   SWAP_CHAINS,
-  KNOWN_SWAP_ID_RE,
   SWAP_ID_RE,
   allocateSwapId,
+  assertSwapId,
   deriveForeignSwapKey,
   deriveSwapSecret,
   getSwapRecord,
@@ -367,7 +367,7 @@ function swapNeedsAnother(swap, seed, walletNetwork) {
   if (swap.network && swap.network !== walletNetwork) {
     code = 'other_network';
     where = `on the ${swap.network} network`;
-  } else if (swap.senderPubkeyHex && KNOWN_SWAP_ID_RE.test(swap.swapId) && Object.hasOwn(SWAP_CHAINS, lockChain)) {
+  } else if (swap.senderPubkeyHex && Object.hasOwn(SWAP_CHAINS, lockChain)) {
     const isOurs = [swap.swapId, 'default-account'].some((id) =>
       pubkeyMatches(lockChain, swap.senderPubkeyHex, deriveForeignSwapKey(seed, lockChain, id, walletNetwork)),
     );
@@ -3529,13 +3529,7 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_CLAIM) {
       const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
-      if (!KNOWN_SWAP_ID_RE.test(swapId)) {
-        return errorResponse(
-          id,
-          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_.:-].'),
-          walletName,
-        );
-      }
+      assertSwapId(swapId);
 
       const chain = normalizeChainName(params.chain ?? params.foreignChain);
       if (isUnsupportedNonUtxoChain(chain)) {
@@ -3942,13 +3936,7 @@ export async function handleCrossChainRpcRequest(
     // -----------------------------------------------------------------------
     if (method === SDK_CROSS_CHAIN_RPC_METHODS.HTLC_REFUND) {
       const swapId = typeof params.swapId === 'string' ? params.swapId.trim() : '';
-      if (!KNOWN_SWAP_ID_RE.test(swapId)) {
-        return errorResponse(
-          id,
-          new WalletConnectError('invalid_request', 'swapId must be 1-128 characters of [A-Za-z0-9_.:-].'),
-          walletName,
-        );
-      }
+      assertSwapId(swapId);
 
       const chain = normalizeChainName(params.chain ?? params.foreignChain);
       if (isUnsupportedNonUtxoChain(chain)) {
