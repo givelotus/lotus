@@ -867,6 +867,16 @@ function findPreimage(bytes, expectedHashLockHex) {
   return null;
 }
 
+/**
+ * Whether a spend of the lock of the other side is their refund, whatever else is in it. Once the
+ * secret is public they can put it in any transaction, so it does not show who got the coins. Their
+ * refund needs a lock time from their refund time on, and a claim, which only we can sign, has none.
+ * Never ask this about our own lock: there the other side makes the claim, and picks its lock time.
+ */
+function isTheirRefund(spendLockTime, theirRefundTimeUnix) {
+  return Number.isSafeInteger(theirRefundTimeUnix) && spendLockTime >= theirRefundTimeUnix;
+}
+
 /** Extract the preimage of `expectedHashLockHex` from a raw Bitcoin-family transaction. */
 export function extractPreimageFromTx({ chain, network = 'mainnet', rawTxHex, expectedHashLockHex }) {
   resolveForeignChain(chain, network);
@@ -1236,7 +1246,7 @@ export function extractPreimageFromLotusWire(wireBytes, expectedHashLockHex) {
  * Returns `spendTxRead: true` only when raw spending transaction bytes were
  * actually fetched and inspected (or when no preimage lookup was requested),
  * so transient server errors (e.g. HTTP 503 on `rawTx`) are never mistaken for
- * a non-claim refund.
+ * a non-claim refund. `theirRefundTimeUnix`: for a lock of the other side, see `isTheirRefund`.
  */
 export async function watchLotusHtlcSpend({
   chronik,
@@ -1245,6 +1255,7 @@ export async function watchLotusHtlcSpend({
   vout = 0,
   expectedHashLockHex = null,
   expectedAmountAtoms = undefined,
+  theirRefundTimeUnix,
 }) {
   const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
   const targetVout = Number.isInteger(Number(vout)) && Number(vout) >= 0 ? Number(vout) : 0;
@@ -1291,7 +1302,11 @@ export async function watchLotusHtlcSpend({
           /^[0-9a-fA-F]+$/.test(raw.rawTx)
         ) {
           spendTxRead = true;
-          const found = extractPreimageFromLotusWire(hexToBytes(raw.rawTx), expectedHashLockHex);
+          const wire = hexToBytes(raw.rawTx);
+          // The lock follows the 4-byte version: its kind (2 is a time), then its value in 7 bytes.
+          const lockTime = wire[4] === 2 ? Number(`0x${bytesToHex(wire.slice(5, 12).reverse())}`) : 0;
+          if (isTheirRefund(lockTime, theirRefundTimeUnix)) return { preimageHex: null, spendTxRead: true, error: null };
+          const found = extractPreimageFromLotusWire(wire, expectedHashLockHex);
           if (found) return { preimageHex: found, spendTxRead: true, error: null };
         }
       } catch (err) {
@@ -2168,6 +2183,7 @@ export function createForeignChainClient({
    *
    * Returns `spendTxRead: true` only when raw spending transaction bytes were
    * fetched and parsed cleanly (or when no preimage lookup was requested).
+   * `theirRefundTimeUnix`: for a lock of the other side, see `isTheirRefund`.
    */
   async function watchOutpointSpend({
     txid,
@@ -2175,6 +2191,7 @@ export function createForeignChainClient({
     address = null,
     expectedAmountSats = undefined,
     expectedHashLockHex = null,
+    theirRefundTimeUnix,
   }) {
     if (typeof txid !== 'string' || !HEX_32_RE.test(txid)) {
       return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
@@ -2299,12 +2316,16 @@ export function createForeignChainClient({
           rawHex.length % 2 === 0 &&
           /^[0-9a-fA-F]+$/.test(rawHex)
         ) {
-          preimageHex = extractPreimageFromTx({
-            chain: info.chain,
-            network: info.network,
-            rawTxHex: rawHex,
-            expectedHashLockHex,
-          });
+          // The lock time is in the last 4 bytes.
+          const lockTime = Number(`0x${bytesToHex(hexToBytes(rawHex.slice(-8)).reverse())}`);
+          preimageHex = isTheirRefund(lockTime, theirRefundTimeUnix)
+            ? null
+            : extractPreimageFromTx({
+                chain: info.chain,
+                network: info.network,
+                rawTxHex: rawHex,
+                expectedHashLockHex,
+              });
           spendTxRead =
             preimageHex !== null || parseTransaction(hexToBytes(rawHex), info.descriptor).ok;
           if (!spendTxRead) {

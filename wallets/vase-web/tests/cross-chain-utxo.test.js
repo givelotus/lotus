@@ -2648,6 +2648,40 @@ test('A3a: a Lotus lock under another txid than the saved one is found by its ro
   assert.equal(spend.preimageHex, secret.preimageHex);
 });
 
+test('A3b: a refund of the other side with the secret in it is a refund on every kind of server', async () => {
+  const lockTxid = '3a'.repeat(32);
+  const spendTxid = '4b'.repeat(32);
+  const secret = deriveSwapSecret(seedAlice, 'swap_refund_with_secret');
+  const lockTimeHex = Buffer.from(Uint32Array.of(T_B).buffer).toString('hex'); // little-endian, at the end of the transaction
+  for (const [chain, adapter] of [['bitcoin', 'esplora'], ['ecash', 'chronik'], ['dogecoin', 'blockbook']]) {
+    const { address, lockingScriptHex } = deriveHtlcContract({
+      chain, hashLockHex: secret.hashLockHex, refundTimeUnix: T_B,
+      recipientPubkeyHex: deriveForeignSwapKey(seedAlice, chain, 'a').publicKeyHex, senderPubkeyHex: deriveForeignSwapKey(seedBob, chain, 'b').publicKeyHex,
+    });
+    // One input, and one output that carries the secret.
+    const rawTx = `0200000001${'00'.repeat(36)}00feffffff010000000000000000226a20${secret.preimageHex}${lockTimeHex}`;
+    const client = createForeignChainClient({
+      chain, adapter, endpoint: 'http://server.example',
+      fetchImpl: async (url) => {
+        const { pathname } = new URL(url);
+        const body = pathname.endsWith('/hex') ? rawTx
+          : pathname.startsWith('/raw-tx/') ? { rawTx }
+            : pathname.includes('/outspend/') ? { spent: true, txid: spendTxid, status: { confirmed: true } }
+              : pathname.includes(spendTxid) ? { txid: spendTxid, hex: rawTx, confirmations: 1, block: { height: 5 }, vout: [], outputs: [] }
+                : { txid: lockTxid, vout: [{ value: 5000, scriptpubkey: lockingScriptHex, hex: lockingScriptHex, spent: true, spentTxId: spendTxid }], ...(adapter === 'chronik' ? { outputs: [{ sats: '5000', outputScript: lockingScriptHex, spentBy: { txid: spendTxid } }] } : {}) };
+        return { ok: true, status: 200, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)), json: async () => body };
+      },
+    });
+    const lock = { txid: lockTxid, vout: 0, address, expectedAmountSats: 5000n, expectedHashLockHex: secret.hashLockHex };
+    const theirs = await client.watchHtlcSpend({ ...lock, theirRefundTimeUnix: T_B });
+    assert.equal(theirs.preimageHex, null, `A3b refund with the secret (${adapter}): it counts as our claim`);
+    assert.deepEqual([theirs.spent, theirs.confirmed, theirs.spendTxRead], [true, true, true]);
+    // A claim has no lock time from their refund time on, and in a spend of our own lock the secret always counts.
+    assert.equal((await client.watchHtlcSpend({ ...lock, theirRefundTimeUnix: T_B + 1 })).preimageHex, secret.preimageHex);
+    assert.equal((await client.watchHtlcSpend(lock)).preimageHex, secret.preimageHex);
+  }
+});
+
 test('A3b: who started a swap is told to claim on the site, because Vase does not do it', async () => {
   const { openSwapNotice } = await import('../src/open-swaps.js');
   const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');

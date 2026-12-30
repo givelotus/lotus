@@ -56,6 +56,8 @@ export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes
         await delay(0);
         tick();
         await delay(5);
+        // On a busy computer a check needs longer than the 12 seconds that this clock just skipped.
+        await Promise.race([Promise.allSettled(checks), delay(250)]);
       }
       await Promise.race([Promise.allSettled(checks), delay(patience, undefined, { ref: false })]);
       await delay(5);

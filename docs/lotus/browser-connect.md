@@ -503,6 +503,9 @@ transactions that the two wallets build, sign and broadcast.
   page may call a swap finished for its user only when the lock that pays *that
   user* is spent with `spendConfirmed: true`: the counterparty's lock for a claim,
   the user's own lock for a refund. That the other side was paid proves nothing.
+  Nor does the secret in the spend: once it is public, the counterparty can put it
+  in the refund of their own lock. Only the method that the spend called tells a
+  claim from a refund.
 - **One HTLC rule.** The hash is single SHA-256 over a preimage of exactly 32
   bytes, enforced in script on every chain (`OP_SIZE 32 OP_EQUALVERIFY` on
   Bitcoin-family chains, `buildBitcoinFamilyHtlcScript`). Refund is by Unix time

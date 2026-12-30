@@ -820,6 +820,7 @@ async function inspectHtlcLockAndSpendOnChain({
   htlcAddress,
   expectedAmountAtoms,
   expectedHashLockHex = null,
+  theirRefundTimeUnix, // only for a lock of the other side
   lotusChronik,
   makeForeignClient,
   lotusHtlcHandler,
@@ -833,6 +834,7 @@ async function inspectHtlcLockAndSpendOnChain({
         vout: lockVout,
         expectedHashLockHex,
         expectedAmountAtoms,
+        theirRefundTimeUnix,
       }).catch((err) => {
         watchError = err instanceof Error ? err.message : String(err);
         return null;
@@ -869,6 +871,7 @@ async function inspectHtlcLockAndSpendOnChain({
         vout: lockVout,
         expectedHashLockHex,
         expectedAmountAtoms,
+        theirRefundTimeUnix,
       }).catch((err) => {
         watchError = err instanceof Error ? err.message : String(err);
         return null;
@@ -918,6 +921,7 @@ async function inspectHtlcLockAndSpendOnChain({
       address: htlcAddress ?? null,
       expectedAmountSats: expectedAmountAtoms,
       expectedHashLockHex,
+      theirRefundTimeUnix,
     }).catch((err) => {
       watchError = err instanceof Error ? err.message : String(err);
       return null;
@@ -1250,6 +1254,7 @@ async function autoClaimCounterpartyLock({
     htlcAddress: cpAddress,
     expectedAmountAtoms: cpTerms.amountAtoms,
     expectedHashLockHex: swap.hashLockHex,
+    theirRefundTimeUnix: cpTerms.refundTimeUnix,
     lotusChronik,
     makeForeignClient,
     lotusHtlcHandler,
@@ -1559,6 +1564,7 @@ async function inspectResponderCounterpartyLock({
     htlcAddress: cpAddress,
     expectedAmountAtoms: cpTerms.amountAtoms,
     expectedHashLockHex: swap.hashLockHex ?? cpTerms.hashLockHex,
+    theirRefundTimeUnix: cpTerms.refundTimeUnix,
     lotusChronik,
     makeForeignClient,
     lotusHtlcHandler,
@@ -3574,11 +3580,12 @@ export async function handleCrossChainRpcRequest(
           htlcAddress: chain === 'lotus' ? null : verified.htlc?.address,
           expectedAmountAtoms: targetTerms.amountAtoms,
           expectedHashLockHex: hashLockHex,
+          theirRefundTimeUnix: targetTerms.refundTimeUnix,
           lotusChronik,
           makeForeignClient,
           lotusHtlcHandler,
         });
-        if (onChain.spent) {
+        if (onChain.spent && onChain.preimageHex) {
           claimSeenOnChain = true;
           claimConfirmedOnChain = Boolean(onChain.confirmed);
           observedClaimTxid = onChain.spendTxid ?? txid;
@@ -3789,6 +3796,7 @@ export async function handleCrossChainRpcRequest(
         : isCounterpartyLock
           ? swap.counterparty.amountAtoms
           : undefined;
+      const theirRefundTimeUnix = isCounterpartyLock ? swap.counterparty.refundTimeUnix : undefined;
       const ownRefundTimeUnix = isOwnLock
         ? (swap.role === 'responder'
             ? (swap.responderRefundUnix ?? swap.locktime)
@@ -3833,6 +3841,7 @@ export async function handleCrossChainRpcRequest(
             vout: lockVout,
             expectedHashLockHex,
             expectedAmountAtoms,
+            theirRefundTimeUnix,
           });
           if (spend.spent) {
             spendConfirmed = spend.confirmed === true;
@@ -3968,6 +3977,7 @@ export async function handleCrossChainRpcRequest(
             address,
             expectedAmountSats: expectedAmountAtoms,
             expectedHashLockHex,
+            theirRefundTimeUnix,
           });
           if (spend.spent) {
             spendConfirmed = spend.confirmed === true;
