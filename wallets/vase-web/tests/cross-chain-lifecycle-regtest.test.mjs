@@ -205,6 +205,7 @@ test('958 lifecycle ' + PART, { timeout: 240000 }, async () => {
         btc.sent.push(raw);
         return {};
       },
+      blocksUntilSpendable: async () => 0,
       watchHtlcLock: async ({ address, expectedAmountSats, txid }) => {
         const u = (btc.utxos.get(address) ?? []).filter(
           (x) => (expectedAmountSats === undefined || BigInt(x.valueSats) === BigInt(expectedAmountSats)) && (!txid || x.txid === txid),

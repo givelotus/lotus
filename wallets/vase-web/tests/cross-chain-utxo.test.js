@@ -492,6 +492,9 @@ test('hardened browser-connect/1 cross-chain RPC ignores page endpoint/network, 
       btcBroadcasts.set(txid, init.body);
       return new Response(txid, { status: 200 });
     }
+    if (url.endsWith('/hex')) {
+      return new Response(btcBroadcasts.get(url.split('/').at(-2)), { status: 200 });
+    }
     const outspendMatch = /\/tx\/([0-9a-f]{64})\/outspend\/(\d+)$/.exec(url);
     if (outspendMatch) {
       return Response.json({ spent: false });
@@ -2792,6 +2795,12 @@ test('A3b: the lock screen and the approval of a claim say that an open swap nee
       amountFormatted: '0.001 BTC', refundTimeUnix: T_B, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B,
     }));
     assert.match(html, /cross-chain-claim-keep-open/, 'A3b claim approval: the user must be told to keep Vase open');
+    const lockUntil = (coinSafeUntilUnix) => renderToString(createSSRApp(CrossChainApproval, {
+      origin: 'https://padmaswap.com', kind: 'lock', role: 'initiator', chain: 'lotus', asset: 'XPI', amountAtoms: '1000000',
+      amountFormatted: '1 XPI', refundTimeUnix: T_A, coinSafeUntilUnix,
+    }));
+    assert.match(await lockUntil(T_B), /You can lose these coins.*is safe in this lock only until about.*After that anyone can take it/s, 'A3b long lock: the approval must say that the coins expire');
+    assert.doesNotMatch(await lockUntil(null), /You can lose these coins/);
   } finally {
     await server.close();
   }

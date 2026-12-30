@@ -17,6 +17,8 @@ const props = defineProps({
   feeFormatted: { type: String, default: '' },
   hashLockHex: { type: String, default: '' },
   refundTimeUnix: { type: Number, default: null },
+  // Set only when a Lotus coin can expire before `refundTimeUnix`: from here on anyone may be able to take it.
+  coinSafeUntilUnix: { type: Number, default: null },
   initiatorRefundTimeUnix: { type: Number, default: null },
   responderRefundTimeUnix: { type: Number, default: null },
   destinationAddress: { type: String, default: '' },
@@ -93,6 +95,7 @@ function formatPlainEnglishDurationFromNow(unixSeconds) {
 }
 
 const plainRefundDate = computed(() => formatPlainEnglishDate(props.refundTimeUnix));
+const plainCoinSafeUntil = computed(() => formatPlainEnglishDate(props.coinSafeUntilUnix));
 const plainResponderRefundDate = computed(() => formatPlainEnglishDate(props.responderRefundTimeUnix));
 const plainRefundDuration = computed(() => formatPlainEnglishDurationFromNow(props.refundTimeUnix));
 
@@ -155,6 +158,10 @@ const timelockMarginText = computed(() => {
           </div>
           <p class="small cc-notice">
             If this swap does not finish, your {{ amountFormatted }} stays locked until <strong>{{ plainRefundDate }}</strong> ({{ plainRefundDuration }}).
+          </p>
+          <p v-if="plainCoinSafeUntil" role="alert" class="small error" data-testid="cross-chain-coin-expires">
+            You can lose these coins: {{ asset }} coins expire. Your {{ amountFormatted }} is safe in this lock only until about <strong>{{ plainCoinSafeUntil }}</strong>.
+            After that anyone can take it, and you cannot take it back before {{ plainRefundDate }}. Ask for a swap with an earlier refund date.
           </p>
           <p v-if="role === 'responder' && openVaseWindow" class="small cc-notice" data-testid="cross-chain-open-vase">
             Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked {{ here }},

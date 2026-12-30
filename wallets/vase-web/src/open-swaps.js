@@ -30,7 +30,7 @@ function claimCloses(swap) {
 const isTaken = (s) => s.state === 'initiator_locked' && Boolean(s.counterpartyClaimTxid) && !s.counterparty;
 
 /** The other side took their own coins back and has those of the user too: nothing is left to claim or refund. */
-const isLost = (s) => Boolean(s.counterpartyRefundTxid) && swapClaims(s).every(isClaimOver) && (s.role === 'responder' || Boolean(s.counterpartyClaimTxid));
+const isLost = (s) => Boolean(s.counterpartyRefundTxid) && swapClaims(s).every(isClaimOver) && (s.role === 'responder' ? s.state === 'counterparty_claimed' : Boolean(s.counterpartyClaimTxid));
 
 /** The swaps in which coins of the user wait for Vase, the most urgent one first. */
 function waitingSwaps(swaps, now) {
@@ -43,7 +43,7 @@ function waitingSwaps(swaps, now) {
       const known = swapClaims(s);
       const claims = (known.length > 0 ? known : [s]).filter((claim) => !isClaimOver(claim));
       const isClaiming = claims.some((claim) => claim.pendingClaimTxid || s.claimMayBeOut);
-      const isNow = isClaiming || Boolean(s.pendingRefundTxid) || s.state === 'counterparty_claimed' || from * 1000 <= now();
+      const isNow = isClaiming || Boolean(s.pendingRefundTxid) || (isResponder && Boolean(s.publicPreimageHex) && claims.length > 0) || s.state === 'counterparty_claimed' || from * 1000 <= now();
       // From here on the other side can take back the coins that Vase claims for the user.
       const ends = isResponder
         ? [s.initiatorRefundUnix, ...claims.filter((claim) => claim.moreLock).map((claim) => claim.counterparty.refundTimeUnix)]

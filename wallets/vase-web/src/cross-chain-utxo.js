@@ -53,6 +53,7 @@ import {
   transactionId,
 } from '@givelotus/nakamoto';
 import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
+import { COIN_RENEWAL_POLICY, blocksToSeconds, coinExpiry, coinLifespanFromStatus } from '@givelotus/lotus-wallet';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -159,6 +160,9 @@ const CHAIN_DESCRIPTORS = Object.freeze({
     maxFeeSats: 100_000_000n,
   }),
 });
+
+/** A coin straight out of a mined block can be spent only after this many confirmations. */
+const COINBASE_MATURITY = Object.freeze({ lotus: 100, bitcoin: 100, bitcoincash: 100, ecash: 100, dogecoin: 240 });
 
 function concatBytes(...chunks) {
   let total = 0;
@@ -961,6 +965,22 @@ export async function readLotusTipInfo(chronik) {
   return { height: tipHeight, medianTimePast, status };
 }
 
+/**
+ * Until when (unix time) nobody but its owner can take a Lotus coin. From its expiry height on anyone
+ * can, without a signature. Blocks can come faster than planned, so this is as long before the expiry
+ * as `COIN_RENEWAL_POLICY` calls urgent. `expiryHeight`: without one, that of a coin made now with the
+ * lowest fee. Null when the server does not publish how long coins live.
+ */
+export function lotusCoinSafeUntil({ status, medianTimePast }, expiryHeight) {
+  const lifespan = coinLifespanFromStatus(status?.coinLifespan, status?.rentAtomsPerBlockQ32);
+  if (!lifespan) return null;
+  const { renewFromHeight } = coinExpiry(Number(expiryHeight ?? lifespan.height + 1 + lifespan.minBlocks), lifespan, {
+    ...COIN_RENEWAL_POLICY,
+    renewWithinMinLifespanDivisor: COIN_RENEWAL_POLICY.urgentWithinMinLifespanDivisor,
+  });
+  return medianTimePast + blocksToSeconds(renewFromHeight - lifespan.height, lifespan);
+}
+
 function isNotFoundChronikError(err) {
   if (!err || typeof err !== 'object') return false;
   if (err.status === 404 || err.code === 'not_found') return true;
@@ -1138,6 +1158,8 @@ export async function inspectLotusHtlcLock({
         height: creationHeight,
         confirmations,
         finalized,
+        blocksUntilSpendable: rec.creation?.txIndex === 0 ? Math.max(0, COINBASE_MATURITY.lotus - confirmations) : 0,
+        expiryHeight: rec.expiryHeight,
         coin: {
           flags: 0,
           value: BigInt(rec.value),
@@ -1851,6 +1873,16 @@ export function createForeignChainClient({
     return typeof tx?.hex === 'string' ? tx.hex.trim().toLowerCase() : null;
   }
 
+  /** The blocks until an output of this transaction can be spent: 0, except straight out of a mined block. */
+  async function blocksUntilSpendable(txid, confirmations) {
+    const blocksLeft = COINBASE_MATURITY[info.chain] - confirmations;
+    if (blocksLeft <= 0) return 0;
+    const rawHex = await getRawTxHex(txid);
+    if (!/^[0-9a-f]{20,}$/.test(rawHex ?? '')) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
+    // After the version (and the segwit marker): one input, and the coin that it spends has no txid.
+    return /^.{8}(0001)?010{64}/.test(rawHex) ? blocksLeft : 0;
+  }
+
   /**
    * Every output that ever paid exactly `exactSats` to `address`, from the whole address history.
    */
@@ -2441,6 +2473,7 @@ export function createForeignChainClient({
     broadcastTx,
     getTx,
     getRawTxHex,
+    blocksUntilSpendable,
     watchHtlcLock,
     watchHtlcSpend,
   };

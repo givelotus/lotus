@@ -68,7 +68,7 @@ import {
   savePendingSwap,
   updateSwapState,
 } from './cross-chain-swap.js';
-import { isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
+import { isClaimOver, isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
 import { swapPair } from './open-swaps.js';
 import {
   FOREIGN_UTXO_CHAINS,
@@ -83,6 +83,7 @@ import {
   extractPreimageFromLotusWire,
   extractPreimageFromTx,
   inspectLotusHtlcLock,
+  lotusCoinSafeUntil,
   readLotusTipInfo,
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
@@ -462,11 +463,23 @@ function normalizeCounterpartyTerms(raw) {
   };
 }
 
+/** Nobody can claim a lock whose coins come straight out of a mined block, before many blocks later. */
+function assertSpendableNow(chain, blocksLeft) {
+  if (!blocksLeft) return;
+  throw new WalletConnectError(
+    'invalid_request',
+    `The ${assetSymbolForChain(chain)} of the other side comes straight out of a mined block. Nobody can spend it for another ${blocksLeft} blocks, and you could be too late then. Vase did not sign anything. Try again after that.`,
+  );
+}
+
 /**
  * Recompute the counterparty's HTLC lock destination (Bitcoin-family address
  * via SDK `buildBitcoinFamilyHtlcScript`, or Lotus MAST root via compiler) and
  * verify on the wallet's OWN connection that an unspent output of the exact
  * expected value exists and meets the SDK confirmation depth table.
+ *
+ * Also, that the user can really claim it until the other side can refund it: its coins can be spent
+ * now, and do not expire before. `isSecretOut`: too late to ask that, the claim must go out anyway.
  */
 async function verifyCounterpartyLockOnOwnConnection({
   counterparty,
@@ -477,6 +490,7 @@ async function verifyCounterpartyLockOnOwnConnection({
   makeForeignClient,
   lotusChronik,
   lotusHtlcHandler,
+  isSecretOut = false,
 }) {
   if (counterparty.hashLockHex !== expectedHashLockHex) {
     throw new WalletConnectError(
@@ -539,6 +553,17 @@ async function verifyCounterpartyLockOnOwnConnection({
         `Counterparty Lotus HTLC lock has ${inspected.utxo.confirmations} confirmations (below required depth).`,
       );
     }
+    if (!isSecretOut) {
+      assertSpendableNow('lotus', inspected.utxo.blocksUntilSpendable);
+      const { expiryHeight } = inspected.utxo;
+      const safeUntil = expiryHeight === undefined ? null : lotusCoinSafeUntil(inspected, expiryHeight);
+      if (safeUntil !== null && safeUntil < counterparty.refundTimeUnix) {
+        throw new WalletConnectError(
+          'invalid_request',
+          'The XPI of the other side is in an old coin that expires too soon. After that anyone can take it, before the time of this swap is over. Vase did not sign anything. Ask the other side for a new lock.',
+        );
+      }
+    }
     return {
       chain: 'lotus',
       compiled,
@@ -578,6 +603,9 @@ async function verifyCounterpartyLockOnOwnConnection({
       'invalid_request',
       `Counterparty ${counterparty.chain} HTLC lock has ${confirmations} confirmations (below required depth).`,
     );
+  }
+  if (!isSecretOut) {
+    assertSpendableNow(counterparty.chain, await client.blocksUntilSpendable(lockCheck.utxo.txid, confirmations));
   }
   return {
     chain: counterparty.chain,
@@ -1864,6 +1892,7 @@ export async function refundExpiredSwaps({
               makeForeignClient,
               lotusChronik: chronik,
               lotusHtlcHandler,
+              isSecretOut: Boolean(claim.claimMayBeOut),
             });
           }
         }
@@ -2470,7 +2499,11 @@ export async function refundExpiredSwaps({
     };
 
     const isSettled = await inTime('swap', settleFirstLock);
-    const locks = swapClaims(getSwapRecord(swap.swapId, { storage }) ?? swap).filter((claim) => claim.moreLock || !isSettled);
+    const settled = getSwapRecord(swap.swapId, { storage }) ?? swap;
+    // The server of our own lock shows it unspent, but Vase knows the secret already: that server can be
+    // behind, and the other side can still have our coins. The claim does not wait for it.
+    const isBehind = settled.state === 'responder_locked' && Boolean(settled.publicPreimageHex);
+    const locks = swapClaims(settled).filter((claim) => claim.moreLock || !isSettled || (isBehind && !isClaimOver(claim)));
     // One after the other on each chain, and no chain waits for another one.
     await Promise.all([...new Set(locks.map((claim) => claim.counterparty.chain))].map(async (chain) => {
       for (const claim of locks) if (claim.counterparty.chain === chain) await claimLock(claim.moreLock);
@@ -3151,6 +3184,9 @@ export async function handleCrossChainRpcRequest(
           );
         }
 
+        // Lotus coins expire. The user must know it when the time of the refund comes after that.
+        const safeUntil = lotusChronik ? lotusCoinSafeUntil(await readLotusTipInfo(lotusChronik)) : null;
+
         await requireCrossChainApproval({
           kind: 'lock',
           method,
@@ -3160,6 +3196,7 @@ export async function handleCrossChainRpcRequest(
           asset: assetSymbolForChain(chain),
           amountAtoms: amountAtoms.toString(),
           amountFormatted: formatChainAtoms(chain, amountAtoms),
+          coinSafeUntilUnix: safeUntil !== null && safeUntil < refundTimeUnix ? safeUntil : null,
           feeAtoms: null,
           feeFormatted: 'Network fee (wallet-computed)',
           hashLockHex,
@@ -3483,6 +3520,7 @@ export async function handleCrossChainRpcRequest(
         makeForeignClient,
         lotusChronik,
         lotusHtlcHandler,
+        isSecretOut: isSecretPublic || !isInitiatorClaim,
       });
 
       // 3. Check claim step deadline against the claim chain's lock clock (MTP).

@@ -29,7 +29,7 @@ import {
   BTC_REGTEST, DOGE_TESTNET, SIGHASH_ALL, decodeAddress, encodeAddress, internalHashFromBytes, lockingScript,
   privateKeyFromSecretBytes, serializeTransaction, sighash, signEcdsa,
 } from '@givelotus/nakamoto';
-import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
+import { LOTUS_NO_LOCK, LOTUS_SEQUENCE_FINAL, encodeLotusRawAddress, encodeLotusTransaction } from '@givelotus/nakamoto/lotus';
 import { schnorr } from '@noble/curves/secp256k1';
 import { openVasePage } from './open-swaps-page.mjs';
 
@@ -4217,4 +4217,185 @@ endlessDogeTest('A3b: a server that never comes to an end for our lock never sto
   for (let i = 0; i < 3; i += 1) await vase.minutes(1, 15_000);
   await mineL(1);
   assert.equal(await lUnspent(x.xpiLock), false, 'A3b endless server of our lock: Vase knows the secret, and our XPI is not claimed');
+});
+
+const btcHtlc = ({ U }, H, from, to, refundTimeUnix) => U.deriveHtlcContract({
+  chain: 'bitcoin', network: 'regtest', hashLockHex: H, recipientPubkeyHex: to.btc, senderPubkeyHex: from.btc, refundTimeUnix,
+});
+/** A BTC lock of the other side whose coins come straight out of a mined block. */
+async function coinbaseLock(env, H, refundTimeUnix) {
+  const { A, V, btc } = env;
+  const { address, redeemScript } = btcHtlc(env, H, A, V, refundTimeUnix);
+  const [block] = await btc.rpc('generatetoaddress', [1, address]);
+  const [{ txid, vout }] = (await btc.rpc('getblock', [block, 2])).tx;
+  await btc.mine(5);
+  return { txid, redeemScript, sats: Math.round(vout[0].value * 1e8) };
+}
+const NOT_SPENDABLE = /comes straight out of a mined block\. Nobody can spend it for another \d+ blocks/;
+
+swapTest('A3a: a lock in an old coin, which anyone can take before the time of the swap is over, is never answered', async (env) => {
+  const { A, V, U, btc, lotus, now, prep, lockT, cp, lMined, mineL, lUnspent, bUnspent, secretOf } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'lotus');
+  const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: H, refundTimeUnix: TA });
+  const thief = 'ab'.repeat(32);
+  await A.wallet.sync();
+  // More coins in one transaction: a smaller part of the fee for each of them, and so a shorter life.
+  const { txid } = await A.wallet.sendOutputs({ outputs: [
+    { kind: 'spendable', value: 1_000_000n, root },
+    ...Array.from({ length: 200 }, () => ({ kind: 'spendable', value: 20_000n, root: thief })),
+  ] });
+  assert.equal(await lMined(txid), true);
+  const expiry = Number((await lotus.chronik.output(txid, 0)).output.expiryHeight);
+  const mineTo = async (height) => {
+    for (let left = height - (await lotus.rpc('getblockcount')); left > 0; left -= 250) await mineL(Math.min(250, left));
+  };
+  await mineTo(expiry - 12);
+  const answer = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TB, A.btc), counterparty: cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, `${txid}:0`) });
+  if (answer.result) {
+    const [ours] = await btc.rpc('getrawmempool');
+    await btc.mine(6);
+    await mineTo(expiry);
+    const { feeRate } = await lotus.chronik.status();
+    await lotus.chronik.broadcastTx(Buffer.from(encodeLotusTransaction(V.wallet.chain, {
+      lock: LOTUS_NO_LOCK,
+      inputs: [{ kind: 'expired_spend', prevTxid: fromHex(txid), prevIndex: 0 }],
+      outputs: [{ value: 1_000_000n - (2_000n * feeRate.atomsPerKcu) / 1_000n, branches: [fromHex(thief)], paths: [[0]] }],
+    })).toString('hex'));
+    await mineL(1);
+    assert.equal(await lUnspent(txid), false);
+    await btc.mineOnly([btcSpendOfThief(env, { txid: ours, sats: 100_000, script: btcHtlc(env, H, V, A, TB).redeemScript, preimageHex: secretOf(A, swapId).preimageHex })]);
+    await openVase(env, V).minutes(2);
+    assert.equal(await bUnspent(ours), true, `A3a old coin: the other side took their 1 XPI back without a signature, ${Math.round((TA - (await now())) / DAY)} days before the time that Vase showed, and then our 100,000 sats`);
+  }
+  assert.match(errOf(answer), /old coin that expires too soon/);
+  assert.deepEqual([V.approvals.length, await btc.rpc('getrawmempool')], [0, []]);
+});
+
+swapTest('A3b: BTC straight out of a mined block, which the other side can take back before anyone can claim it, is never answered', async (env) => {
+  const { A, V, btc, mineL, now, prep, lockT, cp, lMined, lUnspent, rawLotusSpend, secretOf } = env;
+  const t = await now();
+  const TB = t + 2 * 3_600;
+  const TA = TB + 6 * 3_600;
+  const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+  const { txid, sats, redeemScript } = await coinbaseLock(env, H, TA);
+  await V.wallet.sync();
+  const answer = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, sats, TA, A.btc, V.btc, `${txid}:0`) });
+  if (answer.result) {
+    assert.equal(await lMined(answer.result.txid), true);
+    await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), answer.result.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex);
+    await mineL(1);
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    for (let i = 1; i <= 94; i += 1) {
+      await btc.rpc('setmocktime', [t + i * 600]);
+      await btc.mine(1);
+    }
+    await btc.mineOnly([btcSpendOfThief(env, { txid, sats, script: redeemScript, locktime: TA, fee: 60_000, sequence: 0xfffffffd })]);
+    await vase.minutes(2);
+    assert.equal(await lUnspent(answer.result.txid), true, 'A3b BTC out of a block: the other side has our 1 XPI, and took their BTC back before anyone could claim it');
+  }
+  assert.match(errOf(answer), NOT_SPENDABLE);
+});
+
+swapTest('A3b: XPI straight out of a mined block is answered as soon as it can be spent, and not before', async (env) => {
+  const { A, V, U, lotus, mineL, now, prep, lockT, cp } = env;
+  const TA = (await now()) + 2 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'lotus');
+  const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: H, refundTimeUnix: TA });
+  await mineL(1, encodeLotusRawAddress('rxpi', 0, fromHex(root)));
+  await mineL(98);
+  const [{ record }] = (await lotus.chronik.branchUtxos({ anyBranch: [root], pageSize: 10 })).items;
+  const answer = () => V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA - DAY, A.btc), counterparty: cp('lotus', H, record.value, TA, A.xpi, V.xpi, `${record.txid}:0`) });
+  assert.match(errOf(await answer()), NOT_SPENDABLE, 'A3b XPI out of a block: the user locks 100,000 sats for coins that nobody can claim yet');
+  await mineL(1);
+  accepted(await answer());
+});
+
+swapTest('A3b: the secret of the user never goes to a server for a lock that nobody can claim yet', async (env) => {
+  const { A, V, btc, cp, mineL, lUnspent, warp, secretOf } = env;
+  const x = await userStarts(env);
+  const lock = await coinbaseLock(env, x.H, x.TB);
+  const claimOf = ({ txid, sats }, H, refundTimeUnix) => ({ chain: 'bitcoin', hashLockHex: H, counterparty: cp('bitcoin', H, sats, refundTimeUnix, A.btc, V.btc, `${txid}:0`) });
+  let sent = 0;
+  btc.state.failing = (method) => { if (method === 'POST') sent += 1; return null; };
+  const claim = await V.call('lotus_htlcClaim', { swapId: x.swapId, ...claimOf(lock, x.H, x.TB) });
+  assert.equal(sent, 0, 'A3b BTC out of a block: Vase gave the secret to a server for a claim that no block takes');
+  assert.match(errOf(claim), NOT_SPENDABLE);
+  btc.state.failing = null;
+
+  // Once the secret is out, a second lock like that is kept, and claimed as soon as it can be.
+  const answered = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+  await thiefClaims(env, answered);
+  const second = await coinbaseLock(env, answered.H, answered.TA);
+  const { preimageHex } = secretOf(A, answered.swapId);
+  await V.call('lotus_htlcClaim', { swapId: answered.swapId, preimageHex, ...claimOf(second, answered.H, answered.TA) });
+  await btc.mine(95);
+  const vase = openVase(env, V);
+  await vase.minutes(2);
+  await btc.mine(1);
+  assert.equal(await env.bUnspent(second.txid), false, 'A3b second lock out of a block: Vase forgot it');
+
+  await warp(x.TA + 60);
+  await vase.minutes(2);
+  await mineL(1);
+  assert.equal(await lUnspent(x.xpiLock), false, 'A3b BTC out of a block: our XPI came back');
+});
+
+swapTest('A3b: Vase claims with the secret that it saw, also when the server of our own lock starts again from an older state', async (env) => {
+  const { A, V, EP, btc, lotus, mineL, lUnspent, warp } = env;
+  const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+  await thiefClaims(env, x);
+  lotus.chronik.broadcastTx = async () => { throw new Error('Lotus is down'); };
+  await V.auto();
+  delete lotus.chronik.broadcastTx;
+  assert.ok(V.rec(x.swapId).publicPreimageHex);
+  // This server does not know yet that our lock is spent.
+  const older = http.createServer(async (req, res) => {
+    const answer = await fetch(btc.esploraUrl + req.url);
+    const body = await answer.text();
+    res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') });
+    res.end(req.url.includes('/outspend/') ? '{"spent":false}' : body);
+  });
+  await new Promise((done) => older.listen(0, '127.0.0.1', done));
+  EP.bitcoin = { regtest: `http://127.0.0.1:${older.address().port}` };
+  try {
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    const notice = vase.notice();
+    await vase.minutes(1);
+    await mineL(1);
+    if (await lUnspent(x.xpiLock)) {
+      await warp(x.TA + 60);
+      await lotusRefundOfThief(env, { recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: x.H, refundTimeUnix: x.TA }, x.xpiLock, 1_000_000, 'cd'.repeat(32));
+      await mineL(1);
+      assert.equal(await lUnspent(x.xpiLock), true, 'A3b older server: Vase knows the secret and sent no claim, and the other side has our 100,000 sats and their 1 XPI');
+    }
+    assert.match(notice, /Keep it open/);
+    await vase.minutes(2);
+    assert.equal(V.rec(x.swapId).state, 'claimed');
+    assert.equal(vase.notice(), '');
+  } finally {
+    older.closeAllConnections();
+    older.close();
+  }
+});
+
+swapTest('A3b: before the user locks XPI for longer than the coin lives, Vase says until when it is safe', async (env) => {
+  const { A, V, lotus, now, prep, lockT, lMined } = env;
+  const lock = async (days) => {
+    const TA = (await now()) + days * DAY;
+    const { swapId, hashLockHex } = await prep(V, 'bitcoin');
+    await V.wallet.sync();
+    const { txid } = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', hashLockHex, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TA - DAY / 2, responderChain: 'bitcoin' }));
+    assert.equal(await lMined(txid), true);
+    const { blocks, mediantime } = await lotus.rpc('getblockchaininfo');
+    const expires = mediantime + (Number((await lotus.chronik.output(txid, 0)).output.expiryHeight) - blocks) * 120;
+    return { TA, expires, safeUntil: V.approvals.at(-1).coinSafeUntilUnix };
+  };
+  const long = await lock(3 * 365);
+  assert.ok(long.expires < long.TA);
+  assert.ok(long.safeUntil > 0 && long.safeUntil < long.expires, `A3b long lock: anyone can take the XPI ${Math.round((long.TA - long.expires) / DAY)} days before the refund, and Vase does not say so`);
+  assert.equal((await lock(1)).safeUntil, null, 'nothing is said about a lock that ends in time');
 });
