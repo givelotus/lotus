@@ -1,0 +1,42 @@
+{
+  "note": "Payment requests made by the node wallet, and the atoms another wallet must read from them.",
+  "requests": [
+    {
+      "request": {
+        "address": "xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8"
+      },
+      "uri": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8",
+      "qr": "LOTUS:XPI1PAR0C2Y0VN2EMCNEQHRF79G5AHHNH07UMEHHSQ792Y5Q29YJH8HCS46MQRKT8",
+      "atoms": null
+    },
+    {
+      "request": {
+        "address": "xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8",
+        "amount": "1.500000"
+      },
+      "uri": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8?amount=1.500000",
+      "qr": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8?amount=1.500000",
+      "atoms": "1500000"
+    },
+    {
+      "request": {
+        "address": "xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8",
+        "amount": "0.010000",
+        "label": "Coffee & cake",
+        "message": "Table #4, 50% off"
+      },
+      "uri": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8?amount=0.010000&label=Coffee%20%26%20cake&message=Table%20%234%2C%2050%25%20off",
+      "qr": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8?amount=0.010000&label=Coffee%20%26%20cake&message=Table%20%234%2C%2050%25%20off",
+      "atoms": "10000"
+    },
+    {
+      "request": {
+        "address": "xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8",
+        "label": "mining"
+      },
+      "uri": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8?label=mining",
+      "qr": "lotus:xpi1par0c2y0vn2emcneqhrf79g5ahhnh07umehhsq792y5q29yjh8hcs46mqrkt8?label=mining",
+      "atoms": null
+    }
+  ]
+}
