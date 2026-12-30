@@ -29,8 +29,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh api 'repos/givelotus/lotus/actions/workflows/wallet-watch.yml/runs?status=in_progress&per_page=100' |
-              jq -e --argjson me "$GITHUB_RUN_ID" \
-              'any(.workflow_runs[]; .id < $me and (now - (.run_started_at | fromdate)) < 17 * 3600)'; then
+              node -e '
+                const { workflow_runs: runs } = JSON.parse(require("node:fs").readFileSync(0));
+                const watching = runs.some(run => run.id < Number(process.env.GITHUB_RUN_ID)
+                  && Date.now() - Date.parse(run.run_started_at) < 17 * 3_600_000);
+                process.exit(watching ? 0 : 1);'; then
             echo 'Another run is watching.'
           else
             echo 'watch=true' >> "$GITHUB_OUTPUT"
