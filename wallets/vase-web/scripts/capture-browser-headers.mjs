@@ -9,17 +9,24 @@ import { chromium, firefox, webkit } from 'playwright';
 
 const wallet = 'https://wallet.lotus.net';
 const local = 'https://localhost:19443';
+const otherSite = 'https://127.0.0.1:19443';
 const dir = mkdtempSync(`${tmpdir()}/capture-`);
 execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-subj', '/CN=localhost',
   '-keyout', `${dir}/key`, '-out', `${dir}/cert`], { stdio: 'ignore' });
 
 // Passes the live wallet on, and keeps the first request of each kind.
 let kinds;
+let visit;
 const server = http2.createSecureServer({ key: readFileSync(`${dir}/key`), cert: readFileSync(`${dir}/cert`) }, async (request, response) => {
-  const kind = request.headers['sec-fetch-dest'];
+  if (`https://${request.headers[':authority']}` === otherSite) {
+    response.writeHead(200, { 'content-type': 'text/html' });
+    response.end(`<a href="${local}/">Vase</a>`);
+    return;
+  }
+  const kind = visit && request.headers['sec-fetch-dest'] === 'document' ? visit : request.headers['sec-fetch-dest'];
   kinds[kind] ??= Array.from({ length: request.rawHeaders.length / 2 }, (_, index) => request.rawHeaders.slice(index * 2, index * 2 + 2))
     .filter(([name]) => !name.startsWith(':') && name !== 'te')
-    .map(([name, value]) => [name, value.replace(local, wallet).replace('HeadlessChrome', 'Chrome')]);
+    .map(([name, value]) => [name, value.replace(local, wallet).replace(otherSite, 'https://example.com').replace('HeadlessChrome', 'Chrome')]);
   const answer = await fetch(wallet + request.url);
   response.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'text/plain',
     'content-security-policy': answer.headers.get('content-security-policy') ?? '' });
@@ -33,6 +40,15 @@ async function capture(browserType, options) {
   await page.goto(local);
   // Long enough for the service worker to fetch its copies.
   await page.waitForTimeout(8_000);
+  visit = 'reload';
+  await page.reload();
+  // A first visit from another site, so without the service worker.
+  visit = 'link';
+  const visitor = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage();
+  await visitor.goto(otherSite);
+  await visitor.click('a');
+  await visitor.waitForURL(`${local}/`);
+  visit = undefined;
   await browser.close();
   return kinds;
 }

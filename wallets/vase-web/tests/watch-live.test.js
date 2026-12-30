@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
+import { dirname } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { allowedCommits, deployWindow, pages, snapshot, watch } from '../scripts/watch-live.mjs';
 
 const minute = 60_000;
+const workflow = readFileSync(new URL('../../../.github/workflows/wallet-watch.yml', import.meta.url), 'utf8');
 const csp = "default-src 'none'; script-src 'self'";
 
 function site(version) {
@@ -21,7 +23,13 @@ async function serve(t, current) {
     const files = typeof current.files === 'function' ? current.files() : current.files;
     const path = request.url.split('?')[0];
     const body = current.answer?.(request) ?? files[path === '/live.html' || !/[.]/.test(path) ? '/' : path];
-    response.writeHead(current.status ?? (path === current.failing ? 500 : body === undefined ? 404 : 200), { 'content-security-policy': current.csp ?? csp, ...current.headers });
+    if (current.etag && request.headers['if-none-match'] === current.etag && !current.answer?.(request)) {
+      response.writeHead(304, { 'content-security-policy': csp, etag: current.etag, ...current.headers304 });
+      response.end();
+      return;
+    }
+    const refused = /-site$/.test(request.headers['sec-fetch-site']) && path !== '/live.html' && /[.]/.test(path);
+    response.writeHead(current.status ?? (refused ? 403 : path === current.failing ? 500 : body === undefined ? 404 : 200), { 'content-security-policy': current.csp ?? csp, ...(current.etag && { etag: current.etag }), ...current.headers });
     response.end(body ?? '');
   });
   await new Promise(done => { server.listen(0, '127.0.0.1', done); });
@@ -30,7 +38,7 @@ async function serve(t, current) {
 }
 
 /** Watches for `minutes` on a clock of its own; `during(minute)` changes the site or main. */
-async function run(t, { current, history, minutes = 5, during = () => {}, live }) {
+async function run(t, { current, history, minutes = 5, during = () => {}, live, outdated }) {
   const origin = await serve(t, current);
   const versions = { ...current.versions };
   const reference = { files: {} };
@@ -38,7 +46,7 @@ async function run(t, { current, history, minutes = 5, during = () => {}, live }
   let clock = 1_000 * minute;
   const begun = clock;
   const result = await watch({
-    origin, live, until: begun + minutes * minute, now: () => clock, report: () => {},
+    origin, live, outdated, until: begun + minutes * minute, now: () => clock, report: () => {},
     history: () => history(clock - begun).map(([rev, landed]) => ({ rev, time: begun + landed * minute })),
     build: async rev => {
       if (!versions[rev] || current.failingBuilds?.pop()) throw new Error('npm is away');
@@ -77,7 +85,7 @@ for (const [what, change, expected] of [
 // A change that only some requests get, from the third minute on.
 async function changedFor(t, matches, body = 'changed') {
   let on = false;
-  const current = { files: versions.b, versions, answer: request => on && matches(request) ? body : undefined };
+  const current = { files: versions.b, versions, etag: '"b"', answer: request => on && matches(request) ? body : undefined };
   return run(t, { current, history: onlyB, minutes: 90, during: at => { on ||= at === 3; } });
 }
 
@@ -87,6 +95,14 @@ for (const [what, matches] of [
   ['a browser that opens the page', ({ url, headers }) => url === '/' && headers['sec-fetch-dest'] === 'document' && headers['sec-fetch-user'] === '?1'],
   ['a browser that loads the script', ({ url, headers }) => url.endsWith('.js') && headers['sec-fetch-dest'] === 'script'],
   ['the service worker', ({ url, headers }) => url === '/' && headers['sec-fetch-dest'] === 'empty'],
+  ['people who follow a link on another site', ({ url, headers }) => url === '/' && headers['sec-fetch-site'] === 'cross-site' && headers.referer],
+  ['payment links on another site', ({ url, headers }) => url.startsWith('/send?to=') && headers['sec-fetch-site'] === 'cross-site' && headers.referer],
+  ['payment links from an app, without a referrer', ({ url, headers }) => url.startsWith('/send?to=') && headers['sec-fetch-site'] === 'cross-site' && !headers.referer],
+  ['links on lotus.net', ({ headers }) => headers['sec-fetch-site'] === 'same-site' && headers.referer === 'https://lotus.net/'],
+  ['the wallet with a query', ({ url }) => url.startsWith('/?')],
+  ['connect links', ({ url }) => url.startsWith('/connect?')],
+  ['a browser that returns', ({ url, headers }) => url.endsWith('.js') && headers['if-none-match']],
+  ["the service worker's look for an update", ({ url, headers }) => url === '/sw.js' && headers['service-worker'] === 'script'],
   ['iPhones', ({ headers }) => /iPhone/.test(headers['user-agent'])],
   ['Chrome on Windows', ({ headers }) => headers['sec-ch-ua-platform'] === '"Windows"'],
 ]) {
@@ -115,6 +131,48 @@ for (const [what, applies] of [['with', url => url.includes('?')], ['without', u
     assert.ok(result.minutes >= 40 && result.minutes <= 50, `${result.minutes}`);
   });
 }
+
+test('a browser that returns keeps its copy, but no header added to it', async t => {
+  const current = { files: versions.b, versions, etag: '"b"' };
+  assert.equal((await run(t, { current, history: onlyB, minutes: 30 })).ok, true);
+  const result = await run(t, { current, history: onlyB, minutes: 90, during: at => { if (at === 3) current.headers304 = { link: '</x.js>; rel=preload' }; } });
+  assert.match(result.problems[0], /served \[link: /);
+});
+
+test('a watch whose script changed on main ends quietly, even before an alarm', async t => {
+  for (const change of [() => {}, current => { current.files = versions.c; }]) {
+    const current = { files: versions.b, versions };
+    let changed = false;
+    const result = await run(t, { current, history: onlyB, minutes: 90, outdated: () => changed, during: at => { if (at === 3) { changed = true; change(current); } } });
+    assert.deepEqual(result, { ok: true, outdated: true, minutes: 3 });
+  }
+});
+
+test('the workflow goes on with the script of main, and keeps the last live build also after an alarm', () => {
+  const watchSteps = workflow.split('- name: Watch\n')[1].split('\n  watch2:')[0];
+  assert.match(watchSteps, /cache\/save@\w{40} .*\n +if: always\(\) && !inputs\.test\n/);
+  const script = watchSteps.split('run: |\n')[1].split('\n      - uses:')[0];
+  const dir = mkdtempSync(`${tmpdir()}/wallet-watch-`);
+  const git = (...args) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { cwd: dir, encoding: 'utf8' });
+  const file = `${dir}/wallets/vase-web/scripts/watch-live.mjs`;
+  git('init', '-q');
+  mkdirSync(dirname(file), { recursive: true });
+  for (const code of [1, 0, 75]) {
+    writeFileSync(file, `console.log('ends with ${code}, until', process.env.WATCH_UNTIL); process.exitCode = ${code};`);
+    git('add', '.');
+    git('commit', '-qm', `${code}`);
+  }
+  const ends = next => {
+    git('checkout', '-q', '--detach', first);
+    writeFileSync(`${dir}/.git/FETCH_HEAD`, `${next}\t\tbranch 'main' of x\n`);
+    const { status, stdout } = spawnSync('bash', ['-ec', script], { cwd: dir, encoding: 'utf8' });
+    return [status, new Set(stdout.match(/\d{10,}/g)).size, stdout.match(/with \d+/g).join()];
+  };
+  const [first, good, bad] = git('log', '--format=%H').stdout.trim().split('\n');
+  assert.deepEqual(ends(good), [0, 1, 'with 75,with 0']);
+  assert.deepEqual(ends(bad), [1, 1, 'with 75,with 1']);
+  rmSync(dir, { recursive: true });
+});
 
 test('a file missing for a moment raises no alarm, one that stays away does', async t => {
   const current = { files: versions.b, versions };
@@ -146,7 +204,6 @@ const firstWatch = { id: 52829297609, status: 'queued', conclusion: null, event:
   display_title: "Raise an alarm when wallet.lotus.net serves anything but main's build…" };
 
 test('a run starts a watch only if no other run is watching', () => {
-  const workflow = readFileSync(new URL('../../../.github/workflows/wallet-watch.yml', import.meta.url), 'utf8');
   const step = workflow.slice(workflow.indexOf('- id: others'), workflow.indexOf('\n  # A job may last'));
   assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.deepEqual([...workflow.matchAll(/^ +(\w+): (read|write)$/gm)].map(([, name, access]) => `${name} ${access}`), ['contents read', 'actions read']);
@@ -178,7 +235,6 @@ test('a run starts a watch only if no other run is watching', () => {
 const cLandsAt3 = since => since >= 3 * minute ? [['c', 3], ...onlyB()] : onlyB();
 
 test('no job of the watch waits in the queue while another one watches', () => {
-  const workflow = readFileSync(new URL('../../../.github/workflows/wallet-watch.yml', import.meta.url), 'utf8');
   assert.doesNotMatch(workflow, /^ +(matrix|strategy):/m);
   assert.deepEqual([...workflow.matchAll(/^ {2}(\w+):\n {4}needs: (\w+)$/gm)].map(([, job, before]) => [job, before]),
     [['watch1', 'start'], ['watch2', 'watch1'], ['watch3', 'watch2'], ['watch4', 'watch3']]);
@@ -188,7 +244,7 @@ test('a test alarm fails the run like a real one, and says that it is a test', (
   const dir = mkdtempSync(`${tmpdir()}/wallet-watch-`);
   const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/watch-live.mjs', import.meta.url))], {
     encoding: 'utf8', timeout: 10_000,
-    env: { TEST_ALARM: 'true', WATCH_MINUTES: '1', WATCH_ORIGIN: 'http://127.0.0.1:9', GITHUB_STEP_SUMMARY: `${dir}/summary` },
+    env: { TEST_ALARM: 'true', WATCH_UNTIL: '9999999999', WATCH_ORIGIN: 'http://127.0.0.1:9', GITHUB_STEP_SUMMARY: `${dir}/summary` },
   });
   assert.equal(status, 1);
   assert.match(stdout, /^::error title=wallet\.lotus\.net::TEST ALARM: nothing is wrong/m);
