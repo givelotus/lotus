@@ -32,6 +32,7 @@ import {
   publicFromPrivate,
 } from '@givelotus/nakamoto';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
+import { isSameLock, withLocksOf, withOpenClaims } from './swap-locks.js';
 
 export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
@@ -293,7 +294,7 @@ export function updateSwapState(swapId, state, patch = {}, { storage = defaultSt
   const ledger = readLedger(storage);
   const existing = ledger[swapId];
   if (!existing) return null;
-  const record = { ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() };
+  const record = withOpenClaims({ ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() });
   ledger[swapId] = record;
   writeLedger(storage, ledger);
   return { ...record };
@@ -310,7 +311,8 @@ export function removePendingSwap(swapId, { storage = defaultStorage() } = {}) {
 /**
  * Merge swap records restored from encrypted cloud state (`StateCiphertext`) or
  * device pairing. A copy never overwrites a newer local update, whichever wallet
- * was just opened: a copy from before a lock would make Vase forget the lock.
+ * was just opened: a copy from before a lock would make Vase forget the lock. The locks of
+ * the other side are never forgotten, whichever copy is newer: each device can know another one.
  * Strips any secret fields defensively.
  */
 export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
@@ -334,13 +336,22 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
       typeof local?.updatedAtMs === 'number' && Number.isFinite(local.updatedAtMs)
         ? Math.trunc(local.updatedAtMs)
         : 0;
-    if (local && incomingUpdated < localUpdated) continue;
+    if (local && incomingUpdated < localUpdated) {
+      const merged = withLocksOf(local, raw);
+      if (merged === local) continue;
+      ledger[raw.swapId] = merged;
+      imported += 1;
+      continue;
+    }
     const known = typeof raw.state === 'string' && SWAP_STATES.includes(raw.state) ? raw.state : 'created';
     // The clock of another device can be ahead: a swap with a lock never goes back to `created`.
     const state = known === 'created' && local ? local.state : known;
-    ledger[raw.swapId] = {
+    const isOtherLock = Boolean(local?.counterparty && raw.counterparty) && !isSameLock(local.counterparty, raw.counterparty);
+    const record = {
       // What a copy does not know (an older Vase left out the other side's lock) is never erased.
       ...local,
+      // The progress of the claim belongs to the lock: `withLocksOf` keeps both together.
+      ...(isOtherLock ? { claimTxid: null, pendingClaimTxid: null, counterpartyRefundTxid: null } : {}),
       ...stripSecretSwapFields(raw),
       swapId: raw.swapId,
       foreignChain: raw.foreignChain,
@@ -348,6 +359,7 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
       createdAtMs: local?.createdAtMs ?? (incomingCreated || Date.now()),
       updatedAtMs: Math.max(localUpdated, incomingUpdated) || Date.now(),
     };
+    ledger[raw.swapId] = local ? withLocksOf(record, local) : record;
     imported += 1;
   }
   if (imported > 0) {

@@ -655,15 +655,15 @@ function encodeProtoVarint(value) {
   return Uint8Array.from(out);
 }
 
-function copySwapFields(raw, nested) {
+function copySwapFields(raw, depth) {
   const item = {};
   for (const [k, v] of Object.entries(raw)) {
     if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
     if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
       item[k] = v;
-    } else if (nested && typeof v === 'object' && !Array.isArray(v)) {
-      // The terms of the other side's lock (`counterparty`): without them no device can claim it.
-      item[k] = copySwapFields(v, false);
+    } else if (depth > 0 && typeof v === 'object' && !Array.isArray(v)) {
+      // The locks of the other side (`counterparty`, `moreLocks`): without them no device can claim them.
+      item[k] = copySwapFields(v, depth - 1);
     }
   }
   return item;
@@ -676,7 +676,7 @@ function sanitizePendingSwapRecords(records) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     if (typeof raw.swapId !== 'string' || !raw.swapId.trim()) continue;
     if (typeof raw.foreignChain !== 'string' || !raw.foreignChain.trim()) continue;
-    clean.push(copySwapFields(raw, true));
+    clean.push(copySwapFields(raw, 2));
   }
   return clean;
 }

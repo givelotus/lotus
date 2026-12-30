@@ -1,9 +1,12 @@
 // What Vase shows and checks while coins of the user are in an open cross-chain swap.
 import { computeSwapDeadlines } from '@givelotus/browser-connect/wallet';
+import { isClaimOver, swapClaims } from './swap-locks.js';
 
-/** The two chains of a swap. Swaps of one pair are checked one after the other. */
+/** The chains of a swap, nearly always two. Swaps of one pair are checked one after the other. */
 export function swapPair(swap) {
-  return [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''].sort().join('|');
+  const pair = [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''];
+  const more = swapClaims(swap).map((claim) => claim.counterparty.chain).filter((chain) => !pair.includes(chain));
+  return [...pair, ...new Set(more)].sort().join('|');
 }
 
 /**
@@ -27,7 +30,7 @@ function claimCloses(swap) {
 const isTaken = (s) => s.state === 'initiator_locked' && Boolean(s.counterpartyClaimTxid) && !s.counterparty;
 
 /** The other side took their own coins back and has those of the user too: nothing is left to claim or refund. */
-const isLost = (s) => Boolean(s.counterpartyRefundTxid) && (s.role === 'responder' || Boolean(s.counterpartyClaimTxid));
+const isLost = (s) => Boolean(s.counterpartyRefundTxid) && swapClaims(s).every(isClaimOver) && (s.role === 'responder' || Boolean(s.counterpartyClaimTxid));
 
 /** The swaps in which coins of the user wait for Vase, the most urgent one first. */
 function waitingSwaps(swaps, now) {
@@ -37,10 +40,15 @@ function waitingSwaps(swaps, now) {
       const isResponder = s.role === 'responder';
       const from = (isResponder ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
       // Our claim can be out, and nobody took their coins back: Vase has to see it into a block.
-      const isClaiming = !s.counterpartyRefundTxid && Boolean(s.pendingClaimTxid || s.claimMayBeOut);
+      const known = swapClaims(s);
+      const claims = (known.length > 0 ? known : [s]).filter((claim) => !isClaimOver(claim));
+      const isClaiming = claims.some((claim) => claim.pendingClaimTxid || s.claimMayBeOut);
       const isNow = isClaiming || Boolean(s.pendingRefundTxid) || s.state === 'counterparty_claimed' || from * 1000 <= now();
       // From here on the other side can take back the coins that Vase claims for the user.
-      const to = (isResponder ? s.initiatorRefundUnix : isClaiming && s.counterparty?.refundTimeUnix) || Infinity;
+      const ends = isResponder
+        ? [s.initiatorRefundUnix, ...claims.filter((claim) => claim.moreLock).map((claim) => claim.counterparty.refundTimeUnix)]
+        : isClaiming ? claims.map((claim) => claim.counterparty?.refundTimeUnix) : [];
+      const to = Math.min(...ends.map((end) => end || Infinity), Infinity);
       // The user who started the swap claims on the site. Vase does not know the lock of the other side before that.
       const claimBefore = !isResponder && !isNow && !s.counterparty ? claimCloses(s) : 0;
       return { from, to, isNow, claimBefore: claimBefore * 1000 > now() ? claimBefore : 0 };
