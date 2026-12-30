@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import {
@@ -31,11 +31,7 @@ function memoryStorage() {
 }
 
 async function withVite(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     await fn(server);
   } finally {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { LOTUS_REGTEST, decodeLotusTransaction, verifyLotusSignature } from '@givelotus/nakamoto/lotus';
 import {
   BROWSER_CONNECT_PROTOCOL,
@@ -18,11 +18,7 @@ const COMMITMENT_HEX = 'de9fc7'.padEnd(64, '0');
 const TOKEN_CAIP19 = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, TOKEN_ID);
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');

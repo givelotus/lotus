@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 
 function installMemoryLocalStorage() {
   const store = new Map();
@@ -16,11 +16,7 @@ function installMemoryLocalStorage() {
 }
 
 async function withVite(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const syncMod = await server.ssrLoadModule('/src/account-state-sync.js');
     const envMod = await server.ssrLoadModule('/src/account-wallet-envelope.js');

@@ -12,7 +12,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { chromium, webkit } from 'playwright';
-import { build as viteBuild, createServer as createViteServer } from 'vite';
+import { build as viteBuild } from 'vite';
+import { startVite } from './vite-server.mjs';
 import * as opaque from '@serenity-kit/opaque';
 import { ChronikClient } from '@givelotus/chronik-client';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
@@ -373,11 +374,7 @@ await viteBuild({
   logLevel: 'silent',
 });
 
-viteServer = await createViteServer({
-  configFile: 'vite.live.config.js',
-  server: { middlewareMode: true, hmr: false, watch: null },
-  appType: 'custom',
-});
+viteServer = await startVite();
 
 // Seed ONE legacy unnamed cloud backup (no walletName / no StateCiphertext)
 // using the real account-wallet-envelope module, exactly like an existing user!

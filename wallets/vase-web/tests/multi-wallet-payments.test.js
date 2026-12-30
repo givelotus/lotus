@@ -2,7 +2,7 @@
 // keys, coins, signatures, stored records and history rows.
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { readActivity } from '../src/activity.js';
 import { attachImmatureBalanceTracker } from '../src/immature-balance.js';
 import { mergeWalletHistories, sweepWallet } from '../src/multi-wallet.js';
@@ -13,10 +13,7 @@ const feeRefusal = required => `indexed-fee-too-low required=${required} paid=1 
 const hex = bytes => (typeof bytes === 'string' ? bytes : Buffer.from(bytes).toString('hex'));
 let server, wallets, network, chronik, sdk;
 before(async () => {
-  server = await createServer({
-    configFile: 'vite.live.config.js', appType: 'custom', logLevel: 'error',
-    server: { middlewareMode: true, watch: null, hmr: false },
-  });
+  server = await startVite({ logLevel: 'error' });
   wallets = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
   network = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
   chronik = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');

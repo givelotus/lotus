@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 
-const server = await createServer({
-  configFile: 'vite.live.config.js', server: { middlewareMode: true }, appType: 'custom',
-});
+const server = await startVite();
 const storage = new Map();
 let failLegacyRemoval = false;
 globalThis.localStorage = {

@@ -4,7 +4,7 @@
 // and failure ordering without making network requests.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createServer} from 'vite';
+import { startVite } from './vite-server.mjs';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 // The testnet that the reset replaced. Its backups name one chain instance.
 const profileId='lotus-public-testnet-2';
@@ -16,7 +16,7 @@ const profile=registry.profiles[profileId];
 const anyChain='0'.repeat(64);
 
 test('a passkey from the old testnet cannot restore its backup on the reset network', async t => {
- const server = await createServer({ configFile:'vite.live.config.js', server:{ middlewareMode:true, watch:null, hmr:false }, appType:'custom' });
+ const server = await startVite();
  const originalFetch = globalThis.fetch;
  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
  const storage = new Map();
@@ -103,7 +103,7 @@ test('a passkey from the old testnet cannot restore its backup on the reset netw
 });
 
 test('pre-reset testnet local vault in localStorage never triggers Wallet storage changed trap on new testnet', async t => {
- const server = await createServer({ configFile:'vite.live.config.js', server:{ middlewareMode:true, watch:null, hmr:false }, appType:'custom' });
+ const server = await startVite();
  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
  const storage = new Map();
  Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:{
@@ -168,7 +168,7 @@ function localStorageFixture(){
  return {getItem:k=>all.get(k)??null,setItem:(k,v)=>all.set(k,String(v)),removeItem:k=>all.delete(k),clear:()=>all.clear(),keys:()=>[...all.keys()]};
 }
 test(name+': wallet backup, clean-device restoration and staged rotation preserve identity',async t=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const server=await startVite();
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  Object.defineProperty(globalThis,'localStorage',{value:localStorageFixture(),configurable:true,writable:true});
@@ -501,7 +501,7 @@ test(name+': wallet backup, clean-device restoration and staged rotation preserv
 });
 
 test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and StateCiphertext round-trip/tamper fail closed',async ()=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const server=await startVite();
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  const storage=localStorageFixture();
@@ -640,7 +640,7 @@ test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys
 });
 
 test(name+': multiple named wallets can be backed up, listed with decrypted names, created, and switched cleanly', async()=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const server=await startVite();
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  const storage=localStorageFixture();
