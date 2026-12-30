@@ -1376,6 +1376,7 @@ export async function watchLotusHtlcSpend({
           spendTxid,
           preimageHex,
           spendTxRead,
+          lockTxid: targetTxid,
           ...(error ? { spendTxError: error instanceof Error ? error.message : String(error) } : {}),
         };
       }
@@ -1425,6 +1426,7 @@ export async function watchLotusHtlcSpend({
       spendTxid,
       preimageHex,
       spendTxRead,
+      lockTxid: targetTxid,
       ...(error ? { spendTxError: error instanceof Error ? error.message : String(error) } : {}),
     };
   }
@@ -1456,6 +1458,7 @@ export async function watchLotusHtlcSpend({
           spendTxid,
           preimageHex,
           spendTxRead: true,
+          lockTxid: String(rec.txid).toLowerCase(),
         };
         if (confirmedId && !isTheirs) return res;
         if (confirmedId) confirmedClaim ??= res;
@@ -1468,6 +1471,7 @@ export async function watchLotusHtlcSpend({
           spendTxid,
           preimageHex: null,
           spendTxRead: false,
+          lockTxid: String(rec.txid).toLowerCase(),
           ...(error ? { spendTxError: error instanceof Error ? error.message : String(error) } : {}),
         };
       }
@@ -1487,12 +1491,26 @@ export async function watchLotusHtlcSpend({
       spendTxid,
       preimageHex: null,
       spendTxRead: allReadable,
+      lockTxid: String(first.txid).toLowerCase(),
     };
   }
   const first = spentRecords[0];
   const confirmedId = confirmedSpendTxidOf(first)?.toLowerCase() ?? null;
   const spendTxid = spendTxidOf(first).toLowerCase();
-  return { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex: null, spendTxRead: true };
+  return { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex: null, spendTxRead: true, lockTxid: String(first.txid).toLowerCase() };
+}
+
+/** Who spent a confirmed coin of this wallet, also when that still waits in the mempool. */
+export async function watchLotusCoinSpend(chronik, { txid, vout }) {
+  const root = (await fetchLotusOutputRecord(chronik, txid, vout))?.branches?.[0];
+  if (!root) throw new Error(`Lotus coin ${txid}:${vout} is not on the chain.`);
+  return watchLotusHtlcSpend({ chronik, root, txid, vout });
+}
+
+/** Whether a mined Lotus transaction pays the lock at `root`. */
+export async function paysLotusLock(chronik, { txid, vout, root, amountAtoms }) {
+  const record = await fetchLotusOutputRecord(chronik, txid, vout);
+  return isExclusiveLotusNativeOutput(record, root) && BigInt(record.value) === BigInt(amountAtoms);
 }
 
 /**
@@ -1889,6 +1907,15 @@ export function createForeignChainClient({
     }
     const tx = await getTx(cleanTxid);
     return typeof tx?.hex === 'string' ? tx.hex.trim().toLowerCase() : null;
+  }
+
+  /** Whether a transaction pays exactly `amountSats` to the lock at `address`. */
+  async function paysLock(txid, address, amountSats) {
+    const rawHex = await getRawTxHex(txid);
+    const parsed = parseTransaction(hexToBytes(rawHex ?? ''), info.descriptor);
+    if (!parsed.ok) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
+    const script = bytesToHex(decodeDestinationScript(address, info.descriptor));
+    return parsed.value.outputs.some((out) => out.value === BigInt(amountSats) && bytesToHex(out.scriptPubKey) === script);
   }
 
   /** The blocks until an output of this transaction can be spent: 0, except straight out of a mined block. */
@@ -2492,6 +2519,7 @@ export function createForeignChainClient({
     getTx,
     getRawTxHex,
     blocksUntilSpendable,
+    paysLock,
     watchHtlcLock,
     watchOutpointSpend,
     watchHtlcSpend,

@@ -525,6 +525,8 @@ type ObservedTransfer = NativeTransferRecord & { readonly txStatus?: LotusCoinSt
 
 /** The label History gives a renewal in place of a recipient. */
 export const COIN_RENEWAL_RECIPIENT = "coin-renewal";
+/** The recorded recipient of the lock of a cross-chain swap starts with this. */
+const SWAP_LOCK_LABEL = "htlc:";
 /** A renewal is planned again this many times when the node refuses it for its fee. */
 const RENEWAL_FEE_ATTEMPTS = 3;
 
@@ -2465,39 +2467,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           if (renewal.inputs.some((coin) => claimed.has(outpointKey(coin)))) return undefined;
           const currentOutpoints = new Set(this.coinList.map(outpointKey));
           if (renewal.inputs.some((coin) => !currentOutpoints.has(outpointKey(coin)))) return "stale" as const;
-          const changeIndex = this.state.changeIndex;
-          const tx = this.withResolvedInputSecrets(renewal.inputs, (inputs) =>
-            this.paymentCodec.signPayment({
-              inputs,
-              outputs: [{ value: renewal.outputValue, root: this.rootAt(1, changeIndex) }],
-            })
-          );
-          this.persist({
-            ...this.state,
-            changeIndex: changeIndex + 1,
-            pending: [
-              ...this.state.pending,
-              {
-                txid: tx.txid,
-                raw: tx.raw,
-                inputs: renewal.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
-              },
-            ],
-            sends: [
-              ...this.state.sends,
-              {
-                txid: tx.txid,
-                recipient: COIN_RENEWAL_RECIPIENT,
-                value: renewal.outputValue.toString(),
-                fee: renewal.fee.toString(),
-                recordedAt: Date.now(),
-                purpose: "coin-renewal",
-              },
-            ],
-          });
-          this.inFlight.add(tx.txid);
-          this.markClaims();
-          return tx;
+          return this.signRenewal(renewal.inputs, renewal.outputValue, renewal.fee);
         });
         if (signed === "stale") {
           refreshNeeded = true;
@@ -2577,6 +2547,81 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             lifespan.targetBlockIntervalSeconds
           : undefined,
     };
+  }
+
+  /** Sign and record the spend of `coins` back to a new address of this wallet. Runs under the wallet's lock. */
+  private signRenewal(coins: readonly LotusCoin[], value: bigint, fee: bigint) {
+    const changeIndex = this.state.changeIndex;
+    const tx = this.withResolvedInputSecrets(coins, (inputs) =>
+      this.paymentCodec.signPayment({ inputs, outputs: [{ value, root: this.rootAt(1, changeIndex) }] })
+    );
+    this.persist({
+      ...this.state,
+      changeIndex: changeIndex + 1,
+      pending: [
+        ...this.state.pending,
+        { txid: tx.txid, raw: tx.raw, inputs: coins.map(({ txid, outIdx }) => ({ txid, outIdx })) },
+      ],
+      sends: [
+        ...this.state.sends,
+        {
+          txid: tx.txid,
+          recipient: COIN_RENEWAL_RECIPIENT,
+          value: value.toString(),
+          fee: fee.toString(),
+          recordedAt: Date.now(),
+          purpose: "coin-renewal",
+        },
+      ],
+    });
+    this.inFlight.add(tx.txid);
+    this.markClaims();
+    return tx;
+  }
+
+  /** The largest coin that the recorded lock of a cross-chain swap spends. */
+  swapLockInput(lockTxid: string): { readonly txid: string; readonly vout: number } | undefined {
+    const values = new Map(this.coinList.map((coin) => [outpointKey(coin), coin.value]));
+    const valueOf = (o: Outpoint) => values.get(outpointKey(o)) ?? 0n;
+    const inputs = this.pendingSends().find((send) => send.txid === lockTxid)?.inputs ?? [];
+    const largest = inputs.reduce<Outpoint | undefined>(
+      (best, input) => (best && valueOf(best) >= valueOf(input) ? best : input), undefined);
+    return largest && { txid: largest.txid, vout: largest.outIdx };
+  }
+
+  /** Send the lock of a cross-chain swap again when no node has it. Never once its refund time is over. */
+  async resendSwapLock(lockTxid: string): Promise<void> {
+    await this.finishPending(lockTxid);
+  }
+
+  /** The lock of a cross-chain swap can never be mined any more: its other coins are free. */
+  async forgetSwapLock(lockTxid: string): Promise<void> {
+    await this.exclusive(async () => this.dropPending(lockTxid));
+  }
+
+  /**
+   * Spend `input`, one coin of a swap lock that never got into a block, back to this wallet. Then no
+   * block can take the lock any more. Returns the transaction that spends the coin: this one, or
+   * another payment of the user that already does.
+   */
+  async takeBackSwapLock(lockTxid: string, input: { readonly txid: string; readonly vout: number }): Promise<string> {
+    const key = outpointKey({ txid: input.txid, outIdx: input.vout });
+    const spends = (send: PendingSend) => send.txid !== lockTxid && send.inputs.some((o) => outpointKey(o) === key);
+    await this.finishPending();
+    const { rate } = await this.readPaymentView();
+    const signed = await this.exclusive(async () => {
+      const other = this.state.pending.find(spends);
+      if (other) return other;
+      const coin = this.coinList.find((row) => outpointKey(row) === key);
+      if (!coin) throw new Error(`The coin ${key} of swap lock ${lockTxid} is not in this wallet.`);
+      const plan = planLotusMax([{ ...coin, state: "unspent" }], rate);
+      if (!plan) throw new Error(`The coin ${key} of swap lock ${lockTxid} is worth less than its fee.`);
+      const tx = this.signRenewal([coin], plan.value, plan.fee);
+      this.dropPending(lockTxid);
+      return tx;
+    });
+    if (this.inFlight.has(signed.txid)) await this.broadcastSigned(signed, undefined);
+    return signed.txid;
   }
 
   private unspentCoins(coins: readonly LotusCoin[], except: ReadonlySet<string>): LotusCoin[] {
@@ -3488,7 +3533,12 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return { coins: [...parsedCoins.values()], pendingRoots };
   }
 
-  private async finishPending(): Promise<void> {
+  /**
+   * Ask the node about every recorded send, and send again what it lacks. The lock of a cross-chain
+   * swap is sent again only by name (`swapLock`): once the refund time is over the other side can have
+   * their own coins back, and would take ours too. Only the check of the swaps knows that time.
+   */
+  private async finishPending(swapLock?: string): Promise<void> {
     let unresolved: NativeTransactionSubmissionError | undefined;
     const pending = await this.exclusive(async () => this.state.pending);
     for (const send of pending) {
@@ -3500,6 +3550,10 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           continue;
         }
         if (state === "pending") continue;
+        const isSwapLock = this.state.sends.some(
+          (row) => row.txid === send.txid && row.recipient.startsWith(SWAP_LOCK_LABEL)
+        );
+        if (isSwapLock && send.txid !== swapLock) continue;
         try {
           await this.indexer.broadcast(send.raw, send.txid);
         } catch (reason) {

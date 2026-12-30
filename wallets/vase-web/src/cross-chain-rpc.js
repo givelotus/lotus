@@ -85,7 +85,9 @@ import {
   extractPreimageFromTx,
   inspectLotusHtlcLock,
   lotusCoinSafeUntil,
+  paysLotusLock,
   readLotusTipInfo,
+  watchLotusCoinSpend,
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
 
@@ -914,6 +916,7 @@ async function inspectHtlcLockAndSpendOnChain({
           spendTxid: spend.spendTxid ?? null,
           preimageHex: spend.preimageHex ?? null,
           spendTxRead: spend.spendTxRead === true,
+          lockTxid: spend.lockTxid,
           ...(spend.spendTxError ? { spendTxError: spend.spendTxError } : {}),
         };
       }
@@ -928,7 +931,7 @@ async function inspectHtlcLockAndSpendOnChain({
         return null;
       });
       if (inspected?.found && inspected.utxo) {
-        return { unspent: true, spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+        return { unspent: true, spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false, lockTxid: inspected.utxo.txid, lockMined: inspected.utxo.height > 0 };
       }
     }
     return {
@@ -992,6 +995,8 @@ async function inspectHtlcLockAndSpendOnChain({
         spendTxid: null,
         preimageHex: null,
         spendTxRead: false,
+        lockTxid: lockCheck.utxo.txid,
+        lockMined: lockCheck.utxo.confirmed,
         ...(watchError && !isSavedLock ? { error: watchError } : {}),
       };
     }
@@ -1866,7 +1871,11 @@ export async function refundExpiredSwaps({
         lotusHtlcHandler,
       });
       // Our lock never got to the node: the Lotus wallet sends what it signed again, and a later check finds it.
-      if (lockChain === 'lotus' && !seen.unspent && !seen.spent && !seen.error) await wallet?.getBalance?.().catch(() => {});
+      // Not once the refund time is over: then the other side could take it, with their own coins back already.
+      if (lockChain === 'lotus' && lockTxid && wallet?.resendSwapLock && !seen.unspent && !seen.spent && !seen.error) {
+        const clock = await readChainLockClock({ chain: lockChain, makeForeignClient, lotusChronik: chronik, lotusHtlcHandler }).catch(() => null);
+        if (clock?.medianTimePast < refundTimeUnix) await wallet.resendSwapLock(lockTxid).catch(() => {});
+      }
       // The server that showed the secret once can be down when our claim has to go out.
       const isUnclear = !seen.unspent && !(seen.spent && seen.spendTxRead);
       return isUnclear && swap.publicPreimageHex && swap.state !== 'refunded'
@@ -1959,18 +1968,27 @@ export async function refundExpiredSwaps({
       return isDone;
     };
     /**
-     * The refund time is over, and our lock on a Bitcoin chain is not there: the server lost it, or its fee is
-     * too low. The other side can keep a copy, and mine it with their claim once their own coins are back. So
-     * one of its coins goes back to us, and then no block takes the lock any more. False when it is there.
+     * The refund time is over, and our lock is not there under its txid: the server lost it, or its fee is too
+     * low. The other side can keep a copy, and mine it with their claim once their own coins are back. So one of
+     * its coins goes back to us, and then no block takes the lock any more. What that coin does decides, and not
+     * the address of the lock: anyone can send a coin of the same amount there. False when the lock is there.
      */
-    const takeBackLockThatNeverCame = async ({ spent, unspent, error }) => {
-      const { lockInput } = swap;
-      if (spent || unspent || error || lockChain === 'lotus' || !lockInput || swap.state === 'claimed') return false;
-      const client = makeForeignClient(lockChain);
-      const input = await client.watchOutpointSpend({ txid: lockInput.txid, vout: lockInput.vout });
-      if (input.spent && (!input.spendTxid || input.spendTxid === lockTxid)) return false;
+    const takeBackLockThatNeverCame = async ({ unspent, error, lockTxid: foundTxid, lockMined }) => {
+      const isLotus = lockChain === 'lotus';
+      const lockInput = swap.lockInput ?? (isLotus && lockTxid ? wallet?.swapLockInput?.(lockTxid) : null);
+      if (!lockInput || !lockTxid || foundTxid === lockTxid || error || swap.state === 'claimed') return false;
+      const client = isLotus ? null : makeForeignClient(lockChain);
+      const input = isLotus ? await watchLotusCoinSpend(chronik, lockInput) : await client.watchOutpointSpend({ txid: lockInput.txid, vout: lockInput.vout });
       if (input.spent) {
-        // Our own transaction, this one or another payment of the user. In a block, it ends the swap.
+        if (!input.spendTxid || input.spendTxid === lockTxid) return false;
+        // Our lock can be mined under another txid. Otherwise it is our own transaction: this one, or a payment.
+        const isLock = isLotus
+          ? await paysLotusLock(chronik, { txid: input.spendTxid, vout: lockVout, root: lockRoot, amountAtoms: swap.amountAtoms })
+          : await client.paysLock(input.spendTxid, lockAddr, swap.amountAtoms);
+        if (isLock) return false;
+        if (input.confirmed) await wallet?.forgetSwapLock?.(lockTxid);
+        // The lock can never come. A coin of somebody else at its address is refunded like any lock.
+        if (input.confirmed && unspent && lockMined) return false;
         if (input.confirmed !== (swap.state === 'refunded')) {
           trySaveSwapState(
             swap.swapId,
@@ -1981,17 +1999,24 @@ export async function refundExpiredSwaps({
         }
         return true;
       }
-      const localKey = resolveWalletSigningKey(seed, lockChain, swap.swapId, walletNetwork, swap.senderPubkeyHex);
-      const feeAt = (feeRateSatPerVbyte) => computeForeignHtlcFee({
-        chain: lockChain, network: walletNetwork, txKind: 'lock', hasChange: false, feeRateSatPerVbyte, spentValueSats: lockInput.valueSats,
-      });
-      const { txid } = await sendWithEnoughFee(feeAt, await client.getFeeRate().catch(() => undefined), async ({ feeSats }) => {
-        const signed = buildAndSignLockInputReturnTx({
-          chain: lockChain, network: walletNetwork, lockInput, senderSecretKey: localKey.secretKey, destinationAddress: localKey.address, feeSats,
+      const send = async () => {
+        if (isLotus) {
+          if (!wallet?.takeBackSwapLock) throw new WalletConnectError('invalid_request', 'No Lotus wallet is available to take back the coins of the lock.');
+          return { txid: broadcast ? await wallet.takeBackSwapLock(lockTxid, lockInput) : null };
+        }
+        const localKey = resolveWalletSigningKey(seed, lockChain, swap.swapId, walletNetwork, swap.senderPubkeyHex);
+        const feeAt = (feeRateSatPerVbyte) => computeForeignHtlcFee({
+          chain: lockChain, network: walletNetwork, txKind: 'lock', hasChange: false, feeRateSatPerVbyte, spentValueSats: lockInput.valueSats,
         });
-        if (broadcast) await client.broadcastTx(signed.rawTxHex);
-        return signed;
-      });
+        return sendWithEnoughFee(feeAt, await client.getFeeRate().catch(() => undefined), async ({ feeSats }) => {
+          const signed = buildAndSignLockInputReturnTx({
+            chain: lockChain, network: walletNetwork, lockInput, senderSecretKey: localKey.secretKey, destinationAddress: localKey.address, feeSats,
+          });
+          if (broadcast) await client.broadcastTx(signed.rawTxHex);
+          return signed;
+        });
+      };
+      const { txid } = await send();
       if (broadcast) {
         trySaveSwapState(swap.swapId, refundableState, { refundTxid: null, pendingRefundTxid: txid }, { storage, onSaveError });
       }
@@ -2238,7 +2263,7 @@ export async function refundExpiredSwaps({
                 if (typeof onError === 'function') onError(entry);
               }
               return;
-            } else if (ownOnChainChecked.spent || !swap.lockInput) {
+            } else if (ownOnChainChecked.spent && ownOnChainChecked.lockTxid === lockTxid) {
               return;
             }
           }
@@ -2569,6 +2594,8 @@ export async function refundExpiredSwaps({
 
     const isSettled = await inTime('swap', settleFirstLock);
     const settled = getSwapRecord(swap.swapId, { storage }) ?? swap;
+    // We have their coins. When a reorg undid our lock, the wallet does not keep its coins reserved for ever.
+    if (settled.state === 'claimed' && lockChain === 'lotus' && lockTxid) await wallet?.resendSwapLock?.(lockTxid).catch(() => {});
     // The server of our own lock shows it unspent, but Vase knows the secret already: that server can be
     // behind, and the other side can still have our coins. The claim does not wait for it.
     const isBehind = settled.state === 'responder_locked' && Boolean(settled.publicPreimageHex);
@@ -3283,12 +3310,14 @@ export async function handleCrossChainRpcRequest(
         let persistedBeforeBroadcast = false;
         const onSigned = async (signed) => {
           const signedVout = signed?.vout ?? 0;
+          const lockInput = wallet?.swapLockInput?.(signed.txid);
           persistLockRecord({
             lockTxid: signed.txid,
             lockVout: signedVout,
             lockId: signed.lockId ?? `${signed.txid}:${signedVout}`,
             lockAddressOrRoot: compiled.root,
             scriptHex: undefined,
+            lockInput,
           });
           persistedBeforeBroadcast = true;
         };
