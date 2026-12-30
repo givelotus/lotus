@@ -1,4 +1,4 @@
-import { object, type Json, type ObjectValue } from './client.js';
+import { ApiError, object, type Client, type Json, type ObjectValue } from './client.js';
 import { nativeTicker } from './network-base.js';
 import { mempoolCloudElement } from './mempool-cloud.js';
 
@@ -392,9 +392,41 @@ export function setBlockReward(root: ParentNode, blockId: string, totals: Json |
   else return;
   for (const cell of Array.from(root.querySelectorAll<HTMLElement>('[data-reward-for]'))) {
     if (cell.dataset.rewardFor !== blockId) continue;
-    cell.textContent = text;
+    const [amount, unit] = text.split(' ');
+    cell.replaceChildren(amount!, ...(unit ? [wideOnly(' ' + unit)] : []));
     cell.title = title;
   }
+}
+
+/** A block hash that keeps its end when space is short: every block hash starts with zeros. */
+function tailHash(id: string): HTMLElement {
+  const code = node('code');
+  code.className = 'tail-hash';
+  code.title = id;
+  const start = node('span', id.slice(0, -8));
+  start.className = 'tail-hash__start';
+  code.append(start, node('span', id.slice(-8)));
+  return code;
+}
+
+function wideOnly(text: string): HTMLElement {
+  const part = node('span', text);
+  part.className = 'wide-only';
+  return part;
+}
+
+/** "2026-12-29 19:05:04"; a phone leaves out the year and the seconds. */
+function timeCell(time: string): HTMLElement {
+  const cell = node('td');
+  cell.append(wideOnly(time.slice(0, 5)), time.slice(5, 16), wideOnly(time.slice(16)));
+  return cell;
+}
+
+function ageCell(time: Json | undefined): HTMLElement {
+  const cell = node('td'), age = formatRelativeAge(time);
+  if (age.endsWith(' ago')) cell.append(age.slice(0, -4), wideOnly(' ago'));
+  else cell.textContent = age;
+  return cell;
 }
 
 function blockTableRow(block: ObjectValue) {
@@ -405,13 +437,12 @@ function blockTableRow(block: ObjectValue) {
   anchor.setAttribute('aria-label', 'Block ' + String(block.height));
   height.append(anchor);
   const hashCell = node('td');
-  const code = node('code', id);
-  code.title = id;
-  hashCell.append(copyableWrap(code, id, 'block hash'));
+  hashCell.append(copyableWrap(tailHash(id), id, 'block hash'));
   const reward = node('td', '—');
   reward.dataset.rewardFor = id;
-  row.append(height, node('td', formatRelativeAge(block.time)), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
-    node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  row.append(height, ageCell(block.time), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
+    timeCell(blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  (row.children[1] as HTMLElement).title = blockTime(block.time);
   setBlockReward(row, id, block.totals);
   return row;
 }
@@ -448,7 +479,7 @@ function blockRows(items: ObjectValue[]) {
   table.setAttribute('aria-label', 'Blocks');
   const head = node('thead');
   const headings = node('tr');
-  for (const label of ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
+  for (const label of ['Height', 'Age', 'Txs', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
     const cell = node('th', label);
     cell.setAttribute('scope', 'col');
     headings.append(cell);
@@ -473,6 +504,7 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   const loc = object(transaction.location);
   const index = String(loc.tx_index);
   const isCoinbase = index === '0';
+  // The row's link opens the transaction; the column only has to tell rows apart.
   const label = isCoinbase ? (String(loc.height) === '0' ? 'Genesis transaction' : 'Block reward transaction') : 'Transaction ' + index;
   const id = String(transaction.txid);
   const txHref = '/transactions/by-id/' + id;
@@ -494,15 +526,10 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   labelCell.className = 'tx-col-label';
   const labelWrap = node('div');
   labelWrap.className = 'tx-label-cell';
-  if (options?.showBlockColumn) {
-    const compactLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
-    compactLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
-    compactLink.setAttribute('aria-label', label);
-    labelWrap.append(compactLink);
-  } else {
-    labelWrap.append(link(txHref, label));
-    if (isCoinbase) labelWrap.append(txBadge('Coinbase', 'coinbase'));
-  }
+  const typeLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
+  typeLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
+  typeLink.setAttribute('aria-label', label);
+  labelWrap.append(typeLink);
   labelCell.append(labelWrap);
   cells.push(labelCell);
 
@@ -522,14 +549,9 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   sizeCell.className = 'tx-col-size';
   cells.push(sizeCell);
 
-  const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
-    ? transaction.accounting as ObjectValue
-    : undefined;
-  let feeText = '—';
-  if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
-    feeText = nativeAmount(acct.fee_atoms);
-  }
-  const feeCell = node('td', feeText);
+  // A coinbase transaction pays no fee. The list leaves the others out: `fillFees` reads them.
+  const feeCell = node('td', isCoinbase ? '' : '…');
+  if (!isCoinbase) feeCell.dataset.feeFor = id;
   feeCell.className = 'tx-col-fee';
   cells.push(feeCell);
 
@@ -555,11 +577,11 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   const columns: [string, string][] = [];
   if (options?.showBlockColumn) columns.push(['Block', 'tx-col-block']);
   columns.push(
-    [options?.showBlockColumn ? 'Type' : 'Transaction', 'tx-col-label'],
-    ['Transaction ID', 'tx-col-id'],
+    ['No.', 'tx-col-label'],
+    ['TxID', 'tx-col-id'],
     ['In / Out', 'tx-col-io'],
     ['Size', 'tx-col-size'],
-    ['Fee', 'tx-col-fee'],
+    ['Fee (' + nativeTicker() + ')', 'tx-col-fee'],
   );
 
   const head = node('thead');
@@ -576,6 +598,55 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   table.append(head, body);
   appendTransactionRows(table, items, options);
   return table;
+}
+
+/**
+ * Reads the fee of each listed transaction once its row is on the screen, one at a
+ * time: the block's list has no fees, and the node serves one detailed read at a time.
+ * A fee never changes, so it is read from the chain as it is now. Tied to the list's
+ * snapshot, every read after a new block would be refused.
+ */
+export function fillFees(table: HTMLElement, client: Pick<Client, 'request'>, signal: AbortSignal, pauseMs = 1000): void {
+  const waiting = new Map<Element, string>(), queue: Element[] = [];
+  let running = false;
+  const show = (cell: Element, text: string) => { waiting.delete(cell); cell.textContent = text; };
+  const read = async (id: string, retry = true): Promise<string> => {
+    try {
+      const { data } = await client.request('/transactions/by-id/' + id, signal);
+      const fee = data.totals === undefined ? null : object(data.totals).fee_atoms;
+      return typeof fee === 'string' ? nativeAmount(fee).split(' ')[0]! : '—';
+    } catch (error) {
+      // A new block can interrupt the read, and the node can be busy.
+      if (!retry || signal.aborted || !(error instanceof ApiError && [409, 503].includes(error.status))) return '—';
+      await new Promise(resolve => setTimeout(resolve, pauseMs));
+      return signal.aborted ? '—' : read(id, false);
+    }
+  };
+  const run = async () => {
+    if (running) return;
+    running = true;
+    for (let cell = queue.shift(); cell && !signal.aborted; cell = queue.shift()) show(cell, await read(waiting.get(cell)!));
+    running = false;
+  };
+  const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      seen!.unobserve(entry.target);
+      queue.push(entry.target);
+    }
+    void run();
+  }) : null;
+  for (const cell of Array.from(table.querySelectorAll<HTMLElement>('[data-fee-for]'))) {
+    waiting.set(cell, cell.dataset.feeFor!);
+    delete cell.dataset.feeFor; // a later page does not ask again
+    if (seen) seen.observe(cell); else queue.push(cell);
+  }
+  // The rows can outlive the page load that filled them.
+  signal.addEventListener('abort', () => {
+    seen?.disconnect();
+    for (const cell of [...waiting.keys()]) show(cell, '—');
+  }, { once: true });
+  void run();
 }
 
 /** The state of a transaction that is in no block. */

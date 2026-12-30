@@ -11,13 +11,13 @@ import { ValidationError, parseBranchForm } from '~/utils/legacy-render';
 import { transactionStatusLabel } from '~~/src/records';
 import { grouped } from '~/utils/coin-facts';
 
-useHead({ title: 'Branch inspector · Lotus Explorer' });
+useHead({ title: 'Branch search · Lotus Explorer' });
 const route = useRoute();
 const router = useRouter();
 const explorer = useExplorer();
 
 const roots = ref(typeof route.query.root === 'string' ? route.query.root : '');
-const positions = ref('[]');
+const positions = ref('');
 const unspent = ref(route.query.unspent === '1');
 const includeBurn = ref(true);
 const sampling = ref(false);
@@ -94,7 +94,7 @@ function submit() {
 
 async function trySample() {
   sampling.value = true;
-  explorer.setNotice({ message: 'Finding latest block coinbase branch…', error: false });
+  explorer.setNotice({ message: 'Finding the latest block reward…', error: false });
   const controller = new AbortController();
   try {
     const view = new PinnedView(explorer.requireClient(), controller.signal);
@@ -110,7 +110,7 @@ async function trySample() {
     const sampleRoot = typeof branches[0] === 'string' ? hash(branches[0]) : '';
     if (!sampleRoot) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
     roots.value = sampleRoot;
-    positions.value = '[]';
+    positions.value = '';
     explorer.setNotice(null);
     void router.replace({ path: '/branches', query: { root: sampleRoot, ...(unspent.value ? { unspent: '1' } : {}) } });
   } catch (error) {
@@ -123,37 +123,35 @@ async function trySample() {
 
 <template>
   <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Branch inspector</h2>
+    <h2 class="explorer-page__title">Branch search</h2>
+    <p class="explorer-muted">A branch is one way to spend a coin. An ordinary address has one branch, a contract can have several. Search lists every coin that has a branch.</p>
     <UiCard class="explorer-panel" bordered flat>
       <form class="branch-form" data-testid="branch-form" @submit.prevent="submit">
         <UiInput
           v-model="roots"
           type="textarea"
           :rows="2"
-          label="Lotus address or 64-hex branch root (whitespace separated for multiple)"
-          placeholder="Paste a txpi1… / xpi1… address or 64-hex branch root"
+          label="Address or branch ID (for several, one on each line)"
+          :placeholder="explorer.addressFormat.hrp + '1… or 64 hex digits'"
           hide-bottom-space
         />
         <UiInput
           v-model="positions"
           type="textarea"
           :rows="2"
-          label='Position predicates (AND): [{"position":0,"roots":["64 lowercase hex"]}] (numeric or string position)'
+          label="Position in the contract (optional; 0 is the first branch)"
+          placeholder='[{"position": 0, "roots": ["branch ID"]}]'
           hide-bottom-space
         />
-        <p class="explorer-muted">Roots use the active network's hex order. Each path is an ordered list of zero-based branch positions.</p>
-        <div class="branch-options">
-          <UiCheckbox v-model="unspent" label="Unspent only" />
-          <UiCheckbox v-model="includeBurn" label="Include burns in history" :disabled="unspent" />
-        </div>
         <div class="branch-actions">
-          <UiButton type="submit" color="primary" unelevated rounded no-caps label="Query branch index" />
-          <UiButton outline rounded no-caps :loading="sampling" :disabled="sampling" label="Try latest block coinbase" @click="trySample" />
+          <UiCheckbox v-model="unspent" label="Unspent only" />
+          <UiCheckbox v-model="includeBurn" label="Include burned coins" :disabled="unspent" />
+          <UiButton type="submit" color="primary" unelevated rounded no-caps label="Search" />
+          <UiButton outline rounded no-caps :loading="sampling" :disabled="sampling" label="Try the latest block reward" @click="trySample" />
         </div>
       </form>
     </UiCard>
-    <LotusEmptyState v-if="!shown" title="Query the branch index to see matching outputs." />
-    <template v-else>
+    <template v-if="shown">
       <UiCard v-if="summary.length" class="explorer-panel" bordered flat><FactList :facts="summary" /></UiCard>
       <LotusEmptyState v-if="!groups.length" title="No outputs match." />
       <UiCard v-for="group in groups" :key="group.title" class="explorer-panel" bordered flat>

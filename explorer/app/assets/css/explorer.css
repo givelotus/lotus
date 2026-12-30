@@ -189,9 +189,9 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .address-hero__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .address-hero .lotus-payment-qr svg { inline-size: 100%; block-size: 100%; }
 
-.branch-form { display: grid; gap: .8rem; }
-@media (min-width: 60rem) { .branch-form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; } .branch-form > .explorer-muted { grid-column: 1 / -1; } }
-.branch-options, .branch-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
+.branch-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: .6rem 1rem; }
+@media (min-width: 48rem) { .branch-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } .branch-actions { grid-column: 1 / -1; } }
+.branch-actions { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; align-items: center; }
 
 .explorer-footer {
   display: flex;
@@ -285,7 +285,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 
 /* Pages of one record use the width of the screen: facts and coins sit side by
  * side in as many columns as fit, hashes in full. */
-.explorer-main:has(.record-page) { max-inline-size: 114rem; }
+.explorer-main:has(.record-page, .explorer-page--wide) { max-inline-size: 114rem; }
 .facts { margin: 0; min-inline-size: 0; }
 .facts dt { color: var(--ui-ink-muted); font-size: .8rem; }
 .facts dd { margin: 0; min-inline-size: 0; overflow-wrap: anywhere; }
@@ -347,3 +347,30 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 /* The page of one chart: a way back, the graph and all its values. */
 .chart-page__back { justify-self: start; display: inline-flex; align-items: center; min-block-size: 44px; margin-block-end: -.9rem; color: var(--ui-accent-text); font-weight: 600; text-decoration: none; }
 .chart-page__back:hover { text-decoration: underline; }
+
+/* Lists of blocks and transactions: one line each, on a phone too. */
+.tail-hash { display: flex; min-inline-size: 0; white-space: nowrap; }
+.tail-hash__start { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+.block-page.explorer-panel { padding: 0; }
+.block-page.explorer-panel .lotus-table-wrap { border: 0; }
+.block-page.explorer-panel .lotus-table__th, .block-page.explorer-panel .lotus-table__td { padding: .4rem .9rem; }
+.block-page.explorer-panel .lotus-table__td:last-child { inline-size: 45%; max-inline-size: 0; }
+.block-page.explorer-panel .lotus-table__td { white-space: nowrap; }
+.block-page .explorer-more { padding-block: .6rem; }
+@media (max-width: 34rem) {
+  .wide-only { display: none; }
+  .block-page.explorer-panel .lotus-table__th, .block-page.explorer-panel .lotus-table__td { padding: .4rem .35rem; font-size: .8rem; }
+  .block-page.explorer-panel .lotus-table__th { font-size: .68rem; }
+  .block-page.explorer-panel .lotus-table__td:last-child { inline-size: auto; max-inline-size: none; }
+  .block-page.explorer-panel .tail-hash__start { display: none; }
+  .block-page.explorer-panel .lotus-table__td a { display: flex; align-items: center; justify-content: inherit; min-block-size: 24px; }
+  .block-page.explorer-panel .lotus-table__td:first-child a { justify-content: end; }
+}
+
+/* On a wide screen the latest blocks stand beside the charts and figures. */
+@media (min-width: 100rem) {
+  .overview-page { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .overview-page > * { grid-column: 1 / -1; }
+  .overview-page > :is(.block-charts, .overview-panels) { grid-column: 1; }
+  .overview-page > .latest-blocks { grid-column: 2; grid-row: 4 / span 2; }
+}

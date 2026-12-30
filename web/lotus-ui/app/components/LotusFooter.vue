@@ -21,11 +21,14 @@ withDefaults(
   <footer class="lotus-footer">
     <div class="lotus-footer__inner">
       <div class="lotus-footer__top">
-        <div class="lotus-footer__brand-col">
+        <div class="lotus-footer__brand-row">
           <slot name="brand">
             <div class="lotus-footer__brand">{{ brand }}</div>
           </slot>
           <p v-if="tagline" class="lotus-footer__tagline">{{ tagline }}</p>
+          <div v-if="$slots.default" class="lotus-footer__extra">
+            <slot />
+          </div>
         </div>
 
         <div v-if="columns.length > 0" class="lotus-footer__columns">
@@ -51,11 +54,7 @@ withDefaults(
         </div>
       </div>
 
-      <div v-if="$slots.default" class="lotus-footer__extra">
-        <slot />
-      </div>
-
-      <div class="lotus-footer__bottom">
+      <div v-if="copyright || $slots.bottom" class="lotus-footer__bottom">
         <slot name="bottom">
           <p v-if="copyright" class="lotus-footer__copyright">{{ copyright }}</p>
         </slot>
@@ -76,16 +75,28 @@ withDefaults(
 .lotus-footer__inner {
   width: min(92%, 78rem);
   margin: 0 auto;
-  padding: var(--lotus-space-10, 2.5rem) 0 var(--lotus-space-8, 2rem);
+  padding: var(--lotus-space-5, 1.25rem) 0;
   display: flex;
   flex-direction: column;
-  gap: var(--lotus-space-8, 2rem);
+  gap: var(--lotus-space-4, 1rem);
 }
 
 .lotus-footer__top {
   display: grid;
-  grid-template-columns: minmax(14rem, 1.2fr) 2fr;
-  gap: var(--lotus-space-8, 2rem);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--lotus-space-4, 1rem);
+}
+
+/* One line above the links, so the links get the full width. */
+.lotus-footer__brand-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--lotus-space-2, 0.5rem) var(--lotus-space-5, 1.25rem);
+}
+
+.lotus-footer__extra {
+  margin-inline-start: auto;
 }
 
 .lotus-footer__brand {
@@ -96,20 +107,20 @@ withDefaults(
 }
 
 .lotus-footer__tagline {
-  margin: var(--lotus-space-2, 0.5rem) 0 0;
-  max-width: 24rem;
+  margin: 0;
+  flex: 1 1 18rem;
   font-size: var(--lotus-text-sm, 0.875rem);
   color: var(--lotus-ink-muted, #62586a);
 }
 
 .lotus-footer__columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
-  gap: var(--lotus-space-6, 1.5rem);
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--lotus-space-4, 1rem) var(--lotus-space-5, 1.25rem);
 }
 
 .lotus-footer__col-title {
-  margin: 0 0 var(--lotus-space-3, 0.75rem);
+  margin: 0 0 var(--lotus-space-2, 0.5rem);
   font-size: var(--lotus-text-xs, 0.75rem);
   font-weight: var(--lotus-weight-bold, 700);
   letter-spacing: 0.05em;
@@ -123,10 +134,11 @@ withDefaults(
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--lotus-space-2, 0.5rem);
 }
 
 .lotus-footer__link {
+  display: inline-block;
+  padding-block: 0.15rem;
   color: var(--lotus-ink-secondary, #4b4252);
   text-decoration: none;
   font-size: var(--lotus-text-sm, 0.875rem);
@@ -144,7 +156,7 @@ withDefaults(
 }
 
 .lotus-footer__bottom {
-  padding-top: var(--lotus-space-5, 1.25rem);
+  padding-top: var(--lotus-space-3, 0.75rem);
   border-top: 1px solid var(--lotus-border, #ddd5e0);
   font-size: var(--lotus-text-xs, 0.75rem);
   color: var(--lotus-ink-muted, #62586a);
@@ -155,8 +167,27 @@ withDefaults(
 }
 
 @media (max-width: 720px) {
-  .lotus-footer__top {
-    grid-template-columns: 1fr;
+  /* On a phone each group is a line of links that wraps, not a tall column. */
+  .lotus-footer__columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--lotus-space-3, 0.75rem);
+  }
+
+  .lotus-footer__col-title {
+    margin-bottom: 0;
+  }
+
+  .lotus-footer__links {
+    flex-flow: row wrap;
+    column-gap: var(--lotus-space-4, 1rem);
+  }
+
+  .lotus-footer__link {
+    padding-block: 0.25rem;
+  }
+
+  .lotus-footer__extra {
+    margin-inline-start: 0;
   }
 }
 </style>

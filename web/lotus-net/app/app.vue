@@ -509,9 +509,9 @@ const footerColumns = computed(() => [
 }
 
 .footer-locale {
-  display: grid;
-  gap: .35rem;
-  margin-block-start: 1rem;
+  display: flex;
+  align-items: center;
+  gap: .6rem;
   max-inline-size: 100%;
 }
 
