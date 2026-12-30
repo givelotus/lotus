@@ -140,6 +140,8 @@ const MIME = {
 };
 let viteServer;
 let ledger;
+/** Set to hold back what the chain answers, until its release. */
+let held;
 let httpServer;
 let origin;
 
@@ -156,6 +158,7 @@ const handler = async (req, res) => {
   if (chronikPath !== null) {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
+    await held?.release.promise;
     const answer = await ledger.answer(req.method, chronikPath, url.search, Buffer.concat(chunks));
     res.writeHead(answer.status, {
       'content-type': answer.type ?? 'application/x-protobuf',
@@ -636,11 +639,34 @@ try {
   console.log('  ✓ 100 of 110 can be sent, 110 cannot');
 
   console.log('QA Step 9: Two payments one after the other, before the first confirms');
-  const payNow = async (amount) => {
+  /** Clicks Pay while a refresh of the balance is held back, and only then lets the refresh finish. */
+  const payDuringRefresh = async (pay) => {
+    const before = ledger.payments.length;
+    const refresh = pageB.getByRole('button', { name: 'Refresh balance', exact: true });
+    await pay.click({ trial: true }); // Waits until Pay is ready, without clicking.
+    // The wallet also refreshes by itself. If a silent refresh is under way, the click does nothing: let it end and try again.
+    for (let i = 0; i < 20 && (!held || await pay.isEnabled()); i += 1) {
+      held?.release.resolve();
+      await pageB.waitForTimeout(250);
+      held = { release: Promise.withResolvers() };
+      await refresh.evaluate(element => element.click());
+    }
+    // A click that lands now must not vanish: the button is off, and a waiting click goes through once.
+    assert.equal(await pay.isDisabled(), true, 'Pay shows that it is not ready');
+    const { x, y, width, height } = await pay.boundingBox();
+    await pageB.mouse.click(x + width / 2, y + height / 2);
+    const clicked = pay.click();
+    assert.equal(await pageB.getByRole('button', { name: 'Pay again', exact: true }).count(), 0);
+    assert.equal(ledger.payments.length, before);
+    held.release.resolve();
+    held = undefined;
+    await clicked;
+  };
+  const payNow = async (amount, click = pay => pay.click()) => {
     const before = ledger.payments.length;
     await composePayment(pageB, recipient, amount);
     await sendButton.click();
-    await pageB.getByRole('button', { name: /^Pay / }).last().click();
+    await click(pageB.getByRole('button', { name: /^Pay / }).last());
     await pageB.locator('.receipt-status, [role="status"]').first().waitFor({ timeout: 30000 });
     for (let i = 0; i < 60 && ledger.payments.length === before; i += 1) await pageB.waitForTimeout(250);
     assert.equal(ledger.payments.length, before + 1);
@@ -654,9 +680,10 @@ try {
   assert.ok(receipt.includes(String(Number(first.fee) / 1e6)), `the receipt shows the fee of ${first.fee}`);
   const deposits = ['Received|Confirmed|+35 XPI', 'Received|Confirmed|+35 XPI', 'Received|Confirmed|+40 XPI'];
   await untilRows(pageB, ['Sent|Unconfirmed|\u221260 XPI', ...deposits]);
-  const second = await payNow('45');
+  const second = await payNow('45', payDuringRefresh);
   assert.equal(second.sent, 45_000_000n);
   await untilRows(pageB, ['Sent|Unconfirmed|\u221245 XPI', 'Sent|Unconfirmed|\u221260 XPI', ...deposits]);
+  assert.equal(ledger.payments.length, 2, 'the click during the refresh paid once');
   if (process.env.OUT) await pageB.screenshot({ path: join(process.env.OUT, `${browser.browserType().name()}-history.png`) });
   ledger.mine();
   await reopen();
