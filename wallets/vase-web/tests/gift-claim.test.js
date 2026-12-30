@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 
@@ -33,12 +33,7 @@ function makeMemoryStorage() {
 }
 
 async function withViteModules(fn, define = {}) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    define,
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite({ define });
   try {
     const giftMod = await server.ssrLoadModule('/src/gift-claim.js');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');

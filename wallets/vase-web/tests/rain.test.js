@@ -1,15 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const rainMod = await server.ssrLoadModule('/src/rain.js');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');

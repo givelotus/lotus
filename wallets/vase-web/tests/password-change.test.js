@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 
 function makeLocalStorage() {
   const map = new Map();
@@ -18,12 +18,7 @@ function makeLocalStorage() {
 test('changeVaultPassword re-encrypts local vault in place and preserves exact seed', async () => {
   const prevStorage = globalThis.localStorage;
   globalThis.localStorage = makeLocalStorage();
-  const vite = await createServer({
-    root: new URL('..', import.meta.url).pathname,
-    configFile: new URL('../vite.live.config.js', import.meta.url).pathname,
-    server: { middlewareMode: true, hmr: false },
-    logLevel: 'silent',
-  });
+  const vite = await startVite({ logLevel: 'silent' });
   try {
     const vault = await vite.ssrLoadModule('/src/vault.js');
     const checkpoint = 'a'.repeat(64);

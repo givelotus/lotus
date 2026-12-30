@@ -1,8 +1,7 @@
 // Isolated component regression: the actual LiveWallet mounts while an account
 // opening action owns the busy flag. No network, funds, or real wallet material.
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { chromium } from 'playwright';
 
 const syntheticWallet = {
@@ -42,12 +41,7 @@ const syntheticWallet = {
     });
   },
 };
-const server=await createServer({
-  configFile:resolve('vite.live.config.js'),
-  plugins:[syntheticWallet],
-  optimizeDeps:{include:['vue']},
-  server:{host:'127.0.0.1',port:0},
-});
+const server=await startVite({ plugins:[syntheticWallet], server:{ middlewareMode:false, host:'127.0.0.1', port:0 } });
 await server.listen();
 const browser=await chromium.launch({executablePath:process.env.VASE_CHROMIUM_PATH||undefined});
 try {
