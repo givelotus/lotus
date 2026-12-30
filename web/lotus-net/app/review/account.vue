@@ -1675,24 +1675,11 @@ async function changeSponsorRecognition(show) {
           </div>
         </template>
 
-        <details v-if="mode === 'signin'" class="auth-disclosure">
-          <summary>{{ t('citizensAuth.helpDisclosure') }}</summary>
-          <div class="auth-disclosure-body">
-            <button
-              class="auth-secondary-btn"
-              type="button"
-              :disabled="busy"
-              @click="switchMode('recover')"
-            >{{ t('citizensAuth.forgotPassword') }}</button>
-            <button
-              v-if="!mailboxEnrollment"
-              class="auth-secondary-btn"
-              type="button"
-              :disabled="busy"
-              @click="switchMode('verify')"
-            >Request a new verification link</button>
-          </div>
-        </details>
+        <p v-if="mode === 'signin'" class="auth-help">
+          <span>{{ t('citizensAuth.signInHelp') }}</span>
+          <button type="button" class="auth-inline-link" :disabled="busy" @click="switchMode('recover')">{{ t('citizensAuth.forgotPassword') }}</button>
+          <button v-if="!mailboxEnrollment" type="button" class="auth-inline-link" :disabled="busy" @click="switchMode('verify')">{{ t('citizensAuth.newVerificationLink') }}</button>
+        </p>
 
         <LotusDialog :open="vaseQrOpen" size="sm" class="vase-qr-dialog"
           :title="t('citizensAuth.vaseQrTitle')" :description="t('citizensAuth.vaseQrDescription')"
@@ -2514,43 +2501,16 @@ strong { overflow-wrap: anywhere; }
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: .65rem;
 }
-.auth-disclosure {
-  border: 1px solid #e5dce8;
-  border-radius: 10px;
-  background: #f7f3f9;
-  padding: 0;
-}
-.auth-disclosure summary {
-  cursor: pointer;
-  font-size: .93rem;
-  font-weight: 700;
-  color: #54244e;
-  list-style: none;
+.auth-help {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: .45rem;
-  min-block-size: 44px;
-  padding: .65rem .95rem;
-  border-radius: 9px;
-  box-sizing: border-box;
+  justify-content: center;
+  margin: 0;
+  font-size: .85rem;
+  color: #6c5e72;
 }
-.auth-disclosure summary::-webkit-details-marker {
-  display: none;
-}
-.auth-disclosure summary::before {
-  content: "▸";
-  font-size: .85em;
-  transition: transform 140ms ease;
-}
-.auth-disclosure[open] summary::before {
-  transform: rotate(90deg);
-}
-.auth-disclosure-body {
-  display: grid;
-  gap: .6rem;
-  padding: .75rem .95rem .95rem;
-  border-block-start: 1px solid #e5dce8;
-}
+.auth-help .auth-inline-link { margin: 0; }
 .auth-trust-footnote {
   margin: 0;
   max-inline-size: 44ch;

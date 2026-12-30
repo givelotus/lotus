@@ -34,7 +34,7 @@ for (const engine of [chromium, webkit]) {
     assert.equal(login.status(), 200)
     assert.equal((await activeSession.request.get(origin + '/api/member')).status(), 200)
 
-    const recovery = page.getByRole('button', { name: 'Forgot your password?' })
+    const recovery = page.getByRole('button', { name: 'Forgot your password?' }).first()
     await recovery.focus()
     await page.keyboard.press('Enter')
     const resetHeading = page.getByRole('heading', { name: 'Reset your password' })
