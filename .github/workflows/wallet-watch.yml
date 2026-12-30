@@ -38,11 +38,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TEST_ALARM: ${{ inputs.test }}
         run: |
-          if [ "$TEST_ALARM" != true ] && gh api 'repos/givelotus/lotus/actions/workflows/wallet-watch.yml/runs?status=in_progress&per_page=100' |
+          # A run is "queued" as soon as one of its jobs waits for a machine.
+          if [ "$TEST_ALARM" != true ] && for status in queued in_progress; do
+                gh api "repos/givelotus/lotus/actions/workflows/wallet-watch.yml/runs?status=$status&per_page=100" --jq .workflow_runs
+              done |
               node -e '
-                const { workflow_runs: runs } = JSON.parse(require("node:fs").readFileSync(0));
+                const runs = require("node:fs").readFileSync(0, "utf8").trim().split("\n").flatMap(line => JSON.parse(line));
                 const watching = runs.some(run => run.id < Number(process.env.GITHUB_RUN_ID)
-                  && !run.display_title.startsWith("Test alarm")
+                  && !(run.event === "workflow_dispatch" && run.display_title.startsWith("Test alarm"))
                   && Date.now() - Date.parse(run.run_started_at) < 17 * 3_600_000);
                 process.exit(watching ? 0 : 1);'; then
             echo 'Another run is watching.'
@@ -50,17 +53,14 @@ jobs:
             echo 'watch=true' >> "$GITHUB_OUTPUT"
           fi
 
-  watch:
+  # A job may last six hours; four in a row make a day. Each one needs the one
+  # before, because a waiting matrix job shows the whole run as "queued".
+  watch1:
     needs: start
     if: needs.start.outputs.watch == 'true'
     runs-on: ubuntu-24.04
-    # A job may last six hours; four in a row make a day.
     timeout-minutes: 358
-    strategy:
-      max-parallel: 1
-      matrix:
-        part: [1, 2, 3, 4]
-    steps:
+    steps: &watch
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 100
@@ -69,10 +69,28 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: live-build
-          key: wallet-watch-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.part }}
+          key: wallet-watch-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           restore-keys: wallet-watch-
       - run: node wallets/vase-web/scripts/watch-live.mjs
         env:
           WATCH_MINUTES: 345
           WATCH_MEMORY: live-build
           TEST_ALARM: ${{ inputs.test }}
+
+  watch2:
+    needs: watch1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps: *watch
+
+  watch3:
+    needs: watch2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps: *watch
+
+  watch4:
+    needs: watch3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps: *watch

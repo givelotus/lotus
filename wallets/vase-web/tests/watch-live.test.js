@@ -140,27 +140,49 @@ test('a new job does not accept a build older than the one seen live before', as
   assert.equal((await run(t, { current, history, live: 'c' })).ok, false);
 });
 
-test('the look for another watch is logged in', () => {
+// GitHub's answer about the first watch while it was running, shortened. It
+// was listed only under "queued", because three of its jobs were waiting.
+const firstWatch = { id: 52829297609, status: 'queued', conclusion: null, event: 'push', head_branch: 'main',
+  display_title: "Raise an alarm when wallet.lotus.net serves anything but main's build…" };
+
+test('a run starts a watch only if no other run is watching', () => {
   const workflow = readFileSync(new URL('../../../.github/workflows/wallet-watch.yml', import.meta.url), 'utf8');
-  const step = workflow.slice(workflow.indexOf('- id: others'), workflow.indexOf('\n  watch:'));
+  const step = workflow.slice(workflow.indexOf('- id: others'), workflow.indexOf('\n  # A job may last'));
   assert.match(step, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.deepEqual([...workflow.matchAll(/^ +(\w+): (read|write)$/gm)].map(([, name, access]) => `${name} ${access}`), ['contents read', 'actions read']);
   const dir = mkdtempSync(`${tmpdir()}/wallet-watch-`);
   const script = step.split('run: |\n')[1];
-  for (const [startedHoursAgo, watches, display_title = 'A commit', TEST_ALARM = ''] of [
-    [1, false], [18, true], [1, true, 'Test alarm, nothing is wrong'], [1, true, 'A commit', 'true'],
+  const testAlarm = 'Test alarm, nothing is wrong';
+  for (const [change, watches, TEST_ALARM = ''] of [
+    [{}, false],
+    [{ status: 'in_progress' }, false],
+    [{ hoursAgo: 18 }, true],
+    [{ status: 'completed' }, true],
+    [{ event: 'workflow_dispatch', display_title: testAlarm }, true],
+    [{ display_title: testAlarm }, false],
+    [{}, true, 'true'],
   ]) {
-    const runs = JSON.stringify({ workflow_runs: [{ id: 5, display_title, run_started_at: new Date(Date.now() - startedHoursAgo * 3_600_000).toISOString().replace(/\.\d+/, '') }] });
-    writeFileSync(`${dir}/gh`, `#!/bin/sh\n[ -n "$GH_TOKEN" ] && echo '${runs}'\n`);
+    const { hoursAgo = 1, ...run } = { ...firstWatch, ...change };
+    run.run_started_at = new Date(Date.now() - hoursAgo * 3_600_000).toISOString().replace(/\.\d+/, '');
+    writeFileSync(`${dir}/runs`, `${JSON.stringify([run])}\n`);
+    // Like GitHub, lists the run only under its own status.
+    writeFileSync(`${dir}/gh`, `#!/bin/sh\n[ -n "$GH_TOKEN" ] && case "$2" in *'?status=${run.status}&'*) cat '${dir}/runs';; *) echo '[]';; esac\n`);
     chmodSync(`${dir}/gh`, 0o755);
     writeFileSync(`${dir}/output`, '');
-    spawnSync('bash', ['-ec', script], { env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'x', TEST_ALARM, GITHUB_RUN_ID: '9', GITHUB_OUTPUT: `${dir}/output` } });
-    assert.equal(readFileSync(`${dir}/output`, 'utf8').includes('watch=true'), watches);
+    spawnSync('bash', ['-ec', script], { env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'x', TEST_ALARM, GITHUB_RUN_ID: '52829297999', GITHUB_OUTPUT: `${dir}/output` } });
+    assert.equal(readFileSync(`${dir}/output`, 'utf8').includes('watch=true'), watches, JSON.stringify(change));
   }
   rmSync(dir, { recursive: true });
 });
 
 const cLandsAt3 = since => since >= 3 * minute ? [['c', 3], ...onlyB()] : onlyB();
+
+test('no job of the watch waits in the queue while another one watches', () => {
+  const workflow = readFileSync(new URL('../../../.github/workflows/wallet-watch.yml', import.meta.url), 'utf8');
+  assert.doesNotMatch(workflow, /^ +(matrix|strategy):/m);
+  assert.deepEqual([...workflow.matchAll(/^ {2}(\w+):\n {4}needs: (\w+)$/gm)].map(([, job, before]) => [job, before]),
+    [['watch1', 'start'], ['watch2', 'watch1'], ['watch3', 'watch2'], ['watch4', 'watch3']]);
+});
 
 test('a test alarm fails the run like a real one, and says that it is a test', () => {
   const dir = mkdtempSync(`${tmpdir()}/wallet-watch-`);
