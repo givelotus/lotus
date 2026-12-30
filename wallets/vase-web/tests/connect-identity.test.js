@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { createServer as createViteServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { CoreProto, LotusProto } from '@givelotus/chronik-client';
 import { encodeTyped } from '../../node-pwa/src/lib/xpiaddr.js';
 import vaseFixture from '../../../sdk/fixtures/vase-v2-regtest/1.json' with { type: 'json' };
@@ -289,12 +289,7 @@ test('the live gateway and normal wallet startup both require the independently 
   // Vase no longer proxies /pool/*; browsers talk directly to the node pool URL.
   assert.equal(miningRequests.length, 0);
 
-  const vite = await createViteServer({
-    root: vaseRoot,
-    configFile: resolve(vaseRoot, 'vite.live.config.js'),
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
-    appType: 'custom',
-  });
+  const vite = await startVite();
   t.after(() => vite.close());
   const priorLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
   const priorStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
@@ -371,10 +366,7 @@ test('default loopback wallet keeps the admitted signing profile through node an
   let snapshot = { ...binding, tip: block, height: 1n, serviceEpoch: Buffer.alloc(16, 1), generation: 1n };
   const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
   const proto = data => new Response(data, { headers: { 'content-type': protobuf } });
-  const vite = await createViteServer({
-    root: vaseRoot, configFile: resolve(vaseRoot, 'vite.live.config.js'),
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
-  });
+  const vite = await startVite();
   t.after(() => vite.close());
   const restore = ['location', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
   t.after(() => {
@@ -1211,10 +1203,7 @@ test('local reset regtest with reverse-native RPC keeps Lotus/ commitment domain
   const snapshot = { ...binding, tip: blockOne, height: 1n, serviceEpoch: Buffer.alloc(16, 1), generation: 1n };
   const coverage = { fromHeight: 0n, throughHeight: 1n, complete: true, scope: 'canonical_confirmed' };
   const proto = data => new Response(data, { headers: { 'content-type': protobuf } });
-  const vite = await createViteServer({
-    root: vaseRoot, configFile: resolve(vaseRoot, 'vite.live.config.js'),
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false }, appType: 'custom',
-  });
+  const vite = await startVite();
   t.after(() => vite.close());
   const restore = ['location', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
   t.after(() => {

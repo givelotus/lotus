@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { ChronikClient } from '@givelotus/chronik-client';
 import { Block as BlockReply } from '@givelotus/chronik-client/proto/chronik';
 
@@ -41,9 +41,7 @@ assert.equal(status.dustLimitAtoms, 10_000n, 'launch rules must be enabled');
 const rpcOrder = genesis === rpcGenesis ? 'native' : 'reverse-native';
 const rpcId = (txid) => rpcOrder === 'native' ? txid : reverseHash(txid);
 
-const server = await createServer({
-  configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom',
-});
+const server = await startVite();
 try {
   const { LotusWallet } = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
   const { chronikLotusIndexer } = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');

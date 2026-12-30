@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer as createViteServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import {
   ACCOUNT_HANDOFF_CHANNEL,
   ACCOUNT_NONCE_TTL_MS,
@@ -319,12 +319,7 @@ test('walletCheckpoint in extension mode serves fresh cached /node-profile immed
     configurable: true,
   });
 
-  const vite = await createViteServer({
-    configFile: false,
-    logLevel: 'silent',
-    server: { middlewareMode: true },
-    define: { __VASE_REGTEST_CAPTURE__: 'null' },
-  });
+  const vite = await startVite({ configFile: false, logLevel: 'silent', define: { __VASE_REGTEST_CAPTURE__: 'null' } });
   t.after(() => vite.close());
 
   const { walletCheckpoint, walletOrigin, nodeProfileCacheKey, NODE_PROFILE_CACHE_TTL_MS } =
