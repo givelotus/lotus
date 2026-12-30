@@ -1675,10 +1675,9 @@ async function changeSponsorRecognition(show) {
           </div>
         </template>
 
-        <p v-if="mode === 'signin'" class="auth-help">
+        <p v-if="mode === 'signin' && !mailboxEnrollment" class="auth-help">
           <span>{{ t('citizensAuth.signInHelp') }}</span>
-          <button type="button" class="auth-inline-link" :disabled="busy" @click="switchMode('recover')">{{ t('citizensAuth.forgotPassword') }}</button>
-          <button v-if="!mailboxEnrollment" type="button" class="auth-inline-link" :disabled="busy" @click="switchMode('verify')">{{ t('citizensAuth.newVerificationLink') }}</button>
+          <button type="button" class="auth-inline-link" :disabled="busy" @click="switchMode('verify')">{{ t('citizensAuth.newVerificationLink') }}</button>
         </p>
 
         <LotusDialog :open="vaseQrOpen" size="sm" class="vase-qr-dialog"
