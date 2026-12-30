@@ -1325,3 +1325,51 @@ test('consumeClaimHashFromLocation survives reloads via sessionStorage until cle
     assert.equal(afterClear, null);
   });
 });
+
+test('reconstructGiftShareUrl reproduces a valid claim URL from seed + refundIndex and rejects mismatched pubkey', async () => {
+  await withViteModules(async ({ giftMod }) => {
+    const {
+      deriveGiftClaimKey,
+      deriveGiftRefundKey,
+      parseGiftClaimFragment,
+      reconstructGiftShareUrl,
+    } = giftMod;
+    const seed = bytes(77);
+    const claimKey = deriveGiftClaimKey(seed, 3);
+    const refundKey = deriveGiftRefundKey(seed, 3);
+    const txid = 'ab'.repeat(32);
+    const giftRecord = {
+      id: `${txid}:0`,
+      txid,
+      vout: 0,
+      network: 'mainnet',
+      giftAtoms: '5000000',
+      claimPubkeyHex: claimKey.pubkeyHex,
+      refundPubkeyHex: refundKey.pubkeyHex,
+      refundHeight: '12345',
+      refundIndex: 3,
+      note: 'Coffee on me',
+      status: 'pending',
+    };
+
+    const url = reconstructGiftShareUrl({ seed, giftRecord, senderName: 'Alice' });
+    assert.ok(url.startsWith('https://xpi.cash/c#'), `Expected xpi.cash/c# link, got: ${url}`);
+    const parsed = parseGiftClaimFragment(url);
+    assert.equal(parsed.txid, txid);
+    assert.equal(parsed.claimPubkeyHex, claimKey.pubkeyHex);
+    assert.equal(parsed.refundPubkeyHex, refundKey.pubkeyHex);
+    assert.equal(parsed.refundHeight, 12345n);
+    assert.equal(parsed.note, 'Coffee on me');
+    assert.equal(parsed.senderName, 'Alice');
+
+    // Legacy / mismatched claimPubkeyHex must fail closed and return empty string.
+    const badUrl = reconstructGiftShareUrl({
+      seed,
+      giftRecord: { ...giftRecord, claimPubkeyHex: '00'.repeat(32) },
+    });
+    assert.equal(badUrl, '');
+
+    claimKey.secret.fill(0);
+    refundKey.secret.fill(0);
+  });
+});
