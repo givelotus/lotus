@@ -303,24 +303,30 @@ test('headless HTLC lock, claim, refund signing and preimage extraction across B
     const parsedRefund = parseTransaction(hexToBytes(refundTx.rawTxHex), c.descriptor);
     assert.equal(parsedRefund.ok, true, `${c.chain} refund tx parses cleanly`);
     assert.equal(parsedRefund.value.locktime, T_B);
-    assert.equal(parsedRefund.value.inputs[0].sequence, 0xfffffffe);
+    assert.equal(parsedRefund.value.inputs[0].sequence, 0xfffffffd, 'every node lets us raise the fee of a refund that waits');
     const fee = computeForeignHtlcFee({ chain: c.chain, txKind: 'claim' });
     assert.ok(fee.feeSats > 0n && fee.feeSats <= resolveForeignChain(c.chain).maxFeeSats);
 
-    // Over-cap explicit feeSats is rejected even at low-level tx builders
-    assert.throws(
-      () =>
-        buildAndSignHtlcClaimTx({
-          chain: c.chain,
-          utxo: { txid: lockTx.txid, vout: 0, valueSats: c.amountSats + resolveForeignChain(c.chain).maxFeeSats + 100_000n },
-          htlcScript: htlc.redeemScript,
-          preimageHex: secret.preimageHex,
-          recipientSecretKey: bob.secretKey,
-          destinationAddress: bob.address,
-          feeSats: resolveForeignChain(c.chain).maxFeeSats + 1n,
-        }),
-      /exceeds wallet hard cap/i,
-    );
+    // A wrong fee page costs at most the highest fee of the chain. When the chain itself asks more, the coin is at stake.
+    const value = c.amountSats * 1_000n;
+    const high = { chain: c.chain, txKind: 'claim', spentValueSats: value, feeRateSatPerVbyte: 10n ** 12n };
+    assert.ok(computeForeignHtlcFee(high).feeSats <= resolveForeignChain(c.chain).maxFeeSats);
+    assert.equal(computeForeignHtlcFee({ ...high, most: 'half' }).feeSats, value / 2n);
+    const { feeSats } = computeForeignHtlcFee({ ...high, most: 'all' });
+    assert.equal(value - feeSats, resolveForeignChain(c.chain).dustSats);
+    const claim = (paid) => buildAndSignHtlcClaimTx({
+      chain: c.chain,
+      utxo: { txid: lockTx.txid, vout: 0, valueSats: value },
+      htlcScript: htlc.redeemScript,
+      preimageHex: secret.preimageHex,
+      recipientSecretKey: bob.secretKey,
+      destinationAddress: bob.address,
+      feeSats: paid,
+    });
+    const { value: sent } = parseTransaction(hexToBytes(claim(feeSats).rawTxHex), c.descriptor);
+    assert.equal(sent.outputs[0].value, resolveForeignChain(c.chain).dustSats);
+    assert.equal(sent.inputs[0].sequence, 0xfffffffd, 'every node lets us raise the fee of a claim that waits');
+    assert.throws(() => claim(feeSats + 1n), /below dust/);
   }
 });
 
