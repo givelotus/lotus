@@ -105,7 +105,7 @@ test('the latest-blocks table has age, size and reward columns and fills rewards
   const list = blocks([Math.floor(now / 1000) - 7200, Math.floor(now / 1000) - 1380], 5);
   const nodes = recentBlockActivity(list);
   const table = nodes.find(n => n.querySelector?.('table.block-list'));
-  assert.deepEqual([...table.querySelectorAll('th')].map(th => th.textContent), ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']);
+  assert.deepEqual([...table.querySelectorAll('th')].map(th => th.textContent), ['Height', 'Age', 'Txs', 'Size', 'Reward', 'Time (UTC)', 'Block hash']);
   const first = table.querySelector('tbody tr');
   assert.equal(first.children[1].textContent, '23m ago');
   assert.equal(first.children[3].textContent, '1.7 kB');

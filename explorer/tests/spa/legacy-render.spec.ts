@@ -21,7 +21,7 @@ describe('branch inspector form', () => {
     expect(parseBranchForm({ roots: '', positions: '[{"position":1,"roots":["' + root + '"]}]', unspent: true, includeBurn: true }))
       .toEqual({ route: '/branches/utxos', payload: { any_branch: [], positions: [{ position: '1', roots: [root] }], page_size: '25' } });
     expect(() => parseBranchForm({ roots: '', positions: '{', unspent: false, includeBurn: true })).toThrow(ValidationError);
-    expect(() => parseBranchForm({ roots: '', positions: '[]', unspent: false, includeBurn: true })).toThrow(/at least one/);
+    expect(() => parseBranchForm({ roots: '', positions: '[]', unspent: false, includeBurn: true })).toThrow(/Enter an address/);
   });
 });
 
