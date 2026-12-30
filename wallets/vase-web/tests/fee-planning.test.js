@@ -1123,6 +1123,25 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
   });
 });
 
+test('A3a: a testnet or mainnet wallet asks its server only through the fetch that it was given', async t => {
+  await withViteModules(async ({ walletMod: { LotusWallet, memoryLotusWalletStore } }) => {
+    const pin = byte => byte.repeat(32);
+    let asked = 0;
+    let elsewhere = 0;
+    t.mock.method(globalThis, 'fetch', async () => { elsewhere += 1; return new Response(null, { status: 404 }); });
+    for (const [factory, checkpoint] of [['createForTestnet', 'blockOne'], ['createForMainnet', 'genesisRpc']]) {
+      asked = 0;
+      await assert.rejects(LotusWallet[factory]({
+        profileId: 'lotus-fixture', chainId: pin('07'), genesis: pin('01'), indexProfile: pin('08'), [checkpoint]: pin('80'),
+        chronikUrl: 'https://chronik.example', seed: bytes(99), storeFor: () => memoryLotusWalletStore(),
+        fetch: async () => { asked += 1; return new Response(null, { status: 404 }); },
+      }));
+      assert.ok(asked > 0, `${factory} dropped the fetch, so a request that never ends stops the check of the swaps for ever`);
+      assert.equal(elsewhere, 0);
+    }
+  });
+});
+
 test('createForTestnet and createForMainnet honor both native and reverse-native RPC hash orders', async t => {
   await withViteModules(async ({ walletMod }) => {
     const { LotusWallet, memoryLotusWalletStore } = walletMod;

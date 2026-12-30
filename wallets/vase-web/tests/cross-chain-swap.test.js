@@ -62,6 +62,18 @@ test('swap state is recoverable from the seed after wiping storage', () => {
   assert.equal(deriveForeignSwapKey(seed, 'bitcoincash', 'swap-r').publicKeyHex, key.publicKeyHex);
 });
 
+test('A3b: a claim or refund that belongs to no lock of the user never takes the place of a swap that has one', () => {
+  const storage = memoryStorage();
+  const swap = { swapId: 'swap-l', foreignChain: 'bitcoin', state: 'responder_locked', lockTxid: 'ab'.repeat(32) };
+  savePendingSwap(swap, { storage });
+  for (const state of ['claimed', 'refunded']) {
+    assert.equal(savePendingSwap({ swapId: 'swap-l', foreignChain: 'bitcoin', state }, { storage }).state, 'responder_locked');
+    assert.deepEqual(listPendingSwaps({ storage }).map((row) => [row.state, row.lockTxid]), [['responder_locked', swap.lockTxid]]);
+  }
+  savePendingSwap({ ...swap, lockTxid: 'cd'.repeat(32) }, { storage });
+  assert.equal(listPendingSwaps({ storage })[0].lockTxid, 'cd'.repeat(32));
+});
+
 test('timelock guard requires Unix timestamps and a 4h margin via SDK', () => {
   const base = 1_900_000_000;
   assert.equal(assertSafeSwapTimelocks(base + 14_400, base), true);

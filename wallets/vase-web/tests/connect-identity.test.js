@@ -413,6 +413,9 @@ test('default loopback wallet keeps the admitted signing profile through node an
   assert.equal(paymentChain.genesisHash, profile.genesis_chronik_hex);
   assert.equal(wallet.chain.chainId, paymentChain.chainId);
   assert.equal(wallet.chain.genesisHash, paymentChain.genesisHash);
+  let asked = 0;
+  await openVaseWallet(seed, undefined, { fetch: (input, init) => { asked += 1; return fetch(input, init); } });
+  assert.ok(asked > 0, 'A3a: the wallet asks its server through the fetch that it was given');
   snapshot = { ...snapshot, chainId: wire(current.signing_chain_id_hex) };
   await assert.rejects(openVaseWallet(seed, () => assert.fail('nonmatching index opened wallet storage')),
     /unbound native snapshot/);

@@ -936,6 +936,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       readonly blockOne: string;
       readonly rpcOrder?: "native" | "reverse-native";
       readonly chronikUrl: string;
+      readonly fetch?: typeof fetch;
     }
   ): Promise<LotusWallet> {
     const { genesis, indexProfile, blockOne } = params;
@@ -953,6 +954,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const chain = lotusTestnetDescriptor(params.profileId, params.chainId, genesis);
     const indexer = chronikLotusIndexer({
       url: params.chronikUrl,
+      fetch: params.fetch,
       nativeRead: {
         chainId: chain.chainId,
         genesis,
@@ -982,6 +984,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       readonly genesisRpc: string;
       readonly rpcOrder?: "native" | "reverse-native";
       readonly chronikUrl: string;
+      readonly fetch?: typeof fetch;
     }
   ): Promise<LotusWallet> {
     const { genesis, indexProfile, genesisRpc } = params;
@@ -999,6 +1002,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const chain: LotusChainDescriptor = lotusMainnetDescriptor(params.profileId, params.chainId, genesis);
     const indexer = chronikLotusIndexer({
       url: params.chronikUrl,
+      fetch: params.fetch,
       nativeRead: {
         chainId: chain.chainId,
         genesis,

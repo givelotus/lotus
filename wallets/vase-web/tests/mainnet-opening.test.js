@@ -1101,8 +1101,16 @@ test('one "anything in progress" state locks the reload notice and both network 
   for (const source of [access, wallet, profile]) assert.doesNotMatch(source, /selectActiveNetwork|handleSwitchNetwork|switchingNetwork|followOpenedNetwork/);
   // A wallet is only ever opened for the page's own network.
   const live = await readFile(new URL('../src/live-wallet.js', import.meta.url), 'utf8');
-  assert.match(live, /export async function openVaseWallet\(seed, onIdentity\) \{\n {2}const targetNetwork = currentNetwork\(\);/);
+  assert.match(live, /export async function openVaseWallet\(seed, onIdentity, \{ fetch: doFetch \} = \{\}\) \{\n {2}const targetNetwork = currentNetwork\(\);/);
   assert.doesNotMatch(access + wallet, /openVaseWallet\([^)]*targetNetwork/);
+});
+
+test('A3a: on every network the wallet of the swap check asks its server through the fetch that it was given', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const live = await readFile(new URL('../src/live-wallet.js', import.meta.url), 'utf8');
+  assert.match(live, /const pins = \{[^}]*\bfetch: doFetch,\n {4}\};/);
+  assert.match(live, /createForMainnet\(\{ \.\.\.pins,[^\n]*\n[^\n]*createForTestnet\(\{ \.\.\.pins,/);
+  assert.match(live, /createForPinnedRegtest\(\{[^;]*\bfetch: doFetch,\n {2}\}\);/);
 });
 
 test('the notice and the network button stay inside the page: no extra height, a readable hover, an honest status dot', async () => {

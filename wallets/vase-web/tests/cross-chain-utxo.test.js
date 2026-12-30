@@ -324,6 +324,45 @@ test('headless HTLC lock, claim, refund signing and preimage extraction across B
   }
 });
 
+test('A3a: a refund knows the size of all that it comes after and that is in no block, on every kind of server', async () => {
+  for (const [chain, isBroken] of [['bitcoin'], ['bitcoincash'], ['dogecoin'], ['bitcoin', true]]) {
+    const { secret, htlc, bob } = ((id) => {
+      const secret = deriveSwapSecret(seedAlice, id);
+      const bob = deriveForeignSwapKey(seedBob, chain, id);
+      const alice = deriveForeignSwapKey(seedAlice, chain, id);
+      return { secret, bob, htlc: deriveHtlcContract({ chain, hashLockHex: secret.hashLockHex, recipientPubkeyHex: bob.publicKeyHex, senderPubkeyHex: alice.publicKeyHex, refundTimeUnix: 1_900_000_000 }) };
+    })('waits_1');
+    const value = 1_000_000_000n;
+    const mined = 'ee'.repeat(32);
+    const parent = buildAndSignHtlcClaimTx({
+      chain, utxo: { txid: mined, vout: 0, valueSats: value }, htlcScript: htlc.redeemScript, preimageHex: secret.preimageHex,
+      recipientSecretKey: bob.secretKey, destinationAddress: bob.address,
+    });
+    const lock = buildAndSignHtlcLockTx({
+      chain, utxos: [{ txid: parent.txid, vout: 0, valueSats: BigInt(parent.outputValueSats) }], htlcContract: htlc,
+      amountSats: 500_000_000n, senderSecretKey: bob.secretKey,
+    });
+    const waiting = { [parent.txid]: parent.rawTxHex, [lock.txid]: lock.rawTxHex };
+    const client = createForeignChainClient({ chain, endpoint: 'https://server.example', fetchImpl: async (url) => {
+      const txid = /[0-9a-f]{64}/.exec(url)[0];
+      if (isBroken && txid === parent.txid) return new Response('down', { status: 503 });
+      if (txid === mined) return Response.json({ status: { confirmed: true }, block: { height: 5 }, confirmations: 3 });
+      if (url.endsWith('/hex')) return new Response(waiting[txid]);
+      return Response.json(url.includes('/raw-tx/') ? { rawTx: waiting[txid] } : { txid, hex: waiting[txid], status: { confirmed: false } });
+    } });
+    // A miner counts the signatures of a Bitcoin claim for a quarter. The other 85 bytes count in full.
+    const bytesOf = (tx) => tx.rawTxHex.length / 2;
+    const parentSize = chain === 'bitcoin' ? Math.ceil((3 * 85 + bytesOf(parent)) / 4) : bytesOf(parent);
+    assert.equal(await client.waitingVbytes(lock.txid), bytesOf(lock) + (isBroken ? 0 : parentSize), `${chain} ${isBroken ? 'broken' : ''}`);
+    assert.equal(await client.waitingVbytes(mined), 0);
+
+    const alone = computeForeignHtlcFee({ chain, txKind: 'refund', spentValueSats: value });
+    const both = computeForeignHtlcFee({ chain, txKind: 'refund', spentValueSats: value, waitingVbytes: 100 });
+    assert.equal(both.feeSats - alone.feeSats, 100n * alone.feeRateSatPerVbyte);
+    assert.ok(computeForeignHtlcFee({ chain, txKind: 'refund', spentValueSats: value, waitingVbytes: 1e6 }).feeSats <= alone.maxFeeSats);
+  }
+});
+
 test('injectable foreign-chain HTTP adapters cover BTC Esplora, BCH/XEC Chronik, and DOGE Blockbook with tip MTP and confirmations', async () => {
   const secret = deriveSwapSecret(seedAlice, 'watch_1');
   const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'watch_1');

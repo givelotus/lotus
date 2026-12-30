@@ -661,6 +661,9 @@ function assertStepOpenWithSdk(step, lockClockUnix, label) {
   }
 }
 
+/** What the claim or refund of a lock pays for too: a lock can wait with a fee that is too low by now, also after a reorg. */
+const waitingWith = async (client, utxo) => (utxo.confirmed ? 0 : client.waitingVbytes(utxo.txid));
+
 /**
  * Prepare a verified HTLC refund on the wallet's own chain connection.
  * Enforces wallet-derived refund address ONLY and wallet-computed capped fee.
@@ -810,10 +813,12 @@ async function prepareHtlcRefund({
   }
   assertStepOpenWithSdk(refundWindow, lockCheck.medianTimePast, 'Refund');
   const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
+  const waitingVbytes = await waitingWith(client, lockCheck.utxo);
   const feeEstimate = computeForeignHtlcFee({
     chain,
     network: walletNetwork,
     txKind: 'refund',
+    waitingVbytes,
     feeRateSatPerVbyte,
     spentValueSats: lockCheck.utxo.valueSats,
   });
@@ -836,6 +841,7 @@ async function prepareHtlcRefund({
     htlc,
     client,
     lockCheck,
+    waitingVbytes,
     recipientPubkeyHex,
     effectiveSenderPubkey,
   };
@@ -1163,9 +1169,10 @@ async function executeHtlcRefund(
       network: walletNetwork,
       txKind: 'refund',
       feeRateSatPerVbyte,
+      waitingVbytes: prepared.waitingVbytes,
       spentValueSats: prepared.lockCheck.utxo.valueSats,
     });
-    await sendWithEnoughFee(feeAt, prepared.feeRateSatPerVbyte, async ({ feeRateSatPerVbyte }) => {
+    await sendWithEnoughFee(feeAt, prepared.feeRateSatPerVbyte, async ({ feeSats }) => {
       const signed = buildAndSignHtlcRefundTx({
         chain: prepared.chain,
         network: walletNetwork,
@@ -1174,7 +1181,7 @@ async function executeHtlcRefund(
         refundTimeUnix: prepared.refundTimeUnix,
         senderSecretKey: prepared.localKey.secretKey,
         destinationAddress: prepared.destinationAddress,
-        feeRateSatPerVbyte,
+        feeSats,
       });
       txid = signed.txid;
       if (shouldBroadcast) {
@@ -1547,14 +1554,16 @@ async function autoClaimCounterpartyLock({
       );
     }
     lockId = `${lockCheck.utxo.txid}:${lockCheck.utxo.vout}`;
+    const waitingVbytes = await waitingWith(client, lockCheck.utxo);
     const feeAt = (feeRateSatPerVbyte) => computeForeignHtlcFee({
       chain: cpTerms.chain,
       network: walletNetwork,
       txKind: 'claim',
+      waitingVbytes,
       feeRateSatPerVbyte,
       spentValueSats: lockCheck.utxo.valueSats,
     });
-    const send = async ({ feeRateSatPerVbyte }) => {
+    const send = async ({ feeSats }) => {
       const signed = buildAndSignHtlcClaimTx({
         chain: cpTerms.chain,
         network: walletNetwork,
@@ -1563,7 +1572,7 @@ async function autoClaimCounterpartyLock({
         preimageHex,
         recipientSecretKey: localKey.secretKey,
         destinationAddress: localKey.address,
-        feeRateSatPerVbyte,
+        feeSats,
       });
       txid = signed.txid;
       if (!broadcast) return;
@@ -2049,6 +2058,7 @@ export async function refundExpiredSwaps({
           return { txid: broadcast ? await wallet.takeBackSwapLock(lockTxid, free) : null };
         }
         const localKey = resolveWalletSigningKey(seed, lockChain, swap.swapId, walletNetwork, swap.senderPubkeyHex);
+        for (const coin of free) if (coin.at !== 'mined') coin.waitingVbytes = await client.waitingVbytes(coin.txid);
         const feeAt = (feeRateSatPerVbyte) => planLockInputReturn({ chain: lockChain, network: walletNetwork, coins: free, feeRateSatPerVbyte });
         return sendWithEnoughFee(feeAt, await client.getFeeRate().catch(() => undefined), async ({ coins: returned, feeSats }) => {
           const signed = buildAndSignLockInputReturnTx({
@@ -2640,7 +2650,9 @@ export async function refundExpiredSwaps({
     const isSettled = await inTime('swap', settleFirstLock);
     const settled = getSwapRecord(swap.swapId, { storage }) ?? swap;
     // We have their coins. When a reorg undid our lock, the wallet does not keep its coins reserved for ever.
-    if (settled.state === 'claimed' && lockChain === 'lotus' && lockTxid) await wallet?.resendSwapLock?.(lockTxid).catch(() => {});
+    if (settled.state === 'claimed' && lockChain === 'lotus' && lockTxid && wallet?.resendSwapLock) {
+      await inTime('resend', () => wallet.resendSwapLock(lockTxid).catch(() => {}));
+    }
     // The server of our own lock shows it unspent, but Vase knows the secret already: that server can be
     // behind, and the other side can still have our coins. The claim does not wait for it.
     const isBehind = settled.state === 'responder_locked' && Boolean(settled.publicPreimageHex);

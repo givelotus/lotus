@@ -277,6 +277,9 @@ export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.n
   if (!SWAP_STATES.includes(state)) throw new TypeError(`Unknown swap state: ${state}`);
   const ledger = readLedger(storage);
   const existing = ledger[swap.swapId];
+  // A page can ask two things under one id. The claim or refund of a lock that Vase did not know is no
+  // swap to watch: it never takes the place of one that has coins of the user in a lock.
+  if (existing?.lockTxid && !swap.lockTxid) return { ...existing };
   const record = {
     ...stripSecretSwapFields(swap),
     state,

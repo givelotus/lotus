@@ -33,6 +33,17 @@ const swapErrors = new Map();
 const isOver = (then, ms) => Math.abs(Date.now() - then) >= ms;
 
 /**
+ * The requests of the open Lotus wallet end after a minute, like every other request of the check: one that
+ * never does would stop the check of its swap for ever. Ended, and not only left behind: an answer that comes
+ * late must not send a lock when its refund time is over. The opening may take longer (see `openWallet`).
+ */
+function fetchInTime(input, init = {}) {
+  if (!lotusWallet) return fetch(input, init);
+  const signals = [AbortSignal.timeout(SWAP_CHECK_MS), init.signal].filter(Boolean);
+  return fetch(input, { ...init, signal: AbortSignal.any(signals) });
+}
+
+/**
  * The Lotus wallet, for the swaps that need it. A check waits a minute for it, but the opening goes on:
  * a slow server needs longer, and a later check uses what it opened. One that hangs is not the last:
  * another one starts after 1, 2, 4, ... minutes.
@@ -43,7 +54,7 @@ async function openWallet() {
     lastOpeningMs = Date.now();
     const opening = import('./live-wallet.js').then(({ openVaseWallet }) => openVaseWallet(props.seed, ({ checkpoint }) => {
       if (!mounted || checkpoint !== props.checkpoint) throw new Error('Reopen Vase on the verified network.');
-    })).then((opened) => (lotusWallet ??= opened)).finally(() => openings.delete(opening));
+    }, { fetch: fetchInTime })).then((opened) => (lotusWallet ??= opened)).finally(() => openings.delete(opening));
     openings.add(opening);
   }
   let giveUp;

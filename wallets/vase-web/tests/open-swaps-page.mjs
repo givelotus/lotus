@@ -5,10 +5,11 @@ import { openSwapNotice, swapPair } from '../src/open-swaps.js';
 /**
  * The page of an unlocked Vase: the real check of the open swaps and what it shows, with a clock of
  * its own. Only the chain code (`rpc`), the ledger and the Lotus wallet are given. `lotusWallet` is a
- * promise, so one that never settles is a Lotus server that never answers; or a function of `wait`,
- * called for each opening, where `wait(ms)` lasts so long by the clock of the page.
+ * promise, so one that never settles is a Lotus server that never answers; or a function of `wait` and
+ * the options of the page, called for each opening, where `wait(ms)` lasts so long by the clock of the
+ * page. `fetch` reaches the servers of the page, which waits only `requestMs` for an answer of theirs.
  */
-export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes = 0 }) {
+export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes = 0, fetch = globalThis.fetch, requestMs = 60_000 }) {
   // The check was on the home page (LiveWallet.vue) before it got a component of its own.
   const inHomePage = !existsSync(new URL('../src/OpenSwaps.vue', import.meta.url));
   const src = readFileSync(new URL(inHomePage ? '../src/LiveWallet.vue' : '../src/OpenSwaps.vue', import.meta.url), 'utf8');
@@ -28,7 +29,8 @@ export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes
   const checks = [];
   const env = {
     props: { seed, checkpoint: '', lockMinutes }, listAllSwaps, swapPair, openSwapNotice, ref: (value) => ({ value }), console: { error() {} },
-    currentNetwork: () => ({ id: 'regtest' }), liveWallet: Promise.resolve({ openVaseWallet: () => (typeof lotusWallet === 'function' ? lotusWallet(wait) : lotusWallet) }),
+    currentNetwork: () => ({ id: 'regtest' }), liveWallet: Promise.resolve({ openVaseWallet: (_seed, _onIdentity, options) => (typeof lotusWallet === 'function' ? lotusWallet(wait, options) : lotusWallet) }),
+    fetch, AbortSignal: { any: (signals) => AbortSignal.any(signals), timeout: () => AbortSignal.timeout(requestMs) },
     rpc: { resolveConfiguredForeignEndpoints: () => ({}), ...rpc, refundExpiredSwaps: (options) => {
       const check = rpc.refundExpiredSwaps(options);
       checks.push(check);

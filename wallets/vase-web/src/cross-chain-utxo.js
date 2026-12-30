@@ -269,6 +269,8 @@ export function resolveForeignChain(chain, network = 'mainnet') {
 /**
  * Compute a wallet-owned, hard-capped fee for a foreign-chain HTLC lock, claim,
  * or refund transaction from the wallet's own fee rate (NEVER from page input).
+ * `waitingVbytes`: the transactions that it comes after and that are in no block yet. A miner takes them only
+ * together, so it pays for them too.
  */
 export function computeForeignHtlcFee({
   chain,
@@ -279,6 +281,7 @@ export function computeForeignHtlcFee({
   hasWitnessInputs = false,
   feeRateSatPerVbyte,
   spentValueSats,
+  waitingVbytes = 0,
 }) {
   const info = resolveForeignChain(chain, network);
   let rate = info.defaultFeeRateSatPerVbyte;
@@ -309,8 +312,9 @@ export function computeForeignHtlcFee({
     estimatedVbytes = 12 + inputs * perInput + lockOutput + changeOutput;
   }
 
-  let feeSats = BigInt(estimatedVbytes) * rate;
   const minRelayFee = BigInt(estimatedVbytes) * info.minFeeRateSatPerVbyte;
+  estimatedVbytes += waitingVbytes;
+  let feeSats = BigInt(estimatedVbytes) * rate;
   if (feeSats < minRelayFee) feeSats = minRelayFee;
   if (feeSats > info.maxFeeSats) feeSats = info.maxFeeSats;
   if (spentValueSats !== undefined) {
@@ -868,9 +872,11 @@ export function planLockInputReturn({ chain, network = 'mainnet', coins, feeRate
     .sort((a, b) => Number(b.valueSats - a.valueSats));
   let best = null;
   let most = -dustSats;
+  let waitingVbytes = 0;
   ordered.forEach((coin, i) => {
     most += coin.valueSats;
-    const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte });
+    waitingVbytes += coin.waitingVbytes ?? 0;
+    const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte, waitingVbytes });
     if (plan.feeSats > most) plan.feeSats = most;
     if (plan.feeSats > 0n && (!best || paysMorePerByte(plan, best))) best = { ...plan, coins: ordered.slice(0, i + 1) };
   });
@@ -1947,6 +1953,32 @@ export function createForeignChainClient({
     }
   }
 
+  /**
+   * The size of this transaction and of all that it comes after, as far as no block has them: 0 when it is mined.
+   * What the server does not tell is left out, because the refund or claim that asks this cannot wait. So is what
+   * comes after the highest fee is reached.
+   */
+  async function waitingVbytes(firstTxid) {
+    const most = Number(info.maxFeeSats / info.minFeeRateSatPerVbyte);
+    const txids = new Set([firstTxid]);
+    let vbytes = 0;
+    try {
+      for (const txid of txids) {
+        if (vbytes >= most) break;
+        if ((await txState(txid)) !== 'waiting') continue;
+        const raw = hexToBytes((await getRawTxHex(txid)) ?? '');
+        const { ok, value: tx } = parseTransaction(raw, info.descriptor);
+        if (!ok) break;
+        const bare = serializeTransaction({ ...tx, inputs: tx.inputs.map((input) => ({ ...input, witness: undefined })) }, info.descriptor);
+        vbytes += Math.ceil((3 * bare.value.length + raw.length) / 4);
+        for (const { prevout } of tx.inputs) txids.add(internalToDisplayTxid(prevout.txid));
+      }
+    } catch {
+      // see above
+    }
+    return vbytes;
+  }
+
   /** Whether a transaction pays exactly `amountSats` to the lock at `address`. */
   async function paysLock(txid, address, amountSats) {
     const rawHex = await getRawTxHex(txid);
@@ -2553,6 +2585,7 @@ export function createForeignChainClient({
     getRawTxHex,
     blocksUntilSpendable,
     txState,
+    waitingVbytes,
     paysLock,
     watchHtlcLock,
     watchOutpointSpend,
