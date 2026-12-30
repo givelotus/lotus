@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import {
   BROWSER_CONNECT_PROTOCOL,
   LOTUS_REGTEST_CAIP2,
@@ -31,11 +31,7 @@ function makeMemoryStorage() {
 }
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const networkMod = await server.ssrLoadModule('/src/lotus-wallet/network.ts');
@@ -1197,11 +1193,7 @@ test('User-editable session allowance caps enforce lowered limits in storage and
 
 test('startExtensionApprovalSession silentOnly mode executes matching allowance headlessly and signals requiresInteractive on cap/method/lock failure', async () => {
   await withViteModules(async ({ walletMod, networkMod, allowanceMod }) => {
-    const server = await createServer({
-      configFile: 'vite.live.config.js',
-      server: { middlewareMode: true, watch: null, hmr: false },
-      appType: 'custom',
-    });
+    const server = await startVite();
     try {
       const { startExtensionApprovalSession } = await server.ssrLoadModule('/src/connect-session.js');
       const { serializeRuntimePayload, deserializeRuntimePayload } = await server.ssrLoadModule('/extension/runtime-adapter.js');
@@ -1368,11 +1360,7 @@ test('startExtensionApprovalSession silentOnly mode executes matching allowance 
 
 test('MV3 offscreen handoff: silentOnly works when chrome.storage is undefined, returns sessionSync, and zeros seed buffer', async () => {
   await withViteModules(async ({ walletMod, networkMod, allowanceMod }) => {
-    const server = await createServer({
-      configFile: 'vite.live.config.js',
-      server: { middlewareMode: true, watch: null, hmr: false },
-      appType: 'custom',
-    });
+    const server = await startVite();
     try {
       const { startExtensionApprovalSession } = await server.ssrLoadModule('/src/connect-session.js');
       const { hydrateExtensionVaultSessionPayload } = await server.ssrLoadModule('/src/extension-vault-session.js');
@@ -1621,11 +1609,7 @@ test('Compound opt-in sessionAllowance on wallet_fulfillIntent: atomic grant aft
     const { createSessionAllowanceStore } = allowanceMod;
     const { createSSRApp } = await import('vue');
     const { renderToString } = await import('vue/server-renderer');
-    const server = await createServer({
-      configFile: 'vite.live.config.js',
-      server: { middlewareMode: true, watch: null, hmr: false },
-      appType: 'custom',
-    });
+    const server = await startVite();
 
     try {
       const { default: CheckoutApproval } = await server.ssrLoadModule('/src/CheckoutApproval.vue');

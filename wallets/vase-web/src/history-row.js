@@ -64,6 +64,8 @@ export function resolveHistoryRowDisplay(record, { contacts = {}, note = '' } = 
     title = activityCopy.renewalTitle;
   } else if (record?.purpose === 'expired-claim') {
     title = activityCopy.claimedTitle;
+  } else if (record?.purpose === 'wallet-transfer') {
+    title = 'Moved between your wallets';
   } else if (contactDisplay) {
     title = contactDisplay;
     avatarName = contactDisplay.startsWith('@') ? contactDisplay.slice(1) : contactDisplay;
