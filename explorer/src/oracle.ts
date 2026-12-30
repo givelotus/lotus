@@ -505,6 +505,8 @@ export function blockPoints(blocksAsc: readonly ChainBlock[], from = 0, to = Inf
       hashrate_hs: historicHashrate(blocksAsc, sums, i),
       avg_block_interval_secs: i > previous
         ? (elapsed < 0 ? '-' : '') + decimalText(rational(BigInt(Math.abs(elapsed)), BigInt(i - previous))) : null,
+      // Only durable statistics know what a block created and paid out.
+      avg_issuance_atoms: null, avg_miner_atoms: null, avg_treasury_atoms: null,
     });
   }
   return points;

@@ -206,6 +206,10 @@ async function verify(page, width, height, slow=false) {
   assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/');
   await historyPanel.locator('.analytics-plot-area').waitFor();
   const metric=page.getByLabel('Metric',{exact:true});
+  await metric.selectOption('issuance');
+  await page.getByRole('heading',{name:'Issuance per block history'}).waitFor();
+  assert.equal(await page.locator('.analytics-hero').count(),2);
+  await noOverflow();
   await metric.selectOption('burned');
   await page.getByText(/No available protocol burns, total observations/).waitFor();
   await page.getByLabel('From (UTC)',{exact:true}).fill('2026-11-01');

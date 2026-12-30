@@ -1798,6 +1798,16 @@ type blockPoint struct {
 	Difficulty    any    `json:"avg_difficulty"`
 	Hashrate      any    `json:"hashrate_hs"`
 	Interval      any    `json:"avg_block_interval_secs"`
+	blockIssuance
+}
+
+// blockIssuance is the mean per block of what a point's blocks created and paid
+// out, in whole atoms rounded down: the block's own amounts when it covers one.
+// Only durable statistics know them. See readBlockIssuance.
+type blockIssuance struct {
+	IssuanceAtoms *string `json:"avg_issuance_atoms"`
+	MinerAtoms    *string `json:"avg_miner_atoms"`
+	TreasuryAtoms *string `json:"avg_treasury_atoms"`
 }
 
 // blockSeries builds the points of the blocks low to high, from blocks added in
@@ -1818,6 +1828,11 @@ type blockSeries struct {
 	difficulty big.Int
 }
 
+// run is how many blocks a point covers.
+func (s *blockSeries) run() uint64 {
+	return (s.high - s.low + maxBlockPoints) / maxBlockPoints
+}
+
 func (s *blockSeries) add(b oracleBlockMetric) {
 	first := s.chain.count == 0
 	s.chain.add(b)
@@ -1832,8 +1847,7 @@ func (s *blockSeries) add(b oracleBlockMetric) {
 	}
 	s.count++
 	s.difficulty.Add(&s.difficulty, &s.chain.facts.difficulty)
-	size := (s.high - s.low + maxBlockPoints) / maxBlockPoints
-	if (s.high-b.height)%size != 0 {
+	if (s.high-b.height)%s.run() != 0 {
 		return
 	}
 	if b.time >= s.from && b.time < s.to {

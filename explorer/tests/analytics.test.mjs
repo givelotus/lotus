@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import { Client } from '../dist/client.js';
-import { analyticsDetail, chartDetail, chartInfo, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
+import { analyticsDetail, chartDetail, fitAxis, chartInfo, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
 import { priceValue, price, stats, envelope, history } from './analytics-fixtures.mjs';
 
 const mount = () => {
@@ -391,6 +391,18 @@ test('a per-block chart draws each block at its own time, in time order',async()
   });
 });
 
+test('fitted axis limits are round, just outside the data and never negative',()=>{
+  assert.deepEqual(fitAxis(10.62e6,11.74e6),[10e6,12e6]);
+  assert.deepEqual(fitAxis(10.62e6,40e6),[10e6,50e6]);
+  assert.deepEqual(fitAxis(10e6,12e6),[9.5e6,12.5e6]);
+  assert.deepEqual(fitAxis(0.1,0.3),[0.05,0.35]);
+  assert.deepEqual(fitAxis(0,0),[0,2]);
+  for(const [low,high] of [[1,1],[7,7.000001],[10.62e6,10.63e6],[3,9e12]]){
+    const [from,to]=fitAxis(low,high);
+    assert.ok(from>=0&&from<low&&to>high,[low,high,from,to].join(' '));
+  }
+});
+
 test('a per-block chart of many blocks says how many each point covers',async()=>{
   const rows=[blockRow(1,60),blockRow(6,900,{from_height:'2',block_count:'5'}),blockRow(11,1800,{from_height:'7',block_count:'5'})];
   for(const [metric,text] of [['hashrate','Hashrate is the work of the day of blocks up to that time, divided by the time they took.'],['difficulty','The difficulty is their average.'],['interval','The interval is their average.']]){
@@ -400,6 +412,31 @@ test('a per-block chart of many blocks says how many each point covers',async()=
       assert.equal(main.querySelector('tbody a').getAttribute('href'),'/block/11');
     });
   }
+  // Issuance is each block's own amount, with who was paid in the readout.
+  const paid=(height,seconds,atoms,more={})=>blockRow(height,seconds,{avg_issuance_atoms:atoms,avg_miner_atoms:'8027035067586',avg_treasury_atoms:'2675678355861',...more});
+  await blockPage('block-issuance',[paid(1,60,'10702713423447'),paid(2,900,'10802713423447',{avg_miner_atoms:null})],main=>{
+    assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point is one block, at that block’s time.'));
+    assert.deepEqual([...main.querySelectorAll('tbody .analytics-exact')].map(e=>e.textContent),['10802713.423447 XPI','10702713.423447 XPI']);
+    const area=main.querySelector('.analytics-plot-area'),popup=main.querySelector('.analytics-popup');
+    assert.match(popup.textContent,/^Block 2 · 2026-12-28 00:15 UTC · [0-9.,]+ XPI$/);
+    area.dispatchEvent(new main.ownerDocument.defaultView.KeyboardEvent('keydown',{key:'ArrowLeft'}));
+    assert.match(popup.textContent,/^Block 1 · .* XPI · miner 8\.027M XPI, treasury 2\.676M XPI$/);
+    assert.match(area.getAttribute('aria-valuetext'),/ · miner 8\.027M XPI, treasury 2\.676M XPI · /);
+  });
+  await blockPage('block-issuance',[paid(1,60,'5'),paid(6,900,'7',{from_height:'2',block_count:'5'})],main=>
+    assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point covers 5 blocks in a row, at the time of the last one. The issuance is their average.')));
+  // The axis goes around the data, with its exact limits; the other charts start at zero.
+  const axis=main=>[...main.querySelectorAll('.analytics-axis span')].map(s=>s.textContent);
+  const two=[paid(1,60,'11740000000000'),paid(2,900,'10624108206043')];
+  await blockPage('block-issuance',[blockRow(0,1),...two],main=>assert.deepEqual(axis(main),['12,000,000','11,000,000','10,000,000']));
+  await blockPage('difficulty',two,main=>assert.equal(axis(main).at(-1),'0'));
+  // One block sits inside a band around it, not on its edge.
+  await blockPage('block-issuance',[paid(2,900,'10624108206043')],main=>{
+    assert.deepEqual(axis(main),['10,800,000','10,600,000','10,400,000']);
+    assert.equal(main.querySelectorAll('.analytics-dot').length,1);
+  });
+  // A server that does not report it yet.
+  await blockPage('block-issuance',[blockRow(1,60)],main=>assert.match(main.textContent,/No available issuance per block observations/));
   await blockPage('hashrate',[blockRow(1,60,{hashrate_hs:null}),blockRow(2,900)],main=>assert.match(main.querySelector('.analytics-meta-row').textContent,/ Blocks without a full day before them have no estimate\.$/));
   await blockPage('hashrate',[],main=>assert.match(main.textContent,/No available estimated hashrate observations/));
   await blockPage('hashrate',[blockRow(1,86400)],main=>assert.match(main.textContent,/Unable to load/));
