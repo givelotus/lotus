@@ -15,7 +15,7 @@ import { fakeRegtestNode } from './fake-regtest-node.mjs';
 const executablePath = process.env.VASE_CHROMIUM_PATH || undefined;
 const invalidChecksum = recipientAddress.slice(0, -1) + 'q';
 const button = (page, name) => page.getByRole('button', { name, exact: true });
-const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor({ timeout: 5_000 });
+const heading = (page, name) => page.getByRole('heading', { name, exact: true }).waitFor();
 
 // Check the compact address as a narrow-screen reader sees it, not just its DOM text.
 async function checkAddressLayout(page, address, leadingChars = 6) {
@@ -208,7 +208,7 @@ const openExtension = (extension, userData) => chromium.launchPersistentContext(
   args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`],
 });
 const extensionWorker = async context =>
-  context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 5_000 });
+  context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
 const userData = await mkdtemp(resolve(tmpdir(), 'vase-browser-'));
 let context;
 try {
@@ -261,7 +261,7 @@ try {
 
   const page = context.pages()[0];
   const merchant = `${origin}/merchant.html`;
-  const status = text => page.locator('#status').filter({ hasText: text }).waitFor({ timeout: 10_000 });
+  const status = text => page.locator('#status').filter({ hasText: text }).waitFor();
   await page.goto(merchant);
 
   const cdp = await context.newCDPSession(page);
@@ -294,7 +294,7 @@ try {
   }
 
   async function openApproval() {
-    const opened = context.waitForEvent('page', { timeout: 5_000 });
+    const opened = context.waitForEvent('page');
     await button(page, 'Buy with Vase (1.00 XPI)').click();
     return reviewed(await opened);
   }
@@ -378,7 +378,7 @@ try {
     });
     await button(page, 'Test fixture connection').click();
     if (response) {
-      const result = await page.waitForFunction(() => document.body.dataset.result, null, { timeout: 10_000 });
+      const result = await page.waitForFunction(() => document.body.dataset.result);
       assert.equal(await result.jsonValue(), response);
     }
   }
@@ -395,25 +395,27 @@ try {
   await probe({ changes: { intent: { ...payment, kind: 'unknown-payment' } }, response: 'Unsupported intent kind: unknown-payment' });
 
   // Any site may ask. The window names the site the browser reports, whatever the page claims.
-  let opened = context.waitForEvent('page', { timeout: 5_000 });
+  let opened = context.waitForEvent('page');
   await probe({ at: 'http://localhost:4180/merchant.html' });
   popup = await reviewed(await opened, 'http://localhost:4180');
   await decide(popup, 'Cancel');
-  await page.waitForFunction(() => /declined/.test(document.body.dataset.result), null, { timeout: 5_000 });
+  await page.waitForFunction(() => /declined/.test(document.body.dataset.result));
 
   // The window says so when approving would also send the payment.
-  opened = context.waitForEvent('page', { timeout: 5_000 });
+  opened = context.waitForEvent('page');
   await probe({ changes: { broadcast: true } });
   popup = await reviewed(await opened);
   assert.equal(await popup.locator('.checkout-broadcast-note').textContent().then(text => text.trim()),
     'Vase signs and broadcasts this Lotus transaction.');
   await decide(popup, 'Cancel');
-  await page.waitForFunction(() => /declined/.test(document.body.dataset.result), null, { timeout: 5_000 });
+  await page.waitForFunction(() => /declined/.test(document.body.dataset.result));
 
-  opened = context.waitForEvent('page', { timeout: 5_000 });
+  opened = context.waitForEvent('page');
   await probe({ duplicate: true });
   popup = await reviewed(await opened);
+  const closed = popup.waitForEvent('close');
   await decide(popup, 'Pay');
+  await closed;
   await page.waitForFunction(() => document.body.dataset.receipts === '1');
   assert.equal(await page.locator('body').getAttribute('data-duplicate'), 'busy');
   assert.equal(context.pages().length, 1);
