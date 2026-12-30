@@ -108,8 +108,14 @@ lotus/
 
 CI and releases run on TeamCity (`https://ci.chancellor.dev`). The job definitions live in
 `chancellordev/chancellor.dev` under `infra/ci/.teamcity/`; this repository has no GitHub
-Actions workflows and none may be added. Node releases are published to the releases of
+Actions workflows and none may be added, with one exception. Node releases are published to the releases of
 `givelotus/lotusd` (Lotus and Lotus Legacy) and `givelotus/ecashd`, never to `givelotus/lotus`.
+
+The exception is `.github/workflows/wallet-watch.yml`, which the owner allowed on 2026-12-29 only
+as the alarm that wallet.lotus.net serves something other than the reviewed build of `main`
+([how it works](wallets/vase-web/README.md#watching-the-live-site)). It has to run where control of
+TeamCity or the cluster cannot change what it expects. Do not add a second workflow, and do not give
+this one another purpose, a secret, a write permission or a pull request trigger.
 
 Lotus maintains the [Go SDK](sdk/go/go.mod), the standalone [Go browser-connect module](sdk/go/browserconnect/go.mod), the [Nakamoto TypeScript core](sdk/typescript/nakamoto/package.json), its [TypeScript Browser Connect package](sdk/typescript/browser-connect/package.json), and [Vase Web](wallets/vase-web/README.md). [Rapture](https://github.com/givelotus/rapture) maintains CashWeb and the Rapture wallet, which consume the Lotus SDK.
 

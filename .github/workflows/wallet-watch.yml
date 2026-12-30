@@ -1,0 +1,66 @@
+# The one GitHub Actions workflow this repository may have; see AGENTS.md.
+# It checks once a minute that wallet.lotus.net serves the build of main.
+name: Wallet watch
+
+# Both run the workflow file on main. Never add a pull request trigger.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/5 * * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  # GitHub starts most scheduled runs hours late, so one run watches for a day
+  # and the next takes over from it. Other runs stop here.
+  start:
+    if: github.repository == 'givelotus/lotus' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      watch: ${{ steps.others.outputs.watch }}
+    steps:
+      - id: others
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api 'repos/givelotus/lotus/actions/workflows/wallet-watch.yml/runs?status=in_progress&per_page=100' |
+              node -e '
+                const { workflow_runs: runs } = JSON.parse(require("node:fs").readFileSync(0));
+                const watching = runs.some(run => run.id < Number(process.env.GITHUB_RUN_ID)
+                  && Date.now() - Date.parse(run.run_started_at) < 17 * 3_600_000);
+                process.exit(watching ? 0 : 1);'; then
+            echo 'Another run is watching.'
+          else
+            echo 'watch=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  watch:
+    needs: start
+    if: needs.start.outputs.watch == 'true'
+    runs-on: ubuntu-24.04
+    # A job may last six hours; four in a row make a day.
+    timeout-minutes: 358
+    strategy:
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 100
+          persist-credentials: false
+      # The build last seen live, so that a new job accepts none before it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: live-build
+          key: wallet-watch-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.part }}
+          restore-keys: wallet-watch-
+      - run: node wallets/vase-web/scripts/watch-live.mjs
+        env:
+          WATCH_MINUTES: 345
+          WATCH_MEMORY: live-build

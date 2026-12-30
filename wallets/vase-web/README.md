@@ -22,6 +22,22 @@ Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online
 
 Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. It opens the practice wallet and answers no payment or sign-in requests. The [test merchant](http://127.0.0.1:4180/merchant.html) needs the wallet extension that `npm run build:live` writes to `dist-live/downloads/vase-chromium.zip`; `tests/browser.mjs` pays that merchant from a wallet with made-up coins. The extension toolbar button also opens the shared wallet interface.
 
+## Watching the live site
+
+[`wallet-watch.yml`](../../.github/workflows/wallet-watch.yml) checks once a minute that `https://wallet.lotus.net` serves the build of `main`. [`scripts/watch-live.mjs`](scripts/watch-live.mjs) builds the public source again on a GitHub machine, asks that build's own server for every file, page address and header, and compares the answers with the live ones. The build gives the same bytes on every machine, so TeamCity and the cluster have no say in what is expected.
+
+- **What may be live:** the tip of `main`, or a build it replaced less than 105 minutes ago, but never one older than a build already seen live. The last 44 deploys took 10 to 101 minutes from the merge, half of them under 15; the rest is TeamCity's queue. A deploy that takes longer raises the alarm too.
+- **What it sends:** the headers of real Chrome, Firefox and Safari on computers and phones, for a page, its parts and the service worker, a different browser each time. Payment, pairing, sign-in and gift links are made up again for each check. `node scripts/capture-browser-headers.mjs` records the headers again; do that a few times a year, so that they stay those of current browsers.
+- **How soon:** within a minute or two for the pages and the service worker. Cloudflare keeps copies of the scripts, so in ten checks each file is asked for once with a new query and once with a new `origin`, which only the wallet's own server can answer. A script changed under its old name can take ten minutes. So can any change while `main` does not build.
+- **Alarm:** the run fails and GitHub emails the person who last changed the schedule. The run's page names each file with its expected and served checksum, and the commit. "Could not build" means that nothing could be compared.
+- **After an alarm** nothing watches until the next push to `main` or the next scheduled run. Once the cause is fixed, choose "Re-run all jobs" on the failed run. A run cannot start the next one itself: that takes a write permission.
+- **If the watching stops,** Google Cloud Monitoring sends an email: it looks at GitHub's public API for a run in progress (`infra/observability/wallet-watch.tf` in `chancellordev/chancellor.dev`).
+- **Not caught:** a malicious commit on `main`, a version shown only to some visitors by their address or place, a file that no served page refers to, and changes to the server's `/api/` and `/node-profile` answers.
+
+GitHub starts most scheduled runs hours late. One run therefore watches for about 23 hours in four jobs, and a later one takes over after 17. A few minutes pass unwatched between two jobs, while the new one builds.
+
+When the build steps, the account keys or the deployment's settings change in `chancellordev/chancellor.dev`, change them in `watch-live.mjs` as well, or the alarm goes off.
+
 ## Fixture and protocol
 
 The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regtest/1.json). The wallet calls `encodeLotusAddress` from `@givelotus/nakamoto/lotus` to generate receive addresses from the shared vectors. Scanned or pasted recipients go through `decodeLotusAddress` with the SDK regtest descriptor before the wallet checks whether the address belongs to the fixture. The adapter verifies the descriptor and generated addresses against the profile. The build verifies the vector file against the profile's SHA-256. The amount, fee and total come from the pinned daemon observation. A receipt ID is a local fixture identifier. It does not refer to a transaction ID, confirmation, signed transaction or Chronik response.
