@@ -2177,13 +2177,37 @@ export async function refundExpiredSwaps({
       //     for a lock as deep as at the approval, while its window is open. If
       //     the server's answer got lost, it may be out: then until the other
       //     side can refund.
+      //
+      //     When the user claimed with another device, this one can have a copy
+      //     from before that. That the other side took our lock does not show
+      //     that we were paid, and Vase does not know their lock: the user has
+      //     to claim on the site (`openSwapNotice`).
       // -------------------------------------------------------------------
+      const readOwnLock = async () => {
+        ownOnChainChecked = await inspectOwnLock();
+        const { preimageHex, spendTxid, unspent } = ownOnChainChecked;
+        // `refunded`: a reorg put the claim of the other side in the place of our refund. An earlier
+        // Vase saved a swap that only paid the other side as `claimed`, with their txid.
+        const isWrong = swap.state === 'refunded' || (swap.state === 'claimed' && !swap.counterparty && swap.claimTxid === spendTxid);
+        const isNews = swap.state === refundableState && (swap.counterpartyClaimTxid !== spendTxid || !swap.publicPreimageHex);
+        let patch = null;
+        if (preimageHex && (isWrong || isNews)) {
+          patch = { counterpartyClaimTxid: spendTxid, publicPreimageHex: preimageHex, refundTxid: null, ...(swap.counterparty ? {} : { claimTxid: null }) };
+        } else if (unspent && swap.counterpartyClaimTxid) {
+          patch = { counterpartyClaimTxid: null };
+        }
+        if (!patch) return;
+        const state = preimageHex ? refundableState : swap.state;
+        swap = trySaveSwapState(swap.swapId, state, patch, { storage, onSaveError }) ?? { ...swap, ...patch, state };
+      };
+      const isSecretOut = () => Boolean(swap.pendingClaimTxid ?? swap.claimTxid ?? swap.counterpartyRefundTxid ?? swap.publicPreimageHex);
+      // Our claim goes first: it does not wait for the server of our own lock when that is not needed.
+      if (!isResponder && (swap.state === 'refunded' || !swap.counterparty || !isSecretOut())) await readOwnLock();
       if (!isResponder && swap.counterparty && swap.state !== 'refunded') {
         try {
-          let mayClaim = Boolean(swap.pendingClaimTxid ?? swap.claimTxid ?? swap.counterpartyRefundTxid);
+          let mayClaim = isSecretOut();
           if (!mayClaim) {
-            // A lock that was spent with our secret, on either chain, shows that it is public.
-            const ours = await inspectOwnLock();
+            // Their lock, spent with our secret, shows that it is public too.
             const theirs = await inspectResponderCounterpartyLock({
               swap,
               walletNetwork,
@@ -2191,7 +2215,7 @@ export async function refundExpiredSwaps({
               lotusChronik: chronik,
               lotusHtlcHandler,
             });
-            mayClaim = Boolean(ours.preimageHex ?? theirs.onChain.preimageHex);
+            mayClaim = Boolean(theirs.onChain.preimageHex);
           }
           if (!mayClaim) {
             const { initiatorClaim } = computeSwapDeadlines({
@@ -2251,28 +2275,10 @@ export async function refundExpiredSwaps({
           if (typeof onError === 'function') onError(entry);
         }
         swap = getSwapRecord(swap.swapId, { storage }) ?? swap;
+        // They took their coins back: whether they have ours too decides if there is anything left to do.
+        if (swap.counterpartyRefundTxid && !ownOnChainChecked) await readOwnLock();
       }
-
-      // -------------------------------------------------------------------
-      // 1c. The user claimed with another device, and this one has a copy from
-      //     before that. That the other side took our lock does not show that
-      //     we were paid, and Vase does not know their lock: the user has to
-      //     claim on the site (`openSwapNotice`).
-      // -------------------------------------------------------------------
-      if (!isResponder && !swap.counterparty && swap.state !== 'refunded') {
-        ownOnChainChecked = await inspectOwnLock();
-        const { preimageHex, spendTxid, unspent } = ownOnChainChecked;
-        // An earlier Vase saved such a swap as `claimed`, with the txid of the other side.
-        if (preimageHex && (swap.state === refundableState || swap.claimTxid === spendTxid)) {
-          if (swap.state !== refundableState || swap.counterpartyClaimTxid !== spendTxid) {
-            trySaveSwapState(swap.swapId, refundableState, { claimTxid: null, counterpartyClaimTxid: spendTxid }, { storage, onSaveError });
-          }
-          return;
-        }
-        if (unspent && swap.counterpartyClaimTxid) {
-          swap = trySaveSwapState(swap.swapId, swap.state, { counterpartyClaimTxid: null }, { storage, onSaveError }) ?? swap;
-        }
-      }
+      if (!isResponder && ownOnChainChecked?.preimageHex) return; // the other side has our coins: no refund
 
       // -------------------------------------------------------------------
       // 2. Refund check after timeout (both initiator and responder).
@@ -3364,9 +3370,9 @@ export async function handleCrossChainRpcRequest(
       const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
       const savedTerms = { ...targetTerms, amountAtoms: targetTerms.amountAtoms.toString() };
 
-      // The other side has our coins, and this Vase did not know their lock (see 1c). From here on
+      // The other side has our coins, and this Vase did not know their lock (see 1b). From here on
       // the automatic sync finishes the swap, also when it is late or the lock is spent already.
-      const isSecretPublic = isInitiatorClaim && Boolean(existing.counterpartyClaimTxid);
+      const isSecretPublic = isInitiatorClaim && Boolean(existing.counterpartyClaimTxid ?? existing.publicPreimageHex);
       if (isSecretPublic && !existing.counterparty) {
         resolveWalletSigningKey(seed, chain, swapId, walletNetwork, targetTerms.recipientPubkeyHex);
         const { onChain } = await inspectResponderCounterpartyLock({
@@ -3410,12 +3416,22 @@ export async function handleCrossChainRpcRequest(
       const lockId = `${verified.utxo.txid}:${verified.utxo.vout}`;
 
       // Before the secret of an initiator goes out, save what the automatic sync needs to finish the claim.
+      // A page can name a second lock with the same secret. Vase goes on with the one that is worth more
+      // to the user, unless the other side took that one back: both can be claimed until then.
+      let keepsSavedLock = false;
       const saveClaimTerms = () => {
         if (!isInitiatorClaim || !shouldBroadcast) return;
+        // As it is now: another claim can have been approved while this one waited for the user.
+        const now = getSwapRecord(swapId, { storage }) ?? existing;
+        const saved = now.counterparty;
+        keepsSavedLock = Boolean(saved) && !now.counterpartyRefundTxid && (
+          saved.chain === chain ? BigInt(saved.amountAtoms) > targetTerms.amountAtoms : saved.chain === now.responderChain
+        );
+        if (keepsSavedLock) return;
         const { txid: cpTxid, vout: cpVout } = verified.utxo;
         trySaveSwapState(
           swapId,
-          existing.state,
+          now.state,
           { counterparty: { ...savedTerms, txid: cpTxid, vout: cpVout } },
           { storage },
         );
@@ -3597,7 +3613,11 @@ export async function handleCrossChainRpcRequest(
         }
       }
 
-      if (existing) {
+      if (existing && keepsSavedLock) {
+        // This claim says nothing about the saved lock, only that the secret is out.
+        const { state } = getSwapRecord(swapId, { storage }) ?? existing;
+        if (broadcasted) trySaveSwapState(swapId, state, { publicPreimageHex: preimageHex }, { storage });
+      } else if (existing) {
         if (claimConfirmedOnChain) {
           trySaveSwapState(
             swapId,
@@ -3862,7 +3882,7 @@ export async function handleCrossChainRpcRequest(
                     updateSwapState(
                       swapId,
                       isResponder ? 'counterparty_claimed' : 'initiator_locked',
-                      { counterpartyClaimTxid: claimTxid, ...(isResponder ? { publicPreimageHex: spend.preimageHex } : {}) },
+                      { counterpartyClaimTxid: claimTxid, publicPreimageHex: spend.preimageHex },
                       { storage },
                     );
                   }
@@ -3999,7 +4019,7 @@ export async function handleCrossChainRpcRequest(
                     updateSwapState(
                       swapId,
                       isResponder ? 'counterparty_claimed' : 'initiator_locked',
-                      { counterpartyClaimTxid: claimTxid, ...(isResponder ? { publicPreimageHex: spend.preimageHex } : {}) },
+                      { counterpartyClaimTxid: claimTxid, publicPreimageHex: spend.preimageHex },
                       { storage },
                     );
                   }

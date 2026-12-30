@@ -80,7 +80,7 @@ function showSwaps() {
     const prefix = first.action === 'claim' ? 'Auto-claim' : 'Auto-refund';
     notes.add(first.action === 'save' || first.action === 'check'
       ? first.message
-      : `${prefix} failed for ${first.chain} swap (${first.message}). Retrying on next sync.`);
+      : `${prefix} failed for ${first.chain} swap (${first.message}).${first.code === 'counterparty_already_refunded' ? '' : ' Retrying on next sync.'}`);
   }
   crossChainRefundError.value = [...notes].join(' ');
   const elsewhere = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.swapId));
