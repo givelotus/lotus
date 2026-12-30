@@ -288,7 +288,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     await printExpected();
   } else {
     const memory = process.env.WATCH_MEMORY;
-    const result = await watch({
+    const result = process.env.TEST_ALARM === 'true' ? {
+      ok: false, message: `TEST ALARM: nothing is wrong with ${host}`, problems: ['A real alarm names here each file that differs, its expected and served checksum, and the commit.'],
+    } : await watch({
       origin: process.env.WATCH_ORIGIN ?? `https://${host}`, history: mainHistory, build: buildCommit,
       until: Date.now() + Number(process.env.WATCH_MINUTES) * 60_000,
       live: memory && existsSync(memory) ? readFileSync(memory, 'utf8') : null,
