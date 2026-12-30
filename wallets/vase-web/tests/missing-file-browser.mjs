@@ -63,6 +63,34 @@ try {
     assert.equal(gone.loads, 3);
   }
 
+  // Scripts that are not Vase's, as an extension adds them: one while the page loads, one on the wallet.
+  const foreign = await (await browser.newContext({ serviceWorkers: 'block' })).newPage();
+  let foreignLoads = 0;
+  let failed = 0;
+  foreign.on('request', request => { if (request.isNavigationRequest()) foreignLoads += 1; });
+  await foreign.exposeFunction('scriptFailed', () => { failed += 1; });
+  await foreign.addInitScript(() => {
+    window.addForeign = () => {
+      const script = document.createElement('script');
+      script.src = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/injected.js';
+      script.onerror = () => window.scriptFailed();
+      document.head.append(script);
+    };
+    const waiting = new MutationObserver(() => {
+      if (!document.querySelector('meta[name=viewport]')) return;
+      waiting.disconnect();
+      window.addForeign();
+    });
+    waiting.observe(document, { childList: true, subtree: true });
+  });
+  await foreign.goto(`http://127.0.0.1:${port}/`);
+  await password(foreign).waitFor();
+  await foreign.evaluate(() => window.addForeign());
+  await settled(foreign);
+  assert.equal(failed, 2);
+  assert.equal(foreignLoads, 1, 'a foreign script reloads nothing');
+  assert.equal(await foreign.getByText(told).count(), 0);
+
   // A link is read only once, so the reload has to come before that.
   missingOnce(named('WalletAccess-'));
   const link = await open('/pair?v=1&s=00112233445566778899aabbccddeeff');

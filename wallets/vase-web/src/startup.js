@@ -44,7 +44,10 @@
 
   addEventListener('vite:preloadError', missing);
   addEventListener('error', ({ target }) => {
-    if (target instanceof HTMLScriptElement || (target instanceof HTMLLinkElement && target.rel === 'stylesheet')) missing();
+    const url = target instanceof HTMLScriptElement ? target.src
+      : target instanceof HTMLLinkElement && target.rel === 'stylesheet' ? target.href : '';
+    // A browser extension can add a script of its own to the page; the wallet runs without it.
+    if (url.startsWith(`${location.origin}/assets/`)) missing();
   }, true);
   addEventListener('vase:started', () => {
     started = true;

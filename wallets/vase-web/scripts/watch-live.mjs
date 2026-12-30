@@ -36,6 +36,7 @@ const ignoredHeaders = new Set(['accept-ranges', 'age', 'alt-svc', 'cache-contro
   'transfer-encoding', 'vary', 'via']);
 // The load balancer's: it keeps a visitor on one server, so that a page and its
 // files come from one build. Any other cookie sets off the alarm.
+// TODO: pin its whole form, attributes too, once the live one has been seen.
 const podCookie = /^GCLB=/;
 const decoders = { gzip: zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress, zstd: zlib.createZstdDecompress };
 // Longest time a merged build may take to go live. 44 deploys took 10 to 101
@@ -63,14 +64,17 @@ function browserHeaders(name) {
 /**
  * Cloudflare keeps a copy for each address and `origin` header, and may go on
  * showing a good one here. In turn, a new query and a new origin get past it.
+ * Both happen once with the load balancer's cookie and once without.
  * `copy` is the answer that a returning browser has kept.
  */
-function requestFor(name, turn, copy) {
-  const headers = browserHeaders(name);
+function requestFor(name, turn, copy, cookies) {
+  let headers = browserHeaders(name);
+  const withCookie = [0, 5].includes(turn) || (![2, 8].includes(turn) && randomInt(2));
+  if (cookies.length && withCookie) headers = [...headers, ['cookie', pick(cookies)]];
   if (pages[name]) return [pages[name](), headers];
   if (name in pages) return [name, headers];
-  if (turn === 0) return [`${name}?${randomBytes(6).toString('hex')}`, headers];
-  if (turn === 5) return [name, [...headers.filter(([header]) => header !== 'origin'), ['origin', `chrome-extension://${text('abcdefghijklmnop', 32)}`]]];
+  if (turn === 0 || turn === 2) return [`${name}?${randomBytes(6).toString('hex')}`, headers];
+  if (turn === 5 || turn === 8) return [name, [...headers.filter(([header]) => header !== 'origin'), ['origin', `chrome-extension://${text('abcdefghijklmnop', 32)}`]]];
   return copy?.validators.length && turn % 2 ? [name, [...headers, ...copy.validators], copy] : [name, headers];
 }
 
@@ -93,14 +97,15 @@ function get(origin, [path, headers, copy]) {
         const answered = Object.entries(response.headers)
           .filter(([name, value]) => !ignoredHeaders.has(name) && !(name === 'set-cookie' && value.every(cookie => podCookie.test(cookie))))
           .map(([name, value]) => `${name}: ${value}`).sort();
+        const cookie = response.headers['set-cookie']?.at(-1).split(';')[0] ?? headers.find(([name]) => name === 'cookie')?.[1];
         if (statusCode === 304 && copy) {
           // The browser shows its copy, with any header that this answer adds.
-          done({ ...copy, headers: [...new Set([...copy.headers, ...answered])] });
+          done({ ...copy, cookie, headers: [...new Set([...copy.headers, ...answered])] });
           return;
         }
         const { etag, 'last-modified': modified } = response.headers;
         const validators = [['if-none-match', etag], ['if-modified-since', modified]].filter(([, value]) => value);
-        done({ status: statusCode, sha256: hash.digest('hex'), headers: answered, validators });
+        done({ status: statusCode, sha256: hash.digest('hex'), headers: answered, validators, cookie });
       });
     });
     request.on('timeout', () => request.destroy(new Error('timed out')));
@@ -114,9 +119,11 @@ function get(origin, [path, headers, copy]) {
  */
 export async function snapshot(origin, names, round = 1, copies = {}) {
   const answers = {};
+  // A visitor sends back the cookie of an earlier answer.
+  const cookies = Object.values(copies).flatMap(({ cookie }) => cookie && podCookie.test(cookie) ? [cookie] : []);
   const queue = [...names].entries();
   await Promise.all(Array.from({ length: 6 }, async () => {
-    for (const [index, name] of queue) answers[name] = await get(origin, requestFor(name, (index + round) % 10, copies[name]));
+    for (const [index, name] of queue) answers[name] = await get(origin, requestFor(name, (index + round) % 10, copies[name], cookies));
   }));
   return answers;
 }
