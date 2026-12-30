@@ -850,7 +850,25 @@ export function buildAndSignHtlcLockTx({
     feeSats: fee.toString(),
     htlcAddress: htlcContract.address,
     lockingScriptHex: htlcContract.lockingScriptHex,
+    lockInput: { txid: selected[0].txid, vout: selected[0].vout, valueSats: selected[0].valueSats.toString() },
   };
+}
+
+/**
+ * Take back one coin (`lockInput`) of a lock that never got into a block. Once this is in a block the lock
+ * can never be mined, so its other coins are free too.
+ */
+export function buildAndSignLockInputReturnTx({ chain, network = 'mainnet', lockInput, senderSecretKey, destinationAddress, feeSats }) {
+  const lockingScript = decodeDestinationScript(destinationAddress, resolveForeignChain(chain, network).descriptor);
+  return buildAndSignHtlcLockTx({
+    chain,
+    network,
+    utxos: [lockInput],
+    htlcContract: { lockingScript, address: destinationAddress },
+    amountSats: toBigIntSats(lockInput.valueSats) - feeSats,
+    senderSecretKey,
+    feeSats,
+  });
 }
 
 /**
@@ -2475,6 +2493,7 @@ export function createForeignChainClient({
     getRawTxHex,
     blocksUntilSpendable,
     watchHtlcLock,
+    watchOutpointSpend,
     watchHtlcSpend,
   };
 }

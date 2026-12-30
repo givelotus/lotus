@@ -75,6 +75,7 @@ import {
   buildAndSignHtlcClaimTx,
   buildAndSignHtlcLockTx,
   buildAndSignHtlcRefundTx,
+  buildAndSignLockInputReturnTx,
   buildAndSignLotusHtlcSpendTx,
   compileLotusHtlcContract,
   computeForeignHtlcFee,
@@ -1062,8 +1063,27 @@ async function broadcastClaim(send, swapId, { storage, onSaveError }) {
   }
 }
 
+/** The node takes no transaction with so low a fee. The fee page of a server can be down, or behind the node. */
+const isBelowFeeFloor = (err) => /min (?:relay )?fee not met|insufficient priority/i.test(String(err?.message));
+
 /**
- * Sign, optionally broadcast, and record a prepared HTLC refund.
+ * Runs `send` with the fee of `rate`, and with twice the rate for as long as the node says that it is too
+ * low, up to the highest fee of `feeAt`. A claim or refund that no node takes loses the coins.
+ */
+async function sendWithEnoughFee(feeAt, rate, send, isTooLow = isBelowFeeFloor) {
+  for (let fee = feeAt(rate); ;) {
+    try {
+      return await send(fee);
+    } catch (err) {
+      const higher = feeAt(fee.feeRateSatPerVbyte * 2n);
+      if (!isTooLow(err) || higher.feeSats <= fee.feeSats) throw err;
+      fee = higher;
+    }
+  }
+}
+
+/**
+ * Sign, optionally broadcast, and record a prepared HTLC refund. `mayRaiseFee`: nobody approved a fixed fee.
  */
 async function executeHtlcRefund(
   prepared,
@@ -1079,6 +1099,7 @@ async function executeHtlcRefund(
     lotusHtlcHandler,
     makeForeignClient,
     onSaveError,
+    mayRaiseFee = false,
   },
 ) {
   let txid;
@@ -1129,21 +1150,30 @@ async function executeHtlcRefund(
       }
     }
   } else {
-    const signed = buildAndSignHtlcRefundTx({
+    const feeAt = (feeRateSatPerVbyte) => computeForeignHtlcFee({
       chain: prepared.chain,
       network: walletNetwork,
-      utxo: prepared.lockCheck.utxo,
-      htlcScript: prepared.htlc.redeemScript,
-      refundTimeUnix: prepared.refundTimeUnix,
-      senderSecretKey: prepared.localKey.secretKey,
-      destinationAddress: prepared.destinationAddress,
-      feeRateSatPerVbyte: prepared.feeRateSatPerVbyte,
+      txKind: 'refund',
+      feeRateSatPerVbyte,
+      spentValueSats: prepared.lockCheck.utxo.valueSats,
     });
-    txid = signed.txid;
-    if (shouldBroadcast) {
-      await prepared.client.broadcastTx(signed.rawTxHex);
-      broadcasted = true;
-    }
+    await sendWithEnoughFee(feeAt, prepared.feeRateSatPerVbyte, async ({ feeRateSatPerVbyte }) => {
+      const signed = buildAndSignHtlcRefundTx({
+        chain: prepared.chain,
+        network: walletNetwork,
+        utxo: prepared.lockCheck.utxo,
+        htlcScript: prepared.htlc.redeemScript,
+        refundTimeUnix: prepared.refundTimeUnix,
+        senderSecretKey: prepared.localKey.secretKey,
+        destinationAddress: prepared.destinationAddress,
+        feeRateSatPerVbyte,
+      });
+      txid = signed.txid;
+      if (shouldBroadcast) {
+        await prepared.client.broadcastTx(signed.rawTxHex);
+        broadcasted = true;
+      }
+    }, (err) => mayRaiseFee && isBelowFeeFloor(err));
   }
 
   // A saved swap is `refunded` ONLY when the refund is in a block. Until then the
@@ -1516,8 +1546,7 @@ async function autoClaimCounterpartyLock({
       feeRateSatPerVbyte,
       spentValueSats: lockCheck.utxo.valueSats,
     });
-    let fee = feeAt(await client.getFeeRate().catch(() => undefined));
-    for (;;) {
+    const send = async ({ feeRateSatPerVbyte }) => {
       const signed = buildAndSignHtlcClaimTx({
         chain: cpTerms.chain,
         network: walletNetwork,
@@ -1526,55 +1555,51 @@ async function autoClaimCounterpartyLock({
         preimageHex,
         recipientSecretKey: localKey.secretKey,
         destinationAddress: localKey.address,
-        feeRateSatPerVbyte: fee.feeRateSatPerVbyte,
+        feeRateSatPerVbyte,
       });
       txid = signed.txid;
-      if (!broadcast) break;
-      try {
-        await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), swap.swapId, { storage, onSaveError });
-        broadcasted = true;
-        break;
-      } catch (bcastErr) {
-        // Their refund in the mempool pays more: pay more than it does, up to the highest fee of a claim.
-        const higher = feeAt(fee.feeRateSatPerVbyte * 2n);
-        if (cpOnChain.spent && higher.feeSats > fee.feeSats && /insufficient fee/i.test(String(bcastErr?.message))) {
-          fee = higher;
-          continue;
-        }
-        const prevClaimTxid = swap.pendingClaimTxid ?? swap.claimTxid ?? null;
-        const isMempoolConflict = /txn-mempool-conflict|already in (?:mempool|block chain)|already known/i.test(
-          String(bcastErr?.message ?? ''),
-        );
-        if (isMempoolConflict && prevClaimTxid && HEX_32_RE.test(prevClaimTxid)) {
-          let verifiedOwnClaim = false;
-          try {
-            const rawHex = await client.getRawTxHex(prevClaimTxid);
-            if (
-              rawHex &&
-              extractPreimageFromTx({
-                chain: cpTerms.chain,
-                network: walletNetwork,
-                rawTxHex: rawHex,
-                expectedHashLockHex: swap.hashLockHex,
-              }) === preimageHex
-            ) {
-              verifiedOwnClaim = true;
-            }
-          } catch {
-            verifiedOwnClaim = false;
+      if (!broadcast) return;
+      await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), swap.swapId, { storage, onSaveError });
+      broadcasted = true;
+    };
+    // Their refund in the mempool can pay more than our claim: then pay more than it does.
+    const isTooLow = (err) => isBelowFeeFloor(err) || (cpOnChain.spent && /insufficient fee/i.test(String(err?.message)));
+    try {
+      await sendWithEnoughFee(feeAt, await client.getFeeRate().catch(() => undefined), send, isTooLow);
+    } catch (bcastErr) {
+      const prevClaimTxid = swap.pendingClaimTxid ?? swap.claimTxid ?? null;
+      const isMempoolConflict = /txn-mempool-conflict|already in (?:mempool|block chain)|already known/i.test(
+        String(bcastErr?.message ?? ''),
+      );
+      if (isMempoolConflict && prevClaimTxid && HEX_32_RE.test(prevClaimTxid)) {
+        let verifiedOwnClaim = false;
+        try {
+          const rawHex = await client.getRawTxHex(prevClaimTxid);
+          if (
+            rawHex &&
+            extractPreimageFromTx({
+              chain: cpTerms.chain,
+              network: walletNetwork,
+              rawTxHex: rawHex,
+              expectedHashLockHex: swap.hashLockHex,
+            }) === preimageHex
+          ) {
+            verifiedOwnClaim = true;
           }
-          if (verifiedOwnClaim) {
-            trySaveClaim(
-              swap,
-              openState,
-              { pendingClaimTxid: prevClaimTxid.toLowerCase() },
-              { storage, onSaveError },
-            );
-            return null;
-          }
+        } catch {
+          verifiedOwnClaim = false;
         }
-        throw bcastErr;
+        if (verifiedOwnClaim) {
+          trySaveClaim(
+            swap,
+            openState,
+            { pendingClaimTxid: prevClaimTxid.toLowerCase() },
+            { storage, onSaveError },
+          );
+          return null;
+        }
       }
+      throw bcastErr;
     }
   }
 
@@ -1840,6 +1865,8 @@ export async function refundExpiredSwaps({
         makeForeignClient,
         lotusHtlcHandler,
       });
+      // Our lock never got to the node: the Lotus wallet sends what it signed again, and a later check finds it.
+      if (lockChain === 'lotus' && !seen.unspent && !seen.spent && !seen.error) await wallet?.getBalance?.().catch(() => {});
       // The server that showed the secret once can be down when our claim has to go out.
       const isUnclear = !seen.unspent && !(seen.spent && seen.spendTxRead);
       return isUnclear && swap.publicPreimageHex && swap.state !== 'refunded'
@@ -1930,6 +1957,48 @@ export async function refundExpiredSwaps({
       const isDone = await endsInTime(storage ?? globalThis, `${swap.swapId} ${key}`, requestTimeoutMs, work);
       isLate ||= !isDone;
       return isDone;
+    };
+    /**
+     * The refund time is over, and our lock on a Bitcoin chain is not there: the server lost it, or its fee is
+     * too low. The other side can keep a copy, and mine it with their claim once their own coins are back. So
+     * one of its coins goes back to us, and then no block takes the lock any more. False when it is there.
+     */
+    const takeBackLockThatNeverCame = async ({ spent, unspent, error }) => {
+      const { lockInput } = swap;
+      if (spent || unspent || error || lockChain === 'lotus' || !lockInput || swap.state === 'claimed') return false;
+      const client = makeForeignClient(lockChain);
+      const input = await client.watchOutpointSpend({ txid: lockInput.txid, vout: lockInput.vout });
+      if (input.spent && (!input.spendTxid || input.spendTxid === lockTxid)) return false;
+      if (input.spent) {
+        // Our own transaction, this one or another payment of the user. In a block, it ends the swap.
+        if (input.confirmed !== (swap.state === 'refunded')) {
+          trySaveSwapState(
+            swap.swapId,
+            input.confirmed ? 'refunded' : refundableState,
+            { refundTxid: input.confirmed ? input.spendTxid : null },
+            { storage, onSaveError },
+          );
+        }
+        return true;
+      }
+      const localKey = resolveWalletSigningKey(seed, lockChain, swap.swapId, walletNetwork, swap.senderPubkeyHex);
+      const feeAt = (feeRateSatPerVbyte) => computeForeignHtlcFee({
+        chain: lockChain, network: walletNetwork, txKind: 'lock', hasChange: false, feeRateSatPerVbyte, spentValueSats: lockInput.valueSats,
+      });
+      const { txid } = await sendWithEnoughFee(feeAt, await client.getFeeRate().catch(() => undefined), async ({ feeSats }) => {
+        const signed = buildAndSignLockInputReturnTx({
+          chain: lockChain, network: walletNetwork, lockInput, senderSecretKey: localKey.secretKey, destinationAddress: localKey.address, feeSats,
+        });
+        if (broadcast) await client.broadcastTx(signed.rawTxHex);
+        return signed;
+      });
+      if (broadcast) {
+        trySaveSwapState(swap.swapId, refundableState, { refundTxid: null, pendingRefundTxid: txid }, { storage, onSaveError });
+      }
+      refunded.push({
+        swapId: swap.swapId, chain: lockChain, caip2: caip2ForChain(lockChain, walletNetwork, wallet), txid, lockId: swap.lockId, broadcasted: broadcast,
+      });
+      return true;
     };
     /** Claims the lock with the key `id` in `moreLocks`, or `counterparty` without one. */
     const claimLock = (id) => inTime(`claim ${id ?? ''}`, async () => {
@@ -2169,7 +2238,7 @@ export async function refundExpiredSwaps({
                 if (typeof onError === 'function') onError(entry);
               }
               return;
-            } else {
+            } else if (ownOnChainChecked.spent || !swap.lockInput) {
               return;
             }
           }
@@ -2408,15 +2477,16 @@ export async function refundExpiredSwaps({
           : (deadlines?.initiatorRefund ?? { chain: lockChain, opensAt: refundTimeUnix });
         if (!isSwapStepOpen(refundWindow, tip.medianTimePast)) return;
 
+        ownOnChainChecked ??= await inspectOwnLock();
+        if (await takeBackLockThatNeverCame(ownOnChainChecked)) return;
+
         // Reconcile on-chain spend status:
         // - If previously marked `refunded` or `claimed` but a reorg made the lock
         //   UTXO unspent again, revert to the refundable locked state and refund.
         // - If still marked locked but the lock is already spent on chain, update
         //   storage to `claimed` or `refunded` and skip.
         if (swap.state === 'refunded' || swap.state === 'claimed') {
-          const onChain =
-            ownOnChainChecked ??
-            (await inspectOwnLock());
+          const onChain = ownOnChainChecked;
           if (!onChain.unspent) {
             return;
           }
@@ -2430,9 +2500,7 @@ export async function refundExpiredSwaps({
               { storage, onSaveError },
             ) ?? { ...swap, state: refundableState };
         } else {
-          const onChain =
-            ownOnChainChecked ??
-            (await inspectOwnLock());
+          const onChain = ownOnChainChecked;
           if (onChain.spent) {
             if (onChain.preimageHex) return; // The other side took our lock. Whether we were paid is decided in 1b.
             if (onChain.spendTxRead === true && onChain.confirmed === true) {
@@ -2482,6 +2550,7 @@ export async function refundExpiredSwaps({
           lotusHtlcHandler,
           makeForeignClient,
           onSaveError,
+          mayRaiseFee: true,
         });
         refunded.push(result);
       } catch (err) {
@@ -3058,6 +3127,7 @@ export async function handleCrossChainRpcRequest(
         lockId: recordLockId,
         lockAddressOrRoot: recordDest,
         scriptHex: recordScriptHex,
+        lockInput,
       }) => {
         savePendingSwap(
           {
@@ -3082,6 +3152,7 @@ export async function handleCrossChainRpcRequest(
             lockTxid: recordTxid,
             lockVout: recordVout,
             lockId: recordLockId,
+            lockInput,
             ...(isInitiator
               ? {
                   initiatorRefundUnix: refundTimeUnix,
@@ -3344,6 +3415,7 @@ export async function handleCrossChainRpcRequest(
           lockId,
           lockAddressOrRoot,
           scriptHex,
+          lockInput: signed.lockInput,
         });
         if (shouldBroadcast) {
           // The txid is the one we signed, whatever the server answers.
