@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { createServer } from 'vite';
 import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
+import { withoutAnySignal } from './older-browser.mjs';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
@@ -146,6 +147,19 @@ test('ageing coins are spent back to the wallet as one coin, once', async () => 
     ]);
   });
 });
+
+test('a balance that can be cancelled is read again after a new block, in a browser without AbortSignal.any', () => withViteModules((mods) => withoutAnySignal(async () => {
+  const { wallet } = await openWallet(mods, [chainCoin(1, 40n * XPI, TIP + 200_000)], { pinned: true });
+  const { readSnapshot } = wallet.indexer;
+  let reads = 0;
+  wallet.indexer.readSnapshot = async (...args) => {
+    reads += 1;
+    if (reads === 1) throw new mods.chronikMod.LotusSnapshotExpired();
+    return readSnapshot(...args);
+  };
+  assert.equal(await wallet.getBalance({ signal: new AbortController().signal }), 40n * XPI);
+  assert.ok(reads > 1);
+})));
 
 test('a renewal refused for its fee is planned again at the rate the node refused it with', async () => {
   await withViteModules(async (mods) => {

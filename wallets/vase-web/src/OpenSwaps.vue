@@ -4,6 +4,7 @@
 // needs no refresh of the wallet: a swap has a deadline, and nothing else may hold it up.
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { UiBanner } from '@givelotus/ui';
+import { anySignal } from './any-signal.js';
 import { SWAP_LEDGER_STORAGE_KEY, listAllSwaps } from './cross-chain-swap.js';
 import { openSwapNotice, swapPair } from './open-swaps.js';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
@@ -40,7 +41,7 @@ const isOver = (then, ms) => Math.abs(Date.now() - then) >= ms;
 function fetchInTime(input, init = {}) {
   if (!lotusWallet) return fetch(input, init);
   const signals = [AbortSignal.timeout(SWAP_CHECK_MS), init.signal].filter(Boolean);
-  return fetch(input, { ...init, signal: AbortSignal.any(signals) });
+  return fetch(input, { ...init, signal: anySignal(signals) });
 }
 
 /**

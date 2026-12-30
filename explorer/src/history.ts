@@ -1,4 +1,4 @@
-import { decimal, hash, object } from './client.js';
+import { anySignal, decimal, hash, object } from './client.js';
 import { networkBase } from './network-base.js';
 import { node } from './records.js';
 
@@ -188,7 +188,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     active?.abort();
     const requestController = new AbortController();
     active = requestController;
-    const signal = AbortSignal.any([requestController.signal, navigation, AbortSignal.timeout(16_000)]);
+    const signal = anySignal([requestController.signal, navigation, AbortSignal.timeout(16_000)]);
     data.replaceChildren();
     const start = from.value;
     const lastDay = to.value;

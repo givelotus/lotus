@@ -1,4 +1,4 @@
-import { ApiError, PinnedView, object, type Client, type Envelope, type ObjectValue } from './client.js';
+import { ApiError, PinnedView, anySignal, object, type Client, type Envelope, type ObjectValue } from './client.js';
 import { nativeTicker, networkBase } from './network-base.js';
 import { TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
@@ -247,7 +247,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
     if (signal.aborted) return Promise.resolve();
     current?.abort();
     const own = current = new AbortController();
-    const run = AbortSignal.any([signal, own.signal]);
+    const run = anySignal([signal, own.signal]);
     live.classList.toggle('visually-hidden', refresh);
     live.textContent = 'Loading…';
     content.setAttribute('aria-busy', 'true');

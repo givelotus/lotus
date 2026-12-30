@@ -50,6 +50,13 @@ export default tseslint.config(
     },
   },
   {
+    files: ['src/**'],
+    rules: {
+      // Vase is built for Safari 16.4, Chrome 111 and Firefox 114, where this function is missing: a swap can lose its coins by it.
+      'no-restricted-properties': ['error', { object: 'AbortSignal', property: 'any', message: 'Use anySignal of src/any-signal.js.' }],
+    },
+  },
+  {
     files: ['extension/**/*.js'],
     languageOptions: {
       globals: {

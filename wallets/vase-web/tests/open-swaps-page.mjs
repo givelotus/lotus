@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
+import { anySignal } from '../src/any-signal.js';
 import { openSwapNotice, swapPair } from '../src/open-swaps.js';
 
 /**
@@ -28,7 +29,7 @@ export function openVasePage({ seed, listAllSwaps, rpc, lotusWallet, lockMinutes
   const wait = (ms) => new Promise((done) => timers.push({ at: clock + ms, fn: done }));
   const checks = [];
   const env = {
-    props: { seed, checkpoint: '', lockMinutes }, listAllSwaps, swapPair, openSwapNotice, ref: (value) => ({ value }), console: { error() {} },
+    props: { seed, checkpoint: '', lockMinutes }, listAllSwaps, swapPair, openSwapNotice, anySignal, ref: (value) => ({ value }), console: { error() {} },
     currentNetwork: () => ({ id: 'regtest' }), liveWallet: Promise.resolve({ openVaseWallet: (_seed, _onIdentity, options) => (typeof lotusWallet === 'function' ? lotusWallet(wait, options) : lotusWallet) }),
     fetch, AbortSignal: { any: (signals) => AbortSignal.any(signals), timeout: () => AbortSignal.timeout(requestMs) },
     rpc: { resolveConfiguredForeignEndpoints: () => ({}), ...rpc, refundExpiredSwaps: (options) => {

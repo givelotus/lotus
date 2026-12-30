@@ -89,6 +89,7 @@ import {
   runNativeTransactionExclusive,
 } from "./chain-types";
 import { recordWalletFailure } from "./wallet-failure";
+import { anySignal } from "../any-signal.js";
 import {
   chronikLotusIndexer,
   LotusBroadcastRefused,
@@ -3780,7 +3781,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
           throw error;
         if (attempt === 1) {
           const deadline = AbortSignal.timeout(SNAPSHOT_RETRY_BUDGET_MS);
-          readSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+          readSignal = signal ? anySignal([signal, deadline]) : deadline;
         }
         const delayMs =
           SNAPSHOT_RETRY_DELAYS_MS[Math.min(attempt - 1, SNAPSHOT_RETRY_DELAYS_MS.length - 1)];

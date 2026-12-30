@@ -34,6 +34,7 @@ import { schnorr, secp256k1 } from '@noble/curves/secp256k1';
 import { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } from '../scripts/branch-query.mjs';
 import { createLiveGateway } from '../scripts/live-server.mjs';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
+import { withoutAnySignal } from './older-browser.mjs';
 import { openVasePage } from './open-swaps-page.mjs';
 
 function resolveCommonRepoRoot() {
@@ -5055,6 +5056,25 @@ async function answerWithXpi(env) {
     thiefTakesBtcBack: () => btc.mineOnly([btcSpendOfThief(env, { txid: theirs.txid, sats: 100_000, script: btcHtlc(env, H, A, V, TA).redeemScript, locktime: TA })]).then(() => 'mined', (err) => err.message),
   };
 }
+
+swapTest('A3a: a browser without AbortSignal.any takes back the coins of an XPI lock that never came', (env) => withoutAnySignal(async () => {
+  const { V, mineL, warp } = env;
+  const x = await lostXpiLock(env);
+  await warp(x.TB + 60);
+  // The wallet as the page opens it, with the `fetch` of the page.
+  const vase = openVase(env, V, (_wait, { fetch: fetchOfPage }) => V.openWallet(fetchOfPage));
+  for (let i = 0; i < 2; i += 1) {
+    await vase.minutes(1);
+    await mineL(1);
+  }
+  await vase.minutes(1);
+  await warp(x.TA + 60);
+  await x.thiefTakesBtcBack();
+  const stolen = await x.mineLockAndClaim();
+  assert.notEqual(stolen, 'mined', 'A3a older browser: the other side took their 100,000 sats back, and then mined our old lock with their claim of 1 XPI');
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(vase.notice() + vase.problem(), '');
+}));
 
 swapTest('A3a: one lost answer of the Lotus server never ends the look for our lock', async (env) => {
   const { V, btc, lotus, mineL, warp, lUnspent } = env;
