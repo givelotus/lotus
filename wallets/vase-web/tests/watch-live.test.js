@@ -4,6 +4,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { allowedCommits, deployWindow, pages, snapshot, watch } from '../scripts/watch-live.mjs';
 
 const minute = 60_000;
@@ -146,18 +147,32 @@ test('the look for another watch is logged in', () => {
   assert.deepEqual([...workflow.matchAll(/^ +(\w+): (read|write)$/gm)].map(([, name, access]) => `${name} ${access}`), ['contents read', 'actions read']);
   const dir = mkdtempSync(`${tmpdir()}/wallet-watch-`);
   const script = step.split('run: |\n')[1];
-  for (const [startedHoursAgo, watches] of [[1, false], [18, true]]) {
-    const runs = JSON.stringify({ workflow_runs: [{ id: 5, run_started_at: new Date(Date.now() - startedHoursAgo * 3_600_000).toISOString().replace(/\.\d+/, '') }] });
+  for (const [startedHoursAgo, watches, display_title = 'A commit', TEST_ALARM = ''] of [
+    [1, false], [18, true], [1, true, 'Test alarm, nothing is wrong'], [1, true, 'A commit', 'true'],
+  ]) {
+    const runs = JSON.stringify({ workflow_runs: [{ id: 5, display_title, run_started_at: new Date(Date.now() - startedHoursAgo * 3_600_000).toISOString().replace(/\.\d+/, '') }] });
     writeFileSync(`${dir}/gh`, `#!/bin/sh\n[ -n "$GH_TOKEN" ] && echo '${runs}'\n`);
     chmodSync(`${dir}/gh`, 0o755);
     writeFileSync(`${dir}/output`, '');
-    spawnSync('bash', ['-ec', script], { env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'x', GITHUB_RUN_ID: '9', GITHUB_OUTPUT: `${dir}/output` } });
+    spawnSync('bash', ['-ec', script], { env: { PATH: `${dir}:${process.env.PATH}`, GH_TOKEN: 'x', TEST_ALARM, GITHUB_RUN_ID: '9', GITHUB_OUTPUT: `${dir}/output` } });
     assert.equal(readFileSync(`${dir}/output`, 'utf8').includes('watch=true'), watches);
   }
   rmSync(dir, { recursive: true });
 });
 
 const cLandsAt3 = since => since >= 3 * minute ? [['c', 3], ...onlyB()] : onlyB();
+
+test('a test alarm fails the run like a real one, and says that it is a test', () => {
+  const dir = mkdtempSync(`${tmpdir()}/wallet-watch-`);
+  const { status, stdout } = spawnSync(process.execPath, [fileURLToPath(new URL('../scripts/watch-live.mjs', import.meta.url))], {
+    encoding: 'utf8', timeout: 10_000,
+    env: { TEST_ALARM: 'true', WATCH_MINUTES: '1', WATCH_ORIGIN: 'http://127.0.0.1:9', GITHUB_STEP_SUMMARY: `${dir}/summary` },
+  });
+  assert.equal(status, 1);
+  assert.match(stdout, /^::error title=wallet\.lotus\.net::TEST ALARM: nothing is wrong/m);
+  assert.match(readFileSync(`${dir}/summary`, 'utf8'), /TEST ALARM/);
+  rmSync(dir, { recursive: true });
+});
 
 test('a normal deploy, one server after the other, raises no alarm', async t => {
   const current = { files: versions.b, versions };
