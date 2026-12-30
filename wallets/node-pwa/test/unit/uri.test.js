@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { parseUri, buildUri } from '../../src/lib/uri.js';
 
 const XPI = 'xpi1q80z6tf5zlwd794z4dpe28fehp3qdt2lg8q3jz3mzacmrqw20vseq37xlywnx';
@@ -31,12 +32,33 @@ test('rejects bad parameters', () => {
   assert.deepEqual(parseUri('ecash:qq?other=x').params, { other: 'x' });
 });
 
-test('build', () => {
-  assert.equal(buildUri({ address: XPI }, 'xpi', { qr: true }), 'XPI:' + XPI.toUpperCase());
-  assert.equal(buildUri({ address: XPI }, 'xpi'), 'xpi:' + XPI);
-  assert.equal(buildUri({ address: XPI, amount: '1.50', label: 'a b' }, 'xpi', { qr: true }), `xpi:${XPI}?amount=1.50&label=a%20b`);
-  assert.equal(buildUri({ address: 'ecash:qq1', amount: '2', message: '&=' }, 'cashaddr'), 'ecash:qq1?amount=2&message=%26%3D');
-  assert.equal(buildUri({ address: 'ecash:qq1', label: '' }, 'cashaddr'), 'ecash:qq1');
-  const round = parseUri(buildUri({ address: 'ecash:qq1', amount: '3.25', label: 'x&y', message: 'm' }, 'cashaddr'));
+test('lotus: links work, and a Lotus cashaddr keeps its prefix', () => {
+  assert.equal(parseUri(`lotus:${XPI}?amount=1.5`).address, XPI);
+  assert.equal(parseUri(`lotus:${XPI}?amount=1.5`).amount, '1.5');
+  assert.equal(parseUri(`LOTUS:${XPI.toUpperCase()}`).address, XPI.toUpperCase());
+  assert.equal(parseUri('lotus:qqabc?amount=1').address, 'lotus:qqabc');
+});
+
+test('eCash requests keep the address prefix', () => {
+  assert.equal(buildUri({ address: 'ecash:qq1', amount: '2', message: '&=' }), 'ecash:qq1?amount=2&message=%26%3D');
+  assert.equal(buildUri({ address: 'ecash:qq1', label: '' }), 'ecash:qq1');
+  const round = parseUri(buildUri({ address: 'ecash:qq1', amount: '3.25', label: 'x&y', message: 'm' }));
   assert.deepEqual([round.address, round.amount, round.label, round.message], ['ecash:qq1', '3.25', 'x&y', 'm']);
+});
+
+// The Dart SDK reads the same file with the parser Vase uses
+// (sdk/dart/test/v2/node_wallet_payment_uri_test.dart).
+test('Lotus requests match the vectors that Vase reads', () => {
+  const { requests } = JSON.parse(readFileSync(new URL('../fixtures/payment_uris.json', import.meta.url), 'utf8'));
+  for (const { request, uri, qr } of requests) {
+    assert.equal(buildUri(request), uri);
+    assert.equal(buildUri(request, { qr: true }), qr);
+    for (const text of [uri, qr]) {
+      const back = parseUri(text);
+      assert.equal(back.address.toLowerCase(), request.address);
+      assert.equal(back.amount, request.amount);
+      assert.equal(back.label, request.label);
+      assert.equal(back.message, request.message);
+    }
+  }
 });

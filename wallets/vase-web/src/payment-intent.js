@@ -170,7 +170,10 @@ export function parseLotusPaymentUri(raw) {
   const match = /^lotus:([A-Za-z0-9]{1,128})(?:\?([^#]+))?$/i.exec(uri);
   if (!match) throw new Error('Paste a valid Lotus address or payment link.');
   if (!match[2]) return { recipient: match[1], amount: '' };
-  return readPayment(match[1], readFields(match[2], ['amount']).get('amount'));
+  // A request may carry a label and a message. Vase does not use them, but the payment is still valid.
+  const fields = readFields(match[2], ['amount', 'label', 'message']);
+  if (!fields.has('amount')) return { recipient: match[1], amount: '' };
+  return readPayment(match[1], fields.get('amount'));
 }
 
 export function parseSendUniversalLink(url, options = {}) {

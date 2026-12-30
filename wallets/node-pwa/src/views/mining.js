@@ -102,9 +102,9 @@ export function MiningView({ app, state }) {
     <section class="card">
       <h2>Mining mode</h2>
       <select aria-label="Mining mode" value=${mode} disabled=${busy || mining.running} onChange=${(e) => { setMode(e.currentTarget.value); setError(null); }}>
-        <option value="solo">Solo</option><option value="pool" disabled=${!poolSupported}>Built-in Lotus V2 pool</option>
+        <option value="solo">Solo</option><option value="pool" disabled=${!poolSupported}>Built-in Lotus pool</option>
       </select>
-      ${!poolSupported ? html`<p class="muted">The built-in pool requires Lotus V2 and an advertised native address codec.</p>` : null}
+      ${!poolSupported ? html`<p class="muted">The built-in pool works only on Lotus nodes that support native addresses.</p>` : null}
     </section>
     ${mode === 'solo' ? html`<section class="card">
       <h2>Mining payout</h2>

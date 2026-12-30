@@ -4,6 +4,7 @@ import { html, render, useEffect, useState } from './vendor/htm-preact-standalon
 import { createApp } from './app.js';
 import { parseRoute } from './router.js';
 import { tokenFromHash } from './lib/session.js';
+import { applyBrand, rememberedBrand } from './lib/brand.js';
 import { useStore } from './ui/components.js';
 import { Sidebar, TopBar, StatusBar, Toasts, UpdateBanner } from './ui/layout.js';
 import { LoginView } from './views/login.js';
@@ -78,6 +79,7 @@ function Root() {
     </div>`;
 }
 
+applyBrand(rememberedBrand());
 render(html`<${Root} />`, document.getElementById('app'));
 app.boot();
 

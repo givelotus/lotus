@@ -9,6 +9,7 @@ import { createPoller } from './lib/poller.js';
 import { ChainAdaptor, UnsupportedDiscoveryError, ConnectionInvalidatedError } from './lib/chain-adaptor.js';
 import { createStore } from './lib/store.js';
 import { load, save } from './lib/storage.js';
+import { applyBrand, brandFor } from './lib/brand.js';
 import { parseRoute, routeHash } from './router.js';
 
 /**
@@ -205,7 +206,8 @@ export function createApp({ fetch, location = globalThis.location, history = glo
         if (epoch !== chainAdaptor.epoch) return;
         store.set({ profile, wallets, wallet: pickWallet(wallets), phase: 'ready', warmup: '', offlineSince: null });
         reconnectDelay = 0;
-        if (globalThis.document) document.title = `${profile.client} · ${profile.chain}`;
+        applyBrand(brandFor(profile.network.kind));
+        if (globalThis.document && profile.chain !== 'main') document.title += ` · ${profile.chain}`;
         syncWalletToHash();
         poller.start();
         poller.poke();

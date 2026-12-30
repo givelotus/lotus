@@ -889,3 +889,14 @@ test('recipient-only payment-code /send links parse cleanly and apply immediatel
   const liveWallet = readFileSync(new URL('../src/LiveWallet.vue', import.meta.url), 'utf8');
   assert.match(liveWallet, /if \(props\.paymentRequest && isRecipientOnlyPaymentRequest\(props\.paymentRequest\)\) \{\s*applyRecipientOnlyPaymentRequest\(props\.paymentRequest\);/);
 });
+
+test('payment requests made by the node wallet are readable', () => {
+  const { requests } = JSON.parse(readFileSync(new URL('../../node-pwa/test/fixtures/payment_uris.json', import.meta.url), 'utf8'));
+  for (const { request, uri, qr, atoms } of requests) {
+    for (const text of [uri, qr]) {
+      const { recipient, amount } = parseLotusPaymentUri(text);
+      assert.equal(recipient.toLowerCase(), request.address);
+      assert.equal(amount === '' ? null : String(parseLiveAmount(amount)), atoms);
+    }
+  }
+});
