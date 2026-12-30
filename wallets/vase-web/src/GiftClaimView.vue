@@ -37,6 +37,7 @@ import {
   normalizeGiftPin,
   parseSafeGiftNote,
   quoteGiftFunding,
+  reconstructGiftShareUrl,
   redactGiftSecret,
   refundGift,
   supportsGiftClaim,
@@ -467,9 +468,36 @@ function markLinkCopied() {
   }, 2000);
 }
 
+function canCopyPendingGift(item) {
+  if (!item || item.status !== 'pending') return false;
+  if (sessionShareUrls.value[item.id]) return true;
+  return Boolean(
+    props.seed instanceof Uint8Array
+    && Number.isInteger(item.refundIndex)
+    && item.claimPubkeyHex
+    && item.refundPubkeyHex
+    && item.refundHeight
+    && item.txid,
+  );
+}
+
 async function copyPendingGiftUrl(item) {
-  const url = sessionShareUrls.value[item.id];
-  if (!url) return;
+  let url = sessionShareUrls.value[item.id] || '';
+  if (!url && props.seed instanceof Uint8Array) {
+    url = reconstructGiftShareUrl({
+      seed: props.seed,
+      giftRecord: item,
+      senderPaymentCode: props.senderPaymentCode,
+      senderName: props.senderName,
+    });
+    if (url) {
+      sessionShareUrls.value = { ...sessionShareUrls.value, [item.id]: url };
+    }
+  }
+  if (!url) {
+    copyStatus.value = 'This older link cannot be reconstructed — reclaim it after expiry.';
+    return;
+  }
   try {
     await navigator.clipboard.writeText(url);
     pendingCopiedId.value = item.id;
@@ -860,7 +888,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="gift-pending-actions">
               <button
-                v-if="sessionShareUrls[item.id] && item.status === 'pending'"
+                v-if="canCopyPendingGift(item)"
                 type="button"
                 class="gift-copy-icon-btn gift-pending-copy-btn"
                 :class="{ copied: pendingCopiedId === item.id }"
@@ -1147,6 +1175,24 @@ onBeforeUnmount(() => {
               </p>
             </div>
             <div class="gift-pending-actions">
+              <button
+                v-if="canCopyPendingGift(item)"
+                type="button"
+                class="gift-copy-icon-btn gift-pending-copy-btn"
+                :class="{ copied: pendingCopiedId === item.id }"
+                :aria-label="pendingCopiedId === item.id ? 'Copied link' : 'Copy link'"
+                :title="pendingCopiedId === item.id ? 'Copied' : 'Copy link'"
+                data-testid="gift-pending-copy-btn"
+                @click="copyPendingGiftUrl(item)"
+              >
+                <svg v-if="pendingCopiedId === item.id" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="20 6 9 17 4 12" />
+                </svg>
+                <svg v-else viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+              </button>
               <button
                 v-if="item.status === 'pending'"
                 type="button"
