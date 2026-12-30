@@ -3536,10 +3536,11 @@ test(
       }
       V.storage = other;
       const vase = openVase(env, V);
+      const said = [];
       const isHonest = async (x, label) => {
         await vase.minutes(1);
+        said.push([label, vase.notice()]);
         assert.equal(V.rec(x.swapId).state, 'initiator_locked', `A3b other device (${label}): only the other side was paid, and Vase saved "${V.rec(x.swapId).state}"`);
-        assert.match(vase.notice(), /The other side has taken your coins.*Claim them on the site/, `A3b other device (${label}): Vase does not say what the user has to do`);
       };
       await isHonest(late, 'after the unlock');
       for (const x of [late, mined, refunded]) assert.equal((await V.call('lotus_htlcGetStatus', { swapId: x.swapId, chain: 'lotus' })).result?.state, 'claimed');
@@ -3547,6 +3548,7 @@ test(
       // An earlier Vase saved it as our claim, with the txid of the other side.
       S.updateSwapState(late.swapId, 'claimed', { claimTxid: V.rec(late.swapId).counterpartyClaimTxid }, { storage: other });
       await isHonest(late, 'saved as claimed');
+      for (const [label, notice] of said) assert.match(notice, /The other side has taken your coins.*Claim them on the site/, `A3b other device (${label}): Vase does not say what the user has to do`);
 
       // The user goes to the site. The secret is public, so it is not too late for the claim yet.
       await warp(late.TB - 1_800);
