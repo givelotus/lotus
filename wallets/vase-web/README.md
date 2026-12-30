@@ -22,13 +22,22 @@ Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online
 
 Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. It opens the practice wallet and answers no payment or sign-in requests. The [test merchant](http://127.0.0.1:4180/merchant.html) needs the wallet extension that `npm run build:live` writes to `dist-live/downloads/vase-chromium.zip`; `tests/browser.mjs` pays that merchant from a wallet with made-up coins. The extension toolbar button also opens the shared wallet interface.
 
+## While a deploy replaces the servers
+
+For about three minutes servers of two versions answer, and a page of one asks the other for files it does not have. A visitor without the installed service worker then stayed on "Opening Vase" (38 of 40 test loads).
+
+- **One server per visitor.** The load balancer sets a cookie, `GCLB`, for ten minutes (`deploy/citizens/cloudflare-only-backendpolicy.yaml` in `givelotus/lotus-infra`). It names a server, not a person; the wallet does not read it, and the watch below accepts this cookie and no other, and sends it back like a visitor.
+- **One reload.** [`src/startup.js`](src/startup.js) loads first and has a name that never changes, so the server sends it with `no-store`. If a script or stylesheet does not load before the wallet is on screen, it reloads the page once. After that, or once the wallet is on screen, it only shows a message with a button, so nothing typed is lost. `src/live-main.js` reads one-time links after the screen has loaded, so a link survives the reload. Hosted wallet only: the extension and the desktop app carry their files with them.
+
+Test: `tests/missing-file-browser.mjs`, part of `npm run test:browsers`.
+
 ## Watching the live site
 
 [`wallet-watch.yml`](../../.github/workflows/wallet-watch.yml) checks once a minute that `https://wallet.lotus.net` serves the build of `main`. [`scripts/watch-live.mjs`](scripts/watch-live.mjs) builds the public source again on a GitHub machine, asks that build's own server for every file, page address and header, and compares the answers with the live ones. The build gives the same bytes on every machine, so TeamCity and the cluster have no say in what is expected.
 
 - **What may be live:** the tip of `main`, or a build it replaced less than 105 minutes ago, but never one older than a build already seen live. The last 44 deploys took 10 to 101 minutes from the merge, half of them under 15; the rest is TeamCity's queue. A deploy that takes longer raises the alarm too.
 - **What it sends:** the headers of real Chrome, Firefox and Safari on computers and phones, for a page, its parts and the service worker, a different browser each time. Pages are opened directly, from a link on another site or in an app, and by reloading; files also as by a browser that has kept a copy. Payment, pairing, sign-in, connect and gift links are made up again for each check. `node scripts/capture-browser-headers.mjs` records the headers again; do that a few times a year, so that they stay those of current browsers.
-- **How soon:** within a minute or two for the pages and the service worker. Cloudflare keeps copies of the scripts, so in ten checks each file is asked for once with a new query and once with a new `origin`, which only the wallet's own server can answer. A script changed under its old name can take ten minutes. So can any change while `main` does not build.
+- **How soon:** within a minute or two for the pages and the service worker. Cloudflare keeps copies of the scripts, so in ten checks each file is asked for twice with a new query and twice with a new `origin`, once with the load balancer's cookie and once without, which only the wallet's own server can answer. A script changed under its old name can take ten minutes. So can any change while `main` does not build.
 - **Alarm:** the run fails and GitHub emails the person who last changed the schedule. The run's page names each file with its expected and served checksum, and the commit. "Could not build" means that nothing could be compared.
 - **After an alarm** nothing watches until the next push to `main` or the next scheduled run. Once the cause is fixed, choose "Re-run all jobs" on the failed run. A run cannot start the next one itself: that takes a write permission.
 - **To try the alarm,** choose "Run workflow" on the [workflow's page](https://github.com/givelotus/lotus/actions/workflows/wallet-watch.yml) and leave the test box ticked. The run fails like a real alarm and says that it is a test; the running watch goes on. GitHub sends this email to whoever started the run. Without the tick it starts a watch, if none is running.

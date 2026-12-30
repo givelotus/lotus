@@ -82,10 +82,17 @@ for (const [what, change, expected] of [
   });
 }
 
+test('the load balancer may set its cookie, nobody else', async t => {
+  const watched = cookies => run(t, { current: { files: versions.b, versions, headers: { 'set-cookie': cookies } }, history: onlyB });
+  assert.equal((await watched([pod])).ok, true);
+  for (const cookies of [['id=1'], [pod, 'id=1']]) assert.equal((await watched(cookies)).ok, false, cookies.join());
+});
+
 // A change that only some requests get, from the third minute on.
+const pod = 'GCLB="4fd2"; Max-Age=600; Path=/; HttpOnly';
 async function changedFor(t, matches, body = 'changed') {
   let on = false;
-  const current = { files: versions.b, versions, etag: '"b"', answer: request => on && matches(request) ? body : undefined };
+  const current = { files: versions.b, versions, etag: '"b"', headers: { 'set-cookie': [pod] }, answer: request => on && matches(request) ? body : undefined };
   return run(t, { current, history: onlyB, minutes: 90, during: at => { on ||= at === 3; } });
 }
 
@@ -103,6 +110,8 @@ for (const [what, matches] of [
   ['connect links', ({ url }) => url.startsWith('/connect?')],
   ['a browser that returns', ({ url, headers }) => url.endsWith('.js') && headers['if-none-match']],
   ["the service worker's look for an update", ({ url, headers }) => url === '/sw.js' && headers['service-worker'] === 'script'],
+  ['visitors with the load balancer\'s cookie', ({ url, headers }) => url === '/' && headers.cookie === 'GCLB="4fd2"'],
+  ['visitors without that cookie', ({ url, headers }) => url === '/' && !headers.cookie],
   ['iPhones', ({ headers }) => /iPhone/.test(headers['user-agent'])],
   ['Chrome on Windows', ({ headers }) => headers['sec-ch-ua-platform'] === '"Windows"'],
 ]) {
@@ -114,15 +123,23 @@ for (const [what, matches] of [
   });
 }
 
-for (const [what, applies] of [['with', url => url.includes('?')], ['without', url => !url.includes('?')]]) {
-  test(`a script changed only ${what} a query, behind the network's good copy, raises the alarm within ten minutes`, async t => {
+for (const [what, applies] of [
+  ['with a query', ({ url }) => url.includes('?')],
+  ['without a query', ({ url }) => !url.includes('?')],
+  ['with a query and the cookie', ({ url, headers }) => url.includes('?') && headers.cookie],
+  ['with a query and no cookie', ({ url, headers }) => url.includes('?') && !headers.cookie],
+  ['without a query, with the cookie', ({ url, headers }) => !url.includes('?') && headers.cookie],
+  ['without a query and no cookie', ({ url, headers }) => !url.includes('?') && !headers.cookie],
+]) {
+  test(`a script changed only ${what}, behind the network's good copy, raises the alarm within ten minutes`, async t => {
     // Like Cloudflare: one copy for each address and origin.
     const copies = new Set();
     let on = false;
-    const current = { files: versions.b, versions, answer: ({ url, headers }) => {
+    const current = { files: versions.b, versions, headers: { 'set-cookie': [pod] }, answer: request => {
+      const { url, headers } = request;
       const copy = `${url} ${headers.origin}`;
       if (!url.startsWith('/assets/') || copies.has(copy)) return undefined;
-      if (on && applies(url)) return 'changed';
+      if (on && applies(request)) return 'changed';
       copies.add(copy);
       return undefined;
     } };

@@ -654,8 +654,10 @@ export function createLiveGateway({
     }
     if (await handleWalletEntryRequest(request, response, output, { networks })) return;
     if (await handleSpaEntryRequest(request, response, output, { testnetStatusOnly: Boolean(testnetProfileId && !paymentMarker), networks })) return;
-    if (['GET', 'HEAD'].includes(request.method) && request.url.split('?')[0] === '/sw.js') {
-      const script = await readFile(resolve(output, 'sw.js'));
+    // Their names never change, so no cache may keep them.
+    const [scriptPath] = request.url.split('?');
+    if (['GET', 'HEAD'].includes(request.method) && ['/sw.js', '/assets/startup.js'].includes(scriptPath)) {
+      const script = await readFile(resolve(output, scriptPath.slice(1)));
       response.writeHead(200, {
         'content-type': 'text/javascript; charset=utf-8',
         'cache-control': 'no-store',

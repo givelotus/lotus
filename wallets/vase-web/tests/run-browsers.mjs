@@ -87,6 +87,8 @@ const tests = [
   ['account-opening', () => run('node', ['tests/account-opening-browser.mjs'])],
   ['extension-local', () => run('node', ['tests/extension-local-browser.mjs'])],
   ['account-wallet', () => run('node', ['tests/account-wallet-browser.mjs'])],
+  ['missing-file in WebKit', () => withOwnPort(4189, 'missing-file-browser.mjs', 'webkit')],
+  ['missing-file in Chromium', () => withOwnPort(4188, 'missing-file-browser.mjs', 'chromium')],
   ['more-nav-polish', () => withOwnPort(4185, 'more-nav-polish-browser.mjs')],
   ['connect', () => run('node', ['tests/connect-browser.mjs', '--fixture-gateway'])],
 ];
