@@ -19,13 +19,17 @@ jobs:
     if: github.repository == 'givelotus/lotus' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
     outputs:
       watch: ${{ steps.others.outputs.watch }}
     steps:
       - id: others
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          runs='https://api.github.com/repos/givelotus/lotus/actions/workflows/wallet-watch.yml/runs?status=in_progress&per_page=100'
-          if curl -fsS --retry 3 "$runs" | jq -e --argjson me "$GITHUB_RUN_ID" \
+          if gh api 'repos/givelotus/lotus/actions/workflows/wallet-watch.yml/runs?status=in_progress&per_page=100' |
+              jq -e --argjson me "$GITHUB_RUN_ID" \
               'any(.workflow_runs[]; .id < $me and (now - (.run_started_at | fromdate)) < 17 * 3600)'; then
             echo 'Another run is watching.'
           else
@@ -47,6 +51,13 @@ jobs:
         with:
           fetch-depth: 100
           persist-credentials: false
+      # The build last seen live, so that a new job accepts none before it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: live-build
+          key: wallet-watch-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.part }}
+          restore-keys: wallet-watch-
       - run: node wallets/vase-web/scripts/watch-live.mjs
         env:
           WATCH_MINUTES: 345
+          WATCH_MEMORY: live-build

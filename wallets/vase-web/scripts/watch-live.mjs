@@ -2,42 +2,81 @@
 // minute. .github/workflows/wallet-watch.yml runs it; see
 // ../README.md, "Watching the live site", for what it catches and what not.
 import { spawn, execFileSync } from 'node:child_process';
-import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { createHash, randomBytes, randomInt } from 'node:crypto';
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import http from 'node:http';
 import https from 'node:https';
 import { fileURLToPath } from 'node:url';
+import zlib from 'node:zlib';
 
 const host = 'wallet.lotus.net';
-// Every address that answers with the wallet page.
-const pages = ['/', '/live.html', '/send', '/auth', '/connect', '/connect/', '/pair', '/claim', '/claim/wallet-watch'];
+const pick = list => list[randomInt(list.length)];
+const text = (letters, length) => Array.from({ length }, () => pick(letters)).join('');
+
+// Every address that answers with the wallet page. A link is made up again
+// for each check, in the form of a real one.
+export const pages = {
+  '/': null, '/live.html': null, '/send': null, '/auth': null, '/connect': null, '/connect/': null, '/pair': null, '/claim': null,
+  '/send?to=…': () => `/send?to=xpi1p${text('qpzry9x8gf2tvdw0s3jn54khce6mua7l', 60)}${pick(['', `&amount=${randomInt(1, 5_000)}`])}`,
+  '/pair?s=…': () => `/pair?v=1&s=${randomBytes(16).toString('hex')}`,
+  '/auth?nonce=…': () => `/auth?v=1&action=login&origin=https%3A%2F%2F${text('abcdefghijklmnopqrstuvwxyz', 9)}.com&nonce=${randomBytes(16).toString('hex')}`,
+  '/claim/…': () => `/claim/${randomBytes(8).toString('base64url')}`,
+};
+// What real browsers send, by the kind of request; capture-browser-headers.mjs records it.
+const browsers = Object.values(JSON.parse(readFileSync(new URL('./browser-headers.json', import.meta.url), 'utf8')));
+const kinds = { js: 'script', css: 'style', otf: 'font', png: 'image', webmanifest: 'manifest' };
 // Set by the network on the way, or different on every server. Any other
 // header has to be the one the build sends.
 const ignoredHeaders = new Set(['accept-ranges', 'age', 'alt-svc', 'cache-control', 'cf-cache-status', 'cf-ray', 'connection',
   'content-encoding', 'content-length', 'date', 'etag', 'keep-alive', 'last-modified', 'nel', 'priority', 'report-to', 'server', 'server-timing',
   'transfer-encoding', 'vary', 'via']);
-// Longest time a merged build may take to go live. The last 31 took 9 to 84 minutes.
-export const deployWindow = 2 * 60 * 60_000;
-const unreadableLimit = 10 * 60_000;
+const decoders = { gzip: zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress, zstd: zlib.createZstdDecompress };
+// Longest time a merged build may take to go live. 44 deploys took 10 to 101
+// minutes, half of them under 15: the rest is the queue in TeamCity.
+export const deployWindow = 105 * 60_000;
+// How long the site or main may be unreadable, or main not build.
+const troubleLimit = 10 * 60_000;
 
-function get(origin, path) {
+function browserHeaders(name) {
+  let kind = name === '/sw.js' ? 'serviceworker' : kinds[name.split('.').at(-1)] ?? 'document';
+  // The service worker fetches its own copy of the page and its parts.
+  if ((name === '/' || !['document', 'serviceworker'].includes(kind)) && randomInt(2)) kind = 'empty';
+  return pick(browsers.filter(browser => browser[kind]))[kind];
+}
+
+/**
+ * Cloudflare keeps a copy for each address and `origin` header, and may go on
+ * showing a good one here. In turn, a new query and a new origin get past it.
+ */
+function requestFor(name, turn) {
+  const headers = browserHeaders(name);
+  if (pages[name]) return [pages[name](), headers];
+  if (name in pages) return [name, headers];
+  if (turn === 0) return [`${name}?${randomBytes(6).toString('hex')}`, headers];
+  if (turn === 5) return [name, [...headers.filter(([header]) => header !== 'origin'), ['origin', `chrome-extension://${text('abcdefghijklmnop', 32)}`]]];
+  return [name, headers];
+}
+
+function get(origin, [path, headers]) {
   return new Promise((done, fail) => {
     const request = (origin.startsWith('https:') ? https : http).get(origin + path, {
-      headers: { host, 'user-agent': 'Mozilla/5.0', 'accept-encoding': 'identity' }, timeout: 20_000,
+      headers: ['host', host, ...headers.flat()], timeout: 20_000,
     }, response => {
       const hash = createHash('sha256');
-      response.on('data', chunk => hash.update(chunk));
-      response.on('error', fail);
-      response.on('end', () => {
+      const decoder = decoders[response.headers['content-encoding']]?.();
+      const body = decoder ? response.on('error', fail).pipe(decoder) : response;
+      body.on('data', chunk => hash.update(chunk));
+      body.on('error', fail);
+      body.on('end', () => {
         const { statusCode } = response;
         if (statusCode >= 500 || statusCode === 403 || statusCode === 429) {
           fail(new Error(`answered ${statusCode}`));
           return;
         }
-        const headers = Object.entries(response.headers).filter(([name]) => !ignoredHeaders.has(name))
+        const answered = Object.entries(response.headers).filter(([name]) => !ignoredHeaders.has(name))
           .map(([name, value]) => `${name}: ${value}`).sort();
-        done({ status: statusCode, sha256: hash.digest('hex'), headers });
+        done({ status: statusCode, sha256: hash.digest('hex'), headers: answered });
       });
     });
     request.on('timeout', () => request.destroy(new Error('timed out')));
@@ -45,17 +84,12 @@ function get(origin, path) {
   }).catch(error => ({ unreadable: `${path}: ${error.message}` }));
 }
 
-/**
- * What a site answers for each path. The network keeps copies of the scripts
- * for hours. `round` counts the checks: in each, one path in ten has a query
- * nobody used before, which only the wallet's own server can answer.
- */
-export async function snapshot(origin, paths, round = null) {
+/** What a site answers for each page and file. `round` counts the checks. */
+export async function snapshot(origin, names, round = 1) {
   const answers = {};
-  const queue = [...paths].map((path, index) => [path,
-    round !== null && (index + round) % 10 === 0 ? `?${randomBytes(6).toString('hex')}` : '']);
+  const queue = [...names].entries();
   await Promise.all(Array.from({ length: 6 }, async () => {
-    for (let next; (next = queue.shift());) answers[next[0]] = await get(origin, next.join(''));
+    for (const [index, name] of queue) answers[name] = await get(origin, requestFor(name, (index + round) % 10));
   }));
   return answers;
 }
@@ -88,74 +122,87 @@ export function allowedCommits(history, live, now) {
 
 /** Which of the builds [{ rev, files }] is served; what is wrong if none is. */
 export function judge(served, builds) {
-  const against = builds.map(({ files }) => Object.keys(served).map(path => difference(path, files[path], served[path])));
+  const names = Object.keys(served);
+  const against = builds.map(({ files }) => names.map(name => difference(name, files[name], served[name])));
   const whole = against.findIndex(found => found.every(problem => !problem));
   if (whole >= 0) return { live: builds[whole].rev, problems: [] };
   // While a deploy replaces the servers one by one, both builds answer.
-  const problems = (against[0] ?? []).filter((_, path) => against.every(found => found[path]));
-  return { live: null, problems: builds.length ? problems : ['no build to compare with'] };
+  const wrong = names.flatMap((name, index) => against.every(found => found[index]) ? [index] : []);
+  return {
+    live: null,
+    problems: wrong.map(index => against[0]?.[index] ?? `${names[index]}: no build to compare with`),
+    missing: wrong.every(index => served[names[index]].status === 404),
+  };
 }
 
-export async function watch({ origin, history, build, now = Date.now, wait, until, report = console.log }) {
+/** Compares until `until`. `live` is the build an earlier watch saw last. */
+export async function watch({ origin, history, build, now = Date.now, wait, until, live = null, seen = () => {}, report = console.log }) {
   const built = new Map();
-  let building = Promise.resolve();
+  const failures = new Map();
   const started = new Set();
+  let building = Promise.resolve();
   // One build at a time, while the checks go on.
   const start = rev => {
     if (started.has(rev)) return;
     started.add(rev);
     building = building.then(() => build(rev)).then(
-      files => { built.set(rev, files); },
-      error => { started.delete(rev); report(`Could not build ${rev}: ${error.message}`); });
+      files => { built.set(rev, files); failures.delete(rev); },
+      error => { started.delete(rev); failures.set(rev, error.message); });
   };
-  const failed = reason => ({ ok: false, message: `${host} could not be checked`, problems: [reason] });
-  const opened = now();
-  let live = null;
-  let readable = null;
-  let unreadable;
+  let checked = false;
+  let troubleSince = null;
   let round = 0;
   while (now() < until) {
     const begun = now();
     round += 1;
+    let trouble;
     try {
       let allowed = allowedCommits(await history(), live, now());
+      const builds = () => allowed.filter(rev => built.has(rev)).map(rev => ({ rev, files: built.get(rev) }));
+      const look = () => snapshot(origin, new Set([...Object.keys(pages), ...builds().flatMap(({ files }) => Object.keys(files))]), round);
       start(allowed[0]);
-      let result;
-      if (!built.size) await building;
-      for (const complete of [false, true]) {
-        // The other builds are needed only when the ones at hand do not match.
-        if (complete) {
-          allowed = allowedCommits(await history(), live, now());
-          allowed.forEach(start);
-          await building;
-        }
-        const builds = allowed.filter(rev => built.has(rev)).map(rev => ({ rev, files: built.get(rev) }));
-        const paths = new Set(builds.flatMap(({ files }) => Object.keys(files)));
-        const served = await snapshot(origin, paths, round);
-        unreadable = Object.values(served).find(answer => answer.unreadable)?.unreadable;
-        result = judge(served, builds);
-        if (!result.problems.length) break;
-      }
+      if (!builds().length) await building;
+      let served = await look();
+      let result = judge(served, builds());
       if (result.problems.length) {
-        return { ok: false, message: `${host} does not serve the build of main at ${allowed[0]}`
-          + (allowed.length > 1 ? ` or of ${allowed.slice(1).join(', ')}` : '')
-          + (live ? ` (last seen live: ${live})` : ''), problems: result.problems };
+        // The other builds are needed only now.
+        allowed = allowedCommits(await history(), live, now());
+        allowed.forEach(start);
+        await building;
+        result = judge(served, builds());
       }
-      if (!unreadable) {
-        readable = now();
-        if (result.live && result.live !== live) report(`Live and unchanged: ${result.live}`);
-        live = result.live ?? live;
+      if (result.problems.length && result.missing) {
+        await wait(30_000);
+        served = await look();
+        result = judge(served, builds());
+      }
+      const unbuilt = allowed.find(rev => !built.has(rev));
+      const unreadable = Object.values(served).find(answer => answer.unreadable)?.unreadable;
+      if (result.problems.length && unbuilt) {
+        trouble = { message: `Could not build main at ${unbuilt}, so ${host} is not checked`, problems: [failures.get(unbuilt), ...result.problems] };
+      } else if (result.problems.length) {
+        return { ok: false, message: `${host} does not serve the build of main at ${allowed.join(' or ')}${live ? ` (last seen live: ${live})` : ''}`, problems: result.problems };
+      } else if (unreadable) {
+        trouble = { message: `${host} could not be read`, problems: [unreadable] };
+      } else {
+        checked = true;
+        if (result.live && result.live !== live) {
+          live = result.live;
+          seen(live);
+          report(`Live and unchanged: ${live}`);
+        }
       }
     } catch (error) {
-      unreadable = error.message;
+      trouble = { message: `${host} could not be checked`, problems: [error.message] };
     }
-    if (unreadable) {
-      report(`Not readable: ${unreadable}`);
-      if (now() - (readable ?? opened) >= unreadableLimit) return failed(unreadable);
+    troubleSince = trouble ? troubleSince ?? now() : null;
+    if (trouble) {
+      report([trouble.message, trouble.problems[0]].join('\n'));
+      if (now() - troubleSince >= troubleLimit || (!checked && now() + 60_000 >= until)) return { ok: false, ...trouble };
     }
     await wait(Math.max(0, begun + 60_000 - now()));
   }
-  return readable === null ? failed(unreadable) : { ok: true };
+  return { ok: true };
 }
 
 // The same image, steps and public settings as the release build. It runs
@@ -176,7 +223,7 @@ cd wallets/vase-web
 npm ci --include=dev --ignore-scripts --no-audit --no-fund
 export VITE_VASE_TESTNET_REVIEW_PROFILE="$(node -p 'require("/tmp/lotus/docs/lotus/network-profiles/v1.json").active_profiles.testnet')"
 npm run build:live
-node /watch-live.mjs expected`;
+node /watch/watch-live.mjs expected`;
 
 function run(command, args, input) {
   return new Promise((done, fail) => {
@@ -194,7 +241,8 @@ async function buildCommit(rev) {
   const source = spawn('git', ['archive', rev, '--', '.', ':!daemon'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const output = await run('docker', ['run', '--rm', '-i', '--init',
     ...Object.entries(settings).flatMap(([name, value]) => ['-e', `${name}=${value}`]),
-    '-v', `${fileURLToPath(import.meta.url)}:/watch-live.mjs:ro`, image, 'bash', '-euo', 'pipefail', '-c', buildSteps], source.stdout);
+    ...['watch-live.mjs', 'browser-headers.json'].flatMap(name => ['-v', `${fileURLToPath(new URL(name, import.meta.url))}:/watch/${name}:ro`]),
+    image, 'bash', '-euo', 'pipefail', '-c', buildSteps], source.stdout);
   return JSON.parse(output.trim().split('\n').at(-1));
 }
 
@@ -216,7 +264,7 @@ async function printExpected() {
     VASE_ACCOUNT_AUTH_CA_FILE: '/etc/ssl/certs/ca-certificates.crt', VASE_BACKUP_CA_FILE: '/etc/ssl/certs/ca-certificates.crt' } });
   for (let attempt = 0; ; attempt += 1) {
     try {
-      const answers = await snapshot('http://127.0.0.1:8080', [...pages, ...files]);
+      const answers = await snapshot('http://127.0.0.1:8080', [...Object.keys(pages), ...files]);
       const failed = Object.values(answers).find(answer => answer.unreadable);
       if (failed || answers['/'].status !== 200) throw new Error(failed?.unreadable ?? 'The wallet page is missing.');
       console.log(JSON.stringify(answers));
@@ -239,9 +287,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === 'expected') {
     await printExpected();
   } else {
+    const memory = process.env.WATCH_MEMORY;
     const result = await watch({
       origin: process.env.WATCH_ORIGIN ?? `https://${host}`, history: mainHistory, build: buildCommit,
       until: Date.now() + Number(process.env.WATCH_MINUTES) * 60_000,
+      live: memory && existsSync(memory) ? readFileSync(memory, 'utf8') : null,
+      seen: rev => { if (memory) writeFileSync(memory, rev); },
       wait: ms => new Promise(done => { setTimeout(done, ms); }),
     });
     if (!result.ok) {
