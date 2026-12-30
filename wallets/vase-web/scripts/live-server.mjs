@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   defaultNetworks, enabledNetworks, knownNetworks, networkAvailable, networksMeta, offeredNetworks, withNetworksMeta,
 } from '../src/networks.js';
+import { foreignOrigins } from '../src/foreign-endpoints.js';
 import {
   TAURI_DESKTOP_ORIGINS,
   allowQualifiedBroadcast as defaultAllowQualifiedBroadcast,
@@ -549,9 +550,16 @@ export function connectSrcDirective({
   miningPoolDisabled = false,
   networks = defaultNetworks,
   known = knownNetworks,
+  localNetwork = 'regtest',
+  foreignEndpoints = undefined,
 } = {}) {
   const origins = new Set();
-  if (walletRelay) origins.add('wss://relay.lotus.net');
+  if (walletRelay) {
+    origins.add('wss://relay.lotus.net');
+    // The page claims and refunds the coins of a swap on the other chain itself.
+    const names = hosted ? offeredNetworks(networks, known).map(({ id }) => id) : [localNetwork];
+    for (const server of foreignOrigins(names, foreignEndpoints)) origins.add(server);
+  }
   // Vase answers a lotus.net sign-in QR code by posting to this one address.
   if (hosted) origins.add('https://lotus.net/api/member/vase-auth/verify');
   if (miningPoolOrigin) origins.add(miningPoolOrigin);
@@ -615,11 +623,13 @@ export function createLiveGateway({
   wellKnownLookup = defaultDnsLookup,
   wellKnownFetch = globalThis.fetch,
   allowWellKnownIpLiterals = false,
+  foreignEndpoints = undefined,
 }) {
   return async function gateway(request, response, next, origin, account) {
     const originHost = new URL(origin).host;
     const walletRelay = !testnetProfileId || Boolean(paymentMarker);
-    const connectSrc = connectSrcDirective({ walletRelay, miningPoolOrigin, hosted, miningPoolDisabled, networks });
+    const connectSrc = connectSrcDirective({ walletRelay, miningPoolOrigin, hosted, miningPoolDisabled, networks, foreignEndpoints,
+      localNetwork: testnetProfileId ? 'testnet' : 'regtest' });
     response.setHeader('content-security-policy',
       "default-src 'none'; manifest-src 'self'; worker-src 'self'; script-src 'self'" + (account ? " 'wasm-unsafe-eval'" : "") + `; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ${connectSrc}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`);
     response.setHeader('x-content-type-options', 'nosniff');
@@ -741,8 +751,10 @@ export function createLiveGateway({
     const read = request.method === 'GET' &&
       (/^\/(?:block\/(?:[0-9]{1,10}|[0-9a-f]{64})|blocks\/[0-9]{1,10}\/[0-9]{1,10}|(?:raw-)?tx\/[0-9a-f]{64}|status|explorer\/blocks\/by-height\/[0-9]{1,10}(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?)$/.test(path)
         || /^\/explorer\/transactions\/by-id\/[0-9a-f]{64}(?:\/outputs)?\?snapshot_token=[A-Za-z0-9_-]{1,2048}(?:&page_size=\d+)?(?:&cursor=[A-Za-z0-9_-]{1,2048})?$/.test(path)
-        // The mint of a token proves its transfer rules. A signature in a raw transaction proves an upgrade.
-        || /^\/explorer\/assets\/[0-9a-f]{64}\/events(?:\?(?:(?:snapshot_token|page_size|cursor)=[A-Za-z0-9_-]{1,2048}(?:&|$))+)?$/.test(path));
+        // Where one coin is: it tells whether the lock of a swap can still come (`takeBackLockThatNeverCame`).
+        || /^\/outputs\/[0-9a-f]{64}\/[0-9]{1,10}$/.test(path)
+        // The name and decimals of a token. Its mint proves its transfer rules. A signature in a raw transaction proves an upgrade.
+        || /^\/explorer\/assets\/[0-9a-f]{64}(?:\/events)?(?:\?(?:(?:snapshot_token|page_size|cursor)=[A-Za-z0-9_-]{1,2048}(?:&|$))+)?$/.test(path));
     const query = request.method === 'POST'
       && /^\/branches\/(?:outputs|utxos)(?:\?snapshot_token=[A-Za-z0-9_-]{1,2048})?$/.test(path);
     const broadcast = request.method === 'POST' && path === '/broadcast-tx'
@@ -795,7 +807,7 @@ export function createLiveGateway({
         redirect: 'error',
         signal,
       });
-      const nativeIndexRead = (read && (path === '/status' || path.startsWith('/explorer/'))) || query;
+      const nativeIndexRead = (read && (path === '/status' || /^\/(?:explorer|outputs)\//.test(path))) || query;
       const upstream = nativeIndexRead ? await retryNativeIndexRead(fetchFromNode, signal) : await fetchFromNode();
       const payload = Buffer.from(await upstream.arrayBuffer());
       response.writeHead(upstream.status, {

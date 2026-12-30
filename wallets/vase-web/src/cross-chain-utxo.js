@@ -54,6 +54,7 @@ import {
 } from '@givelotus/nakamoto';
 import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
 import { COIN_RENEWAL_POLICY, blocksToSeconds, coinExpiry, coinLifespanFromStatus } from '@givelotus/lotus-wallet';
+import { DEFAULT_FOREIGN_ENDPOINTS } from './foreign-endpoints.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -75,28 +76,7 @@ export const FOREIGN_UTXO_CHAINS = Object.freeze([
   'dogecoin',
 ]);
 
-export const DEFAULT_FOREIGN_ENDPOINTS = Object.freeze({
-  bitcoin: Object.freeze({
-    mainnet: 'https://mempool.space/api',
-    testnet: 'https://mempool.space/testnet/api',
-    regtest: 'http://127.0.0.1:3002',
-  }),
-  bitcoincash: Object.freeze({
-    mainnet: 'https://chronik.bch.lotus.net',
-    testnet: 'https://chronik-testnet.bch.lotus.net',
-    regtest: 'http://127.0.0.1:3003',
-  }),
-  ecash: Object.freeze({
-    mainnet: 'https://chronik.be.cash/xec',
-    testnet: 'https://chronik-testnet.be.cash/xec',
-    regtest: 'http://127.0.0.1:3004',
-  }),
-  dogecoin: Object.freeze({
-    mainnet: 'https://doge1.trezor.io',
-    testnet: 'https://doge-testnet.blockbook.lotus.net',
-    regtest: 'http://127.0.0.1:3005',
-  }),
-});
+export { DEFAULT_FOREIGN_ENDPOINTS };
 
 const CHAIN_DESCRIPTORS = Object.freeze({
   bitcoin: Object.freeze({
@@ -1007,9 +987,10 @@ export async function readLotusTipInfo(chronik) {
     throw new Error('Lotus Chronik did not report a valid tip height.');
   }
   const startHeight = Math.max(0, tipHeight - 10);
-  const blocks = await chronik.blocks(startHeight, tipHeight);
-  const timestamps = (Array.isArray(blocks) ? blocks : [])
-    .map((b) => Number(b?.timestamp ?? 0))
+  // One by one: the relay in front of the public nodes serves /block/<height> and not /blocks/<from>/<to>.
+  const heights = Array.from({ length: tipHeight - startHeight + 1 }, (_, i) => startHeight + i);
+  const timestamps = (await Promise.all(heights.map((height) => chronik.block(height))))
+    .map((b) => Number(b?.blockInfo?.timestamp ?? 0))
     .filter((t) => Number.isFinite(t) && t > 0);
   const medianTimePast = medianOf(timestamps);
   return { height: tipHeight, medianTimePast, status };

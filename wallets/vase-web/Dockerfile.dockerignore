@@ -16,6 +16,7 @@
 !wallets/vase-web/src/payment-intent.js
 !wallets/vase-web/src/live-amount.js
 !wallets/vase-web/src/networks.js
+!wallets/vase-web/src/foreign-endpoints.js
 !wallets/vase-web/vite.live.config.js
 !docs/lotus/network-profiles/v1.json
 !docs/lotus/network-profiles/release-testnet-review/profiles-v1.json

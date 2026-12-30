@@ -70,6 +70,7 @@ import {
 } from './cross-chain-swap.js';
 import { isClaimOver, isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
 import { swapPair } from './open-swaps.js';
+import { foreignEndpoint, resolveConfiguredForeignEndpoints } from './foreign-endpoints.js';
 import {
   FOREIGN_UTXO_CHAINS,
   buildAndSignHtlcClaimTx,
@@ -93,6 +94,8 @@ import {
   watchLotusCoinSpend,
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
+
+export { resolveConfiguredForeignEndpoints };
 
 export const CROSS_CHAIN_UNSUPPORTED_CODE = -32601;
 export const CROSS_CHAIN_UNSUPPORTED_ERROR = 'CROSS_CHAIN_UNSUPPORTED';
@@ -403,7 +406,7 @@ function resolveLotusChronik({ wallet, lotusChronik, fetchImpl, timeoutMs }) {
 /** Stands for the Lotus server while the Lotus wallet does not open: every question fails with that reason. */
 function failingLotusChronik(reason) {
   const fail = async () => { throw reason; };
-  return { status: fail, blocks: fail, block: fail, output: fail, branchUtxos: fail, branchOutputs: fail, rawTx: fail, broadcastTx: fail };
+  return { status: fail, block: fail, output: fail, branchUtxos: fail, branchOutputs: fail, rawTx: fail, broadcastTx: fail };
 }
 
 /**
@@ -1255,23 +1258,6 @@ async function executeHtlcRefund(
 }
 
 /**
- * Resolve optional wallet-configured foreign-chain endpoints from build/runtime
- * environment (`VITE_VASE_FOREIGN_ENDPOINTS` JSON map), falling back cleanly to
- * `DEFAULT_FOREIGN_ENDPOINTS` inside `createForeignChainClient` when unset.
- */
-export function resolveConfiguredForeignEndpoints(env = import.meta?.env ?? globalThis.process?.env ?? {}) {
-  const raw = env?.VITE_VASE_FOREIGN_ENDPOINTS;
-  if (typeof raw !== 'string' || !raw.trim()) return {};
-  try {
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch (err) {
-    console.error('[vase] Invalid VITE_VASE_FOREIGN_ENDPOINTS JSON:', err);
-    return {};
-  }
-}
-
-/**
  * Build, sign, and broadcast our claim of the saved counterparty lock once the
  * 32-byte preimage is public. Keeps the swap open (`counterparty_claimed` for a
  * responder, `initiator_locked` for an initiator, with `pendingClaimTxid`)
@@ -1795,7 +1781,7 @@ export async function refundExpiredSwaps({
     createClient({
       chain,
       network: walletNetwork,
-      endpoint: endpoints?.[chain]?.[walletNetwork] ?? endpoints?.[chain],
+      endpoint: foreignEndpoint(endpoints, chain, walletNetwork),
       fetchImpl: (url, init = {}) =>
         (fetchImpl ?? globalThis.fetch)(url, { ...init, signal: AbortSignal.timeout(requestTimeoutMs) }),
     });
@@ -2833,7 +2819,7 @@ export async function handleCrossChainRpcRequest(
       createClient({
         chain,
         network: walletNetwork,
-        endpoint: endpoints?.[chain]?.[walletNetwork] ?? endpoints?.[chain],
+        endpoint: foreignEndpoint(endpoints, chain, walletNetwork),
         fetchImpl,
       });
 

@@ -26,6 +26,8 @@ import { createLiveGateway, deploymentNetworkSetting } from '../scripts/live-ser
 import { hostedGatewayIdentity } from './connect-fixture.js';
 import { linkNetworkId, requestChainsHash } from '../src/link-network.js';
 import { openNotice, startedFromOneTimeLink } from '../src/network-notice.js';
+import { readdirSync, readFileSync } from 'node:fs';
+import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoint } from '../src/foreign-endpoints.js';
 import { readOneTimeLinks } from '../src/entry-handoffs.js';
 
 const ids = networks => networks.map(network => network.id);
@@ -396,6 +398,55 @@ test('the gateway serves the asset events and raw transactions that prove the tr
   for (const path of [asked[0] + '&other=1', asked.at(-1) + '&other=1', asked[0].replace('/events', '/../x'), asked[0] + '/x', '/raw-tx/ab', `/raw-tx/${'ab'.repeat(32)}/x`]) {
     assert.equal((await request(gateway, '/api/v1/chronik' + path)).status, 404, path);
   }
+});
+
+test('the gateway serves every request that the wallet makes to its node', async () => {
+  const id = 'ab'.repeat(32);
+  const page = { snapshotToken: 'aZ_-9', pageSize: 100 };
+  const calls = {
+    status: [], block: [7], tx: [id], rawTx: [id], output: [id, 1], broadcastTx: [new Uint8Array(10)],
+    branchUtxos: [{ anyBranch: [id], pageSize: 100 }], branchOutputs: [{ anyBranch: [id], pageSize: 100 }],
+    explorerBlockByHeight: [7], explorerTxById: [id, page], explorerTxOutputs: [id, page], explorerAsset: [id], explorerAssetEvents: [id, page],
+  };
+  const src = new URL('../src/', import.meta.url);
+  const code = readdirSync(src, { recursive: true }).filter(name => /\.(?:js|ts|vue)$/.test(name)).map(name => readFileSync(new URL(name, src), 'utf8')).join('\n');
+  const used = new Set([...code.matchAll(/\bchronik\??\.([a-zA-Z]+)(?=\??\.?\(|\??\.bind\()/g)].map(match => match[1]));
+  used.delete('coreHashFromDigest'); // makes no request
+  const gateway = createLiveGateway({ output: 'dist-live', readIdentity: async () => ({}), fetchChronik: async () => new Response('served') });
+  const refused = [];
+  for (const method of used) {
+    assert.ok(calls[method], `add an example call of chronik.${method} to this test`);
+    const client = new ChronikClient({ baseUrl: 'http://chronik.test', fetch: async (url, init = {}) => {
+      const { pathname, search } = new URL(String(url));
+      const headers = { ...Object.fromEntries(new Headers(init.headers)), origin: walletOrigin, 'content-length': '4' };
+      const answer = await request(gateway, '/api/v1/chronik' + pathname + search, headers, init.method);
+      if (answer.status !== 200) refused.push(`${method}: ${pathname} ${answer.status}`);
+      throw new Error('The answer is not needed.');
+    } });
+    await assert.rejects(client[method](...calls[method]));
+  }
+  assert.ok(used.has('output') && used.has('broadcastTx'), 'the calls in the code were found');
+  assert.deepEqual([...new Set(refused)], [], 'the wallet asks for something that its own gateway refuses');
+});
+
+test('the page may ask every server that a swap needs, and no others', async () => {
+  const connectSrc = async options => (await request(createLiveGateway({ output: 'dist-live', readIdentity: async () => ({}), fetchChronik: async () => new Response(''), ...options }), '/readyz'))
+    .headers['content-security-policy'].match(/connect-src ([^;]+)/)[1].split(' ');
+  const hosted = { hosted: true, testnetProfileId: 'lotus-testnet', paymentMarker: '<meta>' };
+  const live = await connectSrc({ ...hosted, networks: 'testnet,mainnet' });
+  for (const network of ['testnet', 'mainnet']) {
+    for (const chain of Object.keys(DEFAULT_FOREIGN_ENDPOINTS)) {
+      const { origin } = new URL(foreignEndpoint({}, chain, network));
+      assert.ok(live.includes(origin), `the page of Vase may not ask ${origin}, so a swap with ${chain} on ${network} can never be claimed or refunded`);
+    }
+  }
+  assert.ok(live.every(source => source === "'self'" || /^(?:https|wss):\/\/[a-z0-9.-]+\.[a-z]+(?:\/|$)/.test(source)), 'only exact servers');
+  assert.ok(!(await connectSrc({ ...hosted, networks: 'testnet' })).includes(new URL(DEFAULT_FOREIGN_ENDPOINTS.dogecoin.mainnet).origin));
+  // The servers that the deployment sets, in either form, take the place of ours. A mistake there does not stop the wallet.
+  const own = await connectSrc({ ...hosted, networks: 'testnet', foreignEndpoints: { bitcoin: 'https://btc.example/api', dogecoin: { testnet: 'https://doge.example' }, ecash: 'no address' } });
+  assert.ok(own.includes('https://btc.example') && own.includes('https://doge.example') && !own.includes('https://mempool.space'));
+  // The status page of a testnet preview has no wallet.
+  assert.ok(!(await connectSrc({ ...hosted, paymentMarker: null })).some(source => source.includes('mempool')));
 });
 
 test('one built wallet waits on testnet, opens mainnet by itself when its node answers, and never mixes the two', async () => {

@@ -31,6 +31,9 @@ import {
 } from '@givelotus/nakamoto';
 import { LOTUS_NO_LOCK, LOTUS_SEQUENCE_FINAL, encodeLotusRawAddress, encodeLotusTransaction } from '@givelotus/nakamoto/lotus';
 import { schnorr } from '@noble/curves/secp256k1';
+import { MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery } from '../scripts/branch-query.mjs';
+import { createLiveGateway } from '../scripts/live-server.mjs';
+import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
 import { openVasePage } from './open-swaps-page.mjs';
 
 function resolveCommonRepoRoot() {
@@ -356,6 +359,7 @@ async function startRegtestBitcoindAndEsplora(feeArgs = ['-fallbackfee=0.0001'])
       const port = esploraServer.address()?.port ?? 0;
       const url = new URL(req.url || '/', `http://127.0.0.1:${port}`);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
+      res.setHeader('access-control-allow-origin', '*'); // as the public servers do; none of them needs a preflight
       try {
         const failure = state.failing?.(req.method, pathname);
         if (failure) {
@@ -678,9 +682,9 @@ async function createSwapTestEnv({ feeArgs } = {}) {
         storage: memoryStorage(),
         approvals: [],
       };
-      p.openWallet = (doFetch = fetch) => LotusWallet.createForPinnedRegtest({
+      p.openWallet = (doFetch = fetch, chronikUrl = lotus.chronikUrl) => LotusWallet.createForPinnedRegtest({
         profile: { ...chain, indexProfile: lotus.binding.profileId, rpcOrder: lotus.rpcOrder },
-        chronikUrl: lotus.chronikUrl,
+        chronikUrl,
         checkpoint,
         seed: p.seed,
         fetch: doFetch,
@@ -5022,7 +5026,14 @@ function vaseThatLosesAnswer(env) {
   };
   const quick = { ...env, R: { ...R, refundExpiredSwaps: (options) => R.refundExpiredSwaps({ ...options, requestTimeoutMs: 3_000 }) } };
   const vase = openVase(quick, V, (_wait, options) => V.openWallet(options?.fetch ?? server).finally(() => { isOpen = true; }), { fetch: server, requestMs: 3_000 });
-  return { ...vase, minutes: (n) => vase.minutes(n, 8_000), loseAnswer: () => { isLosing = true; }, isAsked: () => !isLosing };
+  // A check that waited too long goes on by itself. It needs about half a second of real time, not of the clock of the page.
+  const minutes = async (n) => {
+    for (let i = 0; i < n; i += 1) {
+      await vase.minutes(1, 8_000);
+      await delay(1_000);
+    }
+  };
+  return { ...vase, minutes, loseAnswer: () => { isLosing = true; }, isAsked: () => !isLosing };
 }
 /** The other side starts with 100,000 sats, and our answer of 1 XPI is in a block. */
 async function answerWithXpi(env) {
@@ -5245,3 +5256,179 @@ for (const asks of ['claim', 'refund']) {
     assert.equal(vase.notice() + vase.problem(), '');
   });
 }
+
+/** What the relay between the gateway of wallet.lotus.net and a public node serves (`chronik_read_path` in its nginx config). */
+const RELAY_PATHS = [
+  /^\/(status|blockchain-info|chronik-info)(\?|$)/,
+  /^\/block\/[0-9]+(\?|$)/,
+  /^\/(raw-)?tx\/[0-9a-f]{64}(\?|$)/,
+  /^\/explorer\/(blocks|assets)(\?|$)/,
+  /^\/explorer\/blocks\/(by-height\/[0-9]+|[0-9a-f]{64}(\/transactions)?)(\?|$)/,
+  /^\/explorer\/transactions\/(by-id\/[0-9a-f]{64}(\/(inputs|outputs|witnesses|wire))?|by-hash\/[0-9a-f]{64})(\?|$)/,
+  /^\/explorer\/assets\/[0-9a-f]{64}(\/(events|outputs))?(\?|$)/,
+  /^\/outputs\/[0-9a-f]{64}\/[0-9]+(\?|$)/,
+  /^\/unconfirmed-txs(\?|$)/,
+  /^\/branches\/(outputs|utxos)(\?|$)/,
+  /^\/broadcast-txs?(\?|$)/,
+];
+
+/**
+ * The user has Vase as it is served: each request to the node goes through its real gateway and what the
+ * relay serves, and Vase makes its own client. Every other test here asks the node itself. `served`: the
+ * environment for `openVase`. `page()`: the `fetch` of a real browser on that page, with its headers.
+ */
+async function serveVase({ V, lotus, EP, ...env }, run) {
+  let origin;
+  let browser;
+  const gateway = createLiveGateway({
+    output: 'dist-live', readIdentity: async () => ({}), retryNativeIndexRead, foreignEndpoints: EP,
+    maxNativeBranchBodyBytes: MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery,
+    fetchChronik: async (path, init) => (RELAY_PATHS.some((served) => served.test(path)) ? fetch(lotus.chronikUrl + path, init) : new Response(null, { status: 404 })),
+  });
+  const server = http.createServer((req, res) => {
+    if (req.method === 'POST') req.headers.origin ??= origin; // a browser sends it
+    gateway(req, res, () => res.setHeader('content-type', 'text/html').end('<!doctype html><title>Vase</title>'), origin, null).catch(() => res.destroy());
+  });
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  origin = `http://127.0.0.1:${server.address().port}`;
+  try {
+    V.wallet = await V.openWallet(fetch, `${origin}/api/v1/chronik`);
+    await V.wallet.sync();
+    const { common } = V;
+    V.common = () => ({ ...common(), lotusChronik: undefined });
+    await run({
+      served: { ...env, V, EP, lotus: { ...lotus, chronik: undefined } },
+      page: async () => {
+        const { chromium } = await import('playwright');
+        browser ??= await chromium.launch();
+        const tab = await browser.newPage();
+        await tab.goto(origin);
+        return async (url, { method, headers, body } = {}) => {
+          const answer = await tab.evaluate(async ([to, init]) => {
+            try {
+              const res = await fetch(to, init);
+              return { status: res.status, text: await res.text() };
+            } catch (err) {
+              return { failed: err.message };
+            }
+          }, [String(url), { method, headers, body }]);
+          if (answer.failed) throw new TypeError(answer.failed);
+          return new Response(answer.text, { status: answer.status });
+        };
+      },
+    });
+  } finally {
+    await browser?.close();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+for (const again of [false, true]) {
+  swapTest(`A3a: Vase as it is served takes back an XPI lock that never came${again ? ', also when it is opened again' : ''}`, async (env) => {
+    const { V, S, warp, mineL } = env;
+    await serveVase(env, async ({ served }) => {
+      const x = await lostXpiLock(env);
+      await warp(x.TB + 60);
+      if (again) {
+        const saved = V.storage.getItem(S.SWAP_LEDGER_STORAGE_KEY);
+        V.storage = memoryStorage();
+        V.storage.setItem(S.SWAP_LEDGER_STORAGE_KEY, saved);
+      }
+      const vase = openVase(served, V);
+      for (let i = 0; i < 3; i += 1) {
+        await vase.minutes(1);
+        await mineL(1);
+      }
+      await warp(x.TA + 60);
+      await x.thiefTakesBtcBack();
+      assert.notEqual(await x.mineLockAndClaim(), 'mined', 'A3a behind the gateway: Vase never took the lost lock back; the other side has our 1 XPI and their 100,000 sats');
+      assert.equal(V.rec(x.swapId).state, 'refunded');
+    });
+  });
+}
+
+swapTest('A3a: Vase as it is served takes back an XPI lock that never came, when the user started the swap', async (env) => {
+  const { A, V, lotus, now, prep, lockT, mineL, warp } = env;
+  await serveVase(env, async ({ served }) => {
+    const TA = (await now()) + 6 * DAY;
+    const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+    await V.wallet.sync();
+    const { indexer } = V.wallet;
+    const { broadcast } = indexer;
+    let lockTx;
+    indexer.broadcast = async (raw) => { lockTx = raw; };
+    accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'bitcoin' }));
+    indexer.broadcast = broadcast;
+    await warp(TA + 60);
+    const vase = openVase(served, V);
+    for (let i = 0; i < 3; i += 1) {
+      await vase.minutes(1);
+      await mineL(1);
+    }
+    assert.notEqual(await lotus.chronik.broadcastTx(lockTx).then(() => 'accepted', (err) => err.message), 'accepted', 'A3a behind the gateway: the lost lock of 1 XPI can still be mined after its refund time');
+    assert.equal(V.rec(swapId).state, 'refunded');
+  });
+});
+
+swapTest('A3a: Vase as it is served refunds an XPI lock that nobody took', async (env) => {
+  const { A, V, now, prep, lockT, lMined, lUnspent, mineL, warp } = env;
+  await serveVase(env, async ({ served }) => {
+    const TA = (await now()) + 6 * DAY;
+    const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+    const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'bitcoin' }));
+    assert.equal(await lMined(ours.txid), true);
+    await warp(TA + 60);
+    const vase = openVase(served, V);
+    for (let i = 0; i < 2; i += 1) {
+      await vase.minutes(1);
+      await mineL(1);
+    }
+    assert.equal(await lUnspent(ours.txid), false, 'A3a behind the relay: our 1 XPI stays locked after the refund time, Vase asks for something that the relay does not serve');
+    await vase.minutes(1);
+    assert.equal(V.rec(swapId).state, 'refunded');
+  });
+});
+
+swapTest('A3b: the page of Vase can claim the BTC of a swap that the user started on it', async (env) => {
+  const { A, V, btc, now, lockT, cp, lMined, mineL } = env;
+  await serveVase(env, async ({ page }) => {
+    const over = { fetchImpl: await page() };
+    const TA = (await now()) + 6 * DAY;
+    const TB = TA - 3 * DAY;
+    const { swapId, hashLockHex: H } = accepted(await V.call('lotus_htlcPrepareSecret', { chain: 'bitcoin' }, over));
+    const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' }, over));
+    assert.equal(await lMined(ours.txid), true);
+    await mineL(8);
+    const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TB, V.btc), counterparty: cp('lotus', H, 1_000_000, TA, V.xpi, A.xpi, ours.lockId) }));
+    await btc.mine(6);
+    const claim = await V.call('lotus_htlcClaim', { swapId, chain: 'bitcoin', hashLockHex: H, counterparty: cp('bitcoin', H, 100_000, TB, A.btc, V.btc, theirs.lockId) }, over);
+    assert.ok(claim.result, `A3b page: our 1 XPI is locked and the page can never claim the 100,000 sats: ${claim.error && errOf(claim)}`);
+  });
+});
+
+swapTest('A3b: the page of Vase claims the BTC when the user locked with another device', async (env) => {
+  const { A, V, R, btc, now, prep, lockT, cp, lMined, mineL, warp, rawLotusSpend, secretOf } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+  const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' }));
+  await btc.mine(6);
+  await V.wallet.sync();
+  const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, theirs.lockId) }));
+  assert.equal(await lMined(ours.txid), true);
+  await serveVase(env, async ({ served, page }) => {
+    const fetchImpl = await page();
+    await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex);
+    await mineL(1);
+    const vase = openVase({ ...served, R: { refundExpiredSwaps: (options) => R.refundExpiredSwaps({ ...options, fetchImpl }) } }, V);
+    for (let i = 0; i < 2; i += 1) {
+      await vase.minutes(1);
+      await btc.mine(1);
+    }
+    await warp(TA + 60);
+    const back = btcSpendOfThief(env, { txid: theirs.txid, sats: 100_000, script: btcHtlc(env, H, A, V, TA).redeemScript, locktime: TA });
+    assert.notEqual(await btc.mineOnly([back]).then(() => 'mined', (err) => err.message), 'mined', 'A3b page: Vase was open the whole time and may not ask a Bitcoin server; the other side has our 1 XPI and their 100,000 sats');
+    assert.equal(V.rec(swapId).state, 'claimed');
+  });
+});

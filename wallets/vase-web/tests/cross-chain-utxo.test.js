@@ -2209,7 +2209,7 @@ test('A3a unit: Lotus HTLC inspection & spend watcher use direct outpoint lookup
   const directChronik = {
     status: async () => ({ indexedAnchor: { height: 110n } }),
     blocks: async () => [{ timestamp: MTP_SAFE }],
-    block: async () => ({ blockInfo: { isFinal: true } }),
+    block: async () => ({ blockInfo: { isFinal: true, timestamp: MTP_SAFE } }),
     output: async (txid, vout) => {
       assert.equal(txid, lockTxid);
       assert.equal(vout, 2);
@@ -2242,7 +2242,7 @@ test('A3a unit: Lotus HTLC inspection & spend watcher use direct outpoint lookup
   const pagedChronik = {
     status: async () => ({ indexedAnchor: { height: 110n } }),
     blocks: async () => [{ timestamp: MTP_SAFE }],
-    block: async () => ({ blockInfo: { isFinal: false } }),
+    block: async () => ({ blockInfo: { isFinal: false, timestamp: MTP_SAFE } }),
     branchUtxos: async (query, opts) => {
       if (!query.cursor) {
         return {
@@ -2590,7 +2590,7 @@ test('A3a/A3b unit: watchLotusHtlcSpend and foreign watchHtlcSpend reject spoofe
   const dustVsLockChronik = {
     status: async () => ({ indexedAnchor: { height: 110n } }),
     blocks: async () => [{ timestamp: MTP_SAFE }],
-    block: async () => ({ blockInfo: { isFinal: false } }),
+    block: async () => ({ blockInfo: { isFinal: false, timestamp: MTP_SAFE } }),
     branchUtxos: async () => ({
       snapshotToken: 's1',
       items: [
@@ -2674,7 +2674,7 @@ test('A3a: a Lotus lock under another txid than the saved one is found by its ro
     return {
       status: async () => ({ indexedAnchor: { height: 110n } }),
       blocks: async () => [{ timestamp: MTP_SAFE }],
-      block: async () => ({ blockInfo: { isFinal: true } }),
+      block: async () => ({ blockInfo: { isFinal: true, timestamp: MTP_SAFE } }),
       output: async () => { throw Object.assign(new Error('404: not found'), { status: 404 }); },
       branchUtxos: page,
       branchOutputs: page,

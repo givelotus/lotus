@@ -19,6 +19,7 @@ import { caip2, chainId, supportedHandshake } from '../src/protocol.js';
 import { gatewayChainProfile, hostedPaymentBuildMarker, hostedVaseNetworkProfile, qualifiedHostedVaseProfile, selectTestnetReviewProfile, selectVaseTestnetProfile, testnetStatusEntry, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fixtureIdentity, hostedGatewayIdentity } from './connect-fixture.js';
 import { retryNativeIndexRead } from '../scripts/loopback-node-fetch.mjs';
+import { foreignOrigins } from '../src/foreign-endpoints.js';
 
 const foreignGenesis = 'c3'.repeat(32);
 const foreignChainId = '3c'.repeat(32);
@@ -234,7 +235,7 @@ test('the live gateway and normal wallet startup both require the independently 
   assert.equal(identity.miningPoolUrl, `http://127.0.0.1:${node.address().port}`);
   const connectSources = response.headers.get('content-security-policy')?.split(';')
     .map(directive => directive.trim()).find(directive => directive.startsWith('connect-src '))?.split(' ').slice(1);
-  assert.deepEqual(connectSources, ["'self'", 'wss://relay.lotus.net', `http://127.0.0.1:${node.address().port}`]);
+  assert.deepEqual(connectSources, ["'self'", 'wss://relay.lotus.net', ...foreignOrigins(['regtest']), `http://127.0.0.1:${node.address().port}`]);
   assert.equal(pinnedRegtestIdentityFailure(identity, configuredRegtestCapture(env)), undefined);
 
   const { BranchQueryRequest, BranchQueryResponse } = LotusProto;
