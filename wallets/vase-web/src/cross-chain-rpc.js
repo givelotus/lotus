@@ -13,6 +13,7 @@ import { bytesToHex } from '@noble/hashes/utils';
 import {
   BROWSER_CONNECT_PROTOCOL,
   WalletConnectError,
+  declinedError,
   errorResponse,
   normalizeOrigin,
   successResponse,
@@ -190,7 +191,7 @@ export async function handleCrossChainRpcRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
 
     const method = request?.method;

@@ -3583,7 +3583,7 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'intent'">
         <p v-if="busy" role="status" class="muted">Checking the payment and network fee…</p>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="update(preparePaymentIntent)">Check payment again</button>
+          <button type="button" :disabled="chainBusy" @click="update(preparePaymentIntent)">Check payment again</button>
           <button type="button" class="secondary" :disabled="busy" @click="cancelPaymentIntent">Cancel</button>
         </div>
       </template>
@@ -3620,7 +3620,7 @@ onBeforeUnmount(() => {
         </p>
         <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
+          <button type="button" :disabled="chainBusy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
           <button v-if="!paymentIntent" type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
           <button type="button" class="secondary" :disabled="busy" @click="cancelPaymentIntent">Cancel</button>
         </div>

@@ -419,25 +419,15 @@ async function openContext() {
   return context;
 }
 
-async function readReceiveAddress(page) {
-  // Opening another wallet replaces the screen once more after its buttons appear.
-  await page.waitForTimeout(2500);
+/** Opening another wallet replaces the screen; the sidebar then names the one that is open. */
+const walletOpened = (page, name = '') => page.locator(`[data-testid="rail-wallets-btn"][title*="(${name}"]:enabled`).waitFor();
+
+/** The address on the Receive screen; `expected` when the test knows which wallet's it must become. */
+async function readReceiveAddress(page, expected = 'txpi1') {
   await page.getByRole('button', { name: 'Receive', exact: true }).click();
-  const showFull = page.getByRole('button', { name: 'Show full address', exact: true });
-  if (await showFull.isVisible({ timeout: 3000 }).catch(() => false)) {
-    await showFull.click();
-  }
-  const fullInput = page.getByLabel('Full receiving address');
-  if (await fullInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-    const val = (await fullInput.inputValue()).trim();
-    assert.match(val, /^txpi1[0-9a-z]+$/i, `Expected txpi1 address, got: ${val}`);
-    return val;
-  }
-  const addrLocator = page.locator('code, textarea, [data-testid="receive-address"]').filter({ hasText: /^txpi1/ }).first();
-  await addrLocator.waitFor({ timeout: 15000 });
-  const text = (await addrLocator.textContent() || await addrLocator.inputValue()).trim();
-  assert.match(text, /^txpi1[0-9a-z]+$/i, `Expected txpi1 address, got: ${text}`);
-  return text;
+  const address = (await page.locator('code', { hasText: expected }).first().textContent()).trim();
+  assert.match(address, /^txpi1[0-9a-z]+$/);
+  return address;
 }
 
 /** The address a payment to the wallet on show can be made to, rather than its payment code. */
@@ -489,7 +479,9 @@ async function openAccountAndSecurity(page) {
 
 async function signInAccountForm(page) {
   const emailInput = page.locator('#lotus-wallet-email');
-  await emailInput.waitFor({ timeout: 15000 });
+  const open = page.getByTestId('lotus-account-open');
+  await emailInput.or(open).first().waitFor();
+  if (await open.isVisible()) await open.click();
   await emailInput.fill(EMAIL);
   await page.locator('#lotus-wallet-account-password').fill(PASSWORD);
   await page.getByTestId('lotus-account-sign-in').click();
@@ -509,14 +501,10 @@ try {
   const restoreTabA = pageA.getByText('Sign in / Restore', { exact: true });
   await restoreTabA.waitFor({ timeout: 15000 });
   await restoreTabA.click();
-  const openBtnA = pageA.getByTestId('lotus-account-open');
-  if (await openBtnA.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await openBtnA.click();
-  }
   await signInAccountForm(pageA);
 
   // Single backup in cloud must auto-download and open immediately (no manual restore click!)
-  await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageA);
   const defaultWalletAddr = await readReceiveAddress(pageA);
   const mainKeyAddr = await readKeyAddress(pageA);
   console.log('  ✓ Session A auto-downloaded legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
@@ -549,7 +537,7 @@ try {
   await pageA.getByLabel('Archive my current local wallet and open the new named wallet in this browser.').check();
   await pageA.getByTestId('lotus-wallet-create-named').click();
   // LiveWallet remounts cleanly with a brand-new address
-  await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageA, 'Mining Rig');
   const miningWalletAddr = await readReceiveAddress(pageA);
   const miningKeyAddr = await readKeyAddress(pageA);
   assert.notEqual(miningWalletAddr, defaultWalletAddr, 'New named wallet must have a distinct address');
@@ -570,10 +558,6 @@ try {
   const restoreTabB = pageB.getByText('Sign in / Restore', { exact: true });
   await restoreTabB.waitFor({ timeout: 15000 });
   await restoreTabB.click();
-  const openBtnB = pageB.getByTestId('lotus-account-open');
-  if (await openBtnB.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await openBtnB.click();
-  }
   await signInAccountForm(pageB);
 
   const restoreSelectB = pageB.getByLabel('Encrypted wallet to restore');
@@ -583,7 +567,7 @@ try {
   await pageB.getByRole('option', { name: /Mining Rig .* revision 1/ }).waitFor({ timeout: 10000 });
   await pageB.getByRole('option', { name: /Main Wallet .* revision 2/ }).click();
   await pageB.getByTestId('lotus-wallet-restore').click();
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageB, 'Main Wallet');
   const sessionBMainAddr = await readReceiveAddress(pageB);
   assert.equal(sessionBMainAddr, defaultWalletAddr, 'Session B restored Main Wallet address must match Session A');
   console.log('  ✓ Session B saw both named wallets and restored "Main Wallet" with matching address');
@@ -596,7 +580,7 @@ try {
   await railMenu.waitFor({ timeout: 10000 });
   await railMenu.getByTestId('rail-wallet-option').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
   await railMenu.getByTestId('rail-wallet-option').filter({ hasText: 'Mining Rig' }).click();
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageB, 'Mining Rig');
   const sessionBMiningAddr = await readReceiveAddress(pageB);
   assert.equal(sessionBMiningAddr, miningWalletAddr, 'Session B 1-click sidebar switched Mining Rig address must match Session A');
   await openAccountAndSecurity(pageB);
@@ -608,7 +592,7 @@ try {
   console.log('QA Step 6: Session B reloads browser and unlocks directly back into "Mining Rig"');
   await pageB.reload({ waitUntil: 'domcontentloaded' });
   await signInAccountForm(pageB);
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageB, 'Mining Rig');
   const reloadedAddr = await readReceiveAddress(pageB);
   assert.equal(reloadedAddr, miningWalletAddr, 'Reloaded Session B must unlock into switched Mining Rig wallet');
   console.log('  ✓ Session B persisted "Mining Rig" cleanly across full page reload');
@@ -625,7 +609,7 @@ try {
   await mainRow.getByTestId('wallet-default-receive-badge').waitFor({ timeout: 10000 });
   await pageB.getByRole('button', { name: 'History', exact: true }).click();
   await pageB.getByTestId('merged-view-badge').waitFor({ timeout: 15000 });
-  const receiveAddrAfterDefault = await readReceiveAddress(pageB);
+  const receiveAddrAfterDefault = await readReceiveAddress(pageB, defaultWalletAddr);
   assert.equal(receiveAddrAfterDefault, defaultWalletAddr, 'Receive screen must display the chosen default receive wallet (Main Wallet)');
   console.log('  ✓ Session B enabled Merged wallet view and set "Main Wallet" as default receive wallet');
 
@@ -704,8 +688,7 @@ try {
   const combined = await pageB.locator('#live-balance').innerText();
   await pageB.getByTestId('rail-wallets-btn').click();
   await pageB.getByTestId('rail-wallet-option').filter({ hasText: 'Main Wallet' }).click();
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
-  await pageB.waitForTimeout(3000);
+  await walletOpened(pageB, 'Main Wallet');
   await pageB.getByRole('button', { name: 'History', exact: true }).click();
   await balanceShown(pageB, combined);
   await pageB.getByTestId('merged-view-badge').waitFor({ timeout: 15000 });

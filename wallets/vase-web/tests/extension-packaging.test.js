@@ -465,7 +465,8 @@ test('browser-connect/1 background controller enforces C5/C6/C8 guards, per-orig
   await new Promise((r) => setTimeout(r, 0));
   signInApproval.emitMessage({ id: 'auth-chains', approved: false });
   await new Promise((r) => setTimeout(r, 10));
-  assert.equal(signInPort.sent.at(-1).error.code, 'user_rejected');
+  assert.deepEqual(signInPort.sent.at(-1).error,
+    { code: 'user_rejected', message: 'The sign-in request was declined in Vase.' });
 
   // tabs.onUpdated cancels active tab session
   const navTabPort = makePort('vase-browser-connect', {

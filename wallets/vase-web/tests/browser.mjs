@@ -293,6 +293,27 @@ try {
     return popup;
   }
 
+  // The window shows the whole address the person pays, never cut off, also with large text.
+  async function checkRecipientLayout(popup) {
+    const recipient = popup.getByText(recipientAddress, { exact: true });
+    for (const [width, fontSize] of [[400, ''], [320, ''], [320, '27px']]) {
+      await popup.setViewportSize({ width, height: 480 });
+      await popup.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+      assert.deepEqual(await recipient.evaluate(element => {
+        const text = document.createRange();
+        text.selectNodeContents(element);
+        const shown = text.getBoundingClientRect();
+        const card = element.closest('.checkout-summary-card').getBoundingClientRect();
+        return {
+          fitsPage: document.documentElement.scrollWidth <= innerWidth,
+          insideCard: shown.left >= card.left && shown.right <= card.right,
+          clipped: element.scrollWidth > element.clientWidth && getComputedStyle(element).overflow !== 'visible',
+        };
+      }), { fitsPage: true, insideCard: true, clipped: false }, `${width}px wide, text ${fontSize || 'normal'}`);
+    }
+    await popup.evaluate(() => { document.documentElement.style.removeProperty('font-size'); });
+  }
+
   async function openApproval() {
     const opened = context.waitForEvent('page');
     await button(page, 'Buy with Vase (1.00 XPI)').click();
@@ -313,13 +334,14 @@ try {
   }
 
   let popup = await openApproval();
+  await checkRecipientLayout(popup);
   await decide(popup, 'Cancel');
-  await status('declined');
+  await status('The payment was declined in Vase.');
   assert.equal(await page.locator('#receipt').isVisible(), false);
 
   popup = await openApproval();
   await popup.close();
-  await status('declined');
+  await status('The payment was declined in Vase.');
   assert.equal(await page.locator('#receipt').isVisible(), false);
 
   popup = await openApproval();
@@ -399,7 +421,7 @@ try {
   await probe({ at: 'http://localhost:4180/merchant.html' });
   popup = await reviewed(await opened, 'http://localhost:4180');
   await decide(popup, 'Cancel');
-  await page.waitForFunction(() => /declined/.test(document.body.dataset.result));
+  await page.waitForFunction(() => document.body.dataset.result === 'The payment was declined in Vase.');
 
   // The window says so when approving would also send the payment.
   opened = context.waitForEvent('page');
@@ -408,7 +430,7 @@ try {
   assert.equal(await popup.locator('.checkout-broadcast-note').textContent().then(text => text.trim()),
     'Vase signs and broadcasts this Lotus transaction.');
   await decide(popup, 'Cancel');
-  await page.waitForFunction(() => /declined/.test(document.body.dataset.result));
+  await page.waitForFunction(() => document.body.dataset.result === 'The payment was declined in Vase.');
 
   opened = context.waitForEvent('page');
   await probe({ duplicate: true });

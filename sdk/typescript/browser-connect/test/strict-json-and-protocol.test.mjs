@@ -20,6 +20,7 @@ import {
   buildAuthUniversalLink,
   createLotusAuthUri,
   createWalletConnectMessages,
+  declinedError,
   formatLotusTokenCaip19,
   formatUtcTimestamp,
   normalizeOrigin,
@@ -232,6 +233,22 @@ describe('protocol invariants (C1, C7)', () => {
     assert.ok(raptureMsgs.account_unsupported.includes('Rapture'))
     assert.ok(raptureMsgs.wallet_locked.includes('Rapture'))
     assert.equal(normalizeOrigin('https://rapture.example'), 'https://rapture.example')
+  })
+
+  it('names what was declined, under one code, and fits every other message to any request', () => {
+    for (const [request, what] of [
+      [{ method: 'wallet_authenticate' }, 'sign-in request'],
+      [{ method: 'wallet_fulfillIntent', intent: { kind: 'payment' } }, 'payment'],
+      [{ method: 'wallet_fulfillIntent', intent: { kind: 'burn' } }, 'request'],
+      [{ method: 'wallet_signMessage' }, 'request'],
+      [undefined, 'request'],
+    ]) {
+      assert.deepEqual(declinedError(request, 'Vase').toJSON(), {
+        code: 'user_rejected', message: `The ${what} was declined in Vase.`,
+      })
+    }
+    const { account_unsupported: _signInOnly, unauthorized: _signedOut, ...anyRequest } = createWalletConnectMessages('Vase')
+    for (const message of Object.values(anyRequest)) assert.doesNotMatch(message, /sign/i)
   })
 
   it('validates CAIP-19 token assets, commitmentHex, and payment/burn fulfillIntent requests', () => {

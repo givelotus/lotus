@@ -4,6 +4,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
 import {
   LOTUS_MESSAGE_SIGNING_SCHEME,
   WalletConnectError,
+  declinedError,
   errorResponse,
   isOriginAttestation,
   normalizeOrigin,
@@ -213,7 +214,7 @@ export async function handleSignMessageRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
 
     const validated = validateSignMessageRequest(request);
