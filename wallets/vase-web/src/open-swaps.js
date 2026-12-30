@@ -23,10 +23,13 @@ function claimCloses(swap) {
   }
 }
 
+/** The other side has the coins of the user, and this Vase does not know the lock with the coins for the user. */
+const isTaken = (s) => s.state === 'initiator_locked' && Boolean(s.counterpartyClaimTxid) && !s.counterparty;
+
 /** The swaps in which coins of the user wait for Vase, the most urgent one first. */
 function waitingSwaps(swaps, now) {
   return swaps
-    .filter((s) => /_locked$|^counterparty_claimed$/.test(s.state) && !(s.role === 'responder' && s.counterpartyRefundTxid))
+    .filter((s) => /_locked$|^counterparty_claimed$/.test(s.state) && !isTaken(s) && !(s.role === 'responder' && s.counterpartyRefundTxid))
     .map((s) => {
       const isResponder = s.role === 'responder';
       const from = (isResponder ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
@@ -55,6 +58,17 @@ export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
  */
 export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = Date.now } = {}) {
   const date = (unix) => `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const taken = swaps.filter(isTaken);
+  if (taken.length > 0) {
+    // Vase cannot finish these by itself. Its notice for the other swaps comes after this one.
+    const times = taken.map(claimCloses);
+    const isInTime = times.every((time) => Number.isFinite(time) && time * 1000 > now());
+    return [
+      `The other side has taken your coins in ${taken.length === 1 ? 'a swap' : `${taken.length} swaps`}, and this Vase does not know whether you got the other coins.`,
+      `Claim them on the site where you started the swap, ${isInTime ? `before ${date(Math.min(...times))}` : 'as soon as you can: the other side may be able to take them back already'}.`,
+      openSwapNotice(swaps.filter((s) => !isTaken(s)), { locked, lockMinutes, now }),
+    ].filter(Boolean).join(' ');
+  }
   const open = waitingSwaps(swaps, now);
   if (open.length === 0) return '';
   const [{ from, isNow, claimBefore }] = open;

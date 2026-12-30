@@ -2347,6 +2347,8 @@ export function createForeignChainClient({
       spendTxid,
       preimageHex,
       spendTxRead,
+      lockTxid: cleanTxid,
+      lockVout: voutNum,
       ...(spendTxError ? { spendTxError } : {}),
     };
   }

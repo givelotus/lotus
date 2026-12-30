@@ -3377,11 +3377,11 @@ const valueOf = (result) => { assert.ok(result.ok, J(result.error)); return resu
 const fromHex = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
 
 /** A spend of a Bitcoin lock as the thief writes it: `preimageHex` makes it a claim, and the lock time, the sequence and more outputs are free. */
-function btcSpendOfThief({ A, key }, { txid, sats, script, preimageHex, locktime = 0, sequence = 0xfffffffe, more = [] }) {
+function btcSpendOfThief({ A, key }, { txid, sats, script, preimageHex, locktime = 0, sequence = 0xfffffffe, more = [], fee = 2_000 }) {
   const amount = BigInt(sats);
   const toThief = lockingScript(valueOf(decodeAddress(A.btcAddr, BTC_REGTEST)).destination);
   const input = { prevout: { txid: valueOf(internalHashFromBytes(fromHex(txid).reverse())), vout: 0 }, scriptSig: new Uint8Array(0), sequence };
-  const tx = { version: 2, locktime, inputs: [input], outputs: [{ value: amount - 2_000n, scriptPubKey: toThief }, ...more] };
+  const tx = { version: 2, locktime, inputs: [input], outputs: [{ value: amount - BigInt(fee), scriptPubKey: toThief }, ...more] };
   const digest = valueOf(sighash(tx, 0, BTC_REGTEST, SIGHASH_ALL, { algorithm: 'bip143', scriptCode: script, amount }));
   const sig = Uint8Array.from([...valueOf(signEcdsa(valueOf(privateKeyFromSecretBytes(key(A, 'bitcoin').secretKey, true)), digest)), SIGHASH_ALL]);
   const witness = preimageHex ? [sig, fromHex(preimageHex), Uint8Array.of(1), script] : [sig, new Uint8Array(0), script];
@@ -3479,6 +3479,191 @@ test(
       // An earlier Vase saved the refund as our claim, or a reorg put it in the place of our claim.
       for (const { swapId } of [x, y, z]) S.updateSwapState(swapId, 'claimed', { claimTxid: xpiBack }, { storage: V.storage });
       await isHonest('saved as claimed');
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+/** The user (V) starts a swap of 1 XPI for 100,000 sats and the other side (A) answers. `terms` are those of the BTC lock. */
+async function userStarts({ btc, A, V, now, prep, lockT, cp, lMined, mineL, rawLotusSpend, secretOf }) {
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+  await V.wallet.sync();
+  const ours = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' });
+  assert.ok(ours.result, errOf(ours));
+  assert.equal(await lMined(ours.result.txid), true);
+  await mineL(8);
+  const ourTerms = cp('lotus', H, 1_000_000, TA, V.xpi, A.xpi, ours.result.lockId);
+  const theirs = await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TB, V.btc), counterparty: ourTerms });
+  assert.ok(theirs.result, errOf(theirs));
+  await btc.mine(6);
+  const terms = cp('bitcoin', H, 100_000, TB, A.btc, V.btc, theirs.result.lockId);
+  return {
+    swapId, H, TA, TB, terms, btcLock: theirs.result.txid,
+    claim: () => V.call('lotus_htlcClaim', { swapId, chain: 'bitcoin', hashLockHex: H, counterparty: terms }),
+    otherTakesOurs: async () => {
+      await rawLotusSpend(A, ourTerms, ours.result.txid, 1_000_000, 'claim', secretOf(V, swapId).preimageHex);
+      await mineL(1);
+    },
+  };
+}
+
+/** The thief takes their BTC lock back. `sequence`: every Bitcoin node lets a higher fee replace it. */
+const btcRefundOfThief = (env, { H, btcLock, refundAt, fee }) => btcSpendOfThief(env, {
+  txid: btcLock, sats: 100_000, fee, locktime: refundAt, sequence: 0xfffffffd,
+  script: env.U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', hashLockHex: H, recipientPubkeyHex: env.V.btc, senderPubkeyHex: env.A.btc, refundTimeUnix: refundAt }).redeemScript,
+});
+
+test(
+  'A3b: a device that does not know our claim never says that we were paid, and finishes the swap when the site names the other lock',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { btc, V, S, warp, bMined, bUnspent } = env;
+      const [late, mined, refunded] = [await userStarts(env), await userStarts(env), await userStarts(env)];
+      // Another device has the copy from before the claims. The computer that sent them is gone.
+      const other = memoryStorage();
+      await copyThroughAccount(env, V, V.storage, other);
+      for (const x of [mined, late, refunded]) {
+        btc.state.dropNextTx = x !== mined; // two of the claims never get into a block
+        const sent = await x.claim();
+        assert.ok(sent.result, errOf(sent));
+        await btc.mine(1);
+        await x.otherTakesOurs();
+      }
+      V.storage = other;
+      const vase = openVase(env, V);
+      const isHonest = async (x, label) => {
+        await vase.minutes(1);
+        assert.equal(V.rec(x.swapId).state, 'initiator_locked', `A3b other device (${label}): only the other side was paid, and Vase saved "${V.rec(x.swapId).state}"`);
+        assert.match(vase.notice(), /The other side has taken your coins.*Claim them on the site/, `A3b other device (${label}): Vase does not say what the user has to do`);
+      };
+      await isHonest(late, 'after the unlock');
+      for (const x of [late, mined, refunded]) assert.equal((await V.call('lotus_htlcGetStatus', { swapId: x.swapId, chain: 'lotus' })).result?.state, 'claimed');
+      await isHonest(late, 'the page asked for the status of our lock');
+      // An earlier Vase saved it as our claim, with the txid of the other side.
+      S.updateSwapState(late.swapId, 'claimed', { claimTxid: V.rec(late.swapId).counterpartyClaimTxid }, { storage: other });
+      await isHonest(late, 'saved as claimed');
+
+      // The user goes to the site. The secret is public, so it is not too late for the claim yet.
+      await warp(late.TB - 1_800);
+      const claim = await late.claim();
+      assert.ok(claim.result, `A3b other device: the claim of the user is refused: ${errOf(claim)}`);
+      assert.equal(await bMined(claim.result.txid), true);
+      assert.equal(await bUnspent(late.btcLock), false);
+      await warp(refunded.TB + 60);
+      await btc.mineOnly([btcRefundOfThief(env, { ...refunded, refundAt: refunded.TB })]);
+      for (const x of [mined, refunded]) await x.claim(); // nothing left to claim, but now Vase knows the lock
+      await vase.minutes(1);
+      assert.deepEqual([late, mined].map((x) => V.rec(x.swapId).state), ['claimed', 'claimed']);
+      assert.ok(V.rec(refunded.swapId).counterpartyRefundTxid, 'A3b other device: Vase does not know that the other side took both coins');
+      assert.match(vase.problem(), /refunded their bitcoin lock/);
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: a refund of the other side that waits in the mempool never stops our claim',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V, S, btc, now, warp, prep, lockT, cp, lMined, mineL, rawLotusSpend, secretOf } = env;
+      const TA = (await now()) + 6 * DAY;
+      const TB = TA - 3 * DAY;
+      const swaps = [];
+      for (const [label, fee] of [['low fee', 200], ['higher fee than ours', 6_000], ['back in the mempool after a reorg', 200]]) {
+        const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+        const theirs = await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, 100_000, TA, V.btc), responderRefundTimeUnix: TB, responderChain: 'lotus' });
+        assert.ok(theirs.result, errOf(theirs));
+        await btc.mine(6);
+        await V.wallet.sync();
+        const ours = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', H, 100_000, TA, A.btc, V.btc, theirs.result.lockId) });
+        assert.ok(ours.result, errOf(ours));
+        assert.equal(await lMined(ours.result.txid), true);
+        await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), ours.result.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex);
+        await mineL(1);
+        swaps.push({ label, fee, swapId, H, btcLock: theirs.result.txid, refundAt: TA });
+      }
+      const started = await userStarts(env);
+      btc.state.dropNextTx = true;
+      assert.ok((await started.claim()).result);
+      await started.otherTakesOurs();
+      swaps.push({ label: 'the user started', fee: 200, ...started, refundAt: started.TB });
+
+      // The user was away until the other side could take their coins back.
+      await warp(TA + 60);
+      const undone = swaps[2];
+      await btc.mineOnly([btcRefundOfThief(env, undone)]);
+      const [all, one] = [V.storage, memoryStorage()];
+      S.savePendingSwap(V.rec(undone.swapId), { storage: one });
+      V.storage = one; // Vase sees this block, and the refunds of the other swaps only later
+      await V.auto();
+      assert.ok(V.rec(undone.swapId).counterpartyRefundTxid, 'the refund was in a block');
+      S.savePendingSwap(V.rec(undone.swapId), { storage: all });
+      V.storage = all;
+      await btc.rpc('invalidateblock', [await btc.rpc('getbestblockhash')]);
+      for (const x of swaps) if (x !== undone) await btc.rpc('sendrawtransaction', [btcRefundOfThief(env, x)]);
+      assert.equal((await btc.rpc('getrawmempool')).length, 4, 'four refunds of the thief wait');
+
+      const vase = openVase(env, V);
+      await vase.minutes(1);
+      const [block] = await btc.mine(1);
+      const inBlock = (await btc.rpc('getblock', [block])).tx;
+      for (const { label, swapId } of swaps) {
+        const { pendingClaimTxid } = V.rec(swapId);
+        assert.ok(inBlock.includes(pendingClaimTxid), `A3b refund in the mempool (${label}): the other side has both coins, and Vase sent no claim: ${vase.problem()}`);
+      }
+      assert.match(vase.notice(), /4 open swaps.*Keep it open/, 'A3b refund in the mempool: Vase has to see the claims into a block');
+      await vase.minutes(1);
+      assert.deepEqual(swaps.map(({ swapId }) => V.rec(swapId).state), Array(4).fill('claimed'));
+
+      // A reorg undoes our mined claims, and one of the refunds is in the mempool before our claim is back.
+      let clock = TA + 61;
+      const undoBlock = async () => {
+        await btc.rpc('invalidateblock', [await btc.rpc('getbestblockhash')]);
+        await btc.rpc('setmocktime', [(clock += 1)]); // the same block again would be refused
+      };
+      for (const x of [swaps[0], swaps[3]]) {
+        await undoBlock();
+        await btc.mineOnly([btcRefundOfThief(env, x)]);
+        await undoBlock();
+        await vase.minutes(1);
+        await btc.mine(1);
+      }
+      for (const { swapId } of [swaps[0], started]) {
+        const { status } = await fetch(`${btc.esploraUrl}/tx/${V.rec(swapId).pendingClaimTxid ?? V.rec(swapId).claimTxid}`).then((r) => r.json());
+        assert.equal(status?.confirmed, true, 'A3b refund in the mempool (our claim was in a block before a reorg): the other side has both coins');
+      }
+    } finally {
+      await env.stopAll();
+    }
+  },
+);
+
+test(
+  'A3b: the secret that Vase saw once is enough for the claim, also on another device',
+  { timeout: 300_000 },
+  async () => {
+    const env = await createSwapTestEnv();
+    try {
+      const { A, V, btc, lotus } = env;
+      const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+      await thiefClaims(env, x);
+      lotus.chronik.broadcastTx = async () => { throw new Error('Lotus is down'); };
+      const first = await V.auto();
+      assert.ok(first.errors.some((e) => /Lotus is down/.test(e.message)), J(first));
+      delete lotus.chronik.broadcastTx;
+      btc.state.failing = () => 503; // now the server that showed the secret is down
+      const old = V.storage;
+      V.storage = memoryStorage();
+      await copyThroughAccount(env, V, old, V.storage);
+      await assertVictimPaid(env, x, 'A3b secret seen once');
     } finally {
       await env.stopAll();
     }

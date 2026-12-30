@@ -934,6 +934,8 @@ async function inspectHtlcLockAndSpendOnChain({
         spendTxid: spend.spendTxid ?? null,
         preimageHex: spend.preimageHex ?? null,
         spendTxRead: spend.spendTxRead === true,
+        lockTxid: spend.lockTxid,
+        lockVout: spend.lockVout,
         ...(spend.spendTxError ? { spendTxError: spend.spendTxError } : {}),
       };
     }
@@ -1272,6 +1274,7 @@ async function autoClaimCounterpartyLock({
           {
             claimTxid: cpOnChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
             pendingClaimTxid: null,
+            counterpartyRefundTxid: null,
           },
           { storage, onSaveError },
         );
@@ -1281,6 +1284,7 @@ async function autoClaimCounterpartyLock({
           openState,
           {
             pendingClaimTxid: cpOnChain.spendTxid ?? swap.pendingClaimTxid ?? null,
+            counterpartyRefundTxid: null,
           },
           { storage, onSaveError },
         );
@@ -1307,8 +1311,9 @@ async function autoClaimCounterpartyLock({
     }
   }
 
-  // 2. Counterparty lock is still unspent: sign & broadcast our claim immediately
-  //    to our own wallet-derived address with wallet-computed capped fees.
+  // 2. No spend of the counterparty lock is in a block: sign & broadcast our claim immediately
+  //    to our own wallet-derived address with wallet-computed capped fees. Their refund can wait in
+  //    the mempool: a Bitcoin node puts our claim in its place when we pay more.
   let txid;
   let broadcasted = false;
   let lockId;
@@ -1435,13 +1440,15 @@ async function autoClaimCounterpartyLock({
     }
   } else {
     const client = makeForeignClient(cpTerms.chain);
-    const lockCheck = await client.watchHtlcLock({
-      address: cpHtlc.address,
-      expectedAmountSats: cpTerms.amountAtoms,
-      txid: cpTerms.txid ?? null,
-      vout: cpTerms.vout ?? null,
-      includeTipInfo: false, // a claim needs no clock and no depth
-    });
+    const lockCheck = cpOnChain.spent && cpOnChain.lockTxid
+      ? { funded: true, utxo: { txid: cpOnChain.lockTxid, vout: cpOnChain.lockVout, valueSats: cpTerms.amountAtoms } }
+      : await client.watchHtlcLock({
+          address: cpHtlc.address,
+          expectedAmountSats: cpTerms.amountAtoms,
+          txid: cpTerms.txid ?? null,
+          vout: cpTerms.vout ?? null,
+          includeTipInfo: false, // a claim needs no clock and no depth
+        });
     if (!lockCheck.funded || !lockCheck.utxo) {
       throw new WalletConnectError(
         'invalid_request',
@@ -1449,23 +1456,38 @@ async function autoClaimCounterpartyLock({
       );
     }
     lockId = `${lockCheck.utxo.txid}:${lockCheck.utxo.vout}`;
-    const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
-    const signed = buildAndSignHtlcClaimTx({
+    const feeAt = (feeRateSatPerVbyte) => computeForeignHtlcFee({
       chain: cpTerms.chain,
       network: walletNetwork,
-      utxo: lockCheck.utxo,
-      htlcScript: cpHtlc.redeemScript,
-      preimageHex,
-      recipientSecretKey: localKey.secretKey,
-      destinationAddress: localKey.address,
+      txKind: 'claim',
       feeRateSatPerVbyte,
+      spentValueSats: lockCheck.utxo.valueSats,
     });
-    txid = signed.txid;
-    if (broadcast) {
+    let fee = feeAt(await client.getFeeRate().catch(() => undefined));
+    for (;;) {
+      const signed = buildAndSignHtlcClaimTx({
+        chain: cpTerms.chain,
+        network: walletNetwork,
+        utxo: lockCheck.utxo,
+        htlcScript: cpHtlc.redeemScript,
+        preimageHex,
+        recipientSecretKey: localKey.secretKey,
+        destinationAddress: localKey.address,
+        feeRateSatPerVbyte: fee.feeRateSatPerVbyte,
+      });
+      txid = signed.txid;
+      if (!broadcast) break;
       try {
         await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), swap.swapId, { storage, onSaveError });
         broadcasted = true;
+        break;
       } catch (bcastErr) {
+        // Their refund in the mempool pays more: pay more than it does, up to the highest fee of a claim.
+        const higher = feeAt(fee.feeRateSatPerVbyte * 2n);
+        if (cpOnChain.spent && higher.feeSats > fee.feeSats && /insufficient fee/i.test(String(bcastErr?.message))) {
+          fee = higher;
+          continue;
+        }
         const prevClaimTxid = swap.pendingClaimTxid ?? swap.claimTxid ?? null;
         const isMempoolConflict = /txn-mempool-conflict|already in (?:mempool|block chain)|already known/i.test(
           String(bcastErr?.message ?? ''),
@@ -1508,7 +1530,7 @@ async function autoClaimCounterpartyLock({
     trySaveSwapState(
       swap.swapId,
       openState,
-      { pendingClaimTxid: txid },
+      { pendingClaimTxid: txid, counterpartyRefundTxid: null },
       { storage, onSaveError },
     );
   }
@@ -1727,6 +1749,25 @@ export async function refundExpiredSwaps({
               : null))
         : null;
     const lockAddr = lockChain === 'lotus' ? null : (swap.htlcAddress ?? null);
+    const inspectOwnLock = async () => {
+      const seen = await inspectHtlcLockAndSpendOnChain({
+        chain: lockChain,
+        lockTxid,
+        lockVout,
+        lotusHtlcRoot: lockRoot,
+        htlcAddress: lockAddr,
+        expectedAmountAtoms: swap.amountAtoms,
+        expectedHashLockHex: swap.hashLockHex ?? null,
+        lotusChronik: chronik,
+        makeForeignClient,
+        lotusHtlcHandler,
+      });
+      // The server that showed the secret once can be down when our claim has to go out.
+      const isUnclear = !seen.unspent && !(seen.spent && seen.spendTxRead);
+      return isUnclear && swap.publicPreimageHex && swap.state !== 'refunded'
+        ? { ...seen, spent: true, preimageHex: swap.publicPreimageHex, spendTxid: swap.counterpartyClaimTxid ?? null }
+        : seen;
+    };
 
     try {
       // -------------------------------------------------------------------
@@ -1743,19 +1784,10 @@ export async function refundExpiredSwaps({
             lotusChronik: chronik,
             lotusHtlcHandler,
           }).catch(() => null);
-          if (cpStatus?.onChain?.unspent) {
-            const ownNow = await inspectHtlcLockAndSpendOnChain({
-              chain: lockChain,
-              lockTxid,
-              lockVout,
-              lotusHtlcRoot: lockRoot,
-              htlcAddress: lockAddr,
-              expectedAmountAtoms: swap.amountAtoms,
-              expectedHashLockHex: swap.hashLockHex ?? null,
-              lotusChronik: chronik,
-              makeForeignClient,
-              lotusHtlcHandler,
-            });
+          // A reorg undid our claim: their lock is unspent, or their refund waits in the mempool.
+          const { unspent, spent, confirmed, spendTxRead, preimageHex } = cpStatus?.onChain ?? {};
+          if (unspent || (spent && !confirmed && spendTxRead && !preimageHex)) {
+            const ownNow = await inspectOwnLock();
             if (ownNow.spent && ownNow.preimageHex) {
               // Reorg dropped our claim while our lock is still spent by counterparty!
               const priorClaimTxid = swap.claimTxid ?? swap.pendingClaimTxid ?? null;
@@ -1767,6 +1799,7 @@ export async function refundExpiredSwaps({
                     claimTxid: null,
                     pendingClaimTxid: priorClaimTxid,
                     counterpartyClaimTxid: ownNow.spendTxid ?? swap.counterpartyClaimTxid ?? null,
+                    publicPreimageHex: ownNow.preimageHex,
                   },
                   { storage, onSaveError },
                 ) ?? { ...swap, state: 'counterparty_claimed', pendingClaimTxid: priorClaimTxid };
@@ -1883,18 +1916,7 @@ export async function refundExpiredSwaps({
         // counterparty's claim), verify our own lock on chain so a revealed
         // preimage ALWAYS triggers automatic claim of the counterparty lock.
         if (swap.state === 'refunded') {
-          ownOnChainChecked = await inspectHtlcLockAndSpendOnChain({
-            chain: lockChain,
-            lockTxid,
-            lockVout,
-            lotusHtlcRoot: lockRoot,
-            htlcAddress: lockAddr,
-            expectedAmountAtoms: swap.amountAtoms,
-            expectedHashLockHex: swap.hashLockHex ?? null,
-            lotusChronik: chronik,
-            makeForeignClient,
-            lotusHtlcHandler,
-          });
+          ownOnChainChecked = await inspectOwnLock();
           if (
             ownOnChainChecked.spent &&
             ownOnChainChecked.preimageHex &&
@@ -1908,6 +1930,7 @@ export async function refundExpiredSwaps({
                   refundTxid: null,
                   counterpartyClaimTxid:
                     ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
+                  publicPreimageHex: ownOnChainChecked.preimageHex,
                 },
                 { storage, onSaveError },
               ) ?? { ...swap, state: 'counterparty_claimed', refundTxid: null };
@@ -2010,18 +2033,7 @@ export async function refundExpiredSwaps({
 
           ownOnChainChecked =
             ownOnChainChecked ??
-            (await inspectHtlcLockAndSpendOnChain({
-              chain: lockChain,
-              lockTxid,
-              lockVout,
-              lotusHtlcRoot: lockRoot,
-              htlcAddress: lockAddr,
-              expectedAmountAtoms: swap.amountAtoms,
-              expectedHashLockHex: swap.hashLockHex ?? null,
-              lotusChronik: chronik,
-              makeForeignClient,
-              lotusHtlcHandler,
-            }));
+            (await inspectOwnLock());
 
           if (ownOnChainChecked.spent) {
             const validPreimage =
@@ -2037,6 +2049,7 @@ export async function refundExpiredSwaps({
                   {
                     counterpartyClaimTxid:
                       ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
+                    publicPreimageHex: ownOnChainChecked.preimageHex,
                   },
                   { storage, onSaveError },
                 ) ?? { ...swap, state: 'counterparty_claimed' };
@@ -2170,18 +2183,7 @@ export async function refundExpiredSwaps({
           let mayClaim = Boolean(swap.pendingClaimTxid ?? swap.claimTxid ?? swap.counterpartyRefundTxid);
           if (!mayClaim) {
             // A lock that was spent with our secret, on either chain, shows that it is public.
-            const ours = await inspectHtlcLockAndSpendOnChain({
-              chain: lockChain,
-              lockTxid,
-              lockVout,
-              lotusHtlcRoot: lockRoot,
-              htlcAddress: lockAddr,
-              expectedAmountAtoms: swap.amountAtoms,
-              expectedHashLockHex: swap.hashLockHex,
-              lotusChronik: chronik,
-              makeForeignClient,
-              lotusHtlcHandler,
-            });
+            const ours = await inspectOwnLock();
             const theirs = await inspectResponderCounterpartyLock({
               swap,
               walletNetwork,
@@ -2252,6 +2254,27 @@ export async function refundExpiredSwaps({
       }
 
       // -------------------------------------------------------------------
+      // 1c. The user claimed with another device, and this one has a copy from
+      //     before that. That the other side took our lock does not show that
+      //     we were paid, and Vase does not know their lock: the user has to
+      //     claim on the site (`openSwapNotice`).
+      // -------------------------------------------------------------------
+      if (!isResponder && !swap.counterparty && swap.state !== 'refunded') {
+        ownOnChainChecked = await inspectOwnLock();
+        const { preimageHex, spendTxid, unspent } = ownOnChainChecked;
+        // An earlier Vase saved such a swap as `claimed`, with the txid of the other side.
+        if (preimageHex && (swap.state === refundableState || swap.claimTxid === spendTxid)) {
+          if (swap.state !== refundableState || swap.counterpartyClaimTxid !== spendTxid) {
+            trySaveSwapState(swap.swapId, refundableState, { claimTxid: null, counterpartyClaimTxid: spendTxid }, { storage, onSaveError });
+          }
+          return;
+        }
+        if (unspent && swap.counterpartyClaimTxid) {
+          swap = trySaveSwapState(swap.swapId, swap.state, { counterpartyClaimTxid: null }, { storage, onSaveError }) ?? swap;
+        }
+      }
+
+      // -------------------------------------------------------------------
       // 2. Refund check after timeout (both initiator and responder).
       // -------------------------------------------------------------------
       const tip = await readChainLockClock({
@@ -2285,18 +2308,7 @@ export async function refundExpiredSwaps({
       if (swap.state === 'refunded' || swap.state === 'claimed') {
         const onChain =
           ownOnChainChecked ??
-          (await inspectHtlcLockAndSpendOnChain({
-            chain: lockChain,
-            lockTxid,
-            lockVout,
-            lotusHtlcRoot: lockRoot,
-            htlcAddress: lockAddr,
-            expectedAmountAtoms: swap.amountAtoms,
-            expectedHashLockHex: swap.hashLockHex ?? null,
-            lotusChronik: chronik,
-            makeForeignClient,
-            lotusHtlcHandler,
-          }));
+          (await inspectOwnLock());
         if (!onChain.unspent) {
           return;
         }
@@ -2312,30 +2324,10 @@ export async function refundExpiredSwaps({
       } else {
         const onChain =
           ownOnChainChecked ??
-          (await inspectHtlcLockAndSpendOnChain({
-            chain: lockChain,
-            lockTxid,
-            lockVout,
-            lotusHtlcRoot: lockRoot,
-            htlcAddress: lockAddr,
-            expectedAmountAtoms: swap.amountAtoms,
-            expectedHashLockHex: swap.hashLockHex ?? null,
-            lotusChronik: chronik,
-            makeForeignClient,
-            lotusHtlcHandler,
-          }));
+          (await inspectOwnLock());
         if (onChain.spent) {
-          if (onChain.preimageHex) {
-            // The other side took our lock. Whether we were paid is decided in 1b.
-            if (!isResponder && !swap.counterparty) {
-              trySaveSwapState(
-                swap.swapId,
-                'claimed',
-                { claimTxid: onChain.spendTxid ?? swap.claimTxid ?? swap.pendingClaimTxid ?? null },
-                { storage, onSaveError },
-              );
-            }
-          } else if (onChain.spendTxRead === true && onChain.confirmed === true) {
+          if (onChain.preimageHex) return; // The other side took our lock. Whether we were paid is decided in 1b.
+          if (onChain.spendTxRead === true && onChain.confirmed === true) {
             trySaveSwapState(
               swap.swapId,
               'refunded',
@@ -3370,6 +3362,18 @@ export async function handleCrossChainRpcRequest(
 
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
       const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
+      const savedTerms = { ...targetTerms, amountAtoms: targetTerms.amountAtoms.toString() };
+
+      // The other side has our coins, and this Vase did not know their lock (see 1c). From here on
+      // the automatic sync finishes the swap, also when it is late or the lock is spent already.
+      const isSecretPublic = isInitiatorClaim && Boolean(existing.counterpartyClaimTxid);
+      if (isSecretPublic && !existing.counterparty) {
+        resolveWalletSigningKey(seed, chain, swapId, walletNetwork, targetTerms.recipientPubkeyHex);
+        const { onChain } = await inspectResponderCounterpartyLock({
+          swap: { hashLockHex, counterparty: savedTerms }, walletNetwork, makeForeignClient, lotusChronik, lotusHtlcHandler,
+        });
+        if (onChain.spent || onChain.unspent) trySaveSwapState(swapId, existing.state, { counterparty: savedTerms }, { storage });
+      }
 
       // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
       const verified = await verifyCounterpartyLockOnOwnConnection({
@@ -3384,12 +3388,13 @@ export async function handleCrossChainRpcRequest(
       });
 
       // 3. Check claim step deadline against the claim chain's lock clock (MTP).
-      const claimStep = isInitiatorClaim ? deadlines.initiatorClaim : deadlines.responderClaim;
-      assertStepOpenWithSdk(
-        claimStep,
-        verified.medianTimePast,
-        isInitiatorClaim ? 'Initiator claim' : 'Responder claim',
-      );
+      if (!isSecretPublic) {
+        assertStepOpenWithSdk(
+          isInitiatorClaim ? deadlines.initiatorClaim : deadlines.responderClaim,
+          verified.medianTimePast,
+          isInitiatorClaim ? 'Initiator claim' : 'Responder claim',
+        );
+      }
 
       // 4. Derive wallet-only payout destination, compute wallet-owned capped fee,
       //    require explicit user approval, then sign & broadcast claim.
@@ -3411,7 +3416,7 @@ export async function handleCrossChainRpcRequest(
         trySaveSwapState(
           swapId,
           existing.state,
-          { counterparty: { ...targetTerms, amountAtoms: targetTerms.amountAtoms.toString(), txid: cpTxid, vout: cpVout } },
+          { counterparty: { ...savedTerms, txid: cpTxid, vout: cpVout } },
           { storage },
         );
       };
@@ -3850,13 +3855,14 @@ export async function handleCrossChainRpcRequest(
               claimTxid = spend.spendTxid ?? claimTxid;
               revealedPreimageHex = spend.preimageHex;
               if (canMutateSwap) {
-                const isResponderOwnLock = swap.role === 'responder' && isOwnLock;
-                if (isResponderOwnLock) {
+                if (isOwnLock) {
+                  // The other side was paid. That says nothing about us.
                   if (swap.state !== 'claimed') {
+                    const isResponder = swap.role === 'responder';
                     updateSwapState(
                       swapId,
-                      'counterparty_claimed',
-                      { counterpartyClaimTxid: claimTxid },
+                      isResponder ? 'counterparty_claimed' : 'initiator_locked',
+                      { counterpartyClaimTxid: claimTxid, ...(isResponder ? { publicPreimageHex: spend.preimageHex } : {}) },
                       { storage },
                     );
                   }
@@ -3866,7 +3872,7 @@ export async function handleCrossChainRpcRequest(
                   } else if (swap.state !== 'claimed') {
                     updateSwapState(swapId, 'counterparty_claimed', { pendingClaimTxid: claimTxid }, { storage });
                   }
-                } else if (swap.state !== 'claimed' && (isOwnLock ? !swap.counterparty : spend.confirmed === true)) {
+                } else if (swap.state !== 'claimed' && spend.confirmed === true) {
                   updateSwapState(swapId, 'claimed', { claimTxid }, { storage });
                 }
               }
@@ -3986,13 +3992,14 @@ export async function handleCrossChainRpcRequest(
               claimTxid = spend.spendTxid ?? claimTxid;
               revealedPreimageHex = spend.preimageHex;
               if (canMutateSwap) {
-                const isResponderOwnLock = swap.role === 'responder' && isOwnLock;
-                if (isResponderOwnLock) {
+                if (isOwnLock) {
+                  // The other side was paid. That says nothing about us.
                   if (swap.state !== 'claimed') {
+                    const isResponder = swap.role === 'responder';
                     updateSwapState(
                       swapId,
-                      'counterparty_claimed',
-                      { counterpartyClaimTxid: claimTxid },
+                      isResponder ? 'counterparty_claimed' : 'initiator_locked',
+                      { counterpartyClaimTxid: claimTxid, ...(isResponder ? { publicPreimageHex: spend.preimageHex } : {}) },
                       { storage },
                     );
                   }
@@ -4002,7 +4009,7 @@ export async function handleCrossChainRpcRequest(
                   } else if (swap.state !== 'claimed') {
                     updateSwapState(swapId, 'counterparty_claimed', { pendingClaimTxid: claimTxid }, { storage });
                   }
-                } else if (swap.state !== 'claimed' && (isOwnLock ? !swap.counterparty : spend.confirmed === true)) {
+                } else if (swap.state !== 'claimed' && spend.confirmed === true) {
                   updateSwapState(swapId, 'claimed', { claimTxid }, { storage });
                 }
               }
