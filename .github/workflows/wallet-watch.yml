@@ -66,16 +66,27 @@ jobs:
           fetch-depth: 100
           persist-credentials: false
       # The build last seen live, so that a new job accepts none before it.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: live-build
           key: wallet-watch-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
           restore-keys: wallet-watch-
-      - run: node wallets/vase-web/scripts/watch-live.mjs
+      - name: Watch
         env:
-          WATCH_MINUTES: 345
           WATCH_MEMORY: live-build
           TEST_ALARM: ${{ inputs.test }}
+        run: |
+          export WATCH_UNTIL=$(($(date +%s) + 345 * 60))
+          # 75 means that main has a new version of the script.
+          until node wallets/vase-web/scripts/watch-live.mjs; do
+            [ $? = 75 ] || exit 1
+            git checkout -q FETCH_HEAD
+          done
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && !inputs.test
+        with:
+          path: live-build
+          key: wallet-watch-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
 
   watch2:
     needs: watch1

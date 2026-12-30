@@ -1,7 +1,7 @@
 // Compares wallet.lotus.net with a separate build of public main, once a
 // minute. .github/workflows/wallet-watch.yml runs it; see
 // ../README.md, "Watching the live site", for what it catches and what not.
-import { spawn, execFileSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 
 const host = 'wallet.lotus.net';
+const ownFiles = ['watch-live.mjs', 'browser-headers.json'];
 const pick = list => list[randomInt(list.length)];
 const text = (letters, length) => Array.from({ length }, () => pick(letters)).join('');
 
@@ -21,6 +22,8 @@ export const pages = {
   '/send?to=…': () => `/send?to=xpi1p${text('qpzry9x8gf2tvdw0s3jn54khce6mua7l', 60)}${pick(['', `&amount=${randomInt(1, 5_000)}`])}`,
   '/pair?s=…': () => `/pair?v=1&s=${randomBytes(16).toString('hex')}`,
   '/auth?nonce=…': () => `/auth?v=1&action=login&origin=https%3A%2F%2F${text('abcdefghijklmnopqrstuvwxyz', 9)}.com&nonce=${randomBytes(16).toString('hex')}`,
+  '/?utm_source=…': () => `/?utm_source=${text('abcdefghijklmnopqrstuvwxyz', 7)}`,
+  '/connect?origin=…': () => `/connect?v=1&origin=https%3A%2F%2F${text('abcdefghijklmnopqrstuvwxyz', 9)}.com&nonce=${randomBytes(16).toString('hex')}`,
   '/claim/…': () => `/claim/${randomBytes(8).toString('base64url')}`,
 };
 // What real browsers send, by the kind of request; capture-browser-headers.mjs records it.
@@ -42,23 +45,33 @@ function browserHeaders(name) {
   let kind = name === '/sw.js' ? 'serviceworker' : kinds[name.split('.').at(-1)] ?? 'document';
   // The service worker fetches its own copy of the page and its parts.
   if ((name === '/' || !['document', 'serviceworker'].includes(kind)) && randomInt(2)) kind = 'empty';
-  return pick(browsers.filter(browser => browser[kind]))[kind];
+  // People type a page's address, follow a link on another site, or reload.
+  // The wallet's server refuses links from other sites to anything else.
+  if (kind === 'document' && name in pages) kind = pick(['document', 'link', 'reload']);
+  const headers = pick(browsers.filter(browser => browser[kind]))[kind];
+  if (kind !== 'link') return headers;
+  const from = pick(['https://lotus.net/', `https://${text('abcdefghijklmnopqrstuvwxyz', 9)}.com/`, null]);
+  return headers.flatMap(([header, value]) => {
+    if (header === 'referer') return from ? [[header, from]] : [];
+    return [[header, header === 'sec-fetch-site' && from === 'https://lotus.net/' ? 'same-site' : value]];
+  });
 }
 
 /**
  * Cloudflare keeps a copy for each address and `origin` header, and may go on
  * showing a good one here. In turn, a new query and a new origin get past it.
+ * `copy` is the answer that a returning browser has kept.
  */
-function requestFor(name, turn) {
+function requestFor(name, turn, copy) {
   const headers = browserHeaders(name);
   if (pages[name]) return [pages[name](), headers];
   if (name in pages) return [name, headers];
   if (turn === 0) return [`${name}?${randomBytes(6).toString('hex')}`, headers];
   if (turn === 5) return [name, [...headers.filter(([header]) => header !== 'origin'), ['origin', `chrome-extension://${text('abcdefghijklmnop', 32)}`]]];
-  return [name, headers];
+  return copy?.validators.length && turn % 2 ? [name, [...headers, ...copy.validators], copy] : [name, headers];
 }
 
-function get(origin, [path, headers]) {
+function get(origin, [path, headers, copy]) {
   return new Promise((done, fail) => {
     const request = (origin.startsWith('https:') ? https : http).get(origin + path, {
       headers: ['host', host, ...headers.flat()], timeout: 20_000,
@@ -76,7 +89,14 @@ function get(origin, [path, headers]) {
         }
         const answered = Object.entries(response.headers).filter(([name]) => !ignoredHeaders.has(name))
           .map(([name, value]) => `${name}: ${value}`).sort();
-        done({ status: statusCode, sha256: hash.digest('hex'), headers: answered });
+        if (statusCode === 304 && copy) {
+          // The browser shows its copy, with any header that this answer adds.
+          done({ ...copy, headers: [...new Set([...copy.headers, ...answered])] });
+          return;
+        }
+        const { etag, 'last-modified': modified } = response.headers;
+        const validators = [['if-none-match', etag], ['if-modified-since', modified]].filter(([, value]) => value);
+        done({ status: statusCode, sha256: hash.digest('hex'), headers: answered, validators });
       });
     });
     request.on('timeout', () => request.destroy(new Error('timed out')));
@@ -84,12 +104,15 @@ function get(origin, [path, headers]) {
   }).catch(error => ({ unreadable: `${path}: ${error.message}` }));
 }
 
-/** What a site answers for each page and file. `round` counts the checks. */
-export async function snapshot(origin, names, round = 1) {
+/**
+ * What a site answers for each page and file. `round` counts the checks, and
+ * `copies` are the answers of an earlier one.
+ */
+export async function snapshot(origin, names, round = 1, copies = {}) {
   const answers = {};
   const queue = [...names].entries();
   await Promise.all(Array.from({ length: 6 }, async () => {
-    for (const [index, name] of queue) answers[name] = await get(origin, requestFor(name, (index + round) % 10));
+    for (const [index, name] of queue) answers[name] = await get(origin, requestFor(name, (index + round) % 10, copies[name]));
   }));
   return answers;
 }
@@ -135,8 +158,11 @@ export function judge(served, builds) {
   };
 }
 
-/** Compares until `until`. `live` is the build an earlier watch saw last. */
-export async function watch({ origin, history, build, now = Date.now, wait, until, live = null, seen = () => {}, report = console.log }) {
+/**
+ * Compares until `until`, or until this script is `outdated`. `live` is the
+ * build an earlier watch saw last.
+ */
+export async function watch({ origin, history, build, now = Date.now, wait, until, outdated = () => false, live = null, seen = () => {}, report = console.log }) {
   const built = new Map();
   const failures = new Map();
   const started = new Set();
@@ -152,14 +178,16 @@ export async function watch({ origin, history, build, now = Date.now, wait, unti
   let checked = false;
   let troubleSince = null;
   let round = 0;
+  let copies = {};
   while (now() < until) {
     const begun = now();
     round += 1;
     let trouble;
     try {
       let allowed = allowedCommits(await history(), live, now());
+      if (outdated()) return { ok: true, outdated: true };
       const builds = () => allowed.filter(rev => built.has(rev)).map(rev => ({ rev, files: built.get(rev) }));
-      const look = () => snapshot(origin, new Set([...Object.keys(pages), ...builds().flatMap(({ files }) => Object.keys(files))]), round);
+      const look = () => snapshot(origin, new Set([...Object.keys(pages), ...builds().flatMap(({ files }) => Object.keys(files))]), round, copies);
       start(allowed[0]);
       if (!builds().length) await building;
       let served = await look();
@@ -167,6 +195,7 @@ export async function watch({ origin, history, build, now = Date.now, wait, unti
       if (result.problems.length) {
         // The other builds are needed only now.
         allowed = allowedCommits(await history(), live, now());
+        if (outdated()) return { ok: true, outdated: true };
         allowed.forEach(start);
         await building;
         result = judge(served, builds());
@@ -186,6 +215,7 @@ export async function watch({ origin, history, build, now = Date.now, wait, unti
         trouble = { message: `${host} could not be read`, problems: [unreadable] };
       } else {
         checked = true;
+        copies = served;
         if (result.live && result.live !== live) {
           live = result.live;
           seen(live);
@@ -205,24 +235,17 @@ export async function watch({ origin, history, build, now = Date.now, wait, unti
   return { ok: true };
 }
 
-// The same image, steps and public settings as the release build. It runs
-// apart from the watcher: it is given the source and hands back checksums.
+// The image of the release build. Each commit is built and served by its own
+// watch-live-site.sh, so that a change to it can't trip the watch. That runs
+// apart from the watcher and hands back checksums.
 const image = 'node:24.22.3-bookworm@sha256:49f7adaf9f1574bc45c20ea317139b39a59d7e758d0e93745e112fd85cb42623';
-const settings = {
-  CI: 'true', HOME: '/tmp',
-  VITE_LOTUS_ACCOUNT_REALMS: '{"https://localhost:18443":{"rpId":"localhost","serverPublicKey":"-lGxhgIK9AiD3vDSb12lFN_2HRocr906gENuW00wlGo"},"https://wallet.lotus.net":{"rpId":"lotus.net","serverPublicKey":"XPBYd72PEdnd2dWwfr7SprCpQAx6i4XGNyN6jCJe_yg"}}',
-  VITE_VASE_HOSTED_TESTNET: '1', VITE_VASE_HOSTED_PAYMENTS: '1', VITE_VASE_SHARED_ACCOUNT: '1', VITE_VASE_ENABLE_MINING: '1',
-};
 const buildSteps = `
 mkdir /tmp/lotus && tar -C /tmp/lotus -xf -
 cd /tmp/lotus
-for pkg in web/lotus-ui tools/lotus-compiler sdk/typescript/{nakamoto,chronik-client,wallet-core,lotus-wallet,recovery-code,sync-pairing,passkey-envelope,passwords,open-handle,browser-connect}; do
-  (cd $pkg && npm ci --ignore-scripts --no-audit --no-fund && npm run build --if-present)
-done
+site=wallets/vase-web/scripts/watch-live-site.sh
+[ -f $site ] || site=/watch/watch-live-site.sh
+bash $site
 cd wallets/vase-web
-npm ci --include=dev --ignore-scripts --no-audit --no-fund
-export VITE_VASE_TESTNET_REVIEW_PROFILE="$(node -p 'require("/tmp/lotus/docs/lotus/network-profiles/v1.json").active_profiles.testnet')"
-npm run build:live
 node /watch/watch-live.mjs expected`;
 
 function run(command, args, input) {
@@ -240,47 +263,38 @@ function run(command, args, input) {
 async function buildCommit(rev) {
   const source = spawn('git', ['archive', rev, '--', '.', ':!daemon'], { stdio: ['ignore', 'pipe', 'inherit'] });
   const output = await run('docker', ['run', '--rm', '-i', '--init',
-    ...Object.entries(settings).flatMap(([name, value]) => ['-e', `${name}=${value}`]),
-    ...['watch-live.mjs', 'browser-headers.json'].flatMap(name => ['-v', `${fileURLToPath(new URL(name, import.meta.url))}:/watch/${name}:ro`]),
+    ...[...ownFiles, 'watch-live-site.sh'].flatMap(name => ['-v', `${fileURLToPath(new URL(name, import.meta.url))}:/watch/${name}:ro`]),
     image, 'bash', '-euo', 'pipefail', '-c', buildSteps], source.stdout);
   return JSON.parse(output.trim().split('\n').at(-1));
 }
 
-/** In the build container: start the wallet's own server and print its answers. */
+/** In the build container: print what the wallet's own server answers. */
 async function printExpected() {
   const files = (await readdir('dist-live', { recursive: true, withFileTypes: true }))
     .filter(entry => entry.isFile()).map(entry => `${entry.parentPath}/${entry.name}`.slice('dist-live'.length));
-  // The deployment's public settings. Its private addresses and secret change
-  // nothing in these answers, so made-up ones stand in for them.
-  const madeUp = '1'.repeat(64);
-  const server = spawn('node', ['scripts/live-server.mjs'], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env,
-    VASE_BIND_HOST: '0.0.0.0', VITE_VASE_LIVE_PORT: '8080', VASE_NETWORKS: 'testnet,mainnet',
-    VASE_CHRONIK_ORIGIN: 'http://127.0.0.1:9', VASE_MAINNET_CHRONIK_ORIGIN: 'http://127.0.0.1:9',
-    VASE_TESTNET_CHECKPOINT: madeUp, VASE_GENESIS_RPC: madeUp, VASE_GENESIS_CHRONIK: madeUp, VASE_INDEX_PROFILE: madeUp,
-    VASE_SHARED_ACCOUNT_ENABLED: '1', VASE_ACCOUNT_ENV: 'prod', VASE_ACCOUNT_GATEWAY_IP: '127.0.0.1',
-    VASE_ACCOUNT_AUTH_ORIGIN: 'https://citizens-account-private.lotus-staging.svc.cluster.local:8443',
-    VASE_BACKUP_ORIGIN: 'https://vase-backup.lotus-staging.svc.cluster.local:8080',
-    VASE_ACCOUNT_EDGE_SECRET: 'A'.repeat(43), VASE_ACCOUNT_UPSTREAM_HOST: 'account.invalid',
-    VASE_ACCOUNT_AUTH_CA_FILE: '/etc/ssl/certs/ca-certificates.crt', VASE_BACKUP_CA_FILE: '/etc/ssl/certs/ca-certificates.crt' } });
   for (let attempt = 0; ; attempt += 1) {
-    try {
-      const answers = await snapshot('http://127.0.0.1:8080', [...Object.keys(pages), ...files]);
-      const failed = Object.values(answers).find(answer => answer.unreadable);
-      if (failed || answers['/'].status !== 200) throw new Error(failed?.unreadable ?? 'The wallet page is missing.');
+    const answers = await snapshot('http://127.0.0.1:8080', [...Object.keys(pages), ...files]);
+    const failed = Object.values(answers).find(answer => answer.unreadable)?.unreadable
+      ?? (answers['/'].status !== 200 && 'The wallet page is missing.');
+    if (!failed) {
       console.log(JSON.stringify(answers));
-      break;
-    } catch (error) {
-      if (attempt === 30 || server.exitCode !== null) throw error;
-      await new Promise(done => { setTimeout(done, 1_000); });
+      return;
     }
+    if (attempt === 30) throw new Error(failed);
+    await new Promise(done => { setTimeout(done, 1_000); });
   }
-  server.kill('SIGKILL');
 }
 
 function mainHistory() {
   execFileSync('git', ['fetch', '-q', 'origin', 'main'], { timeout: 60_000 });
   return execFileSync('git', ['log', '--first-parent', '-100', '--format=%H %ct', 'FETCH_HEAD'], { encoding: 'utf8' })
     .trim().split('\n').map(line => ({ rev: line.slice(0, 40), time: Number(line.slice(41)) * 1_000 }));
+}
+
+/** Whether main has another version of this script than the one that runs. */
+function mainHasNewScript() {
+  const files = ownFiles.map(name => fileURLToPath(new URL(name, import.meta.url)));
+  return spawnSync('git', ['diff', '--quiet', 'HEAD', 'FETCH_HEAD', '--', ...files]).status === 1;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -291,12 +305,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const result = process.env.TEST_ALARM === 'true' ? {
       ok: false, message: `TEST ALARM: nothing is wrong with ${host}`, problems: ['A real alarm names here each file that differs, its expected and served checksum, and the commit.'],
     } : await watch({
-      origin: process.env.WATCH_ORIGIN ?? `https://${host}`, history: mainHistory, build: buildCommit,
-      until: Date.now() + Number(process.env.WATCH_MINUTES) * 60_000,
+      origin: process.env.WATCH_ORIGIN ?? `https://${host}`, history: mainHistory, build: buildCommit, outdated: mainHasNewScript,
+      until: Number(process.env.WATCH_UNTIL) * 1_000,
       live: memory && existsSync(memory) ? readFileSync(memory, 'utf8') : null,
       seen: rev => { if (memory) writeFileSync(memory, rev); },
       wait: ms => new Promise(done => { setTimeout(done, ms); }),
     });
+    // The workflow then goes on with the new script.
+    if (result.outdated) process.exitCode = 75;
     if (!result.ok) {
       const text = [result.message, ...result.problems].join('\n');
       console.log(`::error title=wallet.lotus.net::${text.slice(0, 4_000).replaceAll('%', '%25').replaceAll('\n', '%0A')}`);
