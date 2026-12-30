@@ -839,6 +839,8 @@ export function buildAndSignHtlcLockTx({
     throw new Error(`Failed to compute HTLC lock txid: ${txidRes.error.code}`);
   }
 
+  // The first coin can be worth less than the fee to take it back.
+  const largest = selected.reduce((best, one) => (one.valueSats > best.valueSats ? one : best));
   return {
     chain: info.chain,
     network: info.network,
@@ -850,7 +852,7 @@ export function buildAndSignHtlcLockTx({
     feeSats: fee.toString(),
     htlcAddress: htlcContract.address,
     lockingScriptHex: htlcContract.lockingScriptHex,
-    lockInput: { txid: selected[0].txid, vout: selected[0].vout, valueSats: selected[0].valueSats.toString() },
+    lockInput: { txid: largest.txid, vout: largest.vout, valueSats: largest.valueSats.toString() },
   };
 }
 
@@ -1013,7 +1015,8 @@ function isStaleSnapshotChronikError(err) {
   return /snapshot|stale/i.test(String(err.message ?? ''));
 }
 
-async function fetchLotusOutputRecord(chronik, txid, vout) {
+/** The output of a Lotus transaction in a block, or null when it is not there. */
+export async function fetchLotusOutputRecord(chronik, txid, vout) {
   if (typeof chronik?.output !== 'function') return null;
   try {
     const resp = await chronik.output(txid, vout);
@@ -1909,6 +1912,16 @@ export function createForeignChainClient({
     return typeof tx?.hex === 'string' ? tx.hex.trim().toLowerCase() : null;
   }
 
+  /** Whether the server has this transaction, in a block or in its mempool. */
+  async function hasTx(txid) {
+    try {
+      return Boolean(await getTx(txid));
+    } catch (err) {
+      if (isNotFoundForeignError(err)) return false;
+      throw err;
+    }
+  }
+
   /** Whether a transaction pays exactly `amountSats` to the lock at `address`. */
   async function paysLock(txid, address, amountSats) {
     const rawHex = await getRawTxHex(txid);
@@ -2519,6 +2532,7 @@ export function createForeignChainClient({
     getTx,
     getRawTxHex,
     blocksUntilSpendable,
+    hasTx,
     paysLock,
     watchHtlcLock,
     watchOutpointSpend,
