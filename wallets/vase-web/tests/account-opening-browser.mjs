@@ -23,7 +23,8 @@ const syntheticWallet = {
     `;
     if (id !== '\0synthetic-wallet') return;
     return `
-      export const paymentChain = {};
+      import { mainnetPaymentChain } from '/src/payment-chain.js';
+      export const paymentChain = mainnetPaymentChain();
       export async function openVaseWallet() {
         window.opens++;
         return {
