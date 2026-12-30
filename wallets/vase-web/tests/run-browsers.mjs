@@ -8,15 +8,47 @@ import { fileURLToPath } from 'node:url';
 
 const cwd = fileURLToPath(new URL('..', import.meta.url));
 
+// The slowest took 87 seconds on a busy machine.
+const LIMIT_MINUTES = Number(process.env.VASE_BROWSER_LIMIT_MINUTES ?? 10);
+const running = new Set();
+let stopping = false;
+
+/** Ends a program and all it started. The first signal lets a test close its browser. */
+function end(child, signal) {
+  try { process.kill(-child.pid, signal); } catch { /* It has ended. */ }
+}
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.once(signal, () => {
+    stopping = true;
+    for (const child of running) end(child, 'SIGTERM');
+    setTimeout(() => {
+      for (const child of running) end(child, 'SIGKILL');
+      process.exit(1);
+    }, 5_000);
+  });
+}
+
 function run(command, args, env = {}) {
   const started = Date.now();
   return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, env: { ...process.env, ...env } });
+    // Its own process group, so that ending it reaches everything it started.
+    const child = spawn(command, args, { cwd, env: { ...process.env, ...env }, detached: true });
+    running.add(child);
     let output = '';
+    let kill;
+    const limit = setTimeout(() => {
+      output += `\nStopped: ${[command, ...args].join(' ')} did not finish within ${LIMIT_MINUTES} minutes.`;
+      end(child, 'SIGTERM');
+      kill = setTimeout(end, 10_000, child, 'SIGKILL');
+    }, LIMIT_MINUTES * 60_000);
     for (const stream of [child.stdout, child.stderr]) stream.setEncoding('utf8').on('data', (text) => { output += text; });
-    child.once('error', reject).once('close', code => resolve({
-      passed: code === 0, output, seconds: Math.round((Date.now() - started) / 1000),
-    }));
+    child.once('error', reject).once('close', code => {
+      clearTimeout(limit);
+      clearTimeout(kill);
+      end(child, 'SIGKILL'); // Whatever it left behind.
+      running.delete(child);
+      resolve({ passed: code === 0, output, seconds: Math.round((Date.now() - started) / 1000) });
+    });
   });
 }
 
@@ -59,7 +91,7 @@ const tests = [
   ['connect', () => run('node', ['tests/connect-browser.mjs', '--fixture-gateway'])],
 ];
 async function worker() {
-  for (let test; (test = tests.shift());) report(test[0], await test[1]());
+  for (let test; !stopping && (test = tests.shift());) report(test[0], await test[1]());
 }
 try {
   await Promise.all(Array.from({ length: Math.max(1, Math.floor(availableParallelism() / 2)) }, worker));

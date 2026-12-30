@@ -135,10 +135,8 @@ test('AccountWalletPanel uses default receiving address in lieu of wallet name a
   assert.match(panel, /activeMatch\?\.walletName \|\| DEFAULT_WALLET_NAME/);
 });
 
-test('Pay cannot be clicked while a refresh would make the wallet ignore the click', () => {
+// multi-wallet-browser.mjs clicks Pay during a refresh; this covers the other button that starts a payment.
+test('Check payment again cannot be clicked while a refresh would make the wallet ignore the click', () => {
   const live = readFileSync(resolve(APP_DIR, 'src/LiveWallet.vue'), 'utf8');
-  assert.match(live, /async function update\(action\) \{\n {2}if \(chainBusy\.value/);
-  const started = [...live.matchAll(/<button[^>]*@click="(?:send|update\([^"]*\))"[^>]*>/g)].map(([tag]) => tag);
-  assert.equal(started.length, 2);
-  for (const tag of started) assert.match(tag, /:disabled="chainBusy"/);
+  assert.match(live, /:disabled="chainBusy" @click="update\(preparePaymentIntent\)"/);
 });

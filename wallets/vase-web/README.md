@@ -332,7 +332,8 @@ For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PA
 
 Run every browser test that needs no node. Several run at a
 time, so a test must not send requests to an address where another one's server
-listens. CI runs them too. Add a new one to
+listens. One that takes longer than 10 minutes is stopped with all it started, and
+fails. CI runs them too. Add a new one to
 [`tests/run-browsers.mjs`](tests/run-browsers.mjs):
 
 ```sh

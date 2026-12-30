@@ -36,6 +36,18 @@ const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
   '.webmanifest': 'application/manifest+json', '.otf': 'font/otf', '.svg': 'image/svg+xml', '.png': 'image/png' };
 let fixture;
 
+/** Waits until the wallet has sent the request that `fixture[name]` holds back. */
+async function requested(name) {
+  const what = { coins: 'coins', history: 'history', discovery: 'used addresses', nextPage: 'second page of coins' }[name];
+  let timer;
+  await Promise.race([
+    fixture[name].started.promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`The wallet did not ask for its ${what} within 30 seconds.`)), 30_000);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const json = (response, value) =>
   response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
 const server = createServer(async (request, response) => {
@@ -166,7 +178,7 @@ try {
       await button('Create wallet').click();
       await heading('Spendable balance').waitFor();
       assert.equal(page.url(), origin + '/send');
-      await fixture.coins.started.promise;
+      await requested('coins');
       assert.equal(await button('Send').isEnabled(), true, 'Send is available while the UTXO response is held');
       assert.equal(await button('Receive').isEnabled(), true, 'Receive is available while the UTXO response is held');
       await button('Receive').click();
@@ -185,7 +197,7 @@ try {
       await page.getByLabel('Recipient contact or address').fill(incomingAddress);
       assert.equal(await pay.isEnabled(), false);
       fixture.coins.release.resolve();
-      await fixture.history.started.promise;
+      await requested('history');
       assert.equal(await pay.isEnabled(), false);
       fixture.history.release.resolve();
       await payReady();
@@ -212,11 +224,11 @@ try {
       await page.goto(origin + '/');
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
       await button('Unlock wallet').click();
-      await fixture.discovery.started.promise;
+      await requested('discovery');
       await page.locator('#live-balance').waitFor();
       assert.equal(await page.locator('#live-balance').textContent(), '6 XPI');
       fixture.discovery.release.resolve();
-      await fixture.coins.started.promise;
+      await requested('coins');
       assert.equal(await page.locator('#live-balance').textContent(), '6 XPI');
       await button('Send').click();
       await page.getByLabel('Amount in XPI').fill(manual);
@@ -225,11 +237,11 @@ try {
       assert.equal(await button('Max').isEnabled(), false);
       assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.coins.release.resolve();
-      await fixture.nextPage.started.promise;
+      await requested('nextPage');
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), persisted.rows);
       assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.nextPage.release.resolve();
-      await fixture.history.started.promise;
+      await requested('history');
       assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.history.release.resolve();
       await page.locator('.send-balance', { hasText: /Spendable:.*4 XPI/ }).waitFor();
@@ -246,7 +258,7 @@ try {
       await button('Send').click();
       await page.getByLabel('Amount in XPI').fill(manual);
       await page.getByLabel('Recipient contact or address').fill(incomingAddress);
-      await fixture.coins.started.promise;
+      await requested('coins');
       fixture.coins.release.resolve();
       const failure = page.getByRole('alert');
       await failure.waitFor();
@@ -272,7 +284,7 @@ try {
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
       await page.getByLabel('Confirm password', { exact: true }).fill(password);
       await button('Create wallet').click();
-      await fixture.coins.started.promise;
+      await requested('coins');
       assert.equal(await page.locator('#live-balance').count(), 0);
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), updatedRows);
       fixture.coins.release.resolve();
