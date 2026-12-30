@@ -298,7 +298,11 @@ func TestPostgresSupply(t *testing.T) {
 	}
 	// Each block's own subsidy, and what it paid.
 	points := readBlocks()
-	for i, p := range points {
+	if len(points) != 4 || points[0].blockIssuance != (blockIssuance{}) {
+		t.Fatalf("genesis is not a block of issuance: %+v", points)
+	}
+	for i, p := range points[1:] {
+		i++
 		claim := subsidies[i] + 50
 		if p.IssuanceAtoms == nil || *p.IssuanceAtoms != text(subsidies[i]) {
 			t.Fatalf("issuance of block %d: %+v", i, p)
@@ -308,14 +312,14 @@ func TestPostgresSupply(t *testing.T) {
 			assertDecimal(t, p.TreasuryAtoms, text(claim/4))
 		}
 	}
-	// Runs of two count back from the last block, whose height finds the point.
+	// Genesis does not lower the mean of its run. Runs of two count back from the last block, whose height finds the point.
 	pairs := []blockPoint{{ThroughHeight: "1"}, {ThroughHeight: "3"}}
 	tx := must(reader.db.Begin(ctx))
 	if err := readBlockIssuance(ctx, tx, 0, 0, 3, 2, pairs); err != nil {
 		t.Fatal(err)
 	}
 	_ = tx.Rollback(ctx)
-	assertDecimal(t, pairs[0].IssuanceAtoms, text(subsidies[1]/2))
+	assertDecimal(t, pairs[0].IssuanceAtoms, text(subsidies[1]))
 	assertDecimal(t, pairs[1].IssuanceAtoms, text((subsidies[2]+subsidies[3])/2))
 	if err := backfillSupply(ctx, writer, s); err != nil || read().Revision != "2" {
 		t.Fatalf("a filled database was filled again: %v", err)

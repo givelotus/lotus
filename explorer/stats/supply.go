@@ -467,12 +467,13 @@ JOIN lotus_stats.blocks t ON t.slot=$1 AND t.height=s.last_height ORDER BY s.buc
 
 // readBlockIssuance adds what the blocks of each point created and paid out to
 // the points of the blocks low to high, size blocks each.
+// Genesis issues nothing: it is left out of the means and has no amounts itself.
 func readBlockIssuance(ctx context.Context, tx pgx.Tx, slot int16, low, high int64, size uint64, points []blockPoint) error {
 	rows, err := tx.Query(ctx, `
 SELECT max(height)::text,div(sum(subsidy_atoms),count(*))::text,
        CASE WHEN count(miner_atoms)=count(*) THEN div(sum(miner_atoms),count(*))::text END,
        CASE WHEN count(treasury_atoms)=count(*) THEN div(sum(treasury_atoms),count(*))::text END
-FROM lotus_stats.blocks WHERE slot=$1 AND height BETWEEN $2 AND $3 GROUP BY ($3-height)/$4`,
+FROM lotus_stats.blocks WHERE slot=$1 AND height BETWEEN greatest($2,1) AND $3 GROUP BY ($3-height)/$4`,
 		slot, low, high, int64(size))
 	if err != nil {
 		return err

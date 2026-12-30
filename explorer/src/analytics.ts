@@ -585,10 +585,11 @@ function svgPart(tag: string, attrs: Record<string, string | number>) {
 // time axis, from 0 to 1; without it the points are evenly spaced. `detail` follows
 // the value in the readout.
 type ChartPoint = { key: string; path?: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string; at?: number; detail?: string };
+// `fit` sets the value axis around the data instead of from zero.
 type ChartSpec = {
   name: string; unit: string; keyHeader: string; valueHeader: string; statusHeader: string; inspect: string; empty: string;
   text: (value: string) => string; cell?: (value: string) => string; axis: (n: number, max: number) => string;
-  bars?: boolean; reference?: number; ticks?: string[];
+  bars?: boolean; reference?: number; ticks?: string[]; fit?: boolean;
 };
 function metricSpec(metric: Metric, { interval, axis }: Series): ChartSpec {
   const unit = metricUnit(metric);
@@ -599,11 +600,30 @@ function metricSpec(metric: Metric, { interval, axis }: Series): ChartSpec {
     text: value => numberWithUnit(value, metric),
     axis: (n, max) => unit === 'H/s' ? hashrateText(String(n), hashrateStep(max)) : unit === 's' ? durationText(n) : significant(String(n)),
     ...(axis ? { ticks: axisTicks(...axis) } : {}),
+    // Issuance moves a little from block to block, which an axis from zero hides.
+    ...(metric === blockIssuance ? { fit: true, axis: (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 }).format(n) } : {}),
   };
 }
 /** The labels at the start, middle and end of a time axis. */
 function axisTicks(start: number, end: number): string[] {
   return [start, (start + end) / 2, end].map(t => end - start <= 2 * day ? utcIso(t).slice(11, 16) : utcIso(t).slice(5, 10));
+}
+/**
+ * Round limits just outside `low` and `high`, an even number of round steps apart
+ * so that the middle is round too. A single value gets steps of about 1% of it.
+ */
+export function fitAxis(low: number, high: number): [number, number] {
+  const rough = high > low ? (high - low) / 4 : high / 100 || 1;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].find(m => m * power >= rough * (1 - 1e-9))! * power;
+  let from = Math.max(0, Math.ceil(low / step) - 1);
+  let to = Math.floor(high / step) + 1;
+  // An odd count gets one more step on the side with less room.
+  if ((to - from) % 2) {
+    if (from > 0 && low - from * step < to * step - high) from--;
+    else to++;
+  }
+  return [Number((from * step).toPrecision(12)), Number((to * step).toPrecision(12))];
 }
 // Every value of a chart, newest first: the readable value, then the exact one
 // where the readable one is rounded or in other units.
@@ -656,9 +676,9 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
     root.append(node('p', spec.empty));
     return root;
   }
-  const min = Math.min(0, ...valid);
+  const lowest = Math.min(0, ...valid);
   const highest = Math.max(0, ...valid, spec.reference ?? 0);
-  const max = highest === min ? min + 1 : highest;
+  const [min, max] = spec.fit ? fitAxis(Math.min(...valid), Math.max(...valid)) : [lowest, highest === lowest ? lowest + 1 : highest];
   const span = max - min;
   const width = 600, height = 180;
   const n = points.length;
