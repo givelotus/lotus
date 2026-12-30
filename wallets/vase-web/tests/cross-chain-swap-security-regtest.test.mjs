@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
@@ -5280,14 +5280,16 @@ const RELAY_PATHS = [
 async function serveVase({ V, lotus, EP, ...env }, run) {
   let origin;
   let browser;
+  const output = mkdtempSync(join(tmpdir(), 'vase-l2-page-'));
+  writeFileSync(join(output, 'index.html'), '<!doctype html><head><title>Vase</title></head>');
   const gateway = createLiveGateway({
-    output: 'dist-live', readIdentity: async () => ({}), retryNativeIndexRead, foreignEndpoints: EP,
+    output, readIdentity: async () => ({}), retryNativeIndexRead, foreignEndpoints: EP,
     maxNativeBranchBodyBytes: MAX_NATIVE_BRANCH_BODY_BYTES, validBranchQuery,
     fetchChronik: async (path, init) => (RELAY_PATHS.some((served) => served.test(path)) ? fetch(lotus.chronikUrl + path, init) : new Response(null, { status: 404 })),
   });
   const server = http.createServer((req, res) => {
     if (req.method === 'POST') req.headers.origin ??= origin; // a browser sends it
-    gateway(req, res, () => res.setHeader('content-type', 'text/html').end('<!doctype html><title>Vase</title>'), origin, null).catch(() => res.destroy());
+    gateway(req, res, () => res.end(), origin, null).catch(() => res.destroy());
   });
   await new Promise((done) => server.listen(0, '127.0.0.1', done));
   origin = `http://127.0.0.1:${server.address().port}`;
@@ -5321,6 +5323,7 @@ async function serveVase({ V, lotus, EP, ...env }, run) {
     await browser?.close();
     server.closeAllConnections();
     server.close();
+    rmSync(output, { recursive: true, force: true });
   }
 }
 
@@ -5373,12 +5376,13 @@ swapTest('A3a: Vase as it is served takes back an XPI lock that never came, when
 
 swapTest('A3a: Vase as it is served refunds an XPI lock that nobody took', async (env) => {
   const { A, V, now, prep, lockT, lMined, lUnspent, mineL, warp } = env;
+  const TA = (await now()) + 6 * DAY;
+  const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+  await V.wallet.sync();
+  const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'bitcoin' }));
+  assert.equal(await lMined(ours.txid), true);
+  await warp(TA + 60);
   await serveVase(env, async ({ served }) => {
-    const TA = (await now()) + 6 * DAY;
-    const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
-    const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'bitcoin' }));
-    assert.equal(await lMined(ours.txid), true);
-    await warp(TA + 60);
     const vase = openVase(served, V);
     for (let i = 0; i < 2; i += 1) {
       await vase.minutes(1);
