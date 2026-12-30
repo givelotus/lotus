@@ -73,6 +73,13 @@ for (const [what, change, expected] of [
   });
 }
 
+test('the load balancer may set its cookie, nobody else', async t => {
+  const pod = 'GCLB="4fd2"; Max-Age=600; Path=/; HttpOnly';
+  const watched = cookies => run(t, { current: { files: versions.b, versions, headers: { 'set-cookie': cookies } }, history: onlyB });
+  assert.equal((await watched([pod])).ok, true);
+  for (const cookies of [['id=1'], [pod, 'id=1']]) assert.equal((await watched(cookies)).ok, false, cookies.join());
+});
+
 // A change that only some requests get, from the third minute on.
 async function changedFor(t, matches, body = 'changed') {
   let on = false;

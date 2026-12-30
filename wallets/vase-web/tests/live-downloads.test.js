@@ -454,3 +454,23 @@ test('gateway accepts exact Tauri desktop origins for /node-profile and /api/v1/
     }
   }
 });
+
+test('the scripts whose names never change are never cached', async () => {
+  const output = await mkdtemp(join(tmpdir(), 'vase-fixed-names-'));
+  try {
+    await mkdir(join(output, 'assets'));
+    await writeFile(join(output, 'sw.js'), 'worker');
+    await writeFile(join(output, 'assets', 'startup.js'), 'startup');
+    const gateway = createLiveGateway({ output, readIdentity: async () => ({}) });
+    for (const [url, body] of [['/sw.js', 'worker'], ['/assets/startup.js?x=1', 'startup']]) {
+      const response = createMockResponse();
+      await gateway({ method: 'GET', url, headers: { host: 'wallet.lotus.net' } }, response,
+        () => assert.fail('should not fall through'), 'https://wallet.lotus.net', null);
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.headers['cache-control'], 'no-store');
+      assert.equal(String(response.body), body);
+    }
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});

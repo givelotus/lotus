@@ -19,36 +19,40 @@ const connectEntry = !testnetStatus && !extRequestFlow && /^\/connect(?:\.html)?
 
 const allowLoopback = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
 
-let relayEntry;
-if (connectEntry) {
-  relayEntry = consumeRelayPairingFromLocation(location, history, {
-    allowInsecureLocalhost: allowLoopback,
-  });
-}
+// The screen before the link: a link can be read only once, and startup.js
+// reloads the page when the screen does not load.
+void (testnetStatus ? import('./TestnetStatus.vue') : import('./WalletAccess.vue')).then(({ default: view }) => {
+  let relayEntry;
+  if (connectEntry) {
+    relayEntry = consumeRelayPairingFromLocation(location, history, {
+      allowInsecureLocalhost: allowLoopback,
+    });
+  }
 
-const { paymentEntry, pairEntry, authEntry, claimEntry } = testnetStatus || extRequestFlow ? {} : readOneTimeLinks(location, history, {
-  returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
-  allowLoopback,
-  claim: { consume: consumeClaimHashFromLocation, redact: redactGiftSecret },
+  const { paymentEntry, pairEntry, authEntry, claimEntry } = testnetStatus || extRequestFlow ? {} : readOneTimeLinks(location, history, {
+    returnOrigins: paymentReturnOrigins(import.meta.env.VITE_VASE_PAYMENT_RETURN_ORIGINS),
+    allowLoopback,
+    claim: { consume: consumeClaimHashFromLocation, redact: redactGiftSecret },
+  });
+  const isStandaloneOrigin = isExtensionOrigin || isDesktopOrigin;
+  const registration = import.meta.env.PROD && !isStandaloneOrigin && 'serviceWorker' in navigator
+    ? navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null)
+    : null;
+  createApp(
+    view,
+    testnetStatus
+      ? { registration }
+      : {
+          registration: hostedPayments && !isStandaloneOrigin ? registration : null,
+          paymentEntry,
+          pairEntry,
+          authEntry,
+          claimEntry,
+          connectEntry,
+          relayEntry,
+          extApproval,
+          extSilent,
+        },
+  ).mount('#app');
+  dispatchEvent(new Event('vase:started'));
 });
-const isStandaloneOrigin = isExtensionOrigin || isDesktopOrigin;
-const registration = import.meta.env.PROD && !isStandaloneOrigin && 'serviceWorker' in navigator
-  ? navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => null)
-  : null;
-const screen = testnetStatus ? import('./TestnetStatus.vue') : import('./WalletAccess.vue');
-void screen.then(({ default: view }) => createApp(
-  view,
-  testnetStatus
-    ? { registration }
-    : {
-        registration: hostedPayments && !isStandaloneOrigin ? registration : null,
-        paymentEntry,
-        pairEntry,
-        authEntry,
-        claimEntry,
-        connectEntry,
-        relayEntry,
-        extApproval,
-        extSilent,
-      },
-).mount('#app'));

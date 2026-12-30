@@ -31,6 +31,9 @@ const kinds = { js: 'script', css: 'style', otf: 'font', png: 'image', webmanife
 const ignoredHeaders = new Set(['accept-ranges', 'age', 'alt-svc', 'cache-control', 'cf-cache-status', 'cf-ray', 'connection',
   'content-encoding', 'content-length', 'date', 'etag', 'keep-alive', 'last-modified', 'nel', 'priority', 'report-to', 'server', 'server-timing',
   'transfer-encoding', 'vary', 'via']);
+// The load balancer's: it keeps a visitor on one server, so that a page and its
+// files come from one build. Any other cookie sets off the alarm.
+const podCookie = /^GCLB=/;
 const decoders = { gzip: zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress, zstd: zlib.createZstdDecompress };
 // Longest time a merged build may take to go live. 44 deploys took 10 to 101
 // minutes, half of them under 15: the rest is the queue in TeamCity.
@@ -74,7 +77,8 @@ function get(origin, [path, headers]) {
           fail(new Error(`answered ${statusCode}`));
           return;
         }
-        const answered = Object.entries(response.headers).filter(([name]) => !ignoredHeaders.has(name))
+        const answered = Object.entries(response.headers)
+          .filter(([name, value]) => !ignoredHeaders.has(name) && !(name === 'set-cookie' && value.every(cookie => podCookie.test(cookie))))
           .map(([name, value]) => `${name}: ${value}`).sort();
         done({ status: statusCode, sha256: hash.digest('hex'), headers: answered });
       });
