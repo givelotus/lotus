@@ -1,7 +1,7 @@
 import { writeShell } from './offline-shell.mjs';
-import { execFileSync } from 'node:child_process';
+import { createDeterministicZip } from './package-extensions.mjs';
 import { createHash } from 'node:crypto';
-import { chmod, copyFile, cp, readdir, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, cp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { build } from 'vite';
 import { profile } from '../src/profile.js';
@@ -52,15 +52,6 @@ for (const [entry, format] of [['background', 'es'], ['content', 'iife']]) {
 }
 const zipFiles = (await readdir(extensionDir, { recursive: true, withFileTypes: true }))
   .filter((entry) => entry.isFile())
-  .map((entry) => relative(extensionDir, join(entry.parentPath, entry.name)))
-  .sort();
-const zipDate = new Date('2020-01-01T00:00:00Z');
-for (const file of zipFiles) {
-  await chmod(join(extensionDir, file), 0o644);
-  await utimes(join(extensionDir, file), zipDate, zipDate);
-}
-await rm('artifacts/vase-chromium.zip', { force: true });
-execFileSync('zip', ['-qX', '../vase-chromium.zip', ...zipFiles], {
-  cwd: extensionDir,
-  env: { ...process.env, TZ: 'UTC' },
-});
+  .map((entry) => relative(extensionDir, join(entry.parentPath, entry.name)));
+await writeFile('artifacts/vase-chromium.zip', createDeterministicZip(await Promise.all(
+  zipFiles.map(async (name) => ({ name, data: await readFile(join(extensionDir, name)) })))));

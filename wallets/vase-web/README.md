@@ -8,7 +8,7 @@ Vase is the Lotus (`XPI`) web wallet and browser extension suite.
 
 ## Run it locally
 
-From this directory, with Node 22.12 or newer, and the `zip` command:
+From this directory, with Node 22.12 or newer:
 
 ```sh
 npm ci
@@ -20,7 +20,7 @@ The build consumes `@givelotus/nakamoto` and the shared Lotus TypeScript SDK pac
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
-Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), choose **Connect Vase**, collect **5 practice XPI**, then choose **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt and debits the test merchant’s page-local balance. Reloading the merchant resets that balance. The extension toolbar button also opens the shared wallet interface.
+Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. It opens the practice wallet and answers no payment or sign-in requests. The [test merchant](http://127.0.0.1:4180/merchant.html) needs the wallet extension that `npm run build:live` writes to `dist-live/downloads/vase-chromium.zip`; `tests/browser.mjs` pays that merchant from a wallet with made-up coins. The extension toolbar button also opens the shared wallet interface.
 
 ## Fixture and protocol
 
@@ -330,8 +330,16 @@ Set `VITE_VASE_PAYMENT_RETURN_ORIGINS` at build time to a comma-separated list o
 
 For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PAYMENT_RETURN_ORIGINS`, build and serve the wallet, then run `npm run test:intent` with the same regtest environment. The test uses a separate local shop fixture on port 4187. Set `VASE_INTENT_RETURN_PORT` and the corresponding allowed origin if that port is already in use.
 
-Two browser tests need no node; each serves the built wallet with its own fake
-one. Build with the return site the second test uses, then run both:
+Run every browser test that needs no node. They share one build and run side by
+side, and CI runs them with `npm test`. Add a new one to
+[`tests/run-browsers.mjs`](tests/run-browsers.mjs):
+
+```sh
+npx playwright install chromium webkit   # once
+npm run test:browsers
+```
+
+To run one alone, first build with the return site the checkout test uses:
 
 ```sh
 VITE_VASE_PAYMENT_RETURN_ORIGINS=http://localhost:42733 npm run build:live
