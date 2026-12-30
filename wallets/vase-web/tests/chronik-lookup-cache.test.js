@@ -1,19 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { LotusProto, CoreProto, fromHex } from '@givelotus/chronik-client';
 
-const vaseRoot = new URL('..', import.meta.url).pathname;
-
 async function withViteModules(run) {
-  const server = await createServer({
-    root: vaseRoot,
-    configFile: 'vite.live.config.js',
-    logLevel: 'error',
-    optimizeDeps: { noDiscovery: true },
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite({ logLevel: 'error' });
   try {
     const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');

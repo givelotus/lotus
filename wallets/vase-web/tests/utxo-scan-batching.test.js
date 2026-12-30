@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { LotusProto } from '@givelotus/chronik-client';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { MAX_NATIVE_BRANCH_ROOTS, validBranchQuery } from '../scripts/branch-query.mjs';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
@@ -12,11 +12,7 @@ const SNAPSHOT_TOKEN = 'snap-batch-test-1';
 const PROFILE_ID = 'bb'.repeat(32);
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');

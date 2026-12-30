@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import {
@@ -31,11 +31,7 @@ function memoryStorage() {
 }
 
 async function withVite(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     await fn(server);
   } finally {
@@ -280,8 +276,9 @@ test('#754 the over-balance guard trips only for positive amounts above the spen
 
 test('#754 Send and Generate Payment Link are disabled and tinted red when over balance', () => {
   const live = read('../src/LiveWallet.vue');
-  assert.match(live, /const amountExceedsBalance = computed\(\(\) => exceedsBalance\(amount\.value, balance\.value, parseLiveAmount\)\);/);
-  assert.match(live, /:disabled="!paymentLinksAvailable \|\| !walletReady \|\| busy \|\| !!unresolved \|\| amountExceedsBalance"\s+data-testid="send-primary-btn"\s+@click="giftMode = 'create'; giftOpen = true"/);
+  assert.match(live, /const amountExceedsBalance = computed\(\(\) => exceedsBalance\(amount\.value, sendableBalance\.value, parseLiveAmount\)\);/);
+  assert.match(live, /const linkExceedsBalance = computed\(\(\) => exceedsBalance\(amount\.value, balance\.value, parseLiveAmount\)\);/);
+  assert.match(live, /:disabled="!paymentLinksAvailable \|\| !walletReady \|\| busy \|\| !!unresolved \|\| linkExceedsBalance"\s+data-testid="send-primary-btn"\s+@click="giftMode = 'create'; giftOpen = true"/);
   assert.match(live, /:disabled="chainBusy \|\| !!unresolved \|\| !recipientIsValid \|\| !amount\.trim\(\) \|\| amountExceedsBalance"\s+data-testid="send-primary-btn"/);
   assert.match(live, /'send-composer-amount-input--over': amountExceedsBalance/);
   assert.match(live, /'send-composer-amount-unit--over': amountExceedsBalance/);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { LotusProto, CoreProto } from '@givelotus/chronik-client';
 import {
   deriveLotusLeadReceiveAddress,
@@ -19,11 +19,7 @@ const ONE_IN_TWO_OUT = 7_520n; // 940 cost units
 const TOKEN = 'ab'.repeat(32);
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');
