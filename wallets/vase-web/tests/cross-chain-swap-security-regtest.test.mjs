@@ -558,7 +558,7 @@ async function startRegtestBitcoindAndEsplora(feeArgs = ['-fallbackfee=0.0001'])
       async stop() {
         await new Promise((resolve) => esploraServer.close(() => resolve()));
         try {
-          execFileSync('docker', ['rm', '-f', containerName], { stdio: 'ignore', timeout: 15_000 });
+          execFileSync('docker', ['rm', '-f', '-v', containerName], { stdio: 'ignore', timeout: 15_000 });
         } catch {
           // ignore
         }
@@ -566,7 +566,7 @@ async function startRegtestBitcoindAndEsplora(feeArgs = ['-fallbackfee=0.0001'])
     };
   } catch (err) {
     try {
-      execFileSync('docker', ['rm', '-f', containerName], { stdio: 'ignore', timeout: 15_000 });
+      execFileSync('docker', ['rm', '-f', '-v', containerName], { stdio: 'ignore', timeout: 15_000 });
     } catch {
       // ignore
     }
