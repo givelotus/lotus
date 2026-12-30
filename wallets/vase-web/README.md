@@ -22,6 +22,21 @@ Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online
 
 Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. It opens the practice wallet and answers no payment or sign-in requests. The [test merchant](http://127.0.0.1:4180/merchant.html) needs the wallet extension that `npm run build:live` writes to `dist-live/downloads/vase-chromium.zip`; `tests/browser.mjs` pays that merchant from a wallet with made-up coins. The extension toolbar button also opens the shared wallet interface.
 
+## Watching the live site
+
+[`wallet-watch.yml`](../../.github/workflows/wallet-watch.yml) checks once a minute that `https://wallet.lotus.net` serves the build of `main`. [`scripts/watch-live.mjs`](scripts/watch-live.mjs) builds the public source again on a GitHub machine, asks that build's own server for every file, page address and header, and compares the answers with the live ones. The build gives the same bytes on every machine, so TeamCity and the cluster have no say in what is expected.
+
+- **What may be live:** the tip of `main`. A build it replaced may stay for up to two hours, and only until a newer one has been seen live. Each job, about every six hours, starts without knowing what was live, so for that time only the two hours apply. A deploy that has not arrived after two hours raises the alarm too.
+- **How soon:** within a minute or two for the pages and the service worker. Cloudflare keeps copies of the scripts for hours, so each check asks the wallet's own server for only a tenth of the files. A script changed under its old name can take ten minutes.
+- **Alarm:** the run fails and GitHub emails the person who last changed the schedule. The run's page names each file with its expected and served checksum, and the commit.
+- **After an alarm** nothing watches until the next run starts. Once the cause is fixed, choose "Re-run all jobs" on the failed run.
+- **If the watching stops,** Google Cloud Monitoring sends an email: it looks at GitHub's public API for a run in progress (`infra/observability/wallet-watch.tf` in `chancellordev/chancellor.dev`).
+- **Not caught:** a malicious commit on `main`, a version shown only to some visitors, a file that no served page refers to, and changes to the server's `/api/` and `/node-profile` answers.
+
+GitHub starts most scheduled runs hours late. One run therefore watches for about 23 hours in four jobs, and a later one takes over after 17. A few minutes pass unwatched between two jobs, while the new one builds.
+
+When the build steps, the account keys or the deployment's settings change in `chancellordev/chancellor.dev`, change them in `watch-live.mjs` as well, or the alarm goes off.
+
 ## Fixture and protocol
 
 The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regtest/1.json). The wallet calls `encodeLotusAddress` from `@givelotus/nakamoto/lotus` to generate receive addresses from the shared vectors. Scanned or pasted recipients go through `decodeLotusAddress` with the SDK regtest descriptor before the wallet checks whether the address belongs to the fixture. The adapter verifies the descriptor and generated addresses against the profile. The build verifies the vector file against the profile's SHA-256. The amount, fee and total come from the pinned daemon observation. A receipt ID is a local fixture identifier. It does not refer to a transaction ID, confirmation, signed transaction or Chronik response.
