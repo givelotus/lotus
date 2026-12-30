@@ -207,37 +207,37 @@ async function startRegtestBitcoindAndEsplora() {
   const rpcPort = await freePort();
   const password = randomBytes(16).toString('hex');
   const containerName = `vase-l2-btc-${process.pid}-${Date.now()}-${randomBytes(3).toString('hex')}`;
-  execFileSync(
-    'docker',
-    [
-      'run', '-d', '--name', containerName,
-      '-p', `127.0.0.1:${rpcPort}:18443`,
-      BITCOIND_IMAGE,
-      '-regtest', '-server', '-txindex=1', '-fallbackfee=0.0001',
-      '-rpcworkqueue=256', // the fake server asks for 25 transactions at once
-      '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
-      '-rpcuser=regtest', `-rpcpassword=${password}`,
-    ],
-    { stdio: 'pipe', timeout: 30_000 },
-  );
-
-  const auth = Buffer.from(`regtest:${password}`).toString('base64');
-  const rpc = async (method, params = [], wallet = null) => {
-    const url = wallet
-      ? `http://127.0.0.1:${rpcPort}/wallet/${encodeURIComponent(wallet)}`
-      : `http://127.0.0.1:${rpcPort}/`;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '1.0', id: method, method, params }),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const body = await res.json();
-    if (body.error) throw new Error(`bitcoind ${method}: ${body.error.message}`);
-    return body.result;
-  };
-
   try {
+    execFileSync(
+      'docker',
+      [
+        'run', '-d', '--name', containerName,
+        '-p', `127.0.0.1:${rpcPort}:18443`,
+        BITCOIND_IMAGE,
+        '-regtest', '-server', '-txindex=1', '-fallbackfee=0.0001',
+        '-rpcworkqueue=256', // the fake server asks for 25 transactions at once
+        '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
+        '-rpcuser=regtest', `-rpcpassword=${password}`,
+      ],
+      { stdio: 'pipe', timeout: 30_000 },
+    );
+
+    const auth = Buffer.from(`regtest:${password}`).toString('base64');
+    const rpc = async (method, params = [], wallet = null) => {
+      const url = wallet
+        ? `http://127.0.0.1:${rpcPort}/wallet/${encodeURIComponent(wallet)}`
+        : `http://127.0.0.1:${rpcPort}/`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '1.0', id: method, method, params }),
+        signal: AbortSignal.timeout(30_000),
+      });
+      const body = await res.json();
+      if (body.error) throw new Error(`bitcoind ${method}: ${body.error.message}`);
+      return body.result;
+    };
+
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
       try {
