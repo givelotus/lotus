@@ -117,12 +117,13 @@ func (s *signup) protect(method string, next http.HandlerFunc) http.HandlerFunc 
 			return
 		}
 		origins := r.Header.Values("Origin")
+		walletOriginAllowed := strings.HasPrefix(r.URL.Path, "/api/auth/") || r.URL.Path == walletLinkPath
 		originMatches := len(origins) == 1 && (origins[0] == s.origin.String() || (s.walletOrigin != nil && origins[0] == s.walletOrigin.String()))
-		if len(origins) == 1 && origins[0] != s.origin.String() && !strings.HasPrefix(r.URL.Path, "/api/auth/") {
+		if len(origins) == 1 && origins[0] != s.origin.String() && !walletOriginAllowed {
 			originMatches = false
 		}
 		if s.edge != nil && len(origins) == 1 {
-			originMatches = origins[0] == s.edge.browserOrigin.String() || (s.edge.walletOrigin != nil && origins[0] == s.edge.walletOrigin.String() && strings.HasPrefix(r.URL.Path, "/api/auth/"))
+			originMatches = origins[0] == s.edge.browserOrigin.String() || (s.edge.walletOrigin != nil && origins[0] == s.edge.walletOrigin.String() && walletOriginAllowed)
 		}
 		contentType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 		hostAllowed := r.Host == s.origin.Host || r.Host == s.listen || (s.walletOrigin != nil && r.Host == s.walletOrigin.Host)
