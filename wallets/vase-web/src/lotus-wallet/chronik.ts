@@ -248,21 +248,15 @@ export function chronikLotusIndexer(params: {
       if (epochChanged || rolledBack || sameHeightFork) {
         invalidateOnReorg();
       } else if (tipChanged) {
-        // Tip advanced: clear block-by-height hash cache and invalidate shallow-reorg window
-        // so neither shallow reorgs across advancing heights nor tip changes leave stale entries.
+        // Tip advanced: clear block-by-height hash cache and confirmed-tx caches so a deep
+        // reorg onto a longer fork can never leave a transaction falsely cached as confirmed.
         blockHashCache.clear();
+        confirmedNativeTxs.clear();
+        confirmedTxStatuses.clear();
         const safeFloor = lastObservedTip.height > 10n ? lastObservedTip.height - 10n : 0n;
         const safeFloorNum = Number(safeFloor);
         for (const height of blockTimestamps.keys()) {
           if (height >= safeFloorNum) blockTimestamps.delete(height);
-        }
-        for (const [txid, entry] of confirmedNativeTxs) {
-          if (entry.height >= safeFloor) confirmedNativeTxs.delete(txid);
-        }
-        for (const [txid, entry] of confirmedTxStatuses) {
-          if (entry.height === undefined || BigInt(entry.height) >= safeFloor) {
-            confirmedTxStatuses.delete(txid);
-          }
         }
       }
     }
@@ -943,6 +937,7 @@ export function chronikLotusIndexer(params: {
             | { snapshot?: LotusSnapshot; coverage?: LotusCoverage }
             | undefined;
           assertSameView(validateObservation(details?.snapshot, details?.coverage), snapshot.view);
+          confirmedTxStatuses.delete(txid);
           return false;
         }
         throw error;

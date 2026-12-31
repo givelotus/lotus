@@ -2694,13 +2694,20 @@ export async function refundExpiredSwaps({
                   { storage, onSaveError },
                 ) ?? { ...swap, state: 'responder_locked', refundTxid: null };
             } else if (ownOnChainChecked.spent && !ownOnChainChecked.preimageHex && ownOnChainChecked.spendTxRead !== true) {
-              const lockClock = await readChainLockClock({
-                chain: lockChain,
-                makeForeignClient,
-                lotusChronik: chronik,
-                lotusHtlcHandler,
-              }).catch(() => null);
-              if (lockClock && lockClock.medianTimePast < refundTimeUnix) {
+              const sameRefund = Boolean(
+                ownOnChainChecked.spendTxid &&
+                swap.refundTxid &&
+                ownOnChainChecked.spendTxid.toLowerCase() === String(swap.refundTxid).toLowerCase(),
+              );
+              const lockClock = sameRefund
+                ? await readChainLockClock({
+                    chain: lockChain,
+                    makeForeignClient,
+                    lotusChronik: chronik,
+                    lotusHtlcHandler,
+                  }).catch(() => null)
+                : null;
+              if (!sameRefund || (lockClock && lockClock.medianTimePast < refundTimeUnix)) {
                 trySaveSwapState(
                   swap.swapId,
                   'responder_locked',
@@ -2713,10 +2720,12 @@ export async function refundExpiredSwaps({
                   role: 'responder',
                   action: 'claim',
                   code: 'preimage_unavailable',
-                  message: `Unable to read spending transaction for ${lockChain} lock on swap ${swap.swapId} before refund timelock; retrying on next sync.`,
+                  message: `Unable to read spending transaction (${ownOnChainChecked.spendTxid ?? 'unknown tx'}) for ${lockChain} lock on swap ${swap.swapId}; retrying on next sync.`,
                 };
                 errors.push(entry);
                 if (typeof onError === 'function') onError(entry);
+              } else if (!ownOnChainChecked.confirmed && ownOnChainChecked.lockTxid === lockTxid) {
+                await raiseRefund(ownOnChainChecked);
               }
               return;
             } else if (ownOnChainChecked.spent && ownOnChainChecked.lockTxid === lockTxid) {
@@ -2911,19 +2920,28 @@ export async function refundExpiredSwaps({
         // -------------------------------------------------------------------
         const readOwnLock = async () => {
           ownOnChainChecked = await inspectOwnLock();
-          const { preimageHex, spendTxid, unspent } = ownOnChainChecked;
+          const { preimageHex, spendTxid, unspent, spent, spendTxRead } = ownOnChainChecked;
           // `refunded`: a reorg put the claim of the other side in the place of our refund. An earlier
           // Vase saved a swap that only paid the other side as `claimed`, with their txid.
           const isWrong = swap.state === 'refunded' || (swap.state === 'claimed' && !swap.counterparty && swap.claimTxid === spendTxid);
           const isNews = swap.state === refundableState && (swap.counterpartyClaimTxid !== spendTxid || !swap.publicPreimageHex);
+          const sameRefund = Boolean(
+            spendTxid &&
+            swap.refundTxid &&
+            spendTxid.toLowerCase() === String(swap.refundTxid).toLowerCase(),
+          );
+          const unreadOtherSpend =
+            swap.state === 'refunded' && spent && !preimageHex && spendTxRead !== true && !sameRefund;
           let patch = null;
           if (preimageHex && (isWrong || isNews)) {
             patch = { counterpartyClaimTxid: spendTxid, publicPreimageHex: preimageHex, refundTxid: null, ...(swap.counterparty ? {} : { claimTxid: null }) };
+          } else if (unreadOtherSpend) {
+            patch = { refundTxid: null };
           } else if (unspent && swap.counterpartyClaimTxid) {
             patch = { counterpartyClaimTxid: null };
           }
           if (!patch) return;
-          const state = preimageHex ? refundableState : swap.state;
+          const state = preimageHex || unreadOtherSpend ? refundableState : swap.state;
           swap = trySaveSwapState(swap.swapId, state, patch, { storage, onSaveError }) ?? { ...swap, ...patch, state };
         };
         // Our claim goes first: it does not wait for the server of our own lock when that is not needed.

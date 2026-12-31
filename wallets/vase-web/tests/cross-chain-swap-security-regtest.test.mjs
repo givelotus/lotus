@@ -7866,3 +7866,202 @@ swapTest('A3a: a server that is down never makes Vase say that the swap is over 
   const page = { notice: vase.notice, problem: vase.problem, minutes: async (n) => { btc.state.failing = null; await vase.minutes(n); } };
   await followsNotice({ ...env, swapId: x.swapId }, page, { refundAt: x.TB, amount: '0.001 BTC', isLeft: () => bUnspent(x.btcLock), label: 'A3a server down' });
 }, FULL_RBF);
+
+swapTest('A3a: after a deep reorg takes back our return of a lost Lotus lock, Vase sends the return again instead of trusting an old confirmation', async (env) => {
+  const { A, V, lotus, miner, now, warp, mineL, lUnspent } = env;
+  const x = await lostXpiLock(env);
+  await warp(x.TA + 60);
+  await x.thiefTakesBtcBack();
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  const [returnBlock] = await mineL(1);
+  // 11 more blocks so the return sits deeper than a 10-block shallow-reorg window when Vase observes it.
+  await mineL(11);
+  await V.wallet.finishPending();
+  await V.wallet.sync();
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(V.wallet.pendingSends().length, 0);
+
+  // A 12-block reorg replaces returnBlock with a longer chain that lacks the return tx, and the mempool expires it.
+  await lotus.rpc('invalidateblock', [returnBlock]);
+  await lotus.rpc('setmocktime', [(await now()) + 15 * DAY]);
+  await A.wallet.sync();
+  const expiryTrigger = await A.wallet.sendNative({ recipient: { raw: miner }, value: 50_000n });
+  assert.ok(expiryTrigger.txid);
+  for (let i = 0; i < 13; i += 1) {
+    await lotus.rpc('generateblock', [miner, []]);
+  }
+  await lotus.rpc('syncwithvalidationinterfacequeue');
+  const reorgTip = BigInt(await lotus.rpc('getblockcount'));
+  for (let i = 0; i < 400; i += 1) {
+    const st = await lotus.chronik.status();
+    if (st.ready && st.indexedAnchor?.height === reorgTip && st.authoritativeAnchor?.height === reorgTip) break;
+    await delay(25);
+  }
+  assert.equal((await lotus.rpc('getrawmempool')).length, 1, 'only the fresh trigger tx remains in the Lotus mempool');
+
+  // Open Vase syncs on the longer fork: it must re-broadcast the return tx rather than trusting the stale confirmation cache.
+  await V.wallet.sync();
+  await V.wallet.finishPending();
+  await mineL(1);
+  assert.notEqual(
+    await x.mineLockAndClaim(),
+    'mined',
+    'A3a deep reorg: Vase trusted its old confirmation cache after a 12-block reorg, never resent the return, and the other side mined our lost lock and took 1 XPI',
+  );
+  assert.equal(await lUnspent(x.xpiLock), false);
+});
+
+swapTest('A3b: after a reorg puts the claim of the other side in the place of our BTC refund and the server hides that transaction, Vase keeps the swap open and warns', async (env) => {
+  const { A, V, btc, warp, secretOf, mineL, lUnspent } = env;
+  const x = await userAnswersWithBtc(env, 100_000);
+  await warp(x.TB + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  const [refundBlock] = await btc.mine(1);
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(vase.notice() + vase.problem(), '');
+
+  // A 2-block reorg replaces our BTC refund with the counterparty's claim (which reveals the secret),
+  // while the server refuses to serve the raw claiming transaction.
+  await btc.rpc('invalidateblock', [refundBlock]);
+  const claimRawHex = btcSpendOfThief(env, {
+    txid: x.btcLock,
+    sats: 100_000,
+    script: btcHtlc(env, x.H, V, A, x.TB).redeemScript,
+    preimageHex: secretOf(A, x.swapId).preimageHex,
+  });
+  const { txid: claimTxid } = await btc.rpc('decoderawtransaction', [claimRawHex]);
+  await btc.mineOnly([claimRawHex]);
+  await btc.mine(1);
+
+  btc.state.failing = (method, path) => (method === 'GET' && path === `/tx/${claimTxid}/hex` ? 503 : 0);
+  await vase.minutes(1);
+  assert.notEqual(
+    V.rec(x.swapId).state,
+    'refunded',
+    'A3b BTC reorg + silent server: our refund was replaced by the other side claim, and Vase stayed on "refunded" with no warning',
+  );
+  assert.match(vase.notice(), /You have an open swap/, 'A3b BTC reorg + silent server: Vase dropped the open-swap notice');
+  assert.ok(vase.problem().length > 0, 'A3b BTC reorg + silent server: Vase showed no warning');
+
+  // Once the server answers again, Vase reads the secret and claims our 1 XPI on Lotus automatically.
+  btc.state.failing = null;
+  await vase.minutes(1);
+  await mineL(1);
+  await vase.minutes(1);
+  assert.equal(await lUnspent(x.xpiLock), false);
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+}, FULL_RBF);
+
+swapTest('A3b: after a reorg puts the claim of the other side in the place of our XPI refund and the server hides that transaction, Vase keeps the swap open and warns', async (env) => {
+  const { A, V, U, btc, lotus, miner, key, warp, secretOf, cp, mineL, bUnspent } = env;
+  const x = await userAnswersWithXpi(env);
+  await warp(x.TB + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  const [refundBlock] = await mineL(1);
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(vase.notice() + vase.problem(), '');
+
+  // A 2-block Lotus reorg replaces our XPI refund with the counterparty's claim (revealing the secret).
+  const terms = cp('lotus', x.H, 1_000_000, x.TB, V.xpi, A.xpi);
+  const compiled = U.compileLotusHtlcContract(terms);
+  const st = await lotus.chronik.status();
+  const claimTx = U.buildAndSignLotusHtlcSpendTx({
+    artifact: compiled.artifact,
+    coin: { flags: 0, value: 1_000_000n, branches: [compiled.root], paths: [[0]] },
+    prevTxid: x.xpiLock,
+    prevIndex: 0,
+    methodName: 'claim',
+    preimageHex: secretOf(A, x.swapId).preimageHex,
+    secretKey: key(A, 'lotus').secretKey,
+    destinationRoot: '77'.repeat(32),
+    chainId: st.binding.chainId,
+    feeParameters: { relayAtomsPerKcu: st.feeRate.atomsPerKcu, floorAtomsPerKcu: st.feeRate.floorAtomsPerKcu, dustLimitAtoms: st.dustLimitAtoms },
+  });
+  await lotus.rpc('invalidateblock', [refundBlock]);
+  await lotus.rpc('generateblock', [miner, [claimTx.rawTxHex]]);
+  await mineL(1);
+
+  const origRawTx = lotus.chronik.rawTx.bind(lotus.chronik);
+  lotus.chronik.rawTx = async (txid) => {
+    const lower = String(txid).toLowerCase();
+    const rev = claimTx.txid.match(/../g).reverse().join('');
+    if (lower === claimTx.txid || lower === rev) throw new Error('503 rawTx unavailable');
+    return origRawTx(txid);
+  };
+  try {
+    await vase.minutes(1);
+    assert.notEqual(
+      V.rec(x.swapId).state,
+      'refunded',
+      'A3b XPI reorg + silent server: our refund was replaced by the other side claim, and Vase stayed on "refunded" with no warning',
+    );
+    assert.match(vase.notice(), /You have an open swap/, 'A3b XPI reorg + silent server: Vase dropped the open-swap notice');
+    assert.ok(vase.problem().length > 0, 'A3b XPI reorg + silent server: Vase showed no warning');
+  } finally {
+    lotus.chronik.rawTx = origRawTx;
+  }
+
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  assert.equal(await bUnspent(x.btcLock), false);
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+}, FULL_RBF);
+
+swapTest('A3b: after a reorg puts the claim of the other side in the place of an initiator refund and the server hides that transaction, Vase keeps the swap open', async (env) => {
+  const { A, V, U, btc, lotus, miner, key, warp, secretOf, mineL, bUnspent } = env;
+  const x = await userStarts(env);
+  await warp(x.TA + 60);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  const [refundBlock] = await mineL(1);
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+
+  // Reorg replaces the initiator's refund with the counterparty's claim of our XPI lock,
+  // while rawTx is temporarily unavailable.
+  const compiled = U.compileLotusHtlcContract(x.ourTerms);
+  const st = await lotus.chronik.status();
+  const claimTx = U.buildAndSignLotusHtlcSpendTx({
+    artifact: compiled.artifact,
+    coin: { flags: 0, value: 1_000_000n, branches: [compiled.root], paths: [[0]] },
+    prevTxid: x.xpiLock,
+    prevIndex: 0,
+    methodName: 'claim',
+    preimageHex: secretOf(V, x.swapId).preimageHex,
+    secretKey: key(A, 'lotus').secretKey,
+    destinationRoot: '77'.repeat(32),
+    chainId: st.binding.chainId,
+    feeParameters: { relayAtomsPerKcu: st.feeRate.atomsPerKcu, floorAtomsPerKcu: st.feeRate.floorAtomsPerKcu, dustLimitAtoms: st.dustLimitAtoms },
+  });
+  await lotus.rpc('invalidateblock', [refundBlock]);
+  await lotus.rpc('generateblock', [miner, [claimTx.rawTxHex]]);
+  await mineL(1);
+
+  const origRawTx = lotus.chronik.rawTx.bind(lotus.chronik);
+  lotus.chronik.rawTx = async (txid) => {
+    const lower = String(txid).toLowerCase();
+    const rev = claimTx.txid.match(/../g).reverse().join('');
+    if (lower === claimTx.txid || lower === rev) throw new Error('503 rawTx unavailable');
+    return origRawTx(txid);
+  };
+  try {
+    await vase.minutes(1);
+    assert.notEqual(
+      V.rec(x.swapId).state,
+      'refunded',
+      'A3b initiator reorg + silent server: our refund was replaced by another spend, and Vase stayed on "refunded"',
+    );
+    assert.ok(vase.notice().length > 0 || vase.problem().length > 0, 'A3b initiator reorg + silent server: Vase said nothing');
+  } finally {
+    lotus.chronik.rawTx = origRawTx;
+  }
+  await btc.mine(1);
+  assert.equal(await bUnspent(x.btcLock), true);
+}, FULL_RBF);
