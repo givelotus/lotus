@@ -1262,8 +1262,9 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 			return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Qualified economic source or chain history is temporarily unavailable.", nil)
 		}
 		var series economicSeries
-		if json.Unmarshal(raw, &series) != nil || !validateDurableSeries(series, o.id, obs.snapshot, rangeFrom, rangeTo, interval, rangeLimit) {
-			return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Durable chain history is not qualified at the live anchor.", nil)
+		if json.Unmarshal(raw, &series) != nil || !validateSeries(series, o.id, obs.snapshot, now, rangeFrom, rangeTo, interval, rangeLimit) ||
+			series.AsOf != series.SourceTip || !o.leadsTo(ctx, series.AsOf, obs) {
+			return oracleEnvelopeErr(http.StatusServiceUnavailable, "index_unavailable", "Durable chain history is not qualified for the live chain.", nil)
 		}
 		ds := oracleDataset{
 			revision:    series.SourceRevision,
@@ -1296,7 +1297,7 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 			}
 			if raw, err := o.readStats(ctx, "/api/v1/stats/economic?"+sq.Encode()); err == nil {
 				var series economicSeries
-				if json.Unmarshal(raw, &series) == nil && validateSeries(series, o.id, obs.snapshot, fromDay.Format(economicLayout), toDay.Format(economicLayout), "1d", 1) {
+				if json.Unmarshal(raw, &series) == nil && validateSeries(series, o.id, obs.snapshot, now, fromDay.Format(economicLayout), toDay.Format(economicLayout), "1d", 1) {
 					if series.Supply != nil {
 						statsData["supply"], statsData["rewards"] = series.Supply, series.Rewards
 						accounting["reason"] = "Supply includes block rewards that cannot be spent yet."
@@ -1500,8 +1501,24 @@ func (o *oracleService) read(ctx context.Context, route string, q url.Values, ve
 	return resp
 }
 
-func validateDurableSeries(s economicSeries, id identity, snap snapshot, from, to, interval string, limit int) bool {
-	return s.atSnapshot(snap) && validateSeries(s, id, snap, from, to, interval, limit)
+// leadsTo reports whether the chain that ends at the observed tip contains a
+// block. The history follows a new block within seconds; until then it stays
+// the complete history through the block it names, if that is still in the chain.
+func (o *oracleService) leadsTo(ctx context.Context, through anchor, obs oracleObservation) bool {
+	height, err1 := strconv.ParseUint(through.Height, 10, 64)
+	tip, err2 := strconv.ParseUint(obs.snapshot.Height, 10, 64)
+	if err1 != nil || err2 != nil || height > tip {
+		return false
+	}
+	if height == tip {
+		return through.Hash == obs.snapshot.Tip
+	}
+	if tip-height >= oracleMaxWindow {
+		return false
+	}
+	// collect verifies that each block it returns names the one before it.
+	window, err := o.collect(ctx, int(tip-height)+1)
+	return err == nil && window.token == obs.token && window.blocksAsc[0].blockID == through.Hash
 }
 
 func (s economicSeries) atSnapshot(snap snapshot) bool {
@@ -1512,13 +1529,16 @@ func (s economicSeries) atSnapshot(snap snapshot) bool {
 // validateSeries accepts a series of an earlier block too: the statistics
 // follow a new block within seconds, and values that name their own block stay
 // true meanwhile.
-func validateSeries(s economicSeries, id identity, snap snapshot, from, to, interval string, limit int) bool {
+func validateSeries(s economicSeries, id identity, snap snapshot, now time.Time, from, to, interval string, limit int) bool {
 	through, throughErr := strconv.ParseUint(s.AsOf.Height, 10, 64)
 	tip, tipErr := strconv.ParseUint(snap.Height, 10, 64)
+	// A block that came while the writer was reading takes nothing from what it
+	// published before.
+	fresh := s.Fresh || s.Availability == "source_pin_changed" && now.Sub(s.ValidatedAt) <= maxAge
 	if throughErr != nil || tipErr != nil || through > tip || s.Genesis != id.Binding.Genesis ||
 		s.SigningChain != id.Binding.ChainID || s.IndexProfile != id.Binding.IndexProfile ||
 		s.BlockOne != id.BlockOne ||
-		!s.Fresh || !s.Coverage.covers(s.AsOf.Height) ||
+		!fresh || !s.Coverage.covers(s.AsOf.Height) ||
 		s.EconomicVersion != "1" || s.DifficultyScale != "1000000000000000000" ||
 		s.From != from || s.To != to || s.Interval != interval ||
 		s.Revision == "" || s.Revision == "0" || len(s.Items) > limit {
@@ -1555,6 +1575,8 @@ func buildDurableHistoryCoverage(s economicSeries, from, to, interval string) ma
 		"reason":            reason,
 		"timestamp_from":    s.TimestampFrom,
 		"timestamp_through": s.TimestampThrough,
+		"through_height":    s.AsOf.Height,
+		"through_block_id":  s.AsOf.Hash,
 	}
 }
 
