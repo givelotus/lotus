@@ -452,6 +452,117 @@ async function verifyLeaving(page) {
   console.log(page.context().browser().browserType().name(),'leaving a page passed');
 }
 
+// The target changes, more than once, while pages are still loading: the last
+// whole page stays through all of it, and then comes the final target.
+async function verifyQuickChanges(page) {
+  const height=page.locator('.explorer-hero__height'),busy=page.locator('.explorer-loading.is-busy');
+  const watch=()=>page.evaluate(()=>{
+    const frames=globalThis.frames_=[];
+    const look=()=>{
+      if(globalThis.frames_!==frames)return;
+      const all=[...document.querySelectorAll('.explorer-hero__height')].map(el=>el.textContent.trim()).join();
+      const frame=JSON.stringify([location.pathname.split('/').at(-1).slice(0,3),all,document.querySelector('.block-transactions .tx-col-id a')?.textContent.trim().slice(0,3)??'',!!document.querySelector('.explorer-loading.is-busy')]);
+      if(frames.at(-1)!==frame)frames.push(frame);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  // Every frame shows one whole block, under its own address or with the sign.
+  const passed=async(...shown)=>{
+    await busy.waitFor({state:'detached'});
+    const frames=(await page.evaluate(async()=>{for(let i=0;i<2;i++)await new Promise(requestAnimationFrame);const all=globalThis.frames_;globalThis.frames_=null;return all;})).map(frame=>JSON.parse(frame));
+    for(const [at,block,listed,loading] of frames){
+      assert.match(block,/^#\d+$/,'Not one whole page: '+JSON.stringify(frames));
+      assert.equal(listed,block.slice(1),'Parts of two blocks: '+JSON.stringify(frames));
+      // The browser moves the address back a moment before it tells the page.
+      assert.ok(loading||at===block.slice(1)||back,'An old page without a sign: '+JSON.stringify(frames));
+    }
+    assert.deepEqual(frames.map(frame=>frame[1]).filter((block,i,all)=>block!==all[i-1]),shown);
+  };
+  let back=false;
+  const search=async text=>{
+    await page.getByRole('searchbox').fill(text);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin+'/block/'+text);
+  };
+  await page.goto(origin+'/block/997');
+  await height.getByText('#997').waitFor();
+  // Two searches in a row; the reply to the first comes last.
+  let first=hold(/by-height\/998$/),second=hold(/by-height\/999$/);
+  await watch();
+  await search('998');
+  await page.waitForTimeout(100);
+  await search('999');
+  await page.waitForTimeout(100);
+  second();
+  await height.getByText('#999').waitFor();
+  first();
+  await page.waitForTimeout(200);
+  await passed('#997','#999');
+  // Back twice, with slow replies. 998 was never on the screen.
+  first=hold(/by-height\/998$/);second=hold(/by-height\/997$/);
+  await watch();
+  back=true;
+  await page.goBack();
+  await busy.waitFor();
+  await page.waitForURL(origin+'/block/998');
+  await page.waitForTimeout(100);
+  await page.goBack();
+  await page.waitForURL(origin+'/block/997');
+  await page.waitForTimeout(100);
+  first();
+  await page.waitForTimeout(100);
+  assert.equal(await height.textContent(),'#999');
+  assert.equal(await busy.count(),1);
+  second();
+  await height.getByText('#997').waitFor();
+  await passed('#999','#997');
+  back=false;
+  // Away and back to the block still on the screen: it loads again, in place.
+  first=hold(/by-height\/998$/);
+  await watch();
+  await search('998');
+  await search('997');
+  first();
+  await passed('#997');
+  // Quick clicks on "Next block", as fast as they can be made, up to the third block.
+  await watch();
+  await page.evaluate(()=>new Promise(resolve=>{
+    const click=()=>{
+      if(document.querySelector('.explorer-hero__height')?.textContent.trim()==='#999')return resolve();
+      [...document.querySelectorAll('.explorer-hero__nav a')].find(a=>a.textContent.includes('Next block'))?.click();
+      setTimeout(click,5);
+    };
+    click();
+  }));
+  await passed('#997','#998','#999');
+  // The same while the replies are slow, and with a search between the clicks.
+  await page.goto(origin+'/block/997');
+  await height.getByText('#997').waitFor();
+  first=hold(/by-height\/998$/);second=hold(/by-height\/999$/);
+  await watch();
+  const next=page.getByRole('link',{name:'Next block'});
+  await next.click();
+  await next.click();
+  await search('999');
+  await next.click();
+  await page.waitForURL(origin+'/block/998');
+  first();
+  second();
+  await height.getByText('#998').waitFor();
+  await passed('#997','#998');
+  // To a page of another kind, and on before it has come.
+  first=hold(/\/explorer\/blocks$/);
+  await watch();
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Blocks',exact:true}).click();
+  await page.waitForURL(origin+'/blocks');
+  await search('999');
+  await height.getByText('#999').waitFor();
+  first();
+  await passed('#998','#999');
+  console.log(page.context().browser().browserType().name(),'quick changes of target passed');
+}
+
 // A restarting node makes the server refuse the stream: the page says it is
 // reconnecting, and recovers without a reload.
 async function verifyLiveRecovery(page) {
@@ -485,7 +596,7 @@ try{
       const recovery=await browser.newContext();
       try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
       const swap=await browser.newContext({viewport:{width:1280,height:500}});
-      try{await verifySwap(await swap.newPage());await verifyLeaving(await swap.newPage());}finally{await swap.close();}
+      try{await verifySwap(await swap.newPage());await verifyLeaving(await swap.newPage());await verifyQuickChanges(await swap.newPage());}finally{await swap.close();}
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{

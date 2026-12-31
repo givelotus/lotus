@@ -84,7 +84,7 @@ export function usePageLoad(source: WatchSource<string>, load: (ctx: LoadContext
 
   return {
     /**
-     * Pages end their setup with `await load.settled`: NuxtPage then keeps the
+     * Pages end their setup with `await load.settled`: app.vue then keeps the
      * page before it on the screen until this one has loaded or failed, and
      * swaps them in one go. Nothing is there to keep when the site opens, so
      * its first page shows at once.
