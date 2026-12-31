@@ -3438,17 +3438,13 @@ export async function handleCrossChainRpcRequest(
       // The answers that the user gave already, and that are not in the ledger yet: the wallet signs them.
       const answers = answersOnTheWay.get(storage ?? globalThis) ?? new Map();
       answersOnTheWay.set(storage ?? globalThis, answers);
-      /**
-       * The locks of the user for which the other side already gave this lock. It pays only once, but the secret opens
-       * all of them.
-       */
-      const locksPaidBy = ({ txid, vout }) => {
+      /** The other swaps in which coins of the user are in a lock for this secret. It opens all of them at once. */
+      const sameSecretSwaps = () => {
         const locked = listAllSwaps({ storage }).filter(hasOwnLock).map((swap) => [swap.swapId, swap]);
         return [...new Map([...answers, ...locked]).values()]
-          .filter((swap) => swap.swapId !== swapId && swap.state !== 'refunded' && swap.hashLockHex === hashLockHex
-            && swapClaims(swap).some((claim) => isSameLock(claim.counterparty, { ...counterpartyTerms, txid, vout })))
-          .map((swap) => formatChainAtoms(swap.lockChain, swap.amountAtoms));
+          .filter((swap) => swap.swapId !== swapId && swap.state !== 'refunded' && swap.hashLockHex === hashLockHex);
       };
+      const isPaidBy = (swap, lock) => swapClaims(swap).some((claim) => isSameLock(claim.counterparty, lock));
       if (!isInitiator) {
         counterpartyTerms = normalizeCounterpartyTerms(rawCounterparty);
         if (counterpartyTerms.chain === chain) {
@@ -3477,7 +3473,7 @@ export async function handleCrossChainRpcRequest(
           makeForeignClient,
           lotusChronik,
           lotusHtlcHandler,
-          isFree: (utxo) => locksPaidBy(utxo).length === 0,
+          isFree: ({ txid, vout }) => !sameSecretSwaps().some((swap) => isPaidBy(swap, { ...counterpartyTerms, txid, vout })),
         });
 
         // 3. Check responderLock step deadline against the responder chain's lock clock (MTP).
@@ -3556,18 +3552,22 @@ export async function handleCrossChainRpcRequest(
         vout: verifiedCounterparty?.utxo?.vout ?? counterpartyTerms.vout ?? 0,
       };
       const approveLock = async (details) => {
-        const readPaid = () => (theirLock ? locksPaidBy(theirLock).join(' and ') : '');
-        let alreadyPaysFor;
-        // Another question about the same lock can be open at the same time. When its answer came first, this one asks again.
+        // What the user locked for this secret already, unless Vase knows that another lock of the other side pays for it.
+        // It knows none for a swap that the user started, before they claim: the lock of this question can be the only one.
+        const readLocked = () => sameSecretSwaps()
+          .filter((swap) => !theirLock || swapClaims(swap).length === 0 || isPaidBy(swap, theirLock))
+          .map((swap) => formatChainAtoms(swap.lockChain, swap.amountAtoms)).join(' and ');
+        let alreadyLocked;
+        // Another question for the same secret can be open at the same time. When its answer came first, this one asks again.
         do {
-          alreadyPaysFor = readPaid();
-          await requireCrossChainApproval(alreadyPaysFor ? { ...details, counterparty: { ...details.counterparty, alreadyPaysFor } } : details);
+          alreadyLocked = readLocked();
+          await requireCrossChainApproval(alreadyLocked ? { ...details, alreadyLocked } : details);
           // The user can have answered another question about this swap meanwhile: its secret can be public by now.
           const now = getSwapRecord(swapId, { storage });
           if (answers.has(swapId) || (now && (!isInitiator || now.state !== 'created' || now.lockTxid))) {
             throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
           }
-        } while (readPaid() !== alreadyPaysFor);
+        } while (readLocked() !== alreadyLocked);
         answers.set(swapId, { swapId, hashLockHex, lockChain: chain, amountAtoms, counterparty: theirLock });
         endAnswer = () => answers.delete(swapId);
       };

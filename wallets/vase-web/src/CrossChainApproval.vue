@@ -21,6 +21,8 @@ const props = defineProps({
   coinSafeUntilUnix: { type: Number, default: null },
   // What it costs now to take these coins back: see `costOf` in cross-chain-rpc.js. `counterparty.claimCost` is the same for the other coins.
   refundCost: { type: Object, default: null },
+  // What the user locked for the same secret in other swaps: see `approveLock` in cross-chain-rpc.js.
+  alreadyLocked: { type: String, default: '' },
   initiatorRefundTimeUnix: { type: Number, default: null },
   responderRefundTimeUnix: { type: Number, default: null },
   destinationAddress: { type: String, default: '' },
@@ -187,6 +189,10 @@ const timelockMarginText = computed(() => {
 
       <div class="cc-card" data-testid="cross-chain-counterparty-card">
         <h3>Counterparty leg</h3>
+        <p v-if="alreadyLocked" role="alert" class="small error" data-testid="cross-chain-already-locked">
+          You locked {{ alreadyLocked }} with the same secret already, in another swap.
+          The other side can take that and your {{ amountFormatted }}, and you may be paid only once.
+        </p>
         <template v-if="counterparty">
           <div class="cc-meta-row">
             <span class="muted">Status</span>
@@ -209,10 +215,6 @@ const timelockMarginText = computed(() => {
           <p v-else-if="claimCost?.isDear" role="alert" class="small error" data-testid="cross-chain-claim-dear">
             To get these coins costs {{ claimCost.feeFormatted }} at the network fee of now, and they are {{ counterparty.amountFormatted }}.
             If fees stay so high, you get little or nothing for your {{ amountFormatted }}.
-          </p>
-          <p v-if="counterparty.alreadyPaysFor" role="alert" class="small error" data-testid="cross-chain-pays-already">
-            You get these {{ counterparty.amountFormatted }} only once, and you locked {{ counterparty.alreadyPaysFor }} for them already, in another swap.
-            The other side can take that and your {{ amountFormatted }}, and you still get only {{ counterparty.amountFormatted }}.
           </p>
           <div class="cc-meta-row">
             <span class="muted">Counterparty chain</span>

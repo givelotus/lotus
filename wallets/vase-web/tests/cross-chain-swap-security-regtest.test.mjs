@@ -6959,7 +6959,7 @@ async function oneLockForTwoSwaps(env, lockChain, { isNamed = true, locks = 1 } 
     },
   };
 }
-const paidAlready = ({ V }) => V.approvals.map(({ counterparty }) => counterparty?.alreadyPaysFor ?? null);
+const paidAlready = ({ V }) => V.approvals.map(({ alreadyLocked }) => alreadyLocked ?? null);
 
 for (const [name, lockChain, ours] of [['BTC', 'bitcoin', '1 XPI'], ['XPI', 'lotus', '0.001 BTC']]) {
   swapTest(`A3b: Vase says when the ${name} lock of the other side already pays for another swap`, async (env) => {
@@ -6972,7 +6972,7 @@ for (const [name, lockChain, ours] of [['BTC', 'bitcoin', '1 XPI'], ['XPI', 'lot
     assert.deepEqual(paidAlready(env), [null, ours], `A3b one lock for two swaps: the other side can take ${ours} twice for one ${name} lock, and the approval only says that the lock is verified`);
 
     // A user who reads that and says no loses nothing.
-    const no = await x.answer(`${x.ids[1]}-3`, { approve: async (d) => { V.approvals.push(d); return { approved: !d.counterparty.alreadyPaysFor }; } });
+    const no = await x.answer(`${x.ids[1]}-3`, { approve: async (d) => { V.approvals.push(d); return { approved: !d.alreadyLocked }; } });
     assert.equal(no.error?.code, 'user_rejected');
     assert.equal(paidAlready(env).at(-1), `${ours} and ${ours}`);
   });
@@ -7021,4 +7021,85 @@ swapTest('A3b: a lock of the other side is free again when the first answer of t
   assert.equal(V.rec(x.ids[0]).state, 'refunded');
   accepted(await x.answer(x.ids[1], {}, x.TB + DAY));
   assert.equal(paidAlready(env).at(-1), null, 'the coins of the first answer are back');
+});
+
+/**
+ * The site asks for two locks of 1 `ours` with the secret of the user, in the swap that they started and in an answer,
+ * and the other side has one lock for both. Then the user claims that one, and the other side takes both of ours.
+ */
+async function ownSecretTwice(env, ours, { startsFirst = true, before = async () => {} } = {}) {
+  const { A, V, U, btc, now, prep, lockT, cp, mineL, lUnspent, bUnspent, rawLotusSpend, secretOf } = env;
+  const TA = (await now()) + 9 * DAY;
+  const [TB, TC] = [TA - 3 * DAY, TA - 6 * DAY];
+  const [theirs, key, theirKey, amount, theirAmount] = ours === 'lotus' ? ['bitcoin', 'xpi', 'btc', 1_000_000, 100_000] : ['lotus', 'btc', 'xpi', 100_000, 1_000_000];
+  const { swapId, hashLockHex: H } = await prep(V, theirs);
+  const keys = { hashLockHex: H, recipientPubkeyHex: V[theirKey], senderPubkeyHex: A[theirKey], refundTimeUnix: TB };
+  let lockId;
+  if (theirs === 'bitcoin') {
+    const { address } = U.deriveHtlcContract({ chain: 'bitcoin', network: 'regtest', ...keys });
+    const txid = await btc.fundAddress(address, theirAmount / 1e8);
+    lockId = `${txid}:${(await btc.rpc('getrawtransaction', [txid, true])).vout.findIndex((o) => o.scriptPubKey.address === address)}`;
+  } else {
+    await A.wallet.sync();
+    lockId = `${(await A.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: BigInt(theirAmount), root: U.compileLotusHtlcContract(keys).root }], broadcast: true })).txid}:0`;
+  }
+  await btc.mine(6);
+  await mineL(8);
+  const terms = cp(theirs, H, theirAmount, TB, A[theirKey], V[theirKey], lockId);
+  const questions = [
+    [TA, { ...lockT(swapId, ours, H, amount, TA, A[key]), responderRefundTimeUnix: TB, responderChain: theirs }],
+    [TC, { ...lockT(`${swapId}-2`, ours, H, amount, TC, A[key]), counterparty: terms }],
+  ];
+  if (!startsFirst) questions.reverse();
+  const locks = [];
+  for (const [refundAt, question] of questions) {
+    if (locks.length > 0) await before();
+    await V.wallet.sync();
+    locks.push([refundAt, accepted(await V.call('lotus_htlcCreateLock', question)).txid]);
+    await mineL(1);
+    await btc.mine(1);
+  }
+  accepted(await V.call('lotus_htlcClaim', { swapId, chain: theirs, hashLockHex: H, counterparty: terms }));
+  const { preimageHex } = secretOf(V, swapId);
+  for (const [refundAt, txid] of locks) {
+    if (ours === 'lotus') await rawLotusSpend(A, cp('lotus', H, amount, refundAt, V.xpi, A.xpi), txid, amount, 'claim', preimageHex);
+    else await sendBtc(env, btcSpendOfThief(env, { txid, sats: amount, script: btcHtlc(env, H, V, A, refundAt).redeemScript, preimageHex }));
+  }
+  await btc.mine(1);
+  await mineL(1);
+  const isThere = ours === 'lotus' ? lUnspent : bUnspent;
+  for (const [, txid] of locks) assert.equal(await isThere(txid), false, 'the attack: the other side has both locks');
+  return paidAlready(env).slice(0, 2);
+}
+
+for (const [ours, amount, theirs] of [['lotus', '1 XPI', '0.001 BTC'], ['bitcoin', '0.001 BTC', '1 XPI']]) {
+  swapTest(`A3b: Vase says when the user, who started a swap with ${amount}, locks ${amount} for the same secret again`, async (env) => {
+    assert.deepEqual(await ownSecretTwice(env, ours), [null, amount], `A3b own secret: the other side took ${amount} twice for one lock of ${theirs}, and no approval says so`);
+  });
+}
+
+swapTest('A3b: Vase says when the user starts a swap with a secret for which they locked XPI already', async (env) => {
+  assert.deepEqual(await ownSecretTwice(env, 'lotus', { startsFirst: false }), [null, '1 XPI'], 'A3b own secret, answered first: the other side took 1 XPI twice for one lock of 0.001 BTC, and no approval says so');
+});
+
+swapTest('A3b: another device of the user knows that they locked XPI for the same secret already', async (env) => {
+  const before = () => openSecondDevice(env, env.V);
+  assert.deepEqual(await ownSecretTwice(env, 'lotus', { before }), [null, '1 XPI'], 'A3b own secret, second device: the other side took 1 XPI twice for one lock of 0.001 BTC, and no approval says so');
+});
+
+swapTest('A3b: a second lock with the same secret has no warning when the first one is paid for', async (env) => {
+  const { A, V, btc, lMined, lockT, bUnspent } = env;
+  const x = await userStarts(env);
+  accepted(await x.claim());
+  await btc.mine(1);
+  const more = await anotherLock(env, x, 100_000);
+  await V.wallet.sync();
+  const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(`${x.swapId}-2`, 'lotus', x.H, 1_000_000, x.TB - DAY, A.xpi), counterparty: { ...x.terms, lockId: `${more.txid}:${more.vout}` } }));
+  assert.equal(await lMined(ours.txid), true);
+  assert.equal(V.approvals.at(-1).alreadyLocked, undefined, 'each lock of the other side pays for one of ours');
+  await env.rawLotusSpend(A, env.cp('lotus', x.H, 1_000_000, x.TB - DAY, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', env.secretOf(V, x.swapId).preimageHex);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await btc.mine(1);
+  assert.equal(await bUnspent(more.txid, more.vout), false);
 });
