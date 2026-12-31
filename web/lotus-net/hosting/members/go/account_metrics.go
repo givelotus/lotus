@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"log"
@@ -19,6 +20,19 @@ import (
 // name, email, address or account id leaves the database.
 
 const accountMetricsEvery = time.Minute
+
+//go:embed migrations/023_login_days.sql
+var loginDaysMigration string
+
+// retentionCohort pairs each week after joining with the accounts it can be
+// judged for: verified, not the team's, with the whole week over and all of it
+// since sign-in days have been recorded. Week 1 is days 7 to 13 after joining.
+const retentionCohort = ` FROM generate_series(1, 12) w
+		CROSS JOIN (SELECT min(day) AS day FROM citizens.login_days WHERE NOT backfilled) started
+		JOIN (SELECT id, (created_at AT TIME ZONE 'UTC')::date AS joined FROM citizens.accounts
+			WHERE email_verified_at IS NOT NULL AND id NOT IN (SELECT account_id FROM citizens.team_accounts)) a
+			ON a.joined + 7*w >= started.day AND a.joined + 7*w + 6 < (now() AT TIME ZONE 'UTC')::date
+		GROUP BY w`
 
 // accountMetric is one gauge. The query returns one row per label value, as
 // (label, count), or a single count when label is empty.
@@ -40,6 +54,11 @@ var accountMetrics = []accountMetric{
 		`SELECT count(DISTINCT account_id) FROM citizens.sessions WHERE expires_at > now()`},
 	{"sign_ins_last_day", "Accounts that signed in during the last day and have not signed out.", "",
 		`SELECT count(DISTINCT account_id) FROM citizens.sessions WHERE created_at > now() - interval '1 day' AND expires_at > now()`},
+	{"retention_accounts", "Accounts old enough to have come back in each week after joining.", "week",
+		`SELECT to_char(w, 'FM00'), count(*)` + retentionCohort},
+	{"retention_returned", "Those of retention_accounts that signed in during that week.", "week",
+		`SELECT to_char(w, 'FM00'), count(*) FILTER (WHERE EXISTS (SELECT FROM citizens.login_days l
+			WHERE l.account_id = a.id AND l.day BETWEEN a.joined + 7*w AND a.joined + 7*w + 6))` + retentionCohort},
 	{"vase_accounts", "Accounts that sign in with a Vase wallet.", "",
 		`SELECT count(DISTINCT account_id) FROM citizens.vase_identities`},
 	{"wallet_link_accounts", "Accounts with a linked wallet address, by network.", "network",

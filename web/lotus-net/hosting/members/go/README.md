@@ -19,6 +19,24 @@ totals for the usage dashboard: accounts, sign-ups per day, sign-ins and how
 many accounts use each feature. It never reports a name, email, address or
 account id. Do not add this port to a Service or public route.
 
+Migration 023 keeps the UTC days on which each account signed in
+(`citizens.login_days`), because a new sign-in deletes the earlier sessions.
+A trigger on `citizens.sessions` fills it, so every way of signing in counts
+and a new one needs no code. Deleting an account deletes its days. The privacy
+page says that these days are recorded: keep the two in step.
+
+`citizens_retention_returned` over `citizens_retention_accounts` is the share
+of accounts that came back in each week after joining. Only whole weeks since
+recording began count. Days recovered from before then are marked `backfilled`
+and are incomplete. A sign-in lasts 7 days, so someone who visits daily signs in
+every 7 to 8 days and can, after several weeks, miss a week: the share is
+slightly low. To leave out the accounts of the team and of tests,
+add them as the schema owner:
+
+```sql
+INSERT INTO citizens.team_accounts SELECT id FROM citizens.accounts WHERE email IN ('...');
+```
+
 ## Private signup review
 
 Point `DATABASE_URL` to a **disposable** PostgreSQL database over an absolute
