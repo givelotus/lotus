@@ -680,25 +680,27 @@ export type ContractCallTradePreview =
 </tr>
 <tr>
 <td><code>lotus_htlcClaim</code></td>
-<td><code>{ swapId, chain, caip2, lockId, hashLockHex, preimageHex?, recipientAddress?, broadcast? }</code></td>
+<td><code>{ swapId, chain, caip2, lockId, hashLockHex, counterparty, preimageHex?, recipientAddress?, broadcast? }</code></td>
 <td>claim receipt, without a preimage</td>
 </tr>
 <tr>
 <td><code>lotus_htlcRefund</code></td>
-<td><code>{ swapId, chain, caip2, lockId, refundAddress?, broadcast? }</code></td>
+<td><code>{ swapId, chain, caip2, lockId, terms?, refundAddress?, broadcast? }</code>; <code>terms</code> is the user's own lock, for a wallet that lost its record</td>
 <td>refund receipt</td>
 </tr>
 <tr>
 <td><code>lotus_htlcGetStatus</code></td>
 <td><code>{ swapId, chain, caip2, lockId }</code></td>
-<td>lock state, confirmations, the preimage once revealed on chain</td>
+<td>lock state, confirmations of the lock, <code>spendConfirmed</code>, the preimage once revealed on chain</td>
 </tr>
 </tbody></table></div>
 <ul>
 <li><strong>The wallet chooses the swap id.</strong> It is random and kept in the wallet's swap ledger and backup. The page never supplies it; it passes the returned id back in later calls, and the wallet refuses an id it did not issue or has used.</li>
 <li><strong>The page never receives the preimage.</strong> The wallet generates and keeps it. There is no way to ask for it, and the SDK refuses a prepare result that carries one. In a claim, the initiator omits <code>preimageHex</code>; the responder passes the value it read from the initiator's claim on chain.</li>
+<li><strong>A page has to know the swap keys of both sides on both chains</strong>, from <code>lotus_getMultiChainAccounts</code> of each wallet; an address is only a hash of a key. A lock needs <code>terms.recipientPubkeyHex</code>. A claim needs <code>counterparty</code>, the terms of the lock to claim: <code>{ chain, hashLockHex, amountAtoms, senderPubkeyHex, recipientPubkeyHex, refundTimeUnix, lockId? }</code>. The wallet finds that lock by itself, so the page may offer the claim before it has seen the lock; without the terms the wallet refuses, and the user can only wait for the refund. The initiator's lock also carries <code>terms.responderChain</code> and <code>terms.responderRefundTimeUnix</code> (<code>T_B</code>), or the wallet cannot tell its user until when to claim, and <code>terms.counterpartyAmountAtoms</code>, the amount of the other lock, or the wallet cannot warn that a claim of so little costs more than it brings, or can never be sent.</li>
+<li><strong><code>claimed</code> and <code>refunded</code> are not final by themselves.</strong> The state is reported as soon as the spend is sent; <code>spendConfirmed</code> is true once it is in a block. A page may call a swap finished for its user only when the lock that pays <em>that user</em> is spent with <code>spendConfirmed: true</code>: the counterparty's lock for a claim, the user's own lock for a refund. That the other side was paid proves nothing. Nor does the secret in the spend: once it is public, the counterparty can put it in the refund of their own lock. Only the method that the spend called tells a claim from a refund.</li>
 <li><strong>One HTLC rule.</strong> The hash is single SHA-256 over a preimage of exactly 32 bytes, enforced in script on every chain (<code>OP_SIZE 32 OP_EQUALVERIFY</code> on Bitcoin-family chains, <code>buildBitcoinFamilyHtlcScript</code>). Refund is by Unix time (at least <code>500000000</code>). <code>T_A - T_B</code> must be at least the margin, 14,400 seconds or more for slow chain pairs.</li>
-<li><strong>Confirmation depth.</strong> Before it locks or claims, each wallet checks on its own connection that the counterparty's lock is unspent, has the agreed address and value, and has reached the depth of <code>HTLC_CHAIN_DEPTHS</code>. A lock seen only in the mempool does not count. On Lotus a lock in a finalized block also counts.</li>
+<li><strong>Confirmation depth.</strong> Before it locks or claims, each wallet checks on its own connection that the counterparty's lock is unspent, has the agreed address and value, and has reached the depth of <code>HTLC_CHAIN_DEPTHS</code>. A lock seen only in the mempool does not count. On Lotus a lock in a finalized block also counts. Anyone can send more coins of that value to the lock, on the same terms, so one coin that passes every check is enough: a newer one, or one that cannot be spent yet, never makes the wallet refuse.</li>
 </ul>
 <div class="table-wrap"><table><thead><tr>
 <th>Chain</th>
@@ -812,7 +814,7 @@ export type WalletAuthenticateResponse = {
     issuedAt: string;         // echoed RFC 3339 timestamp
     expiresAt: string;        // echoed RFC 3339 timestamp
     action: WalletAuthenticateAction; // resolved action (default &quot;login&quot;)
-    chainAddresses?: Record&lt;string, string&gt;; // caip2 -&gt; address, iff requestedChains approved; not covered by the signature
+    chainAddresses?: Record&lt;string, string&gt;; // caip2 -&gt; address, iff requestedChains approved; covered by the signature
     customerInfo?: CustomerInfoPayload;      // iff requestedCustomerInfo approved
   };
 };</code></pre>
@@ -824,6 +826,9 @@ nonce:&lt;nonce&gt;
 issuedAt:&lt;issuedAt&gt;
 expiresAt:&lt;expiresAt&gt;
 action:&lt;action&gt;</code></pre>
+<p>When <code>chainAddresses</code> is present (1 to 16 entries), both signer and verifier append one line per entry sorted by CAIP-2 key in ascending ASCII byte order:</p>
+<pre><code class="language-text">chainAddress:&lt;caip2&gt;=&lt;address&gt;</code></pre>
+<p>When <code>chainAddresses</code> is omitted, no <code>chainAddress:</code> lines are appended.</p>
 <p>The 32-byte signing digest is the BIP-340 tagged hash with tag <code>&quot;browser-connect-auth/1&quot;</code>:</p>
 <pre><code class="language-text">tag_hash         = SHA256(UTF8(&quot;browser-connect-auth/1&quot;))
 challenge_digest = SHA256(tag_hash || tag_hash || UTF8(canonicalChallenge))</code></pre>
@@ -832,7 +837,7 @@ challenge_digest = SHA256(tag_hash || tag_hash || UTF8(canonicalChallenge))</cod
 <ol>
 <li><strong>Unspoofable origin binding</strong>: Over <code>MessagePort</code>, the wallet MUST use the browser-verified <code>window.location.origin</code> attached by the <code>ISOLATED</code> content script and ignore any origin claim from page JavaScript.</li>
 <li><strong>Freshness and entropy</strong>: Wallets MUST reject requests where <code>nonce</code> has fewer than 128 bits of entropy, <code>expiresAt &lt;= issuedAt</code>, or <code>now &gt; expiresAt</code>. Relying parties MUST generate single-use nonces, consume them on verification, and verify <code>origin</code>, <code>expiresAt</code>, and <code>bip340_verify(pubkey, challenge_digest, signature)</code>.</li>
-<li><strong>Optional chain addresses and customer info</strong>: If <code>requestedChains</code> or <code>requestedCustomerInfo</code> are present, the wallet MUST display them in the same approval prompt. <code>chainAddresses</code> and <code>customerInfo</code> are supplied by the wallet and are not covered by the BIP-340 challenge signature; a relying party treats them as unauthenticated. <code>customerInfo</code> follows the same off-chain privacy invariants as <code>wallet_fulfillIntent</code>.</li>
+<li><strong>Optional chain addresses and customer info</strong>: If <code>requestedChains</code> or <code>requestedCustomerInfo</code> are present, the wallet MUST display them in the same approval prompt. <code>chainAddresses</code> is canonically included in the <code>browser-connect-auth/1</code> signed challenge (sorted by CAIP-2 key as <code>chainAddress:&lt;caip2&gt;=&lt;address&gt;</code> lines) so any post-signing edit, addition, or removal fails BIP-340 verification. However, a signed <code>chainAddresses</code> entry is only a <strong>claim by the sign-in key</strong> (<code>pubkey</code>), <strong>NOT</strong> cryptographic proof that the signer owns or controls the private key for that address (any sign-in key can sign any address string; relying parties that require proof of address ownership MUST verify a separate signature from that address's own key). <code>customerInfo</code> is supplied by the wallet outside the BIP-340 challenge signature and follows the same off-chain privacy invariants as <code>wallet_fulfillIntent</code>.</li>
 </ol>
 <h3 id="authentication-session-lifecycle">Authentication session lifecycle</h3>
 <p>Relying parties (RPs) and wallets follow a deterministic state machine that decouples server-side authentication sessions from wallet availability:</p>
@@ -922,6 +927,34 @@ action:login
 challenge_digest      = dea092c32ade201e1d0406e345bfa4e358c9230e7a45a3d97f48e9d19eda51e6
 aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
 signature (64 bytes)  = b48f6341eb49ee75b823f36ed396cc4e0695b313c7f272016bd460f063405f726992242034ba8bd8570db3678411ff6d6fed06fad16be6962e999b9f043f5ce3</code></pre>
+<h4 id="vector-3-64-byte-bip-39-master-seed-with-canonical-chainaddresses">Vector 3: 64-byte BIP-39 master seed with canonical <code>chainAddresses</code></h4>
+<p>Machine-readable vectors live in <code>sdk/typescript/browser-connect/vectors/auth.json</code>. Entries are sorted by CAIP-2 key in ascending ASCII byte order regardless of JSON key insertion order:</p>
+<pre><code class="language-text">seed (64 bytes hex)   = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+origin                = https://lotus.net
+index                 = 0
+derivation_path       = m/13&#x27;/2057342934&#x27;/2109982340&#x27;/2052321508&#x27;/1513634846&#x27;
+privkey (test only)   = 6e9935fdabc0e86ef493979b3466a0e68c3ee8b1625bf84b4e985c512c7c8919
+pubkey (BIP-340 x)    = 879b1e70626977cf301ad180701d88b6a93e6bc23ba9ee3cb578b262fb5a931a
+
+nonce                 = 0123456789abcdef0123456789abcdef
+issuedAt              = 2026-12-08T00:00:00Z
+expiresAt             = 2026-12-08T00:05:00Z
+action                = login
+chainAddresses        = { &quot;eip155:1&quot;: &quot;0x000000000000000000000000000000000000dEaD&quot;, &quot;bip122:00000000000079514549e150a0954d63&quot;: &quot;lotus_16PSJMStv9sve3DfhDpiwUCa7RtqkyNBoS8RjFZSt&quot; }
+
+canonical_challenge   =
+browser-connect-auth/1
+origin:https://lotus.net
+nonce:0123456789abcdef0123456789abcdef
+issuedAt:2026-12-08T00:00:00Z
+expiresAt:2026-12-08T00:05:00Z
+action:login
+chainAddress:bip122:00000000000079514549e150a0954d63=lotus_16PSJMStv9sve3DfhDpiwUCa7RtqkyNBoS8RjFZSt
+chainAddress:eip155:1=0x000000000000000000000000000000000000dEaD
+
+challenge_digest      = 22eecb8ed6cfa026ea5878e746335ad96e666a8875728d693f8fa30c97f11333
+aux_rand (32 bytes)   = 0000000000000000000000000000000000000000000000000000000000000000
+signature (64 bytes)  = 908b13806a6a24a0862be4991fd6b29923cd07057df263cd125f3ec5bb28657d3c1068ab1354307d2617c09f886de13ebf4f60642cd40b8a23a9f8acd80a4e06</code></pre>
 <h2 id="mobile-universal-links-deep-links-and-callback-transport">Mobile Universal Links, Deep Links, and Callback Transport</h2>
 <p>This section normatively specifies how web applications, native mobile wallets, and Progressive Web App (PWA) wallets execute <code>browser-connect/1</code> authentication, payout-address return, payment fulfillment, and device pairing when no browser extension is present (such as mobile Safari without an enabled extension, iOS in-app browsers, or Android Chrome).</p>
 <p>The key words <strong>MUST</strong>, <strong>MUST NOT</strong>, <strong>REQUIRED</strong>, <strong>SHALL</strong>, <strong>SHALL NOT</strong>, <strong>SHOULD</strong>, <strong>SHOULD NOT</strong>, <strong>RECOMMENDED</strong>, <strong>MAY</strong>, and <strong>OPTIONAL</strong> in this section are to be interpreted as described in <a href="#references">RFC 2119</a>.</p>

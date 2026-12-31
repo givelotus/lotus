@@ -88,9 +88,11 @@ import {
   extractPreimageFromLotusWire,
   extractPreimageFromTx,
   fetchLotusOutputRecord,
+  foreignMoveCost,
   htlcOfScript,
   inspectLotusHtlcLock,
   lotusCoinSafeUntil,
+  lotusMoveCost,
   paysLotusLock,
   isLotusCoinOf,
   readWaitingLotusInputs,
@@ -3658,6 +3660,34 @@ export async function handleCrossChainRpcRequest(
               refundTimeUnix: responderRefundTimeUnix,
             }
           : null;
+      /**
+       * What the claim or refund (`methodName`) of a lock costs at the fees of now, for the approval: a small lock can
+       * be worth less than that, and then its coins never reach the user. Null when a server does not tell in time:
+       * that does not stop the lock.
+       */
+      const costOf = async (methodName, { chain: on, amountAtoms: amount, ...terms }) => {
+        let cost = null;
+        await endsInTime(storage ?? globalThis, `${swapId} cost ${methodName}`, 10_000, async () => {
+          if (on === 'lotus') {
+            const compiled = compileLotusHtlcContract({ ...terms, hashLockHex });
+            const status = await (await getLotusChronik()).status();
+            cost = lotusMoveCost({ status, compiled, methodName, refundTimeUnix: terms.refundTimeUnix, amountAtoms: amount });
+          } else {
+            const feeRateSatPerVbyte = await makeForeignClient(on).getFeeRate({ isUrgent: true });
+            cost = foreignMoveCost({ chain: on, network: walletNetwork, txKind: methodName, amountSats: amount, feeRateSatPerVbyte });
+          }
+        }).catch(() => {});
+        return cost && { ...cost, feeAtoms: cost.feeAtoms.toString(), feeFormatted: formatChainAtoms(on, cost.feeAtoms) };
+      };
+      const [refundCost, claimCost] = await Promise.all([
+        costOf('refund', { chain, amountAtoms, recipientPubkeyHex, senderPubkeyHex, refundTimeUnix }),
+        // The keys of a lock that is not there yet are not known: any keys give the same size.
+        approvalCounterparty && costOf('claim', {
+          recipientPubkeyHex: senderPubkeyHex, senderPubkeyHex: recipientPubkeyHex, refundTimeUnix,
+          ...counterpartyTerms, chain: approvalCounterparty.chain, amountAtoms: approvalCounterparty.amountAtoms,
+        }),
+      ]);
+      if (approvalCounterparty) approvalCounterparty.claimCost = claimCost;
 
       if (chain === 'lotus') {
         const compiled = compileLotusHtlcContract({
@@ -3689,6 +3719,7 @@ export async function handleCrossChainRpcRequest(
           amountAtoms: amountAtoms.toString(),
           amountFormatted: formatChainAtoms(chain, amountAtoms),
           coinSafeUntilUnix: safeUntil !== null && safeUntil < refundTimeUnix ? safeUntil : null,
+          refundCost,
           feeAtoms: null,
           feeFormatted: 'Network fee (wallet-computed)',
           hashLockHex,
@@ -3806,6 +3837,7 @@ export async function handleCrossChainRpcRequest(
           amountFormatted: formatChainAtoms(chain, amountAtoms),
           feeAtoms: feeSats.toString(),
           feeFormatted: formatChainAtoms(chain, feeSats),
+          refundCost,
           hashLockHex,
           refundTimeUnix,
           initiatorRefundTimeUnix,

@@ -6830,3 +6830,99 @@ for (const [item, name, loss, start] of [
     assert.equal(V.rec(x.swapId).state, name === 'our refund' ? 'refunded' : 'claimed');
   }, FULL_RBF);
 }
+
+/** The user answers the XPI of the other side with a lock of `sats`. */
+async function userAnswersWithBtc(env, sats, atoms = 1_000_000) {
+  const { A, V, btc, now, prep, lockT, cp, lMined, mineL } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'lotus');
+  await A.wallet.sync();
+  const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, atoms, TA, V.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' }));
+  assert.equal(await lMined(theirs.txid), true);
+  await mineL(8);
+  const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoin', H, sats, TB, A.btc), counterparty: cp('lotus', H, atoms, TA, A.xpi, V.xpi, theirs.lockId) }));
+  await btc.mine(6);
+  return { swapId, H, TA, TB, xpiLock: theirs.txid, btcLock: ours.txid };
+}
+
+swapTest('A3b: a BTC lock of 700 sats, which a claim can still move, is claimed', async (env) => {
+  const { V, btc } = env;
+  btc.state.feeRate = 1;
+  const x = await userAnswersWithXpi(env, { sats: 700, atoms: 100_000_000 });
+  await x.takesOurs();
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  await emptyBlocksUntil(env, x.TA + 61);
+  const theirs = await sendBtc(env, x.refund(154));
+  await btc.mine(1);
+  assert.equal(await isMined(env, theirs), false, 'A3b small BTC lock: the other side has our 100 XPI and their 700 sats back');
+  assert.equal(V.approvals.at(-1).counterparty.claimCost.never, false);
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+}, FULL_RBF);
+
+swapTest('A3a: our BTC lock of 700 sats, which a refund can still move, comes back', async (env) => {
+  const { V, btc, bUnspent } = env;
+  btc.state.feeRate = 1;
+  const x = await userAnswersWithBtc(env, 700);
+  await emptyBlocksUntil(env, x.TB + 61);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await btc.mine(1);
+  await vase.minutes(1);
+  assert.equal(await bUnspent(x.btcLock), false, 'A3a small BTC lock: our 700 sats stay in the lock for ever');
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+}, FULL_RBF);
+
+swapTest('A3b: before a lock Vase says that the coins of the other side are too few to reach the user, or cost more than they are worth', async (env) => {
+  const { V, btc } = env;
+  const costs = async (feeRate, answer) => {
+    btc.state.feeRate = feeRate;
+    await answer();
+    const { counterparty, refundCost } = V.approvals.at(-1);
+    return { claim: counterparty.claimCost, refund: refundCost };
+  };
+  const small = await costs(1, () => userAnswersWithXpi(env, { sats: 600 }));
+  assert.equal(small.claim?.never, true, 'A3b small BTC lock: no claim can ever move the 600 sats, and the approval does not say so');
+  assert.equal(small.refund.never, false);
+  const dear = await costs(400, () => userAnswersWithXpi(env, { sats: 5_000 }));
+  assert.deepEqual([dear.claim.never, dear.claim.isDear, dear.claim.feeFormatted], [false, true, '0.00078 BTC']);
+  const few = await costs(1, () => userAnswersWithBtc(env, 600, 20_000));
+  assert.equal(few.claim?.never, true, 'A3b small XPI lock: no claim can ever move the 20,000 atoms, and the approval does not say so');
+  assert.equal(few.refund.never, true, 'A3a small BTC lock: no refund can ever move the 600 sats, and the approval does not say so');
+  const fine = await costs(1, () => userAnswersWithBtc(env, 100_000, 60_000));
+  assert.deepEqual([fine.claim.never, fine.refund.never, fine.refund.isDear], [false, false, false]);
+});
+
+swapTest('A3b: when Lotus blocks are full, Vase says before a lock that the XPI of the other side costs more than it is worth', async (env) => {
+  await fillBlocks(env);
+  await userAnswersWithBtc(env, 100_000, 5_000_000);
+  const { claimCost } = env.V.approvals.at(-1).counterparty;
+  assert.equal(claimCost?.isDear, true, 'A3b full blocks: the claim of 5 XPI costs more than 5 XPI, and the approval does not say so');
+  assert.equal(claimCost.never, false, 'the blocks do not stay full');
+}, FULL_BLOCKS);
+
+swapTest('A3b: Vase tells the user who starts a swap that the coins of the other side are too few to reach them', async (env) => {
+  const { A, V, btc, now, prep, lockT } = env;
+  btc.state.feeRate = 1;
+  const TA = (await now()) + 6 * DAY;
+  const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+  await V.wallet.sync();
+  accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TA - 3 * DAY, responderChain: 'bitcoin', counterpartyAmountAtoms: '600' }));
+  const { counterparty, refundCost } = V.approvals.at(-1);
+  assert.equal(counterparty.claimCost?.never, true, 'A3b small BTC lock: the user who starts can never claim the 600 sats, and the approval does not say so');
+  assert.equal(refundCost.never, false);
+});
+
+swapTest('A3b: the user who started a swap gets their 700 sats', async (env) => {
+  const { V, btc, bUnspent } = env;
+  btc.state.feeRate = 1;
+  const x = await userStarts(env, { sats: 700 });
+  const claim = await x.claim();
+  await btc.mine(1);
+  assert.equal(await bUnspent(x.btcLock), false, `A3b small BTC lock: Vase refuses the claim of the 700 sats after the user locked 1 XPI: ${claim.error?.message}`);
+  await openVase(env, V).minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+}, FULL_RBF);

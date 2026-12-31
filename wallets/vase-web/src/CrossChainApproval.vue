@@ -19,6 +19,8 @@ const props = defineProps({
   refundTimeUnix: { type: Number, default: null },
   // Set only when a Lotus coin can expire before `refundTimeUnix`: from here on anyone may be able to take it.
   coinSafeUntilUnix: { type: Number, default: null },
+  // What it costs now to take these coins back: see `costOf` in cross-chain-rpc.js. `counterparty.claimCost` is the same for the other coins.
+  refundCost: { type: Object, default: null },
   initiatorRefundTimeUnix: { type: Number, default: null },
   responderRefundTimeUnix: { type: Number, default: null },
   destinationAddress: { type: String, default: '' },
@@ -94,6 +96,8 @@ function formatPlainEnglishDurationFromNow(unixSeconds) {
   return `in about ${years} ${years === '1' ? 'year' : 'years'}`;
 }
 
+const claimCost = computed(() => (props.kind === 'lock' ? props.counterparty?.claimCost : null));
+
 const plainRefundDate = computed(() => formatPlainEnglishDate(props.refundTimeUnix));
 const plainCoinSafeUntil = computed(() => formatPlainEnglishDate(props.coinSafeUntilUnix));
 const plainResponderRefundDate = computed(() => formatPlainEnglishDate(props.responderRefundTimeUnix));
@@ -159,11 +163,19 @@ const timelockMarginText = computed(() => {
           <p class="small cc-notice">
             If this swap does not finish, your {{ amountFormatted }} stays locked until <strong>{{ plainRefundDate }}</strong> ({{ plainRefundDuration }}).
           </p>
+          <p v-if="refundCost?.never" role="alert" class="small error" data-testid="cross-chain-refund-never">
+            You cannot take these coins back: {{ amountFormatted }} is too little. The network takes no payment that is so small after its fee.
+            If this swap does not finish, they stay in the lock for ever.
+          </p>
+          <p v-else-if="refundCost?.isDear" role="alert" class="small error" data-testid="cross-chain-refund-dear">
+            To take these coins back costs {{ refundCost.feeFormatted }} at the network fee of now, and they are {{ amountFormatted }}.
+            If this swap does not finish and fees stay so high, you get little or nothing back.
+          </p>
           <p v-if="plainCoinSafeUntil" role="alert" class="small error" data-testid="cross-chain-coin-expires">
             You can lose these coins: {{ asset }} coins expire. Your {{ amountFormatted }} is safe in this lock only until about <strong>{{ plainCoinSafeUntil }}</strong>.
             After that anyone can take it, and you cannot take it back before {{ plainRefundDate }}. Ask for a swap with an earlier refund date.
           </p>
-          <p v-if="role === 'responder' && openVaseWindow" class="small cc-notice" data-testid="cross-chain-open-vase">
+          <p v-if="role === 'responder' && openVaseWindow && !claimCost?.never" class="small cc-notice" data-testid="cross-chain-open-vase">
             Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked {{ here }},
             with this same wallet and on this same network. Open it and unlock it between <strong>{{ openVaseWindow.from }}</strong> and <strong>{{ openVaseWindow.to }}</strong>,
             and leave it open until it no longer shows this swap.
@@ -186,6 +198,18 @@ const timelockMarginText = computed(() => {
             <span class="muted">Counterparty amount</span>
             <strong data-testid="cross-chain-counterparty-amount">{{ counterparty.amountFormatted }}</strong>
           </div>
+          <div v-if="claimCost" class="cc-meta-row">
+            <span class="muted">Network fee to get them, now</span>
+            <span data-testid="cross-chain-claim-cost">{{ claimCost.feeFormatted }}</span>
+          </div>
+          <p v-if="claimCost?.never" role="alert" class="small error" data-testid="cross-chain-claim-never">
+            You will not get these coins: {{ counterparty.amountFormatted }} is too little. The network takes no payment that is so small after its fee.
+            The other side can take your {{ amountFormatted }}, and you get nothing.
+          </p>
+          <p v-else-if="claimCost?.isDear" role="alert" class="small error" data-testid="cross-chain-claim-dear">
+            To get these coins costs {{ claimCost.feeFormatted }} at the network fee of now, and they are {{ counterparty.amountFormatted }}.
+            If fees stay so high, you get little or nothing for your {{ amountFormatted }}.
+          </p>
           <div class="cc-meta-row">
             <span class="muted">Counterparty chain</span>
             <span>{{ counterparty.asset }} ({{ counterparty.chain }})</span>

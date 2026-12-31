@@ -201,6 +201,8 @@ export interface HtlcTerms {
    */
   responderChain?: CrossChainNetwork
   responderRefundTimeUnix?: number
+  /** For the lock of the initiator: the amount of that other lock. Without it the wallet cannot warn that a claim costs more than it brings. */
+  counterpartyAmountAtoms?: string
   /** Optional EVM HTLC contract address or Solana escrow program ID. */
   contractOrProgramAddress?: string
 }

@@ -253,6 +253,7 @@ export function resolveForeignChain(chain, network = 'mainnet') {
  * together, so it pays for them too.
  * `most`: the highest fee. Without it that of the chain, so that a wrong fee page costs little. When the chain
  * itself shows that this is too low, the coin is at stake: `half` of it, or `all` but the dust (see `raiseWaitingFee`).
+ * The size here is a little more than the real one. For a coin that cannot pay that much, the real one is enough.
  */
 export function computeForeignHtlcFee({
   chain,
@@ -284,10 +285,11 @@ export function computeForeignHtlcFee({
 
   const inputs = Math.max(1, Number.isSafeInteger(inputCount) ? inputCount : 1);
   let estimatedVbytes;
+  let realVbytes;
   if (txKind === 'claim') {
-    estimatedVbytes = info.htlcKind === 'p2wsh' ? 195 : 320;
+    [estimatedVbytes, realVbytes] = info.htlcKind === 'p2wsh' ? [195, 144] : [320, 313];
   } else if (txKind === 'refund') {
-    estimatedVbytes = info.htlcKind === 'p2wsh' ? 180 : 290;
+    [estimatedVbytes, realVbytes] = info.htlcKind === 'p2wsh' ? [180, 136] : [290, 280];
   } else {
     const perInput = info.chain === 'bitcoin' && hasWitnessInputs ? 68 : 148;
     const lockOutput = info.htlcKind === 'p2wsh' ? 43 : 32;
@@ -296,6 +298,7 @@ export function computeForeignHtlcFee({
   }
 
   const minRelayFee = BigInt(estimatedVbytes) * info.minFeeRateSatPerVbyte;
+  const leastFee = BigInt(realVbytes ?? estimatedVbytes) * info.minFeeRateSatPerVbyte;
   estimatedVbytes += waitingVbytes;
   let feeSats = BigInt(estimatedVbytes) * rate;
   if (feeSats < minRelayFee) feeSats = minRelayFee;
@@ -307,7 +310,7 @@ export function computeForeignHtlcFee({
     const half = value / 2n;
     const leavesDust = value - info.dustSats;
     const highest = most !== 'all' && half < leavesDust ? half : leavesDust;
-    if (feeSats > highest) feeSats = highest > minRelayFee ? highest : minRelayFee;
+    if (feeSats > highest) feeSats = highest > leastFee ? highest : leastFee;
   }
 
   return {
@@ -316,6 +319,20 @@ export function computeForeignHtlcFee({
     estimatedVbytes,
     maxFeeSats: info.maxFeeSats,
   };
+}
+
+/**
+ * What it costs now to move the coins of a swap lock, and whether the user gets them at all: `never` when not even
+ * the lowest fee leaves a payment that a node takes, `isDear` when the fee is more than half of the coins.
+ */
+const moveCost = ({ amount, fee, leastFee, dust }) => ({ feeAtoms: fee, never: amount - leastFee < dust, isDear: fee * 2n > amount });
+
+/** `moveCost` for the claim or refund (`txKind`) of a lock on a Bitcoin-family chain. */
+export function foreignMoveCost({ chain, network, txKind, amountSats, feeRateSatPerVbyte }) {
+  const amount = BigInt(amountSats);
+  const { feeSats: leastFee } = computeForeignHtlcFee({ chain, network, txKind, feeRateSatPerVbyte: 1, spentValueSats: 0 });
+  const { feeSats: fee } = computeForeignHtlcFee({ chain, network, txKind, feeRateSatPerVbyte, most: 'all' });
+  return moveCost({ amount, fee, leastFee, dust: resolveForeignChain(chain, network).dustSats });
 }
 
 function resolveForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats, spentValueSats }) {
@@ -500,7 +517,7 @@ export function buildAndSignHtlcClaimTx({
   const fee = resolveForeignFee(info, { txKind: 'claim', feeRateSatPerVbyte, feeSats, spentValueSats: valueSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
-    throw new RangeError(`HTLC claim output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
+    throw new RangeError(`${valueSats} sats are too few to move: after a network fee of ${fee} sats the rest is below dust (${info.dustSats} sats).`);
   }
 
   const destScript = decodeDestinationScript(destinationAddress, info.descriptor);
@@ -611,7 +628,7 @@ export function buildAndSignHtlcRefundTx({
   const fee = resolveForeignFee(info, { txKind: 'refund', feeRateSatPerVbyte, feeSats, spentValueSats: valueSats });
   const outputValue = valueSats - fee;
   if (outputValue < info.dustSats) {
-    throw new RangeError(`HTLC refund output (${outputValue} sats) is below dust (${info.dustSats} sats).`);
+    throw new RangeError(`${valueSats} sats are too few to move: after a network fee of ${fee} sats the rest is below dust (${info.dustSats} sats).`);
   }
 
   const destScript = decodeDestinationScript(destinationAddress, info.descriptor);
@@ -1584,7 +1601,52 @@ export async function paysLotusLock(chronik, { txid, vout, root, amountAtoms }) 
  * Build and BIP-340-sign a Lotus HTLC claim or refund transaction using
  * `@givelotus/compiler/transaction-runtime`.
  */
-export function buildAndSignLotusHtlcSpendTx({
+export function buildAndSignLotusHtlcSpendTx({ secretKey, ...spend }) {
+  const secretBytes =
+    secretKey instanceof Uint8Array
+      ? secretKey
+      : typeof secretKey === 'string' && HEX_32_RE.test(secretKey)
+        ? hexToBytes(secretKey)
+        : null;
+  if (!secretBytes || secretBytes.byteLength !== 32) {
+    throw new TypeError('secretKey must be a 32-byte Uint8Array or 64-char hex string.');
+  }
+
+  const plan = planLotusHtlcSpend(spend);
+  const signatures = Object.fromEntries(
+    plan.requests.map((req) => [
+      req.key,
+      schnorr.sign(compilerUnhex(req.digest), secretBytes, randomBytes(32)),
+    ]),
+  );
+  const finalized = finalizeTransactionCall(plan, signatures);
+  return {
+    txid: finalized.txid,
+    wire: finalized.wire,
+    rawTxHex: compilerHex(finalized.wire),
+    feeAtoms: plan.feeAtoms,
+  };
+}
+
+/** `moveCost` for the claim or refund (`methodName`) of a Lotus lock. */
+export function lotusMoveCost({ status, compiled, methodName, refundTimeUnix, amountAtoms }) {
+  const dust = BigInt(status.dustLimitAtoms);
+  const rate = BigInt(status.feeRate.atomsPerKcu);
+  // What a node asks when blocks are not full: the same index moves this rate and the dust limit, from 14,800 and
+  // 10,000 atoms at the launch (docs/lotus/costs-and-fees.md, "The rates").
+  const quietRate = (dust * 148n) / 100n;
+  const feeAt = (relayAtomsPerKcu) => planLotusHtlcSpend({
+    artifact: compiled.artifact,
+    // Enough coins for every fee: only the size of the transaction counts.
+    coin: { flags: 0, value: 10n ** 15n, branches: [compiled.root], paths: [[0]] },
+    prevTxid: '11'.repeat(32), prevIndex: 0, methodName, preimageHex: '00'.repeat(32), refundTimeUnix,
+    destinationRoot: compiled.root, chainId: status.binding.chainId,
+    feeParameters: { relayAtomsPerKcu, floorAtomsPerKcu: 1n, dustLimitAtoms: dust },
+  }).feeAtoms;
+  return moveCost({ amount: BigInt(amountAtoms), fee: feeAt(rate), leastFee: feeAt(rate < quietRate ? rate : quietRate), dust });
+}
+
+function planLotusHtlcSpend({
   artifact,
   coin,
   prevTxid,
@@ -1592,7 +1654,6 @@ export function buildAndSignLotusHtlcSpendTx({
   methodName,
   preimageHex,
   refundTimeUnix,
-  secretKey,
   destinationRoot,
   chainId,
   feeParameters,
@@ -1609,22 +1670,12 @@ export function buildAndSignLotusHtlcSpendTx({
   ) {
     throw new RangeError(`refundTimeUnix must be a Unix timestamp >= ${MIN_CLTV_TIMESTAMP_UNIX}.`);
   }
-  const secretBytes =
-    secretKey instanceof Uint8Array
-      ? secretKey
-      : typeof secretKey === 'string' && HEX_32_RE.test(secretKey)
-        ? hexToBytes(secretKey)
-        : null;
-  if (!secretBytes || secretBytes.byteLength !== 32) {
-    throw new TypeError('secretKey must be a 32-byte Uint8Array or 64-char hex string.');
-  }
-
   const args =
     methodName === 'claim'
       ? { sig: null, preimage: compilerUnhex(preimageHex.toLowerCase()) }
       : { sig: null };
 
-  const plan = prepareTransactionCall({
+  return prepareTransactionCall({
     profile: artifact.target,
     chainId,
     fee: { parameters: feeParameters },
@@ -1650,20 +1701,6 @@ export function buildAndSignLotusHtlcSpendTx({
       },
     },
   });
-
-  const signatures = Object.fromEntries(
-    plan.requests.map((req) => [
-      req.key,
-      schnorr.sign(compilerUnhex(req.digest), secretBytes, randomBytes(32)),
-    ]),
-  );
-  const finalized = finalizeTransactionCall(plan, signatures);
-  return {
-    txid: finalized.txid,
-    wire: finalized.wire,
-    rawTxHex: compilerHex(finalized.wire),
-    feeAtoms: plan.feeAtoms,
-  };
 }
 
 // ---------------------------------------------------------------------------

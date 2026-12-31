@@ -497,7 +497,9 @@ transactions that the two wallets build, sign and broadcast.
   the lock; without the terms the wallet refuses, and the user can only wait for
   the refund. The initiator's lock also carries `terms.responderChain` and
   `terms.responderRefundTimeUnix` (`T_B`), or the wallet cannot tell its user
-  until when to claim.
+  until when to claim, and `terms.counterpartyAmountAtoms`, the amount of the
+  other lock, or the wallet cannot warn that a claim of so little costs more than
+  it brings, or can never be sent.
 - **`claimed` and `refunded` are not final by themselves.** The state is reported
   as soon as the spend is sent; `spendConfirmed` is true once it is in a block. A
   page may call a swap finished for its user only when the lock that pays *that

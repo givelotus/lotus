@@ -16,6 +16,7 @@ import {
   decodeAddress,
   lockingScript,
   parseTransaction,
+  serializeTransaction,
   transactionId,
 } from '@givelotus/nakamoto';
 import { openVasePage } from './open-swaps-page.mjs';
@@ -227,7 +228,7 @@ test('CROSS_CHAIN_RPC_METHODS match @givelotus/browser-connect exact method name
   }
 });
 
-test('headless HTLC lock, claim, refund signing and preimage extraction across BTC, BCH, XEC, DOGE', () => {
+test('headless HTLC lock, claim, refund signing and preimage extraction across BTC, BCH, XEC, DOGE', async () => {
   const cases = [
     { chain: 'bitcoin', descriptor: BTC_MAINNET, amountSats: 100_000n, feeSats: 1_500n },
     { chain: 'bitcoincash', descriptor: BCH_MAINNET, amountSats: 100_000n, feeSats: 1_000n },
@@ -327,6 +328,28 @@ test('headless HTLC lock, claim, refund signing and preimage extraction across B
     assert.equal(sent.outputs[0].value, resolveForeignChain(c.chain).dustSats);
     assert.equal(sent.inputs[0].sequence, 0xfffffffd, 'every node lets us raise the fee of a claim that waits');
     assert.throws(() => claim(feeSats + 1n), /below dust/);
+
+    // The smallest lock whose coins the user can still get: its fee is that of the real size, and one sat less is too few.
+    const { foreignMoveCost } = await import('../src/cross-chain-utxo.js');
+    const { dustSats, minFeeRateSatPerVbyte } = resolveForeignChain(c.chain);
+    for (const [txKind, build] of [['claim', buildAndSignHtlcClaimTx], ['refund', buildAndSignHtlcRefundTx]]) {
+      const least = computeForeignHtlcFee({ chain: c.chain, txKind, spentValueSats: 0 }).feeSats;
+      const spend = (valueSats) => build({
+        chain: c.chain, utxo: { txid: lockTx.txid, vout: 0, valueSats }, htlcScript: htlc.redeemScript, preimageHex: secret.preimageHex, refundTimeUnix: T_B,
+        recipientSecretKey: bob.secretKey, senderSecretKey: alice.secretKey, destinationAddress: bob.address,
+      }).rawTxHex;
+      const raw = spend(least + dustSats);
+      const { value: tx } = parseTransaction(hexToBytes(raw), c.descriptor);
+      const bare = serializeTransaction({ ...tx, inputs: tx.inputs.map((input) => ({ ...input, witness: undefined })) }, c.descriptor).value.length;
+      const vbytes = BigInt(Math.ceil((3 * bare + raw.length / 2) / 4));
+      assert.ok(least >= vbytes * minFeeRateSatPerVbyte, `A3b smallest lock: a ${c.chain} ${txKind} has ${vbytes} vB, and its lowest fee is only ${least}`);
+      assert.ok(least <= (vbytes + 4n) * minFeeRateSatPerVbyte, `A3b smallest lock: a ${c.chain} ${txKind} has only ${vbytes} vB, and its lowest fee is ${least}`);
+      assert.throws(() => spend(least + dustSats - 1n), /too few to move/);
+      const cost = (amountSats) => foreignMoveCost({ chain: c.chain, network: 'mainnet', txKind, amountSats, feeRateSatPerVbyte: minFeeRateSatPerVbyte });
+      assert.equal(cost(least + dustSats).never, false);
+      assert.equal(cost(least + dustSats - 1n).never, true);
+      assert.equal(cost(100_000_000n).isDear, false);
+    }
   }
 });
 
@@ -2933,6 +2956,33 @@ test('A3b: the lock screen and the approval of a claim say that an open swap nee
     }));
     assert.match(await lockUntil(T_B), /You can lose these coins.*is safe in this lock only until about.*After that anyone can take it/s, 'A3b long lock: the approval must say that the coins expire');
     assert.doesNotMatch(await lockUntil(null), /You can lose these coins/);
+  } finally {
+    await server.close();
+  }
+});
+
+test('A3b: the approval of a lock says when its coins, or those of the other side, are too few to reach the user', async () => {
+  const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  try {
+    const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
+    const lock = async (refundCost, claimCost) => (await renderToString(createSSRApp(CrossChainApproval, {
+      origin: 'https://padmaswap.com', kind: 'lock', role: 'responder', chain: 'lotus', asset: 'XPI', amountAtoms: '100000000', amountFormatted: '100 XPI',
+      refundTimeUnix: T_B, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B, refundCost,
+      counterparty: { verified: true, chain: 'bitcoin', asset: 'BTC', amountFormatted: '0.000006 BTC', claimCost },
+    }))).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const cost = { feeFormatted: '0.0000975 BTC', never: false, isDear: false };
+    const fine = await lock(cost, cost);
+    assert.match(fine, /Network fee to get them, now 0\.0000975 BTC/, 'A3b approval: what the claim costs');
+    assert.match(fine, /Vase takes your 0\.000006 BTC for you/);
+    assert.doesNotMatch(fine, /too little|little or nothing/);
+    const never = await lock({ ...cost, never: true }, { ...cost, never: true, isDear: true });
+    assert.match(never, /You will not get these coins: 0\.000006 BTC is too little.*can take your 100 XPI, and you get nothing/, 'A3b approval: the coins of the other side never reach the user');
+    assert.match(never, /You cannot take these coins back: 100 XPI is too little.*stay in the lock for ever/, 'A3a approval: the coins of the user never come back');
+    assert.doesNotMatch(never, /Vase takes your/);
+    const dear = await lock({ ...cost, isDear: true }, { ...cost, isDear: true });
+    assert.match(dear, /To get these coins costs 0\.0000975 BTC.*you get little or nothing for your 100 XPI/, 'A3b approval: the claim costs more than the coins');
+    assert.match(dear, /To take these coins back costs 0\.0000975 BTC/);
+    assert.match(readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8'), /:refund-cost="connectCrossChainApproval\.refundCost \?\? null"/);
   } finally {
     await server.close();
   }
