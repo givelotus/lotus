@@ -63,9 +63,11 @@ const longLists={
 const longTx={...coinbase,txid:'7e'.repeat(32),location:place(1),input_count:'60',output_count:'60'};
 const longCoins=longLists['/assets/'+longToken+'/outputs'].map((coin,i)=>({...coin,txid:longTx.txid,out_idx:String(i),has_token:false,token_id:'00'.repeat(32),value:'1000000'}));
 longLists['/transactions/by-id/'+longTx.txid+'/outputs']=longCoins;
-longLists['/transactions/by-id/'+longTx.txid+'/inputs']=longCoins.map((coin,i)=>({input_index:String(i),kind:'spend',flags:'0',prev_txid:longTxs[2].txid,prev_index:String(i),sequence:'4294967295',path_index:'0',witness_count:'0',
+longLists['/transactions/by-id/'+longTx.txid+'/inputs']=longCoins.map((coin,i)=>({input_index:String(i),kind:'spend',flags:'0',prev_txid:longTxs[2].txid,prev_index:String(i),sequence:'4294967295',path_index:'0',witness_count:i?'0':'1',
   coinbase_data:{present:false,wire_ref:null},
   resolved_coin:{availability:'complete',output:{...coin,txid:longTxs[2].txid,spend:undefined,tx_status:undefined,expiry_height:undefined}}}));
+const bytesAt={offset:'0',length:'1'},noneOf={count:'0',table_ref:{offset:'0',length:'0'},inline:[]};
+longLists['/transactions/by-id/'+longTx.txid+'/witnesses']=[{input_index:'0',witness_index:'0',script:bytesAt,siblings:noneOf,arguments:noneOf}];
 // Blocks for the lists of all blocks and transactions, newest first. A test
 // puts a new one on top. The lists are one block long when `manyBlocks` is null.
 const makeBlock=n=>({...block,block_id:n.toString(16).padStart(64,'c'),height:String(n),tx_count:'1'});
@@ -75,6 +77,7 @@ let manyBlocks=null;
 const branchRoot='78'.repeat(32),branchMatch=(i,waits=false)=>({matching_positions:['0'],record:{...longLists['/assets/'+longToken+'/outputs'][0],has_token:false,token_id:'00'.repeat(32),value:'1000000',
   txid:i.toString(16).padStart(64,'d'),...waits?{creation:null,expiry_height:undefined,tx_status:'unconfirmed'}:{creation:place(1)}}});
 let branchMined=false;
+let restless=null; // A route that a new block interrupts at every read.
 let epoch=0,failing=null; // `failing`: a route that answers its next pages with an error.
 let feesRead=[]; // The transactions whose fee was asked for.
 let listed=[]; // The pages asked for, as [route, first row].
@@ -106,12 +109,14 @@ const server=http.createServer(async(req,res)=>{
     more={posting_reads:'1',work:'1',unconfirmed_items:branchMined?[]:[branchMatch(60,true)]};
   }else if(longRoute.endsWith('/outputs')&&asks.get('view')==='unspent')list=list?.slice(0,30);
   const answer=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
+  const stale=()=>answer(409,{api_version:'1',error:{code:'stale_snapshot',meaning:'The chain moved on'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage});
   if(list){
     const token='token-'+epoch,[of,from]=(asks.get('cursor')??epoch+':0').split(':'),start=Number(from);
     listed.push([longRoute,start]);
     if(failing===longRoute&&start)return answer(500,{});
+    if(restless===longRoute)epoch++;
     if((asks.get('snapshot_token')??token)!==token||of!==String(epoch))
-      return answer(409,{api_version:'1',error:{code:'stale_snapshot',meaning:'The chain moved on'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage});
+      return stale();
     return answer(200,{...envelope({...page(list.slice(start,start+size),start+size<list.length?epoch+':'+(start+size):null),...more}),snapshot_token:token});
   }
   const [,of,rest]=/^\/blocks\/(\w{64})\/?(transactions)?$/.exec(longRoute)??[],in_=blockOf(of);
@@ -119,6 +124,11 @@ const server=http.createServer(async(req,res)=>{
   const feeOf=/^\/transactions\/by-id\/(f{50}\w+)$/.exec(longRoute)?.[1];
   if(feeOf){feesRead.push(feeOf);return send({...coinbase,totals:{fee_atoms:'87310'}});}
   if(longRoute==='/blocks/'+long.block_id)return answer(200,{...envelope({...detail,...long,tx_count:'98',header:{...detail.header,height:long.height}}),snapshot_token:'token-'+epoch});
+  if(longRoute==='/transactions/by-id/'+longTx.txid+'/wire'){
+    const token='token-'+epoch;
+    if((asks.get('snapshot_token')??token)!==token)return stale();
+    return answer(200,{...envelope({txid:longTx.txid,txhash:longTx.txhash,total_bytes:longTx.wire_size,offset:'0',bytes_hex:'00'.repeat(Number(longTx.wire_size)),next_offset:null}),snapshot_token:token});
+  }
   if(longRoute==='/transactions/by-id/'+longTx.txid)return answer(200,{...envelope(longTx),snapshot_token:'token-'+epoch});
   if(longRoute==='/assets/'+longToken)return answer(200,{...envelope(longTokens[0]),snapshot_token:'token-'+epoch});
   if(mined&&url.pathname===waitingRoute){res.writeHead(404);res.end();return;}
@@ -772,6 +782,33 @@ async function verifyLongLists(browser) {
   for(let i=0;i<4&&await outputCoins(page).count()<30;i++){await page.keyboard.press('End');await page.waitForTimeout(300);}
   assert.equal(await outputCoins(page).count(),30);
   assert.equal(await alert(page).count(),0);
+  assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  await page.close();
+  // The same after a new block: the list is read again by itself, and says so
+  // only when blocks keep coming in between.
+  page=await open(events);
+  epoch++;
+  await page.getByRole('checkbox',{name:'Unspent only'}).click();
+  for(let i=0;i<4&&await outputCoins(page).count()!==30;i++){await page.waitForTimeout(300);await page.keyboard.press('End');}
+  await page.waitForTimeout(300);
+  assert.equal(await outputCoins(page).count(),30);
+  assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  restless=outputs.route;
+  await page.getByRole('checkbox',{name:'Unspent only'}).click();
+  await page.getByTestId('explorer-notice').getByRole('button',{name:'Retry'}).waitFor();
+  restless=null;
+  await page.getByTestId('explorer-notice').getByRole('button',{name:'Retry'}).click();
+  await page.getByTestId('explorer-notice').waitFor({state:'detached'});
+  await page.waitForFunction(()=>document.querySelectorAll('[data-testid="token-outputs"] .coin').length!==30);
+  await page.close();
+  // So do a transaction's witnesses and its raw data.
+  page=await open(inputs);
+  epoch++;
+  await page.getByRole('button',{name:'Show witness of input 0'}).click();
+  await page.locator('.witnesses').getByText('Script').waitFor();
+  epoch++;
+  await page.getByRole('button',{name:'Show raw data'}).click();
+  await page.getByTestId('tx-wire').waitFor();
   assert.equal(await page.getByTestId('explorer-notice').count(),0);
   await page.close();
   // A coin that gets into a block while the reader is on the page is in one list only.

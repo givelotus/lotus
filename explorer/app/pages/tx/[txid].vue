@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
 import { useRouter } from 'vue-router';
-import { ApiError, PendingView, PinnedView, decimal, findOutput, hash, object, type Client, type Envelope, type Json, type ObjectValue, type PendingTransaction, type RecordView } from '~~/src/client';
+import { ApiError, PendingView, PinnedView, decimal, findOutput, hash, object, readAtTip, type Client, type Envelope, type Json, type ObjectValue, type PendingTransaction, type RecordView } from '~~/src/client';
 import { copyButton, formatFeeRate, formatRelativeAge, hasNormalizedCoinbaseSelector, nativeAmount, transactionFinalityBadge, waitingBadges } from '~~/src/records';
 import { coinbaseMessages } from '~~/src/miner-message';
 import type { Fact } from '~/components/FactList.vue';
@@ -297,7 +297,7 @@ async function inspectWire(offset = '0') {
   const pinned = view.value, data = tx.value;
   if (!pinned || !data) return;
   try {
-    const env = await pinned.get('/transactions/by-id/' + hash(data.txid) + '/wire?offset=' + offset + '&length=32768');
+    const env = await readAtTip(pinned, tip => tip.get('/transactions/by-id/' + hash(data.txid) + '/wire?offset=' + offset + '&length=32768'));
     pinned.signal.throwIfAborted();
     verifyWireDetails(data, env.data);
     const next = env.data.next_offset === null ? null : decimal(env.data.next_offset);

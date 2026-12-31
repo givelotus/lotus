@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // The public witnesses of one input: where each part is in the raw data.
 import { onMounted, useTemplateRef } from 'vue';
-import { object, type ObjectValue, type RecordView } from '~~/src/client';
+import { object, readAtTip, type ObjectValue, type RecordView } from '~~/src/client';
 import type { Fact } from '~/components/FactList.vue';
 import { useRecordPages } from '~/composables/useRecordPages';
 import { grouped } from '~/utils/coin-facts';
@@ -14,7 +14,7 @@ const fail = (error: unknown) => { if (!props.view.signal.aborted) emit('error',
 // The button that asked for this list is gone, so keyboard focus moves here.
 const root = useTemplateRef('root');
 onMounted(() => root.value!.focus());
-onMounted(() => pages.start(props.view, props.route).catch(fail));
+onMounted(() => readAtTip(props.view, tip => pages.start(tip, props.route)).catch(fail));
 
 const bytes = (ref: ObjectValue) => grouped(ref.length) + ' bytes from byte ' + grouped(ref.offset);
 function part(label: string, table: ObjectValue): Fact[] {

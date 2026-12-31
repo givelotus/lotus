@@ -1,5 +1,5 @@
 import { onMounted, ref, shallowRef } from 'vue';
-import { ApiError, PinnedView, object, type Json, type ObjectValue, type RecordView } from '~~/src/client';
+import { movedOn, object, readAtTip, type Json, type ObjectValue, type RecordView } from '~~/src/client';
 import { describeLoadError } from '~/utils/legacy-render';
 
 /** Reads the page at a cursor; null is the first. */
@@ -63,14 +63,9 @@ export function useRecordPages(name?: string) {
    * still: after a new block the list is read again from its start, as far as
    * it was, and one page on.
    */
-  async function longer(): Promise<Listed> {
-    try {
-      return await readOn({ rows: items.value, first: first.value, following: next.value, from: view });
-    } catch (error) {
-      if (!(error instanceof ApiError && error.status === 409 && view instanceof PinnedView) || view.signal.aborted) throw error;
-      return readTo(await begin(new PinnedView(view.client, view.signal)), items.value.length + 1);
-    }
-  }
+  const longer = () => readAtTip(view, async from => from === view
+    ? readOn({ rows: items.value, first: first.value, following: next.value, from })
+    : readTo(await begin(from), items.value.length + 1));
 
   function show(list: Listed) {
     view = list.from;
@@ -95,7 +90,7 @@ export function useRecordPages(name?: string) {
         if (own === turn) list = await readTo(list, before);
       } catch (error) {
         // The first page is there: the rest can still come from the button.
-        if (from.signal.aborted || (error instanceof ApiError && error.status === 409)) throw error;
+        if (from.signal.aborted || movedOn(error)) throw error;
       }
       if (own === turn) show(list);
     },

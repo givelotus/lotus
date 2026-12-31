@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import { hash, object, type ObjectValue, type RecordView } from '~~/src/client';
+import { hash, object, readAtTip, type ObjectValue, type RecordView } from '~~/src/client';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useRecordPages } from '~/composables/useRecordPages';
@@ -28,7 +28,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
   token.value = data;
 }, () => { token.value = null; });
 const paging = (error: unknown) => load.reportSecondary(error);
-watch(unspentOnly, () => { if (token.value) startOutputs().catch(paging); });
+watch(unspentOnly, () => { if (token.value) readAtTip(view, tip => { view = tip; return startOutputs(); }).catch(paging); });
 
 const place = (at: ObjectValue): Fact => ({ label: 'Block', value: grouped(at.height), to: '/block/' + String(at.block_id) });
 const facts = computed<Fact[]>(() => {

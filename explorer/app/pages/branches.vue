@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { hash, object, PinnedView, type Json, type ObjectValue } from '~~/src/client';
+import { hash, object, PinnedView, readAtTip, type Json, type ObjectValue } from '~~/src/client';
 import { rootAddress } from '~~/src/address-codec';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
@@ -92,18 +92,20 @@ async function trySample() {
   const controller = new AbortController();
   const unwatch = watch(load.current, () => controller.abort());
   try {
-    const view = new PinnedView(explorer.requireClient(), controller.signal);
-    const blocksEnv = await view.get('/blocks?page_size=1');
-    const latest = (blocksEnv.data.items as Json[])[0];
-    if (!latest) throw new ValidationError('No indexed blocks are available yet.');
-    const txsEnv = await view.get('/blocks/' + hash(object(latest).block_id) + '/transactions?page_size=1');
-    const firstTx = (txsEnv.data.items as Json[])[0];
-    if (!firstTx) throw new ValidationError('No transactions found in the latest block.');
-    const outsEnv = await view.get('/transactions/by-id/' + hash(object(firstTx).txid) + '/outputs?page_size=1');
-    const firstOut = (outsEnv.data.items as Json[])[0];
-    const branches = firstOut ? (object(firstOut).branches as Json[]) : [];
-    const sampleRoot = typeof branches[0] === 'string' ? hash(branches[0]) : '';
-    if (!sampleRoot) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
+    const sampleRoot = await readAtTip(new PinnedView(explorer.requireClient(), controller.signal), async view => {
+      const blocksEnv = await view.get('/blocks?page_size=1');
+      const latest = (blocksEnv.data.items as Json[])[0];
+      if (!latest) throw new ValidationError('No indexed blocks are available yet.');
+      const txsEnv = await view.get('/blocks/' + hash(object(latest).block_id) + '/transactions?page_size=1');
+      const firstTx = (txsEnv.data.items as Json[])[0];
+      if (!firstTx) throw new ValidationError('No transactions found in the latest block.');
+      const outsEnv = await view.get('/transactions/by-id/' + hash(object(firstTx).txid) + '/outputs?page_size=1');
+      const firstOut = (outsEnv.data.items as Json[])[0];
+      const branches = firstOut ? (object(firstOut).branches as Json[]) : [];
+      const root = typeof branches[0] === 'string' ? hash(branches[0]) : '';
+      if (!root) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
+      return root;
+    });
     controller.signal.throwIfAborted();
     roots.value = sampleRoot;
     positions.value = '';
