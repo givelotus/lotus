@@ -2465,8 +2465,28 @@ export async function refundExpiredSwaps({
         //    BEFORE waiting for T_B, whenever the secret may be revealed).
         // -------------------------------------------------------------------
         let ownOnChainChecked = null;
+        /**
+         * We have the coins of the other side. That says nothing about our lock: the site can have given the secret, or
+         * their claim got lost. While nobody took it, or our refund waits, the swap is open, and Vase takes the coins
+         * back at the refund time like any others. A server that shows the lock unspent after a block had their claim
+         * (`ourLockTaken`) is behind, or a reorg undid the claim: that only counts from the refund time on.
+         */
+        const isOwnLockLeft = async () => {
+          ownOnChainChecked = await inspectOwnLock();
+          const { unspent, spent, confirmed, spendTxRead, preimageHex } = ownOnChainChecked;
+          if (!unspent && !(spent && !confirmed && spendTxRead && !preimageHex)) {
+            if (preimageHex && confirmed && !swap.ourLockTaken) trySaveSwapState(swap.swapId, swap.state, { ourLockTaken: true }, { storage, onSaveError });
+            return false;
+          }
+          if (unspent && swap.ourLockTaken && !(await isRefundOpen().catch(() => false))) return false;
+          if (swap.state !== 'responder_locked') {
+            const patch = { counterpartyClaimTxid: null };
+            swap = trySaveSwapState(swap.swapId, 'responder_locked', patch, { storage, onSaveError }) ?? { ...swap, ...patch, state: 'responder_locked' };
+          }
+          return true;
+        };
         if (isResponder) {
-          if (swap.state === 'claimed' && swap.counterparty) {
+          if ((swap.state === 'claimed' || (swap.state === 'responder_locked' && swap.claimTxid)) && swap.counterparty) {
             const cpStatus = await inspectResponderCounterpartyLock({
               swap,
               walletNetwork,
@@ -2551,6 +2571,11 @@ export async function refundExpiredSwaps({
                     { storage, onSaveError },
                   ) ?? { ...swap, state: 'responder_locked' };
                 ownOnChainChecked = ownNow;
+              } else if (ownNow.spent) {
+                // Our refund has our own lock, or waits for a block. The claim goes out again below.
+                const patch = { claimTxid: null, pendingClaimTxid: null };
+                swap = trySaveSwapState(swap.swapId, 'responder_locked', patch, { storage, onSaveError }) ?? { ...swap, ...patch, state: 'responder_locked' };
+                ownOnChainChecked = ownNow;
               } else {
                 return;
               }
@@ -2595,10 +2620,8 @@ export async function refundExpiredSwaps({
                 if (typeof onError === 'function') onError(entry);
                 return;
               }
-              return;
-            } else {
-              return;
             }
+            if (!ownOnChainChecked && !(await isOwnLockLeft()) && swap.state === 'claimed') return;
           }
 
           // Even if a responder record was previously saved as `refunded` (e.g.
@@ -2709,16 +2732,12 @@ export async function refundExpiredSwaps({
                 cpStatus.onChain.preimageHex &&
                 (await verifyHtlcPreimage(cpStatus.onChain.preimageHex, swap.hashLockHex))
               ) {
-                trySaveSwapState(
-                  swap.swapId,
-                  'claimed',
-                  {
-                    claimTxid: cpStatus.onChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
-                    pendingClaimTxid: null,
-                  },
-                  { storage, onSaveError },
-                );
-                return;
+                const patch = {
+                  claimTxid: cpStatus.onChain.spendTxid ?? swap.pendingClaimTxid ?? swap.claimTxid ?? null,
+                  pendingClaimTxid: null,
+                };
+                swap = trySaveSwapState(swap.swapId, 'claimed', patch, { storage, onSaveError }) ?? { ...swap, ...patch, state: 'claimed' };
+                if (!(await isOwnLockLeft())) return;
               }
             }
 
@@ -2741,6 +2760,7 @@ export async function refundExpiredSwaps({
                       counterpartyClaimTxid:
                         ownOnChainChecked.spendTxid ?? swap.counterpartyClaimTxid ?? null,
                       publicPreimageHex: ownOnChainChecked.preimageHex,
+                      ...(ownOnChainChecked.confirmed ? { ourLockTaken: true } : {}),
                     },
                     { storage, onSaveError },
                   ) ?? { ...swap, state: 'counterparty_claimed' };
@@ -4679,8 +4699,9 @@ export async function handleCrossChainRpcRequest(
                     );
                   }
                 } else if (swap.role === 'responder') {
-                  if (spend.confirmed === true && swap.state !== 'claimed') {
-                    updateSwapState(swapId, 'claimed', { claimTxid, pendingClaimTxid: null }, { storage });
+                  if (spend.confirmed === true) {
+                    // With this claim saved, a swap that is not `claimed` waits for our own lock.
+                    if (swap.state !== 'claimed' && swap.claimTxid !== claimTxid) updateSwapState(swapId, 'claimed', { claimTxid, pendingClaimTxid: null }, { storage });
                   } else if (swap.state !== 'claimed') {
                     updateSwapState(swapId, 'counterparty_claimed', { pendingClaimTxid: claimTxid }, { storage });
                   }
@@ -4817,8 +4838,9 @@ export async function handleCrossChainRpcRequest(
                     );
                   }
                 } else if (swap.role === 'responder') {
-                  if (spend.confirmed === true && swap.state !== 'claimed') {
-                    updateSwapState(swapId, 'claimed', { claimTxid, pendingClaimTxid: null }, { storage });
+                  if (spend.confirmed === true) {
+                    // With this claim saved, a swap that is not `claimed` waits for our own lock.
+                    if (swap.state !== 'claimed' && swap.claimTxid !== claimTxid) updateSwapState(swapId, 'claimed', { claimTxid, pendingClaimTxid: null }, { storage });
                   } else if (swap.state !== 'claimed') {
                     updateSwapState(swapId, 'counterparty_claimed', { pendingClaimTxid: claimTxid }, { storage });
                   }

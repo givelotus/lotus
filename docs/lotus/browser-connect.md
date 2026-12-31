@@ -536,7 +536,8 @@ transactions that the two wallets build, sign and broadcast.
   responder's chain and `w_lock = w_claim` plus the time the responder's lock
   needs: the responder locks only if the initiator's lock reached depth before
   `T_B - w_lock`; the initiator claims only before `T_B - w_claim`; the
-  responder's wallet refunds as soon as `T_B` passes unclaimed; the responder
+  responder's wallet refunds as soon as `T_B` passes unclaimed, also when it has
+  the initiator's coins already; the responder
   claims on the initiator's chain before `T_A` less that chain's depth time; the
   initiator refunds after `T_A`. The responder must be online from `T_B` until
   its refund or claim confirms. The end of its claim window says until when a claim

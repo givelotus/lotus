@@ -49,7 +49,7 @@ function waitingSwaps(swaps, now) {
       const isNow = isClaiming || Boolean(s.pendingRefundTxid) || (isResponder && Boolean(s.publicPreimageHex) && claims.length > 0) || s.state === 'counterparty_claimed' || from * 1000 <= now();
       // From here on the other side can take back the coins that Vase claims for the user.
       const ends = isResponder
-        ? [s.initiatorRefundUnix, ...claims.filter((claim) => claim.moreLock).map((claim) => claim.counterparty.refundTimeUnix)]
+        ? [claims.length > 0 && s.initiatorRefundUnix, ...claims.filter((claim) => claim.moreLock).map((claim) => claim.counterparty.refundTimeUnix)]
         : isClaiming ? claims.map((claim) => claim.counterparty?.refundTimeUnix) : [];
       const to = Math.min(...ends.map((end) => end || Infinity), Infinity);
       // The user who started the swap claims on the site. Vase does not know the lock of the other side before that.
