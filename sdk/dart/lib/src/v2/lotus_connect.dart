@@ -2907,7 +2907,8 @@ List<ContractCallTerm> deriveContractCallTerms({
   );
 
   // New tokens that are locked at once never show up in the user's balance. The phone takes no
-  // mints beside a contract call, so it has no `mintedNotToUser` of the TypeScript SDK.
+  // mints beside a contract call and signs only the whole transaction, so it has no
+  // `mintedNotToUser`, `takenBesideMint` and `notFixedBySignature` of the TypeScript SDK.
   if (executedWitnesses.isEmpty) {
     final minted = sumTokens(lockedInContractTokens);
     for (final d in tokenDeltas) {

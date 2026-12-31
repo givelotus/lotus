@@ -3557,6 +3557,10 @@ export interface ContractCallActionDerivationInput {
   readonly thirdPartyTokensOut?: readonly { readonly tokenId: string; readonly value: bigint }[]
   /** What this call mints and the user does not get, wherever it goes. */
   readonly mintedNotToUser?: readonly { readonly tokenId: string; readonly value: bigint }[]
+  /** Tokens of a kind that this call mints too, which leave a contract and are neither new nor paid by the user. */
+  readonly takenBesideMint?: readonly { readonly tokenId: string; readonly value: bigint }[]
+  /** Coins of inputs whose signature covers one output only: whoever has the transaction can send them elsewhere. */
+  readonly notFixedBySignature?: readonly { readonly tokenId?: string; readonly value: bigint }[]
   readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
 }
 
@@ -4264,6 +4268,15 @@ export function deriveContractCallActionSummary(
     if (item.verified?.kind === 'nft_auction_lc2') {
       const tid = parseBindingHex32(item.witness.bindings, 'nft_token')
       if (tid && tid !== ZERO_32_HEX) nftTokenIdSet.add(tid)
+    }
+  }
+
+  // What the outputs say now can change after the signature, so no title may promise it.
+  if (input.notFixedBySignature?.length) {
+    return {
+      actionTitle: 'Approve contract transaction',
+      contractDetailLabel,
+      nftTokenIds: [...nftTokenIdSet],
     }
   }
 
@@ -5072,8 +5085,11 @@ export function deriveContractCallTerms(
     }
     return sums
   }
-  const sumXpi = (list: readonly ContractCallOutputSummary[]): bigint =>
+  const sumXpi = (list: readonly { readonly tokenId?: string; readonly value: bigint }[]): bigint =>
     list.reduce((sum, o) => (o.tokenId ? sum : sum + o.value), 0n)
+
+  const open = input.notFixedBySignature ?? []
+  addAmounts('Can still be sent to someone else after you approve', sumXpi(open), sumTokens(open))
 
   // A named trade already says its whole price.
   const isNamedTrade =
@@ -5113,12 +5129,17 @@ export function deriveContractCallTerms(
   }
 
   // Nothing else says who gets the rest.
+  const goesLabel = 'Goes to someone else or to another contract'
   if (executed.length === 0 || !isNamedTrade) {
     addAmounts(
-      'Goes to someone else or to another contract',
+      goesLabel,
       input.thirdPartyNativeOutAtoms ?? 0n,
       sumTokens(input.thirdPartyTokensOut ?? []),
     )
+  } else {
+    // The wallet refuses a trade or a cancel that pays more to others than the user gives, but it
+    // cannot refuse this for a token that the call mints too.
+    addAmounts(goesLabel, 0n, sumTokens(input.takenBesideMint ?? []))
   }
 
   // What is burned, or goes in and does not come out, is gone for ever.

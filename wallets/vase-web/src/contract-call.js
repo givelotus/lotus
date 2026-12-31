@@ -2961,12 +2961,29 @@ async function prepareContractCall({
   const mintArtifactsByTokenId = new Map(
     resolvedMintInputs.map((m) => [m.tokenId.toLowerCase(), m.artifact]),
   );
-  const mintedNotToUser = [...mintArtifactsByTokenId.keys()].map((tokenId) => {
+  // `assertThirdPartyOutputsWithinShownChange` lets a minted token pass, so the screen has to say what
+  // others get of it beyond what the user pays: first the new tokens, then those of the contracts.
+  const mintedNotToUser = [];
+  const takenBesideMint = [];
+  for (const tokenId of mintArtifactsByTokenId.keys()) {
     const atoms = (list) =>
       list.reduce((sum, o) => (o.tokenId?.toLowerCase() === tokenId && !o.burn ? sum + o.value : sum), 0n);
     const minted = atoms(allResolvedOutputs) - atoms(preparedInputs.map((pi) => pi.coin)) - atoms(selectedCoins);
-    const gained = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
-    return { tokenId, value: gained > 0n ? minted - gained : minted };
+    const delta = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
+    const beyondShown = (effectiveTokenOut.get(tokenId) ?? 0n) + (delta < 0n ? delta : 0n);
+    const fresh = beyondShown < minted ? beyondShown : minted;
+    mintedNotToUser.push({ tokenId, value: fresh });
+    takenBesideMint.push({ tokenId, value: beyondShown - fresh });
+  }
+  // Mode 02 covers one coin and the output at the same place, nothing else. A contract can demand it.
+  const notFixedBySignature = preparedInputs.flatMap(({ coin, witnesses }, i) => {
+    const modes = witnesses.flatMap(({ methodSpec: spec, coercedArgs }) =>
+      spec.args.filter((param) => coercedArgs[param.name] === null).map(parseSighashMode),
+    );
+    if (modes.length === 0 || modes.some((signedMode) => signedMode !== 2)) return [];
+    const out = allResolvedOutputs[i];
+    const value = out && out.tokenId === coin.tokenId ? coin.value - out.value : coin.value;
+    return value > 0n ? [{ ...(coin.tokenId ? { tokenId: coin.tokenId.toLowerCase() } : {}), value }] : [];
   });
   const fundingTokenRulesByTokenId = new Map(tokenRulesByTokenId);
   for (const [tid, rules] of mintedTokenRulesByTokenId.entries()) {
@@ -3040,6 +3057,8 @@ async function prepareContractCall({
     ownsPubKey,
     ...toOthers,
     mintedNotToUser,
+    takenBesideMint,
+    notFixedBySignature,
     tokenMetadataById,
   };
   const actionSummary = deriveContractCallActionSummary(derivationInput);
@@ -3060,6 +3079,7 @@ async function prepareContractCall({
     contractContinuationAtoms: summaryContractContinuationAtoms,
     thirdPartyNativeOutAtoms: effectiveNativeOut,
     thirdPartyTokenOut: Object.fromEntries(effectiveTokenOut),
+    notFixedBySignature,
     readCount: normalizedReads.length,
     ...(readsRootHex ? { readsRoot: readsRootHex } : {}),
     tokenDeltas: accounting.tokenDeltas,

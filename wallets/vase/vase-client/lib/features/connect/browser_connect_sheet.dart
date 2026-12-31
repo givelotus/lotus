@@ -37,8 +37,8 @@ Future<bool> showBrowserConnectSheet(
   final wantsPayout = request.action.requestsPayout;
   final shareValue =
       (wantsPayout && request.preferPaymentCode && paymentCode != null)
-          ? paymentCode
-          : address;
+      ? paymentCode
+      : address;
 
   final String title;
   final String tierLabel;
@@ -379,10 +379,12 @@ Future<bool> showBrowserConnectSheet(
             expiresAt: resolvedExpiresAt,
             action: request.action,
             destinationKind: wantsPayout ? request.destinationKind : null,
-            receiveAddress:
-                wantsPayout && !request.preferPaymentCode ? address : null,
-            paymentCode:
-                wantsPayout && request.preferPaymentCode ? paymentCode : null,
+            receiveAddress: wantsPayout && !request.preferPaymentCode
+                ? address
+                : null,
+            paymentCode: wantsPayout && request.preferPaymentCode
+                ? paymentCode
+                : null,
           )
         : buildBrowserConnectPayoutResult(
             origin: request.origin,

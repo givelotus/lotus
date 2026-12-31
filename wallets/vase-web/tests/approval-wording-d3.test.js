@@ -19,6 +19,7 @@ import {
   wireTxidToRpcHex,
 } from '@givelotus/browser-connect';
 import { lotusHolderWalletProgram } from '../src/lotus-wallet/transfer-rules.js';
+import { createSessionAllowanceStore } from '../src/session-allowance.js';
 
 const uint8ToHex = (bytes) => Buffer.from(bytes).toString('hex');
 const hexToUint8 = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
@@ -3075,6 +3076,144 @@ contract Vault<owner: PublicKey> {
       proposal: { claimedOrigin: 'https://padmaswap.example', sasCode: '123456', metadata: { name: 'Checked by Vase' } },
     }));
     if (!/Name from the site<\/dt><dd[^>]*>Checked by Vase/.test(pairing)) misses.push('D3 hidden, pairing: the name of the site is not marked as its own');
+
+    assert.equal(misses.length, 0, misses.join('\n'));
+  });
+});
+
+test('D3 beside: the approval screen names tokens that leave beside a mint, and coins that a signature leaves open', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const transferArtifact = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules', bindings: { StandardTransferRules: {} },
+    });
+    const rules = transferArtifact.policy.root;
+    const ZERO = '00'.repeat(32);
+    const strangerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const strangerRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(strangerPub))));
+    const txid = 'e5'.repeat(32);
+    const coins = new Map([[txid, []]]);
+    const { wallet, originSigner, originPubHex, firstRoot } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n], txOutputsByTxid: coins,
+    });
+    const gold = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: originPubHex, transferRulesRoot: rules, metadata: { standard: 'LRC-20', name: 'Gold', symbol: 'GOLD', decimals: 0 },
+    });
+    const goldId = `${gold.tokenId.slice(0, 10)}…${gold.tokenId.slice(-8)}`;
+    // Every miss is collected, so that one failure shows all of them.
+    const misses = [];
+    const screen = async (chainCoins, intent) => {
+      coins.set(txid, chainCoins.map((coin, outIdx) => ({ outIdx, spent: false, ...coin })));
+      const res = await captureAndRenderApproval({
+        ...mods, wallet, originSigner,
+        intent: { kind: 'contractCall', tokenMetadata: [gold], maxFeeAtoms: '4000000', ...intent },
+      });
+      const text = res.mainHtml.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+      return {
+        shows: (what, expected) => {
+          if (!text.includes(expected)) misses.push(`D3 beside, ${what}: expected "${expected}", got: ${text}`);
+        },
+        hides: (what, unwanted) => {
+          if (text.includes(unwanted)) misses.push(`D3 beside, ${what}: unexpected "${unwanted}", got: ${text}`);
+        },
+      };
+    };
+    const transfer = { artifact: transferArtifact, method: 'transfer', args: {} };
+    const xpi = (value, root) => ({ value: String(value), branches: [root], paths: [[0]] });
+    const token = (value, root) => ({
+      value: String(value), asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, gold.tokenId), branches: [rules, root], paths: [[0, 1]],
+    });
+    const input = (path, witnesses, prevIndex = 0) => ({ prevTxid: wireTxidToRpcHex(txid), prevIndex, sequence: 0xffffffff, spend: { path, witnesses } });
+    const mint = [{ artifact: gold.mintArtifact, method: gold.mintArtifact.methods[0].name, args: { commitment: gold.metadataHash, signature: null } }];
+    const NEW = 'New tokens that do not go to you';
+    const GOES = 'Goes to someone else or to another contract';
+
+    // 1. A cancel, with a mint of the same token. Mined on regtest: "Cancel order and reclaim 1 GOLD", and 39 GOLD for a stranger.
+    const orderOf = (maker, makerPayout) => compileRealLimitOrder(compileContract, {
+      maker, makerPayout, quoteToken: ZERO, quoteRules: ZERO, priceNum: 1000n, priceDen: 1n, minFill: 1n,
+    });
+    const own = orderOf(originPubHex, firstRoot);
+    const inOrder = (order) => ({ value: 40n, tokenId: gold.tokenId, branches: [rules, order.policy.root], paths: [[0, 1]] });
+    const cancel = (outputs, mintInputs = mint) => screen([inOrder(own)], {
+      artifact: own, method: 'cancel', args: { maker_sig: null }, mintInputs, outputs,
+      contractInputs: [input([0, 1], [transfer, { artifact: own, method: 'cancel', args: { maker_sig: null } }])],
+    });
+    for (const outputs of [[token(1, firstRoot), token(40, strangerRoot)], [token(40, strangerRoot), token(1, firstRoot)]]) {
+      const theft = await cancel(outputs);
+      theft.shows('cancel with a mint', `${GOES} | 39 GOLD (${goldId})`);
+      theft.shows('cancel with a mint', `${NEW} | 1 GOLD (${goldId})`);
+    }
+    const huge = await cancel([token(1, firstRoot), token(1_000_000_039, strangerRoot)]);
+    huge.shows('cancel with a huge mint', `${NEW} | 1,000,000,000 GOLD (${goldId})`);
+    huge.shows('cancel with a huge mint', `${GOES} | 39 GOLD (${goldId})`);
+    for (const honest of [await cancel([token(40, firstRoot)], undefined), await cancel([token(45, firstRoot)])]) {
+      honest.hides('honest cancel', NEW);
+      honest.hides('honest cancel', GOES);
+    }
+
+    // 2. A purchase of 40 GOLD with 40 new GOLD for a stranger: the two amounts cancelled each other out.
+    const theirs = orderOf(strangerPub, strangerRoot);
+    const args = { fill_amount: '30', payout_idx: '0', remainder_idx: '1' };
+    const buy = (extra, mintInputs) => screen([inOrder(theirs)], {
+      artifact: theirs, method: 'fill', args, ...(mintInputs ? { mintInputs } : {}),
+      contractInputs: [input([0, 1], [transfer, { artifact: theirs, method: 'fill', args }])],
+      outputs: [xpi(30_000, strangerRoot), token(10, theirs.policy.root), token(30, firstRoot), ...extra],
+    });
+    (await buy([token(30, strangerRoot)], mint)).shows('purchase with as many new tokens', `${NEW} | 30 GOLD (${goldId})`);
+    (await buy([token(50, strangerRoot)], mint)).shows('purchase with more new tokens', `${NEW} | 50 GOLD (${goldId})`);
+    const fair = await buy([]);
+    fair.hides('honest purchase', NEW);
+    fair.hides('honest purchase', GOES);
+
+    // 3. A signature for one output only. Mined on regtest: "Receive 40 WK from contract", then the page
+    // wrote the other output anew and a stranger took 39 WK.
+    const savings = (mode) => compileContract(`pragma edition "2026.5";
+contract Savings<owner: Bytes(32)> {
+  function withdraw(signers: Bytes(1), owner_sig: Bytes(64)) {
+    require(checkdatamultisig(signers, owner_sig, bytes32(sighash(${mode})), owner, 1, 0));
+  }
+}`, { contract: 'Savings', bindings: { Savings: { owner: originPubHex } } });
+    const OPEN = 'Can still be sent to someone else after you approve';
+    const withdrawal = (artifact, count, outputs, value = 100_000_000n) => {
+      const call = { artifact, method: 'withdraw', args: { signers: '01', owner_sig: null } };
+      const coin = { value, branches: [artifact.policy.root], paths: [[0]] };
+      return [Array.from({ length: count }, () => coin), { ...call, outputs, contractInputs: Array.from({ length: count }, (_, i) => input([0], [call], i)) }];
+    };
+    const split = [xpi(1_000_000, firstRoot), xpi(98_900_000, firstRoot)];
+    const partial = savings(2);
+    const one = await screen(...withdrawal(partial, 1, split));
+    one.shows('signature for one output', `${OPEN} | 99 XPI`);
+    one.shows('signature for one output', 'Approve contract transaction');
+    one.hides('signature for one output', 'Receive 99.9 XPI from contract');
+    (await screen(...withdrawal(partial, 2, [xpi(1_000_000, firstRoot), xpi(2_000_000, firstRoot), xpi(196_000_000, firstRoot)])))
+      .shows('two signatures for one output each', `${OPEN} | 197 XPI`);
+    const closed = await screen(...withdrawal(partial, 1, [xpi(100_000_000, firstRoot)]));
+    closed.hides('everything in the signed output', OPEN);
+    closed.shows('everything in the signed output', 'Receive 100 XPI from contract');
+    for (const mode of [0, 1]) (await screen(...withdrawal(savings(mode), 1, split))).hides(`signature mode ${mode}`, OPEN);
+
+    // 4. The same under a session budget of 2 XPI: 99 XPI are more, so the user has to see it.
+    const ask = async (outputs) => {
+      const [chainCoins, intent] = withdrawal(partial, 1, outputs);
+      coins.set(txid, chainCoins.map((coin, outIdx) => ({ outIdx, spent: false, ...coin })));
+      const origin = 'https://padmaswap.example';
+      const allowanceStore = createSessionAllowanceStore({ storage: null });
+      allowanceStore.grantAllowance(origin, {
+        caip2: LOTUS_REGTEST_CAIP2, maxPerTxAtoms: '2000000', maxTotalAtoms: '2000000', allowedKinds: ['contractCall'],
+        allowedBranchRoots: [partial.policy.root], allowedMethods: ['withdraw'], expiresAt: Date.now() + 3_600_000,
+      }, Date.now());
+      let asked = false;
+      const res = await mods.intentMod.handleFulfillIntentRequest(
+        { protocol: BROWSER_CONNECT_PROTOCOL, id: 'd3-budget', method: 'wallet_fulfillIntent', caip2: LOTUS_REGTEST_CAIP2, broadcast: false, intent: { kind: 'contractCall', maxFeeAtoms: '1500000', ...intent } },
+        { verifiedOrigin: origin },
+        { expectedCaip2: LOTUS_REGTEST_CAIP2, allowanceStore, getWallet: async () => wallet, getOriginSigner: async () => originSigner, approve: async () => { asked = true; return { approved: false }; } },
+      );
+      return { asked, code: res.error?.code };
+    };
+    const open = await ask(split);
+    if (!open.asked) misses.push(`D3 beside, session budget: 99 XPI were left open without a question (${open.code ?? 'signed'})`);
+    const within = await ask([xpi(100_000_000, firstRoot)]);
+    assert.deepEqual(within, { asked: false, code: undefined }, 'a call inside the budget needs no question');
 
     assert.equal(misses.length, 0, misses.join('\n'));
   });

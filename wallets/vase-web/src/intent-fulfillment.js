@@ -274,7 +274,10 @@ export async function handleFulfillIntentRequest(
           s.thirdPartyTokenOut &&
           Object.values(s.thirdPartyTokenOut).some((v) => typeof v === 'bigint' && v > 0n);
         const hasTokenOutput = Array.isArray(intent.outputs) && intent.outputs.some((o) => Boolean(o.asset || o.tokenId));
-        hasTokenOutflow = hasNegativeTokenDelta || hasThirdPartyTokenOut || hasTokenOutput;
+        // The site can still send these to anybody, so they count like a payment.
+        const notFixed = s.notFixedBySignature ?? [];
+        hasTokenOutflow =
+          hasNegativeTokenDelta || hasThirdPartyTokenOut || hasTokenOutput || notFixed.some((c) => c.tokenId);
         maxFeeAtoms = s.maxFeeAtoms;
         let walletNetOutflow;
         if (s.mode === 'fund' || s.mode === 'cofund') {
@@ -286,6 +289,7 @@ export async function handleFulfillIntentRequest(
         const thirdPartyNativeOut =
           typeof s.thirdPartyNativeOutAtoms === 'bigint' ? s.thirdPartyNativeOutAtoms : 0n;
         netOutflowAtoms = thirdPartyNativeOut > walletNetOutflow ? thirdPartyNativeOut : walletNetOutflow;
+        for (const { tokenId, value } of notFixed) if (!tokenId) netOutflowAtoms += value;
         const roots = new Set([s.contractRoot.toLowerCase()]);
         for (const root of s.branchRoots ?? []) {
           if (typeof root === 'string' && root) roots.add(root.toLowerCase());
