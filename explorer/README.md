@@ -482,7 +482,13 @@ which keeps a page at its own address until it is replaced; the one from `vue-ro
 does not. From the moment the address changes, the page being left stops loading and no
 longer touches the shared loading sign and notice; anything of its own that does must
 check `load.current`. `tests/browser-analytics.mjs` checks every frame of such a change.
-Navigating cancels earlier requests. A 409 from initial composition or continuation clears pages and retries the whole
+Navigating cancels earlier requests. Lists come in pages ([useRecordPages.ts](app/composables/useRecordPages.ts)) and end
+in [MoreButton.vue](app/components/MoreButton.vue), which loads the next page when it comes near the screen. A list with
+another one below it loads only by its button (`only-button`), or the one below would stay out
+of reach. A 409 there means a new block: the list is read again from its start, as far as it was
+and one page on; its rows stay until then, and the reader stays at the same row. Going back to a
+page reads as many rows as it had, so that the scroll position is there again. What a reader asks for on a page that is
+already there is read once more after a 409 (`readAtTip` in [client.ts](src/client.ts)). A 409 from initial composition retries the whole
 screen once; repeated changes require a manual reload. For temporary 503 responses,
 read requests retry at most three times within one five-second deadline, including
 response-body reads. Retries keep the exact snapshot token and request body;
