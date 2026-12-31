@@ -145,8 +145,11 @@ try{
       const bad=[];
       for(const response of failed){
         if(!await preloadRefused(response)){bad.push(response.status()+' '+response.url());continue;}
-        // WebKit reports each refused preload in the console as well, once.
-        const at=errors.indexOf('Failed to load resource: the server responded with a status of 503 () '+response.url());
+        // WebKit reports each refused preload in the console as well, once
+        // (macOS logs "503 ()", Linux WebKit logs "503 (Service Unavailable)").
+        const at=errors.findIndex(line=>
+          line==='Failed to load resource: the server responded with a status of 503 () '+response.url()||
+          line==='Failed to load resource: the server responded with a status of 503 (Service Unavailable) '+response.url());
         if(at>=0)errors.splice(at,1);
       }
       assert.deepEqual(errors,[]);
