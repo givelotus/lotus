@@ -792,6 +792,14 @@ test('WalletStateBundle round-trips encrypted walletName extension field and loc
   assert.equal(getStoredWalletName(checkpoint, storage), '');
 });
 
+test('A3a: the copy of the wallet always has a claimed swap whose own lock nobody took', () => {
+  const checkpoint = 'ab'.repeat(32);
+  const txNotes = Array.from({ length: 1_000 }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 }));
+  const swap = { swapId: 'swap_1', foreignChain: 'bitcoin', state: 'claimed', ownLockLeft: true, createdAtMs: 1, lockTxid: 'cd'.repeat(32) };
+  const copy = parseVaseStateBundleBytes(buildVaseStateBundleBytes({ checkpoint, pendingSwaps: [swap], txNotes }), checkpoint);
+  assert.deepEqual(copy.pendingSwaps, [swap], 'A3a copy: another device of the user does not know the lock, and cannot take the coins back');
+});
+
 test('the copy of the wallet always has the swaps with locked money, and then the newest notes', () => {
   const checkpoint = 'ab'.repeat(32);
   const coins = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${i.toString(16).padStart(64, '0')}:0`, '5000']));

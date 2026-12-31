@@ -56,6 +56,7 @@ import {
 } from './notes.js';
 import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
 import { listAllSwaps, mergeSwapRecords } from './cross-chain-swap.js';
+import { isOwnLockOpen } from './swap-locks.js';
 import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
@@ -681,7 +682,7 @@ function sanitizePendingSwapRecords(records) {
   return clean;
 }
 
-const swapHasMoney = (swap) => /_locked$|^counterparty_claimed$/.test(swap.state);
+const swapHasMoney = (swap) => isOwnLockOpen(swap) || /_locked$|^counterparty_claimed$/.test(swap.state);
 const jsonSize = (records) => textEncoder.encode(JSON.stringify(records)).byteLength;
 
 /**

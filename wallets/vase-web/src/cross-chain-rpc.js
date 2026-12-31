@@ -71,7 +71,7 @@ import {
   savePendingSwap,
   updateSwapState,
 } from './cross-chain-swap.js';
-import { hasOwnLock, isClaimOver, isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
+import { hasOwnLock, isClaimOver, isOwnLockOpen, isSameLock, swapClaims, withLocksOf } from './swap-locks.js';
 import { swapPair } from './open-swaps.js';
 import { foreignEndpoint, resolveConfiguredForeignEndpoints } from './foreign-endpoints.js';
 import {
@@ -1146,7 +1146,9 @@ function trySaveClaim(claim, state, patch, { storage, onSaveError }) {
     if (!record) return updateSwapState(claim.swapId, state, patch, { storage });
     const moreLocks = { ...record.moreLocks, [claim.moreLock]: { ...record.moreLocks[claim.moreLock], ...patch } };
     const isAllPaid = swapClaims({ ...record, moreLocks }).every((one) => one.claimTxid && !one.pendingClaimTxid);
-    return updateSwapState(claim.swapId, isAllPaid && record.state !== 'refunded' ? 'claimed' : record.state, { moreLocks }, { storage });
+    // `responder_locked`: our own lock is still there, and that decides when the swap is over (see `isOwnLockLeft`).
+    const isOver = isAllPaid && record.state !== 'refunded' && record.state !== 'responder_locked';
+    return updateSwapState(claim.swapId, isOver ? 'claimed' : record.state, { moreLocks }, { storage });
   } catch (err) {
     console.error(`[vase] could not save swap ${claim.swapId} as ${state}:`, err);
     onSaveError?.(claim.swapId, err);
@@ -2030,7 +2032,7 @@ export async function refundExpiredSwaps({
     errors.push(entry);
     if (typeof onError === 'function') onError(entry);
   };
-  const isFinished = (swap) => swap.state === 'claimed' || swap.state === 'refunded';
+  const isFinished = (swap) => (swap.state === 'claimed' && !isOwnLockOpen(swap)) || swap.state === 'refunded';
   const settleSwap = async (rawSwap) => {
     let swap = rawSwap;
     const elsewhere = swapNeedsAnother(swap, seed, walletNetwork);
@@ -2153,6 +2155,12 @@ export async function refundExpiredSwaps({
       // Not when the other side could have their own coins back and take ours too.
       if (lockChain === 'lotus' && lockTxid && wallet?.resendSwapLock && !seen.unspent && !seen.spent && !seen.error && !areTheirCoinsBack() && (await mayStillLock())) {
         await wallet.resendSwapLock(lockTxid).catch(() => {});
+      }
+      // Until a block has what spends it, our lock can come back. A server that does not tell changes nothing.
+      const isLeft = seen.unspent ? !swap.ourLockTaken : seen.spent && !seen.confirmed;
+      const isKnown = isLeft || (seen.spent ? seen.spendTxRead : !seen.error);
+      if (swap.state === 'claimed' && isKnown && isLeft !== isOwnLockOpen(swap)) {
+        swap = trySaveSwapState(swap.swapId, 'claimed', { ownLockLeft: isLeft }, { storage, onSaveError }) ?? { ...swap, ownLockLeft: isLeft };
       }
       // The server that showed the secret once can be down when our claim has to go out.
       const isUnclear = !seen.unspent && !(seen.spent && seen.spendTxRead);
@@ -2925,6 +2933,7 @@ export async function refundExpiredSwaps({
           // They took their coins back: whether they have ours too decides if there is anything left to do.
           if (swap.counterpartyRefundTxid && !ownOnChainChecked) await readOwnLock();
         }
+        if (!isResponder && isOwnLockOpen(swap)) ownOnChainChecked ??= await inspectOwnLock();
         if (!isResponder && ownOnChainChecked?.preimageHex && !isTheirClaimLate(ownOnChainChecked)) return; // the other side has our coins: no refund
 
         // -------------------------------------------------------------------

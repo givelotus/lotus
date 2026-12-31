@@ -32,7 +32,7 @@ import {
   publicFromPrivate,
 } from '@givelotus/nakamoto';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
-import { hasOwnLock, isSameLock, withLocksOf, withOpenClaims } from './swap-locks.js';
+import { hasOwnLock, isOwnLockOpen, isSameLock, withLocksOf, withOpenClaims } from './swap-locks.js';
 
 export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
@@ -335,7 +335,7 @@ export function listAllSwaps({ storage = defaultStorage() } = {}) {
 
 export function listPendingSwaps({ storage = defaultStorage() } = {}) {
   return listAllSwaps({ storage })
-    .filter((s) => s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed');
+    .filter((s) => isOwnLockOpen(s) || (s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed'));
 }
 
 export function updateSwapState(swapId, state, patch = {}, { storage = defaultStorage(), now = Date.now } = {}) {
@@ -344,6 +344,8 @@ export function updateSwapState(swapId, state, patch = {}, { storage = defaultSt
   const existing = ledger[swapId];
   if (!existing) return null;
   const record = withOpenClaims({ ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() });
+  // We have the coins of the other side. That says nothing about our own lock: see `isOwnLockOpen`.
+  if (record.state === 'claimed' && existing.state !== 'claimed') record.ownLockLeft = hasOwnLock(record) && !record.ourLockTaken;
   ledger[swapId] = record;
   writeLedgerOrKeep(storage, ledger, swapId);
   return { ...record };

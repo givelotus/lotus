@@ -5611,6 +5611,12 @@ for (const [left, isPrepared] of [['the Recovery Code', false], ['a copy from be
     assert.equal(V.rec(x.swapId).lockTxid, x.xpiLock, `A3b only ${left}: the older copy knows our lock, and Vase does not take it`);
     await vase.minutes(1);
     assert.equal(V.rec(x.swapId).state, 'claimed');
+    // Nobody took our 1 XPI yet: the user has to open Vase at the refund time.
+    assert.match(vase.notice(), /Open and unlock it after \d{4}-\d\d-\d\d \d\d:\d\d UTC/, `A3a only ${left}: our 1 XPI is in the lock, and Vase says that the swap is over`);
+    assert.equal(vase.problem(), '');
+    await x.otherTakesOurs();
+    await vase.minutes(1);
+    assert.equal(V.rec(x.swapId).state, 'claimed');
     assert.equal(vase.notice() + vase.problem(), '');
   });
 }
@@ -7115,26 +7121,34 @@ swapTest('A3b: a second lock with the same secret has no warning when the first 
 });
 
 /** Another window of the same Vase: each question of a site opens one. Windows share the browser storage, and no memory. */
-async function newWindow({ V }, doFetch) {
+async function newWindow({ V }) {
   const { storage } = V;
-  const wallet = await V.openWallet(doFetch);
+  const wallet = await V.openWallet();
   return {
     storage: { getItem: (k) => storage.getItem(k), setItem: (k, v) => storage.setItem(k, v), removeItem: (k) => storage.removeItem(k) },
     getWallet: async () => wallet,
   };
 }
-/** The user answers `first` and `second` in two windows, one right after the other, and the Lotus server is slow for the first one. */
+/**
+ * The user answers `first` and `second` in two windows. The second answer comes when the first window has checked
+ * everything and its wallet makes the lock, and that takes until the second window is ready.
+ */
 async function answersInTwoWindows(env, first, second) {
   const { V } = env;
-  let isAnswered = false;
-  let onAnswer;
-  const answered = new Promise((resolve) => { onAnswer = resolve; });
-  const one = await newWindow(env, async (...args) => { if (isAnswered) await delay(1_000); return fetch(...args); });
+  const one = await newWindow(env);
   const two = await newWindow(env);
-  return Promise.all([
-    first({ ...one, approve: async (d) => { V.approvals.push(d); isAnswered = true; onAnswer(); return { approved: true }; } }),
-    second({ ...two, approve: async (d) => { V.approvals.push(d); await answered; return { approved: true }; } }),
-  ]);
+  const wallet = await one.getWallet();
+  const send = wallet.sendOutputs.bind(wallet);
+  let isSecondReady;
+  let answers;
+  const isChecked = new Promise((resolve) => {
+    wallet.sendOutputs = async (...args) => { resolve(); await isSecondReady; return send(...args); };
+    answers = [first({ ...one, approve: async (d) => { V.approvals.push(d); return { approved: true }; } })];
+    answers[0].finally(resolve).catch(() => {});
+  });
+  answers.push(second({ ...two, approve: async (d) => { V.approvals.push(d); await isChecked; return { approved: true }; } }));
+  isSecondReady = Promise.allSettled([answers[1]]);
+  return Promise.all(answers);
 }
 
 swapTest('A3b: Vase says when the user answered for the same lock of the other side in another window', async (env) => {
@@ -7769,3 +7783,91 @@ for (const isRefundDue of [false, true]) {
     assert.equal(vase.notice(), '');
   }, FULL_RBF);
 }
+
+/** The user closes Vase as soon as the notice of the open swaps is gone, and opens it when it says. Then our lock has to be empty. */
+async function followsNotice(env, vase, { refundAt, amount, isLeft, label, ends = 'refunded' }) {
+  const { V, warp, swapId } = env;
+  const notice = vase.notice();
+  assert.equal(await isLeft(), true, 'precondition: nobody took our lock');
+  await warp(refundAt + 60);
+  if (notice) await minutesAndBlocks(env, vase, 3);
+  assert.equal(await isLeft(), false, `${label}: Vase says that the swap is over, the user closes it, and ${amount} of the user stays in the lock after the refund time`);
+  assert.match(notice, /Open and unlock it after \d{4}-\d\d-\d\d \d\d:\d\d UTC/);
+  assert.equal(V.rec(swapId).state, ends);
+  assert.equal(vase.notice() + vase.problem(), '');
+}
+/** The other side paid with a second lock for the same secret, and the user has the coins of both. Nobody took our lock. */
+async function paidInTwoLocks(env, ours) {
+  const { A, V, U, btc, cp, mineL } = env;
+  const x = ours === 'lotus' ? await userAnswersWithXpi(env) : await userAnswersWithBtc(env, 100_000);
+  const { root } = U.compileLotusHtlcContract({ recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: x.H, refundTimeUnix: x.TA });
+  const more = ours === 'lotus' ? await payInOneTx(env, btcHtlc(env, x.H, A, V, x.TA).address, [100_000]) : await lockXpiAt(env, root);
+  await btc.mine(6);
+  await mineL(8);
+  const vase = openVase(env, V);
+  for (const txid of [ours === 'lotus' ? x.btcLock : x.xpiLock, more]) {
+    await claimWithSecret(env, { H: x.H, from: x.swapId }, x.swapId, ours === 'lotus'
+      ? cp('bitcoin', x.H, 100_000, x.TA, A.btc, V.btc, `${txid}:0`)
+      : cp('lotus', x.H, 1_000_000, x.TA, A.xpi, V.xpi, `${txid}:0`));
+  }
+  await minutesAndBlocks(env, vase, 3);
+  const isTheirsLeft = (txid) => (ours === 'lotus' ? env.bUnspent(txid) : env.lUnspent(txid));
+  assert.equal(await isTheirsLeft(ours === 'lotus' ? x.btcLock : x.xpiLock) || await isTheirsLeft(more), false, 'the user has both');
+  return { ...x, vase };
+}
+
+for (const [ours, amount] of [['lotus', '1 XPI'], ['bitcoin', '0.001 BTC']]) {
+  swapTest(`A3a: ${amount} that nobody takes keeps the notice of Vase, also when the other side paid with two locks`, async (env) => {
+    const x = await paidInTwoLocks(env, ours);
+    const isLeft = () => (ours === 'lotus' ? env.lUnspent(x.xpiLock) : env.bUnspent(x.btcLock));
+    await followsNotice({ ...env, swapId: x.swapId }, x.vase, { refundAt: x.TB, amount, isLeft, label: 'A3a two locks' });
+  }, FULL_RBF);
+}
+
+swapTest('A3a: 1 XPI that nobody takes keeps the notice of Vase after the claim of the user who started the swap', async (env) => {
+  const { V, lUnspent } = env;
+  const x = await userStarts(env);
+  const vase = openVase(env, V);
+  accepted(await x.claim());
+  await minutesAndBlocks(env, vase, 3);
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+  await followsNotice({ ...env, swapId: x.swapId }, vase, { refundAt: x.TA, amount: '1 XPI', isLeft: () => lUnspent(x.xpiLock), label: 'A3a who started', ends: 'claimed' });
+}, FULL_RBF);
+
+swapTest('A3b: when the other side takes our XPI after the claim of the user who started the swap, the notice goes away', async (env) => {
+  const { V } = env;
+  const x = await userStarts(env);
+  const vase = openVase(env, V);
+  accepted(await x.claim());
+  await minutesAndBlocks(env, vase);
+  assert.match(vase.notice(), /You have an open swap/, 'A3b our lock: nobody took it yet, and Vase says that the swap is over');
+  await x.otherTakesOurs();
+  await vase.minutes(1);
+  assert.equal(vase.notice() + vase.problem(), '');
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+}, FULL_RBF);
+
+swapTest('A3a: while our refund waits for a block Vase says so, also when the other side paid with two locks', async (env) => {
+  const { V, btc, warp, bUnspent } = env;
+  const x = await paidInTwoLocks(env, 'bitcoin');
+  await warp(x.TB + 60);
+  await x.vase.minutes(1);
+  assert.equal((await btc.rpc('getrawmempool')).length, 1, 'our refund waits');
+  assert.match(x.vase.notice(), /Keep it open until this notice is gone/, 'A3a refund that waits: no block has it, and Vase says that there is nothing to wait for');
+  await btc.mine(1);
+  await x.vase.minutes(1);
+  assert.equal(await bUnspent(x.btcLock), false);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  assert.equal(x.vase.notice(), '');
+}, FULL_RBF);
+
+swapTest('A3a: a server that is down never makes Vase say that the swap is over while our 0.001 BTC is in the lock', async (env) => {
+  const { A, V, btc, cp, mineL, bUnspent } = env;
+  const x = await userAnswersWithBtc(env, 100_000);
+  const vase = openVase(env, V);
+  btc.state.failing = () => 503;
+  await claimWithSecret(env, { H: x.H, from: x.swapId }, x.swapId, cp('lotus', x.H, 1_000_000, x.TA, A.xpi, V.xpi, `${x.xpiLock}:0`));
+  for (let i = 0; i < 3; i += 1) { await vase.minutes(1); await mineL(1); }
+  const page = { notice: vase.notice, problem: vase.problem, minutes: async (n) => { btc.state.failing = null; await vase.minutes(n); } };
+  await followsNotice({ ...env, swapId: x.swapId }, page, { refundAt: x.TB, amount: '0.001 BTC', isLeft: () => bUnspent(x.btcLock), label: 'A3a server down' });
+}, FULL_RBF);

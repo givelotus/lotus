@@ -1,6 +1,6 @@
 // What Vase shows and checks while coins of the user are in an open cross-chain swap.
 import { computeSwapDeadlines } from '@givelotus/browser-connect/wallet';
-import { hasOwnLock, isClaimOver, swapClaims } from './swap-locks.js';
+import { hasOwnLock, isClaimOver, isOwnLockOpen, swapClaims } from './swap-locks.js';
 
 /** The chains of a swap, nearly always two. Swaps of one pair are checked one after the other. */
 export function swapPair(swap) {
@@ -38,7 +38,7 @@ const isLost = (s) => Boolean(s.counterpartyRefundTxid) && swapClaims(s).every(i
 /** The swaps in which coins of the user wait for Vase, the most urgent one first. */
 function waitingSwaps(swaps, now) {
   return swaps
-    .filter((s) => /_locked$|^counterparty_claimed$/.test(s.state) && !isTaken(s) && !isLost(s))
+    .filter((s) => isOwnLockOpen(s) || (/_locked$|^counterparty_claimed$/.test(s.state) && !isTaken(s) && !isLost(s)))
     .map((s) => {
       const isResponder = s.role === 'responder';
       const from = (isResponder ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
@@ -53,7 +53,7 @@ function waitingSwaps(swaps, now) {
         : isClaiming ? claims.map((claim) => claim.counterparty?.refundTimeUnix) : [];
       const to = Math.min(...ends.map((end) => end || Infinity), Infinity);
       // The user who started the swap claims on the site. Vase does not know the lock of the other side before that.
-      const claimBefore = !isResponder && !isNow && !s.counterparty ? claimCloses(s) : 0;
+      const claimBefore = !isResponder && !isNow && !s.counterparty && s.state !== 'claimed' ? claimCloses(s) : 0;
       return { from, to, isNow, claimBefore: claimBefore * 1000 > now() ? claimBefore : 0 };
     })
     .sort((a, b) => Number(b.isNow) - Number(a.isNow) || (a.isNow ? a.to - b.to : a.from - b.from));

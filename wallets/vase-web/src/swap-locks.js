@@ -25,6 +25,12 @@ export function swapClaims(swap) {
   ];
 }
 
+/**
+ * The user has the other coins, and Vase did not see yet that our own lock is gone: nobody took it, a claim or refund
+ * waits for a block, or its server is down. Vase takes the coins back at the refund time, so the user must open it then.
+ */
+export const isOwnLockOpen = (swap) => swap.state === 'claimed' && swap.ownLockLeft === true;
+
 /** Nothing is left to do for this lock: our claim is in a block, or the other side took it back. */
 export const isClaimOver = (claim) => Boolean(claim.counterpartyRefundTxid || (claim.claimTxid && !claim.pendingClaimTxid));
 
