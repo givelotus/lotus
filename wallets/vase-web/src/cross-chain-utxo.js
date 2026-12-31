@@ -696,6 +696,47 @@ export function buildAndSignHtlcRefundTx({
  * Build and sign an HTLC funding transaction from P2PKH / P2WPKH UTXOs
  * controlled by `senderSecretKey`, paying `amountSats` to `htlcContract`.
  */
+/**
+ * The coins that a lock of `amountSats` spends, and the fee that the user pays with them: also what is too small to
+ * come back as change. The approval shows this fee, and `buildAndSignHtlcLockTx` pays it.
+ */
+export function planHtlcLock({ chain, network = 'mainnet', utxos, amountSats, hasChange = true, feeRateSatPerVbyte, feeSats }) {
+  const info = resolveForeignChain(chain, network);
+  const lockAmount = toBigIntSats(amountSats, 'amountSats');
+  const valueOf = (u) => toBigIntSats(u?.valueSats ?? u?.value ?? 0, 'utxo.valueSats');
+  const orderedUtxos = [...utxos].sort(
+    (a, b) => Number(a?.confirmed === false) - Number(b?.confirmed === false) || Number(valueOf(b) - valueOf(a)),
+  );
+  const selected = [];
+  let totalIn = 0n;
+  let fee = 0n;
+  for (const u of orderedUtxos) {
+    const valueSats = valueOf(u);
+    selected.push({
+      txid: u.txid,
+      vout: Number(u.vout),
+      valueSats,
+      witness: Boolean(u.witness ?? (info.chain === 'bitcoin' && u.scriptType === 'p2wpkh')),
+    });
+    totalIn += valueSats;
+    fee = resolveForeignFee(info, {
+      txKind: 'lock',
+      inputCount: selected.length,
+      hasChange,
+      hasWitnessInputs: selected.every((s) => s.witness),
+      feeRateSatPerVbyte,
+      feeSats,
+    });
+    if (totalIn >= lockAmount + fee) break;
+  }
+  if (totalIn < lockAmount + fee) {
+    throw new RangeError(`Insufficient UTXO funds: have ${totalIn} sats, need ${lockAmount + fee} sats.`);
+  }
+  const rest = totalIn - lockAmount - fee;
+  const changeSats = hasChange && rest >= info.dustSats ? rest : 0n;
+  return { selected, changeSats, feeSats: totalIn - lockAmount - changeSats };
+}
+
 export function buildAndSignHtlcLockTx({
   chain,
   network = 'mainnet',
@@ -728,48 +769,9 @@ export function buildAndSignHtlcLockTx({
     throw new RangeError(`HTLC lock amount (${lockAmount} sats) is below dust (${info.dustSats} sats).`);
   }
 
-  const orderedUtxos = [...utxos].sort((a, b) => {
-    const aConf = a?.confirmed === false ? 0 : 1;
-    const bConf = b?.confirmed === false ? 0 : 1;
-    if (aConf !== bConf) return bConf - aConf;
-    const aVal = toBigIntSats(a?.valueSats ?? a?.value ?? 0, 'utxo.valueSats');
-    const bVal = toBigIntSats(b?.valueSats ?? b?.value ?? 0, 'utxo.valueSats');
-    if (aVal === bVal) return 0;
-    return bVal > aVal ? 1 : -1;
+  const { selected, changeSats, feeSats: fee } = planHtlcLock({
+    chain, network, utxos, amountSats: lockAmount, hasChange: Boolean(changeAddress), feeRateSatPerVbyte, feeSats,
   });
-
-  const selected = [];
-  let totalIn = 0n;
-  let fee = resolveForeignFee(info, {
-    txKind: 'lock',
-    inputCount: 1,
-    hasChange: Boolean(changeAddress),
-    hasWitnessInputs: false,
-    feeRateSatPerVbyte,
-    feeSats,
-  });
-  for (const u of orderedUtxos) {
-    const val = toBigIntSats(u.valueSats ?? u.value, 'utxo.valueSats');
-    selected.push({
-      txid: u.txid,
-      vout: Number(u.vout),
-      valueSats: val,
-      witness: Boolean(u.witness ?? (info.chain === 'bitcoin' && u.scriptType === 'p2wpkh')),
-    });
-    totalIn += val;
-    fee = resolveForeignFee(info, {
-      txKind: 'lock',
-      inputCount: selected.length,
-      hasChange: Boolean(changeAddress),
-      hasWitnessInputs: selected.every((s) => s.witness),
-      feeRateSatPerVbyte,
-      feeSats,
-    });
-    if (totalIn >= lockAmount + fee) break;
-  }
-  if (totalIn < lockAmount + fee) {
-    throw new RangeError(`Insufficient UTXO funds: have ${totalIn} sats, need ${lockAmount + fee} sats.`);
-  }
 
   const outputs = [
     {
@@ -777,8 +779,7 @@ export function buildAndSignHtlcLockTx({
       scriptPubKey: htlcContract.lockingScript,
     },
   ];
-  const changeSats = totalIn - lockAmount - fee;
-  if (changeSats >= info.dustSats && changeAddress) {
+  if (changeSats > 0n) {
     outputs.push({
       value: changeSats,
       scriptPubKey: decodeDestinationScript(changeAddress, info.descriptor),
@@ -838,7 +839,7 @@ export function buildAndSignHtlcLockTx({
     vout: 0,
     rawTxHex: bytesToHex(rawRes.value),
     amountSats: lockAmount.toString(),
-    changeSats: changeSats >= info.dustSats && changeAddress ? changeSats.toString() : '0',
+    changeSats: changeSats.toString(),
     feeSats: fee.toString(),
     htlcAddress: htlcContract.address,
     lockingScriptHex: htlcContract.lockingScriptHex,
@@ -850,10 +851,11 @@ export function buildAndSignHtlcLockTx({
 /**
  * Which `coins` of a lock that never got into a block go back to the user, and for what fee. Once one of them is
  * spent in a block the lock can never be mined, and the other ones are free: so the fewest that pay the fee rate.
- * When all of them cannot pay it, those that come nearest to it. The whole lock is at stake here, not only
- * these coins: all but the dust can go to the fee. `isEnough`: whether they can pay it.
+ * When all of them cannot pay it, those that come nearest to it. What the user can lose here is the lock, of
+ * `lockSats`: the fee never costs more than that, however much more the coins are worth, and all of a small coin
+ * but the dust can go to it. `isEnough`: whether they can pay it.
  */
-export function planLockInputReturn({ chain, network = 'mainnet', coins, feeRateSatPerVbyte, most }) {
+export function planLockInputReturn({ chain, network = 'mainnet', coins, lockSats, feeRateSatPerVbyte, most }) {
   const { dustSats } = resolveForeignChain(chain, network);
   const ordered = coins
     .map((coin) => ({ ...coin, valueSats: toBigIntSats(coin.valueSats, 'coin.valueSats') }))
@@ -864,7 +866,7 @@ export function planLockInputReturn({ chain, network = 'mainnet', coins, feeRate
   ordered.forEach((coin, i) => {
     worth += coin.valueSats;
     waitingVbytes += coin.waitingVbytes ?? 0;
-    const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte, waitingVbytes, most });
+    const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte, spentValueSats: lockSats, waitingVbytes, most });
     plan.isEnough = plan.feeSats <= worth;
     if (!plan.isEnough) plan.feeSats = worth;
     if (plan.feeSats > 0n && (!best || paysMorePerByte(plan, best))) best = { ...plan, coins: ordered.slice(0, i + 1) };
@@ -2671,9 +2673,9 @@ export function createForeignChainClient({
    * Read the wallet's own fee rate estimate (sat/vB) from the foreign-chain
    * endpoint, clamped to `[minFeeRateSatPerVbyte, maxFeeRateSatPerVbyte]`.
    * Falls back to `info.defaultFeeRateSatPerVbyte` if the endpoint does not
-   * expose fee estimates.
+   * expose fee estimates. `isUrgent`: what the endpoint says, also above that (see `feeNow`).
    */
-  async function getFeeRate() {
+  async function getFeeRate({ isUrgent = false } = {}) {
     if (mode === 'esplora') {
       try {
         const res = await request('/fee-estimates', {
@@ -2685,7 +2687,7 @@ export function createForeignChainClient({
         if (Number.isFinite(rawRate) && rawRate > 0) {
           let rate = BigInt(Math.ceil(rawRate));
           if (rate < info.minFeeRateSatPerVbyte) rate = info.minFeeRateSatPerVbyte;
-          if (rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
+          if (!isUrgent && rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
           return rate;
         }
       } catch {

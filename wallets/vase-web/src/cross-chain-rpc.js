@@ -96,6 +96,7 @@ import {
   readWaitingLotusInputs,
   readWaitingParents,
   paysMorePerByte,
+  planHtlcLock,
   planLockInputReturn,
   readLotusTipInfo,
   watchLotusCoinSpend,
@@ -724,6 +725,7 @@ const waitingWith = async (client, utxo) => (utxo.confirmed ? 0 : client.waiting
 /**
  * Prepare a verified HTLC refund on the wallet's own chain connection.
  * Enforces wallet-derived refund address ONLY and wallet-computed fee.
+ * `takenFrom`: see `raiseWaitingFee`.
  * `spentLock`: our lock on a foreign chain, when what spends it is in no block and we put our refund in its place.
  */
 async function prepareHtlcRefund({
@@ -738,6 +740,7 @@ async function prepareHtlcRefund({
   lotusChronik,
   lotusHtlcHandler,
   spentLock,
+  takenFrom = Infinity,
 }) {
   const rawTerms = params.terms ?? existing;
   const hashLockHex = normalizeHashHex(
@@ -889,7 +892,7 @@ async function prepareHtlcRefund({
     spentValueSats: lockCheck.utxo.valueSats,
     most,
   });
-  const fee = feeAt(await client.getFeeRate().catch(() => undefined));
+  const fee = await feeNow({ client, feeAt, takenFrom });
   const amountAtoms = BigInt(lockCheck.utxo.valueSats);
   // Wallet-derived refund address ONLY (NEVER page-supplied `params.refundAddress`).
   const destinationAddress = localKey.address;
@@ -1211,6 +1214,24 @@ const FEE_BLOCKS = 3;
 const HIGHEST_FEE_RATE = 10n ** 12n;
 /** So long before the other side can take a coin, a fee of half of it is no longer the most that Vase pays. */
 const LAST_DAY_SECONDS = 86_400;
+/** So long before that there is no time to go up in steps, see `feeNow`. The clock of a chain is an hour behind. */
+const LAST_HOURS_SECONDS = 3 * 3_600;
+
+/**
+ * The fee that the fee page asks for. A wrong page must cost little, so it is at most the highest usual one of the
+ * chain, and a claim or refund that waits goes up from there in steps of three blocks. In the last hours before the
+ * other side can take the coin (`takenFrom`) those steps come too late: then Vase believes the page, up to half of
+ * the coin.
+ */
+async function feeNow({ client, feeAt, takenFrom }) {
+  let isUrgent = false;
+  try {
+    isUrgent = takenFrom < Infinity && (await client.getTipInfo()).medianTimePast >= takenFrom - LAST_HOURS_SECONDS;
+  } catch {
+    // Without a clock it is the usual fee: a claim or refund goes out anyway.
+  }
+  return feeAt(await client.getFeeRate({ isUrgent }).catch(() => undefined), isUrgent ? 'half' : undefined);
+}
 
 /**
  * Our claim, refund or return `txid` waits in the mempool. Until a block has it the other side can put theirs in its
@@ -1227,7 +1248,7 @@ async function raiseWaitingFee({ client, swapId, txid, feeAt, sign, takenFrom = 
     const paid = await client.feeOf(waiting);
     const hasOtherCoins = ({ coins = [] }) => coins.some((coin) => !waiting.inputs.includes(`${coin.txid}:${coin.vout}`));
 
-    let fee = feeAt(await client.getFeeRate().catch(() => undefined));
+    let fee = await feeNow({ client, feeAt, takenFrom });
     let most = 'half';
     if (fee.feeSats * 4n < paid * 5n) {
       const { height, medianTimePast } = await client.getTipInfo();
@@ -1763,7 +1784,7 @@ async function autoClaimCounterpartyLock({
     // Their refund in the mempool can pay more than our claim: then pay more than it does.
     const isTooLow = cpOnChain.spent ? isOutbid : isBelowFeeFloor;
     try {
-      await sendWithEnoughFee({ feeAt, fee: feeAt(await client.getFeeRate().catch(() => undefined)), send, isTooLow });
+      await sendWithEnoughFee({ feeAt, fee: await feeNow({ client, feeAt, takenFrom: cpTerms.refundTimeUnix }), send, isTooLow });
     } catch (bcastErr) {
       const prevClaimTxid = swap.pendingClaimTxid ?? swap.claimTxid ?? null;
       const isMempoolConflict = /txn-mempool-conflict|already in (?:mempool|block chain)|already known/i.test(
@@ -2058,6 +2079,14 @@ export async function refundExpiredSwaps({
       const claims = swapClaims(swap);
       return claims.length > 0 && claims.every((claim) => claim.counterpartyRefundTxid);
     };
+    /**
+     * From when on a claim of our lock by the other side costs us coins: when they have their own coins back too.
+     * Nobody has the secret of a user who started the swap before that user claims.
+     */
+    const ourCoinsTakenFrom = () => {
+      if (areTheirCoinsBack()) return 0;
+      return isResponder ? (swap.initiatorRefundUnix ?? 0) : isSecretOut(swap) ? 0 : Infinity;
+    };
     const inspectOwnLock = async () => {
       const seen = await inspectHtlcLockAndSpendOnChain({
         chain: lockChain,
@@ -2256,7 +2285,7 @@ export async function refundExpiredSwaps({
           let worthless = null;
           for (const coins of choices) {
             try {
-              const plan = planLockInputReturn({ chain: lockChain, network: walletNetwork, coins, feeRateSatPerVbyte, most: highest });
+              const plan = planLockInputReturn({ chain: lockChain, network: walletNetwork, coins, lockSats: swap.amountAtoms, feeRateSatPerVbyte, most: highest });
               if (plan.isEnough) return plan;
               if (!best || paysMorePerByte(plan, best)) best = plan;
             } catch (err) {
@@ -2269,7 +2298,8 @@ export async function refundExpiredSwaps({
         const sign = ({ coins, feeSats }) => buildAndSignLockInputReturnTx({
           chain: lockChain, network: walletNetwork, coins, senderSecretKey: localKey.secretKey, destinationAddress: localKey.address, feeSats,
         });
-        const fee = feeAt(await client.getFeeRate().catch(() => undefined));
+        const takenFrom = ourCoinsTakenFrom();
+        const fee = await feeNow({ client, feeAt, takenFrom });
         const returns = ways.flat().filter((coin) => coin?.isReturn);
         const inTheWay = returns.length > 0 ? returns : fee.coins.filter((coin) => coin.spentBy);
         if (inTheWay.length === 0) {
@@ -2289,9 +2319,10 @@ export async function refundExpiredSwaps({
           await client.readWaitingTx(txid).then(async (tx) => { if (tx) now.feeSats = await client.feeOf(tx); }).catch(() => {});
           if (!nearest || paysMorePerByte(now, nearest)) nearest = now;
         }
-        const raised = broadcast ? await raiseWaitingFee({ client, swapId: swap.swapId, txid: nearest.txid, feeAt, sign }, { storage, onSaveError }) : null;
+        const raised = broadcast ? await raiseWaitingFee({ client, swapId: swap.swapId, txid: nearest.txid, feeAt, sign, takenFrom }, { storage, onSaveError }) : null;
         if (raised || (returns.length > 0 && !swap.pendingRefundTxid)) saveReturn(raised ?? nearest.txid);
-        return fee.isEnough && (Boolean(raised) || nearest.feeSats < feeAt(HIGHEST_FEE_RATE, 'all').feeSats);
+        const highest = feeAt(HIGHEST_FEE_RATE, 'all');
+        return fee.isEnough && (Boolean(raised) || highest.isEnough || nearest.feeSats < highest.feeSats);
       };
       for (const coins of groups) {
         const ways = [];
@@ -2333,7 +2364,7 @@ export async function refundExpiredSwaps({
           if (await bringBack(ways)) break;
         } else if (!isWaiting && free.length > 0) {
           if (!wallet?.takeBackSwapLock) throw new WalletConnectError('invalid_request', 'No Lotus wallet is available to take back the coins of the lock.');
-          saveNewReturn(broadcast ? await wallet.takeBackSwapLock(lockTxid, free) : null);
+          saveNewReturn(broadcast ? await wallet.takeBackSwapLock(lockTxid, free, BigInt(swap.amountAtoms)) : null);
         }
       }
       return true;
@@ -2370,6 +2401,7 @@ export async function refundExpiredSwaps({
       lotusChronik: chronik,
       lotusHtlcHandler,
       spentLock,
+      takenFrom: ourCoinsTakenFrom(),
     });
     /** Our lock on a foreign chain that `seen` shows spent, while the spend is in no block and can still be replaced. */
     const stillOurs = ({ spent, confirmed, lockTxid: txid, lockVout: vout }) =>
@@ -2381,12 +2413,8 @@ export async function refundExpiredSwaps({
       const lock = stillOurs(seen);
       if (!lock || !broadcast || !seen.spendTxRead || seen.preimageHex) return;
       const prepared = await prepareRefund(lock).catch(() => null);
-      // Their claim of our lock hurts us only when they have their own coins back too. Nobody has the secret of a user
-      // who started the swap before that user claims.
-      const notYet = isResponder ? swap.initiatorRefundUnix : isSecretOut(swap) ? undefined : Infinity;
-      const takenFrom = areTheirCoinsBack() ? undefined : notYet;
       const pendingRefundTxid = prepared
-        && await raiseWaitingFee({ ...prepared, txid: seen.spendTxid, takenFrom }, { storage, onSaveError });
+        && await raiseWaitingFee({ ...prepared, txid: seen.spendTxid, takenFrom: ourCoinsTakenFrom() }, { storage, onSaveError });
       if (pendingRefundTxid) {
         trySaveSwapState(swap.swapId, getSwapRecord(swap.swapId, { storage }).state, { pendingRefundTxid }, { storage, onSaveError });
       }
@@ -3765,14 +3793,7 @@ export async function handleCrossChainRpcRequest(
           );
         }
         const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
-        const feeEstimate = computeForeignHtlcFee({
-          chain,
-          network: walletNetwork,
-          txKind: 'lock',
-          inputCount: Math.min(utxos.length, 2),
-          hasChange: true,
-          feeRateSatPerVbyte,
-        });
+        const { feeSats } = planHtlcLock({ chain, network: walletNetwork, utxos, amountSats: amountAtoms, feeRateSatPerVbyte });
 
         await approveLock({
           kind: 'lock',
@@ -3783,8 +3804,8 @@ export async function handleCrossChainRpcRequest(
           asset: assetSymbolForChain(chain),
           amountAtoms: amountAtoms.toString(),
           amountFormatted: formatChainAtoms(chain, amountAtoms),
-          feeAtoms: feeEstimate.feeSats.toString(),
-          feeFormatted: formatChainAtoms(chain, feeEstimate.feeSats),
+          feeAtoms: feeSats.toString(),
+          feeFormatted: formatChainAtoms(chain, feeSats),
           hashLockHex,
           refundTimeUnix,
           initiatorRefundTimeUnix,
@@ -3803,7 +3824,7 @@ export async function handleCrossChainRpcRequest(
           amountSats: amountAtoms,
           senderSecretKey: localKey.secretKey,
           changeAddress: localKey.address,
-          feeRateSatPerVbyte: feeEstimate.feeRateSatPerVbyte,
+          feeRateSatPerVbyte,
         });
         txid = signed.txid;
         vout = signed.vout ?? 0;
@@ -4150,13 +4171,17 @@ export async function handleCrossChainRpcRequest(
         // Wallet-derived payout address ONLY (NEVER page-supplied `params.recipientAddress`).
         const destinationAddress = localKey.address;
         const client = makeForeignClient(chain);
-        const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
-        const feeEstimate = computeForeignHtlcFee({
-          chain,
-          network: walletNetwork,
-          txKind: 'claim',
-          feeRateSatPerVbyte,
-          spentValueSats: verified.utxo.valueSats,
+        const feeEstimate = await feeNow({
+          client,
+          takenFrom: targetTerms.refundTimeUnix,
+          feeAt: (feeRateSatPerVbyte, most) => computeForeignHtlcFee({
+            chain,
+            network: walletNetwork,
+            txKind: 'claim',
+            feeRateSatPerVbyte,
+            spentValueSats: verified.utxo.valueSats,
+            most,
+          }),
         });
 
         await requireCrossChainApproval({
@@ -4198,7 +4223,7 @@ export async function handleCrossChainRpcRequest(
           preimageHex,
           recipientSecretKey: localKey.secretKey,
           destinationAddress,
-          feeRateSatPerVbyte: feeEstimate.feeRateSatPerVbyte,
+          feeSats: feeEstimate.feeSats,
         });
         txid = signed.txid;
         if (shouldBroadcast && !waitingTxid) {

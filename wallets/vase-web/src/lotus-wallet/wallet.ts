@@ -2611,7 +2611,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
    * their fee. Then no block can take the lock any more. Returns the transaction that spends one of them:
    * this one, or another payment of the user that already does.
    */
-  async takeBackSwapLock(lockTxid: string, free: readonly { readonly txid: string; readonly vout: number }[]): Promise<string> {
+  async takeBackSwapLock(
+    lockTxid: string,
+    free: readonly { readonly txid: string; readonly vout: number }[],
+    lockAtoms: bigint
+  ): Promise<string> {
     const keys = new Set(free.map(({ txid, vout }) => outpointKey({ txid, outIdx: vout })));
     await this.finishPending();
     const { rate } = await this.readPaymentView();
@@ -2630,6 +2634,8 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         const inputs = coins.slice(0, count);
         const plan = planLotusMax(inputs, rate);
         if (!plan) continue;
+        // The user can lose no more than the lock, and full blocks do not stay full.
+        if (plan.fee >= lockAtoms) throw new Error("The network fee is higher than the lock is worth now. Vase waits until it is lower");
         const tx = this.signRenewal(inputs, plan.value, plan.fee);
         this.dropPending(lockTxid);
         return tx;
