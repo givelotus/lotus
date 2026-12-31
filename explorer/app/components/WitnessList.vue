@@ -1,9 +1,9 @@
 <script setup lang="ts">
 // The public witnesses of one input: where each part is in the raw data.
 import { onMounted, useTemplateRef } from 'vue';
-import { object, type ObjectValue, type RecordView } from '~~/src/client';
+import { object, readAtTip, type ObjectValue, type RecordView } from '~~/src/client';
 import type { Fact } from '~/components/FactList.vue';
-import { useRecordPages, withCursor } from '~/composables/useRecordPages';
+import { useRecordPages } from '~/composables/useRecordPages';
 import { grouped } from '~/utils/coin-facts';
 
 const props = defineProps<{ view: RecordView; route: string }>();
@@ -14,7 +14,7 @@ const fail = (error: unknown) => { if (!props.view.signal.aborted) emit('error',
 // The button that asked for this list is gone, so keyboard focus moves here.
 const root = useTemplateRef('root');
 onMounted(() => root.value!.focus());
-onMounted(() => pages.start(cursor => props.view.get(withCursor(props.route, cursor)).then(env => env.data)).catch(fail));
+onMounted(() => readAtTip(props.view, tip => pages.start(tip, props.route)).catch(fail));
 
 const bytes = (ref: ObjectValue) => grouped(ref.length) + ' bytes from byte ' + grouped(ref.offset);
 function part(label: string, table: ObjectValue): Fact[] {
@@ -33,6 +33,6 @@ const facts = (witness: ObjectValue): Fact[] => [
 <template>
   <div ref="root" class="witnesses" role="status" tabindex="-1">
     <FactList v-for="witness in pages.items.value" :key="String(witness.witness_index)" :facts="facts(witness)" layout="line" :aria-label="'Witness ' + witness.witness_index" />
-    <MoreButton :pages="pages" @error="fail" />
+    <MoreButton :pages="pages" only-button />
   </div>
 </template>

@@ -1,63 +1,10 @@
-// DOM helpers ported from the vanilla Explorer shell (`src/app.ts`). The record
-// renderers in `src/records.ts` and friends take DOM nodes, so these helpers
-// keep that contract while the surrounding page structure is Vue.
-// All text goes through `textContent` (via `node`); nothing here parses HTML.
-import { ApiError, decimal, hash, type Envelope, type ObjectValue, type RecordView } from '~~/src/client';
-import { node } from '~~/src/records';
+// Input parsing, checks and error texts shared by the record pages, ported from
+// the vanilla Explorer shell.
+import { ApiError, decimal, hash, type ObjectValue } from '~~/src/client';
 import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from '~~/src/address-codec';
 import type { AddressWatches } from '~~/src/address-watches';
 
 export class ValidationError extends Error {}
-
-export function domButton(label: string, fn: () => void): HTMLButtonElement {
-  const b = node('button', label) as HTMLButtonElement;
-  b.type = 'button';
-  b.onclick = fn;
-  return b;
-}
-
-export interface SectionOptions {
-  presentation: (data: ObjectValue) => HTMLElement[];
-  /** Called on paging failures that are not aborts (shows the shared notice). */
-  onError?: (error: unknown) => void;
-}
-
-/**
- * Loads one paged record section (the vanilla `section()`), returning the
- * envelope and the `<section>` element. Follow-up pages are appended inside the
- * same container through a "Load next page" button.
- */
-export async function loadSection(pinned: RecordView, title: string, route: string, options: SectionOptions,
-  container: HTMLElement = node('div')): Promise<{ env: Pick<Envelope, 'data'>; element: HTMLElement }> {
-  const env = await pinned.get(route);
-  pinned.signal.throwIfAborted();
-  const s = node('section');
-  s.append(node('h3', title), ...options.presentation(env.data));
-  container.append(s);
-  const cursor = env.data.next_cursor;
-  if (typeof env.data.exhausted !== 'boolean' || !(cursor === null || typeof cursor === 'string') || (!env.data.exhausted && cursor === null)) {
-    throw new Error('Invalid page continuation');
-  }
-  if (cursor !== null) {
-    const url = new URL(route, 'http://local');
-    if (url.searchParams.get('cursor') === cursor) throw new Error('Nonadvancing cursor');
-    url.searchParams.set('cursor', cursor);
-    const nextPage = domButton('Load next page', () => {
-      if (nextPage.disabled || pinned.signal.aborted) return;
-      nextPage.disabled = true;
-      nextPage.textContent = 'Loading more…';
-      loadSection(pinned, title, url.pathname + url.search, options, container).then(() => nextPage.remove(), (err: unknown) => {
-        if (pinned.signal.aborted) return;
-        nextPage.disabled = false;
-        nextPage.textContent = 'Load next page';
-        options.onError?.(err);
-      });
-    });
-    nextPage.dataset.nextPage = '';
-    s.append(nextPage);
-  }
-  return { env, element: s };
-}
 
 export function verifyWireDetails(transaction: ObjectValue, chunk: ObjectValue) {
   if (chunk.txid !== transaction.txid || chunk.txhash !== transaction.txhash || chunk.total_bytes !== transaction.wire_size) {
@@ -153,7 +100,7 @@ export function describeLoadError(e: unknown, context: { route: string; hasPrevi
         retry: true,
       };
     }
-    if (e.status === 409) return { message: 'Snapshot changed. Paging cleared; reload for a fresh observation.', retry: true };
+    if (e.status === 409) return { message: 'A new block came in while this was loading. Load it again.', retry: true };
     if (e.status === 404) {
       return {
         message: context.route.startsWith('/tx/')

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
-import { Client } from '../dist/client.js';
+import { ApiError, Client } from '../dist/client.js';
 import { analyticsDetail, chartDetail, fitAxis, chartInfo, networkAnalytics, hashrateText, rangeRequest, selectionFor, significant } from '../dist/analytics.js';
 import { priceValue, price, stats, envelope, history } from './analytics-fixtures.mjs';
 
@@ -168,6 +168,24 @@ test('current unavailable does not hide valid history, stale pages never render 
     await wait(()=>main.textContent.includes('The indexed snapshot or data revision changed'));
     assert.equal(main.querySelector('.analytics-chart'),null);
     assert.match(main.textContent,/2.78e-14/);
+  } finally {controller.abort();await win.happyDOM.close();}
+});
+
+test('a new block between the pages of a history does not stop the chart',async()=>{
+  const win=mount();const controller=new AbortController();
+  try {
+    const client=clientFor([],{pageSize:3}),request=client.request.bind(client);
+    let interrupted=0;
+    client.request=async(route,...rest)=>{
+      if(route.includes('cursor=')&&!interrupted++)throw new ApiError(409,'stale_snapshot','The chain moved on');
+      return request(route,...rest);
+    };
+    const main=win.document.querySelector('main');
+    const view=analyticsDetail('/price?range=7d',client,controller.signal);
+    main.append(...view.elements);view.start();
+    await wait(()=>main.querySelector('.analytics-chart'));
+    assert.ok(interrupted>1);
+    assert.doesNotMatch(main.textContent,/revision changed/);
   } finally {controller.abort();await win.happyDOM.close();}
 });
 
