@@ -3,7 +3,9 @@ import { useAnalyticsPage } from '~/composables/useAnalyticsPage';
 
 definePageMeta({ keepScrollOnQuery: true });
 useHead({ title: 'Network statistics · Lotus Explorer' });
-const nodes = useAnalyticsPage('/stats');
+const { nodes, settled } = useAnalyticsPage('/stats');
+
+await settled;
 </script>
 
 <template>

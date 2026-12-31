@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
 import { hash, object, type ObjectValue, type RecordView } from '~~/src/client';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
@@ -56,6 +55,8 @@ const eventTx = (event: ObjectValue): Fact => {
 };
 const createdIn = (output: ObjectValue): Fact[] => [place(object(output.creation))];
 const rawLinks = computed(() => [['Token', '/assets/' + id.value], ['Events', '/assets/' + id.value + '/events'], ['Outputs', outputsRoute.value]] as const);
+
+await load.settled;
 </script>
 
 <template>

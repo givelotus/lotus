@@ -51,6 +51,8 @@ async function loadMore() {
     loadingMore.value = false;
   }
 }
+
+await load.settled;
 </script>
 
 <template>

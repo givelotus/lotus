@@ -2,6 +2,7 @@
 // components run under plain vitest (no Nuxt build).
 import { config, RouterLinkStub } from '@vue/test-utils';
 import { defineComponent, h } from 'vue';
+import { useRoute } from 'vue-router';
 import UiBadge from '@lotus-ui/app/components/ui/UiBadge.vue';
 import UiBanner from '@lotus-ui/app/components/ui/UiBanner.vue';
 import UiButton from '@lotus-ui/app/components/ui/UiButton.vue';
@@ -30,6 +31,7 @@ import NetworkTabs from '~/components/NetworkTabs.vue';
 import LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
 const g = globalThis as Record<string, unknown>;
+g.useRoute = useRoute;
 g.useHead = () => undefined;
 g.definePageMeta = () => undefined;
 g.defineNuxtPlugin = (plugin: unknown) => plugin;

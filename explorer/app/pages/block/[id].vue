@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
-import { useRoute } from 'vue-router';
 import { ApiError, hash, object, type Json, type ObjectValue } from '~~/src/client';
 import { blockTransactions, compactNativeAmount, fillFees, formatRelativeAge, nativeAmount } from '~~/src/records';
 import { difficultyFromBits } from '~~/src/block-header';
@@ -42,6 +41,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
     // A superseded snapshot still invalidates the entire view.
     if (error instanceof ApiError && error.status === 409) throw error;
   }
+  pinned.signal.throwIfAborted();
   block.value = env.data;
   transactionNodes.value = [...container.childNodes];
   minerMessage.value = message;
@@ -101,6 +101,8 @@ const nextHeight = computed(() => {
   if (block.value?.confirmations === '1') return null; // the tip
   return typeof height === 'string' && /^[0-9]+$/.test(height) ? (BigInt(height) + 1n).toString() : null;
 });
+
+await load.settled;
 </script>
 
 <template>
@@ -118,7 +120,6 @@ const nextHeight = computed(() => {
         </div>
         <FactList :facts="facts" layout="tiles" />
         <FactList :facts="hashes" data-testid="block-details" />
-        <p v-if="totals && totals.sent_atoms !== '0'" class="explorer-muted">The amounts spent and sent also count the units of any tokens moved.</p>
       </UiCard>
       <section v-if="minerMessage.length" class="explorer-panel miner-message" data-testid="miner-message">
         <h3 class="explorer-panel__title">Coinbase message</h3>

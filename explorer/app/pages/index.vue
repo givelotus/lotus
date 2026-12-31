@@ -30,7 +30,7 @@ const statText = (key: string, format: (value: string) => string) => {
   return typeof value === 'string' ? format(value) : undefined;
 };
 
-usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
+const load = usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
   const env = await pinned.get('/blocks?page_size=' + CHART_BLOCKS);
   const items = (env.data.items as Json[]).map(object);
   const listed = items.slice(0, LIST_BLOCKS);
@@ -67,6 +67,8 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
   chartNodes.value = [];
   activityNodes.value = [];
 });
+
+await load.settled;
 </script>
 
 <template>

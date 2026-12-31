@@ -6,6 +6,7 @@
    "lock": "0",
    "output_count": "3",
    "time_first_seen": "1798535298",
+   "tokens": [],
    "totals": {
     "fee_atoms": "50054",
     "output_atoms": "9999949946"

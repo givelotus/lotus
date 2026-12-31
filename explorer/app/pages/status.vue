@@ -8,7 +8,7 @@ import { formatBytes } from '~/utils/format';
 
 useHead({ title: 'Index status · Lotus Explorer' });
 const status = shallowRef<ObjectValue | null>(null);
-const { loading } = usePageLoad(() => 'status', async ({ client, signal }) => {
+const { loading, settled } = usePageLoad(() => 'status', async ({ client, signal }) => {
   status.value = await client.status(signal);
 }, () => { status.value = null; });
 
@@ -58,6 +58,8 @@ const view = computed(() => {
     ] satisfies Fact[],
   };
 });
+
+await settled;
 </script>
 
 <template>

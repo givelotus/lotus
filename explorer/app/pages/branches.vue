@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { computed, ref, shallowRef, watch } from 'vue';
+import { useRouter } from 'vue-router';
 import { hash, object, PinnedView, type Json, type ObjectValue } from '~~/src/client';
 import { rootAddress } from '~~/src/address-codec';
 import type { Fact } from '~/components/FactList.vue';
@@ -96,6 +96,7 @@ async function trySample() {
   sampling.value = true;
   explorer.setNotice({ message: 'Finding the latest block reward…', error: false });
   const controller = new AbortController();
+  const unwatch = watch(load.current, () => controller.abort());
   try {
     const view = new PinnedView(explorer.requireClient(), controller.signal);
     const blocksEnv = await view.get('/blocks?page_size=1');
@@ -109,16 +110,20 @@ async function trySample() {
     const branches = firstOut ? (object(firstOut).branches as Json[]) : [];
     const sampleRoot = typeof branches[0] === 'string' ? hash(branches[0]) : '';
     if (!sampleRoot) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
+    controller.signal.throwIfAborted();
     roots.value = sampleRoot;
     positions.value = '';
     explorer.setNotice(null);
     void router.replace({ path: '/branches', query: { root: sampleRoot, ...(unspent.value ? { unspent: '1' } : {}) } });
   } catch (error) {
-    explorer.reportError(error, '/branches', false);
+    if (!controller.signal.aborted) explorer.reportError(error, '/branches', false);
   } finally {
+    unwatch();
     sampling.value = false;
   }
 }
+
+await load.settled;
 </script>
 
 <template>

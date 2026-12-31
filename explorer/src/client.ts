@@ -206,7 +206,7 @@ function publishedFinality(value: unknown) {
   }
 }
 function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:MAX_BLOCK_TRANSACTIONS,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');publishedFinality(o.finality);const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');if('totals' in o){const totals=object(o.totals);for(const key of ['spent_atoms','sent_atoms','burned_atoms'])decimal(totals[key]);if(o.height==='0'&&totals.reward_atoms===null)decimal(totals.genesis_output_atoms);else decimal(totals.reward_atoms);}}}
-function totals(o:ObjectValue){const t=object(o.totals);u64(t.output_atoms);requireFields(t,['fee_atoms']);if(t.fee_atoms!==null)u64(t.fee_atoms);}
+function totals(o:ObjectValue){const t=object(o.totals);u64(t.output_atoms);requireFields(t,['fee_atoms']);if(t.fee_atoms!==null)u64(t.fee_atoms);if('tokens' in o)for(const item of o.tokens as Json[]){const token=object(item);hash(token.token_id);decimal(token.units);}}
 function validatePending(txid:string,part:string,data:ObjectValue){
  const url=new URL(part,'http://local');
  if(url.pathname==='/'){

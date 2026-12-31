@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { connect, setNotice, useExplorer } from '~/composables/useExplorer';
 
 const explorer = useExplorer();
 const route = useRoute();
 const router = useRouter();
+onMounted(() => { explorer.state.started = true; });
 const config = computed(() => explorer.state.config);
 const notice = computed(() => explorer.state.notice);
 const base = ref(explorer.state.apiBase);
@@ -77,6 +78,10 @@ function submitConnect() {
         <UiInput v-model="base" type="url" label="Configured Chronik API origin" dense hide-bottom-space />
         <UiButton type="submit" outline rounded no-caps label="Connect" />
       </form>
+      <!-- The page before stays until the next one is ready, and this says so. -->
+      <div class="explorer-loading" :class="{ 'is-busy': explorer.state.busy }" role="status" data-testid="explorer-loading">
+        <span v-if="explorer.state.busy">Loading…</span>
+      </div>
     </UiHeader>
 
     <main id="explorer-main" class="explorer-main" tabindex="-1" :aria-busy="explorer.state.busy ? 'true' : undefined">

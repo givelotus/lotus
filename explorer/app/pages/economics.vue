@@ -8,7 +8,9 @@ definePageMeta({ keepScrollOnQuery: true });
 useHead({ title: 'Economics · Lotus Explorer' });
 const explorer = useExplorer();
 const ticker = computed(() => explorer.state.config.watchHrp ? nativeTickerForHrp(explorer.state.config.watchHrp) : nativeTicker());
-const nodes = useAnalyticsPage('/price');
+const { nodes, settled } = useAnalyticsPage('/price');
+
+await settled;
 </script>
 
 <template>

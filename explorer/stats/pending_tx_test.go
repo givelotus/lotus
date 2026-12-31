@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -328,7 +329,7 @@ func TestWaitingTransactionRoutes(t *testing.T) {
 	base := "/transactions/by-id/" + sample.TxID + "/pending"
 	main := get(base, http.StatusOK)
 	want := map[string]any{"input_count": "1", "output_count": "3", "wire_size": "332", "lock": "0", "wire_available": true,
-		"time_first_seen": "1798535298", "totals": map[string]any{"output_atoms": "9999949946", "fee_atoms": "50054"}}
+		"time_first_seen": "1798535298", "totals": map[string]any{"output_atoms": "9999949946", "fee_atoms": "50054"}, "tokens": []any{}}
 	if main["txid"] != sample.TxID || main["tx_status"] != "unconfirmed" || !reflect.DeepEqual(main["data"], want) {
 		t.Fatalf("waiting transaction: %v", main)
 	}
@@ -389,4 +390,60 @@ func TestWaitingTransactionRoutes(t *testing.T) {
 		t.Fatalf("wire claimed: %v", data)
 	}
 	get(base+"/wire", http.StatusNotFound)
+}
+
+// Replies of a regtest node of release 20.1.3 (2026-12-31): 1,000 units of a
+// token minted, then 600 of them paid and 400 kept, each beside native coins.
+// `spent` and `sent` are what the node's block totals say about the block that
+// holds the transaction and a coinbase.
+func TestTokenUnitsStayOutOfNativeTotals(t *testing.T) {
+	var sample struct {
+		TokenID string `json:"token_id"`
+		Txs     []struct{ Name, Tx, Spent, Sent string }
+	}
+	raw, err := os.ReadFile("testdata/token-txs.json")
+	if err != nil || json.Unmarshal(raw, &sample) != nil || len(sample.Txs) != 2 {
+		t.Fatal("unreadable token transactions", err)
+	}
+	for _, item := range sample.Txs {
+		tx := decodeTx(t, item.Tx)
+		totals := txTotalsJSON(tx)
+		if totals["output_atoms"] != item.Sent || totals["fee_atoms"] != "100000" {
+			t.Errorf("%s: totals %v, want %s sent", item.Name, totals, item.Sent)
+		}
+		live := summarizeTx(tx, defaultNodeHashOrder)
+		if live.TotalOutputAtoms != item.Sent || live.FeeAtoms == nil || *live.FeeAtoms != "100000" || !live.HasToken {
+			t.Errorf("%s: live %+v", item.Name, live)
+		}
+		// The ID is the one the token's outputs and page have.
+		last := len(tx.GetOutputs()) - 1
+		output, err := pendingOutputJSON(tx, last, defaultNodeHashOrder)
+		if err != nil || output.(jsonObject)["token_id"] != sample.TokenID {
+			t.Errorf("%s: output %v %v", item.Name, output, err)
+		}
+		if got := txTokensJSON(tx, defaultNodeHashOrder); !reflect.DeepEqual(got, []jsonObject{{"token_id": sample.TokenID, "units": "1000"}}) {
+			t.Errorf("%s: tokens %v", item.Name, got)
+		}
+	}
+}
+
+func TestTokensAreListedApart(t *testing.T) {
+	a, b := strings.Repeat("0a", 31)+"01", strings.Repeat("0b", 32)
+	token := func(id string, atoms uint64) *chronikpb.Token { return &chronikpb.Token{TokenId: id, Atoms: atoms} }
+	tx := &chronikpb.Tx{
+		Inputs:  []*chronikpb.TxInput{{Token: token(b, 9)}, {Sats: 50}},
+		Outputs: []*chronikpb.TxOutput{{Token: token(b, 4)}, {Token: token(a, math.MaxUint64)}, {Token: token(a, 1)}, {Sats: 40}},
+	}
+	// Five units of b were burned. The sum for a does not fit 64 bits.
+	want := []jsonObject{{"token_id": a, "units": "18446744073709551616"}, {"token_id": b, "units": "9"}}
+	if got := txTokensJSON(tx, "reverse-native"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("tokens %v", got)
+	}
+	want[0]["token_id"] = "01" + strings.Repeat("0a", 31)
+	if got := txTokensJSON(tx, "native"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("tokens in the node's byte order %v", got)
+	}
+	if got := txTokensJSON(&chronikpb.Tx{Outputs: []*chronikpb.TxOutput{{Sats: 40}}}, "native"); got == nil || len(got) != 0 {
+		t.Fatalf("no token moved, but %v", got)
+	}
 }
