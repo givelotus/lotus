@@ -761,12 +761,12 @@ func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handl
 		statsRead = makeHTTPStatsReader(statsClient, cfg.statsOrigin)
 	}
 
-	connectPolicy := "'self' http://127.0.0.1:* http://localhost:*"
+	connectPolicy := "'self' https://cloudflareinsights.com http://127.0.0.1:* http://localhost:*"
 	if cfg.pinned {
-		connectPolicy = "'self'"
+		connectPolicy = "'self' https://cloudflareinsights.com"
 	}
 	csp := "default-src 'self'; connect-src " + connectPolicy +
-		"; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		"; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self' https://static.cloudflareinsights.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 	srv := &explorerServer{
 		cfg:       cfg,
