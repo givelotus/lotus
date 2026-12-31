@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 import {
+  CONTRACT_APPROVAL_TEMPLATES,
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
   deriveContractCallActionSummary,
@@ -10,8 +11,10 @@ import {
   formatTokenAmountPlain,
   inferTokenTransferRulesRoot,
   isContractContinuationOutput,
+  isNativeCurrencyLookalike,
   reverseTxidHex,
   rpcTxidToWireHex,
+  sanitizeVerifiedTokenMetadata,
   wireTxidToRpcHex,
 } from '../dist/index.js'
 
@@ -23,6 +26,9 @@ const txidByteOrderVectors = JSON.parse(
 )
 const approvalDisplayVectors = JSON.parse(
   fs.readFileSync(new URL('../vectors/contract-approval-display.json', import.meta.url), 'utf8'),
+)
+const approvalTemplatesDoc = JSON.parse(
+  fs.readFileSync(new URL('../vectors/contract-approval-templates.json', import.meta.url), 'utf8'),
 )
 
 test('shared contract-continuation vectors (F1/F5/A1)', () => {
@@ -194,14 +200,45 @@ test('shared plain-English approval display and decimal token vectors (D3)', () 
     )
   }
 
+  assert.equal(
+    approvalTemplatesDoc.schema,
+    'lotus-browser-connect-contract-approval-templates/1',
+  )
+  assert.deepEqual(
+    CONTRACT_APPROVAL_TEMPLATES,
+    approvalTemplatesDoc.templates,
+    'embedded TS contract approval templates must match vectors/contract-approval-templates.json byte-for-byte',
+  )
+  assert.equal(isNativeCurrencyLookalike('XPI'), true)
+  assert.equal(isNativeCurrencyLookalike('XPl'), true)
+  assert.equal(isNativeCurrencyLookalike('Lotus'), true)
+  assert.equal(isNativeCurrencyLookalike('ХРІ'), true)
+  assert.equal(isNativeCurrencyLookalike('ΧΡΙ'), true)
+  assert.equal(isNativeCurrencyLookalike('WK'), false)
+  assert.equal(sanitizeVerifiedTokenMetadata({ name: 'X', symbol: 'XPI\u00a0', decimals: 6 })?.symbol, undefined)
+
   assert.ok(Array.isArray(approvalDisplayVectors.actionCases) && approvalDisplayVectors.actionCases.length > 0)
   for (const tc of approvalDisplayVectors.actionCases) {
     const inp = tc.input
+    const parseOutputs = (list) =>
+      (list ?? []).map((o) => ({
+        index: o.index,
+        value: BigInt(o.value),
+        ...(o.tokenId ? { tokenId: o.tokenId } : {}),
+        ...(o.stateRoot ? { stateRoot: o.stateRoot } : {}),
+        branches: o.branches,
+        paths: o.paths,
+        ...(o.burn ? { burn: true } : {}),
+      }))
     const summary = deriveContractCallActionSummary({
       contractName: inp.contractName,
       methodName: inp.methodName,
+      contractRoot: inp.contractRoot,
       artifact: inp.artifact,
-      executedWitnesses: inp.executedWitnesses,
+      executedWitnesses: (inp.executedWitnesses ?? []).map((w) => ({
+        ...w,
+        ...(w.coinValue !== undefined ? { coinValue: BigInt(w.coinValue) } : {}),
+      })),
       mintInputs: inp.mintInputs,
       mode: inp.mode,
       xpiDeltaAtoms: BigInt(inp.xpiDeltaAtoms),
@@ -216,6 +253,10 @@ test('shared plain-English approval display and decimal token vectors (D3)', () 
         tokenId: t.tokenId,
         value: BigInt(t.value),
       })),
+      txOutputs: parseOutputs(inp.txOutputs),
+      lockedOutputs: parseOutputs(inp.lockedOutputs),
+      walletOwnedRoots: inp.walletOwnedRoots ?? [],
+      walletOwnedPubKeys: inp.walletOwnedPubKeys ?? [],
       thirdPartyNativeOutAtoms: BigInt(inp.thirdPartyNativeOutAtoms ?? '0'),
       thirdPartyTokenOutCount: inp.thirdPartyTokenOutCount ?? 0,
       tokenMetadataById: inp.tokenMetadataById ?? {},

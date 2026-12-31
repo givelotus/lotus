@@ -2331,6 +2331,48 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return false;
   }
 
+  /**
+   * Check whether a 32-byte BIP-340 x-only public key is controlled by this wallet's
+   * derived HD keys or the `requestingOrigin` SLIP-13 identity key (matching the
+   * exact signing scope of `signContractDigestForScheme`).
+   */
+  ownsSigningPublicKey(publicKeyHex: string, requestingOrigin?: string): boolean {
+    if (typeof publicKeyHex !== "string" || !HEX32_RE.test(publicKeyHex)) return false;
+    const target = publicKeyHex.toLowerCase();
+    const matchesAt = (branch: 0 | 1, index: number): boolean => {
+      const baseSecret = this.secretAt(branch, index);
+      const schemeSecret = deriveSchemeSecret("bip340-signature", baseSecret);
+      try {
+        return toHex(deriveSchemePublicKey("bip340-signature", schemeSecret)) === target;
+      } finally {
+        schemeSecret.fill(0);
+        baseSecret.fill(0);
+      }
+    };
+    for (let index = 0; index <= this.state.receiveIndex; index++) {
+      if (matchesAt(0, index)) return true;
+    }
+    for (let index = 0; index <= this.state.changeIndex; index++) {
+      if (matchesAt(1, index)) return true;
+    }
+    const maxReceive = this.state.receiveIndex + ADDRESS_GAP;
+    for (let index = this.state.receiveIndex + 1; index <= maxReceive; index++) {
+      if (matchesAt(0, index)) return true;
+    }
+    if (requestingOrigin !== undefined) {
+      const normalizedOrigin = this.normalizeWatchedOrigin(requestingOrigin);
+      if (normalizedOrigin) {
+        const identity = deriveSlip13Identity(this.seedCopy, normalizedOrigin, 0);
+        try {
+          if (identity.pubkey.toLowerCase() === target) return true;
+        } finally {
+          identity.dispose();
+        }
+      }
+    }
+    return false;
+  }
+
   /** Parse a direct Lotus Bech32m address on this wallet's network and return its 32-byte branch root. */
   resolveRecipientRoot(address: string): string {
     const parsed = this.parseRecipientOrThrow(address);

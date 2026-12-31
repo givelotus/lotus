@@ -6,6 +6,7 @@ import 'package:lotus_dart/v2.dart'
         VerifiedTokenMetadata,
         atomsToXpi,
         formatSignedTokenDeltaPlain,
+        isNativeCurrencyLookalike,
         shortTokenIdLabel;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
@@ -19,10 +20,7 @@ class RelayApprovalDecision {
   final bool approved;
   final RelayAllowanceConfig? allowanceConfig;
 
-  const RelayApprovalDecision({
-    required this.approved,
-    this.allowanceConfig,
-  });
+  const RelayApprovalDecision({required this.approved, this.allowanceConfig});
 }
 
 /// Cap presets in atoms (1 XPI = 1,000,000 atoms).
@@ -703,7 +701,8 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
   final RelayContractCallSummary summary;
   final ValueChanged<bool> onDecision;
 
-  bool get _isUnverified => summary.originAttestation is UnverifiedRelayedOrigin;
+  bool get _isUnverified =>
+      summary.originAttestation is UnverifiedRelayedOrigin;
 
   Widget _buildOriginAttestationBadge(OriginAttestation attestation) {
     return switch (attestation) {
@@ -980,8 +979,9 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                         final tidLower = delta.tokenId.toLowerCase();
                         final VerifiedTokenMetadata? meta =
                             summary.tokenMetadataById[tidLower];
-                        final isNftContext = summary.nftTokenIds
-                            .any((id) => id.toLowerCase() == tidLower);
+                        final isNftContext = summary.nftTokenIds.any(
+                          (id) => id.toLowerCase() == tidLower,
+                        );
                         final rawRowLabel = meta != null
                             ? ((meta.isNft || meta.standard == 'LRC-721')
                                   ? (meta.name ??
@@ -991,13 +991,12 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                                         meta.name ??
                                         'Token ${_shortTokenLabel(delta.tokenId)}'))
                             : 'Token ${_shortTokenLabel(delta.tokenId)}';
-                        final rowLabel =
-                            RegExp(
-                              r'^[rt]?xpi$',
-                              caseSensitive: false,
-                            ).hasMatch(rawRowLabel)
-                            ? '$rawRowLabel (${shortTokenIdLabel(delta.tokenId)})'
+                        final shortId = shortTokenIdLabel(delta.tokenId);
+                        final rowLabel = isNativeCurrencyLookalike(rawRowLabel)
+                            ? '$rawRowLabel ($shortId)'
                             : rawRowLabel;
+                        final showShortIdSubtitle =
+                            meta != null && !rowLabel.contains(shortId);
                         final deltaText = formatSignedTokenDeltaPlain(
                           delta.deltaAtoms,
                           delta.tokenId,
@@ -1008,13 +1007,28 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Flexible(
-                              child: Text(
-                                rowLabel,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: LotusTokens.darkInkSecondary,
-                                  fontSize: LotusTokens.fontSizeSm,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rowLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: LotusTokens.darkInkSecondary,
+                                      fontSize: LotusTokens.fontSizeSm,
+                                    ),
+                                  ),
+                                  if (showShortIdSubtitle)
+                                    Text(
+                                      shortId,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: LotusTokens.darkInkMuted,
+                                        fontSize: LotusTokens.fontSizeXs,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             const SizedBox(width: LotusTokens.space2),
@@ -1101,9 +1115,9 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                   Material(
                     type: MaterialType.transparency,
                     child: Theme(
-                      data: Theme.of(context).copyWith(
-                        dividerColor: Colors.transparent,
-                      ),
+                      data: Theme.of(
+                        context,
+                      ).copyWith(dividerColor: Colors.transparent),
                       child: ExpansionTile(
                         key: const ValueKey('relay-contract-details'),
                         tilePadding: EdgeInsets.zero,

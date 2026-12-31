@@ -1316,11 +1316,52 @@ function artifactDescriptor(artifact) {
       bindings[b.name] = b.value;
     }
   }
+  const methodScripts = {};
+  for (const m of artifact?.methods ?? []) {
+    if (m && typeof m.name === 'string' && typeof m.scriptHex === 'string') {
+      methodScripts[m.name] = m.scriptHex.toLowerCase();
+    }
+  }
   return {
     contract: artifact.contract,
+    ...(typeof artifact?.policy?.root === 'string'
+      ? { root: artifact.policy.root.toLowerCase() }
+      : {}),
     methods: (artifact.methods ?? []).map((m) => m.name),
+    methodScripts,
     bindings,
   };
+}
+
+function serializeWitnessArgs(methodSpec, coercedArgs) {
+  const out = {};
+  for (const param of methodSpec?.args ?? []) {
+    const val = coercedArgs?.[param.name];
+    if (val === null || val === undefined) {
+      out[param.name] = null;
+    } else if (typeof val === 'bigint') {
+      out[param.name] = val.toString();
+    } else if (typeof val === 'boolean') {
+      out[param.name] = val;
+    } else if (val instanceof Uint8Array) {
+      out[param.name] = toHex(val);
+    } else if (typeof val === 'string') {
+      out[param.name] = val;
+    }
+  }
+  return out;
+}
+
+function toOutputSummaries(outputs) {
+  return outputs.map((out, index) => ({
+    index,
+    value: out.value,
+    ...(out.tokenId ? { tokenId: out.tokenId.toLowerCase() } : {}),
+    ...(out.stateRoot ? { stateRoot: out.stateRoot.toLowerCase() } : {}),
+    branches: (out.branches ?? []).map((b) => b.toLowerCase()),
+    paths: (out.paths ?? []).map((p) => [...p]),
+    ...(out.burn ? { burn: true } : {}),
+  }));
 }
 
 async function resolveVerifiedTokenMetadataMap({
@@ -1330,33 +1371,18 @@ async function resolveVerifiedTokenMetadataMap({
   mintArtifactsByTokenId = new Map(),
 }) {
   const result = {};
-  const verifyMintArtifact = (a) => {
-    assertContractArtifact(a);
-    if (a.source) {
-      verifyArtifactSource(a);
-    }
-  };
-
-  if (Array.isArray(intent.tokenMetadata)) {
-    for (const rawBundle of intent.tokenMetadata) {
-      const bundleTid =
-        typeof rawBundle?.tokenId === 'string' ? rawBundle.tokenId.toLowerCase() : undefined;
-      const verified = verifyCryptographicTokenMetadataBundle(rawBundle, {
-        fallbackMintArtifact: bundleTid ? mintArtifactsByTokenId.get(bundleTid) : undefined,
-        verifyArtifact: verifyMintArtifact,
-      });
-      if (verified) {
-        result[verified.tokenId] = verified.metadata;
-      }
+  const referencedIds = new Set();
+  for (const rawTid of tokenIds) {
+    const tid = typeof rawTid === 'string' ? rawTid.toLowerCase() : '';
+    if (tid && /^[0-9a-f]{64}$/.test(tid) && tid !== '00'.repeat(32)) {
+      referencedIds.add(tid);
     }
   }
 
+  // 1. Always consult the wallet's own Chronik/node connection FIRST so page-supplied
+  //    bundles can never override or shadow node-verified token metadata.
   if (typeof wallet?.resolveTokenMetadata === 'function') {
-    for (const rawTid of tokenIds) {
-      const tid = typeof rawTid === 'string' ? rawTid.toLowerCase() : '';
-      if (!tid || result[tid] || !/^[0-9a-f]{64}$/.test(tid) || tid === '00'.repeat(32)) {
-        continue;
-      }
+    for (const tid of referencedIds) {
       try {
         const resolved = await wallet.resolveTokenMetadata(tid);
         const sanitized = sanitizeVerifiedTokenMetadata(resolved);
@@ -1365,6 +1391,30 @@ async function resolveVerifiedTokenMetadataMap({
         }
       } catch {
         // Ignore unavailable metadata lookups; never fail a valid tx.
+      }
+    }
+  }
+
+  // 2. Fall back to cryptographically verified page-supplied token metadata bundles
+  //    only for referenced tokens not already resolved from the wallet's own node.
+  const verifyMintArtifact = (a) => {
+    assertContractArtifact(a);
+    if (a.source) {
+      verifyArtifactSource(a);
+    }
+  };
+  if (Array.isArray(intent.tokenMetadata)) {
+    for (const rawBundle of intent.tokenMetadata) {
+      const bundleTid =
+        typeof rawBundle?.tokenId === 'string' ? rawBundle.tokenId.toLowerCase() : undefined;
+      if (!bundleTid || result[bundleTid]) continue;
+      if (referencedIds.size > 0 && !referencedIds.has(bundleTid)) continue;
+      const verified = verifyCryptographicTokenMetadataBundle(rawBundle, {
+        fallbackMintArtifact: mintArtifactsByTokenId.get(bundleTid),
+        verifyArtifact: verifyMintArtifact,
+      });
+      if (verified) {
+        result[verified.tokenId] = verified.metadata;
       }
     }
   }
@@ -1380,10 +1430,12 @@ function collectContractFundingFlow({
 }) {
   let lockedInContractXpiAtoms = 0n;
   const lockedTokenMap = new Map();
+  const lockedOutputs = [];
   let thirdPartyNativeOutAtoms = 0n;
   const thirdPartyTokenIds = new Set();
 
-  for (const out of outputs) {
+  for (let index = 0; index < outputs.length; index++) {
+    const out = outputs[index];
     if (out.burn) continue;
     if (isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) continue;
     const excluded = [];
@@ -1400,6 +1452,16 @@ function collectContractFundingFlow({
       if (typeof b === 'string' && ownsRoot(b)) excluded.push(b);
     }
     const lockedInContract = isContractContinuationOutput(out, [contractRoot], excluded);
+    if (lockedInContract) {
+      lockedOutputs.push({
+        index,
+        value: out.value,
+        ...(out.tokenId ? { tokenId: out.tokenId.toLowerCase() } : {}),
+        ...(out.stateRoot ? { stateRoot: out.stateRoot.toLowerCase() } : {}),
+        branches: (out.branches ?? []).map((b) => b.toLowerCase()),
+        paths: (out.paths ?? []).map((p) => [...p]),
+      });
+    }
     if (out.tokenId) {
       const tid = out.tokenId.toLowerCase();
       if (lockedInContract) {
@@ -1420,6 +1482,7 @@ function collectContractFundingFlow({
   return {
     lockedInContractXpiAtoms,
     lockedInContractTokens,
+    lockedOutputs,
     thirdPartyNativeOutAtoms,
     thirdPartyTokenOutCount: thirdPartyTokenIds.size,
   };
@@ -1616,6 +1679,24 @@ async function prepareContractCall({
     if (originIdentityRoots.has(normalized)) return true;
     return typeof wallet.ownsBranchRoot === 'function' ? wallet.ownsBranchRoot(normalized) : false;
   };
+  const originSignerPubHex =
+    originSigner &&
+    typeof originSigner.pubkey === 'string' &&
+    /^[0-9a-f]{64}$/i.test(originSigner.pubkey)
+      ? originSigner.pubkey.toLowerCase()
+      : undefined;
+  const ownsPubKey = (pubkeyHex) => {
+    const normalized = typeof pubkeyHex === 'string' ? pubkeyHex.toLowerCase() : '';
+    if (!normalized || !/^[0-9a-f]{64}$/.test(normalized)) return false;
+    if (originSignerPubHex && normalized === originSignerPubHex) return true;
+    if (typeof wallet.ownsSigningPublicKey === 'function') {
+      return wallet.ownsSigningPublicKey(normalized, requestingOrigin);
+    }
+    return (
+      typeof wallet.primaryPublicKeyHex === 'string' &&
+      wallet.primaryPublicKeyHex.toLowerCase() === normalized
+    );
+  };
 
   const contractInputs = intent.contractInputs ?? [];
   const normalizedReads = normalizeReadInputs(intent.reads);
@@ -1728,6 +1809,10 @@ async function prepareContractCall({
       tokenDeltas,
       lockedInContractXpiAtoms: fundFlow.lockedInContractXpiAtoms,
       lockedInContractTokens: fundFlow.lockedInContractTokens,
+      txOutputs: toOutputSummaries(resolvedOutputs),
+      lockedOutputs: fundFlow.lockedOutputs,
+      ownsRoot,
+      ownsPubKey,
       thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
       thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
       tokenMetadataById,
@@ -2829,7 +2914,8 @@ async function prepareContractCall({
     ...[...tokenRulesByTokenId.values()].map((r) => r.toLowerCase()),
   ]);
   const executedWitnesses = [];
-  for (const pi of preparedInputs) {
+  for (let piIdx = 0; piIdx < preparedInputs.length; piIdx++) {
+    const pi = preparedInputs[piIdx];
     for (const w of pi.witnesses) {
       const lowerRoot = typeof w.root === 'string' ? w.root.toLowerCase() : '';
       if (
@@ -2842,6 +2928,14 @@ async function prepareContractCall({
         ...artifactDescriptor(w.artifact),
         methodName: w.methodName,
         root: w.root,
+        args: serializeWitnessArgs(w.methodSpec, w.coercedArgs),
+        inputIndex: piIdx,
+        prevTxid: pi.prevTxid,
+        prevIndex: pi.prevIndex,
+        ...(pi.coin.tokenId ? { coinTokenId: pi.coin.tokenId.toLowerCase() } : {}),
+        coinValue: pi.coin.value,
+        ...(pi.coin.stateRoot ? { coinStateRoot: pi.coin.stateRoot.toLowerCase() } : {}),
+        hasWalletFilledSig: Boolean(w.hasWalletFilledSig),
       });
     }
   }
@@ -2907,6 +3001,10 @@ async function prepareContractCall({
     tokenDeltas: accounting.tokenDeltas,
     lockedInContractXpiAtoms: fundFlow.lockedInContractXpiAtoms,
     lockedInContractTokens: fundFlow.lockedInContractTokens,
+    txOutputs: toOutputSummaries(allResolvedOutputs),
+    lockedOutputs: fundFlow.lockedOutputs,
+    ownsRoot,
+    ownsPubKey,
     thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
     thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
     tokenMetadataById,

@@ -4,6 +4,7 @@ import { UiSelect } from '@givelotus/ui';
 import {
   formatSignedTokenDeltaPlain,
   formatTokenAmountPlain,
+  isNativeCurrencyLookalike,
   resolveContractCallApprovalDisplay,
   sanitizeVerifiedTokenMetadata,
   shortTokenIdLabel,
@@ -75,12 +76,13 @@ const isToken = computed(() => Boolean(props.tokenId || props.asset));
 const totalAtoms = computed(() => (isToken.value ? props.feeAtoms : props.amountAtoms + props.feeAtoms));
 const displayTokenLabel = computed(() => {
   const verified = sanitizeVerifiedTokenMetadata(props.tokenMetadata);
-  if (verified?.name) return verified.name;
-  if (verified?.symbol) return verified.symbol;
-  if (props.tokenId && props.tokenId.length >= 20) {
-    return shortTokenIdLabel(props.tokenId);
+  const rawId = props.tokenId || props.asset;
+  const shortId = rawId && rawId.length >= 20 ? shortTokenIdLabel(rawId) : rawId;
+  if (verified?.name || verified?.symbol) {
+    const label = verified.name || verified.symbol;
+    return shortId && !label.includes(shortId) ? `${label} (${shortId})` : label;
   }
-  return props.tokenId || props.asset;
+  return shortId;
 });
 const displayCommitment = computed(() => {
   if (!props.commitmentHex) return '';
@@ -131,13 +133,14 @@ const contractTokenDeltas = computed(() => {
           ? meta.name || meta.symbol || `Token ${shortId}`
           : meta.symbol || meta.name || `Token ${shortId}`)
       : `Token ${shortId}`;
-    const rowLabel = /^[rt]?xpi$/i.test(rawRowLabel)
+    const rowLabel = isNativeCurrencyLookalike(rawRowLabel)
       ? `${rawRowLabel} (${shortId})`
       : rawRowLabel;
     return {
       tokenId: entry.tokenId,
       shortId,
       rowLabel,
+      showShortIdSubtitle: Boolean(meta) && Boolean(shortId) && !rowLabel.includes(shortId),
       hasVerifiedMeta: Boolean(meta),
       deltaText: formatSignedTokenDeltaPlain(delta, entry.tokenId ?? '', meta, { isNftContext }),
       positive: delta > 0n,
@@ -586,7 +589,10 @@ function submitApproval() {
         </strong>
       </div>
       <div v-for="td in contractTokenDeltas" :key="td.tokenId" class="checkout-row">
-        <span :class="td.hasVerifiedMeta ? 'muted' : 'muted mono'" :title="td.tokenId">{{ td.rowLabel }}</span>
+        <span class="checkout-token-label" :title="td.tokenId">
+          <span :class="td.hasVerifiedMeta ? 'muted' : 'muted mono'">{{ td.rowLabel }}</span>
+          <span v-if="td.showShortIdSubtitle" class="checkout-token-id mono muted">{{ td.shortId }}</span>
+        </span>
         <strong :class="td.positive ? 'checkout-delta-pos' : ''">{{ td.deltaText }}</strong>
       </div>
       <div v-if="contractCall.contractSpendAtoms > 0n" class="checkout-row">
@@ -1082,6 +1088,16 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
 }
 .checkout-delta-pos {
   color: var(--status-success, #15803d);
+}
+.checkout-token-label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+.checkout-token-id {
+  font-size: 0.72rem;
+  opacity: 0.78;
 }
 .checkout-checks-badge {
   color: var(--status-success, #15803d);

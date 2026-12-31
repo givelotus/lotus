@@ -415,8 +415,75 @@ void main() {
     );
 
     test(
+      'embedded Dart contract approval templates match shared template manifest byte-for-byte',
+      () {
+        final tplFile = File(
+          '../typescript/browser-connect/vectors/contract-approval-templates.json',
+        );
+        final tplDoc =
+            jsonDecode(tplFile.readAsStringSync()) as Map<String, dynamic>;
+        expect(
+          tplDoc['schema'],
+          equals('lotus-browser-connect-contract-approval-templates/1'),
+        );
+        final jsonTemplates = (tplDoc['templates'] as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(contractApprovalTemplates, hasLength(jsonTemplates.length));
+        for (var i = 0; i < jsonTemplates.length; i++) {
+          final jt = jsonTemplates[i];
+          final dt = contractApprovalTemplates[i];
+          expect(dt.id, equals(jt['id']));
+          expect(dt.contract, equals(jt['contract']));
+          expect(dt.sourceSha256, equals(jt['sourceSha256']));
+          final jMethods = (jt['methods'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          expect(dt.methods, hasLength(jMethods.length));
+          for (var j = 0; j < jMethods.length; j++) {
+            expect(dt.methods[j].name, equals(jMethods[j]['name']));
+            expect(dt.methods[j].scriptHex, equals(jMethods[j]['scriptHex']));
+          }
+        }
+        expect(isNativeCurrencyLookalike('XPI'), isTrue);
+        expect(isNativeCurrencyLookalike('XPl'), isTrue);
+        expect(isNativeCurrencyLookalike('Lotus'), isTrue);
+        expect(isNativeCurrencyLookalike('ХРІ'), isTrue);
+        expect(isNativeCurrencyLookalike('ΧΡΙ'), isTrue);
+        expect(isNativeCurrencyLookalike('WK'), isFalse);
+        expect(
+          sanitizeVerifiedTokenMetadata(
+            name: 'X',
+            symbol: 'XPI\u00a0',
+            decimals: 6,
+          )?.symbol,
+          isNull,
+        );
+      },
+    );
+
+    test(
       'approval display action derivation matches TypeScript vectors byte-for-byte',
       () {
+        List<ContractCallOutputSummary> parseOutputs(Object? rawList) {
+          if (rawList is! List) return const <ContractCallOutputSummary>[];
+          return [
+            for (final raw in rawList)
+              () {
+                final o = raw as Map<String, dynamic>;
+                return ContractCallOutputSummary(
+                  index: o['index'] as int,
+                  value: BigInt.parse(o['value'] as String),
+                  tokenId: o['tokenId'] as String?,
+                  stateRoot: o['stateRoot'] as String?,
+                  branches: (o['branches'] as List<dynamic>).cast<String>(),
+                  paths: (o['paths'] as List<dynamic>)
+                      .map((p) => (p as List<dynamic>).cast<int>())
+                      .toList(),
+                  burn: o['burn'] as bool? ?? false,
+                );
+              }(),
+          ];
+        }
+
         expect(actionCases, isNotEmpty);
         for (final tc in actionCases) {
           final name = tc['name'] as String;
@@ -426,7 +493,11 @@ void main() {
               ? null
               : ContractArtifactDescriptor(
                   contract: rawArt['contract'] as String,
+                  root: rawArt['root'] as String?,
                   methods: (rawArt['methods'] as List<dynamic>).cast<String>(),
+                  methodScripts: Map<String, String>.from(
+                    rawArt['methodScripts'] as Map? ?? const <String, String>{},
+                  ),
                   bindings: Map<String, Object?>.from(
                     rawArt['bindings'] as Map? ?? const <String, Object?>{},
                   ),
@@ -440,9 +511,24 @@ void main() {
                 root: w['root'] as String,
                 methods: (w['methods'] as List<dynamic>? ?? const [])
                     .cast<String>(),
+                methodScripts: Map<String, String>.from(
+                  w['methodScripts'] as Map? ?? const <String, String>{},
+                ),
                 bindings: Map<String, Object?>.from(
                   w['bindings'] as Map? ?? const <String, Object?>{},
                 ),
+                args: Map<String, Object?>.from(
+                  w['args'] as Map? ?? const <String, Object?>{},
+                ),
+                inputIndex: w['inputIndex'] as int?,
+                prevTxid: w['prevTxid'] as String?,
+                prevIndex: w['prevIndex'] as int?,
+                coinTokenId: w['coinTokenId'] as String?,
+                coinValue: w['coinValue'] == null
+                    ? null
+                    : BigInt.parse(w['coinValue'] as String),
+                coinStateRoot: w['coinStateRoot'] as String?,
+                hasWalletFilledSig: w['hasWalletFilledSig'] as bool? ?? false,
               ),
           ];
           final mints = [
@@ -480,6 +566,7 @@ void main() {
           final summary = deriveContractCallActionSummary(
             contractName: inp['contractName'] as String,
             methodName: inp['methodName'] as String,
+            contractRoot: inp['contractRoot'] as String?,
             artifact: artifact,
             executedWitnesses: executed,
             mintInputs: mints,
@@ -494,6 +581,14 @@ void main() {
               inp['lockedInContractXpiAtoms'] as String? ?? '0',
             ),
             lockedInContractTokens: lockedTokens,
+            txOutputs: parseOutputs(inp['txOutputs']),
+            lockedOutputs: parseOutputs(inp['lockedOutputs']),
+            walletOwnedRoots:
+                (inp['walletOwnedRoots'] as List<dynamic>? ?? const [])
+                    .cast<String>(),
+            walletOwnedPubKeys:
+                (inp['walletOwnedPubKeys'] as List<dynamic>? ?? const [])
+                    .cast<String>(),
             thirdPartyNativeOutAtoms: BigInt.parse(
               inp['thirdPartyNativeOutAtoms'] as String? ?? '0',
             ),

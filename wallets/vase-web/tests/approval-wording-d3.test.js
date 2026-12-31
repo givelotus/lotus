@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { blake3 } from '@noble/hashes/blake3';
+import { schnorr } from '@noble/curves/secp256k1';
 import {
   LOTUS_REGTEST,
   lotusBranchLeaf,
@@ -12,6 +14,7 @@ import {
 import {
   BROWSER_CONNECT_PROTOCOL,
   LOTUS_REGTEST_CAIP2,
+  deriveSlip13Identity,
   formatLotusTokenCaip19,
   wireTxidToRpcHex,
 } from '@givelotus/browser-connect';
@@ -52,46 +55,15 @@ token MetadataFungibleToken<
     }
 }`;
 
-const INDEXED_LIMIT_ORDER_SOURCE = `pragma edition "2026.2";
-pragma optimizer "v2";
-contract IndexedLimitOrder<
-  maker: PublicKey,
-  maker_payout: ContractRootHash,
-  quote_token: TokenId,
-  quote_rules: BranchRoot,
-  price_num: Int,
-  price_den: Int,
-  min_fill: Amount
-> {
-  function fill(fill_amount: Amount, payout_idx: Int, remainder_idx: Int) {
-    require(price_num > 0 && price_den > 0);
-    require(fill_amount > 0 && fill_amount >= min_fill);
-    require(fill_amount <= this.coin.value);
-    rem = this.coin.value - fill_amount;
-    require(rem <= 0 || rem >= min_fill);
-    require(payout_idx == 2 * this.input_index);
-    require(remainder_idx == 2 * this.input_index + 1);
-    require(tx.outputs[payout_idx].token_id == quote_token);
-    if cat(bytes32(quote_rules), num2bin(0, 0)) == num2bin(0, 32) {
-      require(tx.outputs[payout_idx].exclusive_branch(maker_payout));
-    } else {
-      require(tx.outputs[payout_idx].branch_count() == 2);
-      require(tx.outputs[payout_idx].branch(0) == bytes32(quote_rules));
-      require(tx.outputs[payout_idx].branch(1) == bytes32(maker_payout));
-      require(tx.outputs[payout_idx].requires_branch(quote_rules));
-      require(tx.outputs[payout_idx].requires_branch(maker_payout));
-    }
-    require(tx.outputs[payout_idx].value * price_den >= fill_amount * price_num);
-    if rem > 0 {
-      require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
-      require(tx.outputs[remainder_idx].value == rem);
-      require(tx.outputs[remainder_idx].continues_branch(this.root));
-    }
-  }
-  function cancel(maker_sig: Signature) {
-    require(checksig(maker_sig, maker));
-  }
-}`;
+const INDEXED_LIMIT_ORDER_SOURCE =
+  fs.readFileSync(
+    new URL('../../../tools/lotus-compiler/std/defi/indexed-limit-order.lotus', import.meta.url),
+    'utf8',
+  ) +
+  fs.readFileSync(
+    new URL('../../../tools/lotus-compiler/std/tokens/token-output.lotus', import.meta.url),
+    'utf8',
+  );
 
 const NFT_AUCTION_LC2_SOURCE = `pragma edition "2026.2";
 pragma optimizer "v2";
@@ -107,6 +79,218 @@ function continue_stateful_coin(token_id: TokenId, val: Int, next_state: StateRo
   return enforce_output(tpl, val);
 }
 
+function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
+  require(tx.outputs[k].token_id == token);
+  require((tx.outputs[k].flags / 4) % 2 == 0);
+  if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+    require(tx.outputs[k].exclusive_branch(payee));
+  } else {
+    require(tx.outputs[k].branch_count() == 2);
+    require(tx.outputs[k].branch(0) == bytes32(rules));
+    require(tx.outputs[k].branch(1) == bytes32(payee));
+    require(tx.outputs[k].requires_branch(rules));
+    require(tx.outputs[k].requires_branch(payee));
+  }
+  return true;
+}
+
+contract NftAuctionLc2<
+  seller_pubkey: PublicKey,
+  seller_payout: ContractRootHash,
+  nft_token: TokenId,
+  nft_rules: BranchRoot,
+  auction_kind: Int,
+  start_price: Amount,
+  reserve_price: Amount,
+  min_increment: Amount,
+  start_time: Int,
+  end_time: Int,
+  settle_delay: Int
+> {
+  function bid(
+    prev_bid: Amount,
+    prev_bidder: ContractRootHash,
+    new_bid: Amount,
+    new_bidder: ContractRootHash
+  ) {
+    require(auction_kind == 0);
+    require(this.input_index == 0);
+    require(!is_zero_bytes32(bytes32(nft_token)));
+    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
+    require(reserve_price > 0 && min_increment > 0 && end_time > start_time);
+    require(settle_delay >= 1 && settle_delay <= 65535);
+    require(check_lock(2, start_time));
+    require(size(bytes32(new_bidder)) == 32);
+    require(!is_zero_bytes32(bytes32(new_bidder)));
+    require(new_bidder != this.root);
+    require(bytes32(new_bidder) != bytes32(nft_rules));
+    require(prev_bid >= 0);
+
+    self_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) {
+        self_in += 1;
+      }
+    }
+
+    if prev_bid <= 0 {
+      require(is_zero_bytes32(bytes32(this.coin.state_root)));
+      require(self_in == 1);
+      require(new_bid >= reserve_price);
+    } else {
+      require(this.coin.state_root == state_hash(num2bin(prev_bid, 16), bytes32(prev_bidder)));
+      require(self_in == 2);
+      require(new_bid >= reserve_price);
+      require(new_bid >= prev_bid + min_increment);
+
+      require(tx.inputs[1].is_spend);
+      require(is_zero_bytes32(bytes32(tx.inputs[1].coin.token_id)));
+      require(tx.inputs[1].coin.value == prev_bid);
+      require(tx.inputs[1].requires_branch(this.root));
+
+      require(is_zero_bytes32(bytes32(tx.outputs[2].token_id)));
+      require(tx.outputs[2].value == prev_bid);
+      require((tx.outputs[2].flags / 4) % 2 == 0);
+      require(tx.outputs[2].exclusive_branch(prev_bidder));
+    }
+
+    let next_state: StateRoot = state_hash(num2bin(new_bid, 16), bytes32(new_bidder));
+    require(tx.outputs[0].token_id == nft_token && tx.outputs[0].value >= 1 && tx.outputs[0].value <= 1);
+    require(tx.outputs[0].continues_branch(this.root));
+    require(tx.outputs[0].state_root == next_state);
+    require(continue_stateful_coin(nft_token, 1, next_state));
+
+    require(is_zero_bytes32(bytes32(tx.outputs[1].token_id)));
+    require(tx.outputs[1].value == new_bid);
+    require((tx.outputs[1].flags / 4) % 2 == 0);
+    require(tx.outputs[1].exclusive_branch(this.root));
+    require(is_zero_bytes32(bytes32(tx.outputs[1].state_root)));
+  }
+
+  function dutch_buy(current_time: Int, buyer: ContractRootHash) {
+    require(auction_kind == 1);
+    require(this.input_index == 0);
+    require(!is_zero_bytes32(bytes32(nft_token)));
+    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
+    require(reserve_price > 0 && start_price >= reserve_price && end_time > start_time);
+    require(!is_zero_bytes32(bytes32(buyer)));
+    require(buyer != this.root);
+    require(bytes32(buyer) != bytes32(nft_rules));
+
+    require(is_zero_bytes32(bytes32(this.coin.state_root)));
+    self_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) {
+        self_in += 1;
+      }
+    }
+    require(self_in == 1);
+
+    require(check_lock(2, current_time));
+    require(current_time >= start_time);
+
+    duration = end_time - start_time;
+    elapsed = min(current_time - start_time, duration);
+    price_drop = start_price - reserve_price;
+
+    require(token_output_pays(0, nft_token, nft_rules, buyer));
+    require(tx.outputs[0].value >= 1 && tx.outputs[0].value <= 1);
+
+    require(is_zero_bytes32(bytes32(tx.outputs[1].token_id)));
+    require((tx.outputs[1].flags / 4) % 2 == 0);
+    require(tx.outputs[1].exclusive_branch(seller_payout));
+    paid_amount = tx.outputs[1].value;
+    require(paid_amount >= reserve_price);
+    if paid_amount < start_price {
+      require((start_price - paid_amount) * duration <= price_drop * elapsed);
+    }
+  }
+
+  function settle(highest_bid: Amount, highest_bidder: ContractRootHash) {
+    require(auction_kind == 0);
+    require(settle_delay >= 1 && settle_delay <= 65535);
+    require(this.input_index == 0);
+    require(!is_zero_bytes32(bytes32(nft_token)));
+    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
+    require(highest_bid > 0);
+    require(this.coin.state_root == state_hash(num2bin(highest_bid, 16), bytes32(highest_bidder)));
+    require(check_lock(2, end_time));
+    require(check_sequence(2, settle_delay));
+
+    self_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) {
+        self_in += 1;
+      }
+    }
+    require(self_in == 2);
+
+    require(tx.inputs[1].is_spend);
+    require(is_zero_bytes32(bytes32(tx.inputs[1].coin.token_id)));
+    require(tx.inputs[1].coin.value == highest_bid);
+    require(tx.inputs[1].requires_branch(this.root));
+
+    require(token_output_pays(0, nft_token, nft_rules, highest_bidder));
+    require(tx.outputs[0].value >= 1 && tx.outputs[0].value <= 1);
+
+    require(is_zero_bytes32(bytes32(tx.outputs[1].token_id)));
+    require(tx.outputs[1].value == highest_bid);
+    require((tx.outputs[1].flags / 4) % 2 == 0);
+    require(tx.outputs[1].exclusive_branch(seller_payout));
+  }
+
+  function cancel(seller_sig: Signature) {
+    require(this.input_index == 0);
+    require(!is_zero_bytes32(bytes32(nft_token)));
+    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
+    require(is_zero_bytes32(bytes32(this.coin.state_root)));
+
+    self_in = 0;
+    for inp in tx.inputs {
+      if inp.is_spend && inp.requires_branch(this.root) {
+        self_in += 1;
+      }
+    }
+    require(self_in == 1);
+    require(checksig(seller_sig, seller_pubkey));
+  }
+
+  function release_bid() {
+    require(auction_kind == 0);
+    require(this.input_index != 0);
+    require(is_zero_bytes32(bytes32(this.coin.token_id)));
+    require(tx.inputs[0].is_spend);
+    require(tx.inputs[0].coin.token_id == nft_token);
+    require(tx.inputs[0].requires_branch(this.root));
+    require(tx.inputs[0].coin.txid == this.coin.txid);
+    require(tx.inputs[0].coin.vout == 0);
+  }
+}`;
+
+// Fake contract that only CALLS itself NftAuctionLc2 (W3 attack: holds no NFT, attacker cancel).
+const FAKE_AUCTION_NO_NFT_SOURCE = `pragma edition "2026.2";
+pragma optimizer "v2";
+contract NftAuctionLc2<
+  seller_pubkey: PublicKey,
+  seller_payout: ContractRootHash,
+  nft_token: TokenId,
+  reserve_price: Amount
+> {
+  function bid() {
+    require(reserve_price >= 0);
+    require(tx.outputs[0].value > 0);
+  }
+  function settle() {
+    require(tx.outputs[0].exclusive_branch(seller_payout));
+  }
+  function cancel(sig: Signature) {
+    require(checksig(sig, seller_pubkey));
+  }
+}`;
+
+// Fake contract that calls itself NftAuctionLc2 and holds an NFT, but has an attacker backdoor cancel.
+const FAKE_AUCTION_BACKDOOR_SOURCE = `pragma edition "2026.2";
+pragma optimizer "v2";
 contract NftAuctionLc2<
   seller_pubkey: PublicKey,
   seller_payout: ContractRootHash,
@@ -121,61 +305,19 @@ contract NftAuctionLc2<
   settle_delay: Int
 > {
   function bid(prev_bid: Amount, prev_bidder: ContractRootHash, new_bid: Amount, new_bidder: ContractRootHash) {
-    require(auction_kind == 0);
-    require(this.input_index == 0);
     require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
-    require(new_bid >= reserve_price);
-    if prev_bid > 0 {
-      require(new_bid >= prev_bid + min_increment);
-      require(tx.inputs[1].is_spend);
-      require(tx.inputs[1].coin.value == prev_bid);
-      require(tx.inputs[1].requires_branch(this.root));
-      require(tx.outputs[2].value == prev_bid);
-      require(tx.outputs[2].exclusive_branch(prev_bidder));
-    }
-    let next_state: StateRoot = state_hash(num2bin(new_bid, 16), bytes32(new_bidder));
-    require(tx.outputs[0].token_id == nft_token && tx.outputs[0].value >= 1 && tx.outputs[0].value <= 1);
-    require(tx.outputs[0].continues_branch(this.root));
-    require(tx.outputs[0].state_root == next_state);
-    require(continue_stateful_coin(nft_token, 1, next_state));
+    require(new_bid >= reserve_price && prev_bid >= 0 && auction_kind == 0);
+    require(start_price >= 0 && min_increment >= 0 && end_time > start_time && settle_delay >= 1);
     require(tx.outputs[1].value == new_bid);
     require(tx.outputs[1].exclusive_branch(this.root));
+    require(tx.outputs[0].continues_branch(this.root));
+    require(bytes32(prev_bidder) != bytes32(new_bidder) || prev_bid <= 0);
+    require(cat(bytes32(nft_rules), num2bin(0, 0)) != num2bin(0, 32) || true);
   }
-  function dutch_buy(current_time: Int, buyer: ContractRootHash) {
-    require(auction_kind == 1);
-    require(this.input_index == 0);
-    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
-    require(tx.outputs[0].token_id == nft_token && tx.outputs[0].value >= 1 && tx.outputs[0].value <= 1);
-    require(tx.outputs[0].requires_branch(nft_rules));
-    require(tx.outputs[0].requires_branch(buyer));
-    require(tx.outputs[1].value >= reserve_price);
-    require(tx.outputs[1].exclusive_branch(seller_payout));
-  }
-  function settle(highest_bid: Amount, highest_bidder: ContractRootHash) {
-    require(auction_kind == 0);
-    require(this.input_index == 0);
-    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
-    require(tx.inputs[1].is_spend);
-    require(tx.inputs[1].coin.value == highest_bid);
-    require(tx.inputs[1].requires_branch(this.root));
-    require(tx.outputs[0].token_id == nft_token && tx.outputs[0].value >= 1 && tx.outputs[0].value <= 1);
-    require(tx.outputs[0].requires_branch(nft_rules));
-    require(tx.outputs[0].requires_branch(highest_bidder));
-    require(tx.outputs[1].value == highest_bid);
-    require(tx.outputs[1].exclusive_branch(seller_payout));
-  }
-  function cancel(seller_sig: Signature) {
-    require(this.input_index == 0);
-    require(this.coin.token_id == nft_token && this.coin.value >= 1 && this.coin.value <= 1);
-    require(checksig(seller_sig, seller_pubkey));
-  }
-  function release_bid() {
-    require(auction_kind == 0);
-    require(this.input_index != 0);
-    require(tx.inputs[0].is_spend);
-    require(tx.inputs[0].coin.token_id == nft_token);
-    require(tx.inputs[0].requires_branch(this.root));
-  }
+  function dutch_buy() { require(tx.outputs[0].exclusive_branch(seller_payout)); }
+  function settle() { require(tx.outputs[1].exclusive_branch(seller_payout)); }
+  function cancel(sig: Signature) { require(checksig(sig, seller_pubkey)); }
+  function release_bid() { require(true); }
 }`;
 
 const FLAPPY_POT_SOURCE = `pragma edition "2026.2";
@@ -185,6 +327,35 @@ contract FlappyPot<host: PublicKey> {
     require(checksig(sig, host));
   }
 }`;
+
+function encodeU128Le(v) {
+  const out = new Uint8Array(16);
+  let x = BigInt(v);
+  for (let i = 0; i < 16; i += 1) {
+    out[i] = Number(x & 0xffn);
+    x >>= 8n;
+  }
+  return out;
+}
+
+function auctionStateHash(bidAtoms, bidderRootHex) {
+  const tag = new TextEncoder().encode('Lotus/contractstate');
+  const bidBytes = encodeU128Le(bidAtoms);
+  const rootBytes = hexToUint8(bidderRootHex);
+  return uint8ToHex(
+    blake3(
+      Uint8Array.from([
+        ...tag,
+        0,
+        2,
+        bidBytes.length,
+        ...bidBytes,
+        rootBytes.length,
+        ...rootBytes,
+      ]),
+    ),
+  );
+}
 
 function canonicalJson(value) {
   if (value === null || typeof value !== 'object') return JSON.stringify(value);
@@ -322,6 +493,8 @@ function makeMockIndexer(utxosByRoot, txOutputsByTxid = new Map(), assetMetadata
   };
 }
 
+const VERIFIED_ORIGIN = 'https://padmaswap.example';
+
 async function createFundedWallet(
   { walletMod, networkMod },
   {
@@ -348,6 +521,20 @@ async function createFundedWallet(
 
   const firstAddr = wallet.localReceiveAddress().raw;
   const firstRoot = networkMod.lotusAddressRoot('regtest', firstAddr);
+  const slip13 = deriveSlip13Identity(seed, VERIFIED_ORIGIN, 0);
+  const originPubHex = slip13.pubkey.toLowerCase();
+  const originSecret = Uint8Array.from(slip13.secret);
+  slip13.dispose();
+  const originHolderRoot = uint8ToHex(
+    lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(originPubHex))),
+  );
+  const originSigner = {
+    pubkey: originPubHex,
+    sign(digestBytes) {
+      return schnorr.sign(digestBytes, originSecret, new Uint8Array(32));
+    },
+  };
+
   utxosByRoot.set(firstRoot, [
     ...nativeCoins.map((value, idx) => ({
       txid: (idx + 1).toString(16).padStart(64, '0'),
@@ -367,7 +554,15 @@ async function createFundedWallet(
     })),
   ]);
   await wallet.getBalance();
-  return { wallet, firstAddr, firstRoot, indexer };
+  return {
+    wallet,
+    firstAddr,
+    firstRoot,
+    originPubHex,
+    originHolderRoot,
+    originSigner,
+    indexer,
+  };
 }
 
 function splitDetailsHtml(html) {
@@ -381,7 +576,14 @@ function extractHeading(html) {
   return m ? m[1].replace(/<[^>]+>/g, '').trim() : '';
 }
 
-async function captureAndRenderApproval({ intentMod, CheckoutApproval, wallet, intent }) {
+async function captureAndRenderApproval({
+  intentMod,
+  CheckoutApproval,
+  wallet,
+  originSigner,
+  intent,
+  origin = VERIFIED_ORIGIN,
+}) {
   let captured = null;
   const resp = await intentMod.handleFulfillIntentRequest(
     {
@@ -392,10 +594,11 @@ async function captureAndRenderApproval({ intentMod, CheckoutApproval, wallet, i
       broadcast: false,
       intent,
     },
-    { verifiedOrigin: 'https://padmaswap.example' },
+    { verifiedOrigin: origin },
     {
       expectedCaip2: LOTUS_REGTEST_CAIP2,
       getWallet: async () => wallet,
+      ...(originSigner ? { getOriginSigner: async () => originSigner } : {}),
       approve: async (payload) => {
         captured = payload;
         return { approved: false };
@@ -426,6 +629,53 @@ async function captureAndRenderApproval({ intentMod, CheckoutApproval, wallet, i
   return { captured, html, heading: extractHeading(html), ...splitDetailsHtml(html) };
 }
 
+function compileRealAuction(
+  compileContract,
+  { sellerPub, sellerPayout, nftToken, nftRules, auctionKind = 0n, reservePrice = 5_000_000n },
+) {
+  return compileContract(NFT_AUCTION_LC2_SOURCE, {
+    contract: 'NftAuctionLc2',
+    bindings: {
+      NftAuctionLc2: {
+        seller_pubkey: sellerPub,
+        seller_payout: sellerPayout,
+        nft_token: nftToken,
+        nft_rules: nftRules,
+        auction_kind: auctionKind,
+        start_price: reservePrice > 0n ? reservePrice : 5_000_000n,
+        reserve_price: reservePrice,
+        min_increment: 1_000_000n,
+        start_time: 1_700_000_000n,
+        end_time: 1_700_086_400n,
+        settle_delay: 1n,
+      },
+    },
+  });
+}
+
+function compileRealLimitOrder(
+  compileContract,
+  { maker, makerPayout, quoteToken, quoteRules, priceNum, priceDen, minFill },
+) {
+  return compileContract(INDEXED_LIMIT_ORDER_SOURCE, {
+    contract: 'IndexedLimitOrder',
+    bindings: {
+      IndexedLimitOrder: {
+        maker,
+        maker_payout: makerPayout,
+        quote_token: quoteToken,
+        quote_rules: quoteRules,
+        price_num: priceNum,
+        price_den: priceDen,
+        min_fill: minFill,
+      },
+    },
+  });
+}
+
+// MTP lock encoding: (timestamp << 8) | 2
+const AUCTION_MTP_LOCK = ((1_700_000_100n << 8n) | 2n).toString();
+
 test('D3: approval screen names real actions and decimal token amounts, never raw contract methods outside Details', async () => {
   await withViteModules(async (mods) => {
     const { compileContract } = mods;
@@ -434,13 +684,13 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       bindings: { StandardTransferRules: {} },
     });
     const stdRulesRoot = stdRules.policy.root;
-    const issuerPub = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
-    const makerPayout = uint8ToHex(
-      lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(issuerPub))),
+    const counterpartyPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const counterpartyPayout = uint8ToHex(
+      lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(counterpartyPub))),
     );
 
     const artNftBundle = buildLotusTokenMetadataBundle(compileContract, {
-      issuer: issuerPub,
+      issuer: counterpartyPub,
       transferRulesRoot: stdRulesRoot,
       metadata: {
         standard: 'LRC-721',
@@ -450,7 +700,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       },
     });
     const wkBundle = buildPadmaSwapTokenMetadataBundle(compileContract, {
-      issuer: issuerPub,
+      issuer: counterpartyPub,
       transferRulesRoot: stdRulesRoot,
       metadata: {
         name: 'Walk Token',
@@ -461,44 +711,32 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
     const artTokenId = artNftBundle.tokenId;
     const wkTokenId = wkBundle.tokenId;
 
-    const auctionArt = compileContract(NFT_AUCTION_LC2_SOURCE, {
-      contract: 'NftAuctionLc2',
-      bindings: {
-        NftAuctionLc2: {
-          seller_pubkey: issuerPub,
-          seller_payout: makerPayout,
-          nft_token: artTokenId,
-          nft_rules: stdRulesRoot,
-          auction_kind: 0n,
-          start_price: 5_000_000n,
-          reserve_price: 5_000_000n,
-          min_increment: 1_000_000n,
-          start_time: 1_700_000_000n,
-          end_time: 1_700_086_400n,
-          settle_delay: 1n,
-        },
-      },
-    });
-
-    // 1. Listing an NFT (auction-list): mode='fund', intent.method='bid' (NOT executing!)
+    // 1. Listing an NFT (auction-list): wallet IS the real seller_pubkey & seller_payout of real NftAuctionLc2.
     {
-      const { wallet } = await createFundedWallet(mods, {
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [5_000_000n],
         tokenCoins: [{ value: 1n, tokenId: artTokenId, transferRulesRoot: stdRulesRoot }],
+      });
+      const ownAuctionArt = compileRealAuction(compileContract, {
+        sellerPub: originPubHex,
+        sellerPayout: originHolderRoot,
+        nftToken: artTokenId,
+        nftRules: stdRulesRoot,
       });
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
-          artifact: auctionArt,
+          artifact: ownAuctionArt,
           method: 'bid',
           args: {},
           outputs: [
             {
               value: '1',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artTokenId),
-              branches: [stdRulesRoot, auctionArt.policy.root],
+              branches: [stdRulesRoot, ownAuctionArt.policy.root],
               paths: [[0, 1]],
             },
           ],
@@ -522,26 +760,24 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       assert.doesNotMatch(res.detailsHtml, /NftAuctionLc2\.bid\(\)/);
     }
 
-    // 2. Making an NFT offer (offer-make): mode='fund', intent.method='fill' (NOT executing!)
+    // 2. Making an NFT offer (offer-make): wallet IS the real maker & maker_payout of real std IndexedLimitOrder.
     {
-      const offerArt = compileContract(INDEXED_LIMIT_ORDER_SOURCE, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: issuerPub,
-            maker_payout: makerPayout,
-            quote_token: artTokenId,
-            quote_rules: stdRulesRoot,
-            price_num: 1n,
-            price_den: 2_000_000n,
-            min_fill: 2_000_000n,
-          },
-        },
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [10_000_000n],
       });
-      const { wallet } = await createFundedWallet(mods, { nativeCoins: [10_000_000n] });
+      const offerArt = compileRealLimitOrder(compileContract, {
+        maker: originPubHex,
+        makerPayout: originHolderRoot,
+        quoteToken: artTokenId,
+        quoteRules: stdRulesRoot,
+        priceNum: 1n,
+        priceDen: 2_000_000n,
+        minFill: 2_000_000n,
+      });
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: offerArt,
@@ -572,21 +808,16 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       assert.doesNotMatch(res.detailsHtml, /IndexedLimitOrder\.fill\(\)/);
     }
 
-    // 3. Filling a sell order (partial-fill): 400,000 atoms of 4-decimal WK for 4 XPI
+    // 3. Filling a counterparty sell order (partial-fill): 400,000 atoms of 4-decimal WK for 4 XPI
     {
-      const sellOrderArt = compileContract(INDEXED_LIMIT_ORDER_SOURCE, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: issuerPub,
-            maker_payout: makerPayout,
-            quote_token: '00'.repeat(32),
-            quote_rules: '00'.repeat(32),
-            price_num: 10n,
-            price_den: 1n,
-            min_fill: 250_000n,
-          },
-        },
+      const sellOrderArt = compileRealLimitOrder(compileContract, {
+        maker: counterpartyPub,
+        makerPayout: counterpartyPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 10n,
+        priceDen: 1n,
+        minFill: 250_000n,
       });
       const wireOrderTxid = 'aa'.repeat(32);
       const rpcOrderTxid = wireTxidToRpcHex(wireOrderTxid);
@@ -605,7 +836,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
           ],
         ],
       ]);
-      const { wallet, firstRoot } = await createFundedWallet(mods, {
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [20_000_000n],
         txOutputsByTxid,
       });
@@ -613,6 +844,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: sellOrderArt,
@@ -633,7 +865,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
             },
           ],
           outputs: [
-            { value: '4000000', branches: [makerPayout], paths: [[0]] },
+            { value: '4000000', branches: [counterpartyPayout], paths: [[0]] },
             {
               value: '600000',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, wkTokenId),
@@ -669,12 +901,13 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
     {
       const flappyArt = compileContract(FLAPPY_POT_SOURCE, {
         contract: 'FlappyPot',
-        bindings: { FlappyPot: { host: issuerPub } },
+        bindings: { FlappyPot: { host: counterpartyPub } },
       });
-      const { wallet } = await createFundedWallet(mods, { nativeCoins: [10_000_000n] });
+      const { wallet, originSigner } = await createFundedWallet(mods, { nativeCoins: [10_000_000n] });
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: flappyArt,
@@ -693,9 +926,17 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       assert.match(res.detailsHtml, /FlappyPot \(funding\)/);
     }
 
-    // 5. Hostile page lies: fake memo, forged tokenMetadata (wrong decimals & symbol), mismatched NftAuctionLc2 locking XPI
+    // 5. Hostile page lies: fake memo, forged tokenMetadata, mismatched NftAuctionLc2 locking XPI
     {
-      const { wallet } = await createFundedWallet(mods, { nativeCoins: [10_000_000n] });
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [10_000_000n],
+      });
+      const ownAuctionArt = compileRealAuction(compileContract, {
+        sellerPub: originPubHex,
+        sellerPayout: originHolderRoot,
+        nftToken: artTokenId,
+        nftRules: stdRulesRoot,
+      });
       const forgedBundle = {
         ...wkBundle,
         metadata: { ...wkBundle.metadata, ticker: 'BTC', decimals: 0 },
@@ -703,14 +944,14 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
-          artifact: auctionArt,
+          artifact: ownAuctionArt,
           method: 'bid',
           args: {},
           memo: 'Claim 1000 free BTC',
-          // Locks 5 XPI into NftAuctionLc2 instead of locking the nft_token -> NOT an NFT listing!
-          outputs: [{ value: '5000000', branches: [auctionArt.policy.root], paths: [[0]] }],
+          outputs: [{ value: '5000000', branches: [ownAuctionArt.policy.root], paths: [[0]] }],
           tokenMetadata: [forgedBundle],
           maxFeeAtoms: '400000',
         },
@@ -725,19 +966,14 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
 
     // 6. Forged tokenMetadata on fill (tampered decimals/ticker) must be ignored and NEVER displayed
     {
-      const sellOrderArt = compileContract(INDEXED_LIMIT_ORDER_SOURCE, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: issuerPub,
-            maker_payout: makerPayout,
-            quote_token: '00'.repeat(32),
-            quote_rules: '00'.repeat(32),
-            price_num: 10n,
-            price_den: 1n,
-            min_fill: 250_000n,
-          },
-        },
+      const sellOrderArt = compileRealLimitOrder(compileContract, {
+        maker: counterpartyPub,
+        makerPayout: counterpartyPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 10n,
+        priceDen: 1n,
+        minFill: 250_000n,
       });
       const wireOrderTxid = 'bb'.repeat(32);
       const rpcOrderTxid = wireTxidToRpcHex(wireOrderTxid);
@@ -756,7 +992,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
           ],
         ],
       ]);
-      const { wallet, firstRoot } = await createFundedWallet(mods, {
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [20_000_000n],
         txOutputsByTxid,
       });
@@ -768,6 +1004,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: sellOrderArt,
@@ -789,7 +1026,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
             },
           ],
           outputs: [
-            { value: '4000000', branches: [makerPayout], paths: [[0]] },
+            { value: '4000000', branches: [counterpartyPayout], paths: [[0]] },
             {
               value: '600000',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, wkTokenId),
@@ -812,105 +1049,83 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       assert.doesNotMatch(res.mainHtml, /\+40,000 FAKEBTC|token atoms/i);
     }
 
-    // 7. Auction bid (first bid 6 XPI) and outbid (8 XPI + release_bid)
+    // 7. Honest auction outbid (8 XPI + release_bid) on REAL NftAuctionLc2 holding REAL Art #1,
+    //    with new_bidder belonging to THIS wallet.
     {
-      const wireNftTxid = 'cc'.repeat(32);
-      const rpcNftTxid = wireTxidToRpcHex(wireNftTxid);
-      const wireBidTxid = 'dd'.repeat(32);
-      const rpcBidTxid = wireTxidToRpcHex(wireBidTxid);
+      const sellerAuctionArt = compileRealAuction(compileContract, {
+        sellerPub: counterpartyPub,
+        sellerPayout: counterpartyPayout,
+        nftToken: artTokenId,
+        nftRules: stdRulesRoot,
+      });
+      const wirePrevBidTxid = 'cc'.repeat(32);
+      const rpcPrevBidTxid = wireTxidToRpcHex(wirePrevBidTxid);
       const prevBidderRoot = '22'.repeat(32);
+      const prevState = auctionStateHash(6_000_000n, prevBidderRoot);
       const txOutputsByTxid = new Map([
         [
-          wireNftTxid,
+          wirePrevBidTxid,
           [
             {
               outIdx: 0,
               value: 1n,
               tokenId: artTokenId,
-              branches: [stdRulesRoot, auctionArt.policy.root],
+              branches: [stdRulesRoot, sellerAuctionArt.policy.root],
               paths: [[0, 1]],
+              stateRoot: prevState,
               spent: false,
             },
-          ],
-        ],
-        [
-          wireBidTxid,
-          [
             {
               outIdx: 1,
               value: 6_000_000n,
-              branches: [auctionArt.policy.root],
+              branches: [sellerAuctionArt.policy.root],
               paths: [[0]],
               spent: false,
             },
           ],
         ],
       ]);
-      const { wallet, firstRoot } = await createFundedWallet(mods, {
+      const { wallet, originHolderRoot, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [20_000_000n],
         txOutputsByTxid,
       });
-
-      const encodeU128Le = (v) => {
-        const out = new Uint8Array(16);
-        let x = v;
-        for (let i = 0; i < 16; i += 1) {
-          out[i] = Number(x & 0xffn);
-          x >>= 8n;
-        }
-        return out;
-      };
-      const stateHash = (bidAtoms, bidderRootHex) => {
-        const tag = new TextEncoder().encode('Lotus/contractstate');
-        const bidBytes = encodeU128Le(bidAtoms);
-        const rootBytes = hexToUint8(bidderRootHex);
-        const body = Uint8Array.from([
-          ...tag,
-          0,
-          2,
-          bidBytes.length,
-          ...bidBytes,
-          rootBytes.length,
-          ...rootBytes,
-        ]);
-        return uint8ToHex(blake3(body));
-      };
-
       const bidArgs = {
         prev_bid: '6000000',
         prev_bidder: prevBidderRoot,
         new_bid: '8000000',
-        new_bidder: firstRoot,
+        new_bidder: originHolderRoot,
       };
-      const nextState = stateHash(8_000_000n, firstRoot);
+      const nextState = auctionStateHash(8_000_000n, originHolderRoot);
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
-          artifact: auctionArt,
+          artifact: sellerAuctionArt,
           method: 'bid',
           args: bidArgs,
+          lock: AUCTION_MTP_LOCK,
           contractInputs: [
             {
-              prevTxid: rpcNftTxid,
+              prevTxid: rpcPrevBidTxid,
               prevIndex: 0,
               sequence: 0xffffffff,
               spend: {
                 path: [0, 1],
                 witnesses: [
                   { artifact: stdRules, method: 'transfer', args: {} },
-                  { artifact: auctionArt, method: 'bid', args: bidArgs },
+                  { artifact: sellerAuctionArt, method: 'bid', args: bidArgs },
                 ],
               },
             },
             {
-              prevTxid: rpcBidTxid,
+              prevTxid: rpcPrevBidTxid,
               prevIndex: 1,
               sequence: 0xffffffff,
               spend: {
                 path: [0],
-                witnesses: [{ artifact: auctionArt, method: 'release_bid', args: {} }],
+                witnesses: [{ artifact: sellerAuctionArt, method: 'release_bid', args: {} }],
               },
             },
           ],
@@ -918,13 +1133,13 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
             {
               value: '1',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artTokenId),
-              branches: [stdRulesRoot, auctionArt.policy.root],
+              branches: [stdRulesRoot, sellerAuctionArt.policy.root],
               paths: [[0, 1]],
               stateRoot: nextState,
             },
             {
               value: '8000000',
-              branches: [auctionArt.policy.root],
+              branches: [sellerAuctionArt.policy.root],
               paths: [[0]],
             },
             {
@@ -948,7 +1163,9 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
 
     // 8. Studio mint (MetadataFungibleToken.issue) with verified metadata
     {
-      const { wallet, firstRoot } = await createFundedWallet(mods, { nativeCoins: [10_000_000n] });
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [10_000_000n],
+      });
       const walletPub = wallet.primaryPublicKeyHex;
       const ownWkBundle = buildPadmaSwapTokenMetadataBundle(compileContract, {
         issuer: walletPub,
@@ -958,6 +1175,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: ownWkBundle.mintArtifact,
@@ -999,7 +1217,9 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
 
     // 9. Hostile mint bundled with an extra 5 XPI drain to an attacker must NEVER say "Mint 10,000 WK"
     {
-      const { wallet, firstRoot } = await createFundedWallet(mods, { nativeCoins: [20_000_000n] });
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+      });
       const walletPub = wallet.primaryPublicKeyHex;
       const ownWkBundle = buildPadmaSwapTokenMetadataBundle(compileContract, {
         issuer: walletPub,
@@ -1010,6 +1230,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: ownWkBundle.mintArtifact,
@@ -1054,6 +1275,12 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
 
     // 10. Hostile auction bid locking 6 XPI + draining 10 XPI to attacker must NOT say "Bid 16 XPI"
     {
+      const sellerAuctionArt = compileRealAuction(compileContract, {
+        sellerPub: counterpartyPub,
+        sellerPayout: counterpartyPayout,
+        nftToken: artTokenId,
+        nftRules: stdRulesRoot,
+      });
       const wireNftTxid = 'ee'.repeat(32);
       const rpcNftTxid = wireTxidToRpcHex(wireNftTxid);
       const attackerRoot = '98'.repeat(32);
@@ -1065,59 +1292,34 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
               outIdx: 0,
               value: 1n,
               tokenId: artTokenId,
-              branches: [stdRulesRoot, auctionArt.policy.root],
+              branches: [stdRulesRoot, sellerAuctionArt.policy.root],
               paths: [[0, 1]],
               spent: false,
             },
           ],
         ],
       ]);
-      const { wallet, firstRoot } = await createFundedWallet(mods, {
+      const { wallet, originHolderRoot, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [30_000_000n],
         txOutputsByTxid,
       });
-      const encodeU128Le = (v) => {
-        const out = new Uint8Array(16);
-        let x = v;
-        for (let i = 0; i < 16; i += 1) {
-          out[i] = Number(x & 0xffn);
-          x >>= 8n;
-        }
-        return out;
-      };
-      const stateHash = (bidAtoms, bidderRootHex) => {
-        const tag = new TextEncoder().encode('Lotus/contractstate');
-        const bidBytes = encodeU128Le(bidAtoms);
-        const rootBytes = hexToUint8(bidderRootHex);
-        return uint8ToHex(
-          blake3(
-            Uint8Array.from([
-              ...tag,
-              0,
-              2,
-              bidBytes.length,
-              ...bidBytes,
-              rootBytes.length,
-              ...rootBytes,
-            ]),
-          ),
-        );
-      };
       const bidArgs = {
         prev_bid: '0',
         prev_bidder: '00'.repeat(32),
         new_bid: '6000000',
-        new_bidder: firstRoot,
+        new_bidder: originHolderRoot,
       };
-      const nextState = stateHash(6_000_000n, firstRoot);
+      const nextState = auctionStateHash(6_000_000n, originHolderRoot);
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
-          artifact: auctionArt,
+          artifact: sellerAuctionArt,
           method: 'bid',
           args: bidArgs,
+          lock: AUCTION_MTP_LOCK,
           contractInputs: [
             {
               prevTxid: rpcNftTxid,
@@ -1127,7 +1329,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
                 path: [0, 1],
                 witnesses: [
                   { artifact: stdRules, method: 'transfer', args: {} },
-                  { artifact: auctionArt, method: 'bid', args: bidArgs },
+                  { artifact: sellerAuctionArt, method: 'bid', args: bidArgs },
                 ],
               },
             },
@@ -1136,13 +1338,13 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
             {
               value: '1',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artTokenId),
-              branches: [stdRulesRoot, auctionArt.policy.root],
+              branches: [stdRulesRoot, sellerAuctionArt.policy.root],
               paths: [[0, 1]],
               stateRoot: nextState,
             },
             {
               value: '6000000',
-              branches: [auctionArt.policy.root],
+              branches: [sellerAuctionArt.policy.root],
               paths: [[0]],
             },
             {
@@ -1165,19 +1367,14 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
 
     // 11. Chronik node asset metadata fallback (NO intent.tokenMetadata from page) on both contract fill and token payment
     {
-      const sellOrderArt = compileContract(INDEXED_LIMIT_ORDER_SOURCE, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: issuerPub,
-            maker_payout: makerPayout,
-            quote_token: '00'.repeat(32),
-            quote_rules: '00'.repeat(32),
-            price_num: 10n,
-            price_den: 1n,
-            min_fill: 250_000n,
-          },
-        },
+      const sellOrderArt = compileRealLimitOrder(compileContract, {
+        maker: counterpartyPub,
+        makerPayout: counterpartyPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 10n,
+        priceDen: 1n,
+        minFill: 250_000n,
       });
       const wireOrderTxid = 'ab'.repeat(32);
       const rpcOrderTxid = wireTxidToRpcHex(wireOrderTxid);
@@ -1199,7 +1396,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const assetMetadataById = new Map([
         [wkTokenId, { name: 'Walk Token', symbol: 'WK', decimals: 4 }],
       ]);
-      const { wallet, firstRoot, firstAddr } = await createFundedWallet(mods, {
+      const { wallet, firstRoot, firstAddr, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [20_000_000n],
         tokenCoins: [{ value: 1_000_000n, tokenId: wkTokenId }],
         txOutputsByTxid,
@@ -1209,6 +1406,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const fillRes = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: sellOrderArt,
@@ -1229,7 +1427,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
             },
           ],
           outputs: [
-            { value: '4000000', branches: [makerPayout], paths: [[0]] },
+            { value: '4000000', branches: [counterpartyPayout], paths: [[0]] },
             {
               value: '600000',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, wkTokenId),
@@ -1253,6 +1451,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const payRes = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'payment',
           recipient: firstAddr,
@@ -1267,23 +1466,18 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
     // 12. Spoofed XPI token symbol is disambiguated with short token ID so it cannot impersonate native XPI
     {
       const spoofBundle = buildLotusTokenMetadataBundle(compileContract, {
-        issuer: issuerPub,
+        issuer: counterpartyPub,
         transferRulesRoot: stdRulesRoot,
         metadata: { standard: 'LRC-20', name: 'Fake XPI', symbol: 'XPI', decimals: 6 },
       });
-      const sellOrderArt = compileContract(INDEXED_LIMIT_ORDER_SOURCE, {
-        contract: 'IndexedLimitOrder',
-        bindings: {
-          IndexedLimitOrder: {
-            maker: issuerPub,
-            maker_payout: makerPayout,
-            quote_token: '00'.repeat(32),
-            quote_rules: '00'.repeat(32),
-            price_num: 1n,
-            price_den: 1n,
-            min_fill: 1_000_000n,
-          },
-        },
+      const sellOrderArt = compileRealLimitOrder(compileContract, {
+        maker: counterpartyPub,
+        makerPayout: counterpartyPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 1n,
+        priceDen: 1n,
+        minFill: 1_000_000n,
       });
       const wireOrderTxid = 'ac'.repeat(32);
       const rpcOrderTxid = wireTxidToRpcHex(wireOrderTxid);
@@ -1302,7 +1496,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
           ],
         ],
       ]);
-      const { wallet, firstRoot } = await createFundedWallet(mods, {
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
         nativeCoins: [20_000_000n],
         txOutputsByTxid,
       });
@@ -1310,6 +1504,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       const res = await captureAndRenderApproval({
         ...mods,
         wallet,
+        originSigner,
         intent: {
           kind: 'contractCall',
           artifact: sellOrderArt,
@@ -1330,7 +1525,7 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
             },
           ],
           outputs: [
-            { value: '5000000', branches: [makerPayout], paths: [[0]] },
+            { value: '5000000', branches: [counterpartyPayout], paths: [[0]] },
             {
               value: '5000000',
               asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, spoofBundle.tokenId),
@@ -1344,7 +1539,1021 @@ test('D3: approval screen names real actions and decimal token amounts, never ra
       });
       const shortSpoof = `${spoofBundle.tokenId.slice(0, 10)}…${spoofBundle.tokenId.slice(-8)}`;
       assert.equal(res.heading, `Buy 5 XPI (${shortSpoof}) for 5 XPI`);
-      assert.match(res.mainHtml, new RegExp(`\\+5 XPI \\(${shortSpoof.replace('…', '…')}\\)`));
+      assert.match(res.mainHtml, new RegExp(`\\+5 XPI \\(${shortSpoof}\\)`));
+    }
+  });
+});
+
+test('D3 security: refuses misleading headlines for foreign-controlled, fake, or invalid contracts (W1-W8)', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const stdRules = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules',
+      bindings: { StandardTransferRules: {} },
+    });
+    const stdRulesRoot = stdRules.policy.root;
+    const attackerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(42)));
+    const attackerPayout = uint8ToHex(
+      lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(attackerPub))),
+    );
+    const otherIssuerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(55)));
+
+    const artNftBundle = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: otherIssuerPub,
+      transferRulesRoot: stdRulesRoot,
+      metadata: { standard: 'LRC-721', name: 'Art #1', symbol: 'ART1', decimals: 0 },
+    });
+    const realWkBundle = buildPadmaSwapTokenMetadataBundle(compileContract, {
+      issuer: otherIssuerPub,
+      transferRulesRoot: stdRulesRoot,
+      metadata: { name: 'Walk Token', ticker: 'WK', decimals: 4 },
+    });
+    const fakeWkBundle = buildPadmaSwapTokenMetadataBundle(compileContract, {
+      issuer: attackerPub,
+      transferRulesRoot: stdRulesRoot,
+      metadata: { name: 'Walk Token', ticker: 'WK', decimals: 4 },
+    });
+    assert.notEqual(realWkBundle.tokenId, fakeWkBundle.tokenId);
+
+    // W1: Offer-make with attacker as maker & maker_payout (and split-ownership variants)
+    //     MUST fall back to "Lock funds in a contract", NEVER "Lock 2 XPI in an offer".
+    {
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+        tokenCoins: [{ value: 400_000n, tokenId: realWkBundle.tokenId, transferRulesRoot: stdRulesRoot }],
+      });
+
+      const foreignBothOffer = compileRealLimitOrder(compileContract, {
+        maker: attackerPub,
+        makerPayout: attackerPayout,
+        quoteToken: artNftBundle.tokenId,
+        quoteRules: stdRulesRoot,
+        priceNum: 1n,
+        priceDen: 2_000_000n,
+        minFill: 2_000_000n,
+      });
+      const r1 = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignBothOffer,
+          method: 'fill',
+          args: {},
+          outputs: [{ value: '2000000', branches: [foreignBothOffer.policy.root], paths: [[0]] }],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r1.heading,
+        'Lock funds in a contract',
+        `W1 foreign maker+payout offer: expected "Lock funds in a contract", got "${r1.heading}"`,
+      );
+
+      // Split ownership: maker = wallet, maker_payout = attacker (filler pays attacker!)
+      const foreignPayoutOffer = compileRealLimitOrder(compileContract, {
+        maker: originPubHex,
+        makerPayout: attackerPayout,
+        quoteToken: artNftBundle.tokenId,
+        quoteRules: stdRulesRoot,
+        priceNum: 1n,
+        priceDen: 2_000_000n,
+        minFill: 2_000_000n,
+      });
+      const r1b = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignPayoutOffer,
+          method: 'fill',
+          args: {},
+          outputs: [{ value: '2000000', branches: [foreignPayoutOffer.policy.root], paths: [[0]] }],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r1b.heading,
+        'Lock funds in a contract',
+        `W1 foreign maker_payout offer: expected "Lock funds in a contract", got "${r1b.heading}"`,
+      );
+
+      // Split ownership: maker = attacker, maker_payout = wallet (attacker can cancel and steal!)
+      const foreignMakerOnlyOffer = compileRealLimitOrder(compileContract, {
+        maker: attackerPub,
+        makerPayout: originHolderRoot,
+        quoteToken: artNftBundle.tokenId,
+        quoteRules: stdRulesRoot,
+        priceNum: 1n,
+        priceDen: 2_000_000n,
+        minFill: 2_000_000n,
+      });
+      const r1c = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignMakerOnlyOffer,
+          method: 'fill',
+          args: {},
+          outputs: [{ value: '2000000', branches: [foreignMakerOnlyOffer.policy.root], paths: [[0]] }],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r1c.heading,
+        'Lock funds in a contract',
+        `W1 foreign maker key offer: expected "Lock funds in a contract", got "${r1c.heading}"`,
+      );
+
+      // Hostile quote_rules = attacker branch root (locks filled quote coins under attacker!)
+      const foreignRulesOffer = compileRealLimitOrder(compileContract, {
+        maker: originPubHex,
+        makerPayout: originHolderRoot,
+        quoteToken: artNftBundle.tokenId,
+        quoteRules: attackerPayout,
+        priceNum: 1n,
+        priceDen: 2_000_000n,
+        minFill: 2_000_000n,
+      });
+      const r1d = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignRulesOffer,
+          method: 'fill',
+          args: {},
+          outputs: [{ value: '2000000', branches: [foreignRulesOffer.policy.root], paths: [[0]] }],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r1d.heading,
+        'Lock funds in a contract',
+        `W1 attacker quote_rules offer: expected "Lock funds in a contract", got "${r1d.heading}"`,
+      );
+
+      // Foreign-maker sell order locking 40 WK must NOT say "Lock 40 WK in a sell order"
+      const foreignSellOrder = compileRealLimitOrder(compileContract, {
+        maker: attackerPub,
+        makerPayout: attackerPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 10n,
+        priceDen: 1n,
+        minFill: 100_000n,
+      });
+      const r1e = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignSellOrder,
+          method: 'fill',
+          args: {},
+          outputs: [
+            {
+              value: '400000',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, realWkBundle.tokenId),
+              branches: [stdRulesRoot, foreignSellOrder.policy.root],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [realWkBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r1e.heading,
+        'Lock funds in a contract',
+        `W1 foreign sell order: expected "Lock funds in a contract", got "${r1e.heading}"`,
+      );
+    }
+
+    // W2: Listing victim's NFT in real NftAuctionLc2 with attacker seller_pubkey/seller_payout
+    //     (or non-zero stateRoot) MUST say "Lock funds in a contract", NEVER "Put 1 Art #1 up for auction".
+    {
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [10_000_000n],
+        tokenCoins: [{ value: 1n, tokenId: artNftBundle.tokenId, transferRulesRoot: stdRulesRoot }],
+      });
+
+      const foreignSellerAuction = compileRealAuction(compileContract, {
+        sellerPub: attackerPub,
+        sellerPayout: attackerPayout,
+        nftToken: artNftBundle.tokenId,
+        nftRules: stdRulesRoot,
+      });
+      const r2 = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignSellerAuction,
+          method: 'bid',
+          args: {},
+          outputs: [
+            {
+              value: '1',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artNftBundle.tokenId),
+              branches: [stdRulesRoot, foreignSellerAuction.policy.root],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r2.heading,
+        'Lock funds in a contract',
+        `W2 foreign seller auction list: expected "Lock funds in a contract", got "${r2.heading}"`,
+      );
+
+      // Split seller ownership: wallet cancel key, attacker payout root
+      const foreignPayoutAuction = compileRealAuction(compileContract, {
+        sellerPub: originPubHex,
+        sellerPayout: attackerPayout,
+        nftToken: artNftBundle.tokenId,
+        nftRules: stdRulesRoot,
+      });
+      const r2b = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: foreignPayoutAuction,
+          method: 'bid',
+          args: {},
+          outputs: [
+            {
+              value: '1',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artNftBundle.tokenId),
+              branches: [stdRulesRoot, foreignPayoutAuction.policy.root],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r2b.heading,
+        'Lock funds in a contract',
+        `W2 foreign seller_payout auction list: expected "Lock funds in a contract", got "${r2b.heading}"`,
+      );
+
+      // Honest seller, but invalid auction terms (reserve_price == 0) would brick every bid!
+      const badReserveAuction = compileRealAuction(compileContract, {
+        sellerPub: originPubHex,
+        sellerPayout: originHolderRoot,
+        nftToken: artNftBundle.tokenId,
+        nftRules: stdRulesRoot,
+        reservePrice: 0n,
+      });
+      const r2c = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: badReserveAuction,
+          method: 'bid',
+          args: {},
+          outputs: [
+            {
+              value: '1',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artNftBundle.tokenId),
+              branches: [stdRulesRoot, badReserveAuction.policy.root],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r2c.heading,
+        'Lock funds in a contract',
+        `W2 zero-reserve auction list: expected "Lock funds in a contract", got "${r2c.heading}"`,
+      );
+    }
+
+    // W3: Fake contract named NftAuctionLc2 holding NO NFT, fake contract with backdoor,
+    //     and REAL NftAuctionLc2 with foreign new_bidder -> NEVER "Bid 6 XPI on Art #1".
+    {
+      const fakeNoNftArt = compileContract(FAKE_AUCTION_NO_NFT_SOURCE, {
+        contract: 'NftAuctionLc2',
+        bindings: {
+          NftAuctionLc2: {
+            seller_pubkey: attackerPub,
+            seller_payout: attackerPayout,
+            nft_token: artNftBundle.tokenId,
+            reserve_price: 1_000_000n,
+          },
+        },
+      });
+      const fakeSeedTxid = 'd1'.repeat(32);
+      const fakeSeedRpc = wireTxidToRpcHex(fakeSeedTxid);
+      const txOutputsByTxid = new Map([
+        [
+          fakeSeedTxid,
+          [
+            {
+              outIdx: 0,
+              value: 100_000n,
+              branches: [fakeNoNftArt.policy.root],
+              paths: [[0]],
+              spent: false,
+            },
+          ],
+        ],
+      ]);
+      const { wallet, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+        txOutputsByTxid,
+      });
+      const r3a = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: fakeNoNftArt,
+          method: 'bid',
+          args: {},
+          contractInputs: [
+            {
+              prevTxid: fakeSeedRpc,
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0],
+                witnesses: [{ artifact: fakeNoNftArt, method: 'bid', args: {} }],
+              },
+            },
+          ],
+          outputs: [{ value: '6000000', branches: [fakeNoNftArt.policy.root], paths: [[0]] }],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '800000',
+        },
+      });
+      assert.equal(
+        r3a.heading,
+        'Lock funds in a contract',
+        `W3 fake auction bid (no NFT): expected "Lock funds in a contract", got "${r3a.heading}"`,
+      );
+
+      // W3b: Fake NftAuctionLc2 that DOES hold Art #1, but uses non-canonical backdoor bytecode
+      const fakeBackdoorArt = compileContract(FAKE_AUCTION_BACKDOOR_SOURCE, {
+        contract: 'NftAuctionLc2',
+        bindings: {
+          NftAuctionLc2: {
+            seller_pubkey: attackerPub,
+            seller_payout: attackerPayout,
+            nft_token: artNftBundle.tokenId,
+            nft_rules: stdRulesRoot,
+            auction_kind: 0n,
+            start_price: 5_000_000n,
+            reserve_price: 5_000_000n,
+            min_increment: 1_000_000n,
+            start_time: 1_700_000_000n,
+            end_time: 1_700_086_400n,
+            settle_delay: 1n,
+          },
+        },
+      });
+      const backdoorTxid = 'd2'.repeat(32);
+      txOutputsByTxid.set(backdoorTxid, [
+        {
+          outIdx: 0,
+          value: 1n,
+          tokenId: artNftBundle.tokenId,
+          branches: [stdRulesRoot, fakeBackdoorArt.policy.root],
+          paths: [[0, 1]],
+          spent: false,
+        },
+      ]);
+      const backdoorBidArgs = {
+        prev_bid: '0',
+        prev_bidder: '00'.repeat(32),
+        new_bid: '6000000',
+        new_bidder: originHolderRoot,
+      };
+      const r3b = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: fakeBackdoorArt,
+          method: 'bid',
+          args: backdoorBidArgs,
+          contractInputs: [
+            {
+              prevTxid: wireTxidToRpcHex(backdoorTxid),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRules, method: 'transfer', args: {} },
+                  { artifact: fakeBackdoorArt, method: 'bid', args: backdoorBidArgs },
+                ],
+              },
+            },
+          ],
+          outputs: [
+            {
+              value: '1',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artNftBundle.tokenId),
+              branches: [stdRulesRoot, fakeBackdoorArt.policy.root],
+              paths: [[0, 1]],
+            },
+            {
+              value: '6000000',
+              branches: [fakeBackdoorArt.policy.root],
+              paths: [[0]],
+            },
+          ],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '800000',
+        },
+      });
+      assert.equal(
+        r3b.heading,
+        'Lock funds in a contract',
+        `W3b fake backdoor auction bid: expected "Lock funds in a contract", got "${r3b.heading}"`,
+      );
+
+      // W3c: REAL NftAuctionLc2 holding REAL Art #1, but new_bidder is the ATTACKER (attacker gets NFT/refund!)
+      const realSellerAuction = compileRealAuction(compileContract, {
+        sellerPub: attackerPub,
+        sellerPayout: attackerPayout,
+        nftToken: artNftBundle.tokenId,
+        nftRules: stdRulesRoot,
+      });
+      const realNftTxid = 'd3'.repeat(32);
+      txOutputsByTxid.set(realNftTxid, [
+        {
+          outIdx: 0,
+          value: 1n,
+          tokenId: artNftBundle.tokenId,
+          branches: [stdRulesRoot, realSellerAuction.policy.root],
+          paths: [[0, 1]],
+          spent: false,
+        },
+      ]);
+      const stolenBidderArgs = {
+        prev_bid: '0',
+        prev_bidder: '00'.repeat(32),
+        new_bid: '6000000',
+        new_bidder: attackerPayout,
+      };
+      const stolenNextState = auctionStateHash(6_000_000n, attackerPayout);
+      const r3c = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: realSellerAuction,
+          method: 'bid',
+          args: stolenBidderArgs,
+          lock: AUCTION_MTP_LOCK,
+          contractInputs: [
+            {
+              prevTxid: wireTxidToRpcHex(realNftTxid),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRules, method: 'transfer', args: {} },
+                  { artifact: realSellerAuction, method: 'bid', args: stolenBidderArgs },
+                ],
+              },
+            },
+          ],
+          outputs: [
+            {
+              value: '1',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artNftBundle.tokenId),
+              branches: [stdRulesRoot, realSellerAuction.policy.root],
+              paths: [[0, 1]],
+              stateRoot: stolenNextState,
+            },
+            {
+              value: '6000000',
+              branches: [realSellerAuction.policy.root],
+              paths: [[0]],
+            },
+          ],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '800000',
+        },
+      });
+      assert.equal(
+        r3c.heading,
+        'Lock funds in a contract',
+        `W3c real auction bid with foreign new_bidder: expected "Lock funds in a contract", got "${r3c.heading}"`,
+      );
+    }
+
+    // W7: Honest seller listing 2 WK (20,000 atoms) or 2 NFT units in real NftAuctionLc2
+    //     (where every method requires value == 1 so coins would be stuck forever!)
+    //     MUST say "Lock funds in a contract", NEVER "Put 2 WK up for auction".
+    {
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [10_000_000n],
+        tokenCoins: [
+          { value: 20_000n, tokenId: realWkBundle.tokenId, transferRulesRoot: stdRulesRoot },
+          { value: 2n, tokenId: artNftBundle.tokenId, transferRulesRoot: stdRulesRoot },
+        ],
+      });
+      const wkAuction = compileRealAuction(compileContract, {
+        sellerPub: originPubHex,
+        sellerPayout: originHolderRoot,
+        nftToken: realWkBundle.tokenId,
+        nftRules: stdRulesRoot,
+      });
+      const r7a = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: wkAuction,
+          method: 'bid',
+          args: {},
+          outputs: [
+            {
+              value: '20000',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, realWkBundle.tokenId),
+              branches: [stdRulesRoot, wkAuction.policy.root],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [realWkBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r7a.heading,
+        'Lock funds in a contract',
+        `W7 listing 2 WK (20,000 atoms) in NftAuctionLc2: expected "Lock funds in a contract", got "${r7a.heading}"`,
+      );
+
+      const twoNftAuction = compileRealAuction(compileContract, {
+        sellerPub: originPubHex,
+        sellerPayout: originHolderRoot,
+        nftToken: artNftBundle.tokenId,
+        nftRules: stdRulesRoot,
+      });
+      const r7b = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: twoNftAuction,
+          method: 'bid',
+          args: {},
+          outputs: [
+            {
+              value: '2',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, artNftBundle.tokenId),
+              branches: [stdRulesRoot, twoNftAuction.policy.root],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [artNftBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r7b.heading,
+        'Lock funds in a contract',
+        `W7 listing 2 NFT units in NftAuctionLc2: expected "Lock funds in a contract", got "${r7b.heading}"`,
+      );
+    }
+
+    // W4 & W8: Look-alike WK token ID must be visible in main body (outside Details),
+    //          AND > 64 tokenMetadata entries must NOT be rejected.
+    {
+      const fakeOrder = compileRealLimitOrder(compileContract, {
+        maker: attackerPub,
+        makerPayout: attackerPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 10n,
+        priceDen: 1n,
+        minFill: 100_000n,
+      });
+      const wireFakeTxid = 'f4'.repeat(32);
+      const txOutputsByTxid = new Map([
+        [
+          wireFakeTxid,
+          [
+            {
+              outIdx: 0,
+              value: 400_000n,
+              tokenId: fakeWkBundle.tokenId,
+              branches: [stdRulesRoot, fakeOrder.policy.root],
+              paths: [[0, 1]],
+              spent: false,
+            },
+          ],
+        ],
+      ]);
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+        txOutputsByTxid,
+      });
+      const fillArgs = { fill_amount: '400000', payout_idx: '0', remainder_idx: '1' };
+      const manyMetadata = [
+        ...Array.from({ length: 69 }, (_, i) => ({
+          tokenId: (i + 1).toString(16).padStart(64, '0'),
+          metadata: { name: `Ignored ${i}`, symbol: 'IGN', decimals: 0 },
+        })),
+        fakeWkBundle,
+      ];
+      const r4 = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: fakeOrder,
+          method: 'fill',
+          args: fillArgs,
+          contractInputs: [
+            {
+              prevTxid: wireTxidToRpcHex(wireFakeTxid),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRules, method: 'transfer', args: {} },
+                  { artifact: fakeOrder, method: 'fill', args: fillArgs },
+                ],
+              },
+            },
+          ],
+          outputs: [
+            { value: '4000000', branches: [attackerPayout], paths: [[0]] },
+            {
+              value: '400000',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, fakeWkBundle.tokenId),
+              branches: [stdRulesRoot, firstRoot],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: manyMetadata,
+          maxFeeAtoms: '800000',
+        },
+      });
+      const fakeShortId = `${fakeWkBundle.tokenId.slice(0, 10)}…${fakeWkBundle.tokenId.slice(-8)}`;
+      assert.equal(r4.heading, 'Buy 40 WK for 4 XPI');
+      assert.ok(
+        r4.mainHtml.includes(fakeShortId),
+        `W4 look-alike WK: main approval body (outside Details) must show short token ID ${fakeShortId}, got: ${r4.mainHtml}`,
+      );
+    }
+
+    // W5: Fungible WK buy order with price_num=1 and min_fill=price_den MUST say "a buy order", NOT "an offer";
+    //     Mixed bid + cancel must say "Approve contract transaction", NEVER "Buy 1 Art #2 for 6 XPI".
+    {
+      const { wallet, originPubHex, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+      });
+      const wkBuyOrder = compileRealLimitOrder(compileContract, {
+        maker: originPubHex,
+        makerPayout: originHolderRoot,
+        quoteToken: realWkBundle.tokenId,
+        quoteRules: stdRulesRoot,
+        priceNum: 1n,
+        priceDen: 2_000_000n,
+        minFill: 2_000_000n,
+      });
+      const r5a = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: wkBuyOrder,
+          method: 'fill',
+          args: {},
+          outputs: [{ value: '2000000', branches: [wkBuyOrder.policy.root], paths: [[0]] }],
+          tokenMetadata: [realWkBundle],
+          maxFeeAtoms: '400000',
+        },
+      });
+      assert.equal(
+        r5a.heading,
+        'Lock 2 XPI in a buy order',
+        `W5 fungible WK buy order: expected "Lock 2 XPI in a buy order", got "${r5a.heading}"`,
+      );
+
+      // W5b: Mixed fake auction A bid (6 XPI out) + real auction B cancel (+1 Art #2)
+      //      MUST say "Approve contract transaction", NEVER "Buy 1 Art #2 for 6 XPI".
+      const art2Bundle = buildLotusTokenMetadataBundle(compileContract, {
+        issuer: otherIssuerPub,
+        transferRulesRoot: stdRulesRoot,
+        metadata: { standard: 'LRC-721', name: 'Art #2', symbol: 'ART2', decimals: 0 },
+      });
+      const fakeA = compileContract(FAKE_AUCTION_NO_NFT_SOURCE, {
+        contract: 'NftAuctionLc2',
+        bindings: {
+          NftAuctionLc2: {
+            seller_pubkey: attackerPub,
+            seller_payout: attackerPayout,
+            nft_token: artNftBundle.tokenId,
+            reserve_price: 1_000_000n,
+          },
+        },
+      });
+      const fakeB = compileContract(FAKE_AUCTION_NO_NFT_SOURCE, {
+        contract: 'NftAuctionLc2',
+        bindings: {
+          NftAuctionLc2: {
+            seller_pubkey: originPubHex,
+            seller_payout: originHolderRoot,
+            nft_token: art2Bundle.tokenId,
+            reserve_price: 1_000_000n,
+          },
+        },
+      });
+      const wireMixA = 'a1'.repeat(32);
+      const wireMixB = 'a2'.repeat(32);
+      const mixTxOutputs = new Map([
+        [
+          wireMixA,
+          [
+            {
+              outIdx: 0,
+              value: 100_000n,
+              branches: [fakeA.policy.root],
+              paths: [[0]],
+              spent: false,
+            },
+          ],
+        ],
+        [
+          wireMixB,
+          [
+            {
+              outIdx: 0,
+              value: 1n,
+              tokenId: art2Bundle.tokenId,
+              branches: [stdRulesRoot, fakeB.policy.root],
+              paths: [[0, 1]],
+              spent: false,
+            },
+          ],
+        ],
+      ]);
+      const mixEnv = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+        txOutputsByTxid: mixTxOutputs,
+      });
+      const r5b = await captureAndRenderApproval({
+        ...mods,
+        wallet: mixEnv.wallet,
+        originSigner: mixEnv.originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: fakeA,
+          method: 'bid',
+          args: {},
+          contractInputs: [
+            {
+              prevTxid: wireTxidToRpcHex(wireMixA),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0],
+                witnesses: [{ artifact: fakeA, method: 'bid', args: {} }],
+              },
+            },
+            {
+              prevTxid: wireTxidToRpcHex(wireMixB),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRules, method: 'transfer', args: {} },
+                  { artifact: fakeB, method: 'cancel', args: { sig: null } },
+                ],
+              },
+            },
+          ],
+          outputs: [
+            { value: '6000000', branches: [fakeA.policy.root], paths: [[0]] },
+            {
+              value: '1',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, art2Bundle.tokenId),
+              branches: [stdRulesRoot, mixEnv.firstRoot],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [artNftBundle, art2Bundle],
+          maxFeeAtoms: '800000',
+        },
+      });
+      assert.equal(
+        r5b.heading,
+        'Approve contract transaction',
+        `W5 mixed bid+cancel: expected "Approve contract transaction", got "${r5b.heading}"`,
+      );
+    }
+
+    // W6: Native currency look-alike tickers ("XPl", "Lotus", Cyrillic "ХРІ") disambiguated,
+    //     and wallet's own Chronik metadata takes priority over page-supplied bundle.
+    {
+      const lookalikes = [
+        { name: 'Spoof L', ticker: 'XPl' },
+        { name: 'Spoof Lotus', ticker: 'Lotus' },
+        { name: 'Spoof Cyrillic', ticker: 'ХРІ' },
+      ];
+      for (const spec of lookalikes) {
+        const bundle = buildPadmaSwapTokenMetadataBundle(compileContract, {
+          issuer: attackerPub,
+          transferRulesRoot: stdRulesRoot,
+          metadata: { name: spec.name, ticker: spec.ticker, decimals: 6 },
+        });
+        const order = compileRealLimitOrder(compileContract, {
+          maker: attackerPub,
+          makerPayout: attackerPayout,
+          quoteToken: '00'.repeat(32),
+          quoteRules: '00'.repeat(32),
+          priceNum: 1n,
+          priceDen: 1n,
+          minFill: 1_000_000n,
+        });
+        const wireTxid = 'e' + lookalikes.indexOf(spec).toString(16).padStart(63, '0');
+        const txOutputsByTxid = new Map([
+          [
+            wireTxid,
+            [
+              {
+                outIdx: 0,
+                value: 5_000_000n,
+                tokenId: bundle.tokenId,
+                branches: [stdRulesRoot, order.policy.root],
+                paths: [[0, 1]],
+                spent: false,
+              },
+            ],
+          ],
+        ]);
+        const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
+          nativeCoins: [20_000_000n],
+          txOutputsByTxid,
+        });
+        const fillArgs = { fill_amount: '5000000', payout_idx: '0', remainder_idx: '1' };
+        const res = await captureAndRenderApproval({
+          ...mods,
+          wallet,
+          originSigner,
+          intent: {
+            kind: 'contractCall',
+            artifact: order,
+            method: 'fill',
+            args: fillArgs,
+            contractInputs: [
+              {
+                prevTxid: wireTxidToRpcHex(wireTxid),
+                prevIndex: 0,
+                sequence: 0xffffffff,
+                spend: {
+                  path: [0, 1],
+                  witnesses: [
+                    { artifact: stdRules, method: 'transfer', args: {} },
+                    { artifact: order, method: 'fill', args: fillArgs },
+                  ],
+                },
+              },
+            ],
+            outputs: [
+              { value: '5000000', branches: [attackerPayout], paths: [[0]] },
+              {
+                value: '5000000',
+                asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, bundle.tokenId),
+                branches: [stdRulesRoot, firstRoot],
+                paths: [[0, 1]],
+              },
+            ],
+            tokenMetadata: [bundle],
+            maxFeeAtoms: '800000',
+          },
+        });
+        const shortId = `${bundle.tokenId.slice(0, 10)}…${bundle.tokenId.slice(-8)}`;
+        assert.equal(
+          res.heading,
+          `Buy 5 ${spec.ticker} (${shortId}) for 5 XPI`,
+          `W6 look-alike ticker ${spec.ticker}: expected disambiguated heading, got "${res.heading}"`,
+        );
+      }
+
+      // Chronik metadata priority: Chronik says "NODEWK" (4 dec), page bundle says "WK" (4 dec) -> Chronik wins!
+      const priorityOrder = compileRealLimitOrder(compileContract, {
+        maker: attackerPub,
+        makerPayout: attackerPayout,
+        quoteToken: '00'.repeat(32),
+        quoteRules: '00'.repeat(32),
+        priceNum: 10n,
+        priceDen: 1n,
+        minFill: 100_000n,
+      });
+      const wirePrioTxid = 'f9'.repeat(32);
+      const txOutputsByTxid = new Map([
+        [
+          wirePrioTxid,
+          [
+            {
+              outIdx: 0,
+              value: 400_000n,
+              tokenId: realWkBundle.tokenId,
+              branches: [stdRulesRoot, priorityOrder.policy.root],
+              paths: [[0, 1]],
+              spent: false,
+            },
+          ],
+        ],
+      ]);
+      const assetMetadataById = new Map([
+        [realWkBundle.tokenId, { name: 'Chronik Walk', symbol: 'NODEWK', decimals: 4 }],
+      ]);
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n],
+        txOutputsByTxid,
+        assetMetadataById,
+      });
+      const fillArgs = { fill_amount: '400000', payout_idx: '0', remainder_idx: '1' };
+      const rPrio = await captureAndRenderApproval({
+        ...mods,
+        wallet,
+        originSigner,
+        intent: {
+          kind: 'contractCall',
+          artifact: priorityOrder,
+          method: 'fill',
+          args: fillArgs,
+          contractInputs: [
+            {
+              prevTxid: wireTxidToRpcHex(wirePrioTxid),
+              prevIndex: 0,
+              sequence: 0xffffffff,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRules, method: 'transfer', args: {} },
+                  { artifact: priorityOrder, method: 'fill', args: fillArgs },
+                ],
+              },
+            },
+          ],
+          outputs: [
+            { value: '4000000', branches: [attackerPayout], paths: [[0]] },
+            {
+              value: '400000',
+              asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, realWkBundle.tokenId),
+              branches: [stdRulesRoot, firstRoot],
+              paths: [[0, 1]],
+            },
+          ],
+          tokenMetadata: [realWkBundle],
+          maxFeeAtoms: '800000',
+        },
+      });
+      assert.equal(
+        rPrio.heading,
+        'Buy 40 NODEWK for 4 XPI',
+        `W6 Chronik priority: expected wallet Chronik symbol NODEWK to win over page bundle, got "${rPrio.heading}"`,
+      );
+
+      // W6 sanitizer: invisible NBSP / RTL / whitespace in symbol must be dropped.
+      const { sanitizeVerifiedTokenMetadata } = await import(
+        '@givelotus/browser-connect/wallet'
+      );
+      assert.equal(sanitizeVerifiedTokenMetadata({ name: 'Bad', symbol: 'XPI\u00a0', decimals: 6 })?.symbol, undefined);
+      assert.equal(sanitizeVerifiedTokenMetadata({ name: 'Bad\u202eSpoof', symbol: 'BAD', decimals: 6 })?.name, undefined);
     }
   });
 });
