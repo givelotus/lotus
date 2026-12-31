@@ -22,6 +22,9 @@ export type AddressHistoryResult = {
   pendingDelta: bigint;
   totalReceived: bigint;
   utxoCount: number;
+  /** What `totalReceived` and `utxoCount` gain or lose once every waiting transaction is in a block. */
+  pendingReceived: bigint;
+  pendingUtxos: number;
   pendingCount: number;
   truncated: boolean;
   events: AddressEvent[];
@@ -46,6 +49,8 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
   let pendingDelta = 0n;
   let totalReceived = 0n;
   let utxoCount = 0;
+  let pendingReceived = 0n;
+  let pendingUtxos = 0;
   let pendingCount = 0;
   const events: AddressEvent[] = [];
   let cursor: string | undefined;
@@ -66,6 +71,8 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
       if (output.creation === null) {
         const status = pendingStatus(output.tx_status);
         pendingDelta += value;
+        pendingReceived += value;
+        pendingUtxos++;
         pendingCount++;
         events.push({
           direction: 'in',
@@ -110,6 +117,7 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
         const spend = object(output.unconfirmed_spend);
         const status = pendingStatus(spend.tx_status);
         pendingDelta -= value;
+        pendingUtxos--;
         pendingCount++;
         events.push({
           direction: 'out',
@@ -146,7 +154,7 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
     return oDiff > 0n ? 1 : oDiff < 0n ? -1 : 0;
   });
 
-  return { confirmedBalance, pendingDelta, totalReceived, utxoCount, pendingCount, truncated, events };
+  return { confirmedBalance, pendingDelta, totalReceived, utxoCount, pendingReceived, pendingUtxos, pendingCount, truncated, events };
 }
 
 type Activity = { txid: string; height: string; position: string; index: string };
