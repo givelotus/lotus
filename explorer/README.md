@@ -470,7 +470,9 @@ line under the header, until the next one has loaded or failed; then both change
 go. A page that loads data therefore ends its setup with `await load.settled`
 ([usePageLoad.ts](app/composables/usePageLoad.ts)), and pages use Nuxt's own `useRoute`,
 which keeps a page at its own address until it is replaced; the one from `vue-router`
-does not. `tests/browser-analytics.mjs` checks every frame of such a change.
+does not. From the moment the address changes, the page being left stops loading and no
+longer touches the shared loading sign and notice; anything of its own that does must
+check `load.current`. `tests/browser-analytics.mjs` checks every frame of such a change.
 Navigating cancels earlier requests. A 409 from initial composition or continuation clears pages and retries the whole
 screen once; repeated changes require a manual reload. For temporary 503 responses,
 read requests retry at most three times within one five-second deadline, including

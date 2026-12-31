@@ -32,14 +32,17 @@ const waiting=JSON.parse(await readFile(new URL('./fixtures/waiting-tx.json',imp
 const waitingRoute='/api/v1/explorer/transactions/by-id/'+waiting[''].txid+'/pending';
 const waitingTx={txid:'ab12'.repeat(16),total_output_atoms:'2000000',fee_atoms:'1000',size:694,has_token:false,has_covenant:false,is_coinbase:false,tx_status:'unconfirmed'};
 // Three blocks in a row before the one above, and a transaction in the last of them
-// that moved two tokens. `held` keeps back the replies of the routes that match it.
+// that moved two tokens. A hold keeps back the replies of the routes that match it.
 const chain=[997,998,999].map(height=>({...detail,block_id:height+'a'.repeat(61),prev_id:(height-1)+'a'.repeat(61),height:String(height),confirmations:String(1001-height)}))
   .map(b=>({...b,header:{...b.header,prev_id:b.prev_id,height:b.height}}));
 const blockTx=b=>({...coinbase,txid:b.height+'b'.repeat(61),location:{block_id:b.block_id,height:b.height,tx_index:'0'},confirmations:b.confirmations});
 const tokenIds=['0a'.repeat(32),'0b'.repeat(32)];
 const tokenTx={...blockTx(chain[2]),input_count:'0',totals:{output_atoms:'7000000',fee_atoms:'1000'},
   tokens:[{token_id:tokenIds[0],units:'18446744073709551616'},{token_id:tokenIds[1],units:'9'}]};
-let held=null;
+const holds=new Set();
+const hold=(route,fail=false)=>{let release;const own={route,fail,until:new Promise(resolve=>{release=resolve;})};holds.add(own);return()=>{holds.delete(own);release();};};
+let mined=false; // Whether the waiting transaction got into a block.
+let watcher; // The last stream opened on /watch-events.
 let liveStatus=200; // What the server answers the live stream with.
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
@@ -49,10 +52,15 @@ const index=(await readFile(path.join(webui,'index.html'),'utf8'))
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   const send=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(envelope(data)));};
+  for(const own of holds)if(own.route.test(url.pathname)){
+    await own.until;
+    if(own.fail){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Not found'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage}));return;}
+  }
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
-  if(held?.route.test(url.pathname))await held.until;
+  if(mined&&url.pathname===waitingRoute){res.writeHead(404);res.end();return;}
+  if(mined&&url.pathname+'/pending'===waitingRoute)return send({...coinbase,txid:waiting[''].txid});
   for(const b of chain){
     const base='/api/v1/explorer/blocks/',tx=blockTx(b),txBase='/api/v1/explorer/transactions/by-id/'+tx.txid;
     if([base+b.block_id,base+'by-height/'+b.height].includes(url.pathname))return send(b);
@@ -67,7 +75,7 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname===coinbaseRoute+'/wire')return send({txid:coinbase.txid,txhash:coinbase.txhash,total_bytes:coinbase.wire_size,offset:'59',bytes_hex:messageHex,next_offset:null});
   if(url.pathname+'/pending'===waitingRoute){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Not found'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage}));return;}
   if(url.pathname.startsWith(waitingRoute)){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(waiting[url.pathname.slice(waitingRoute.length)]));return;}
-  if(url.pathname==='/api/v1/explorer/watch-events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.flushHeaders();return;}
+  if(url.pathname==='/api/v1/explorer/watch-events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.flushHeaders();watcher=res;return;}
   // One transaction was already waiting when the page opened.
   if(url.pathname==='/api/v1/explorer/live-events'){
     if(liveStatus!==200){res.writeHead(liveStatus);res.end();return;}
@@ -285,7 +293,6 @@ async function verify(page, width, height, slow=false) {
 // Going from one record to the next, every frame shows a whole page: the one
 // before with the sign that the next is loading, then the next one.
 async function verifySwap(page) {
-  const hold=route=>{let release;held={route,until:new Promise(resolve=>{release=resolve;})};return()=>{held=null;release();};};
   const watch=()=>page.evaluate(()=>{
     const frames=globalThis.frames_=[],text=(selector)=>document.querySelector(selector)?.textContent.trim()??'';
     const look=()=>{
@@ -370,6 +377,81 @@ async function verifySwap(page) {
   console.log(page.context().browser().browserType().name(),'whole pages while navigating passed');
 }
 
+// A page that is being left does nothing more: whatever it was loading, or
+// starts to, the sign and the notice belong to the page that comes next.
+async function verifyLeaving(page) {
+  const height=page.locator('.explorer-hero__height'),busy=page.locator('.explorer-loading.is-busy'),notice=page.getByTestId('explorer-notice');
+  const old=/\/blocks\/(by-height\/997|997a+)$/,next=/\/blocks\/by-height\/998$/;
+  const search=async()=>{
+    await page.getByRole('searchbox').fill('998');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/block\/998$/);
+  };
+  // Only the next page's sign is there, through and after the reply to the old one.
+  const quiet=async()=>{
+    for(let i=0;i<10;i++){
+      assert.equal(await busy.count(),1,'The next page is still loading');
+      assert.equal(await notice.count(),0,'No notice of the page being left');
+      await page.waitForTimeout(50);
+    }
+  };
+  // The site opens on a block. A search or the menu leaves before it has loaded, and it then comes or fails.
+  for(const [fail,menu] of [[false,false],[true,false],[false,true],[true,true]]){
+    const releaseOld=hold(old,fail),releaseNext=hold(menu?/\/explorer\/blocks$/:next);
+    await page.goto(origin+'/block/997');
+    await busy.waitFor();
+    if(menu){
+      await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Blocks',exact:true}).click();
+      await page.waitForURL(/\/blocks$/);
+    }else await search();
+    releaseOld();
+    await quiet();
+    assert.equal(await height.count(),0,'The block being left does not turn up');
+    releaseNext();
+    await (menu?page.locator('.block-page tbody a').first():height.getByText('#998')).waitFor();
+    await busy.waitFor({state:'detached'});
+    assert.equal(await notice.count(),0);
+  }
+  // Its Retry goes with it.
+  let release;
+  await page.route('**/blocks/by-height/997',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({api_version:'1',error:{code:'index_unavailable',meaning:'Unavailable'},snapshot:null,coverage:null})}));
+  await page.goto(origin+'/block/997');
+  await page.getByRole('button',{name:'Retry'}).waitFor();
+  release=hold(next);
+  await search();
+  await quiet();
+  release();
+  await height.getByText('#998').waitFor();
+  await page.unroute('**/blocks/by-height/997');
+  // A waiting transaction gets into a block just as its page is being left.
+  await page.goto(origin+'/tx/'+waiting[''].txid);
+  await page.getByTestId('tx-status').getByText('Waiting for a block',{exact:true}).waitFor();
+  await page.waitForTimeout(200);
+  release=hold(next);
+  await search();
+  mined=true;
+  try{
+    watcher.write('data: '+JSON.stringify({kind:'status',txid:waiting[''].txid,status:'confirmed'})+'\n\n');
+    await quiet();
+  }finally{mined=false;}
+  release();
+  await height.getByText('#998').waitFor();
+  // Back before the next page is there: the page works as before.
+  release=hold(/\/blocks\/by-height\/999$/);
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.waitForURL(/\/block\/999$/);
+  await page.goBack();
+  await height.getByText('#998').waitFor();
+  await busy.waitFor({state:'detached'});
+  release();
+  await page.waitForTimeout(300);
+  assert.equal(await height.textContent(),'#998');
+  await page.getByRole('link',{name:'Next block'}).click();
+  await height.getByText('#999').waitFor();
+  assert.equal(await busy.count(),0);
+  console.log(page.context().browser().browserType().name(),'leaving a page passed');
+}
+
 // A restarting node makes the server refuse the stream: the page says it is
 // reconnecting, and recovers without a reload.
 async function verifyLiveRecovery(page) {
@@ -403,7 +485,7 @@ try{
       const recovery=await browser.newContext();
       try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
       const swap=await browser.newContext({viewport:{width:1280,height:500}});
-      try{await verifySwap(await swap.newPage());}finally{await swap.close();}
+      try{await verifySwap(await swap.newPage());await verifyLeaving(await swap.newPage());}finally{await swap.close();}
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{

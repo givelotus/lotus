@@ -41,6 +41,7 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
     // A superseded snapshot still invalidates the entire view.
     if (error instanceof ApiError && error.status === 409) throw error;
   }
+  pinned.signal.throwIfAborted();
   block.value = env.data;
   transactionNodes.value = [...container.childNodes];
   minerMessage.value = message;
