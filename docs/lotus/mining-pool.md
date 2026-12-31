@@ -66,13 +66,13 @@ The node matches the path exactly and passes a query string to the handler. `/po
 - Job creation and share submission accept only a well-formed native address for the active network when resolving the worker payout.
 - The reserved `default`, `sub:<label>`, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's `IsHex` check.
 - Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.
-- Any number of rigs may use one worker ID, each on a job of its own. No two jobs have the same header, so rigs that share a nonce prefix never search the same work. They also share one set of statistics; give each rig a label of its own to see them apart.
+- Any number of rigs may use one worker ID, each on a job of its own. No two jobs have the same header, so rigs that share a nonce prefix never search the same work. They also share one set of statistics; give each rig a label of its own to see them apart. When the memory for jobs is full, rigs with a label each also keep their jobs better than rigs that share one.
 - A job slot holds the frozen block template and coinbase.
 
 | Job fields | Representation and meaning |
 | --- | --- |
 | `protocol`, `worker_id`, `height` | The integer `1`, resolved worker string, candidate block height as an integer. |
-| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of the address with the most. Workers without an accepted share always have an eighth of that memory; when they take more, they displace only each other. |
+| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of whoever has the most: a worker ID with an accepted share, or the address that workers without one pay. Workers without an accepted share displace only each other when they take more than an eighth of that memory. That eighth is safe from one worker ID with a share, however much it asks for, but not from many. |
 | `header_hex`, `header` | Identical lowercase hex encodings of the serialized 134-byte header. |
 | `prev_block_hash`, `body_hash`, `chain_id` | Parent in RPC display order, raw body commitment bytes, and raw chain-ID bytes, respectively, all as hex. Use header bytes 0-31 as the raw parent input to proof of work. |
 | `bits`, `time` | Eight hex digits for the compact target scalar and an integer Unix timestamp in seconds. The corresponding header bytes are little-endian. |

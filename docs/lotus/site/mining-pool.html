@@ -429,7 +429,7 @@
 <li>Job creation and share submission accept only a well-formed native address for the active network when resolving the worker payout.</li>
 <li>The reserved <code>default</code>, <code>sub:&lt;label&gt;</code>, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's <code>IsHex</code> check.</li>
 <li>Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.</li>
-<li>Any number of rigs may use one worker ID, each on a job of its own. No two jobs have the same header, so rigs that share a nonce prefix never search the same work. They also share one set of statistics; give each rig a label of its own to see them apart.</li>
+<li>Any number of rigs may use one worker ID, each on a job of its own. No two jobs have the same header, so rigs that share a nonce prefix never search the same work. They also share one set of statistics; give each rig a label of its own to see them apart. When the memory for jobs is full, rigs with a label each also keep their jobs better than rigs that share one.</li>
 <li>A job slot holds the frozen block template and coinbase.</li>
 </ul>
 <div class="table-wrap"><table><thead><tr>
@@ -442,7 +442,7 @@
 </tr>
 <tr>
 <td><code>job_id</code>, <code>job_id_num</code></td>
-<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of the address with the most. Workers without an accepted share always have an eighth of that memory; when they take more, they displace only each other.</td>
+<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of whoever has the most: a worker ID with an accepted share, or the address that workers without one pay. Workers without an accepted share displace only each other when they take more than an eighth of that memory. That eighth is safe from one worker ID with a share, however much it asks for, but not from many.</td>
 </tr>
 <tr>
 <td><code>header_hex</code>, <code>header</code></td>
