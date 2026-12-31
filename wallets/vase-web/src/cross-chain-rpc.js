@@ -494,10 +494,10 @@ function assertSpendableNow(chain, blocksLeft) {
 }
 
 /** For `isGood`: whether `check` accepts a coin. One that cannot be read must not stop the look at the others. */
-const passes = (check) => async (...args) => {
+const passes = (check, isWanted = () => true) => async (...args) => {
   try {
     await check(...args);
-    return true;
+    return isWanted(...args);
   } catch {
     return false;
   }
@@ -529,6 +529,7 @@ async function verifyCounterpartyLockOnOwnConnection({
   lotusHtlcHandler,
   isSecretOut = false,
   isClaim = false,
+  isFree = () => true,
 }) {
   if (counterparty.hashLockHex !== expectedHashLockHex) {
     throw new WalletConnectError(
@@ -577,7 +578,7 @@ async function verifyCounterpartyLockOnOwnConnection({
       isGood: passes((utxo, tip) => {
         checkDepth(utxo);
         checkClaimable(utxo, tip);
-      }),
+      }, isFree),
     };
     const inspected =
       typeof lotusHtlcHandler?.inspectLock === 'function'
@@ -631,7 +632,7 @@ async function verifyCounterpartyLockOnOwnConnection({
     passes(async (utxo) => {
       checkDepth(utxo);
       await checkSpendable(utxo);
-    }),
+    }, isFree),
   );
   if (!lockCheck.funded || !lockCheck.utxo) {
     throw new WalletConnectError(
@@ -3042,6 +3043,9 @@ export async function refundExpiredResponderSwaps(options = {}) {
   return refunded;
 }
 
+/** For each ledger the swaps that the user approved a lock for, by their id, until the request is over. */
+const answersOnTheWay = new WeakMap();
+
 /**
  * Handle `browser-connect/1` cross-chain swap RPC requests.
  *
@@ -3076,6 +3080,7 @@ export async function handleCrossChainRpcRequest(
   } = {},
 ) {
   const id = extractRequestId(request);
+  let endAnswer = () => {};
   try {
     if (signal?.aborted) {
       return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
@@ -3430,6 +3435,20 @@ export async function handleCrossChainRpcRequest(
 
       let verifiedCounterparty = null;
       let counterpartyTerms = null;
+      // The answers that the user gave already, and that are not in the ledger yet: the wallet signs them.
+      const answers = answersOnTheWay.get(storage ?? globalThis) ?? new Map();
+      answersOnTheWay.set(storage ?? globalThis, answers);
+      /**
+       * The locks of the user for which the other side already gave this lock. It pays only once, but the secret opens
+       * all of them.
+       */
+      const locksPaidBy = ({ txid, vout }) => {
+        const locked = listAllSwaps({ storage }).filter(hasOwnLock).map((swap) => [swap.swapId, swap]);
+        return [...new Map([...answers, ...locked]).values()]
+          .filter((swap) => swap.swapId !== swapId && swap.state !== 'refunded' && swap.hashLockHex === hashLockHex
+            && swapClaims(swap).some((claim) => isSameLock(claim.counterparty, { ...counterpartyTerms, txid, vout })))
+          .map((swap) => formatChainAtoms(swap.lockChain, swap.amountAtoms));
+      };
       if (!isInitiator) {
         counterpartyTerms = normalizeCounterpartyTerms(rawCounterparty);
         if (counterpartyTerms.chain === chain) {
@@ -3458,6 +3477,7 @@ export async function handleCrossChainRpcRequest(
           makeForeignClient,
           lotusChronik,
           lotusHtlcHandler,
+          isFree: (utxo) => locksPaidBy(utxo).length === 0,
         });
 
         // 3. Check responderLock step deadline against the responder chain's lock clock (MTP).
@@ -3525,13 +3545,31 @@ export async function handleCrossChainRpcRequest(
         );
       }
 
+      const theirLock = isInitiator ? null : {
+        chain: counterpartyTerms.chain,
+        hashLockHex: counterpartyTerms.hashLockHex,
+        amountAtoms: counterpartyTerms.amountAtoms.toString(),
+        refundTimeUnix: counterpartyTerms.refundTimeUnix,
+        senderPubkeyHex: counterpartyTerms.senderPubkeyHex,
+        recipientPubkeyHex: counterpartyTerms.recipientPubkeyHex,
+        txid: verifiedCounterparty?.utxo?.txid ?? counterpartyTerms.txid,
+        vout: verifiedCounterparty?.utxo?.vout ?? counterpartyTerms.vout ?? 0,
+      };
       const approveLock = async (details) => {
-        await requireCrossChainApproval(details);
-        // The user can have answered another question about this swap meanwhile: its secret can be public by now.
-        const now = getSwapRecord(swapId, { storage });
-        if (now && (!isInitiator || now.state !== 'created' || now.lockTxid)) {
-          throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
-        }
+        const readPaid = () => (theirLock ? locksPaidBy(theirLock).join(' and ') : '');
+        let alreadyPaysFor;
+        // Another question about the same lock can be open at the same time. When its answer came first, this one asks again.
+        do {
+          alreadyPaysFor = readPaid();
+          await requireCrossChainApproval(alreadyPaysFor ? { ...details, counterparty: { ...details.counterparty, alreadyPaysFor } } : details);
+          // The user can have answered another question about this swap meanwhile: its secret can be public by now.
+          const now = getSwapRecord(swapId, { storage });
+          if (answers.has(swapId) || (now && (!isInitiator || now.state !== 'created' || now.lockTxid))) {
+            throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
+          }
+        } while (readPaid() !== alreadyPaysFor);
+        answers.set(swapId, { swapId, hashLockHex, lockChain: chain, amountAtoms, counterparty: theirLock });
+        endAnswer = () => answers.delete(swapId);
       };
 
       /** Before a lock goes out: what it needs that is in no block yet. See `takeBackLockThatNeverCame`. */
@@ -3586,16 +3624,7 @@ export async function handleCrossChainRpcRequest(
               : {
                   initiatorRefundUnix: counterpartyTerms.refundTimeUnix,
                   responderRefundUnix: refundTimeUnix,
-                  counterparty: {
-                    chain: counterpartyTerms.chain,
-                    hashLockHex: counterpartyTerms.hashLockHex,
-                    amountAtoms: counterpartyTerms.amountAtoms.toString(),
-                    refundTimeUnix: counterpartyTerms.refundTimeUnix,
-                    senderPubkeyHex: counterpartyTerms.senderPubkeyHex,
-                    recipientPubkeyHex: counterpartyTerms.recipientPubkeyHex,
-                    txid: verifiedCounterparty?.utxo?.txid ?? counterpartyTerms.txid,
-                    vout: verifiedCounterparty?.utxo?.vout ?? counterpartyTerms.vout ?? 0,
-                  },
+                  counterparty: theirLock,
                 }),
             ...passthrough,
             state: isInitiator ? 'initiator_locked' : 'responder_locked',
@@ -4806,6 +4835,8 @@ export async function handleCrossChainRpcRequest(
         ? error.message.trim()
         : 'Cross-chain swap request failed.';
     return errorResponse(id, new WalletConnectError('invalid_request', msg), walletName);
+  } finally {
+    endAnswer();
   }
 }
 

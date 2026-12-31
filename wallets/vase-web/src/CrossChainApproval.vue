@@ -210,6 +210,10 @@ const timelockMarginText = computed(() => {
             To get these coins costs {{ claimCost.feeFormatted }} at the network fee of now, and they are {{ counterparty.amountFormatted }}.
             If fees stay so high, you get little or nothing for your {{ amountFormatted }}.
           </p>
+          <p v-if="counterparty.alreadyPaysFor" role="alert" class="small error" data-testid="cross-chain-pays-already">
+            You get these {{ counterparty.amountFormatted }} only once, and you locked {{ counterparty.alreadyPaysFor }} for them already, in another swap.
+            The other side can take that and your {{ amountFormatted }}, and you still get only {{ counterparty.amountFormatted }}.
+          </p>
           <div class="cc-meta-row">
             <span class="muted">Counterparty chain</span>
             <span>{{ counterparty.asset }} ({{ counterparty.chain }})</span>

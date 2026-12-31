@@ -2965,16 +2965,17 @@ test('A3b: the approval of a lock says when its coins, or those of the other sid
   const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
   try {
     const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
-    const lock = async (refundCost, claimCost) => (await renderToString(createSSRApp(CrossChainApproval, {
+    const lock = async (refundCost, claimCost, alreadyPaysFor) => (await renderToString(createSSRApp(CrossChainApproval, {
       origin: 'https://padmaswap.com', kind: 'lock', role: 'responder', chain: 'lotus', asset: 'XPI', amountAtoms: '100000000', amountFormatted: '100 XPI',
       refundTimeUnix: T_B, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B, refundCost,
-      counterparty: { verified: true, chain: 'bitcoin', asset: 'BTC', amountFormatted: '0.000006 BTC', claimCost },
+      counterparty: { verified: true, chain: 'bitcoin', asset: 'BTC', amountFormatted: '0.000006 BTC', claimCost, alreadyPaysFor },
     }))).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const cost = { feeFormatted: '0.0000975 BTC', never: false, isDear: false };
     const fine = await lock(cost, cost);
     assert.match(fine, /Network fee to get them, now 0\.0000975 BTC/, 'A3b approval: what the claim costs');
     assert.match(fine, /Vase takes your 0\.000006 BTC for you/);
-    assert.doesNotMatch(fine, /too little|little or nothing/);
+    assert.doesNotMatch(fine, /too little|little or nothing|only once/);
+    assert.match(await lock(cost, cost, '1 XPI'), /You get these 0\.000006 BTC only once, and you locked 1 XPI for them already.*can take that and your 100 XPI/, 'A3b approval: the lock of the other side already pays for another swap');
     const never = await lock({ ...cost, never: true }, { ...cost, never: true, isDear: true });
     assert.match(never, /You will not get these coins: 0\.000006 BTC is too little.*can take your 100 XPI, and you get nothing/, 'A3b approval: the coins of the other side never reach the user');
     assert.match(never, /You cannot take these coins back: 100 XPI is too little.*stay in the lock for ever/, 'A3a approval: the coins of the user never come back');
