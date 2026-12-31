@@ -35,9 +35,9 @@ const ignoredHeaders = new Set(['accept-ranges', 'age', 'alt-svc', 'cache-contro
   'content-encoding', 'content-length', 'date', 'etag', 'keep-alive', 'last-modified', 'nel', 'priority', 'report-to', 'server', 'server-timing',
   'transfer-encoding', 'vary', 'via']);
 // The load balancer's: it keeps a visitor on one server, so that a page and its
-// files come from one build. Any other cookie sets off the alarm.
-// TODO: pin its whole form, attributes too, once the live one has been seen.
-const podCookie = /^GCLB=/;
+// files come from one build. Any other cookie, form or second one sets off the
+// alarm.
+const podCookie = /^GCLB="[0-9a-f]{16}"; Max-Age=600; Path=\/; HttpOnly$/;
 const decoders = { gzip: zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress, zstd: zlib.createZstdDecompress };
 // Longest time a merged build may take to go live. 44 deploys took 10 to 101
 // minutes, half of them under 15: the rest is the queue in TeamCity.
@@ -94,10 +94,12 @@ function get(origin, [path, headers, copy]) {
           fail(new Error(`answered ${statusCode}`));
           return;
         }
+        const [setCookie, ...others] = response.headers['set-cookie'] ?? [];
+        const fromBalancer = !others.length && podCookie.test(setCookie);
         const answered = Object.entries(response.headers)
-          .filter(([name, value]) => !ignoredHeaders.has(name) && !(name === 'set-cookie' && value.every(cookie => podCookie.test(cookie))))
+          .filter(([name]) => !ignoredHeaders.has(name) && !(name === 'set-cookie' && fromBalancer))
           .map(([name, value]) => `${name}: ${value}`).sort();
-        const cookie = response.headers['set-cookie']?.at(-1).split(';')[0] ?? headers.find(([name]) => name === 'cookie')?.[1];
+        const cookie = fromBalancer ? setCookie.split(';')[0] : headers.find(([name]) => name === 'cookie')?.[1];
         if (statusCode === 304 && copy) {
           // The browser shows its copy, with any header that this answer adds.
           done({ ...copy, cookie, headers: [...new Set([...copy.headers, ...answered])] });
@@ -120,7 +122,7 @@ function get(origin, [path, headers, copy]) {
 export async function snapshot(origin, names, round = 1, copies = {}) {
   const answers = {};
   // A visitor sends back the cookie of an earlier answer.
-  const cookies = Object.values(copies).flatMap(({ cookie }) => cookie && podCookie.test(cookie) ? [cookie] : []);
+  const cookies = Object.values(copies).flatMap(({ cookie }) => cookie ?? []);
   const queue = [...names].entries();
   await Promise.all(Array.from({ length: 6 }, async () => {
     for (const [index, name] of queue) answers[name] = await get(origin, requestFor(name, (index + round) % 10, copies[name], cookies));
