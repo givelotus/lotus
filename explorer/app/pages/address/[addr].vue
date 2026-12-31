@@ -56,10 +56,8 @@ const outputForm = computed(() => {
 });
 const networkLabel = computed(() => decoded.value?.hrp === 'txpi' ? 'Lotus Testnet' : decoded.value?.hrp === 'rxpi' ? 'Lotus Regtest' : 'Lotus Mainnet');
 const canWatch = computed(() => Boolean(decoded.value && explorer.addressWatches && explorer.addressWatches.hrp === decoded.value.hrp));
-const waitingNote = computed(() => {
-  const delta = history.value?.pendingDelta ?? 0n;
-  return delta === 0n ? 'no change' : (delta > 0n ? '+' : '−') + formatAtoms(delta < 0n ? -delta : delta);
-});
+const change = (delta: bigint, format: (size: bigint) => string, end = '') =>
+  delta === 0n ? 'no change' : (delta > 0n ? '+' : '−') + format(delta < 0n ? -delta : delta) + end;
 
 const formatAtoms = (atoms: bigint) => nativeAmount(atoms.toString(), nativeTickerForHrp(decoded.value?.hrp));
 
@@ -86,9 +84,11 @@ const tiles = computed<Fact[]>(() => {
   if (!h) return [];
   return [
     { label: 'Current balance', value: formatAtoms(h.confirmedBalance) },
-    ...h.pendingCount ? [{ label: 'Balance with waiting payments', value: formatAtoms(h.confirmedBalance + h.pendingDelta), detail: waitingNote.value }] : [],
-    { label: 'Total received', value: formatAtoms(h.totalReceived) },
-    { label: 'Unspent outputs', value: h.utxoCount.toLocaleString('en-US') },
+    ...h.pendingCount ? [{ label: 'Balance with waiting payments', value: formatAtoms(h.confirmedBalance + h.pendingDelta), detail: change(h.pendingDelta, formatAtoms) }] : [],
+    { label: 'Total received', value: formatAtoms(h.totalReceived),
+      detail: h.pendingReceived ? change(h.pendingReceived, formatAtoms, ' waiting') : undefined },
+    { label: 'Unspent outputs', value: h.utxoCount.toLocaleString('en-US'),
+      detail: h.pendingCount ? change(BigInt(h.pendingUtxos), size => size.toLocaleString('en-US'), ' waiting') : undefined },
   ];
 });
 const names = computed<Fact[]>(() => [
