@@ -82,8 +82,11 @@ network payouts to estimate kWh per XPI and the electricity-only break-even
 in USD. One AVU is one kWh. Payout and network hashrate should use the same
 period and the same Lotus chain. Include only the miner's share of subsidy
 and fees. If fees are unavailable, use the miner's subsidy and disclose the
-basis when reporting the result. The calculator takes user inputs and
-publishes no live price or testnet valuation. Its default payout is the latest
+basis when reporting the result. The calculator publishes no
+live price or testnet valuation. The network hashrate and the payout are read again
+with each new block the live stream announces ([mining.vue](app/pages/mining.vue)),
+unless the reader typed their own; an emptied field is live again. The payout follows
+the hashrate in the form ([MiningCostForm.vue](app/components/MiningCostForm.vue)). It is the latest
 block's reward times the miner's 75% share before an Avalanche quorum
 ([monetary rules](../docs/lotus/monetary.md#coinbase-payouts)); lower
 `MINER_SHARE` to 50% when staking payouts begin.
@@ -193,7 +196,7 @@ runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`)
 
 Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:
 
-- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s). It uses Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
+- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s), then [tests/browser-mining.mjs](tests/browser-mining.mjs), the Mining cost page while blocks arrive. Both use Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
 - The staging and production deploys run [tests/browser-live-economic.mjs](tests/browser-live-economic.mjs) against the deployed testnet (`LOTUS_EXPLORER_URL=<explorer>/testnet`, Playwright 1.65.1); a failure stops promotion. It accepts `https://explorer.lotus.net` or a `http://127.0.0.1` candidate.
 
 The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,
