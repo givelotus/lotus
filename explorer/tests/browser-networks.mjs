@@ -27,18 +27,13 @@ assert.notEqual(mainnet.binding.genesis, testnet.binding.genesis, 'the two paths
 const testnetBlock = (await json('/testnet/api/v1/explorer/blocks/by-height/1')).data.block_id;
 const mainnetGenesis = (await json('/api/v1/explorer/blocks/by-height/0')).data.block_id;
 
-// Cloudflare adds its analytics script to the pages of lotus.net's hosts, and the
-// Explorer's policy blocks it. The owner decided on 2026-12-31 to keep both, so
-// this one refusal, as Chromium and as WebKit word it, is no error.
-const cloudflareScriptBlocked = /^(Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/[^']+' violates the following Content Security Policy directive: "script-src |Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/\S+ because it does not appear in the script-src directive of the Content Security Policy\.$)/;
-
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({viewport: {width: 1280, height: 900}});
   const failures = [];
   const requests = [];
   page.on('pageerror', error => failures.push('page error: ' + error.message));
-  page.on('console', message => { if (message.type() === 'error' && !cloudflareScriptBlocked.test(message.text())) failures.push('console: ' + message.text()); });
+  page.on('console', message => { if (message.type() === 'error') failures.push('console: ' + message.text()); });
   page.on('request', request => {
     const url = new URL(request.url());
     if (url.origin === origin.origin && url.pathname.includes('/api/')) requests.push(url.pathname);

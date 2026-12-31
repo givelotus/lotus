@@ -47,13 +47,9 @@ if(origin.hostname==='127.0.0.1'){
   await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
   base='http://127.0.0.1:'+proxy.address().port;
 }
-// Cloudflare adds its analytics script to the pages of lotus.net's hosts, and the
-// Explorer's policy blocks it. The owner decided on 2026-12-31 to keep both, so
-// this one refusal, as Chromium and as WebKit word it, is no error.
-const cloudflareScriptBlocked=/^(Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/[^']+' violates the following Content Security Policy directive: "script-src |Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/\S+ because it does not appear in the script-src directive of the Content Security Policy\.$)/;
-// It also has the browser preload the page behind a link, and refuses that with a
-// 503 (the owner keeps this too). A click asks again and gets the page. So only a
-// refused preload of a page of ours is no failure.
+// Cloudflare has the browser preload the page behind a link, and refuses that with
+// a 503 (owner's decision, 2026-12-31: keep it). A click asks again and gets the
+// page. So only a refused preload of a page of ours is no failure.
 const preloadRefused=async response=>{
   const sent=await response.request().allHeaders();
   return response.status()===503&&'cf-speculation-refused' in response.headers()&&
@@ -68,7 +64,7 @@ try{
       const page=await context.newPage();
       const errors=[],failed=[],requests=[];
       page.on('pageerror',error=>errors.push(error.message));
-      page.on('console',message=>{if(message.type()==='error'&&!cloudflareScriptBlocked.test(message.text()))errors.push(message.text()+' '+message.location().url);});
+      page.on('console',message=>{if(message.type()==='error')errors.push(message.text()+' '+message.location().url);});
       page.on('response',response=>{
         if(response.status()>=400)failed.push(response);
         if(response.url().includes('/api/v1/explorer/'))requests.push(response.url());
