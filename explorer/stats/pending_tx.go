@@ -5,9 +5,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math"
+	"math/big"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -162,7 +165,7 @@ func (p *chronikProxy) handlePendingTx(w http.ResponseWriter, r *http.Request, t
 	var data jsonObject
 	switch part {
 	case "":
-		data = pendingTxJSON(tx, reading.raw != nil)
+		data = pendingTxJSON(tx, reading.raw != nil, p.hashOrder())
 	case "inputs":
 		data, err = pendingPage(query.Get("cursor"), len(tx.GetInputs()), func(i int) (any, error) { return pendingInputJSON(tx, i, order) })
 	case "outputs":
@@ -189,11 +192,11 @@ var (
 	errLotusOutput  = errors.New("malformed Lotus output")
 )
 
-func pendingTxJSON(tx *chronikpb.Tx, hasWire bool) jsonObject {
+func pendingTxJSON(tx *chronikpb.Tx, hasWire bool, order string) jsonObject {
 	out := jsonObject{
 		"input_count": strconv.Itoa(len(tx.GetInputs())), "output_count": strconv.Itoa(len(tx.GetOutputs())),
 		"wire_size": dec32(tx.GetSize()), "lock": dec32(tx.GetLockTime()), "wire_available": hasWire,
-		"time_first_seen": nil, "totals": txTotalsJSON(tx),
+		"time_first_seen": nil, "totals": txTotalsJSON(tx), "tokens": txTokensJSON(tx, order),
 	}
 	if seen := tx.GetTimeFirstSeen(); seen > 0 {
 		out["time_first_seen"] = strconv.FormatInt(seen, 10)
@@ -216,6 +219,47 @@ func txTotalsJSON(tx *chronikpb.Tx) jsonObject {
 		totals["fee_atoms"] = strconv.FormatInt(in-out, 10)
 	}
 	return totals
+}
+
+// txTokensJSON lists the tokens a transaction moved, each with its own units:
+// what it paid out, or what it spent when that is more, because the rest was
+// burned. Units of one token say nothing about another's, or about XPI.
+func txTokensJSON(tx *chronikpb.Tx, order string) []jsonObject {
+	type units struct{ spent, sent big.Int }
+	moved := map[string]*units{}
+	of := func(token *chronikpb.Token) *units {
+		if moved[token.GetTokenId()] == nil {
+			moved[token.GetTokenId()] = new(units)
+		}
+		return moved[token.GetTokenId()]
+	}
+	add := func(sum *big.Int, token *chronikpb.Token) {
+		sum.Add(sum, new(big.Int).SetUint64(token.GetAtoms()))
+	}
+	for _, input := range tx.GetInputs() {
+		if token := input.GetToken(); token != nil {
+			add(&of(token).spent, token)
+		}
+	}
+	for _, output := range tx.GetOutputs() {
+		if token := output.GetToken(); token != nil {
+			add(&of(token).sent, token)
+		}
+	}
+	out := []jsonObject{}
+	for _, id := range slices.Sorted(maps.Keys(moved)) {
+		raw, err := hex.DecodeString(id)
+		if err != nil || len(raw) != 32 {
+			continue // Not a token of this chain.
+		}
+		slices.Reverse(raw) // The node writes this ID out byte-reversed.
+		amount := &moved[id].sent
+		if moved[id].spent.Cmp(amount) > 0 {
+			amount = &moved[id].spent
+		}
+		out = append(out, jsonObject{"token_id": formatHashBytes(raw, order), "units": amount.String()})
+	}
+	return out
 }
 
 // pendingPage renders items from cursor on, until the page is full.
@@ -386,13 +430,13 @@ func pendingWireJSON(txid string, raw []byte, query url.Values) (jsonObject, err
 	return out, nil
 }
 
-// addTxTotals adds a confirmed transaction's totals, which its index record
-// does not have.
+// addTxTotals adds a confirmed transaction's totals and the tokens it moved,
+// which its index record does not have.
 func (p *chronikProxy) addTxTotals(ctx context.Context, data jsonObject) {
 	txid, _ := data["txid"].(string)
 	var tx chronikpb.Tx
 	if hashPattern.MatchString(txid) && p.readProto(ctx, "/tx/"+txid, &tx) && formatHashBytes(tx.GetTxid(), p.hashOrder()) == txid {
-		data["totals"] = txTotalsJSON(&tx)
+		data["totals"], data["tokens"] = txTotalsJSON(&tx), txTokensJSON(&tx, p.hashOrder())
 	}
 }
 

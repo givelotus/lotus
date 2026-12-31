@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
-import { useRoute } from 'vue-router';
 import { addressHistory, type AddressEvent, type AddressHistoryResult } from '~~/src/address-watches';
 import { rootAddress } from '~~/src/address-codec';
 import { decodeAddressForView, renderQrSvg } from '~~/src/address-view';
@@ -28,7 +27,7 @@ const qr = shallowRef<Node[]>([]);
 const watchStatus = ref('');
 const watched = ref(false);
 
-usePageLoad(() => raw.value, async ({ pinned, signal }) => {
+const load = usePageLoad(() => raw.value, async ({ pinned, signal }) => {
   let view;
   try {
     view = decodeAddressForView(raw.value, explorer.addressWatches, explorer.state.config.resetBranch, explorer.state.config.hashOrder);
@@ -98,6 +97,8 @@ const names = computed<Fact[]>(() => [
 ]);
 const eventFacts = (event: AddressEvent): Fact[] => event.height ? [{ label: 'Block', value: grouped(event.height), to: '/block/' + event.height }]
   : [{ label: 'Status', value: event.status === 'confirmed' ? 'Confirmed' : event.status === 'frozen' ? 'Waiting for a block · Frozen by Snowstorm' : 'Waiting for a block' }];
+
+await load.settled;
 </script>
 
 <template>

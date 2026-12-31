@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { hash, object, PinnedView, type Json, type ObjectValue } from '~~/src/client';
 import { rootAddress } from '~~/src/address-codec';
 import type { Fact } from '~/components/FactList.vue';
@@ -119,6 +119,8 @@ async function trySample() {
     sampling.value = false;
   }
 }
+
+await load.settled;
 </script>
 
 <template>

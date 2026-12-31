@@ -31,6 +31,15 @@ const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.p
 const waiting=JSON.parse(await readFile(new URL('./fixtures/waiting-tx.json',import.meta.url),'utf8'));
 const waitingRoute='/api/v1/explorer/transactions/by-id/'+waiting[''].txid+'/pending';
 const waitingTx={txid:'ab12'.repeat(16),total_output_atoms:'2000000',fee_atoms:'1000',size:694,has_token:false,has_covenant:false,is_coinbase:false,tx_status:'unconfirmed'};
+// Three blocks in a row before the one above, and a transaction in the last of them
+// that moved two tokens. `held` keeps back the replies of the routes that match it.
+const chain=[997,998,999].map(height=>({...detail,block_id:height+'a'.repeat(61),prev_id:(height-1)+'a'.repeat(61),height:String(height),confirmations:String(1001-height)}))
+  .map(b=>({...b,header:{...b.header,prev_id:b.prev_id,height:b.height}}));
+const blockTx=b=>({...coinbase,txid:b.height+'b'.repeat(61),location:{block_id:b.block_id,height:b.height,tx_index:'0'},confirmations:b.confirmations});
+const tokenIds=['0a'.repeat(32),'0b'.repeat(32)];
+const tokenTx={...blockTx(chain[2]),input_count:'0',totals:{output_atoms:'7000000',fee_atoms:'1000'},
+  tokens:[{token_id:tokenIds[0],units:'18446744073709551616'},{token_id:tokenIds[1],units:'9'}]};
+let held=null;
 let liveStatus=200; // What the server answers the live stream with.
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
@@ -43,6 +52,15 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
+  if(held?.route.test(url.pathname))await held.until;
+  for(const b of chain){
+    const base='/api/v1/explorer/blocks/',tx=blockTx(b),txBase='/api/v1/explorer/transactions/by-id/'+tx.txid;
+    if([base+b.block_id,base+'by-height/'+b.height].includes(url.pathname))return send(b);
+    if(url.pathname===base+b.block_id+'/transactions')return send(page([tx]));
+    if(url.pathname===txBase)return send(b===chain[2]?tokenTx:tx);
+    if([txBase+'/inputs',txBase+'/outputs'].includes(url.pathname))return send(page([]));
+  }
+  if(url.pathname==='/api/v1/explorer/blocks/by-height/1000')return send(detail);
   if(url.pathname===coinbaseRoute)return send(coinbase);
   if(url.pathname===coinbaseRoute+'/inputs')return send(page([coinbaseInput]));
   if(url.pathname===coinbaseRoute+'/outputs')return send(page([]));
@@ -187,6 +205,8 @@ async function verify(page, width, height, slow=false) {
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({fullPage:true,path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-chart-page.png'});
   await page.locator('.chart-page__back').click();
+  // The chart's page stays until the one it goes back to is ready.
+  await page.locator('.chart-page__back').waitFor({state:'detached'});
   await page.waitForURL(/\/economics\?metric=usd&range=7d$/);
   await historyPanel.locator('.analytics-plot-area').waitFor();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-chart.png'});
@@ -262,6 +282,94 @@ async function verify(page, width, height, slow=false) {
   console.log(page.context().browser().browserType().name(),width+'x'+height,slow?'3G':'normal','passed',Date.now()-start+'ms');
 }
 
+// Going from one record to the next, every frame shows a whole page: the one
+// before with the sign that the next is loading, then the next one.
+async function verifySwap(page) {
+  const hold=route=>{let release;held={route,until:new Promise(resolve=>{release=resolve;})};return()=>{held=null;release();};};
+  const watch=()=>page.evaluate(()=>{
+    const frames=globalThis.frames_=[],text=(selector)=>document.querySelector(selector)?.textContent.trim()??'';
+    const look=()=>{
+      if(globalThis.frames_!==frames)return;
+      const frame=JSON.stringify({path:location.pathname,shown:text('.explorer-hero__height')||text('[data-testid="tx-hero"] .hash-value .mono, [data-testid="tx-hero"] .hash-value code'),
+        listed:text('.block-transactions .tx-col-id a, [data-testid="tx-outputs"] h3'),busy:!!document.querySelector('.explorer-loading.is-busy'),top:scrollY===0});
+      if(frames.at(-1)?.frame!==frame)frames.push({frame,at:performance.now()});
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const frames=async()=>(await page.evaluate(async()=>{for(let i=0;i<2;i++)await new Promise(requestAnimationFrame);const all=globalThis.frames_;globalThis.frames_=null;return all;})).map(({frame,at})=>({...JSON.parse(frame),at}));
+  const height=page.locator('.explorer-hero__height');
+  await page.goto(origin+'/block/'+chain[0].block_id);
+  await height.getByText('#997').waitFor();
+  // Slow: the address changes at once, the old block stays, dimmed and with the word.
+  let release=hold(/998a+\/transactions$/);
+  await page.evaluate(()=>scrollTo(0,40));
+  await watch();
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.waitForURL(/\/block\/998$/);
+  await page.getByTestId('explorer-loading').getByText('Loading…').waitFor();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.explorer-page')).opacity<0.7);
+  assert.equal(await height.textContent(),'#997');
+  if(process.env.LOTUS_ANALYTICS_SCREENSHOTS)await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-loading.png'});
+  release();
+  await height.getByText('#998').waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.explorer-loading.is-busy'));
+  const slow=await frames();
+  // At normal speed, on to a transaction, and back with the browser's button.
+  await watch();
+  await page.getByRole('link',{name:'Next block'}).click();
+  await height.getByText('#999').waitFor();
+  await page.locator('.block-transactions .tx-col-id a').first().click();
+  await page.getByTestId('tx-hero').waitFor();
+  const quick=await frames();
+  await watch();
+  await page.goBack();
+  await height.getByText('#999').waitFor();
+  const back=await frames();
+  // The browser changes the address a moment before it tells the page of a step
+  // back, so there the sign may come a moment after.
+  for(const frame of [...slow,...quick,...back.filter((frame,i)=>back[i-1]?.path===frame.path||!(back[i+1]?.at-frame.at<100))]){
+    assert.ok(frame.shown&&frame.listed,'An empty page: '+JSON.stringify(frame));
+    const shown=frame.shown.replace('#',''),own=frame.path.startsWith('/block/')?frame.path.startsWith('/block/'+shown.slice(0,3))&&shown.length===3:frame.path==='/tx/'+shown;
+    assert.ok(own||frame.busy,'An old page without a sign: '+JSON.stringify(frame));
+    assert.ok(frame.listed.startsWith(shown.slice(0,3))||shown.length>3,'Parts of two blocks: '+JSON.stringify(frame));
+  }
+  assert.deepEqual([...new Set(slow.map(frame=>frame.shown))],['#997','#998']);
+  assert.ok(slow.filter(frame=>frame.shown==='#998').every(frame=>frame.top),'The next block starts at its top');
+  assert.ok(slow.filter(frame=>frame.shown==='#997').every(frame=>!frame.top),'The block before stays where it was');
+  // Another link while the first is still loading: the last one wins.
+  release=hold(/by-height\/1000$/);
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.waitForURL(/\/block\/1000$/);
+  await page.getByRole('link',{name:'Previous block'}).click();
+  await height.getByText('#998').waitFor();
+  release();
+  await page.waitForTimeout(300);
+  assert.equal(await height.textContent(),'#998');
+  assert.equal(await page.locator('.explorer-loading.is-busy').count(),0);
+  // A block that cannot be had: the error stands alone, not under the old block.
+  await page.route('**/blocks/by-height/999',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({api_version:'1',error:{code:'index_unavailable',meaning:'Unavailable'},snapshot:null,coverage:null})}));
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.getByTestId('explorer-notice').getByText('The explorer is temporarily unavailable.').waitFor();
+  assert.equal(await height.count(),0);
+  assert.equal(await page.locator('.explorer-loading.is-busy').count(),0);
+  await page.unroute('**/blocks/by-height/999');
+  await page.getByRole('button',{name:'Retry'}).click();
+  await height.getByText('#999').waitFor();
+  // Tokens have rows of their own, and stay out of the XPI total.
+  await page.goto(origin+'/tx/'+tokenTx.txid);
+  const rows=page.getByTestId('tx-tokens').locator('li');
+  await rows.first().waitFor();
+  assert.deepEqual(await rows.locator('a').evaluateAll(all=>all.map(a=>[a.textContent,a.getAttribute('href')])),tokenIds.map(id=>[id,'/token/'+id]));
+  assert.deepEqual(await rows.locator('.lotus-tabular').allTextContents(),['18,446,744,073,709,551,616 units','9 units']);
+  assert.equal(await rows.getByRole('button',{name:/copy/i}).count(),2);
+  assert.match(await page.getByTestId('tx-hero').innerText(),/\b7 T?XPI/);
+  await page.goto(origin+'/tx/'+coinbase.txid);
+  await page.getByTestId('tx-hero').waitFor();
+  assert.equal(await page.getByTestId('tx-tokens').count(),0);
+  console.log(page.context().browser().browserType().name(),'whole pages while navigating passed');
+}
+
 // A restarting node makes the server refuse the stream: the page says it is
 // reconnecting, and recovers without a reload.
 async function verifyLiveRecovery(page) {
@@ -294,6 +402,8 @@ try{
       }
       const recovery=await browser.newContext();
       try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
+      const swap=await browser.newContext({viewport:{width:1280,height:500}});
+      try{await verifySwap(await swap.newPage());}finally{await swap.close();}
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{

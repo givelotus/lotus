@@ -63,6 +63,8 @@ watch(sentinel, el => {
   observer.observe(el);
 });
 onBeforeUnmount(() => observer?.disconnect());
+
+await load.settled;
 </script>
 
 <template>

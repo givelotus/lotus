@@ -7,7 +7,7 @@ import { usePageLoad } from '~/composables/usePageLoad';
 useHead({ title: 'Mining cost · Lotus Explorer' });
 const nodes = shallowRef<Node[]>([]);
 
-usePageLoad(() => 'mining', async ({ pinned, client, signal }) => {
+const load = usePageLoad(() => 'mining', async ({ pinned, client, signal }) => {
   let defaults;
   try {
     // The same figures as the rest of the site: /stats has the last day's hashrate.
@@ -23,6 +23,8 @@ usePageLoad(() => 'mining', async ({ pinned, client, signal }) => {
   }
   nodes.value = miningCostCalculator(defaults);
 });
+
+await load.settled;
 </script>
 
 <template>

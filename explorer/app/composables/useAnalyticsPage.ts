@@ -1,5 +1,4 @@
 import { shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
 import { analyticsDetail, chartDetail } from '~~/src/analytics';
 import { usePageLoad } from '~/composables/usePageLoad';
 
@@ -23,10 +22,8 @@ export function useAnalyticsPage(area: '/stats' | '/price' | `/charts/${string}`
     signal.throwIfAborted();
     nodes.value = analytics.elements;
   }, () => { nodes.value = []; view = undefined; });
-  const ownPath = route.path;
   watch(query, next => {
-    if (route.path !== ownPath) return;
     if (!view?.navigate(area + next)) void page.reload();
   });
-  return nodes;
+  return { nodes, settled: page.settled };
 }

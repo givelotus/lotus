@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { ApiError, PendingView, PinnedView, decimal, findOutput, hash, object, type Client, type Envelope, type Json, type ObjectValue, type PendingTransaction, type RecordView } from '~~/src/client';
 import { copyButton, formatFeeRate, formatRelativeAge, hasNormalizedCoinbaseSelector, nativeAmount, transactionFinalityBadge, waitingBadges } from '~~/src/records';
 import { coinbaseMessages } from '~~/src/miner-message';
@@ -210,7 +210,6 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     }
     throw unread ?? error;
   }
-  pending.value = null;
   pinned.signal.throwIfAborted();
   const data = env.data;
   const location = object(data.location);
@@ -222,6 +221,7 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     }),
     loadCoins(pinned, data),
   ]);
+  pending.value = null;
   show(data);
   blockTime.value = block;
   statusNodes.value = [transactionFinalityBadge(data)];
@@ -253,8 +253,8 @@ const facts = computed<Fact[]>(() => {
   );
   const totals = data.totals ? object(data.totals) : {};
   if (totals.output_atoms) out.push({ label: 'Output total', value: nativeAmount(totals.output_atoms) });
-  else if (outputPages.next.value === null && outputs.value.every(output => !output.has_token)) {
-    const total = outputs.value.reduce((sum, output) => sum + BigInt(String(output.value)), 0n);
+  else if (outputPages.next.value === null) {
+    const total = outputs.value.filter(output => !output.has_token).reduce((sum, output) => sum + BigInt(String(output.value)), 0n);
     out.push({ label: 'Output total', value: nativeAmount(total.toString()) });
   }
   out.push({ label: 'Fee', value: isCoinbase.value ? 'Coinbase' : totals.fee_atoms ? nativeAmount(totals.fee_atoms) : 'Unknown' });
@@ -264,6 +264,9 @@ const facts = computed<Fact[]>(() => {
   if (data.lock !== '0') out.push({ label: 'Lock', value: String(data.lock) });
   return out;
 });
+
+/** The tokens it moved, one by one: units of one are never added to another's, or to XPI. */
+const tokens = computed(() => ((tx.value?.tokens ?? []) as Json[]).map(object).map(token => ({ id: String(token.token_id), units: grouped(token.units) })));
 
 const hashes = computed<Fact[]>(() => {
   const data = tx.value, loc = location.value;
@@ -310,6 +313,8 @@ async function inspectWire(offset = '0') {
   }
 }
 const wireTitle = (offset: string) => (normalizedCoinbase ? 'Raw data as indexed' : 'Raw data') + (offset === '0' ? '' : ', from byte ' + offset);
+
+await load.settled;
 </script>
 
 <template>
@@ -338,6 +343,15 @@ const wireTitle = (offset: string) => (normalizedCoinbase ? 'Raw data as indexed
         <FactList :facts="hashes" />
       </UiCard>
       <template v-if="facts.length">
+        <UiCard v-if="tokens.length" class="explorer-panel" bordered flat data-testid="tx-tokens">
+          <h3 class="explorer-panel__title">Tokens moved</h3>
+          <ul class="record-list token-rows">
+            <li v-for="token in tokens" :key="token.id" class="coin coin__head">
+              <HashValue :value="token.id" label="Token ID" :to="'/token/' + token.id" />
+              <strong class="coin__amount lotus-tabular">{{ token.units }} units</strong>
+            </li>
+          </ul>
+        </UiCard>
         <div class="coin-panels" :class="{ 'coin-panels--beside': beside }">
           <UiCard class="explorer-panel" bordered flat data-testid="tx-inputs">
             <h3 class="explorer-panel__title">Inputs</h3>

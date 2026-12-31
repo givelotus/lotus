@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent, h as render, type Component } from 'vue';
 import CoinCard from '~/components/CoinCard.vue';
@@ -11,6 +11,7 @@ import { connect, resetExplorerForTests, useExplorer } from '~/composables/useEx
 import { nativeHrp } from '~~/src/network-base';
 import { rootAddress } from '~~/src/address-codec';
 import type { ObjectValue } from '~~/src/client';
+import { mountPage } from './mount-page';
 
 const id = (byte: string) => byte.repeat(32);
 const zero = id('00'), blockId = id('12'), txid = id('34'), token = id('56'), root = id('78'), spender = id('9a');
@@ -34,7 +35,7 @@ async function open(component: Component, path: string, pattern: string) {
   const Blank = defineComponent({ render: () => render('div') });
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: pattern, component }, { path: '/:rest(.*)*', component: Blank }] });
   await router.push(path);
-  const wrapper = mount(component, { global: { plugins: [router] } });
+  const wrapper = mountPage(component, { global: { plugins: [router] } });
   for (let i = 0; i < 20; i++) await flushPromises();
   return wrapper;
 }
