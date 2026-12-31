@@ -6333,3 +6333,117 @@ swapTest('A3b: our claim of 1000 XPI goes out when Lotus blocks are full and it 
   await vase.minutes(1);
   assert.equal(V.rec(swapId).state, 'claimed');
 }, FULL_BLOCKS);
+
+/** The server takes the next transaction, and its answer gets lost. `end` says how many it took. */
+function loseNextAnswer() {
+  const { fetch: send } = globalThis;
+  let lost = 0;
+  globalThis.fetch = async (url, init) => {
+    const res = await send(url, init);
+    if (lost > 0 || init?.method !== 'POST' || !String(url).endsWith('/tx') || !res.ok) return res;
+    lost += 1;
+    return new Response('', { status: 504 });
+  };
+  return () => { globalThis.fetch = send; return lost; };
+}
+
+/**
+ * Our BTC lock `x` never came, and at its refund time `wait` leaves what spends its coin in the mempool at 1 sat/vB.
+ * Then the fees go up. After 3 days with an open Vase the other side has their XPI back, and mines our lock.
+ */
+async function returnWaits(env, wait, label) {
+  const { A, V, btc, lMined } = env;
+  const { mineWhatPays, until } = minersWantHighFees(env);
+  const x = await lockThatNeverCame(env);
+  btc.state.feeRate = 1;
+  await until(x.TB + 61);
+  await wait(x);
+  assert.equal((await btc.rpc('getrawmempool')).length, 1);
+  btc.state.feeRate = 50;
+  const vase = openVase(env, V);
+  for (let i = 0; i < 5; i += 1) { await vase.minutes(1); await mineWhatPays(); }
+  await until(x.TA + 61);
+  const terms = { recipientPubkeyHex: V.xpi, senderPubkeyHex: A.xpi, hashLockHex: x.H, refundTimeUnix: x.TA };
+  assert.equal(await lMined(await lotusRefundOfThief(env, terms, x.xpiLock, 1_000_000, 'cd'.repeat(32))), true);
+  const stolen = await x.mineLockAndClaim();
+  assert.notEqual(stolen, 'mined', `A3a ${label}: Vase was open for 3 days; the other side has their 1 XPI back, and mined our old lock with their claim of 100,000 sats`);
+  await vase.minutes(1);
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+  return { x, vase };
+}
+
+swapTest('A3a: the return of a lost BTC lock pays more when the fees go up, also when the answer to it got lost', (env) => returnWaits(env, async () => {
+  const end = loseNextAnswer();
+  await openVase(env, env.V).minutes(1);
+  assert.equal(end(), 1);
+}, 'lost answer'), FULL_RBF);
+
+swapTest('A3a: the return of a lost BTC lock pays more when the fees go up, also when the answer to a higher fee got lost', (env) => returnWaits(env, async () => {
+  const vase = openVase(env, env.V);
+  await vase.minutes(1);
+  env.btc.state.feeRate = 10;
+  const end = loseNextAnswer();
+  await vase.minutes(1);
+  assert.equal(end(), 1);
+}, 'lost second answer'), FULL_RBF);
+
+swapTest('A3a: the return of a lost BTC lock pays more when the fees go up, also when another device of the user sent it', (env) => returnWaits(env, async () => {
+  const storage = memoryStorage();
+  await copyThroughAccount(env, env.V, env.V.storage, storage);
+  await openVase(env, { ...env.V, storage }).minutes(1);
+}, 'second device'), FULL_RBF);
+
+for (const [name, sats] of [['has change', 50_000], ['has no change', 999_700]]) {
+  swapTest(`A3a: the coin of a lost BTC lock is safe when the lock of another swap has it, waits and ${name}`, async (env) => {
+    const { A, V, btc, prep, lockT } = env;
+    await leaveCoins(env, [1_000_000]);
+    let two;
+    let second;
+    const { x, vase } = await returnWaits(env, async ({ swapId, TA }) => {
+      const T = TA + 4 * DAY;
+      two = await prep(V, 'bitcoin');
+      second = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(two.swapId, 'bitcoin', two.hashLockHex, sats, T, A.btc), responderRefundTimeUnix: T - 2 * DAY, responderChain: 'lotus' }));
+      assert.deepEqual(Object.keys(V.rec(two.swapId).lockInputs), Object.keys(V.rec(swapId).lockInputs), 'both locks have the same coin');
+    }, `another lock that ${name}`);
+    // With change the other swap goes on. Without it only one of the two locks can be saved from the other side.
+    const goesOn = name === 'has change';
+    assert.equal(await isMined(env, second.txid), goesOn);
+    if (goesOn) return assert.equal(V.rec(two.swapId).state, 'initiator_locked');
+    const { rpc } = btc;
+    await rpc('setmocktime', [x.TA + 5 * DAY]);
+    for (let i = 0; i < 12; i += 1) await btc.mineOnly([]);
+    await vase.minutes(2);
+    assert.equal(V.rec(two.swapId).state, 'refunded');
+    assert.equal(vase.notice() + vase.problem(), '');
+  }, FULL_RBF);
+}
+
+swapTest('A3b: a DOGE claim that waits pays more when blocks come without it', async (env) => {
+  const { btc, A, V, EP, now, prep, lockT, cp, lMined, mineL, rawLotusSpend, secretOf } = env;
+  const doge = await startBlockbook(btc);
+  try {
+    EP.dogecoin = { regtest: doge.url };
+    const [a, v] = await Promise.all([A, V].map(async (p) => (await p.call('lotus_getMultiChainAccounts', { chains: ['dogecoin'] })).result.accounts[0]));
+    await btc.fundAddress(encodeAddress(decodeAddress(a.address, DOGE_TESTNET).value.destination, BTC_REGTEST, 'base58check').value, 5);
+    const TA = (await now()) + 6 * DAY;
+    const TB = TA - 3 * DAY;
+    const { swapId, hashLockHex: H } = await prep(A, 'dogecoin');
+    const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'dogecoin', H, 300_000_000, TA, v.publicKeyHex), responderRefundTimeUnix: TB, responderChain: 'lotus' }));
+    await btc.mine(45);
+    await V.wallet.sync();
+    const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('dogecoin', H, 300_000_000, TA, a.publicKeyHex, v.publicKeyHex, theirs.lockId) }));
+    assert.equal(await lMined(ours.txid), true);
+    await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex);
+    await mineL(1);
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    const first = V.rec(swapId).pendingClaimTxid;
+    for (let i = 0; i < 5; i += 1) { await btc.mineOnly([]); await vase.minutes(1); }
+    assert.notEqual(V.rec(swapId).pendingClaimTxid, first, 'A3b DOGE: five blocks came without our claim, and it still pays the same');
+    await btc.mine(1);
+    await vase.minutes(1);
+    assert.equal(V.rec(swapId).state, 'claimed');
+  } finally {
+    await doge.stop();
+  }
+}, FULL_RBF);

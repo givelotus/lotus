@@ -2916,3 +2916,24 @@ test('A3b: the lock screen and the approval of a claim say that an open swap nee
     await server.close();
   }
 });
+
+test('A3b: the approval says that Vase can raise the fee of a claim or refund later', async () => {
+  const server = await createServer({
+    configFile: 'vite.live.config.js',
+    server: { middlewareMode: true, watch: null, hmr: false },
+    appType: 'custom',
+  });
+  try {
+    const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
+    for (const kind of ['lock', 'claim', 'refund']) {
+      const html = await renderToString(createSSRApp(CrossChainApproval, {
+        origin: 'https://padmaswap.com', kind, role: 'initiator', chain: 'bitcoin', asset: 'BTC', amountAtoms: '5000000',
+        amountFormatted: '0.05 BTC', feeAtoms: '975', feeFormatted: '0.00000975 BTC', refundTimeUnix: T_B,
+      }));
+      assert.doesNotMatch(html, /capped/, `A3b approval of a ${kind}: the fee has no fixed limit, and Vase says that it has one`);
+      assert.match(html, /raises the fee of yours without asking again: up to half of the coins, and more/);
+    }
+  } finally {
+    await server.close();
+  }
+});

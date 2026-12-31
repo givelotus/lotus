@@ -1977,13 +1977,55 @@ export function createForeignChainClient({
     }
   }
 
-  /** This transaction while no block has it, and the coins `txid:vout` that it spends. Null when it is mined or unknown. */
-  async function readWaitingTx(txid) {
-    if ((await txState(txid)) !== 'waiting') return null;
+  async function readTx(txid) {
     const raw = hexToBytes((await getRawTxHex(txid)) ?? '');
     const { ok, value: tx } = parseTransaction(raw, info.descriptor);
     if (!ok) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
+    return { raw, tx };
+  }
+
+  /** This transaction while no block has it, and the coins `txid:vout` that it spends. Null when it is mined or unknown. */
+  async function readWaitingTx(txid) {
+    if ((await txState(txid)) !== 'waiting') return null;
+    const { raw, tx } = await readTx(txid);
     return { raw, tx, inputs: tx.inputs.map(({ prevout }) => `${internalToDisplayTxid(prevout.txid)}:${prevout.vout}`) };
+  }
+
+  /** The fee of a transaction from `readWaitingTx`. */
+  async function feeOf({ tx, inputs }) {
+    let fee = 0n;
+    for (const id of inputs) {
+      const [txid, vout] = id.split(':');
+      fee += (await readTx(txid)).tx.outputs[vout].value;
+    }
+    return tx.outputs.reduce((left, out) => left - out.value, fee);
+  }
+
+  /** Whether an output pays `address`. */
+  const paysTo = (address) => {
+    const script = bytesToHex(decodeDestinationScript(address, info.descriptor));
+    return (out) => bytesToHex(out.scriptPubKey) === script;
+  };
+
+  /**
+   * `txid` waits and spends `coin` of the user at `address`, so the user made it: here or on another device, and the
+   * answer of the server can have got lost. What it does shows what it is. When it pays only the user it is a return.
+   * Otherwise it is a lock, and its change can pay for it too, or be spent again. The result is the last `coin` on
+   * this way, and the `txid` that spends it: none when it is free.
+   */
+  async function followOwnCoin({ coin, txid, address }) {
+    for (;;) {
+      const outputs = (await readWaitingTx(txid))?.tx.outputs ?? [];
+      const vout = outputs.findIndex(paysTo(address));
+      const isReturn = vout >= 0 && outputs.every(paysTo(address));
+      if (isReturn || vout < 0) return { coin, txid, isReturn };
+      const change = { txid, vout, at: 'waiting', valueSats: outputs[vout].value.toString() };
+      const next = await watchOutpointSpend({ txid, vout });
+      if (!next.spent) return { coin: change };
+      if (!next.spendTxid) throw new Error(`The ${info.chain} server does not say what spends ${txid}:${vout}.`);
+      coin = change;
+      txid = next.spendTxid;
+    }
   }
 
   /**
@@ -2013,11 +2055,7 @@ export function createForeignChainClient({
 
   /** Whether a transaction pays exactly `amountSats` to the lock at `address`. */
   async function paysLock(txid, address, amountSats) {
-    const rawHex = await getRawTxHex(txid);
-    const parsed = parseTransaction(hexToBytes(rawHex ?? ''), info.descriptor);
-    if (!parsed.ok) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
-    const script = bytesToHex(decodeDestinationScript(address, info.descriptor));
-    return parsed.value.outputs.some((out) => out.value === BigInt(amountSats) && bytesToHex(out.scriptPubKey) === script);
+    return (await readTx(txid)).tx.outputs.some((out) => out.value === BigInt(amountSats) && paysTo(address)(out));
   }
 
   /** The blocks until an output of this transaction can be spent: 0, except straight out of a mined block. */
@@ -2658,6 +2696,8 @@ export function createForeignChainClient({
     getUtxos,
     getFundingUtxos,
     readWaitingTx,
+    feeOf,
+    followOwnCoin,
     lookupOutpoint,
     broadcastTx,
     getTx,

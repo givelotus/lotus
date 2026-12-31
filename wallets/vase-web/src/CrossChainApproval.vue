@@ -148,7 +148,7 @@ const timelockMarginText = computed(() => {
           <code class="cc-mono">{{ amountAtoms }}</code>
         </div>
         <div class="cc-meta-row">
-          <span class="muted">Wallet fee (capped)</span>
+          <span class="muted">Network fee now</span>
           <span data-testid="cross-chain-fee">{{ feeFormatted || (feeAtoms ? `${feeAtoms} units` : 'Wallet-computed') }}</span>
         </div>
         <div v-if="kind === 'lock' && plainRefundDate" class="cc-refund-callout" data-testid="cross-chain-refund-date-plain">
@@ -245,7 +245,9 @@ const timelockMarginText = computed(() => {
       </div>
 
       <p class="small muted cc-notice">
-        Vase verifies on-chain swap terms, pays claims and refunds only to your own wallet-derived addresses, and enforces capped wallet fees.
+        Vase verifies on-chain swap terms, pays claims and refunds only to your own wallet-derived addresses, and computes every fee itself.
+        On Bitcoin and some other chains the other side can put their transaction in the place of a claim or refund that waits.
+        There Vase raises the fee of yours without asking again: up to half of the coins, and more if the other side tries to take them.
       </p>
     </div>
 

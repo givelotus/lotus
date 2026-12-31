@@ -1180,15 +1180,13 @@ const FEE_BLOCKS = 3;
 /**
  * Our claim, refund or return `txid` waits in the mempool. Until a block has it the other side can put theirs in its
  * place, so it goes out again when the fee rate is higher by now, and with twice the fee when three blocks came
- * without it. `coins`: what it spends. Returns its new txid, or null: a fee that stays as it is stops nothing.
+ * without it. Returns its new txid, or null: a fee that stays as it is stops nothing.
  */
-async function raiseWaitingFee({ client, swapId, txid, coins, feeAt, sign }, { storage, onSaveError }) {
+async function raiseWaitingFee({ client, swapId, txid, feeAt, sign }, { storage, onSaveError }) {
   try {
     const waiting = await client.readWaitingTx(txid);
     if (!waiting) return null;
-    const sats = new Map(coins.map((coin) => [`${coin.txid}:${coin.vout}`, BigInt(coin.valueSats)]));
-    const spent = waiting.inputs.reduce((sum, id) => sum + sats.get(id), 0n);
-    const paid = waiting.tx.outputs.reduce((left, out) => left - out.value, spent);
+    const paid = await client.feeOf(waiting);
 
     let fee = feeAt(await client.getFeeRate().catch(() => undefined));
     if (fee.feeSats * 4n < paid * 5n) {
@@ -1532,7 +1530,7 @@ async function autoClaimCounterpartyLock({
         save(cpOnChain.spendTxid ?? swap.pendingClaimTxid ?? null);
         if (broadcast && cpTerms.chain !== 'lotus' && cpOnChain.lockTxid) {
           const client = makeForeignClient(cpTerms.chain);
-          const claim = { client, swapId: swap.swapId, txid: cpOnChain.spendTxid, coins: [spentUtxo], ...(await foreignClaim(client, spentUtxo)) };
+          const claim = { client, swapId: swap.swapId, txid: cpOnChain.spendTxid, ...(await foreignClaim(client, spentUtxo)) };
           const raised = await raiseWaitingFee(claim, { storage, onSaveError });
           if (raised) save(raised);
         }
@@ -2182,7 +2180,9 @@ export async function refundExpiredSwaps({
       const mined = own.filter((coin) => coin.at === 'mined');
       const coins = [...known.filter((coin) => coin.valueSats === undefined), ...(mined.length > 0 ? mined : own)];
       const free = [];
-      const returning = [];
+      const returning = new Map(); // our own transactions that wait, and the coins of the lock that each one spends
+      const add = (list, coin) => list.some(({ txid, vout }) => txid === coin.txid && vout === coin.vout) || list.push(coin);
+      let otherLock = null;
       let isWaiting = false;
       for (const coin of coins) {
         const input = isLotus ? await watchLotusCoinSpend(chronik, coin) : await client.watchOutpointSpend({ txid: coin.txid, vout: coin.vout });
@@ -2207,11 +2207,20 @@ export async function refundExpiredSwaps({
           }
           return true;
         }
-        // Another lock can be as lost as this one, and somebody else can let theirs wait for ever.
-        if (coin.valueSats !== undefined && !lockOf(input.spendTxid)) isWaiting = true;
-        if (!isLotus && input.spendTxid === swap.pendingRefundTxid) returning.push(coin);
+        if (coin.valueSats === undefined) continue; // somebody else can let theirs wait for ever
+        if (isLotus) {
+          if (!lockOf(input.spendTxid)) isWaiting = true; // another lock can be as lost as this one
+          continue;
+        }
+        const own = await client.followOwnCoin({ coin, txid: input.spendTxid, address: localKey.address });
+        if (!own.txid) add(free, own.coin);
+        else if (own.isReturn) returning.set(own.txid, [...(returning.get(own.txid) ?? []), own.coin]);
+        else otherLock = own;
       }
-      if (!isLotus) for (const coin of [...free, ...returning]) if (coin.at !== 'mined') coin.waitingVbytes = await client.waitingVbytes(coin.txid);
+      isWaiting ||= returning.size > 0;
+      // The lock of another swap has the coins and waits too. Until a block has it, this lock can still be mined.
+      if (otherLock && !isWaiting && free.length === 0) returning.set(otherLock.txid, [otherLock.coin]);
+      if (!isLotus) for (const coin of [...free, ...[...returning.values()].flat()]) if (coin.at !== 'mined') coin.waitingVbytes = await client.waitingVbytes(coin.txid);
       /** The fee and the signature of the transaction that brings these coins back. */
       const returnOf = (some) => ({
         feeAt: (feeRateSatPerVbyte, most) => planLockInputReturn({ chain: lockChain, network: walletNetwork, coins: some, feeRateSatPerVbyte, most }),
@@ -2219,11 +2228,12 @@ export async function refundExpiredSwaps({
           chain: lockChain, network: walletNetwork, coins: returned, senderSecretKey: localKey.secretKey, destinationAddress: localKey.address, feeSats,
         }),
       });
-      if (returning.length > 0 && broadcast) {
-        const some = [...returning, ...free];
-        const waiting = { client, swapId: swap.swapId, txid: swap.pendingRefundTxid, coins: some, ...returnOf(some) };
-        const pendingRefundTxid = await raiseWaitingFee(waiting, { storage, onSaveError });
-        if (pendingRefundTxid) trySaveSwapState(swap.swapId, refundableState, { refundTxid: null, pendingRefundTxid }, { storage, onSaveError });
+      for (const [txid, spent] of broadcast ? returning : []) {
+        const raised = await raiseWaitingFee({ client, swapId: swap.swapId, txid, ...returnOf([...spent, ...free]) }, { storage, onSaveError });
+        const pendingRefundTxid = raised ?? (isWaiting ? txid : null);
+        if (pendingRefundTxid && pendingRefundTxid !== swap.pendingRefundTxid) {
+          trySaveSwapState(swap.swapId, refundableState, { refundTxid: null, pendingRefundTxid }, { storage, onSaveError });
+        }
       }
       if (isWaiting || free.length === 0) {
         if (swap.state === 'refunded') trySaveSwapState(swap.swapId, refundableState, { refundTxid: null }, { storage, onSaveError });
@@ -2294,7 +2304,7 @@ export async function refundExpiredSwaps({
       if (!lock || !broadcast || !seen.spendTxRead || seen.preimageHex) return;
       const prepared = await prepareRefund(lock).catch(() => null);
       const pendingRefundTxid = prepared
-        && await raiseWaitingFee({ ...prepared, txid: seen.spendTxid, coins: [prepared.lockCheck.utxo] }, { storage, onSaveError });
+        && await raiseWaitingFee({ ...prepared, txid: seen.spendTxid }, { storage, onSaveError });
       if (pendingRefundTxid) {
         trySaveSwapState(swap.swapId, getSwapRecord(swap.swapId, { storage }).state, { pendingRefundTxid }, { storage, onSaveError });
       }
