@@ -10,6 +10,7 @@ import {
   validateAuthRequest,
   validateDeriveAppSecretRequest,
   validateFulfillIntentRequest,
+  validateGetFundingOutpointRequest,
   validateSessionAllowanceControlRequest,
   validateSessionAllowanceRequest,
   validateSignDataSigRequest,
@@ -43,6 +44,7 @@ const configuredWalletOrigin =
 export const SUPPORTED_METHODS = Object.freeze([
   ...(!localOrigin ? [
     'wallet_fulfillIntent',
+    'wallet_getFundingOutpoint',
     'wallet_requestSessionAllowance',
     'wallet_revokeSessionAllowance',
     'wallet_getSessionAllowanceStatus',
@@ -363,6 +365,10 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
 
   if (request.method === 'wallet_signDataSig') {
     return validateSignDataSigRequest(request);
+  }
+
+  if (request.method === 'wallet_getFundingOutpoint') {
+    return validateGetFundingOutpointRequest(request);
   }
 
   if (request.method === 'wallet_fulfillIntent') {
