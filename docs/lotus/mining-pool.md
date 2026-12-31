@@ -72,7 +72,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 | Job fields | Representation and meaning |
 | --- | --- |
 | `protocol`, `worker_id`, `height` | The integer `1`, resolved worker string, candidate block height as an integer. |
-| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, those of workers without an accepted share first, then the oldest of the address with the most. |
+| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of the address with the most. Workers without an accepted share always have an eighth of that memory; when they take more, they displace only each other. |
 | `header_hex`, `header` | Identical lowercase hex encodings of the serialized 134-byte header. |
 | `prev_block_hash`, `body_hash`, `chain_id` | Parent in RPC display order, raw body commitment bytes, and raw chain-ID bytes, respectively, all as hex. Use header bytes 0-31 as the raw parent input to proof of work. |
 | `bits`, `time` | Eight hex digits for the compact target scalar and an integer Unix timestamp in seconds. The corresponding header bytes are little-endian. |
