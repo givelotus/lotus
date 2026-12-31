@@ -574,7 +574,7 @@ token Team<vesting: BranchRoot> {
 }`,
       { contract: 'Team', bindings: { Team: { vesting: toll.policy.root } } },
     );
-    await run({ rpc, chronikUrl: node.chronikUrl, chain, compileContract, compileStandardContract, standardRules, prepareVerifiedContractCall, R, secret, stranger, strangerAddr, friend, friendAddr, mine, shop, toll, teamToken, out, send, mintMany, newWallet });
+    await run({ vite, rpc, chronikUrl: node.chronikUrl, chain, compileContract, compileStandardContract, standardRules, prepareVerifiedContractCall, R, secret, stranger, strangerAddr, friend, friendAddr, mine, shop, toll, teamToken, out, send, mintMany, newWallet });
   } finally {
     for (const wallet of wallets) wallet.dispose?.();
     await vite.close();
@@ -985,4 +985,28 @@ token Ruled<rules: BranchRoot> {
       server.closeAllConnections();
       await new Promise((closed) => server.close(closed));
     }
+  }));
+
+test('A9 expiry regtest: a 0-value copy from a stranger never sets a date for the funds of a Vase user', () =>
+  withStrangerRegtest(async ({ vite, compileContract, R, out, send, newWallet }) => {
+    const { rememberExpiry, lockedExpiryPrompt } = await vite.ssrLoadModule('/src/coin-expiry.js');
+    const memory = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k),
+    };
+    const tokenId = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} }).policy.root;
+    const { wallet, root } = await newWallet(90);
+    const lockedInTenYears = async () => {
+      memory.clear();
+      await wallet.getBalance();
+      const outcome = await wallet.renewCoins();
+      rememberExpiry(outcome);
+      return { says: lockedExpiryPrompt(Date.now() + 10 * 365 * 86_400_000), seconds: outcome.earliestExpirySeconds };
+    };
+    await send([out(tokenId, 0n, [root]), out(tokenId, 0n, [R, root])]);
+    assert.deepEqual([...(await wallet.getTokenBalances()).values()], [0n], 'the wallet reads both mined copies');
+    assert.deepEqual(await lockedInTenYears(), { says: '', seconds: undefined }, 'the user holds nothing, and the wallet has a date for it');
+    // The control: XPI of the user has a date, and the locked screen says so.
+    await send([out(null, 50_000_000n, [root])]);
+    assert.match((await lockedInTenYears()).says, /^Some of your funds passed their expiry date/);
   }));

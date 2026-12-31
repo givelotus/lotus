@@ -472,4 +472,12 @@ func TestTokensIgnoreZeroValueCopies(t *testing.T) {
 	if got := txTokensJSON(onlyDecoy, "reverse-native"); got == nil || len(got) != 0 {
 		t.Fatalf("0-value copy alone listed as tokens moved: got %v", got)
 	}
+	// The live feed says the same: it shows the badge "Token" when a token moved.
+	if summarizeTx(onlyDecoy, "reverse-native").HasToken {
+		t.Fatal("the live feed calls a payment with a 0-value copy a token transaction")
+	}
+	burned := &chronikpb.Tx{Inputs: []*chronikpb.TxInput{{Token: token(realID, 5)}, {Sats: 100}}}
+	if !summarizeTx(tx, "reverse-native").HasToken || !summarizeTx(burned, "reverse-native").HasToken {
+		t.Fatal("the live feed misses tokens that moved")
+	}
 }

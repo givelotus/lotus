@@ -2747,7 +2747,9 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const { lifespan } = view;
     const seconds = (rows: readonly { readonly expiry: { readonly secondsLeft: number } }[]) =>
       Math.min(...rows.map((row) => row.expiry.secondsLeft));
-    const held = this.unspentCoins(view.coins, handled).filter((coin) => coin.expiryHeight !== undefined);
+    const held = this.unspentCoins(view.coins, handled).filter(
+      (coin) => coin.expiryHeight !== undefined && coin.value > 0n
+    );
     return {
       lifespan,
       renewed,

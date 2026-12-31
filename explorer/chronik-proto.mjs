@@ -272,6 +272,17 @@ export function decodeLiveEvent(data, order = DEFAULT_NODE_HASH_ORDER) {
   }
 }
 
+/** Whether a `Token` of an input or output holds units. Anyone can add a 0-value copy of a token. */
+function movesToken(buf) {
+  const r = new Reader(buf);
+  while (!r.eof) {
+    const {field, wire} = r.tag();
+    if (field === 4 && wire === 0) return r.u64() > 0n;
+    r.skip(wire);
+  }
+  return false;
+}
+
 export function decodeCoreTxSummary(buf, expectedTxid, order = DEFAULT_NODE_HASH_ORDER) {
   const resolved = requireOrder(order);
   const r = new Reader(buf);
@@ -288,8 +299,7 @@ export function decodeCoreTxSummary(buf, expectedTxid, order = DEFAULT_NODE_HASH
           const s = ir.u64();
           if (s <= 0x7fffffffffffffffn) totalInput += s;
         } else if (it.field === 8 && it.wire === 2) {
-          ir.bytes();
-          hasToken = true;
+          if (movesToken(ir.bytes())) hasToken = true;
         } else ir.skip(it.wire);
       }
     } else if (field === 4 && wire === 2) {
@@ -300,8 +310,7 @@ export function decodeCoreTxSummary(buf, expectedTxid, order = DEFAULT_NODE_HASH
           const s = or.u64();
           if (s <= 0x7fffffffffffffffn) totalOutput += s;
         } else if (ot.field === 5 && ot.wire === 2) {
-          or.bytes();
-          hasToken = true;
+          if (movesToken(or.bytes())) hasToken = true;
         } else if (ot.field === 7 && ot.wire === 2) {
           if (or.bytes().length > 0) hasCovenant = true;
         } else or.skip(ot.wire);
@@ -309,7 +318,6 @@ export function decodeCoreTxSummary(buf, expectedTxid, order = DEFAULT_NODE_HASH
     } else if (field === 8 && wire === 2) { r.bytes(); hasBlock = true; }
     else if (field === 11 && wire === 0) size = r.u32();
     else if (field === 12 && wire === 0) isCoinbase = r.bool();
-    else if (field === 13 && wire === 2) { r.bytes(); hasToken = true; }
     else if (field === 17 && wire === 0) status = r.u32();
     else r.skip(wire);
   }

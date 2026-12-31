@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {EventEmitter} from 'node:events';
+import {decodeCoreTxSummary} from '../chronik-proto.mjs';
 import {createLiveFeed} from '../live-feed.mjs';
 import {watchWire} from '../watch-wire.generated.mjs';
 
@@ -44,11 +45,16 @@ function encodeWsBlock(msgType, blockIdHex, height, timestamp = 1700000000) {
   return fieldBytes(watchWire.WsMsg.block, inner);
 }
 
+/** `Token` with its ID and its units; a unit count of 0 is left out, as on the wire. */
+const encodeToken = atoms => Buffer.concat([
+  fieldBytes(1, Buffer.from('0b'.repeat(32))), ...(atoms > 0n ? [fieldVarint(4, atoms)] : []),
+]);
+
 function encodeCoreTx(txidHex, {inputSats = 5000000n, outputSats = 4990000n, size = 225, hasToken = false, hasCovenant = false} = {}) {
   const rawId = Buffer.from(txidHex, 'hex').reverse();
   const input = fieldVarint(4, inputSats);
   const outParts = [fieldVarint(1, outputSats)];
-  if (hasToken) outParts.push(fieldBytes(5, Buffer.from([1])));
+  if (hasToken) outParts.push(fieldBytes(5, encodeToken(1n)));
   if (hasCovenant) outParts.push(fieldBytes(7, Buffer.alloc(32, 0xaa)));
   const output = Buffer.concat(outParts);
   return Buffer.concat([
@@ -118,6 +124,19 @@ function makeRes({slow = false} = {}) {
 const TX1 = '11'.repeat(32);
 const TX2 = '22'.repeat(32);
 const BLK1 = 'aa'.repeat(32);
+
+test('a transaction with only 0-value copies of a token is not a token transaction', () => {
+  const id = fieldBytes(1, Buffer.from(TX1, 'hex').reverse());
+  const hasToken = (spent, sent) => decodeCoreTxSummary(Buffer.concat([
+    id, fieldBytes(3, fieldVarint(4, 100n)), fieldBytes(4, fieldVarint(1, 40n)),
+    ...spent.map(atoms => fieldBytes(3, fieldBytes(8, encodeToken(atoms)))),
+    ...sent.map(atoms => fieldBytes(4, fieldBytes(5, encodeToken(atoms)))),
+  ]), TX1).has_token;
+  assert.equal(hasToken([], [0n]), false, 'the live feed calls a payment with a 0-value copy a token transaction');
+  assert.equal(hasToken([0n], [0n, 0n]), false);
+  assert.equal(hasToken([], [0n, 1n]), true);
+  assert.equal(hasToken([5n], []), true, 'tokens that were burned moved');
+});
 
 test('live-feed shares one upstream WS, caps clients, drops slow consumers, and tears down when idle', async () => {
   FakeWebSocket.instances = [];

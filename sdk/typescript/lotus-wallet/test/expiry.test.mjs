@@ -159,6 +159,15 @@ test('token coins are never renewed automatically and are reported', () => {
   assert.deepEqual(plan.due.map((row) => row.coin), [native]);
 });
 
+test('a coin of value 0 never needs renewing and sets no date', () => {
+  const at = lifespan(700_000);
+  const copies = [700_100, 700_001, 699_000, 990_000].map((height) => coin(0n, height, { tokenId: 'ab'.repeat(32) }));
+  const fresh = coin(20n * XPI, 995_000);
+  const plan = planCoinRenewal({ coins: [...copies, fresh], lifespan: at, rates: RATES });
+  assert.deepEqual(plan.tokens, [], 'a 0-value copy of a token is reported as a token that expires');
+  assert.equal(plan.nextRenewalHeight, planCoinRenewal({ coins: [fresh], lifespan: at, rates: RATES }).nextRenewalHeight);
+});
+
 test('many due coins take several transactions of at most fifty coins, most pressing first', () => {
   const at = lifespan(700_000);
   // 120 coins; the largest expire last, so value order and expiry order disagree.

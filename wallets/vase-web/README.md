@@ -477,7 +477,8 @@ keys only while it is open and unlocked, so that is when it acts: after each syn
 ageing and sends them back to a new address of its own, as one coin. Nothing is asked of the
 person. They are told what happened: a quiet line after a routine refresh, a warning when funds
 were close to or past their date, and a plain statement when funds are gone, are too small to be
-worth refreshing, or are tokens, which the wallet does not refresh. The locked screen says when
+worth refreshing, or are tokens, which the wallet does not refresh. A coin of value 0, which anyone
+can send as a copy of a token, holds nothing and is never mentioned. The locked screen says when
 funds need refreshing and asks for an unlock; it stores two dates and nothing else.
 
 All of that wording is in `src/coin-expiry.js`. This wallet has no translation catalogue, so the

@@ -297,6 +297,46 @@ test('unspent coins with an unknown expiry stay in the balance and are skipped b
   });
 });
 
+test('a 0-value copy of a token never says that funds of the user expire', async () => {
+  await withViteModules(async (mods) => {
+    const { expiryNotices, rememberExpiry, lockedExpiryPrompt } = mods.copy;
+    const memory = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k),
+    };
+    const now = Date.UTC(2027, 0, 1);
+    const tokenId = 'ab'.repeat(32);
+    const fresh = chainCoin(9, 100n * XPI, TIP + 250_000);
+    const says = async (coins) => {
+      memory.clear();
+      const { wallet, node } = await openWallet(mods, coins);
+      await wallet.getBalance();
+      const outcome = await wallet.renewCoins();
+      assert.equal(node.broadcasts.length, 0);
+      rememberExpiry(outcome, now);
+      return {
+        notices: expiryNotices(outcome, now).map((notice) => notice.id),
+        lockedToday: lockedExpiryPrompt(now),
+        dates: memory.values().next().value,
+      };
+    };
+    const without = await says([fresh]);
+    assert.deepEqual(without.notices, []);
+    const rules = { transferRulesRoot: 'cd'.repeat(32) };
+    for (const [label, copies] of [
+      ['about to expire', [chainCoin(1, 0n, TIP + 100, { tokenId })]],
+      ['expired', [chainCoin(1, 0n, TIP - 5, { tokenId })]],
+      ['still young', [chainCoin(1, 0n, TIP + 200_000, { tokenId })]],
+      ['two, one under transfer rules', [chainCoin(1, 0n, TIP + 100, { tokenId }), chainCoin(2, 0n, TIP - 5, { tokenId, ...rules })]],
+    ]) {
+      assert.deepEqual(await says([...copies, fresh]), without, `a 0-value copy, ${label}: the wallet says that funds expire`);
+      assert.equal((await says(copies)).dates, undefined, `only a 0-value copy, ${label}: the locked screen has a date for funds that do not exist`);
+    }
+    // One real atom is a token of the user, and the warning is right.
+    assert.deepEqual((await says([chainCoin(1, 1n, TIP + 100, { tokenId }), fresh])).notices, ['tokens']);
+  });
+});
+
 test('a node that publishes no lifespan changes nothing', async () => {
   await withViteModules(async (mods) => {
     const { wallet, node } = await openWallet(mods, [chainCoin(1, 7n * XPI, undefined)], { lifespan: null });

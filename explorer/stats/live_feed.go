@@ -394,13 +394,14 @@ func (h *liveFeedHub) announceMinedLocked() {
 
 func summarizeTx(tx *chronikpb.Tx, order string) liveTxMeta {
 	var totalIn, totalOut int64
-	hasToken := len(tx.GetTokenEntries()) > 0
+	// A 0-value copy moves no units of the token, as in txTokensJSON.
+	hasToken := false
 	hasCovenant := false
 	for _, in := range tx.GetInputs() {
 		if s := in.GetSats(); s > 0 {
 			totalIn += s
 		}
-		if in.GetToken() != nil {
+		if in.GetToken().GetAtoms() > 0 {
 			hasToken = true
 		}
 	}
@@ -408,7 +409,7 @@ func summarizeTx(tx *chronikpb.Tx, order string) liveTxMeta {
 		if s := out.GetSats(); s > 0 {
 			totalOut += s
 		}
-		if out.GetToken() != nil {
+		if out.GetToken().GetAtoms() > 0 {
 			hasToken = true
 		}
 		if len(out.GetStateRoot()) > 0 {
