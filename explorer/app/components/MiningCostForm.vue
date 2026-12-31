@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import type { Fact } from '~/components/FactList.vue';
 import { estimateMiningCost, exampleMiner, networkPayout, type MiningInputs, type NetworkFigures } from '~~/src/mining-cost';
 import { nativeTicker } from '~~/src/network-base';
@@ -23,6 +23,12 @@ const fields: { key: Key; label: string; live?: boolean }[] = [
 const typed = reactive<Partial<Record<Key, { text: string; number: number }>>>({});
 /** The field with the cursor in it: a new block does not move its digits. */
 const held = ref<{ key: Key; text: string; height?: string } | null>(null);
+
+/** Read out to a screen reader: the results once the reader pauses, never for a new block. */
+const announced = ref('');
+let pause: ReturnType<typeof setTimeout> | undefined;
+watch(() => props.network, () => { announced.value = ''; });
+onBeforeUnmount(() => clearTimeout(pause));
 
 const ready = (value: number | undefined) => value !== undefined && Number.isFinite(value) ? String(value) : '';
 function value(key: Key): number {
@@ -51,6 +57,11 @@ function onInput(key: Key, live: boolean | undefined, event: Event) {
   // The browser also reports text it can't read, like "1e", as empty.
   if (live && !raw && !validity.badInput) delete typed[key];
   else typed[key] = { text: raw, number: valueAsNumber };
+  announced.value = '';
+  clearTimeout(pause);
+  pause = setTimeout(() => {
+    announced.value = 'facts' in estimate.value ? estimate.value.facts.map(({ label, value: figure }) => label + ': ' + figure).join('. ') : estimate.value.error;
+  }, 1000);
 }
 
 const estimate = computed<{ facts: Fact[] } | { error: string }>(() => {
@@ -90,10 +101,9 @@ const estimate = computed<{ facts: Fact[] } | { error: string }>(() => {
         @input="onInput(field.key, field.live, $event)"
       />
     </div>
-    <div role="status" aria-atomic="true">
-      <FactList v-if="'facts' in estimate" :facts="estimate.facts" layout="tiles" />
-      <p v-else>{{ estimate.error }}</p>
-    </div>
+    <FactList v-if="'facts' in estimate" class="mining-cost__result" :facts="estimate.facts" layout="tiles" />
+    <p v-else class="mining-cost__result">{{ estimate.error }}</p>
+    <p class="visually-hidden" role="status">{{ announced }}</p>
     <p class="explorer-muted">
       Filled in for an example miner, the network’s hashrate over the last day, today’s difficulty and the
       <a href="https://www.eia.gov/electricity/monthly/epm_table_grapher.php?t=table_5_06_a">average U.S. home electricity price (EIA, September 2026)</a>.

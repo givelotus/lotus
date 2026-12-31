@@ -20,6 +20,8 @@ async function read(client: Client, signal: AbortSignal) {
   const block = (latest.data.items as Json[]).map(object)[0];
   if (!block) return;
   const id = hash(block.block_id);
+  // /stats can still answer for the block before. Then nothing changes yet.
+  if (stats.snapshot.tip !== id) return;
   const tip = await pinned.get('/blocks/' + id);
   const figures = networkFigures(Number(object(tip.data.header).bits), String(stats.data.hashrate_hs), String(object(stats.data.rewards).miner_atoms));
   signal.throwIfAborted();
@@ -41,7 +43,8 @@ const feed = useLiveFeed();
 const connected = computed(() => feed.status.value === 'connected');
 let refreshing: AbortController | undefined;
 // The server repeats its state every 12 seconds. So this also catches a block
-// that came while the stream was down, and tries again after a failed refresh.
+// that came while the stream was down, and tries again when a read failed or
+// found /stats and the newest block apart.
 watch(() => feed.snapshot.value?.server_time_ms, async () => {
   const announced = feed.snapshot.value?.block_id;
   if (!announced || announced === blockId || refreshing || load.loading.value) return;
