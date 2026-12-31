@@ -120,8 +120,7 @@ try {
   await page.goto(new URL('/address/txpi1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqsqxv7p9', origin).href);
   assert.ok(new URL(page.url()).pathname.startsWith('/testnet/address/txpi1'), page.url());
 
-  // The public site's CDN adds an analytics script, which the Explorer's policy blocks.
-  const unexpected = failures.filter(text => !/404|Failed to load resource|Loading the script 'https:\/\/static\.cloudflareinsights\.com\//.test(text));
+  const unexpected = failures.filter(text => !/404|Failed to load resource/.test(text));
   assert.deepEqual(unexpected, [], 'no page errors');
   console.log('network selector: mainnet default, testnet and back, deep link, old links and address watches verified at ' + origin.origin);
 } finally {
