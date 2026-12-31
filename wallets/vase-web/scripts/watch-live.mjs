@@ -38,11 +38,17 @@ const ignoredHeaders = new Set(['accept-ranges', 'age', 'alt-svc', 'cache-contro
 // files come from one build. Any other cookie, form or second one sets off the
 // alarm.
 const podCookie = /^GCLB="[0-9a-f]{16}"; Max-Age=600; Path=\/; HttpOnly$/;
-// What Cloudflare adds since 2026-12-31, and the owner keeps: a header that lets
-// browsers fetch a page early, and on page visits one analytics script just
-// before </body>. The page's CSP, which is compared like before, blocks that
-// script. A new release of it changes only its path, hash and version.
-const speedHeader = 'speculation-rules: "/cdn-cgi/speculation"';
+// What Cloudflare adds since 2026-12-31, and the owner keeps. A header that lets
+// browsers fetch a page early. On about one page visit in thirty, two headers
+// that have the browser report the page's scripts to Cloudflare and block
+// nothing; the CSP that does block is compared with the build's like before.
+const cloudflareHeaders = [
+  /^speculation-rules: "\/cdn-cgi\/speculation"$/,
+  /^content-security-policy-report-only: script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; report-uri https:\/\/csp-reporting\.cloudflare\.com\/cdn-cgi\/script_monitor\/report\?m=[\w.-]+; report-to cf-csp-endpoint$/,
+  /^reporting-endpoints: cf-csp-endpoint="https:\/\/csp-reporting\.cloudflare\.com\/cdn-cgi\/script_monitor\/report\?m=[\w.-]+"$/,
+];
+// On page visits also one analytics script just before </body>, which the page's
+// CSP blocks. A new release of it changes only its path, hash and version.
 const analyticsScript = new RegExp([
   /<script type="module" src="https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[0-9a-f]{32}\d{13}"/,
   / integrity="sha512-[A-Za-z0-9+/]{86}=="/,
@@ -114,7 +120,7 @@ function get(origin, [path, headers, copy]) {
         const fromBalancer = !others.length && podCookie.test(setCookie);
         const answered = Object.entries(response.headers)
           .filter(([name]) => !ignoredHeaders.has(name) && !(name === 'set-cookie' && fromBalancer))
-          .map(([name, value]) => `${name}: ${value}`).filter(line => line !== speedHeader).sort();
+          .map(([name, value]) => `${name}: ${value}`).filter(line => !cloudflareHeaders.some(form => form.test(line))).sort();
         const cookie = fromBalancer ? setCookie.split(';')[0] : headers.find(([name]) => name === 'cookie')?.[1];
         if (statusCode === 304 && copy) {
           // The browser shows its copy, with any header that this answer adds.

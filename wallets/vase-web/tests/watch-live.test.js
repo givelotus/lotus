@@ -97,12 +97,16 @@ test('the load balancer may set its cookie once and in its own form, nobody else
 const analytics = `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"7d4e2b951f1a4208bbfe76bd30d3e1f8","spa":2}' crossorigin="anonymous"></script>\n`;
 const laterAnalytics = analytics.replace('vce70', 'v0123').replace('sha512-UKNk', 'sha512-AAAA').replace('2024.11.0', '2027.1.0');
 const speculation = { 'speculation-rules': '"/cdn-cgi/speculation"' };
+const monitor = 'https://csp-reporting.cloudflare.com/cdn-cgi/script_monitor/report?m=3HYs5FfHlA.DOk9Jecwv3-1798754267.2765646-1.0.1.1-Yefdwfy1w7_VIJow0';
+const reportOnly = `script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; report-uri ${monitor}; report-to cf-csp-endpoint`;
+const monitored = { 'content-security-policy-report-only': reportOnly, 'reporting-endpoints': `cf-csp-endpoint="${monitor}"` };
 const beforeBodyEnd = added => ({ ...versions.b, '/': versions.b['/'].replace('</body>', `${added}</body>`) });
 
-test("Cloudflare's analytics script and speculation header pass, for all visitors or some", async t => {
+test("Cloudflare's analytics script and headers pass, for all visitors or some", async t => {
   for (const added of [analytics, laterAnalytics]) {
     assert.equal((await run(t, { current: { files: beforeBodyEnd(added), versions, headers: speculation }, history: onlyB })).ok, true);
   }
+  assert.equal((await run(t, { current: { files: beforeBodyEnd(analytics), versions, headers: { ...speculation, ...monitored } }, history: onlyB })).ok, true);
   const answer = ({ url, headers }) => url === '/' && headers['sec-fetch-dest'] === 'document' ? beforeBodyEnd(analytics)['/'] : undefined;
   assert.equal((await run(t, { current: { files: versions.b, versions, answer }, history: onlyB, minutes: 30 })).ok, true);
 });
@@ -121,6 +125,12 @@ for (const [what, change] of [
   ['the script in a file that is no page', { files: { ...versions.b, '/sw.js': `${versions.b['/sw.js']}${analytics}</body>\n</html>\n` } }],
   ['a changed page beside it', { files: { ...versions.b, '/': beforeBodyEnd(analytics)['/'].replace('Vase', 'Vose') } }],
   ['a Content-Security-Policy that lets the script run', { files: beforeBodyEnd(analytics), csp: `${csp} https://static.cloudflareinsights.com` }],
+  ['a report-only policy with another address', { files: versions.b, headers: { ...monitored, 'content-security-policy-report-only': reportOnly.replace('csp-reporting.cloudflare.com', 'x.example') } }],
+  ['a report-only policy with another rule', { files: versions.b, headers: { ...monitored, 'content-security-policy-report-only': `img-src *; ${reportOnly}` } }],
+  ['a second report-only policy', { files: versions.b, headers: { ...monitored, 'content-security-policy-report-only': [reportOnly, reportOnly] } }],
+  ['another address for reports', { files: versions.b, headers: { ...monitored, 'reporting-endpoints': `${monitored['reporting-endpoints']}, x="https://x.example"` } }],
+  ["Cloudflare's report-only policy as the real one", { files: versions.b, headers: monitored, csp: reportOnly }],
+  ['a missing Content-Security-Policy beside the report-only one', { files: versions.b, headers: monitored, csp: '' }],
   ['other speculation rules', { files: versions.b, headers: { 'speculation-rules': '"/x"' } }],
   ['added speculation rules', { files: versions.b, headers: { 'speculation-rules': '"/cdn-cgi/speculation", "/x"' } }],
 ]) {
