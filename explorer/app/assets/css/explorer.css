@@ -314,6 +314,10 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .facts--rows { line-height: 1.35; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .1rem .5rem; align-items: baseline; }
 .facts--rows .fact { display: contents; }
 
+.mining-cost { display: grid; gap: .8rem; }
+.mining-cost > * { margin: 0; }
+.mining-cost__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: .6rem 1rem; align-items: start; }
+
 .hash-value > .explorer-records { flex: none; display: flex; }
 .hash-value { display: flex; align-items: center; gap: .15rem; min-inline-size: 0; }
 .hash-value .mono, .hash-value code { min-inline-size: 0; font-size: .72rem; line-height: 1.5; overflow-wrap: anywhere; word-break: break-all; }
