@@ -1067,6 +1067,13 @@ export async function fetchLotusOutputRecord(chronik, txid, vout) {
   }
 }
 
+/** How deep in the chain a Lotus transaction is: 1 in the last block, 0 while no block has it. */
+export async function readLotusTxDepth(chronik, txid) {
+  const height = (await fetchLotusOutputRecord(chronik, txid, 0))?.creation?.height;
+  if (height === undefined) return 0;
+  return Number((await chronik.status()).indexedAnchor.height) - Number(height) + 1;
+}
+
 async function collectAllLotusBranchRecords(chronik, kind, root, { pageSize = 100, stopWhen } = {}) {
   const queryFn =
     kind === 'utxos'
@@ -2018,6 +2025,13 @@ export function createForeignChainClient({
     }
   }
 
+  /** How deep in the chain this transaction is: 1 in the last block, 0 while no block has it. */
+  async function confirmationsOf(txid) {
+    const { status, block, blockHeight, confirmations } = await getTx(txid);
+    const height = Number(status?.block_height ?? block?.height ?? blockHeight ?? 0);
+    return height > 0 ? (await getTipInfo()).height - height + 1 : Number(confirmations ?? 0);
+  }
+
   async function readTx(txid) {
     const raw = hexToBytes((await getRawTxHex(txid)) ?? '');
     const { ok, value: tx } = parseTransaction(raw, info.descriptor);
@@ -2752,6 +2766,7 @@ export function createForeignChainClient({
     getRawTxHex,
     blocksUntilSpendable,
     txState,
+    confirmationsOf,
     waitingVbytes,
     paysLock,
     watchHtlcLock,

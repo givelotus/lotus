@@ -202,6 +202,7 @@ const timelockMarginText = computed(() => {
         <p v-if="alreadyLocked" role="alert" class="small error" data-testid="cross-chain-already-locked">
           You locked {{ alreadyLocked }} with the same secret already, in another swap.
           The other side can take that and your {{ amountFormatted }}, and you may be paid only once.
+          If you took it back only now, wait an hour: until then the network can still undo that.
         </p>
         <template v-if="counterparty">
           <div class="cc-meta-row">

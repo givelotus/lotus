@@ -2739,6 +2739,22 @@ test('A3a: a lock under another txid is found on every page of the address histo
   }
 });
 
+test('A3b: every kind of server says how deep a refund is in the chain', async () => {
+  const txid = '7d'.repeat(32);
+  for (const [chain, adapter] of [['bitcoin', 'esplora'], ['ecash', 'chronik'], ['dogecoin', 'blockbook']]) {
+    let mined = { status: { confirmed: true, block_height: 8 }, block: { height: 8 }, blockHeight: 8, confirmations: 3 };
+    const client = createForeignChainClient({ chain, network: 'mainnet', endpoint: 'http://server.example', fetchImpl: async (input) => {
+      const { pathname } = new URL(input);
+      if (pathname.endsWith(`/tx/${txid}`)) return Response.json({ txid, ...mined });
+      if (pathname === '/blocks/tip/hash') return new Response('00');
+      return Response.json({ height: 10, mediantime: 9, tipHeight: 10, medianTime: 9, blockbook: { bestHeight: 10 } });
+    } });
+    assert.equal(await client.confirmationsOf(txid), 3, adapter);
+    mined = { status: { confirmed: false }, blockHeight: -1, confirmations: 0 };
+    assert.equal(await client.confirmationsOf(txid), 0, `${adapter}: it waits`);
+  }
+});
+
 test('A3a: 50 payments that wait never hide the mined transactions of an address', async () => {
   const { address } = deriveForeignSwapKey(seedAlice, 'bitcoin', 'default-account', 'mainnet');
   const script = Buffer.from(lockingScript(decodeAddress(address, BTC_MAINNET).value.destination)).toString('hex');
@@ -2976,7 +2992,7 @@ test('A3b: the approval of a lock says when its coins, or those of the other sid
     assert.match(fine, /Network fee to get them, now 0\.0000975 BTC/, 'A3b approval: what the claim costs');
     assert.match(fine, /Vase takes your 0\.000006 BTC for you/);
     assert.doesNotMatch(fine, /too little|little or nothing|only once/);
-    const twice = /You locked 1 XPI with the same secret already.*can take that and your 100 XPI, and you may be paid only once/;
+    const twice = /You locked 1 XPI with the same secret already.*can take that and your 100 XPI, and you may be paid only once.*took it back only now, wait an hour/;
     assert.match(await lock(cost, cost, { alreadyLocked: '1 XPI' }), twice, 'A3b approval: the lock of the other side already pays for another swap');
     assert.match(await lock(cost, cost, { alreadyLocked: '1 XPI', role: 'initiator', counterparty: null }), twice, 'A3b approval: the user who starts a swap locked coins for the same secret already');
     const slow = /You can lose these coins: XPI blocks are slow, and the clock of that chain is about 2 days behind the clock of BTC\. The other side can get their 0\.000006 BTC back before you can take back your 100 XPI, and then take yours too/;

@@ -7028,6 +7028,7 @@ swapTest('A3b: a lock of the other side is free again when the first answer of t
   await mineL(1);
   await vase.minutes(1);
   assert.equal(V.rec(x.ids[0]).state, 'refunded');
+  await mineL(5); // from the sixth block on no reorg takes the refund back
   accepted(await x.answer(x.ids[1], {}, x.TB + DAY));
   assert.equal(paidAlready(env).at(-1), null, 'the coins of the first answer are back');
 });
@@ -7436,4 +7437,101 @@ swapTest('A3b: two questions about one claim: the second answer finds the claim 
   assert.equal(await bUnspent(x.btcLock), false);
   await openVase(env, V).minutes(1);
   assert.equal(V.rec(x.swapId).pendingClaimTxid ?? null, null);
+});
+
+/** One BTC transaction with an output of `sats` to `address` for each of `amounts`. The RPC of the node refuses an address that comes twice. */
+async function payInOneTx({ btc }, address, amounts) {
+  const { scriptPubKey } = await btc.rpc('validateaddress', [address]);
+  const outputs = amounts.map((sats) => {
+    const value = Buffer.alloc(8);
+    value.writeBigUInt64LE(BigInt(sats));
+    return `${value.toString('hex')}${(scriptPubKey.length / 2).toString(16).padStart(2, '0')}${scriptPubKey}`;
+  });
+  const raw = `0200000000${outputs.length.toString(16).padStart(2, '0')}${outputs.join('')}00000000`;
+  const { hex } = await btc.rpc('fundrawtransaction', [raw, { changePosition: outputs.length }, false], 'miner');
+  return btc.rpc('sendrawtransaction', [(await btc.rpc('signrawtransactionwithwallet', [hex], 'miner')).hex]);
+}
+
+for (const isAtOnce of [false, true]) {
+  swapTest(`A3a: two equal BTC locks in one transaction, of which the site names only the txid, pay for two swaps ${isAtOnce ? 'that the user answers in two windows' : 'one after the other'}`, async (env) => {
+    const { A, V, btc, now, prep, lockT, cp, mineL, bUnspent, rawLotusSpend, secretOf } = env;
+    const TA = (await now()) + 6 * DAY;
+    const TB = TA - 3 * DAY;
+    const { swapId, hashLockHex: H } = await prep(A, 'bitcoin');
+    const txid = await payInOneTx(env, btcHtlc(env, H, A, V, TA).address, [100_000, 100_000]);
+    await btc.mine(6);
+    await V.wallet.sync();
+    const answer = (id) => (over) => V.call('lotus_htlcCreateLock', { ...lockT(id, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: { ...cp('bitcoin', H, 100_000, TA, A.btc, V.btc), txid } }, over);
+    const ids = [swapId, `${swapId}-2`];
+    const answers = [];
+    if (isAtOnce) answers.push(...(await answersInTwoWindows(env, ...ids.map(answer))).map(accepted));
+    else for (const id of ids) { answers.push(accepted(await answer(id)())); await mineL(1); await V.wallet.sync(); }
+    await mineL(1);
+    for (const ours of answers) await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex);
+    await mineL(1);
+    const vase = openVase(env, V);
+    for (let i = 0; i < 3; i += 1) { await vase.minutes(1); await btc.mine(1); }
+    assert.deepEqual([await bUnspent(txid, 0), await bUnspent(txid, 1)], [false, false], 'A3a locks in one transaction: the other side has 2 XPI, and Vase never claims their second lock of 100,000 sats');
+    assert.deepEqual(paidAlready(env), [null, null], 'each of our locks is paid for');
+  });
+}
+
+for (const [ours, amount, theirs] of [['bitcoin', '0.001 BTC', '1 XPI'], ['lotus', '1 XPI', '0.001 BTC']]) {
+  swapTest(`A3b: Vase says that a lock of ${amount} can still be taken when only the last block has its refund`, async (env) => {
+    const { A, V, btc, lotus, miner, warp, mineL, bUnspent, lUnspent, rawLotusSpend, secretOf, cp } = env;
+    const isLotus = ours === 'lotus';
+    const mine = async () => { const [block] = await (isLotus ? mineL(1) : btc.mine(1)); return block; };
+    const x = await oneLockForTwoSwaps(env, isLotus ? 'bitcoin' : 'lotus');
+    const first = accepted(await x.answer(x.ids[0]));
+    await mine();
+    await warp(x.TB + 60);
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    const refundBlock = await mine();
+    await vase.minutes(1);
+    assert.equal(V.rec(x.ids[0]).state, 'refunded');
+    const second = accepted(await x.answer(x.ids[1], {}, x.TB + DAY));
+
+    // A reorg takes the last block back. The new one has the claim of the other side in the place of our refund.
+    await (isLotus ? lotus : btc).rpc('invalidateblock', [refundBlock]);
+    const { preimageHex } = secretOf(A, x.ids[0]);
+    const claim = async (txid, refundAt) => {
+      if (!isLotus) return btc.mineOnly([btcSpendOfThief(env, { txid, sats: 100_000, script: btcHtlc(env, x.H, V, A, refundAt).redeemScript, preimageHex })]);
+      return rawLotusSpend(A, cp('lotus', x.H, 1_000_000, refundAt, V.xpi, A.xpi), txid, 1_000_000, 'claim', preimageHex, (wire) => lotus.rpc('generateblock', [miner, [Buffer.from(wire).toString('hex')]]));
+    };
+    await claim(first.txid, x.TB);
+    await mine();
+    await claim(second.txid, x.TB + DAY);
+    const isThere = isLotus ? lUnspent : bUnspent;
+    assert.deepEqual([await isThere(first.txid), await isThere(second.txid)], [false, false], 'the attack: the other side has both locks');
+    assert.deepEqual(paidAlready(env), [null, amount], `A3b refund of one block: the other side took ${amount} twice for one lock of ${theirs}, and no approval says so`);
+  });
+}
+
+swapTest('A3b: a site that names only the txid of a lock that is claimed already ends the swap, also when the lock is not the first output', async (env) => {
+  const { A, V, btc, now, prep, lockT, cp, lMined, mineL, rawLotusSpend, secretOf } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(V, 'bitcoin');
+  await V.wallet.sync();
+  const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' }));
+  assert.equal(await lMined(ours.txid), true);
+  const txid = await payInOneTx(env, btcHtlc(env, H, A, V, TB).address, [50_000, 100_000]);
+  await btc.mine(6);
+  const claim = () => V.call('lotus_htlcClaim', { swapId, chain: 'bitcoin', hashLockHex: H, counterparty: { ...cp('bitcoin', H, 100_000, TB, A.btc, V.btc), txid } });
+  // The user claims in another browser. This one has the copy from before the claim.
+  const [here, there] = [V.storage, memoryStorage()];
+  await copyThroughAccount(env, V, here, there);
+  V.storage = there;
+  accepted(await claim());
+  V.storage = here;
+  await btc.mine(1);
+  await rawLotusSpend(A, cp('lotus', H, 1_000_000, TA, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(V, swapId).preimageHex);
+  await mineL(1);
+  const vase = openVase(env, V);
+  await vase.minutes(1);
+  await claim();
+  await vase.minutes(2);
+  assert.equal(V.rec(swapId).state, 'claimed', 'A3b claimed elsewhere: the user has the 100,000 sats, and Vase says for ever that the swap is open');
+  assert.equal(vase.notice(), '');
 });

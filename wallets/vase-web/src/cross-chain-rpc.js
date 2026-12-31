@@ -101,6 +101,7 @@ import {
   planHtlcLock,
   planLockInputReturn,
   readLotusTipInfo,
+  readLotusTxDepth,
   watchLotusCoinSpend,
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
@@ -470,8 +471,10 @@ function normalizeCounterpartyTerms(raw) {
     );
   }
   const parsedLock = parseLockId(raw.lockId);
-  const txid = typeof raw.txid === 'string' && HEX_32_RE.test(raw.txid) ? raw.txid.toLowerCase() : parsedLock.txid;
   const vout = Number.isInteger(raw.vout) && raw.vout >= 0 ? raw.vout : parsedLock.vout;
+  // One transaction can have many outputs, and pay the lock with more than one. A txid without the output names none
+  // of them, like a `lockId` without it: then the lock is looked up by its terms.
+  const txid = vout === null ? null : typeof raw.txid === 'string' && HEX_32_RE.test(raw.txid) ? raw.txid.toLowerCase() : parsedLock.txid;
   return {
     chain,
     hashLockHex,
@@ -3436,9 +3439,28 @@ export async function handleCrossChainRpcRequest(
       let checkTheirLock = null;
       let clockLagSeconds;
       let counterpartyTerms = null;
-      /** The other swaps in which coins of the user are in a lock for this secret. It opens all of them at once. */
+      /** The refunds that are so deep in the chain that no reorg opens their lock again. */
+      const finalRefunds = new Set();
+      /**
+       * The other swaps in which coins of the user are in a lock for this secret. It opens all of them at once. A lock
+       * whose refund only the last blocks have counts too: a reorg can put the claim of the other side in its place.
+       */
       const sameSecretSwaps = () => listAllSwaps({ storage })
-        .filter((swap) => hasOwnLock(swap) && swap.swapId !== swapId && swap.state !== 'refunded' && swap.hashLockHex === hashLockHex);
+        .filter((swap) => hasOwnLock(swap) && swap.swapId !== swapId && swap.hashLockHex === hashLockHex
+          && !(swap.state === 'refunded' && finalRefunds.has(swap.refundTxid)));
+      const readFinalRefunds = async () => {
+        for (const { state, refundTxid, lockChain } of sameSecretSwaps()) {
+          if (state !== 'refunded' || !refundTxid) continue;
+          // When a server does not tell in time, the lock counts: the user reads a warning, and can still lock.
+          await endsInTime(storage ?? globalThis, `${swapId} refund ${refundTxid}`, 10_000, async () => {
+            const depth = lockChain === 'lotus'
+              ? await readLotusTxDepth(await getLotusChronik(), refundTxid)
+              : await makeForeignClient(lockChain).confirmationsOf(refundTxid);
+            if (meetsHtlcConfirmationDepth(lockChain, depth)) finalRefunds.add(refundTxid);
+          }).catch(() => {});
+        }
+      };
+      await readFinalRefunds();
       const isPaidBy = (swap, lock) => swapClaims(swap).some((claim) => isSameLock(claim.counterparty, lock));
       if (!isInitiator) {
         counterpartyTerms = normalizeCounterpartyTerms(rawCounterparty);
@@ -3577,6 +3599,7 @@ export async function handleCrossChainRpcRequest(
       };
       // The question can have been open for hours, and the other side can have their coins back by now.
       const lookAgain = async () => {
+        await readFinalRefunds();
         await checkTheirLock?.();
         theirLock = readTheirLock();
         assertUnused();

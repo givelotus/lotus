@@ -548,6 +548,8 @@ transactions that the two wallets build, sign and broadcast.
   A site can have several requests open, each in a wallet window of its own. Just
   before a lock goes out, the wallet compares its saved swaps with what the user
   approved, and asks again when another window locked coins for the same secret.
+  Name a lock with its output, `txid:vout`. A txid alone names no lock: the wallet
+  then looks for a free one with the same terms.
 - **Vectors.** `@givelotus/browser-connect/vectors/htlc.json` holds the rule's
   vectors: 31-, 32- and 33-byte preimages, margins, deadlines and the
   Bitcoin-family script. The SDK's tests check them, and a regtest bitcoind
