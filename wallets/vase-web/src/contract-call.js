@@ -3052,6 +3052,7 @@ async function prepareContractCall({
     lockedInContractXpiAtoms: fundFlow.lockedInContractXpiAtoms,
     lockedInContractTokens: fundFlow.lockedInContractTokens,
     txOutputs: toOutputSummaries(allResolvedOutputs),
+    tokensIn: [...preparedInputs.map((pi) => pi.coin), ...selectedCoins],
     lockedOutputs: fundFlow.lockedOutputs,
     ownsRoot,
     ownsPubKey,

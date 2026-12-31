@@ -631,6 +631,13 @@ void main() {
             ),
             lockedInContractTokens: lockedTokens,
             txOutputs: parseOutputs(inp['txOutputs']),
+            tokensIn: [
+              for (final t in (inp['tokensIn'] as List<dynamic>? ?? const []))
+                (
+                  tokenId: (t as Map)['tokenId'] as String?,
+                  value: BigInt.parse(t['value'] as String),
+                ),
+            ],
             ownsRoot: ownedRoots.contains,
             ownsPubKey: ownedPubKeys.contains,
             thirdPartyNativeOutAtoms: BigInt.parse(

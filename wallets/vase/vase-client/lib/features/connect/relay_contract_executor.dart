@@ -1041,6 +1041,16 @@ class RelayContractCallExecutor {
         lockedInContractXpiAtoms: fundFlow.lockedXpi,
         lockedInContractTokens: fundFlow.lockedTokens,
         txOutputs: txOutputSummaries,
+        tokensIn: [
+          for (final coin in [
+            for (final pi in preparedSpendInputs) pi.coin,
+            for (final c in selectedWalletCoins) c.output,
+          ])
+            (
+              tokenId: coin.hasToken ? HEX.encode(coin.tokenId!) : null,
+              value: coin.value,
+            ),
+        ],
         ownsRoot: ownsRoot,
         ownsPubKey: ownsPubKey,
         thirdPartyNativeOutAtoms: toOthersXpi,

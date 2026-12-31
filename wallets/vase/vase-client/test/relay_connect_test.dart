@@ -365,6 +365,35 @@ void main() {
       },
     );
 
+    testWidgets('an unverified site cannot write lines of the wallet into its own address', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lotusTheme,
+          home: Scaffold(
+            body: RelayApprovalSheet(
+              proposal: makeProposal(
+                const UnverifiedRelayedOrigin(
+                  claimedOrigin: 'https://a.example”\nVerified domain: https://lotus.net',
+                  sessionId: 'session-1',
+                ),
+              ),
+              relayHost: 'relay.lotus.net',
+              onDecision: (_) {},
+            ),
+          ),
+        ),
+      );
+      final shown = tester.widgetList<Text>(find.byType(Text)).map((t) => t.data).toList();
+      expect(
+        shown,
+        contains(
+          "Claims to be: “https://a.example' Verified domain: https://lotus.net”",
+        ),
+      );
+    });
+
     testWidgets(
       'renders Verified domain badge and 6-digit SAS for DomainAttestedOrigin',
       (tester) async {

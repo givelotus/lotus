@@ -7,6 +7,7 @@ import 'package:lotus_dart/v2.dart'
         atomsToXpi,
         disambiguateTokenLabel,
         formatSignedTokenDeltaPlain,
+        quoteForeignName,
         shortTokenIdLabel;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
@@ -57,6 +58,9 @@ class RelayApprovalSheet extends StatefulWidget {
   State<RelayApprovalSheet> createState() => _RelayApprovalSheetState();
 }
 
+/// What a site says about itself, on one line and in quotes that it cannot end.
+String _siteWords(String text) => quoteForeignName(singleLineSiteText(text));
+
 class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
   bool _enableAllowance = false;
   int _selectedCapIndex = 0;
@@ -71,9 +75,8 @@ class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
     final metaName = singleLineSiteText(
       widget.proposal.proposal.metadata?.name ?? '',
     );
-    final appLabel = metaName.isNotEmpty
-        ? 'Calls itself “$metaName”'
-        : widget.proposal.proposal.claimedOrigin;
+    final appLabel =
+        'Calls itself ${_siteWords(metaName.isNotEmpty ? metaName : widget.proposal.proposal.claimedOrigin)}';
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -379,7 +382,7 @@ class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
             const SizedBox(height: LotusTokens.space2),
             Text(
               claimedOrigin != null && claimedOrigin.isNotEmpty
-                  ? 'Claims to be: $claimedOrigin'
+                  ? 'Claims to be: ${_siteWords(claimedOrigin)}'
                   : 'Unknown remote origin',
               style: const TextStyle(
                 color: LotusTokens.darkInkPrimary,
@@ -789,7 +792,7 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
             Expanded(
               child: Text(
                 claimedOrigin != null && claimedOrigin.isNotEmpty
-                    ? 'Unverified remote site (claims $claimedOrigin)'
+                    ? 'Unverified remote site (claims ${_siteWords(claimedOrigin)})'
                     : 'Unverified remote site',
                 style: const TextStyle(
                   color: LotusTokens.darkSemanticWarningText,
@@ -877,7 +880,7 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        'The site calls itself “${summary.displayName}” · Code ${summary.sasDisplay}',
+                        'The site calls itself ${_siteWords(summary.displayName)} · Code ${summary.sasDisplay}',
                         style: const TextStyle(
                           color: LotusTokens.darkInkMuted,
                           fontSize: LotusTokens.fontSizeXs,

@@ -654,6 +654,9 @@ function submitApproval() {
             <span class="muted">({{ chk.kind }})</span>
           </li>
         </ul>
+        <p v-if="contractProvenance" class="small muted">
+          Written by the author of the contract, not checked by Vase:
+        </p>
         <p v-if="contractProvenance?.intent" class="small">
           <strong>Intent:</strong> {{ contractProvenance.intent }}
         </p>

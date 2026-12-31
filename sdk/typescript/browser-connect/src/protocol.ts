@@ -3546,6 +3546,8 @@ export interface ContractCallActionDerivationInput {
   readonly lockedInContractXpiAtoms?: bigint
   readonly lockedInContractTokens?: readonly { readonly tokenId: string; readonly value: bigint }[]
   readonly txOutputs?: readonly ContractCallOutputSummary[]
+  /** The tokens of every input, of contracts and of the user. What `txOutputs` lacks of them is destroyed. */
+  readonly tokensIn?: readonly { readonly tokenId?: string; readonly value: bigint }[]
   readonly lockedOutputs?: readonly ContractCallOutputSummary[]
   readonly walletOwnedRoots?: readonly string[]
   readonly walletOwnedPubKeys?: readonly string[]
@@ -3970,15 +3972,22 @@ const MULTIPLIER_LABEL_RE =
 // Words that carry the sentence on, and the wallet's own.
 const SENTENCE_LABEL_RE = /\b(?:for|and|or|plus|with|from|free|refund\w*|verified|nfts?|units?)\b/i
 
+// A quote in a name would end the wallet's own: `Buy 1 “Art #1” (forged ID) + 900 XPI “gift” (ID)`.
+// Two single quotes look like a double one, and so does a mark that stands alone.
+const QUOTE_LIKE_RE =
+  /(?:[\u0022\u0027\u0060\u00ab\u00b4\u00bb\u02b9-\u02bf\u02c8\u02ca\u02cb\u02dd\u02ee\u02f4-\u02f6\u0374\u0384\u055a\u05f3\u05f4\u07f4\u07f5\u2018-\u201f\u2032-\u2037\u2039\u203a\u2057\u275b-\u275e\u2e42\u3003\u300c-\u300f\u301d-\u301f\ua78b\ua78c\ufe41-\ufe44\uff02\uff07\uff40\uff62\uff63\u{1f676}-\u{1f678}]\p{M}*)+/gu
+const LONE_MARK_RE = /(^|[\s\u2800])\p{M}+/gu
+
 function isNftMetadata(metadata: VerifiedTokenMetadata | null | undefined): boolean {
   return Boolean(metadata?.isNft || metadata?.standard === 'LRC-721')
 }
 
 /**
  * A token name that is safe inside a sentence. One plain word stays as it is. Any other
- * name is put in quotes, with the token ID behind it.
+ * name is put in quotes, with the token ID behind it. Quotes inside the name become `'`.
  */
-export function disambiguateTokenLabel(label: string, tokenId: string): string {
+export function disambiguateTokenLabel(name: string, tokenId: string): string {
+  const label = name.replace(LONE_MARK_RE, '$1').replace(QUOTE_LIKE_RE, "'")
   const shortId = shortTokenIdLabel(tokenId)
   if (isNativeCurrencyLookalike(label)) return `${label} (${shortId})`
   if (
@@ -5145,22 +5154,9 @@ export function deriveContractCallTerms(
   // What is burned, or goes in and does not come out, is gone for ever.
   if (outputs.length > 0) {
     const burned = outputs.filter((o) => o.burn)
-    const seenInputs = new Set<number>()
-    const atomsIn = sumTokens(
-      executed.flatMap(({ coinTokenId, coinValue, inputIndex }) => {
-        if (!coinTokenId || coinValue === undefined || inputIndex === undefined) return []
-        if (seenInputs.has(inputIndex)) return []
-        seenInputs.add(inputIndex)
-        return [{ tokenId: coinTokenId, value: coinValue }]
-      }),
-    )
-    for (const d of deltas) {
-      const id = d.tokenId.toLowerCase()
-      if (d.deltaAtoms < 0n && !atomsIn.has(id)) atomsIn.set(id, -d.deltaAtoms)
-    }
     const atomsOut = sumTokens(outputs)
     const destroyed = sumTokens(burned)
-    for (const [id, atoms] of atomsIn) {
+    for (const [id, atoms] of sumTokens(input.tokensIn ?? [])) {
       const missing = atoms - (atomsOut.get(id) ?? 0n)
       if (missing > 0n) destroyed.set(id, (destroyed.get(id) ?? 0n) + missing)
     }

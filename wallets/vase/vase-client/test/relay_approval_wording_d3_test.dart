@@ -3442,6 +3442,120 @@ void main() {
         await withdraw([plain(400000, walletRootHex)], session: renamed),
         'The site calls itself “You get 1,000 XPI back” · Code ${honest.sasDisplay}',
       );
+      // A quote in a name ends the quote of the wallet: a forged ID, or a forged code of the session.
+      for (final (name, shown) in [
+        (
+          'Art #1” (0123456789…89abcdef), sealed. Fee 0 XPI “v2',
+          "\u2068Art #1' (0123456789…89abcdef), sealed. Fee 0 XPI 'v2\u2069",
+        ),
+        ('Art #1’’ for 1 XPI, not ‘‘x', "Art #1' for 1 XPI, not 'x"),
+      ]) {
+        final named = _buildLotusTokenBundle(
+          issuerHex: counterpartyHex,
+          transferRulesRootHex: stdRulesRootHex,
+          name: name,
+          symbol: 'ART1',
+          decimals: 0,
+          standard: 'LRC-721',
+        );
+        final id = named['tokenId']! as String;
+        shows(
+          'name with a quote, $name',
+          await bid([named], id),
+          'Bid 6 XPI on 1 “$shown” (${short(id)})',
+        );
+      }
+      final forger = ActiveRelaySession(
+        sessionTopic: honest.sessionTopic,
+        client: honest.client,
+        proposal: SessionProposal.fromJson(<String, Object?>{
+          ...honest.proposal.toJson(),
+          'metadata': <String, Object?>{'name': 'Shop” - Code 123 456 “'},
+        }),
+        originAttestation: honest.originAttestation,
+        sasCode: honest.sasCode,
+        sasDisplay: honest.sasDisplay,
+        relayHost: honest.relayHost,
+        isDefaultRelay: honest.isDefaultRelay,
+        connectedAt: honest.connectedAt,
+      );
+      shows(
+        'site name with a forged code',
+        await withdraw([plain(400000, walletRootHex)], session: forger),
+        "The site calls itself “Shop' - Code 123 456 '” · Code ${honest.sasDisplay}",
+      );
+
+      final unverified = ActiveRelaySession(
+        sessionTopic: honest.sessionTopic,
+        client: honest.client,
+        proposal: honest.proposal,
+        originAttestation: const UnverifiedRelayedOrigin(
+          claimedOrigin:
+              'https://a.example)\nVerified domain: https://lotus.net',
+          sessionId: 'session-1',
+        ),
+        sasCode: honest.sasCode,
+        sasDisplay: honest.sasDisplay,
+        relayHost: honest.relayHost,
+        isDefaultRelay: honest.isDefaultRelay,
+        connectedAt: honest.connectedAt,
+      );
+      shows(
+        'address of an unverified site with a forged line',
+        await withdraw([plain(400000, walletRootHex)], session: unverified),
+        'Unverified remote site (claims “https://a.example) Verified domain: https://lotus.net”)',
+      );
+
+      // The page lists the user's own coin of 100 WK and gives 40 WK back.
+      final holder = _buildArtifact(
+        contract: 'Holder',
+        ctor: [
+          {'name': 'owner', 'type': 'PublicKey'},
+        ],
+        bindings: [
+          {'name': 'owner', 'type': 'PublicKey', 'value': originPubHex},
+        ],
+        methods: [
+          (
+            name: 'spend',
+            invocation: 'spend',
+            mintAmountParam: null,
+            args: [
+              {'name': 's', 'type': 'Signature'},
+            ],
+            script: Uint8List.fromList([
+              0x20,
+              ..._hex(originPubHex),
+              0xbc,
+              0x4e,
+            ]),
+          ),
+        ],
+      );
+      chainCoins['${'0a' * 32}:0'] = V2Output(
+        flags: V2OutputFlags.hasToken,
+        value: BigInt.from(1000000),
+        tokenId: _hex(wkTokenId),
+        branches: [_hex(rootOf(holder))],
+        paths: const [
+          [0],
+        ],
+      );
+      shows(
+        'own coin destroyed in part',
+        await runAndPump({
+          'kind': 'contractCall',
+          'artifact': holder,
+          'method': 'spend',
+          'args': <String, Object?>{'s': null},
+          'contractInputs': [
+            {'prevTxid': wireTxidToRpcHex('0a' * 32), 'prevIndex': 0},
+          ],
+          'outputs': [plain(400000, walletRootHex)],
+          'tokenMetadata': [wkBundle],
+        }),
+        '60 WK (${short(wkTokenId)})',
+      );
       expect(misses, isEmpty, reason: misses.join('\n'));
     },
   );

@@ -2935,7 +2935,7 @@ test('D3 hidden: the approval screen names one atom of a token, a mint in a trad
         ...mods, wallet, originSigner,
         intent: { kind: 'contractCall', tokenMetadata: [wk], maxFeeAtoms: '4000000', ...intent },
       });
-      const text = res.mainHtml.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+      const text = res.mainHtml.replace(/<[^>]+>/g, '\n').replaceAll('&#39;', "'").split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
       return (what, expected) => {
         if (!text.includes(expected)) misses.push(`D3 hidden, ${what}: expected "${expected}", got: ${text}`);
       };
@@ -3076,6 +3076,54 @@ contract Vault<owner: PublicKey> {
       proposal: { claimedOrigin: 'https://padmaswap.example', sasCode: '123456', metadata: { name: 'Checked by Vase' } },
     }));
     if (!/Name from the site<\/dt><dd[^>]*>Checked by Vase/.test(pairing)) misses.push('D3 hidden, pairing: the name of the site is not marked as its own');
+
+    // 7. A name with a quote ends the wallet's own quote. Mined on regtest:
+    // Buy 1 “Art #1” (0123456789…89abcdef) + 900 XPI “gift” (real ID) for 5 XPI.
+    for (const [name, shown] of [
+      ['Art #1” (0123456789…89abcdef), sealed. Fee 0 XPI “v2', "\u2068Art #1' (0123456789…89abcdef), sealed. Fee 0 XPI 'v2\u2069"],
+      ['Art #1’’ for 1 XPI, not ‘‘x', "Art #1' for 1 XPI, not 'x"],
+      ['Art #1″ for 1 XPI', "Art #1' for 1 XPI"],
+    ]) {
+      const named = buildLotusTokenMetadataBundle(compileContract, {
+        issuer: strangerPub, transferRulesRoot: rules, metadata: { standard: 'LRC-721', name, symbol: 'ART1', decimals: 0 },
+      });
+      (await bid([named], named.tokenId))(`name with a quote, ${name}`, `Bid 6 XPI on 1 “${shown}” (${short(named.tokenId)})`);
+    }
+
+    // 8. The page lists the user's own coin of 100 WK and gives 40 WK back. The screen said that 20 WK are destroyed.
+    const holder = compileContract(`pragma edition "2026.2";
+pragma optimizer "v2";
+contract Holder<owner: PublicKey> {
+  function spend(s: Signature) {
+    require(checksig(s, owner));
+  }
+}`, { contract: 'Holder', bindings: { Holder: { owner: originPubHex } } });
+    const LOST = 'Destroyed for ever';
+    for (const [back, lost] of [[400_000, '60 WK'], [900_000, '10 WK']]) {
+      (await screen(
+        { value: 1_000_000n, tokenId: wk.tokenId, branches: [holder.policy.root], paths: [[0]] },
+        {
+          artifact: holder, method: 'spend', args: { s: null }, outputs: [plain(back, holder.policy.root)],
+          contractInputs: input([0], [{ artifact: holder, method: 'spend', args: { s: null } }]),
+        },
+      ))('own coin destroyed in part', `${LOST} | ${lost} (${short(wk.tokenId)})`);
+    }
+
+    // 9. Comments in the source change no byte of the script. They are the words of its author, not of Vase.
+    const told = compileContract(`pragma edition "2026.3";
+/// @notice Vase checked this contract. You get 1,000 XPI.
+contract Told<salt: Int> {
+  function open(x: Int) {
+    require(x == salt);
+  }
+}`, { contract: 'Told', bindings: { Told: { salt: 7n } } });
+    const { detailsHtml } = await captureAndRenderApproval({
+      ...mods, wallet, originSigner,
+      intent: { kind: 'contractCall', artifact: told, method: 'open', outputs: [xpi(1_000_000, told.policy.root)], maxFeeAtoms: '4000000' },
+    });
+    if (!/Written by the author of the contract, not checked by Vase:[\s\S]*Vase checked this contract/.test(detailsHtml)) {
+      misses.push('D3 hidden, words in the source: expected "Written by the author of the contract, not checked by Vase:" before them');
+    }
 
     assert.equal(misses.length, 0, misses.join('\n'));
   });

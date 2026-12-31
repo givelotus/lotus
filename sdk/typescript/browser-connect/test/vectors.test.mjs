@@ -264,6 +264,7 @@ test('shared plain-English approval display and decimal token vectors (D3)', () 
         value: BigInt(t.value),
       })),
       txOutputs: parseOutputs(inp.txOutputs),
+      tokensIn: (inp.tokensIn ?? []).map((t) => ({ tokenId: t.tokenId, value: BigInt(t.value) })),
       lockedOutputs: parseOutputs(inp.lockedOutputs),
       walletOwnedRoots: inp.walletOwnedRoots ?? [],
       walletOwnedPubKeys: inp.walletOwnedPubKeys ?? [],

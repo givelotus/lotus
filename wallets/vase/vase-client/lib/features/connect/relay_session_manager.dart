@@ -434,7 +434,7 @@ class ActiveRelaySession {
     if (origin.isNotEmpty) {
       final parsed = Uri.tryParse(origin);
       if (parsed != null && parsed.host.isNotEmpty) return parsed.host;
-      return origin;
+      return singleLineSiteText(origin);
     }
     return 'Remote App';
   }

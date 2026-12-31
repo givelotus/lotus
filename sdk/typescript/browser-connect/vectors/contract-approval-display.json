@@ -395,6 +395,104 @@
       "expectedPlain": "1 “hold” (deadbeef05…cafebabe)",
       "expectedPositiveDelta": "+1 “hold” (deadbeef05…cafebabe)",
       "expectedNegativeDelta": "-1 “hold” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_that_closes_the_quote",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Art #1” (0123456789…89abcdef) + 900 XPI “gift",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “⁨Art #1' (0123456789…89abcdef) + 900 XPI 'gift⁩” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “⁨Art #1' (0123456789…89abcdef) + 900 XPI 'gift⁩” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “⁨Art #1' (0123456789…89abcdef) + 900 XPI 'gift⁩” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_with_a_straight_quote",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Art #1\" + 900 XPI \"gift",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “Art #1' + 900 XPI 'gift” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “Art #1' + 900 XPI 'gift” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “Art #1' + 900 XPI 'gift” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_with_two_single_quotes",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Art #1’’ + 900 XPI ‘‘gift",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “Art #1' + 900 XPI 'gift” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “Art #1' + 900 XPI 'gift” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “Art #1' + 900 XPI 'gift” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_with_a_double_prime",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Art #1″ + 900 XPI",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “Art #1' + 900 XPI” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “Art #1' + 900 XPI” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “Art #1' + 900 XPI” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_with_a_mark_on_a_space",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Art #1 ̋ + 900 XPI",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “Art #1  + 900 XPI” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “Art #1  + 900 XPI” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “Art #1  + 900 XPI” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "honest_name_with_an_apostrophe",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Bob’s Cat",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “Bob's Cat” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “Bob's Cat” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “Bob's Cat” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "honest_name_with_accents",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Café Noël",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “⁨Café Noël⁩” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “⁨Café Noël⁩” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “⁨Café Noël⁩” (deadbeef05…cafebabe)"
     }
   ],
   "actionCases": [
@@ -2137,7 +2235,13 @@
             "standard": "LRC-721",
             "isNft": true
           }
-        }
+        },
+        "tokensIn": [
+          {
+            "tokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+            "value": "1"
+          }
+        ]
       },
       "expectedActionTitle": "Lock funds in a contract",
       "expectedContractDetailLabel": "NftAuctionLc2.bid()",
@@ -2769,6 +2873,12 @@
               ]
             ],
             "burn": true
+          }
+        ],
+        "tokensIn": [
+          {
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+            "value": "4000000"
           }
         ]
       },
@@ -3559,6 +3669,73 @@
         {
           "label": "Paid out after the last bid stood for",
           "value": "9 minutes"
+        }
+      ]
+    },
+    {
+      "name": "own_coin_destroyed_beside_its_change",
+      "input": {
+        "contractName": "MetadataFungibleToken",
+        "methodName": "issue",
+        "executedWitnesses": [
+          {
+            "contract": "Unknown",
+            "methodName": "run",
+            "root": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-40000",
+        "feeAtoms": "40000",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [
+          {
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+            "deltaAtoms": "-600000"
+          }
+        ],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "02385f56a10000000000000000000000000000000000000000000000f6e8be59": {
+            "name": "Walk Token",
+            "symbol": "WK",
+            "decimals": 4,
+            "standard": "LRC-20"
+          }
+        },
+        "txOutputs": [
+          {
+            "index": 0,
+            "value": "400000",
+            "branches": [
+              "1111111111111111111111111111111111111111111111111111111111111111"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ],
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59"
+          }
+        ],
+        "tokensIn": [
+          {
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+            "value": "1000000"
+          }
+        ]
+      },
+      "expectedActionTitle": "Approve contract transaction",
+      "expectedContractDetailLabel": "Unknown.run()",
+      "expectedTerms": [
+        {
+          "label": "Destroyed for ever",
+          "value": "60 WK (02385f56a1…f6e8be59)",
+          "warning": true
         }
       ]
     }

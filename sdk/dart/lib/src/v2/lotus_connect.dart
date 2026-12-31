@@ -1569,12 +1569,34 @@ final RegExp _sentenceLabelPattern = RegExp(
 final RegExp _printableAsciiPattern = RegExp(r'^[\x20-\x7e]*$');
 final RegExp _endsWithNumberPattern = RegExp(r'#\d+$');
 
+// Two single quotes look like a double one, and so does a mark that stands alone.
+final RegExp _quoteLikePattern = RegExp(
+  r'(?:[\u0022\u0027\u0060\u00ab\u00b4\u00bb\u02b9-\u02bf\u02c8\u02ca\u02cb\u02dd\u02ee\u02f4-\u02f6\u0374\u0384\u055a\u05f3\u05f4\u07f4\u07f5\u2018-\u201f\u2032-\u2037\u2039\u203a\u2057\u275b-\u275e\u2e42\u3003\u300c-\u300f\u301d-\u301f\ua78b\ua78c\ufe41-\ufe44\uff02\uff07\uff40\uff62\uff63\u{1f676}-\u{1f678}]\p{M}*)+',
+  unicode: true,
+);
+final RegExp _loneMarkPattern = RegExp(r'(^|[\s\u2800])\p{M}+', unicode: true);
+
+String _withoutQuotes(String name) => name
+    .replaceAllMapped(_loneMarkPattern, (m) => m[1]!)
+    .replaceAll(_quoteLikePattern, "'");
+
+/// Words of a stranger in quotes. A quote inside them would end the wallet's own:
+/// `Buy 1 “Art #1” (forged ID) + 900 XPI “gift” (ID)`. So it becomes `'`.
+String quoteForeignName(String name) {
+  final label = _withoutQuotes(name);
+  // The isolates keep right-to-left letters from moving the numbers next to the name.
+  return _printableAsciiPattern.hasMatch(label)
+      ? '“$label”'
+      : '“\u2068$label\u2069”';
+}
+
 bool _isNftMetadata(VerifiedTokenMetadata? metadata) =>
     metadata != null && (metadata.isNft || metadata.standard == 'LRC-721');
 
 /// A token name that is safe inside a sentence. One plain word stays as it is. Any other
-/// name is put in quotes, with the token ID behind it.
-String disambiguateTokenLabel(String label, String tokenId) {
+/// name is put in quotes, with the token ID behind it. Quotes inside the name become `'`.
+String disambiguateTokenLabel(String name, String tokenId) {
+  final label = _withoutQuotes(name);
   final shortId = shortTokenIdLabel(tokenId);
   if (isNativeCurrencyLookalike(label)) return '$label ($shortId)';
   if (_plainLabelPattern.hasMatch(label) &&
@@ -1583,10 +1605,7 @@ String disambiguateTokenLabel(String label, String tokenId) {
       !_sentenceLabelPattern.hasMatch(label)) {
     return label;
   }
-  // The isolates keep right-to-left letters from moving the numbers next to the name.
-  return _printableAsciiPattern.hasMatch(label)
-      ? '“$label” ($shortId)'
-      : '“\u2068$label\u2069” ($shortId)';
+  return '${quoteForeignName(label)} ($shortId)';
 }
 
 /// Plain-English token quantity using verified metadata, never guessing decimals.
@@ -2653,6 +2672,8 @@ List<ContractCallTerm> deriveContractCallTerms({
   List<({String tokenId, BigInt value})> lockedInContractTokens = const [],
   List<ContractCallOutputSummary> txOutputs =
       const <ContractCallOutputSummary>[],
+  // The tokens of every input, of contracts and of the user.
+  List<({String? tokenId, BigInt value})> tokensIn = const [],
   required bool Function(String rootHex) ownsRoot,
   required bool Function(String pubkeyHex) ownsPubKey,
   BigInt? thirdPartyNativeOutAtoms,
@@ -2936,23 +2957,9 @@ List<ContractCallTerm> deriveContractCallTerms({
   // What is burned, or goes in and does not come out, is gone for ever.
   if (txOutputs.isNotEmpty) {
     final burned = txOutputs.where((o) => o.burn);
-    final seenInputs = <int>{};
-    final atomsIn = sumTokens([
-      for (final w in executedWitnesses)
-        if (w.coinTokenId != null &&
-            w.coinValue != null &&
-            w.inputIndex != null &&
-            seenInputs.add(w.inputIndex!))
-          (tokenId: w.coinTokenId, value: w.coinValue!),
-    ]);
-    for (final d in tokenDeltas) {
-      if (d.deltaAtoms.isNegative) {
-        atomsIn.putIfAbsent(d.tokenId.toLowerCase(), () => -d.deltaAtoms);
-      }
-    }
     final atomsOut = tokensOf(txOutputs);
     final destroyed = tokensOf(burned);
-    for (final MapEntry(key: id, value: atoms) in atomsIn.entries) {
+    for (final MapEntry(key: id, value: atoms) in sumTokens(tokensIn).entries) {
       final missing = atoms - (atomsOut[id] ?? BigInt.zero);
       if (missing > BigInt.zero) {
         destroyed[id] = (destroyed[id] ?? BigInt.zero) + missing;
