@@ -435,6 +435,10 @@ EXPLORER_NETWORKS=mainnet,testnet
   payments; the page of an `xpi1p…` address names its `xpi1q…` form
   ([src/address-codec.ts](src/address-codec.ts), [addresses](../docs/lotus/addresses.md)).
   An output with several branches, a token, state or a burn shows its branch root.
+- An address page's totals count what is in a block. Under them it says what the
+  waiting transactions will change: outputs they create and coins they spend, so
+  change that returns to the address is one new output. The node lists all of an
+  address's waiting outputs on the first page of `/branches/outputs`.
 - Address watches are offered on every pinned network. The address prefix
   (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
   (`native_address_hrp`), written into the page as `data-watch-hrp`; there is

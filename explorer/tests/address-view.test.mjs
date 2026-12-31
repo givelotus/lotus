@@ -159,6 +159,8 @@ test('addressHistory and renderAddressView compute balance, UTXOs, pending delta
   assert.equal(history.utxoCount, 1);
   assert.equal(history.pendingDelta, 1_500_000n);
   assert.equal(history.pendingCount, 1);
+  assert.equal(history.pendingReceived, 1_500_000n);
+  assert.equal(history.pendingUtxos, 1);
   assert.equal(history.truncated, false);
   assert.equal(history.events.length, 4);
   assert.equal(history.events[0].txid, txPending);
@@ -194,4 +196,21 @@ test('addressHistory and renderAddressView compute balance, UTXOs, pending delta
   assert.match(rows[1].textContent, /− 10 tXPI/);
   assert.match(rows[1].textContent, /Block 110/);
   assert.equal(rows[1].querySelector('a.id-pill').getAttribute('href'), '#/transactions/by-id/' + txSpend);
+});
+
+test('addressHistory counts waiting spends of coins on later pages, and every waiting output of the first', async () => {
+  const waiting = Array.from({ length: 70 }, (_, i) => ({ record: makeOutput({ txid: txPending, out_idx: String(i), value: '1', creation: null, tx_status: 'unconfirmed' }) }));
+  const spent = { record: makeOutput({ unconfirmed_spend: { txid: txSpend, input_index: '0', tx_status: 'unconfirmed' } }) };
+  const fakeClient = {
+    async request(_route, _signal, _token, body) {
+      return makeEnvelope(body.cursor
+        ? { items: [spent], unconfirmed_items: [], exhausted: true, next_cursor: null }
+        : { items: [{ record: makeOutput({ txid: txIn2 }) }], unconfirmed_items: waiting, exhausted: false, next_cursor: 'next' });
+    },
+  };
+  const history = await addressHistory(new PinnedView(fakeClient, new AbortController().signal), branchRoot);
+  assert.equal(history.utxoCount, 2);
+  assert.equal(history.pendingUtxos, 69);
+  assert.equal(history.pendingReceived, 70n);
+  assert.equal(history.pendingDelta, 70n - 25_000_000n);
 });
