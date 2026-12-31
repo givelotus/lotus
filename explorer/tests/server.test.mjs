@@ -336,7 +336,9 @@ test('pinned proxy enforces generated binding and operator checkpoint on data re
     const url = String(output).match(/http:\/\/127\.0\.0\.1:\d+/)[0];
     const status = async path => (await fetch(url + path)).status;
     const index = await fetch(url);
-    assert.match(index.headers.get('content-security-policy'), /connect-src 'self';/);
+    const csp = index.headers.get('content-security-policy');
+    assert.match(csp, /connect-src 'self' https:\/\/cloudflareinsights\.com;/);
+    assert.match(csp, /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/);
     const html = await index.text();
     assert.match(html, /<form id="connect" hidden>/);
     assert.match(html, /PRIVATE REGTEST · LOTUS · TEST FUNDS ONLY/);
