@@ -3043,8 +3043,8 @@ export async function refundExpiredResponderSwaps(options = {}) {
   return refunded;
 }
 
-/** For each ledger the swaps that the user approved a lock for, by their id, until the request is over. */
-const answersOnTheWay = new WeakMap();
+/** Another window saved a swap that changes what the user agreed to. Nothing was sent: Vase looks again. */
+const ANSWER_IS_OLD = new Error('What the user agreed to is not true any more.');
 
 /**
  * Handle `browser-connect/1` cross-chain swap RPC requests.
@@ -3080,7 +3080,6 @@ export async function handleCrossChainRpcRequest(
   } = {},
 ) {
   const id = extractRequestId(request);
-  let endAnswer = () => {};
   try {
     if (signal?.aborted) {
       return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
@@ -3437,15 +3436,9 @@ export async function handleCrossChainRpcRequest(
       let checkTheirLock = null;
       let clockLagSeconds;
       let counterpartyTerms = null;
-      // The answers that the user gave already, and that are not in the ledger yet: the wallet signs them.
-      const answers = answersOnTheWay.get(storage ?? globalThis) ?? new Map();
-      answersOnTheWay.set(storage ?? globalThis, answers);
       /** The other swaps in which coins of the user are in a lock for this secret. It opens all of them at once. */
-      const sameSecretSwaps = () => {
-        const locked = listAllSwaps({ storage }).filter(hasOwnLock).map((swap) => [swap.swapId, swap]);
-        return [...new Map([...answers, ...locked]).values()]
-          .filter((swap) => swap.swapId !== swapId && swap.state !== 'refunded' && swap.hashLockHex === hashLockHex);
-      };
+      const sameSecretSwaps = () => listAllSwaps({ storage })
+        .filter((swap) => hasOwnLock(swap) && swap.swapId !== swapId && swap.state !== 'refunded' && swap.hashLockHex === hashLockHex);
       const isPaidBy = (swap, lock) => swapClaims(swap).some((claim) => isSameLock(claim.counterparty, lock));
       if (!isInitiator) {
         counterpartyTerms = normalizeCounterpartyTerms(rawCounterparty);
@@ -3562,31 +3555,52 @@ export async function handleCrossChainRpcRequest(
         vout: verifiedCounterparty?.utxo?.vout ?? counterpartyTerms.vout ?? 0,
       });
       let theirLock = readTheirLock();
-      const approveLock = async (details) => {
-        // What the user locked for this secret already, unless Vase knows that another lock of the other side pays for it.
-        // It knows none for a swap that the user started, before they claim: the lock of this question can be the only one.
-        const readLocked = () => sameSecretSwaps()
-          .filter((swap) => !theirLock || swapClaims(swap).length === 0 || isPaidBy(swap, theirLock))
-          .map((swap) => formatChainAtoms(swap.lockChain, swap.amountAtoms)).join(' and ');
-        let alreadyLocked;
-        let shownLag;
-        // Another question for the same secret can be open at the same time. When its answer came first, this one asks again.
-        // It also does when a chain fell behind while the question was open.
-        do {
-          alreadyLocked = readLocked();
-          shownLag = clockLagSeconds;
-          await requireCrossChainApproval({ ...details, ...(alreadyLocked && { alreadyLocked }), ...(shownLag && { clockLagSeconds: shownLag }) });
-          // The question can have been open for hours, and the other side can have their coins back by now.
-          await checkTheirLock?.();
-          theirLock = readTheirLock();
-          // The user can have answered another question about this swap meanwhile: its secret can be public by now.
-          const now = getSwapRecord(swapId, { storage });
-          if (answers.has(swapId) || (now && (!isInitiator || now.state !== 'created' || now.lockTxid))) {
-            throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
+      // What the user locked for this secret already, unless Vase knows that another lock of the other side pays for it.
+      // It knows none for a swap that the user started, before they claim: the lock of this question can be the only one.
+      const readLocked = () => sameSecretSwaps()
+        .filter((swap) => !theirLock || swapClaims(swap).length === 0 || isPaidBy(swap, theirLock))
+        .map((swap) => formatChainAtoms(swap.lockChain, swap.amountAtoms)).join(' and ');
+      let feeSats; // of a lock on a foreign chain
+      let agreed = null; // what the user read and said yes to
+      const isStillAgreed = () => agreed !== null && readLocked() === agreed.alreadyLocked
+        && !(clockLagSeconds && !agreed.clockLagSeconds) && !(feeSats > agreed.feeSats);
+      // The user can have answered another question about this swap meanwhile: its secret can be public by now.
+      const assertUnused = () => {
+        const now = getSwapRecord(swapId, { storage });
+        if (now && (!isInitiator || now.state !== 'created' || now.lockTxid)) {
+          throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
+        }
+      };
+      const assertAgreed = () => {
+        assertUnused();
+        if (!isStillAgreed()) throw ANSWER_IS_OLD;
+      };
+      // The question can have been open for hours, and the other side can have their coins back by now.
+      const lookAgain = async () => {
+        await checkTheirLock?.();
+        theirLock = readTheirLock();
+        assertUnused();
+      };
+      /**
+       * Asks the user, and makes the lock with `send`. Every question of a site has a window of its own, and windows share
+       * only the ledger. So `send` calls `assertAgreed` when it saves the lock, just before the lock goes out. When another
+       * answer came first, Vase looks again, and asks again when the user must know more.
+       */
+      const lockWhenAgreed = async (readDetails, send) => {
+        for (;;) {
+          while (!isStillAgreed()) {
+            agreed = { alreadyLocked: readLocked(), clockLagSeconds, feeSats };
+            const { alreadyLocked } = agreed;
+            await requireCrossChainApproval({ ...readDetails(), ...(alreadyLocked && { alreadyLocked }), ...(clockLagSeconds && { clockLagSeconds }) });
+            await lookAgain();
           }
-        } while (readLocked() !== alreadyLocked || (clockLagSeconds && !shownLag));
-        answers.set(swapId, { swapId, hashLockHex, lockChain: chain, amountAtoms, counterparty: theirLock });
-        endAnswer = () => answers.delete(swapId);
+          try {
+            return await send();
+          } catch (reason) {
+            if (reason !== ANSWER_IS_OLD) throw reason;
+          }
+          await lookAgain();
+        }
       };
 
       /** Before a lock goes out: what it needs that is in no block yet. See `takeBackLockThatNeverCame`. */
@@ -3755,7 +3769,7 @@ export async function handleCrossChainRpcRequest(
         // Lotus coins expire. The user must know it when the time of the refund comes after that.
         const safeUntil = lotusChronik ? lotusCoinSafeUntil(await readLotusTipInfo(lotusChronik)) : null;
 
-        await approveLock({
+        const readDetails = () => ({
           kind: 'lock',
           method,
           role: isInitiator ? 'initiator' : 'responder',
@@ -3782,6 +3796,7 @@ export async function handleCrossChainRpcRequest(
         const onSigned = async (signed) => {
           const signedVout = signed?.vout ?? 0;
           const lockInputs = wallet?.swapLockInputs?.(signed.txid);
+          assertAgreed();
           persistLockRecord({
             lockTxid: signed.txid,
             lockVout: signedVout,
@@ -3798,51 +3813,53 @@ export async function handleCrossChainRpcRequest(
           });
         };
 
-        if (typeof lotusHtlcHandler?.createLock === 'function') {
-          const res = await lotusHtlcHandler.createLock(
-            {
-              swapId,
-              terms: { ...terms, hashLockHex, amountAtoms: amountAtoms.toString(), refundTimeUnix },
-              compiled,
+        await lockWhenAgreed(readDetails, async () => {
+          if (typeof lotusHtlcHandler?.createLock === 'function') {
+            const res = await lotusHtlcHandler.createLock(
+              {
+                swapId,
+                terms: { ...terms, hashLockHex, amountAtoms: amountAtoms.toString(), refundTimeUnix },
+                compiled,
+                broadcast: shouldBroadcast,
+                onSigned,
+              },
+              { seed, storage, wallet, chronik: lotusChronik },
+            );
+            txid = res.txid;
+            vout = res.vout ?? 0;
+            lockId = res.lockId ?? `${txid}:${vout}`;
+            broadcasted = Boolean(res.broadcasted);
+            if (!persistedBeforeBroadcast) {
+              persistLockRecord({
+                lockTxid: txid,
+                lockVout: vout,
+                lockId,
+                lockAddressOrRoot: compiled.root,
+                scriptHex: undefined,
+              });
+            }
+          } else {
+            const sent = await wallet.sendOutputs({
+              outputs: [{ kind: 'spendable', value: amountAtoms, root: compiled.root }],
               broadcast: shouldBroadcast,
+              memoLabel: `htlc:${swapId}`,
               onSigned,
-            },
-            { seed, storage, wallet, chronik: lotusChronik },
-          );
-          txid = res.txid;
-          vout = res.vout ?? 0;
-          lockId = res.lockId ?? `${txid}:${vout}`;
-          broadcasted = Boolean(res.broadcasted);
-          if (!persistedBeforeBroadcast) {
-            persistLockRecord({
-              lockTxid: txid,
-              lockVout: vout,
-              lockId,
-              lockAddressOrRoot: compiled.root,
-              scriptHex: undefined,
             });
+            txid = sent.txid;
+            vout = 0;
+            lockId = `${txid}:0`;
+            broadcasted = Boolean(sent.broadcast);
+            if (!persistedBeforeBroadcast) {
+              persistLockRecord({
+                lockTxid: txid,
+                lockVout: vout,
+                lockId,
+                lockAddressOrRoot: compiled.root,
+                scriptHex: undefined,
+              });
+            }
           }
-        } else {
-          const sent = await wallet.sendOutputs({
-            outputs: [{ kind: 'spendable', value: amountAtoms, root: compiled.root }],
-            broadcast: shouldBroadcast,
-            memoLabel: `htlc:${swapId}`,
-            onSigned,
-          });
-          txid = sent.txid;
-          vout = 0;
-          lockId = `${txid}:0`;
-          broadcasted = Boolean(sent.broadcast);
-          if (!persistedBeforeBroadcast) {
-            persistLockRecord({
-              lockTxid: txid,
-              lockVout: vout,
-              lockId,
-              lockAddressOrRoot: compiled.root,
-              scriptHex: undefined,
-            });
-          }
-        }
+        });
       } else {
         // Foreign Bitcoin-family chain: script comes strictly from SDK `buildBitcoinFamilyHtlcScript`.
         const htlc = deriveHtlcContract({
@@ -3858,8 +3875,20 @@ export async function handleCrossChainRpcRequest(
 
         // Always fetch funding UTXOs and fee rate from the wallet's OWN connection (ignore page-supplied UTXOs & fees).
         const client = makeForeignClient(chain);
-        const utxos = await client.getFundingUtxos(localKey.address, amountAtoms);
-        if (!Array.isArray(utxos) || utxos.length === 0) {
+        const readCoins = () => client.getFundingUtxos(localKey.address, amountAtoms);
+        // A lock that another window just saved has not reached the server yet: its coins are the last choice.
+        const planLock = (coins) => {
+          const locked = new Set(listAllSwaps({ storage }).filter((swap) => swap.lockChain === chain).flatMap((swap) => Object.keys(swap.lockInputs ?? {})));
+          const free = coins.filter((u) => !locked.has(`${u.txid}:${u.vout}`));
+          const plan = (utxos) => ({ utxos, ...planHtlcLock({ chain, network: walletNetwork, utxos, amountSats: amountAtoms, feeRateSatPerVbyte }) });
+          try {
+            return plan(free);
+          } catch {
+            return plan(coins);
+          }
+        };
+        const coins = await readCoins();
+        if (!Array.isArray(coins) || coins.length === 0) {
           return errorResponse(
             id,
             new WalletConnectError(
@@ -3870,9 +3899,9 @@ export async function handleCrossChainRpcRequest(
           );
         }
         const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
-        const { feeSats } = planHtlcLock({ chain, network: walletNetwork, utxos, amountSats: amountAtoms, feeRateSatPerVbyte });
+        ({ feeSats } = planLock(coins));
 
-        await approveLock({
+        const readDetails = () => ({
           kind: 'lock',
           method,
           role: isInitiator ? 'initiator' : 'responder',
@@ -3894,38 +3923,45 @@ export async function handleCrossChainRpcRequest(
           broadcast: shouldBroadcast,
         });
 
-        const signed = buildAndSignHtlcLockTx({
-          chain,
-          network: walletNetwork,
-          utxos,
-          htlcContract: htlc,
-          amountSats: amountAtoms,
-          senderSecretKey: localKey.secretKey,
-          changeAddress: localKey.address,
-          feeRateSatPerVbyte,
+        await lockWhenAgreed(readDetails, async () => {
+          // The coins of before the question can be spent by now.
+          const coinsNow = await readCoins();
+          const { utxos, feeSats: feeNow } = planLock(coinsNow);
+          feeSats = feeNow;
+          const signed = buildAndSignHtlcLockTx({
+            chain,
+            network: walletNetwork,
+            utxos,
+            htlcContract: htlc,
+            amountSats: amountAtoms,
+            senderSecretKey: localKey.secretKey,
+            changeAddress: localKey.address,
+            feeRateSatPerVbyte,
+          });
+          txid = signed.txid;
+          vout = signed.vout ?? 0;
+          lockId = `${txid}:${vout}`;
+          // Persist full swap record (with txid and all terms) BEFORE broadcasting!
+          assertAgreed();
+          persistLockRecord({
+            lockTxid: txid,
+            lockVout: vout,
+            lockId,
+            lockAddressOrRoot,
+            scriptHex,
+            lockInputs: signed.lockInputs,
+          });
+          const isWaiting = new Set(utxos.filter((u) => !u.confirmed).map((u) => `${u.txid}:${u.vout}`));
+          await saveLockParents(
+            Object.keys(signed.lockInputs).filter((coin) => isWaiting.has(coin)),
+            async ({ txid: parent }) => (await client.readWaitingTx(parent))?.inputs,
+          );
+          if (shouldBroadcast) {
+            // The txid is the one we signed, whatever the server answers.
+            await client.broadcastTx(signed.rawTxHex);
+            broadcasted = true;
+          }
         });
-        txid = signed.txid;
-        vout = signed.vout ?? 0;
-        lockId = `${txid}:${vout}`;
-        // Persist full swap record (with txid and all terms) BEFORE broadcasting!
-        persistLockRecord({
-          lockTxid: txid,
-          lockVout: vout,
-          lockId,
-          lockAddressOrRoot,
-          scriptHex,
-          lockInputs: signed.lockInputs,
-        });
-        const isWaiting = new Set(utxos.filter((u) => !u.confirmed).map((u) => `${u.txid}:${u.vout}`));
-        await saveLockParents(
-          Object.keys(signed.lockInputs).filter((coin) => isWaiting.has(coin)),
-          async ({ txid: parent }) => (await client.readWaitingTx(parent))?.inputs,
-        );
-        if (shouldBroadcast) {
-          // The txid is the one we signed, whatever the server answers.
-          await client.broadcastTx(signed.rawTxHex);
-          broadcasted = true;
-        }
       }
 
       return successResponse(id, {
@@ -4863,8 +4899,6 @@ export async function handleCrossChainRpcRequest(
         ? error.message.trim()
         : 'Cross-chain swap request failed.';
     return errorResponse(id, new WalletConnectError('invalid_request', msg), walletName);
-  } finally {
-    endAnswer();
   }
 }
 

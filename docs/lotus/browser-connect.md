@@ -545,6 +545,9 @@ transactions that the two wallets build, sign and broadcast.
   locks, the responder's wallet compares the two real clocks and warns the user
   when `T_B` plus the difference is after the end of the responder's claim window.
   It checks the lock and the clocks again after the user has approved.
+  A site can have several requests open, each in a wallet window of its own. Just
+  before a lock goes out, the wallet compares its saved swaps with what the user
+  approved, and asks again when another window locked coins for the same secret.
 - **Vectors.** `@givelotus/browser-connect/vectors/htlc.json` holds the rule's
   vectors: 31-, 32- and 33-byte preimages, margins, deadlines and the
   Bitcoin-family script. The SDK's tests check them, and a regtest bitcoind

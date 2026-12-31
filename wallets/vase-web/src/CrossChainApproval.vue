@@ -21,7 +21,7 @@ const props = defineProps({
   coinSafeUntilUnix: { type: Number, default: null },
   // What it costs now to take these coins back: see `costOf` in cross-chain-rpc.js. `counterparty.claimCost` is the same for the other coins.
   refundCost: { type: Object, default: null },
-  // What the user locked for the same secret in other swaps: see `approveLock` in cross-chain-rpc.js.
+  // What the user locked for the same secret in other swaps: see `lockWhenAgreed` in cross-chain-rpc.js.
   alreadyLocked: { type: String, default: '' },
   // How far the clock of our chain is behind that of the other one, when that is too much for this swap: see `checkTheirLock` there.
   clockLagSeconds: { type: Number, default: null },
