@@ -142,6 +142,118 @@
       "expectedPlain": "5 ХРІ (deadbeef04…cafebabe)",
       "expectedPositiveDelta": "+5 ХРІ (deadbeef04…cafebabe)",
       "expectedNegativeDelta": "-5 ХРІ (deadbeef04…cafebabe)"
+    },
+    {
+      "name": "xpi_with_invisible_character",
+      "atoms": "5000000",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "x",
+        "symbol": "XPI️",
+        "decimals": 6
+      },
+      "isNftContext": false,
+      "expectedPlain": "5 “⁨XPI️⁩” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+5 “⁨XPI️⁩” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-5 “⁨XPI️⁩” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "xpi_in_bold_letters",
+      "atoms": "5000000",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "x",
+        "symbol": "𝐗𝐏𝐈",
+        "decimals": 6
+      },
+      "isNftContext": false,
+      "expectedPlain": "5 “⁨𝐗𝐏𝐈⁩” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+5 “⁨𝐗𝐏𝐈⁩” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-5 “⁨𝐗𝐏𝐈⁩” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_starts_with_digits",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "000 WK",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “000 WK” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “000 WK” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “000 WK” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_is_a_multiplier",
+      "atoms": "40000000",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "x",
+        "symbol": "K",
+        "decimals": 6
+      },
+      "isNftContext": false,
+      "expectedPlain": "40 “K” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+40 “K” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-40 “K” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "name_contains_an_amount",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Art #1 for 900 XPI",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “Art #1 for 900 XPI” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “Art #1 for 900 XPI” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “Art #1 for 900 XPI” (deadbeef05…cafebabe)"
+    },
+    {
+      "name": "plain_name_with_number_sign",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Lotus Blossom #12",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 Lotus Blossom #12",
+      "expectedPositiveDelta": "+1 Lotus Blossom #12",
+      "expectedNegativeDelta": "-1 Lotus Blossom #12"
+    },
+    {
+      "name": "plain_name_with_xpl_inside",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "Explorer",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 Explorer",
+      "expectedPositiveDelta": "+1 Explorer",
+      "expectedNegativeDelta": "-1 Explorer"
+    },
+    {
+      "name": "right_to_left_name",
+      "atoms": "1",
+      "tokenId": "deadbeef050000000000000000000000000000000000000000000000cafebabe",
+      "metadata": {
+        "name": "שלום",
+        "standard": "LRC-721",
+        "decimals": 0
+      },
+      "isNftContext": false,
+      "expectedPlain": "1 “⁨שלום⁩” (deadbeef05…cafebabe)",
+      "expectedPositiveDelta": "+1 “⁨שלום⁩” (deadbeef05…cafebabe)",
+      "expectedNegativeDelta": "-1 “⁨שלום⁩” (deadbeef05…cafebabe)"
     }
   ],
   "actionCases": [
@@ -237,7 +349,25 @@
         }
       },
       "expectedActionTitle": "Put 1 Art #1 up for auction",
-      "expectedContractDetailLabel": "NftAuctionLc2 (funding)"
+      "expectedContractDetailLabel": "NftAuctionLc2 (funding)",
+      "expectedTerms": [
+        {
+          "label": "Lowest price you may get",
+          "value": "5 XPI"
+        },
+        {
+          "label": "Bids from",
+          "value": "2023-11-14 22:13 UTC"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        }
+      ]
     },
     {
       "name": "auction_list_fund_with_verified_nft_v2_a2",
@@ -331,7 +461,25 @@
         }
       },
       "expectedActionTitle": "Put 1 Art #1 up for auction",
-      "expectedContractDetailLabel": "NftAuctionLc2 (funding)"
+      "expectedContractDetailLabel": "NftAuctionLc2 (funding)",
+      "expectedTerms": [
+        {
+          "label": "Lowest price you may get",
+          "value": "5 XPI"
+        },
+        {
+          "label": "Bids from",
+          "value": "2023-11-14 22:13 UTC"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        }
+      ]
     },
     {
       "name": "offer_make_fund_xpi",
@@ -394,7 +542,17 @@
         "tokenMetadataById": {}
       },
       "expectedActionTitle": "Lock 2 XPI in an offer",
-      "expectedContractDetailLabel": "IndexedLimitOrder (funding)"
+      "expectedContractDetailLabel": "IndexedLimitOrder (funding)",
+      "expectedTerms": [
+        {
+          "label": "You get when all of it is taken",
+          "value": "1 units of 8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "ID of the token you get",
+          "value": "8164f67a16…c46b1aa5"
+        }
+      ]
     },
     {
       "name": "fungible_wk_buy_order_not_called_offer_W5",
@@ -464,7 +622,17 @@
         }
       },
       "expectedActionTitle": "Lock 2 XPI in a buy order",
-      "expectedContractDetailLabel": "IndexedLimitOrder (funding)"
+      "expectedContractDetailLabel": "IndexedLimitOrder (funding)",
+      "expectedTerms": [
+        {
+          "label": "You get when all of it is taken",
+          "value": "0.0001 WK"
+        },
+        {
+          "label": "ID of the token you get",
+          "value": "02385f56a1…f6e8be59"
+        }
+      ]
     },
     {
       "name": "limit_order_partial_fill_buy_wk",
@@ -526,7 +694,8 @@
         }
       },
       "expectedActionTitle": "Buy 40 WK for 4 XPI",
-      "expectedContractDetailLabel": "IndexedLimitOrder.fill()"
+      "expectedContractDetailLabel": "IndexedLimitOrder.fill()",
+      "expectedTerms": []
     },
     {
       "name": "unknown_contract_fund_fallback",
@@ -564,7 +733,8 @@
         "tokenMetadataById": {}
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "FlappyPot (funding)"
+      "expectedContractDetailLabel": "FlappyPot (funding)",
+      "expectedTerms": []
     },
     {
       "name": "honest_auction_first_bid",
@@ -673,7 +843,21 @@
         }
       },
       "expectedActionTitle": "Bid 6 XPI on Art #1",
-      "expectedContractDetailLabel": "NftAuctionLc2.bid()"
+      "expectedContractDetailLabel": "NftAuctionLc2.bid()",
+      "expectedTerms": [
+        {
+          "label": "NFT ID",
+          "value": "8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        }
+      ]
     },
     {
       "name": "honest_auction_self_outbid_raises_bid_to_8_xpi",
@@ -832,7 +1016,21 @@
         }
       },
       "expectedActionTitle": "Bid 8 XPI on Art #1",
-      "expectedContractDetailLabel": "NftAuctionLc2.bid(), release_bid()"
+      "expectedContractDetailLabel": "NftAuctionLc2.bid(), release_bid()",
+      "expectedTerms": [
+        {
+          "label": "NFT ID",
+          "value": "8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        }
+      ]
     },
     {
       "name": "hostile_auction_bid_with_extra_drain_falls_back",
@@ -953,7 +1151,21 @@
         }
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "NftAuctionLc2.bid()"
+      "expectedContractDetailLabel": "NftAuctionLc2.bid()",
+      "expectedTerms": [
+        {
+          "label": "NFT ID",
+          "value": "8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        }
+      ]
     },
     {
       "name": "attack_W1_foreign_maker_offer_falls_back",
@@ -1024,7 +1236,8 @@
         }
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "IndexedLimitOrder (funding)"
+      "expectedContractDetailLabel": "IndexedLimitOrder (funding)",
+      "expectedTerms": []
     },
     {
       "name": "attack_W2_foreign_seller_auction_falls_back",
@@ -1118,7 +1331,8 @@
         }
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "NftAuctionLc2 (funding)"
+      "expectedContractDetailLabel": "NftAuctionLc2 (funding)",
+      "expectedTerms": []
     },
     {
       "name": "attack_M2_placeholder_scripts_auction_falls_back",
@@ -1212,7 +1426,8 @@
         }
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "NftAuctionLc2 (funding)"
+      "expectedContractDetailLabel": "NftAuctionLc2 (funding)",
+      "expectedTerms": []
     },
     {
       "name": "attack_W3_bid_with_foreign_new_bidder_falls_back",
@@ -1321,7 +1536,21 @@
         }
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "NftAuctionLc2.bid()"
+      "expectedContractDetailLabel": "NftAuctionLc2.bid()",
+      "expectedTerms": [
+        {
+          "label": "NFT ID",
+          "value": "8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        }
+      ]
     },
     {
       "name": "attack_W7_M4_list_two_wk_in_auction_falls_back",
@@ -1414,7 +1643,8 @@
         }
       },
       "expectedActionTitle": "Lock funds in a contract",
-      "expectedContractDetailLabel": "NftAuctionLc2 (funding)"
+      "expectedContractDetailLabel": "NftAuctionLc2 (funding)",
+      "expectedTerms": []
     },
     {
       "name": "attack_W5_mixed_bid_and_cancel_never_says_buy",
@@ -1500,7 +1730,8 @@
         }
       },
       "expectedActionTitle": "Approve contract transaction",
-      "expectedContractDetailLabel": "NftAuctionLc2.bid(), cancel()"
+      "expectedContractDetailLabel": "NftAuctionLc2.bid(), cancel()",
+      "expectedTerms": []
     },
     {
       "name": "hostile_mint_with_extra_xpi_drain_falls_back",
@@ -1539,7 +1770,8 @@
         }
       },
       "expectedActionTitle": "Approve contract transaction",
-      "expectedContractDetailLabel": "MetadataFungibleToken.issue()"
+      "expectedContractDetailLabel": "MetadataFungibleToken.issue()",
+      "expectedTerms": []
     },
     {
       "name": "small_price_sell_in_cofund_below_fee",
@@ -1602,7 +1834,8 @@
         }
       },
       "expectedActionTitle": "Sell 1 Art #1 for 0.03 XPI",
-      "expectedContractDetailLabel": "IndexedLimitOrder.fill()"
+      "expectedContractDetailLabel": "IndexedLimitOrder.fill()",
+      "expectedTerms": []
     },
     {
       "name": "offer_cancel_reclaim_xpi",
@@ -1653,7 +1886,205 @@
         "tokenMetadataById": {}
       },
       "expectedActionTitle": "Cancel offer and reclaim 2 XPI",
-      "expectedContractDetailLabel": "IndexedLimitOrder.cancel()"
+      "expectedContractDetailLabel": "IndexedLimitOrder.cancel()",
+      "expectedTerms": []
+    },
+    {
+      "name": "cancel_of_unknown_call_that_drops_the_nft",
+      "input": {
+        "contractName": "NftAuctionLc2",
+        "methodName": "bid",
+        "executedWitnesses": [
+          {
+            "contract": "NftAuctionLc2",
+            "root": "3e78c6c969ba0eaafb8836216d496654db01b0bf3be161f397d396382c354830",
+            "methods": [
+              "bid",
+              "dutch_buy",
+              "settle",
+              "cancel",
+              "release_bid"
+            ],
+            "methodScripts": {
+              "bid": "10000000000000000000000000000000000092d00092208164f67a160000000000000000000000000000000000000000000000c46b1aa500008a880010200000000000000000000000000000008a919c65d0d7208164f67a160000000000000000000000000000000000000000000000c46b1aa592d0d64eac65d0d64eab6510404b4c0000000000000000000000000000aa651040420f0000000000000000000000000000aa6510804255650000000000000000000000001000f15365000000000000000000000000aa6510010000000000000000000000000000004eac65100100000000000000000000000000000010ffff0000000000000000000000000000ab654f1000f15365000000000000000000000000f37a8c7b1020000000000000000000000000000000927a00008a880010200000000000000000000000000000008a919c657af2919c657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32919c65507d00ac6500c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a517d00ab61d0ee00008a880010200000000000000000000000000000008a927a4e924f7d10404b4c00000000000000000000000000ac6563d0ee527d5d8a527d4fc3927a4f924f7d10404b4c00000000000000000000000000ac654f7d527d1040420f000000000000000000000000009eac654ed14ea74ed700008a880010200000000000000000000000000000008a924ed6527d924ef2dd654fe200008a880010200000000000000000000000000000008a924fe1527d924fe051a14fa200924f517de965644f7d5d8a4f7d4fc300e2208164f67a160000000000000000000000000000000000000000000000c46b1aa59200e14eac6500e14eab6500f2ea6500ef4e7d9210290000000000000000000000000000004e8a4e558a8800528a4e4f8a884e7d208164f67a160000000000000000000000000000000000000000000000c46b1aa5884e7d517d88887a4eeb4e4e7e794e7e794e7e79654ee200008a880010200000000000000000000000000000008a924ee1517d924ee051a14fa200924ef2e9654eef00008a880010200000000000000000000000000000008a927979797979794e",
+              "dutch_buy": "10000000000000000000000000000000004e92d00092208164f67a160000000000000000000000000000000000000000000000c46b1aa500008a880010200000000000000000000000000000008a919c65d0d7208164f67a160000000000000000000000000000000000000000000000c46b1aa592d0d64eac65d0d64eab6510404b4c0000000000000000000000000000aa6510404b4c0000000000000000000000000010404b4c00000000000000000000000000ac6510804255650000000000000000000000001000f15365000000000000000000000000aa657a00008a880010200000000000000000000000000000008a919c657af2919c657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32919c65d0ee00008a880010200000000000000000000000000000008a9200c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4e924f507df34f7d1000f15365000000000000000000000000ac6510804255650000000000000000000000001000f153650000000000000000000000009f507d1000f153650000000000000000000000009f4e7dad10404b4c0000000000000000000000000010404b4c000000000000000000000000009f00e2208164f67a160000000000000000000000000000000000000000000000c46b1aa59200e051a14fa200922097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3200008a880010200000000000000000000000000000008a916100527de9656300e34f920000e42097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3292004ee4527d92002097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e86500527de8656400e14eac6500e14eab654ee200008a880010200000000000000000000000000000008a924ee051a14fa200924e202222222222222222222222222222222222222222222222222222222222222222e9654ee17a10404b4c00000000000000000000000000ac657a10404b4c00000000000000000000000000a96110404b4c000000000000000000000000004e7d9f517da04f7d517da0ab656364797979797979794e",
+              "settle": "1000000000000000000000000000000000009210010000000000000000000000000000004eac65100100000000000000000000000000000010ffff0000000000000000000000000000ab65d00092208164f67a160000000000000000000000000000000000000000000000c46b1aa500008a880010200000000000000000000000000000008a919c65d0d7208164f67a160000000000000000000000000000000000000000000000c46b1aa592d0d64eac65d0d64eab654e7d00aa65d0ee4f7d5d8a4f7d4fc3924f1080425565000000000000000000000000f34f1001000000000000000000000000000000f400c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4f924ed14ea74ed700008a880010200000000000000000000000000000008a924ed6507d924ef2dd6500e2208164f67a160000000000000000000000000000000000000000000000c46b1aa59200e051a14fa200922097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3200008a880010200000000000000000000000000000008a9161004f7de9656300e34f920000e42097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3292004ee44f7d92002097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e865004f7de8656400e14eac6500e14eab654ee200008a880010200000000000000000000000000000008a924ee1507d924ee051a14fa200924e202222222222222222222222222222222222222222222222222222222222222222e9657979794e",
+              "cancel": "d00092208164f67a160000000000000000000000000000000000000000000000c46b1aa500008a880010200000000000000000000000000000008a919c65d0d7208164f67a160000000000000000000000000000000000000000000000c46b1aa592d0d64eac65d0d64eab65d0ee00008a880010200000000000000000000000000000008a9200c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4e924e7d20c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5bc79794e",
+              "release_bid": "10000000000000000000000000000000000092d000919c65d0d700008a880010200000000000000000000000000000008a9200d14ea700d7208164f67a160000000000000000000000000000000000000000000000c46b1aa59200f2dd6500d2d0d29200d300924e"
+            },
+            "bindings": {
+              "seller_pubkey": "c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5",
+              "seller_payout": "2222222222222222222222222222222222222222222222222222222222222222",
+              "nft_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "nft_rules": "97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32",
+              "auction_kind": "0",
+              "start_price": "5000000",
+              "reserve_price": "5000000",
+              "min_increment": "1000000",
+              "start_time": "1700000000",
+              "end_time": "1700086400",
+              "settle_delay": "1"
+            },
+            "methodName": "bid",
+            "args": {
+              "prev_bid": "0",
+              "prev_bidder": "0000000000000000000000000000000000000000000000000000000000000000",
+              "new_bid": "6000000",
+              "new_bidder": "1111111111111111111111111111111111111111111111111111111111111111"
+            },
+            "inputIndex": 0,
+            "prevTxid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "prevIndex": 0,
+            "coinTokenId": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+            "coinValue": "1"
+          }
+        ],
+        "txOutputs": [
+          {
+            "index": 1,
+            "value": "6000000",
+            "branches": [
+              "3e78c6c969ba0eaafb8836216d496654db01b0bf3be161f397d396382c354830"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          }
+        ],
+        "walletOwnedRoots": [
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "walletOwnedPubKeys": [
+          "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-6330260",
+        "feeAtoms": "330260",
+        "contractContinuationAtoms": "6000000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "8164f67a160000000000000000000000000000000000000000000000c46b1aa5": {
+            "name": "Art #1",
+            "symbol": "ART1",
+            "decimals": 0,
+            "standard": "LRC-721",
+            "isNft": true
+          }
+        }
+      },
+      "expectedActionTitle": "Lock funds in a contract",
+      "expectedContractDetailLabel": "NftAuctionLc2.bid()",
+      "expectedTerms": [
+        {
+          "label": "NFT ID",
+          "value": "8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "Ends",
+          "value": "2023-11-15 22:13 UTC"
+        },
+        {
+          "label": "Paid out after the last bid stood for",
+          "value": "9 minutes"
+        },
+        {
+          "label": "Destroyed for ever",
+          "value": "1 Art #1 (8164f67a16…c46b1aa5)",
+          "warning": true
+        }
+      ]
+    },
+    {
+      "name": "offer_of_two_coins_shows_the_total",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "fill",
+        "contractRoot": "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+        "artifact": {
+          "contract": "IndexedLimitOrder",
+          "root": "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+          "methods": [
+            "fill",
+            "cancel"
+          ],
+          "methodScripts": {
+            "fill": "100100000000000000000000000000000000aa651080841e0000000000000000000000000000aa654f7d00aa654f7d1080841e00000000000000000000000000ac654f7dd0d6ab65d0d6507d9f7a00ab9c617a1080841e00000000000000000000000000ac634e64654f7d4fd0a0924e7d4fd0a04e9e924f7de2208164f67a160000000000000000000000000000000000000000000000c46b1aa5924f7de051a14fa200922097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3200008a880010200000000000000000000000000000008a91614f7de34e924f7de54e924f7d201111111111111111111111111111111111111111111111111111111111111111e965634f7de34f924f7d00e42097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32924f7d4ee4201111111111111111111111111111111111111111111111111111111111111111924f7d2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8654f7d201111111111111111111111111111111111111111111111111111111111111111e865644f7de11080841e00000000000000000000000000a0517d1001000000000000000000000000000000a0ac657a00aa614e7de2d0d7924e7de14e7d924e7de051a14fa200924e7df2ea656364797979794e",
+            "cancel": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e"
+          },
+          "bindings": {
+            "maker": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+            "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+            "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+            "quote_rules": "97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32",
+            "price_num": "1",
+            "price_den": "2000000",
+            "min_fill": "2000000"
+          }
+        },
+        "executedWitnesses": [],
+        "mintInputs": [],
+        "mode": "fund",
+        "xpiDeltaAtoms": "-2013912",
+        "feeAtoms": "13912",
+        "contractContinuationAtoms": "2000000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "4000000",
+        "lockedInContractTokens": [],
+        "lockedOutputs": [
+          {
+            "index": 0,
+            "value": "2000000",
+            "branches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          {
+            "index": 1,
+            "value": "2000000",
+            "branches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          }
+        ],
+        "walletOwnedRoots": [
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "walletOwnedPubKeys": [
+          "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {}
+      },
+      "expectedActionTitle": "Lock funds in a contract",
+      "expectedContractDetailLabel": "IndexedLimitOrder (funding)",
+      "expectedTerms": [
+        {
+          "label": "You get when all of it is taken",
+          "value": "2 units of 8164f67a16…c46b1aa5"
+        },
+        {
+          "label": "ID of the token you get",
+          "value": "8164f67a16…c46b1aa5"
+        }
+      ]
     }
   ]
 }

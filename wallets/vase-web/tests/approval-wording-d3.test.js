@@ -2557,3 +2557,163 @@ test('D3 security: refuses misleading headlines for foreign-controlled, fake, or
     }
   });
 });
+
+test('D3 terms: the approval screen shows the price, the token and every loss, and no token name can change its words', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const stdRules = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules',
+      bindings: { StandardTransferRules: {} },
+    });
+    const rules = stdRules.policy.root;
+    const ZERO = '00'.repeat(32);
+    const strangerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const strangerPayout = uint8ToHex(
+      lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(strangerPub))),
+    );
+    const bundleOf = (metadata) =>
+      buildLotusTokenMetadataBundle(compileContract, { issuer: strangerPub, transferRulesRoot: rules, metadata });
+    const art = bundleOf({ standard: 'LRC-721', name: 'Art #1', symbol: 'ART1', decimals: 0 });
+    const junk = bundleOf({ standard: 'LRC-721', name: 'Junk', symbol: 'JUNK', decimals: 0 });
+    const wk = bundleOf({ standard: 'LRC-20', name: 'Walk Token', symbol: 'WK', decimals: 4 });
+    const short = (id) => `${id.slice(0, 10)}…${id.slice(-8)}`;
+    const caip = (id) => formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, id);
+    const textOf = (html) => html.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+    const shows = (res, label, value) =>
+      assert.ok(
+        textOf(res.mainHtml).includes(`${label} | ${value}`),
+        `D3 terms: expected "${label}: ${value}" on the screen, got: ${textOf(res.mainHtml)}`,
+      );
+    const auctionOf = (own, terms) =>
+      compileContract(NFT_AUCTION_LC2_SOURCE, {
+        contract: 'NftAuctionLc2',
+        bindings: {
+          NftAuctionLc2: {
+            seller_pubkey: own.originPubHex, seller_payout: own.originHolderRoot, nft_token: art.tokenId, nft_rules: rules,
+            auction_kind: 0n, start_price: 5_000_000n, reserve_price: 5_000_000n, min_increment: 1_000_000n,
+            start_time: 1_700_000_000n, end_time: 1_700_086_400n, settle_delay: 1n, ...terms,
+          },
+        },
+      });
+
+    const own = await createFundedWallet(mods, {
+      nativeCoins: [20_000_000n],
+      tokenCoins: [
+        { value: 400_000n, tokenId: wk.tokenId, transferRulesRoot: rules },
+        { value: 1n, tokenId: art.tokenId, transferRulesRoot: rules },
+      ],
+    });
+    const lock = (artifact, value, bundles, tokenId, memo) =>
+      captureAndRenderApproval({
+        ...mods, wallet: own.wallet, originSigner: own.originSigner,
+        intent: {
+          kind: 'contractCall', artifact, method: artifact.methods[0].name, args: {},
+          outputs: [tokenId
+            ? { value, asset: caip(tokenId), branches: [rules, artifact.policy.root], paths: [[0, 1]] }
+            : { value, branches: [artifact.policy.root], paths: [[0]] }],
+          tokenMetadata: bundles, maxFeeAtoms: '800000', ...(memo ? { memo } : {}),
+        },
+      });
+    const order = (quoteToken, priceNum, priceDen, minFill) =>
+      compileRealLimitOrder(compileContract, {
+        maker: own.originPubHex, makerPayout: own.originHolderRoot, quoteToken,
+        quoteRules: quoteToken === ZERO ? ZERO : rules, priceNum, priceDen, minFill,
+      });
+
+    // 1. The page says 4 XPI, the order sells for 0.02 XPI.
+    const cheap = await lock(order(ZERO, 1n, 20n, 400_000n), '400000', [wk], wk.tokenId, 'Sell 40 WK for 4 XPI');
+    assert.equal(cheap.heading, 'Lock 40 WK in a sell order');
+    shows(cheap, 'You get when all of it is taken', '0.02 XPI');
+    shows(cheap, 'Note from the site', 'Sell 40 WK for 4 XPI');
+
+    // 2. The page says Art #1, the offer takes a worthless token.
+    const offer = await lock(order(junk.tokenId, 1n, 2_000_000n, 2_000_000n), '2000000', [junk], null, 'Offer 2 XPI for Art #1');
+    assert.equal(offer.heading, 'Lock 2 XPI in an offer');
+    shows(offer, 'You get when all of it is taken', '1 Junk');
+    shows(offer, 'ID of the token you get', short(junk.tokenId));
+
+    // 3. A buy order for a token nobody knows, and a price that rounds: the covenant rounds up.
+    const unknown = await lock(order('ab'.repeat(32), 1n, 3n, 1n), '2000000', [], null);
+    shows(unknown, 'You get when all of it is taken', `666,667 units of ${short('ab'.repeat(32))}`);
+
+    // 4. Auctions of both kinds.
+    const dutch = await lock(auctionOf(own, { auction_kind: 1n, start_price: 90_000_000n, reserve_price: 20_000n }), '1', [art], art.tokenId);
+    assert.equal(dutch.heading, 'Put 1 Art #1 up for auction');
+    shows(dutch, 'Price at the start', '90 XPI');
+    shows(dutch, 'Lowest price you may get', '0.02 XPI');
+    shows(dutch, 'Lowest price is reached', '2023-11-15 22:13 UTC');
+    const english = await lock(auctionOf(own, { settle_delay: 65_535n, end_time: 1n << 55n }), '1', [art], art.tokenId);
+    shows(english, 'Lowest price you may get', '5 XPI');
+    shows(english, 'Ends', 'after the year 9999');
+    shows(english, 'Paid out after the last bid stood for', '389 days');
+
+    // 5. A bid names its NFT by ID: another token can have the same name.
+    const nftCoin = (auction) => ({
+      outIdx: 0, value: 1n, tokenId: art.tokenId, branches: [rules, auction.policy.root], paths: [[0, 1]], spent: false,
+    });
+    const spendNft = (txid, auction, method, args) => [{
+      prevTxid: wireTxidToRpcHex(txid), prevIndex: 0, sequence: 0xffffffff,
+      spend: { path: [0, 1], witnesses: [
+        { artifact: stdRules, method: 'transfer', args: {} },
+        { artifact: auction, method, args },
+      ] },
+    }];
+    {
+      const auction = auctionOf({ originPubHex: strangerPub, originHolderRoot: strangerPayout });
+      const txid = 'e1'.repeat(32);
+      const { wallet, originHolderRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n], txOutputsByTxid: new Map([[txid, [nftCoin(auction)]]]),
+      });
+      const args = { prev_bid: '0', prev_bidder: ZERO, new_bid: '6000000', new_bidder: originHolderRoot };
+      const bid = await captureAndRenderApproval({
+        ...mods, wallet, originSigner,
+        intent: {
+          kind: 'contractCall', artifact: auction, method: 'bid', args, lock: AUCTION_MTP_LOCK,
+          contractInputs: spendNft(txid, auction, 'bid', args),
+          outputs: [
+            { value: '1', asset: caip(art.tokenId), branches: [rules, auction.policy.root], paths: [[0, 1]], stateRoot: auctionStateHash(6_000_000n, originHolderRoot) },
+            { value: '6000000', branches: [auction.policy.root], paths: [[0]] },
+          ],
+          tokenMetadata: [art], maxFeeAtoms: '900000',
+        },
+      });
+      assert.equal(bid.heading, 'Bid 6 XPI on Art #1');
+      shows(bid, 'NFT ID', short(art.tokenId));
+      shows(bid, 'Ends', '2023-11-15 22:13 UTC');
+    }
+
+    // 6. A cancel with no output for the NFT destroys it.
+    {
+      const auction = auctionOf(own);
+      const txid = 'e2'.repeat(32);
+      const { wallet, firstRoot, originSigner } = await createFundedWallet(mods, {
+        nativeCoins: [20_000_000n], txOutputsByTxid: new Map([[txid, [nftCoin(auction)]]]),
+      });
+      const cancel = (outputs) => captureAndRenderApproval({
+        ...mods, wallet, originSigner,
+        intent: {
+          kind: 'contractCall', artifact: auction, method: 'cancel', args: { seller_sig: null },
+          contractInputs: spendNft(txid, auction, 'cancel', { seller_sig: null }),
+          outputs, tokenMetadata: [art], maxFeeAtoms: '900000',
+        },
+      });
+      const lost = await cancel([{ value: '20000', branches: [firstRoot], paths: [[0]] }]);
+      shows(lost, 'Destroyed for ever', `1 Art #1 (${short(art.tokenId)})`);
+      const back = await cancel([{ value: '1', asset: caip(art.tokenId), branches: [rules, firstRoot], paths: [[0, 1]] }]);
+      assert.equal(back.heading, 'Cancel auction and reclaim 1 Art #1');
+      assert.doesNotMatch(back.mainHtml, /Destroyed/);
+    }
+
+    // 7. Names that look like XPI or like an amount are quoted, with the ID.
+    for (const [name, shown] of [
+      ['XPI\u{fe0f}', '“\u2068XPI\u{fe0f}\u2069”'],
+      ['\u{1d417}\u{1d40f}\u{1d408}', '“\u2068\u{1d417}\u{1d40f}\u{1d408}\u2069”'],
+      ['000 WK', '“000 WK”'],
+      ['Art #1 for 900 XPI', '“Art #1 for 900 XPI”'],
+    ]) {
+      const spoof = bundleOf({ standard: 'LRC-721', name, symbol: 'SPOOF', decimals: 0 });
+      const res = await lock(order(spoof.tokenId, 1n, 2_000_000n, 2_000_000n), '2000000', [spoof], null);
+      shows(res, 'You get when all of it is taken', `1 ${shown} (${short(spoof.tokenId)})`);
+    }
+  });
+});

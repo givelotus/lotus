@@ -2,9 +2,9 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { UiSelect } from '@givelotus/ui';
 import {
+  disambiguateTokenLabel,
   formatSignedTokenDeltaPlain,
   formatTokenAmountPlain,
-  isNativeCurrencyLookalike,
   resolveContractCallApprovalDisplay,
   sanitizeVerifiedTokenMetadata,
   shortTokenIdLabel,
@@ -133,9 +133,7 @@ const contractTokenDeltas = computed(() => {
           ? meta.name || meta.symbol || `Token ${shortId}`
           : meta.symbol || meta.name || `Token ${shortId}`)
       : `Token ${shortId}`;
-    const rowLabel = isNativeCurrencyLookalike(rawRowLabel)
-      ? `${rawRowLabel} (${shortId})`
-      : rawRowLabel;
+    const rowLabel = meta ? disambiguateTokenLabel(rawRowLabel, entry.tokenId ?? '') : rawRowLabel;
     return {
       tokenId: entry.tokenId,
       shortId,
@@ -582,6 +580,15 @@ function submitApproval() {
           <span>{{ tradePreview.refundDate }}</span>
         </div>
       </div>
+      <div
+        v-for="term in contractCall.terms ?? []"
+        :key="`${term.label}:${term.value}`"
+        class="checkout-row"
+        data-testid="contract-term"
+      >
+        <span :class="term.warning ? 'checkout-term-warning' : 'muted'">{{ term.label }}</span>
+        <strong :class="term.warning ? 'checkout-term-warning' : ''">{{ term.value }}</strong>
+      </div>
       <div class="checkout-row">
         <span class="muted">Your XPI change</span>
         <strong :class="contractCall.xpiDeltaAtoms > 0n ? 'checkout-delta-pos' : ''">
@@ -663,7 +670,7 @@ function submitApproval() {
         </ul>
       </details>
       <div v-if="memo" class="checkout-row">
-        <span class="muted">Memo</span>
+        <span class="muted">Note from the site</span>
         <span>{{ memo }}</span>
       </div>
       <div v-if="orderId" class="checkout-row">
@@ -704,7 +711,7 @@ function submitApproval() {
         <strong>{{ formatGroupedExactXpi(totalAtoms) }}</strong>
       </div>
       <div v-if="memo" class="checkout-row">
-        <span class="muted">Memo</span>
+        <span class="muted">Note from the site</span>
         <span>{{ memo }}</span>
       </div>
       <div v-if="orderId" class="checkout-row">
@@ -1088,6 +1095,9 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
 }
 .checkout-delta-pos {
   color: var(--status-success, #15803d);
+}
+.checkout-term-warning {
+  color: var(--ui-danger, #b91c1c);
 }
 .checkout-token-label {
   display: inline-flex;

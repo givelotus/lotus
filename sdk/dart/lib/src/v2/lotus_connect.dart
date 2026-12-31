@@ -1180,6 +1180,15 @@ class ContractCallActionSummary {
   });
 }
 
+/// One line on the approval screen that says what the user agrees to.
+class ContractCallTerm {
+  final String label;
+  final String value;
+  final bool warning;
+
+  const ContractCallTerm(this.label, this.value, {this.warning = false});
+}
+
 final RegExp _tokenSymbolPattern = RegExp(r'^[A-Z0-9][A-Z0-9._-]{0,15}$');
 final RegExp _forbiddenDisplayTokenPattern = RegExp(
   r'[\u0000-\u001f\u007f-\u009f\u00a0\u00ad\u034f\u061c\u115f\u1160\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ufeff\uffa0]',
@@ -1521,11 +1530,33 @@ String shortTokenIdLabel(String tokenId) {
   return tokenId;
 }
 
-String _disambiguateTokenLabel(String label, String tokenId) {
-  if (isNativeCurrencyLookalike(label)) {
-    return '$label (${shortTokenIdLabel(tokenId)})';
+// A token's maker chooses its name. `000 WK`, `k WK`, `Art for 900 XPI` or a letter that
+// only looks like another one would change what the sentence around the name says.
+final RegExp _amountLikeLabelPattern = RegExp(
+  r'[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!](?:$|[^a-z])',
+  caseSensitive: false,
+);
+final RegExp _multiplierLabelPattern = RegExp(
+  r'^(?:k|m|mm|b|bn|t|thousand|million|billion|trillion)\b',
+  caseSensitive: false,
+);
+final RegExp _printableAsciiPattern = RegExp(r'^[\x20-\x7e]*$');
+final RegExp _startsWithLetterPattern = RegExp(r'^[A-Za-z]');
+
+/// A token name that is safe inside a sentence. A plain name stays as it is. Any other
+/// name is put in quotes, with the token ID behind it.
+String disambiguateTokenLabel(String label, String tokenId) {
+  final shortId = shortTokenIdLabel(tokenId);
+  if (isNativeCurrencyLookalike(label)) return '$label ($shortId)';
+  final ascii = _printableAsciiPattern.hasMatch(label);
+  if (ascii &&
+      _startsWithLetterPattern.hasMatch(label) &&
+      !_amountLikeLabelPattern.hasMatch(label) &&
+      !_multiplierLabelPattern.hasMatch(label)) {
+    return label;
   }
-  return label;
+  // The isolates keep right-to-left letters from moving the numbers next to the name.
+  return ascii ? '“$label” ($shortId)' : '“\u2068$label\u2069” ($shortId)';
 }
 
 /// Plain-English token quantity using verified metadata, never guessing decimals.
@@ -1549,7 +1580,7 @@ String formatTokenAmountPlain(
               metadata.symbol ??
               (abs == BigInt.one ? 'NFT' : 'NFTs'))
         : (metadata!.symbol ?? metadata.name ?? shortTokenIdLabel(tokenId));
-    final label = _disambiguateTokenLabel(rawLabel, tokenId);
+    final label = disambiguateTokenLabel(rawLabel, tokenId);
     return '$qty $label';
   }
   if (isNft) {
@@ -1557,11 +1588,11 @@ String formatTokenAmountPlain(
         metadata?.name ??
         metadata?.symbol ??
         (abs == BigInt.one ? 'NFT' : 'NFTs');
-    final label = _disambiguateTokenLabel(rawLabel, tokenId);
+    final label = disambiguateTokenLabel(rawLabel, tokenId);
     return '${_groupDigits(abs.toString())} $label';
   }
   if (metadata != null && (metadata.symbol != null || metadata.name != null)) {
-    final label = _disambiguateTokenLabel(
+    final label = disambiguateTokenLabel(
       metadata.symbol ?? metadata.name!,
       tokenId,
     );
@@ -1595,7 +1626,7 @@ String formatSignedTokenDeltaPlain(
         : (metadata!.symbol ?? metadata.name ?? 'units');
     final label = rawLabel == 'units'
         ? rawLabel
-        : _disambiguateTokenLabel(rawLabel, tokenId);
+        : disambiguateTokenLabel(rawLabel, tokenId);
     return '$sign$qty $label';
   }
   if (isNft) {
@@ -1603,7 +1634,7 @@ String formatSignedTokenDeltaPlain(
         metadata?.name ??
         metadata?.symbol ??
         (abs == BigInt.one ? 'NFT' : 'NFTs');
-    final label = _disambiguateTokenLabel(rawLabel, tokenId);
+    final label = disambiguateTokenLabel(rawLabel, tokenId);
     return '$sign${_groupDigits(abs.toString())} $label';
   }
   return '$sign${_groupDigits(abs.toString())} units';
@@ -2131,7 +2162,7 @@ ContractCallActionSummary deriveContractCallActionSummary({
       final nftLabelRaw = nftMeta?.name ?? nftMeta?.symbol ?? 'NFT';
       final nftLabel = nftLabelRaw == 'NFT'
           ? nftLabelRaw
-          : _disambiguateTokenLabel(nftLabelRaw, nftTokenId);
+          : disambiguateTokenLabel(nftLabelRaw, nftTokenId);
       ContractCallOutputSummary? outputAt(int idx) {
         for (final o in txOutputs) {
           if (o.index == idx) return o;
@@ -2517,4 +2548,233 @@ ContractCallActionSummary deriveContractCallActionSummary({
     contractDetailLabel: contractDetailLabel,
     nftTokenIds: List<String>.unmodifiable(nftTokenIds),
   );
+}
+
+/// `2026-12-31 08:05 UTC`, the same in every wallet, whatever the language of the phone.
+String _formatUnixTimeUtc(BigInt seconds) {
+  if (seconds.isNegative) return 'before 1970';
+  if (seconds > BigInt.from(253402300799)) return 'after the year 9999';
+  final iso = DateTime.fromMillisecondsSinceEpoch(
+    seconds.toInt() * 1000,
+    isUtc: true,
+  ).toIso8601String();
+  return '${iso.substring(0, 16).replaceFirst('T', ' ')} UTC';
+}
+
+String _formatDurationPlain(BigInt seconds) {
+  BigInt up(int unit) => (seconds + BigInt.from(unit - 1)) ~/ BigInt.from(unit);
+  if (seconds >= BigInt.from(172800)) return '${up(86400)} days';
+  if (seconds >= BigInt.from(7200)) return '${up(3600)} hours';
+  return '${up(60)} minutes';
+}
+
+/// The terms the user agrees to, read from the verified contract and transaction and never
+/// from the page: what an own order pays, the prices and times of an auction, which NFT a
+/// bid is for, and tokens that the transaction destroys. Same rules as
+/// `deriveContractCallTerms` in the TypeScript SDK, checked against the same vectors.
+List<ContractCallTerm> deriveContractCallTerms({
+  String? contractRoot,
+  ContractArtifactDescriptor? artifact,
+  List<ExecutedContractWitnessDescriptor> executedWitnesses =
+      const <ExecutedContractWitnessDescriptor>[],
+  List<({String tokenId, BigInt deltaAtoms})> tokenDeltas = const [],
+  BigInt? lockedInContractXpiAtoms,
+  List<({String tokenId, BigInt value})> lockedInContractTokens = const [],
+  List<ContractCallOutputSummary> txOutputs =
+      const <ContractCallOutputSummary>[],
+  required bool Function(String rootHex) ownsRoot,
+  required bool Function(String pubkeyHex) ownsPubKey,
+  Map<String, VerifiedTokenMetadata> tokenMetadataById = const {},
+}) {
+  final terms = <ContractCallTerm>[];
+  bool ownsBoth(String? pubkey, String? root) =>
+      pubkey != null && root != null && ownsPubKey(pubkey) && ownsRoot(root);
+  void auctionEnd(Map<String, Object?> b) {
+    final endTime = _bindingBigInt(b, 'end_time');
+    final settleDelay = _bindingBigInt(b, 'settle_delay');
+    if (endTime == null || settleDelay == null) return;
+    terms
+      ..add(ContractCallTerm('Ends', _formatUnixTimeUtc(endTime)))
+      ..add(
+        ContractCallTerm(
+          'Paid out after the last bid stood for',
+          _formatDurationPlain(settleDelay * BigInt.from(512)),
+        ),
+      );
+  }
+
+  final b = artifact?.bindings ?? const <String, Object?>{};
+  final top = executedWitnesses.isEmpty && artifact != null
+      ? verifyKnownContractTemplate(
+          contract: artifact.contract,
+          root: artifact.root ?? contractRoot,
+          methods: artifact.methods,
+          methodScripts: artifact.methodScripts,
+          bindings: artifact.bindings,
+        )
+      : null;
+
+  if (top?.kind == KnownContractTemplateKind.indexedLimitOrder &&
+      ownsBoth(_bindingHex32(b, 'maker'), _bindingHex32(b, 'maker_payout'))) {
+    final quoteToken = _bindingHex32(b, 'quote_token');
+    final quoteRules = _bindingHex32(b, 'quote_rules');
+    final priceNum = _bindingBigInt(b, 'price_num') ?? BigInt.zero;
+    final priceDen = _bindingBigInt(b, 'price_den') ?? BigInt.zero;
+    final lockedXpi = lockedInContractXpiAtoms ?? BigInt.zero;
+    final locked = lockedInContractTokens.isEmpty
+        ? lockedXpi
+        : (lockedInContractTokens.length == 1 && lockedXpi == BigInt.zero
+              ? lockedInContractTokens.single.value
+              : BigInt.zero);
+    if (quoteToken != null &&
+        (quoteRules == _zero32Hex ||
+            quoteRules == universalStandardTransferRulesRootHexConst) &&
+        priceNum > BigInt.zero &&
+        priceDen > BigInt.zero &&
+        locked > BigInt.zero) {
+      final receive = (locked * priceNum + priceDen - BigInt.one) ~/ priceDen;
+      const label = 'You get when all of it is taken';
+      if (quoteToken == _zero32Hex) {
+        terms.add(ContractCallTerm(label, formatExactXpiCompact(receive)));
+      } else {
+        terms
+          ..add(
+            ContractCallTerm(
+              label,
+              formatTokenAmountPlain(
+                receive,
+                quoteToken,
+                metadata: tokenMetadataById[quoteToken],
+              ),
+            ),
+          )
+          ..add(
+            ContractCallTerm(
+              'ID of the token you get',
+              shortTokenIdLabel(quoteToken),
+            ),
+          );
+      }
+    }
+  }
+
+  // The auction can only sell, or give back, exactly one unit of its own NFT.
+  if (top?.kind == KnownContractTemplateKind.nftAuctionLc2 &&
+      lockedInContractTokens.length == 1 &&
+      lockedInContractTokens.single.value == BigInt.one &&
+      lockedInContractTokens.single.tokenId.toLowerCase() ==
+          _bindingHex32(b, 'nft_token') &&
+      ownsBoth(
+        _bindingHex32(b, 'seller_pubkey'),
+        _bindingHex32(b, 'seller_payout'),
+      )) {
+    final kind = _bindingBigInt(b, 'auction_kind');
+    final startPrice = _bindingBigInt(b, 'start_price');
+    final reserve = _bindingBigInt(b, 'reserve_price');
+    final startTime = _bindingBigInt(b, 'start_time');
+    final endTime = _bindingBigInt(b, 'end_time');
+    if (reserve != null && startTime != null && endTime != null) {
+      if (kind == BigInt.zero) {
+        terms
+          ..add(
+            ContractCallTerm(
+              'Lowest price you may get',
+              formatExactXpiCompact(reserve),
+            ),
+          )
+          ..add(ContractCallTerm('Bids from', _formatUnixTimeUtc(startTime)));
+        auctionEnd(b);
+      } else if (kind == BigInt.one && startPrice != null) {
+        terms
+          ..add(
+            ContractCallTerm(
+              'Price at the start',
+              formatExactXpiCompact(startPrice),
+            ),
+          )
+          ..add(
+            ContractCallTerm(
+              'Lowest price you may get',
+              formatExactXpiCompact(reserve),
+            ),
+          )
+          ..add(
+            ContractCallTerm('Price falls from', _formatUnixTimeUtc(startTime)),
+          )
+          ..add(
+            ContractCallTerm(
+              'Lowest price is reached',
+              _formatUnixTimeUtc(endTime),
+            ),
+          );
+      }
+    }
+  }
+
+  // The NFT of a bid or a settlement stays in the auction, so no balance line names it.
+  final auction = executedWitnesses
+      .where(
+        (w) =>
+            w.coinTokenId != null &&
+            verifyKnownContractTemplate(
+                  contract: w.contract,
+                  root: w.root,
+                  methods: w.methods,
+                  methodScripts: w.methodScripts,
+                  bindings: w.bindings,
+                )?.kind ==
+                KnownContractTemplateKind.nftAuctionLc2,
+      )
+      .firstOrNull;
+  final nft = auction?.coinTokenId?.toLowerCase();
+  if (auction != null && nft == _bindingHex32(auction.bindings, 'nft_token')) {
+    if (!tokenDeltas.any(
+      (d) => d.deltaAtoms != BigInt.zero && d.tokenId.toLowerCase() == nft,
+    )) {
+      terms.add(ContractCallTerm('NFT ID', shortTokenIdLabel(nft!)));
+    }
+    if (auction.methodName == 'bid') auctionEnd(auction.bindings);
+  }
+
+  // A token that goes in and does not come out is gone for ever.
+  if (txOutputs.isNotEmpty) {
+    final contractIn = <String, BigInt>{};
+    final seenInputs = <int>{};
+    for (final w in executedWitnesses) {
+      final id = w.coinTokenId?.toLowerCase();
+      final value = w.coinValue;
+      final index = w.inputIndex;
+      if (id == null || value == null || index == null) continue;
+      if (!seenInputs.add(index)) continue;
+      contractIn[id] = (contractIn[id] ?? BigInt.zero) + value;
+    }
+    for (final d in tokenDeltas) {
+      if (d.deltaAtoms.isNegative) {
+        contractIn.putIfAbsent(d.tokenId.toLowerCase(), () => -d.deltaAtoms);
+      }
+    }
+    for (final MapEntry(key: id, value: atomsIn) in contractIn.entries) {
+      var atomsOut = BigInt.zero;
+      for (final o in txOutputs) {
+        if (!o.burn && o.tokenId?.toLowerCase() == id) atomsOut += o.value;
+      }
+      if (atomsIn > atomsOut) {
+        final amount = formatTokenAmountPlain(
+          atomsIn - atomsOut,
+          id,
+          metadata: tokenMetadataById[id],
+          isNftContext: id == nft,
+        );
+        final shortId = shortTokenIdLabel(id);
+        terms.add(
+          ContractCallTerm(
+            'Destroyed for ever',
+            amount.contains(shortId) ? amount : '$amount ($shortId)',
+            warning: true,
+          ),
+        );
+      }
+    }
+  }
+  return List<ContractCallTerm>.unmodifiable(terms);
 }

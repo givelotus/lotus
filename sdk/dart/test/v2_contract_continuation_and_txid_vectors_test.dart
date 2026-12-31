@@ -597,6 +597,38 @@ void main() {
             tokenMetadataById: metaMap,
           );
 
+          final ownedRoots =
+              (inp['walletOwnedRoots'] as List<dynamic>? ?? const [])
+                  .cast<String>();
+          final ownedPubKeys =
+              (inp['walletOwnedPubKeys'] as List<dynamic>? ?? const [])
+                  .cast<String>();
+          final terms = deriveContractCallTerms(
+            contractRoot: inp['contractRoot'] as String?,
+            artifact: artifact,
+            executedWitnesses: executed,
+            tokenDeltas: deltas,
+            lockedInContractXpiAtoms: BigInt.parse(
+              inp['lockedInContractXpiAtoms'] as String? ?? '0',
+            ),
+            lockedInContractTokens: lockedTokens,
+            txOutputs: parseOutputs(inp['txOutputs']),
+            ownsRoot: ownedRoots.contains,
+            ownsPubKey: ownedPubKeys.contains,
+            tokenMetadataById: metaMap,
+          );
+          expect(
+            [
+              for (final t in terms)
+                {
+                  'label': t.label,
+                  'value': t.value,
+                  if (t.warning) 'warning': true,
+                },
+            ],
+            equals(tc['expectedTerms']),
+            reason: '$name terms',
+          );
           expect(
             summary.actionTitle,
             equals(tc['expectedActionTitle']),

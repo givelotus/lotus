@@ -46,6 +46,7 @@ class RelayContractCallSummary {
   final String? actionTitle;
   final String? contractDetailLabel;
   final List<String> nftTokenIds;
+  final List<ContractCallTerm> terms;
   final bool vmValidated;
   final OriginAttestation originAttestation;
   final String sasDisplay;
@@ -72,6 +73,7 @@ class RelayContractCallSummary {
     this.actionTitle,
     this.contractDetailLabel,
     this.nftTokenIds = const <String>[],
+    this.terms = const <ContractCallTerm>[],
     required this.vmValidated,
     required this.originAttestation,
     required this.sasDisplay,
@@ -1019,6 +1021,21 @@ class RelayContractCallExecutor {
       actionTitle: actionSummary.actionTitle,
       contractDetailLabel: actionSummary.contractDetailLabel,
       nftTokenIds: actionSummary.nftTokenIds,
+      terms: deriveContractCallTerms(
+        contractRoot: contractRoot.toLowerCase(),
+        artifact: topArtifactDescriptor,
+        executedWitnesses: executedWitnesses,
+        tokenDeltas: [
+          for (final d in accounting.tokenDeltas)
+            (tokenId: d.tokenId, deltaAtoms: d.deltaAtoms),
+        ],
+        lockedInContractXpiAtoms: fundFlow.lockedXpi,
+        lockedInContractTokens: fundFlow.lockedTokens,
+        txOutputs: txOutputSummaries,
+        ownsRoot: ownsRoot,
+        ownsPubKey: ownsPubKey,
+        tokenMetadataById: tokenMetadataById,
+      ),
       // Mobile Vase does not execute a local script VM; report honestly so the
       // approval sheet never displays a false "verified on device" badge.
       vmValidated: false,

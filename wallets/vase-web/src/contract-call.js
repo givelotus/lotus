@@ -31,6 +31,7 @@ import {
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
   deriveContractCallActionSummary,
+  deriveContractCallTerms,
   drawContinuationBudget,
   inferTokenTransferRulesRoot,
   isContractContinuationOutput,
@@ -1794,7 +1795,7 @@ async function prepareContractCall({
       wallet,
       tokenIds: referencedTokenIds,
     });
-    const actionSummary = deriveContractCallActionSummary({
+    const derivationInput = {
       contractName: artifact.contract,
       methodName,
       contractRoot,
@@ -1816,7 +1817,8 @@ async function prepareContractCall({
       thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
       thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
       tokenMetadataById,
-    });
+    };
+    const actionSummary = deriveContractCallActionSummary(derivationInput);
 
     return {
       summary: {
@@ -1839,6 +1841,7 @@ async function prepareContractCall({
         actionTitle: actionSummary.actionTitle,
         contractDetailLabel: actionSummary.contractDetailLabel,
         nftTokenIds: [...actionSummary.nftTokenIds],
+        terms: deriveContractCallTerms(derivationInput),
         walletChecks: { total: 0, passed: 0, checks: [] },
         vmVerified: true,
         ...(provenance ? { provenance } : {}),
@@ -2986,7 +2989,7 @@ async function prepareContractCall({
     tokenIds: referencedTokenIds,
     mintArtifactsByTokenId,
   });
-  const actionSummary = deriveContractCallActionSummary({
+  const derivationInput = {
     contractName: artifact.contract,
     methodName,
     contractRoot,
@@ -3008,7 +3011,8 @@ async function prepareContractCall({
     thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
     thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
     tokenMetadataById,
-  });
+  };
+  const actionSummary = deriveContractCallActionSummary(derivationInput);
 
   const summary = {
     contractName: artifact.contract,
@@ -3033,6 +3037,7 @@ async function prepareContractCall({
     actionTitle: actionSummary.actionTitle,
     contractDetailLabel: actionSummary.contractDetailLabel,
     nftTokenIds: [...actionSummary.nftTokenIds],
+    terms: deriveContractCallTerms(derivationInput),
     ...(estimatedCu !== undefined ? { estimatedCu } : {}),
     walletChecks: {
       total: verifiedChecks.length,

@@ -990,7 +990,7 @@ void main() {
         );
         expect(find.text('-1.0025 XPI'), findsOneWidget);
         expect(find.text('+500 units'), findsOneWidget);
-        expect(find.text('Fill order #42'), findsOneWidget);
+        expect(find.text('Note from the site: Fill order #42'), findsOneWidget);
         expect(find.text('LimitOrder.fill()'), findsNothing);
         await tester.tap(find.text('Details'));
         await tester.pumpAndSettle();

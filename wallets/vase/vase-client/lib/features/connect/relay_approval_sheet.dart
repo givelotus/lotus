@@ -5,8 +5,8 @@ import 'package:lotus_dart/v2.dart'
     show
         VerifiedTokenMetadata,
         atomsToXpi,
+        disambiguateTokenLabel,
         formatSignedTokenDeltaPlain,
-        isNativeCurrencyLookalike,
         shortTokenIdLabel;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
@@ -992,8 +992,8 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                                         'Token ${_shortTokenLabel(delta.tokenId)}'))
                             : 'Token ${_shortTokenLabel(delta.tokenId)}';
                         final shortId = shortTokenIdLabel(delta.tokenId);
-                        final rowLabel = isNativeCurrencyLookalike(rawRowLabel)
-                            ? '$rawRowLabel ($shortId)'
+                        final rowLabel = meta != null
+                            ? disambiguateTokenLabel(rawRowLabel, delta.tokenId)
                             : rawRowLabel;
                         final showShortIdSubtitle =
                             meta != null && !rowLabel.contains(shortId);
@@ -1050,6 +1050,39 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                       },
                     ),
                   ],
+                  for (final term in summary.terms) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            term.label,
+                            style: TextStyle(
+                              color: term.warning
+                                  ? LotusTokens.darkSemanticWarningText
+                                  : LotusTokens.darkInkSecondary,
+                              fontSize: LotusTokens.fontSizeSm,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: LotusTokens.space2),
+                        Flexible(
+                          child: Text(
+                            term.value,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              color: term.warning
+                                  ? LotusTokens.darkSemanticWarningText
+                                  : LotusTokens.darkInkPrimary,
+                              fontSize: LotusTokens.fontSizeSm,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   if (summary.contractContinuationAtoms > BigInt.zero) ...[
                     const SizedBox(height: LotusTokens.space2),
                     Row(
@@ -1104,7 +1137,7 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                   if (summary.memo != null) ...[
                     const SizedBox(height: LotusTokens.space2),
                     Text(
-                      summary.memo!,
+                      'Note from the site: ${summary.memo!}',
                       style: const TextStyle(
                         color: LotusTokens.darkInkMuted,
                         fontSize: LotusTokens.fontSizeXs,

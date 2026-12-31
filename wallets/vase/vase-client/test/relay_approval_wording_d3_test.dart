@@ -2366,4 +2366,318 @@ void main() {
       });
     },
   );
+
+  testWidgets(
+    'D3 mobile terms: the approval sheet shows the price, the token and every loss, and no token name can change its words',
+    (tester) async {
+      final relay = _InMemoryRelay();
+      final manager = RelaySessionManager(
+        clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
+          role: RelayRole.wallet,
+          allowLocalhost: allowLocalhost,
+          webSocketFactory: relay.connect,
+        ),
+      );
+
+      final fakeChronik = FakeChronik();
+      final wallet = Wallet(
+        fixtureKeys(),
+        chronik: fakeChronik.client,
+        socketFactory: (_) async => FakeSocket(),
+        auxRand: () => Uint8List(32),
+      );
+      final established = await tester.runAsync(
+        () => _establishSession(
+          relay: relay,
+          manager: manager,
+          network: wallet.network,
+        ),
+      );
+      expect(established, isNotNull);
+
+      final caip2 = constants.walletProfileId(wallet.network);
+      final walletRoot = wallet.keys.receiveKey.key.branchRoot;
+      final walletRootHex = HEX.encode(walletRoot);
+      final counterpartyHex = HEX.encode(fixtureKey(9).xOnlyPublicKey);
+
+      final stdRulesArt = _buildStandardRulesArtifact();
+      final stdRulesRootHex =
+          ((stdRulesArt['policy']! as Map)['root']! as String).toLowerCase();
+
+      final artBundle = _buildLotusTokenBundle(
+        issuerHex: counterpartyHex,
+        transferRulesRootHex: stdRulesRootHex,
+        name: 'Art #1',
+        symbol: 'ART1',
+        decimals: 0,
+        standard: 'LRC-721',
+      );
+      final artTokenId = artBundle['tokenId']! as String;
+
+      final wkBundle = _buildPadmaSwapTokenBundle(
+        issuerHex: counterpartyHex,
+        transferRulesRootHex: stdRulesRootHex,
+        name: 'Walk Token',
+        ticker: 'WK',
+        decimals: 4,
+      );
+      final wkTokenId = wkBundle['tokenId']! as String;
+
+      fakeChronik.confirmed.add(
+        FakeCoin(
+          _hex('01' * 32),
+          0,
+          V2Output.payment(BigInt.from(20000000), walletRoot),
+          100,
+          1,
+        ),
+      );
+      await tester.runAsync(() => wallet.updateUtxosChronik());
+
+      final holderArt = _buildArtifact(
+        contract: 'HolderWallet',
+        ctor: [
+          {'name': 'owner', 'type': 'PublicKey'},
+        ],
+        bindings: [
+          {
+            'name': 'owner',
+            'type': 'PublicKey',
+            'value': HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
+          },
+        ],
+        methods: [
+          (
+            name: 'spend',
+            invocation: 'spend',
+            mintAmountParam: null,
+            args: [
+              {'name': 'sig', 'type': 'Signature'},
+            ],
+            script: lotusHolderWalletProgram(
+              wallet.keys.receiveKey.key.xOnlyPublicKey,
+            ),
+          ),
+        ],
+      );
+      final holderRootHex = ((holderArt['policy']! as Map)['root']! as String)
+          .toLowerCase();
+
+      // Honest wallet-controlled auction for listing (wallet's verified SLIP-13 identity).
+      final ownAuctionArt = _buildRealNftAuctionArtifact(
+        sellerPubHex: originPubHex,
+        sellerPayoutHex: originHolderRootHex,
+        nftTokenHex: artTokenId,
+        nftRulesHex: stdRulesRootHex,
+      );
+      final ownAuctionRootHex =
+          ((ownAuctionArt['policy']! as Map)['root']! as String).toLowerCase();
+
+      final chainCoins = <String, V2Output>{};
+      RelayContractCallSummary? captured;
+      final executor = RelayContractCallExecutor(
+        getWallet: () => wallet,
+        feePolicy: testFeePolicy,
+        seedBytesProvider: () => testSeedBytes,
+        resolveInputCoin: (txid, outIdx) async =>
+            chainCoins['${HEX.encode(txid)}:$outIdx'],
+        approveContractCall: (session, summary) async {
+          captured = summary;
+          return false;
+        },
+      );
+
+      Future<List<String>> runAndPump(Map<String, Object?> intent) async {
+        captured = null;
+        final res = await tester.runAsync(
+          () => executor.execute(established!.session, <String, Object?>{
+            'jsonrpc': '2.0',
+            'id': 'd3-test',
+            'method': 'wallet_fulfillIntent',
+            'params': {'caip2': caip2, 'broadcast': false, 'intent': intent},
+          }, autoApproved: false),
+        );
+        expect(
+          captured,
+          isNotNull,
+          reason:
+              'Expected approval summary to be captured for intent (res=${res?.errorCode} ${res?.errorMessage})',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RelayContractCallApprovalSheet(
+                key: UniqueKey(),
+                session: established!.session,
+                summary: captured!,
+                onDecision: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return _visibleTexts(tester);
+      }
+
+      String short(String id) =>
+          '${id.substring(0, 10)}…${id.substring(id.length - 8)}';
+      void shows(List<String> texts, String label, String value) {
+        final at = texts.indexOf(label);
+        expect(
+          at >= 0 && at + 1 < texts.length && texts[at + 1] == value,
+          isTrue,
+          reason: 'D3 mobile terms: expected "$label: $value", got $texts',
+        );
+      }
+
+      Future<List<String>> lockXpi(
+        String quoteToken,
+        int priceDen,
+        int minFill,
+        List<Object?> bundles, {
+        String? memo,
+      }) {
+        final order = _buildRealIndexedLimitOrderArtifact(
+          makerPubHex: originPubHex,
+          makerPayoutHex: originHolderRootHex,
+          quoteTokenHex: quoteToken,
+          quoteRulesHex: stdRulesRootHex,
+          priceNum: BigInt.one,
+          priceDen: BigInt.from(priceDen),
+          minFill: BigInt.from(minFill),
+        );
+        return runAndPump(<String, Object?>{
+          'kind': 'contractCall',
+          'artifact': order,
+          'method': 'fill',
+          'args': <String, Object?>{},
+          'outputs': [
+            {
+              'value': '2000000',
+              'branches': [
+                ((order['policy']! as Map)['root']! as String).toLowerCase(),
+              ],
+              'paths': [
+                [0],
+              ],
+            },
+          ],
+          'tokenMetadata': bundles,
+          'memo': ?memo,
+        });
+      }
+
+      Map<String, Object?> nft(String name) => _buildLotusTokenBundle(
+        issuerHex: counterpartyHex,
+        transferRulesRootHex: stdRulesRootHex,
+        name: name,
+        symbol: 'SPOOF',
+        decimals: 0,
+        standard: 'LRC-721',
+      );
+
+      // The page says Art #1, the offer takes a worthless token.
+      final junk = nft('Junk');
+      final junkId = junk['tokenId']! as String;
+      final offer = await lockXpi(junkId, 2000000, 2000000, [
+        junk,
+      ], memo: 'Offer 2 XPI for Art #1');
+      expect(offer, contains('Lock 2 XPI in an offer'));
+      shows(offer, 'You get when all of it is taken', '1 Junk');
+      shows(offer, 'ID of the token you get', short(junkId));
+      expect(offer, contains('Note from the site: Offer 2 XPI for Art #1'));
+
+      // A bad price, and a token nobody knows. The covenant rounds up.
+      final dear = await lockXpi(wkTokenId, 2000000, 1, [wkBundle]);
+      shows(dear, 'You get when all of it is taken', '0.0001 WK');
+      final unknown = await lockXpi('ab' * 32, 3, 1, const []);
+      shows(
+        unknown,
+        'You get when all of it is taken',
+        '666,667 units of ${short('ab' * 32)}',
+      );
+
+      // Names that look like XPI or like an amount are quoted, with the ID.
+      for (final (name, shown) in [
+        ('XPI\u{fe0f}', '“\u2068XPI\u{fe0f}\u2069”'),
+        ('000 WK', '“000 WK”'),
+        ('Art #1 for 900 XPI', '“Art #1 for 900 XPI”'),
+      ]) {
+        final spoof = nft(name);
+        final id = spoof['tokenId']! as String;
+        final texts = await lockXpi(id, 2000000, 2000000, [spoof]);
+        shows(
+          texts,
+          'You get when all of it is taken',
+          '1 $shown (${short(id)})',
+        );
+      }
+
+      // An auction shows its price and times; leaving the NFT out destroys it.
+      final wireNftTxid = '02' * 32;
+      final rpcNftTxid = wireTxidToRpcHex(wireNftTxid);
+      chainCoins['$wireNftTxid:0'] = V2Output(
+        flags: V2OutputFlags.hasToken,
+        value: BigInt.one,
+        tokenId: _hex(artTokenId),
+        branches: [_hex(stdRulesRootHex), _hex(holderRootHex)],
+        paths: const [
+          [0, 1],
+        ],
+      );
+      Map<String, Object?> fromNft(Map<String, Object?> output) => {
+        'kind': 'contractCall',
+        'artifact': ownAuctionArt,
+        'method': 'bid',
+        'args': <String, Object?>{},
+        'contractInputs': [
+          {
+            'prevTxid': rpcNftTxid,
+            'prevIndex': 0,
+            'spend': {
+              'path': [0, 1],
+              'witnesses': [
+                {
+                  'artifact': stdRulesArt,
+                  'method': 'transfer',
+                  'args': <String, Object?>{},
+                },
+                {
+                  'artifact': holderArt,
+                  'method': 'spend',
+                  'args': {'sig': null},
+                },
+              ],
+            },
+          },
+        ],
+        'outputs': [output],
+        'tokenMetadata': [artBundle],
+      };
+      final listing = await runAndPump(
+        fromNft({
+          'value': '1',
+          'asset': '$caip2/lotus-token:$artTokenId',
+          'branches': [stdRulesRootHex, ownAuctionRootHex],
+          'paths': [
+            [0, 1],
+          ],
+        }),
+      );
+      expect(listing, contains('Put 1 Art #1 up for auction'));
+      shows(listing, 'Lowest price you may get', '5 XPI');
+      expect(listing, contains('Ends'));
+      expect(listing, isNot(contains('Destroyed for ever')));
+      final lost = await runAndPump(
+        fromNft({
+          'value': '20000',
+          'branches': [walletRootHex],
+          'paths': [
+            [0],
+          ],
+        }),
+      );
+      shows(lost, 'Destroyed for ever', '1 Art #1 (${short(artTokenId)})');
+    },
+  );
 }

@@ -6,6 +6,7 @@ import {
   collectContinuationBackingContractRoots,
   collectExecutedSpentContractRoots,
   deriveContractCallActionSummary,
+  deriveContractCallTerms,
   drawContinuationBudget,
   formatSignedTokenDeltaPlain,
   formatTokenAmountPlain,
@@ -230,7 +231,7 @@ test('shared plain-English approval display and decimal token vectors (D3)', () 
         paths: o.paths,
         ...(o.burn ? { burn: true } : {}),
       }))
-    const summary = deriveContractCallActionSummary({
+    const derivationInput = {
       contractName: inp.contractName,
       methodName: inp.methodName,
       contractRoot: inp.contractRoot,
@@ -260,7 +261,13 @@ test('shared plain-English approval display and decimal token vectors (D3)', () 
       thirdPartyNativeOutAtoms: BigInt(inp.thirdPartyNativeOutAtoms ?? '0'),
       thirdPartyTokenOutCount: inp.thirdPartyTokenOutCount ?? 0,
       tokenMetadataById: inp.tokenMetadataById ?? {},
-    })
+    }
+    const summary = deriveContractCallActionSummary(derivationInput)
+    assert.deepEqual(
+      deriveContractCallTerms(derivationInput),
+      tc.expectedTerms,
+      `action vector "${tc.name}" terms`,
+    )
     assert.equal(
       summary.actionTitle,
       tc.expectedActionTitle,
