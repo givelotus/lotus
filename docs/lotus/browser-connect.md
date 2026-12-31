@@ -539,7 +539,9 @@ transactions that the two wallets build, sign and broadcast.
   responder's wallet refunds as soon as `T_B` passes unclaimed; the responder
   claims on the initiator's chain before `T_A` less that chain's depth time; the
   initiator refunds after `T_A`. The responder must be online from `T_B` until
-  its refund or claim confirms. The windows allow only for the usual lag of each
+  its refund or claim confirms. The end of its claim window says until when a claim
+  is safe. It is no reason to refuse one: the responder's wallet claims with a known
+  secret for as long as the lock is there. The windows allow only for the usual lag of each
   clock. When the responder's chain has slow blocks, its clock can be days behind
   the other one, so `T_A` can pass there before `T_B` passes here. Before it
   locks, the responder's wallet compares the two real clocks and warns the user
@@ -548,8 +550,8 @@ transactions that the two wallets build, sign and broadcast.
   A site can have several requests open, each in a wallet window of its own. Just
   before a lock goes out, the wallet compares its saved swaps with what the user
   approved, and asks again when another window locked coins for the same secret.
-  Name a lock with its output, `txid:vout`. A txid alone names no lock: the wallet
-  then looks for a free one with the same terms.
+  Name a lock with its output, `txid:vout`. A txid alone, or an output number alone,
+  names no lock: the wallet then looks for a free one with the same terms.
 - **Vectors.** `@givelotus/browser-connect/vectors/htlc.json` holds the rule's
   vectors: 31-, 32- and 33-byte preimages, margins, deadlines and the
   Bitcoin-family script. The SDK's tests check them, and a regtest bitcoind

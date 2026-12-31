@@ -472,9 +472,7 @@ function normalizeCounterpartyTerms(raw) {
   }
   const parsedLock = parseLockId(raw.lockId);
   const vout = Number.isInteger(raw.vout) && raw.vout >= 0 ? raw.vout : parsedLock.vout;
-  // One transaction can have many outputs, and pay the lock with more than one. A txid without the output names none
-  // of them, like a `lockId` without it: then the lock is looked up by its terms.
-  const txid = vout === null ? null : typeof raw.txid === 'string' && HEX_32_RE.test(raw.txid) ? raw.txid.toLowerCase() : parsedLock.txid;
+  const txid = typeof raw.txid === 'string' && HEX_32_RE.test(raw.txid) ? raw.txid.toLowerCase() : parsedLock.txid;
   return {
     chain,
     hashLockHex,
@@ -482,8 +480,9 @@ function normalizeCounterpartyTerms(raw) {
     refundTimeUnix,
     senderPubkeyHex,
     recipientPubkeyHex,
-    ...(txid ? { txid } : {}),
-    ...(vout !== null ? { vout } : {}),
+    // One transaction can have many outputs, and pay the lock with more than one. A txid without the output names none
+    // of them, and an output without the txid neither: then the lock is looked up by its terms.
+    ...(txid && vout !== null ? { txid, vout } : {}),
   };
 }
 
@@ -517,7 +516,8 @@ const isSpendableNow = (client, chain) =>
  * expected value exists and meets the SDK confirmation depth table.
  *
  * Also, that the user can really claim it until the other side can refund it: its coins can be spent
- * now, and do not expire before. `isSecretOut`: too late to ask that, the claim must go out anyway.
+ * now, and do not expire before. `mayBeOut`: too late to ask that, our claim may be out. `isSecretOut`: too late to ask
+ * for more blocks too, the claim must go out anyway.
  * Anyone can put more coins of that value there: one that passes is enough (see `isGood`).
  * `isClaim`: a lock with the script of Vase until 2.8 counts too. It never does before we answer it.
  */
@@ -531,6 +531,7 @@ async function verifyCounterpartyLockOnOwnConnection({
   lotusChronik,
   lotusHtlcHandler,
   isSecretOut = false,
+  mayBeOut = isSecretOut,
   isClaim = false,
   isFree = () => true,
 }) {
@@ -565,7 +566,7 @@ async function verifyCounterpartyLockOnOwnConnection({
     };
     const checkClaimable = ({ blocksUntilSpendable, expiryHeight }, tip) => {
       assertSpendableNow('lotus', blocksUntilSpendable);
-      const safeUntil = isSecretOut || expiryHeight === undefined ? null : lotusCoinSafeUntil(tip, expiryHeight);
+      const safeUntil = mayBeOut || expiryHeight === undefined ? null : lotusCoinSafeUntil(tip, expiryHeight);
       if (safeUntil !== null && safeUntil < counterparty.refundTimeUnix) {
         throw new WalletConnectError(
           'invalid_request',
@@ -601,8 +602,8 @@ async function verifyCounterpartyLockOnOwnConnection({
         `Counterparty Lotus HTLC lock at root ${compiled.root} with value ${counterparty.amountAtoms.toString()} was not found unspent.`,
       );
     }
-    checkDepth(inspected.utxo);
-    if (!isSecretOut) checkClaimable(inspected.utxo, inspected);
+    if (!isSecretOut) checkDepth(inspected.utxo);
+    if (!mayBeOut) checkClaimable(inspected.utxo, inspected);
     return {
       chain: 'lotus',
       compiled,
@@ -643,8 +644,8 @@ async function verifyCounterpartyLockOnOwnConnection({
       `Counterparty ${counterparty.chain} HTLC lock at ${htlc.address} with value ${counterparty.amountAtoms.toString()} sats was not found unspent.`,
     );
   }
-  checkDepth(lockCheck.utxo);
-  if (!isSecretOut) await checkSpendable(lockCheck.utxo);
+  if (!isSecretOut) checkDepth(lockCheck.utxo);
+  if (!mayBeOut) await checkSpendable(lockCheck.utxo);
   return {
     chain: counterparty.chain,
     htlc,
@@ -1154,17 +1155,19 @@ function trySaveClaim(claim, state, patch, { storage, onSaveError }) {
 }
 
 /**
- * Save a lock of the other side before the user claims it. Returns its claim, as `swapClaims` does.
+ * Save a lock of the other side before the user claims it, and in `patch` the secret when the site gave it: the claim
+ * can get lost, and the server that shows the secret can be down. Returns its claim, as `swapClaims` does.
  * With a full browser storage the ledger keeps the lock for as long as Vase is open.
  */
 function saveTheirLock(swapId, counterparty, patch, { storage }) {
   const existing = getSwapRecord(swapId, { storage });
   const find = (record) => swapClaims(record).find((claim) => isSameLock(claim.counterparty, counterparty));
   const known = find(existing);
-  if (known?.counterparty.txid) return known;
+  const isSaved = Boolean(known?.counterparty.txid);
+  if (isSaved && (existing.publicPreimageHex || !patch.publicPreimageHex)) return known;
   const { moreLocks } = withLocksOf(existing, { counterparty });
-  const locks = known || !existing.counterparty ? { counterparty } : { ...patch, moreLocks };
-  trySaveSwapState(swapId, existing.state, locks, { storage });
+  const locks = isSaved ? {} : known || !existing.counterparty ? { counterparty } : { moreLocks };
+  trySaveSwapState(swapId, existing.state, { ...patch, ...locks }, { storage });
   return find(getSwapRecord(swapId, { storage }));
 }
 
@@ -2085,12 +2088,52 @@ export async function refundExpiredSwaps({
       const claims = swapClaims(swap);
       return claims.length > 0 && claims.every((claim) => claim.counterpartyRefundTxid);
     };
+    /** The time of each step. Null for a record of an earlier Vase, which does not have both chains and both dates. */
+    const deadlines = (() => {
+      try {
+        return computeSwapDeadlines({
+          initiatorChain: swap.initiatorChain,
+          responderChain: swap.responderChain,
+          initiatorRefundTimeUnix: swap.initiatorRefundUnix,
+          responderRefundTimeUnix: swap.responderRefundUnix,
+        });
+      } catch {
+        return null;
+      }
+    })();
+    const readClock = (chain) => readChainLockClock({ chain, makeForeignClient, lotusChronik: chronik, lotusHtlcHandler });
+    const theirChain = swap.counterparty?.chain ?? (isResponder ? swap.initiatorChain : swap.responderChain) ?? swap.foreignChain;
     /**
-     * From when on a claim of our lock by the other side costs us coins: when they have their own coins back too.
+     * When a lock that is in no block comes too late for a user who answered: soon after that the other side can have
+     * their own coins back. Our claim needs its blocks before that, and so does the return of the coins of our lock.
+     * It counts by the clock of the other chain. The clock of our lock can be days behind it.
+     */
+    const ourLockCloses = !isResponder ? Infinity
+      : deadlines ? deadlines.responderClaim.closesAt - deadlines.claimWindowSeconds : (swap.initiatorRefundUnix ?? Infinity);
+    let isTooLate = false;
+    const readIsTooLate = async () => {
+      if (ourLockCloses < Infinity) isTooLate = (await readClock(theirChain).catch(() => null))?.medianTimePast >= ourLockCloses;
+      return isTooLate;
+    };
+    /**
+     * Whether a lock that no node has may still go out. Once it is there the other side can take it until our refund
+     * time, and both chains must get to that before their own coins can go back. Not when a server does not tell.
+     */
+    const mayStillLock = async () => {
+      const theirTimes = isResponder ? [] : [swap.responderRefundUnix, ...swapClaims(swap).map((claim) => claim.counterparty.refundTimeUnix)].filter(Boolean);
+      const end = isResponder ? ourLockCloses : Math.min(...theirTimes);
+      const [ours, theirs] = await Promise.all([lockChain, ...(end < Infinity ? [theirChain] : [])].map((chain) => readClock(chain).then((tip) => tip.medianTimePast, () => NaN)));
+      if (!(ours < refundTimeUnix)) return false;
+      if (end === Infinity) return true;
+      return isResponder ? theirs + (refundTimeUnix - ours) <= end : theirs < end;
+    };
+    /**
+     * From when on a claim of our lock by the other side costs us coins: when they have their own coins back too. In the
+     * time of the chain of our lock, which can be behind: `isTooLate` counts at once.
      * Nobody has the secret of a user who started the swap before that user claims.
      */
     const ourCoinsTakenFrom = () => {
-      if (areTheirCoinsBack()) return 0;
+      if (isTooLate || areTheirCoinsBack()) return 0;
       return isResponder ? (swap.initiatorRefundUnix ?? 0) : isSecretOut(swap) ? 0 : Infinity;
     };
     const inspectOwnLock = async () => {
@@ -2107,17 +2150,9 @@ export async function refundExpiredSwaps({
         lotusHtlcHandler,
       });
       // Our lock never got to the node: the Lotus wallet sends what it signed again, and a later check finds it.
-      // Not once the refund time is over, or the other side can have their own coins back: they could take ours too.
-      if (lockChain === 'lotus' && lockTxid && wallet?.resendSwapLock && !seen.unspent && !seen.spent && !seen.error && !areTheirCoinsBack()) {
-        const theirTimes = isResponder ? [] : [swap.responderRefundUnix, ...swapClaims(swap).map((claim) => claim.counterparty.refundTimeUnix)].filter(Boolean);
-        const isBefore = async (chain, times) => {
-          const clock = await readChainLockClock({ chain, makeForeignClient, lotusChronik: chronik, lotusHtlcHandler }).catch(() => null);
-          return clock?.medianTimePast < Math.min(...times);
-        };
-        if (await isBefore(lockChain, [refundTimeUnix])
-          && (theirTimes.length === 0 || await isBefore(swap.counterparty?.chain ?? swap.responderChain ?? swap.foreignChain, theirTimes))) {
-          await wallet.resendSwapLock(lockTxid).catch(() => {});
-        }
+      // Not when the other side could have their own coins back and take ours too.
+      if (lockChain === 'lotus' && lockTxid && wallet?.resendSwapLock && !seen.unspent && !seen.spent && !seen.error && !areTheirCoinsBack() && (await mayStillLock())) {
+        await wallet.resendSwapLock(lockTxid).catch(() => {});
       }
       // The server that showed the secret once can be down when our claim has to go out.
       const isUnclear = !seen.unspent && !(seen.spent && seen.spendTxRead);
@@ -2171,7 +2206,7 @@ export async function refundExpiredSwaps({
               makeForeignClient,
               lotusChronik: chronik,
               lotusHtlcHandler,
-              isSecretOut: Boolean(claim.claimMayBeOut),
+              mayBeOut: Boolean(claim.claimMayBeOut),
               isClaim: true,
             });
           }
@@ -2215,9 +2250,9 @@ export async function refundExpiredSwaps({
       return isDone;
     };
     /**
-     * The refund time is over, or the other side has their own coins back, and our lock is not there under its
-     * txid: the server lost it, or its fee is too low. The other side can keep a copy, and mine it with their
-     * claim. So coins of the lock go back to us, and then no block takes the lock any more. What its coins do
+     * The refund time is over, or the other side has their own coins back or can soon have them, and our lock is not
+     * there under its txid: the server lost it, or its fee is too low. The other side can keep a copy, and mine it with
+     * their claim. So coins of the lock go back to us, and then no block takes the lock any more. What its coins do
      * decides, and not the address of the lock: anyone can send a coin of the same amount there, or so many that
      * the server lists none. False when the lock is there.
      */
@@ -2377,19 +2412,7 @@ export async function refundExpiredSwaps({
     };
     /** Whether the time of our refund has come, by the clock of the chain of our lock. */
     const isRefundOpen = async () => {
-      const tip = await readChainLockClock({ chain: lockChain, makeForeignClient, lotusChronik: chronik, lotusHtlcHandler });
-      const deadlines =
-        swap.initiatorChain &&
-        swap.responderChain &&
-        Number.isSafeInteger(swap.initiatorRefundUnix) &&
-        Number.isSafeInteger(swap.responderRefundUnix)
-          ? computeSwapDeadlines({
-              initiatorChain: swap.initiatorChain,
-              responderChain: swap.responderChain,
-              initiatorRefundTimeUnix: swap.initiatorRefundUnix,
-              responderRefundTimeUnix: swap.responderRefundUnix,
-            })
-          : null;
+      const tip = await readClock(lockChain);
       const refundWindow = (isResponder ? deadlines?.responderRefund : deadlines?.initiatorRefund) ?? { chain: lockChain, opensAt: refundTimeUnix };
       return isSwapStepOpen(refundWindow, refundClock(refundTimeUnix, tip));
     };
@@ -2825,7 +2848,7 @@ export async function refundExpiredSwaps({
             if (ownOnChainChecked.error) {
               // The other side can send so many coins to the address of a lost lock that the server lists none.
               const isBack = !ownOnChainChecked.unspent
-                && (await isRefundOpen().catch(() => false))
+                && ((await isRefundOpen().catch(() => false)) || (await readIsTooLate()))
                 && (await takeBackLockThatNeverCame(ownOnChainChecked).catch(() => false));
               if (isBack) return;
               const entry = {
@@ -2888,7 +2911,8 @@ export async function refundExpiredSwaps({
         // 2. Refund check after timeout (both initiator and responder).
         // -------------------------------------------------------------------
         const isOpen = await isRefundOpen();
-        if (!isOpen && !areTheirCoinsBack()) return;
+        const isLockThere = ownOnChainChecked?.spent || (ownOnChainChecked?.unspent && ownOnChainChecked.lockTxid === lockTxid);
+        if (!isOpen && !areTheirCoinsBack() && (isLockThere || !(await readIsTooLate()))) return;
 
         ownOnChainChecked ??= await inspectOwnLock();
         if (await takeBackLockThatNeverCame(ownOnChainChecked) || !isOpen) return;
@@ -4091,12 +4115,7 @@ export async function handleCrossChainRpcRequest(
       // Resolve both legs' chains and timeouts for the SDK margin + deadline checks. Initiator claim ALWAYS uses the
       // stored initiator chain & refund timelock (NEVER page-supplied `params.initiatorRefundTimeUnix`): null without
       // one, and in a swap of Vase until 2.8, which did not check it.
-      const initiatorChain = isInitiatorClaim
-        ? normalizeChainName(existing?.initiatorChain ?? existing?.lockChain)
-        : chain;
-      const responderChain = isInitiatorClaim
-        ? chain
-        : normalizeChainName(existing?.responderChain ?? existing?.lockChain ?? params.responderChain);
+      const initiatorChain = isInitiatorClaim ? normalizeChainName(existing?.initiatorChain ?? existing?.lockChain) : chain;
       const initiatorRefundTimeUnix = isInitiatorClaim
         ? (existing?.role ? (existing.initiatorRefundUnix ?? existing.locktime ?? null) : null)
         : targetTerms.refundTimeUnix;
@@ -4104,13 +4123,12 @@ export async function handleCrossChainRpcRequest(
         ? targetTerms.refundTimeUnix
         : (existing?.responderRefundUnix ?? existing?.locktime ?? null);
 
-      // 1. Check timelock margin & step deadlines via SDK. Vase until 2.8 saved no role and checked no times before
-      //    the lock, and lost browser data leave no times: the secret is public then, so the claim just goes out.
+      // 1. Check timelock margin & step deadline via SDK, for a claim that shows the secret of the user. A user who
+      //    answered has the secret of the other side, who can take our lock with it: a claim that comes late can still
+      //    be in time, and none at all loses both coins.
       const step = isInitiatorClaim
-        ? initiatorClaimWindow({ initiatorChain, responderChain, initiatorRefundTimeUnix, responderRefundTimeUnix })
-        : existing?.role && responderRefundTimeUnix
-          ? computeSwapDeadlines({ initiatorChain, responderChain, initiatorRefundTimeUnix, responderRefundTimeUnix }).responderClaim
-          : null;
+        ? initiatorClaimWindow({ initiatorChain, responderChain: chain, initiatorRefundTimeUnix, responderRefundTimeUnix })
+        : null;
 
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
       const lotusChronik = chain === 'lotus' ? await getLotusChronik() : null;
@@ -4160,7 +4178,7 @@ export async function handleCrossChainRpcRequest(
       // 3. Check claim step deadline against the claim chain's lock clock (MTP).
       const assertClaimOpen = () => {
         if (!isSecretPublic && !waitingTxid && step) {
-          assertStepOpenWithSdk(step, verified.medianTimePast, isInitiatorClaim ? 'Initiator claim' : 'Responder claim');
+          assertStepOpenWithSdk(step, verified.medianTimePast, 'Initiator claim');
         }
       };
       assertClaimOpen();
