@@ -851,7 +851,7 @@ export function buildAndSignHtlcLockTx({
  * Which `coins` of a lock that never got into a block go back to the user, and for what fee. Once one of them is
  * spent in a block the lock can never be mined, and the other ones are free: so the fewest that pay the fee rate.
  * When all of them cannot pay it, those that come nearest to it. The whole lock is at stake here, not only
- * these coins: all but the dust can go to the fee.
+ * these coins: all but the dust can go to the fee. `isEnough`: whether they can pay it.
  */
 export function planLockInputReturn({ chain, network = 'mainnet', coins, feeRateSatPerVbyte, most }) {
   const { dustSats } = resolveForeignChain(chain, network);
@@ -865,7 +865,8 @@ export function planLockInputReturn({ chain, network = 'mainnet', coins, feeRate
     worth += coin.valueSats;
     waitingVbytes += coin.waitingVbytes ?? 0;
     const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte, waitingVbytes, most });
-    if (plan.feeSats > worth) plan.feeSats = worth;
+    plan.isEnough = plan.feeSats <= worth;
+    if (!plan.isEnough) plan.feeSats = worth;
     if (plan.feeSats > 0n && (!best || paysMorePerByte(plan, best))) best = { ...plan, coins: ordered.slice(0, i + 1) };
   });
   if (!best) throw new RangeError(`The ${chain} coins of the lock are worth less than their fee.`);
@@ -1485,6 +1486,7 @@ export async function watchLotusHtlcSpend({
           preimageHex,
           spendTxRead: true,
           lockTxid: String(rec.txid).toLowerCase(),
+          lockVout: Number(rec.outIdx),
         };
         if (confirmedId && !isTheirs) return res;
         if (confirmedId) confirmedClaim ??= res;
@@ -2010,22 +2012,24 @@ export function createForeignChainClient({
   /**
    * `txid` waits and spends `coin` of the user at `address`, so the user made it: here or on another device, and the
    * answer of the server can have got lost. What it does shows what it is. When it pays only the user it is a return.
-   * Otherwise it is a lock, and its change can pay for it too, or be spent again. The result is the last `coin` on
-   * this way, and the `txid` that spends it: none when it is free. `lock`: the same for the lock whose change it is.
+   * Otherwise it is a lock, and its change can pay for it too, or be spent again. The result is every coin on this
+   * way with what spends it (`spentBy`, none when it is free). The last one is null after a lock without change.
    */
   async function followOwnCoin({ coin, txid, address }) {
-    for (let lock; ; ) {
-      const outputs = (await readWaitingTx(txid))?.tx.outputs ?? [];
+    const way = [{ ...coin, spentBy: txid }];
+    for (;;) {
+      const last = way.at(-1);
+      const outputs = (await readWaitingTx(last.spentBy))?.tx.outputs ?? [];
       const vout = outputs.findIndex(paysTo(address));
-      const isReturn = vout >= 0 && outputs.every(paysTo(address));
-      if (isReturn || vout < 0) return { coin, txid, isReturn, lock };
-      const change = { txid, vout, at: 'waiting', valueSats: outputs[vout].value.toString() };
-      const next = await watchOutpointSpend({ txid, vout });
-      lock = { coin, txid };
-      if (!next.spent) return { coin: change, lock };
-      if (!next.spendTxid) throw new Error(`The ${info.chain} server does not say what spends ${txid}:${vout}.`);
-      coin = change;
-      txid = next.spendTxid;
+      if (vout < 0) return [...way, null];
+      last.isReturn = outputs.every(paysTo(address));
+      if (last.isReturn) return way;
+      const change = { txid: last.spentBy, vout, at: 'waiting', valueSats: outputs[vout].value.toString() };
+      way.push(change);
+      const next = await watchOutpointSpend(change);
+      if (!next.spent) return way;
+      if (!next.spendTxid) throw new Error(`The ${info.chain} server does not say what spends ${change.txid}:${vout}.`);
+      change.spentBy = next.spendTxid;
     }
   }
 
