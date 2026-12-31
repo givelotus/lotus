@@ -375,12 +375,15 @@ async function startRegtestBitcoindAndEsplora(feeArgs = ['-fallbackfee=0.0001'])
           res.end(JSON.stringify({ 3: state.feeRate }));
           return;
         }
-        const historyMatch = /^\/address\/([^/]+)\/txs(?:\/chain\/([0-9a-f]{64}))?$/.exec(pathname);
+        // As mempool.space does: 50 transactions, those that wait first. `/chain` has the mined ones, 25 on a page.
+        const historyMatch = /^\/address\/([^/]+)\/txs(\/chain)?(?:\/([0-9a-f]{64}))?$/.exec(pathname);
         if (req.method === 'GET' && historyMatch) {
           const { scriptPubKey } = await rpc('validateaddress', [decodeURIComponent(historyMatch[1])]);
           const all = await scriptHistory(rpc, scriptPubKey);
-          const from = historyMatch[2] ? all.findIndex((t) => t.txid === historyMatch[2]) + 1 : 0;
-          const page = await Promise.all(all.slice(from, from + 25).map(async (tx) => ({
+          const mined = all.filter((t) => t.confirmations > 0);
+          const from = mined.findIndex((t) => t.txid === historyMatch[3]) + 1;
+          const list = historyMatch[2] ? mined.slice(from, from + 25) : [...all.filter((t) => !mined.includes(t)), ...mined].slice(0, 50);
+          const page = await Promise.all(list.map(async (tx) => ({
             txid: tx.txid,
             vin: tx.vin.map(({ txid, vout }) => ({ txid, vout })),
             vout: tx.vout.map((o) => ({ value: Math.round(o.value * 1e8), scriptpubkey: o.scriptPubKey.hex })),
@@ -6603,3 +6606,124 @@ swapTest('A3b: a DOGE claim that waits pays more when blocks come without it', a
     await doge.stop();
   }
 }, FULL_RBF);
+
+/** 50 payments of 600 sats to `address` that wait, each with a coin of its own that is in a block. */
+async function waitingPayments({ btc }, address) {
+  const { scriptPubKey } = await btc.rpc('validateaddress', [await btc.rpc('getnewaddress', [], 'miner')]);
+  const signed = async (raw) => (await btc.rpc('signrawtransactionwithwallet', [raw], 'miner')).hex;
+  const output = `b004000000000000${(scriptPubKey.length / 2).toString(16).padStart(2, '0')}${scriptPubKey}`; // 1,200 sats
+  const { hex } = await btc.rpc('fundrawtransaction', [`020000000032${output.repeat(50)}00000000`, { changePosition: 50 }, false], 'miner');
+  const coins = await signed(hex);
+  await btc.mineOnly([coins]);
+  const { txid } = await btc.rpc('decoderawtransaction', [coins]);
+  for (let vout = 0; vout < 50; vout += 1) {
+    await btc.rpc('sendrawtransaction', [await signed(await btc.rpc('createrawtransaction', [[{ txid, vout }], { [address]: 0.000006 }])), 0]);
+  }
+}
+/** On both chains it is `time`, and no block took what waits. */
+async function emptyBlocksUntil({ btc, lotus, mineL }, time) {
+  await Promise.all([btc, lotus].map(({ rpc }) => rpc('setmocktime', [time])));
+  await mineL(12);
+  for (let i = 0; i < 12; i += 1) await btc.mineOnly([]);
+}
+/** Whether the other side gets their 1 XPI back after its time. */
+const takesXpiBack = (env, { H, TA, xpiLock }) => lotusRefundOfThief(
+  env, { recipientPubkeyHex: env.V.xpi, senderPubkeyHex: env.A.xpi, hashLockHex: H, refundTimeUnix: TA }, xpiLock, 1_000_000, 'cd'.repeat(32),
+).then(env.lMined, () => false);
+/** The user answered with a BTC lock, and a miner put it in a block under another txid. */
+const btcLockUnderOtherTxid = (env) => lockBothSides(env, {
+  chain: 'bitcoin', amount: 100_000, thiefKey: env.A.btc, victimKey: env.V.btc, depth: 6, relock: (txid) => mineUnderOtherTxid(env, txid),
+});
+const refuseCoinsAt = ({ btc }, address) => { btc.state.failing = (_method, path) => path === `/address/${address}/utxo` && 400; };
+
+swapTest('A3a: 50 payments that wait never hide that the other side took our BTC lock', async (env) => {
+  const { A, V, btc, secretOf } = env;
+  const x = await btcLockUnderOtherTxid(env);
+  await waitingPayments(env, V.rec(x.swapId).htlcAddress);
+  await btc.mineOnly([btcSpendOfThief(env, { txid: x.lock.txid, sats: 100_000, script: btcHtlc(env, x.H, V, A, x.TB).redeemScript, preimageHex: secretOf(A, x.swapId).preimageHex })]);
+  const vase = openVase(env, V);
+  await vase.minutes(2);
+  await emptyBlocksUntil(env, x.TA + 61);
+  await vase.minutes(1);
+  assert.equal(await takesXpiBack(env, x), false, 'A3a 50 waiting payments: Vase was open for 3 days, and the other side has our 100,000 sats and their 1 XPI back');
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+});
+
+swapTest('A3a: 50 payments that wait never stop the refund of our BTC lock', async (env) => {
+  const { V, btc, bUnspent } = env;
+  const x = await btcLockUnderOtherTxid(env);
+  const { htlcAddress } = V.rec(x.swapId);
+  await waitingPayments(env, htlcAddress);
+  refuseCoinsAt(env, htlcAddress);
+  await emptyBlocksUntil(env, x.TB + 61);
+  await openVase(env, V).minutes(1);
+  await btc.mine(1);
+  assert.equal(await bUnspent(x.lock.txid), false, 'A3a 50 waiting payments: our 100,000 sats stay in the lock');
+});
+
+swapTest('A3a: 50 payments that wait never hide the BTC of the other side after a reorg', async (env) => {
+  const { A, V, btc } = env;
+  const x = await userAnswersWithXpi(env);
+  const { blockhash, hex } = await btc.rpc('getrawtransaction', [x.btcLock, true]);
+  const other = withOtherTxid(hex);
+  const { txid } = await btc.rpc('decoderawtransaction', [other]);
+  await btc.rpc('invalidateblock', [blockhash]);
+  await btc.mineOnly([other]);
+  await btc.mine(7);
+  const { address, redeemScript } = btcHtlc(env, x.H, A, V, x.TA);
+  await waitingPayments(env, address);
+  refuseCoinsAt(env, address);
+  await x.takesOurs();
+  await openVase(env, V).minutes(1);
+  await btc.mine(1);
+  await emptyBlocksUntil(env, x.TA + 61);
+  const refund = btcSpendOfThief(env, { txid, sats: 100_000, script: redeemScript, locktime: x.TA, sequence: 0xfffffffd });
+  const isBack = await btc.mineOnly([refund]).then(() => true, () => false);
+  assert.equal(isBack, false, 'A3a 50 waiting payments: the other side has our 1 XPI and their 100,000 sats back');
+});
+
+/** No miner takes less than 400 sat/vB until the other side can take the coins. A claim that pays half of 100,000 sats has 350. */
+const HALF_IS_TOO_LITTLE = [
+  ['A3b', 'our claim', 'our 1 XPI and their sats back', async (env) => {
+    const x = await userAnswersWithXpi(env);
+    await x.takesOurs();
+    return { x, time: x.TA, theirs: async () => x.refund(62_000) };
+  }],
+  ['A3b', 'the claim of the user who started the swap', 'our 1 XPI and their sats back', async (env) => {
+    const x = await userStarts(env);
+    accepted(await x.claim());
+    return { x, time: x.TB, theirs: async () => btcRefundOfThief(env, { H: x.H, btcLock: x.btcLock, refundAt: x.TB, fee: 62_000 }) };
+  }],
+  ['A3a', 'our refund', 'our sats and their 1 XPI back', async (env) => {
+    const { A, V, secretOf } = env;
+    const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 });
+    await emptyBlocksUntil(env, x.TB + 61);
+    return { x, time: x.TA, theirs: async () => {
+      assert.equal(await takesXpiBack(env, x), true);
+      return btcSpendOfThief(env, { txid: x.lock.txid, sats: 100_000, fee: 62_000, script: btcHtlc(env, x.H, V, A, x.TB).redeemScript, preimageHex: secretOf(A, x.swapId).preimageHex });
+    } };
+  }],
+];
+for (const [item, name, loss, start] of HALF_IS_TOO_LITTLE) {
+  swapTest(`${item}: ${name} pays more than half of the coin before the other side can take it`, async (env) => {
+    const { V, btc } = env;
+    btc.state.feeRate = 330;
+    const mineWhatPays = async () => {
+      const pool = Object.values(await btc.rpc('getrawmempool', [true]));
+      await (pool.some((tx) => (tx.fees.base * 1e8) / tx.vsize >= 400) ? btc.mine(1) : btc.mineOnly([]));
+    };
+    const { x, time, theirs } = await start(env);
+    const vase = openVase(env, V);
+    for (let i = 0; i < 12; i += 1) { await vase.minutes(1); await mineWhatPays(); }
+    const [waiting] = Object.values(await btc.rpc('getrawmempool', [true]));
+    assert.equal(Math.round(waiting.fees.base * 1e8), 50_000, 'days before that, half of the coin is the most: the fees can still go down');
+    await emptyBlocksUntil(env, time - 20 * 3_600);
+    for (let i = 0; i < 8; i += 1) { await vase.minutes(1); await mineWhatPays(); }
+    await emptyBlocksUntil(env, time + 61);
+    const taken = await sendBtc(env, await theirs());
+    await mineWhatPays();
+    assert.equal(await isMined(env, taken), false, `${item} half of the coin: ${name} waited with an open Vase, and the other side has ${loss}`);
+    await vase.minutes(1);
+    assert.equal(V.rec(x.swapId).state, name === 'our refund' ? 'refunded' : 'claimed');
+  }, FULL_RBF);
+}

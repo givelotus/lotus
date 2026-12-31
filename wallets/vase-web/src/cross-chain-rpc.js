@@ -1209,13 +1209,18 @@ async function sendWithEnoughFee({ feeAt, fee, send, isTooLow = isBelowFeeFloor,
 const FEE_BLOCKS = 3;
 /** Above every fee rate: a plan with it shows the most that coins can pay. */
 const HIGHEST_FEE_RATE = 10n ** 12n;
+/** So long before the other side can take a coin, a fee of half of it is no longer the most that Vase pays. */
+const LAST_DAY_SECONDS = 86_400;
 
 /**
  * Our claim, refund or return `txid` waits in the mempool. Until a block has it the other side can put theirs in its
  * place, so it goes out again when the fee rate is higher by now, and with twice the fee when three blocks came
  * without it. Returns its new txid, or null: a fee that stays as it is stops nothing.
+ * `takenFrom`: when the other side can take the coin, now if nobody says. Until a day before that the fee stops at half
+ * of the coin, because the fees can still go down. From then on it goes up to all but the dust, half of the way each
+ * time: a coin that they take is worth nothing to the user.
  */
-async function raiseWaitingFee({ client, swapId, txid, feeAt, sign }, { storage, onSaveError }) {
+async function raiseWaitingFee({ client, swapId, txid, feeAt, sign, takenFrom = 0 }, { storage, onSaveError }) {
   try {
     const waiting = await client.readWaitingTx(txid);
     if (!waiting) return null;
@@ -1223,14 +1228,20 @@ async function raiseWaitingFee({ client, swapId, txid, feeAt, sign }, { storage,
     const hasOtherCoins = ({ coins = [] }) => coins.some((coin) => !waiting.inputs.includes(`${coin.txid}:${coin.vout}`));
 
     let fee = feeAt(await client.getFeeRate().catch(() => undefined));
+    let most = 'half';
     if (fee.feeSats * 4n < paid * 5n) {
-      const { height } = await client.getTipInfo();
+      const { height, medianTimePast } = await client.getTipInfo();
       const { state, waitingSince } = getSwapRecord(swapId, { storage });
       const since = waitingSince?.[txid];
       if (since === undefined) trySaveSwapState(swapId, state, { waitingSince: { ...waitingSince, [txid]: height } }, { storage, onSaveError });
       if (!(height - since >= FEE_BLOCKS)) return null;
       const vbytes = BigInt(fee.estimatedVbytes);
-      fee = feeAt((paid * 2n + vbytes - 1n) / vbytes, 'half');
+      fee = feeAt((paid * 2n + vbytes - 1n) / vbytes, most);
+      if (fee.feeSats <= paid && !hasOtherCoins(fee) && medianTimePast >= takenFrom - LAST_DAY_SECONDS) {
+        most = 'all';
+        const highest = feeAt(HIGHEST_FEE_RATE, most).feeSats;
+        fee = feeAt(((paid + highest) / 2n + vbytes) / vbytes, most);
+      }
       if (fee.feeSats <= paid && !hasOtherCoins(fee)) return null;
     }
     return await sendWithEnoughFee({
@@ -1242,7 +1253,7 @@ async function raiseWaitingFee({ client, swapId, txid, feeAt, sign }, { storage,
         return signed.txid;
       },
       isTooLow: isOutbid,
-      most: 'half',
+      most,
     });
   } catch {
     return null; // the next check of the swaps tries again
@@ -1568,7 +1579,7 @@ async function autoClaimCounterpartyLock({
         save(cpOnChain.spendTxid ?? swap.pendingClaimTxid ?? null);
         if (broadcast && cpTerms.chain !== 'lotus' && cpOnChain.lockTxid) {
           const client = makeForeignClient(cpTerms.chain);
-          const claim = { client, swapId: swap.swapId, txid: cpOnChain.spendTxid, ...(await foreignClaim(client, spentUtxo)) };
+          const claim = { client, swapId: swap.swapId, txid: cpOnChain.spendTxid, takenFrom: cpTerms.refundTimeUnix, ...(await foreignClaim(client, spentUtxo)) };
           const raised = await raiseWaitingFee(claim, { storage, onSaveError });
           if (raised) save(raised);
         }
@@ -2370,8 +2381,12 @@ export async function refundExpiredSwaps({
       const lock = stillOurs(seen);
       if (!lock || !broadcast || !seen.spendTxRead || seen.preimageHex) return;
       const prepared = await prepareRefund(lock).catch(() => null);
+      // Their claim of our lock hurts us only when they have their own coins back too. Nobody has the secret of a user
+      // who started the swap before that user claims.
+      const notYet = isResponder ? swap.initiatorRefundUnix : isSecretOut(swap) ? undefined : Infinity;
+      const takenFrom = areTheirCoinsBack() ? undefined : notYet;
       const pendingRefundTxid = prepared
-        && await raiseWaitingFee({ ...prepared, txid: seen.spendTxid }, { storage, onSaveError });
+        && await raiseWaitingFee({ ...prepared, txid: seen.spendTxid, takenFrom }, { storage, onSaveError });
       if (pendingRefundTxid) {
         trySaveSwapState(swap.swapId, getSwapRecord(swap.swapId, { storage }).state, { pendingRefundTxid }, { storage, onSaveError });
       }

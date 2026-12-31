@@ -247,7 +247,7 @@ const timelockMarginText = computed(() => {
       <p class="small muted cc-notice">
         Vase verifies on-chain swap terms, pays claims and refunds only to your own wallet-derived addresses, and computes every fee itself.
         On Bitcoin and some other chains the other side can put their transaction in the place of a claim or refund that waits.
-        There Vase raises the fee of yours without asking again: up to half of the coins, and more if the other side tries to take them.
+        There Vase raises the fee of yours without asking again: up to half of the coins, and more when the other side tries to take them, or can do that within a day.
       </p>
     </div>
 

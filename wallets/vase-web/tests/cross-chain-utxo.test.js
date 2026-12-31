@@ -2716,6 +2716,27 @@ test('A3a: a lock under another txid is found on every page of the address histo
   }
 });
 
+test('A3a: 50 payments that wait never hide the mined transactions of an address', async () => {
+  const { address } = deriveForeignSwapKey(seedAlice, 'bitcoin', 'default-account', 'mainnet');
+  const script = Buffer.from(lockingScript(decodeAddress(address, BTC_MAINNET).value.destination)).toString('hex');
+  const entry = (id, confirmed) => ({ txid: id.toString(16).padStart(64, '0'), vin: [], vout: [{ value: 9_000, scriptpubkey: script }], status: { confirmed, block_height: confirmed ? 9 : undefined } });
+  const waiting = Array.from({ length: 97 }, (_, i) => entry(i + 1, false));
+  const mined = Array.from({ length: 60 }, (_, i) => entry(i + 1_001, true));
+  for (const count of [0, 10, 50, 97]) {
+    // As https://mempool.space/api answers: the first page has 50 transactions, those that wait first.
+    const client = createForeignChainClient({ chain: 'bitcoin', endpoint: 'https://server.example', fetchImpl: async (url) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith('/utxo')) return new Response('too many', { status: 400 });
+      if (/outspend/.test(pathname)) return Response.json({ spent: false });
+      const [, chain, after] = /\/txs(\/chain)?(?:\/([0-9a-f]{64}))?$/.exec(pathname);
+      const from = mined.findIndex(({ txid }) => txid === after) + 1;
+      return Response.json(chain ? mined.slice(from, from + 25) : [...waiting.slice(0, count), ...mined].slice(0, 50));
+    } });
+    const coins = await client.getFundingUtxos(address, 1_000_000_000n);
+    assert.equal(coins.filter((coin) => coin.confirmed).length, 60, `A3a ${count} waiting payments: a mined coin is hidden`);
+  }
+});
+
 test('A3a: a Lotus lock under another txid than the saved one is found by its root and amount', async () => {
   const secret = deriveSwapSecret(seedAlice, 'swap-a3a-lotus-txid');
   const root = 'ab'.repeat(32);
@@ -2931,7 +2952,7 @@ test('A3b: the approval says that Vase can raise the fee of a claim or refund la
         amountFormatted: '0.05 BTC', feeAtoms: '975', feeFormatted: '0.00000975 BTC', refundTimeUnix: T_B,
       }));
       assert.doesNotMatch(html, /capped/, `A3b approval of a ${kind}: the fee has no fixed limit, and Vase says that it has one`);
-      assert.match(html, /raises the fee of yours without asking again: up to half of the coins, and more/);
+      assert.match(html, /raises the fee of yours without asking again: up to half of the coins, and more when the other side tries to take them, or can do that within a day/);
     }
   } finally {
     await server.close();

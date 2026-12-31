@@ -252,7 +252,7 @@ export function resolveForeignChain(chain, network = 'mainnet') {
  * `waitingVbytes`: the transactions that it comes after and that are in no block yet. A miner takes them only
  * together, so it pays for them too.
  * `most`: the highest fee. Without it that of the chain, so that a wrong fee page costs little. When the chain
- * itself shows that this is too low, the coin is at stake: `half` of it, or `all` but the dust.
+ * itself shows that this is too low, the coin is at stake: `half` of it, or `all` but the dust (see `raiseWaitingFee`).
  */
 export function computeForeignHtlcFee({
   chain,
@@ -2100,13 +2100,17 @@ export function createForeignChainClient({
     };
     const path = encodeURIComponent(address);
     if (mode === 'esplora') {
+      // mempool.space lists 50 transactions first, those that wait before all others. Anyone can let 50 small payments
+      // wait there, and then none is confirmed. So the confirmed ones come from their own list.
+      const lastOf = (txs) => txs.filter((tx) => tx.status?.confirmed).at(-1)?.txid;
+      const first = await get(`/address/${path}/txs`);
+      add(first);
       const seen = new Set();
-      for (let next = `/address/${path}/txs`; next; ) {
-        const txs = await get(next);
-        add(txs);
-        const last = txs.filter((tx) => tx.status?.confirmed).at(-1)?.txid;
-        next = last && !seen.has(last) ? `/address/${path}/txs/chain/${last}` : null;
+      for (let last = lastOf(first) ?? ''; last !== undefined && !seen.has(last); ) {
         seen.add(last);
+        const txs = await get(`/address/${path}/txs/chain${last && `/${last}`}`);
+        add(txs);
+        last = lastOf(txs);
       }
     } else {
       for (let page = 0, pages = 1; page < pages; page += 1) {
