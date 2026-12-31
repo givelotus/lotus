@@ -43,7 +43,7 @@ Pool settings are fixed once the first worker asks for a job. To change them, re
 A worker ID says who is paid:
 
 - **`address`** pays that address.
-- **`address.label`** pays that address and names the rig, as in `YOUR_XPI_ADDRESS.rig01`. All workers of one address are paid together.
+- **`address.label`** pays that address and names the rig, as in `YOUR_XPI_ADDRESS.rig01`. All workers of one address are paid together. Rigs may use the same label, but then share one line of statistics.
 - **A plain label** such as `rig01` (letters, digits, `_` and `-`) pays the pool's `-pooladdress`. Use it for your own rigs.
 
 The address must be an ordinary receive address for the node's network: it starts with `xpi1p` on mainnet and `txpi1p` on testnet. A payment code, which starts with `xpi1z`, is refused, and so is an address for another network. A worker ID is at most 128 bytes.
