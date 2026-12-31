@@ -47,6 +47,10 @@ if(origin.hostname==='127.0.0.1'){
   await new Promise(resolve=>proxy.listen(0,'127.0.0.1',resolve));
   base='http://127.0.0.1:'+proxy.address().port;
 }
+// Cloudflare adds its analytics script to the pages of lotus.net's hosts, and the
+// Explorer's policy blocks it. The owner decided on 2026-12-31 to keep both, so
+// this one refusal, as Chromium and as WebKit word it, is no error.
+const cloudflareScriptBlocked=/^(Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/[^']+' violates the following Content Security Policy directive: "script-src |Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/\S+ because it does not appear in the script-src directive of the Content Security Policy\.$)/;
 const viewports=[[1440,900],[768,900],[390,844],[320,568]];
 try{
   for(const engine of [chromium,webkit]){
@@ -56,7 +60,7 @@ try{
       const page=await context.newPage();
       const errors=[],bad=[],requests=[];
       page.on('pageerror',error=>errors.push(error.message));
-      page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+      page.on('console',message=>{if(message.type()==='error'&&!cloudflareScriptBlocked.test(message.text()))errors.push(message.text());});
       page.on('response',response=>{
         if(response.status()>=400)bad.push(response.status()+' '+response.url());
         if(response.url().includes('/api/v1/explorer/'))requests.push(response.url());

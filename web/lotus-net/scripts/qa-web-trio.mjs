@@ -51,6 +51,11 @@ const ROUTES = {
   ],
 };
 
+// Cloudflare adds its analytics script to the pages of lotus.net's hosts, and the
+// Explorer's policy blocks it. The owner decided on 2026-12-31 to keep both, so
+// this one refusal, as Chromium and as WebKit word it, is no error.
+const CLOUDFLARE_SCRIPT_BLOCKED = /^(Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/[^']+' violates the following Content Security Policy directive: "script-src |Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/\S+ because it does not appear in the script-src directive of the Content Security Policy\.$)/;
+
 const CLS_CEILING = 0.02;
 
 function parseArgs(argv) {
@@ -338,6 +343,7 @@ async function runSingleCheck(browser, { surface, baseUrl, lotusOrigin, routePat
     page.on('console', (msg) => {
       if (msg.type() !== 'error') return;
       const text = msg.text();
+      if (CLOUDFLARE_SCRIPT_BLOCKED.test(text)) return;
       const locUrl = msg.location()?.url || '';
       const statusMatch = text.match(/^Failed to load resource: the server responded with a status of (\d{3})\b/);
       if (statusMatch && locUrl) {
