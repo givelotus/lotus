@@ -21,8 +21,9 @@ const positions = ref('');
 const unspent = ref(route.query.unspent === '1');
 const includeBurn = ref(true);
 const sampling = ref(false);
-const confirmed = useRecordPages();
-const waiting = shallowRef<ObjectValue[]>([]);
+const confirmed = useRecordPages('confirmed');
+/** From the answer that began the list above, so that a coin is in one of them only. */
+const waiting = computed(() => ((confirmed.first.value?.unconfirmed_items ?? []) as Json[]).map(object));
 /** The API request the matches answer. */
 const shown = shallowRef<{ route: string; payload: ObjectValue } | null>(null);
 /** Submitted query (form submissions with positions are not representable in the URL). */
@@ -47,13 +48,7 @@ const load = usePageLoad(queryKey, async ({ pinned }) => {
   }
   submitted.value = null;
   const { route: api, payload } = request;
-  let pending: ObjectValue[] = [];
-  await confirmed.start(pinned, async (view, cursor) => {
-    const env = await view.get(api, cursor === null ? payload : { ...payload, cursor });
-    if (cursor === null) pending = ((env.data.unconfirmed_items ?? []) as Json[]).map(object);
-    return env.data;
-  });
-  waiting.value = pending;
+  await confirmed.start(pinned, async (view, cursor) => (await view.get(api, cursor === null ? payload : { ...payload, cursor })).data);
   shown.value = request;
 }, () => { shown.value = null; });
 
@@ -170,7 +165,7 @@ await load.settled;
             :extra-short="matchFacts(match)"
           />
         </ul>
-        <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" />
+        <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" :only-button="waiting.length > 0" />
       </UiCard>
     </template>
   </div>

@@ -7,7 +7,7 @@ import { grouped } from '~/utils/coin-facts';
 
 useHead({ title: 'Tokens · Lotus Explorer' });
 const route = useRoute();
-const pages = useRecordPages();
+const pages = useRecordPages('tokens');
 const assets = () => '/assets' + route.fullPath.slice(route.path.length);
 const load = usePageLoad(assets, ({ pinned }) => pages.start(pinned, assets()), pages.reset);
 

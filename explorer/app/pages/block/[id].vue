@@ -17,7 +17,7 @@ const id = computed(() => String(route.params.id ?? ''));
 useHead(() => ({ title: 'Block ' + id.value + ' · Lotus Explorer' }));
 
 const block = shallowRef<ObjectValue | null>(null);
-const transactions = useRecordPages();
+const transactions = useRecordPages('transactions');
 const view = shallowRef<PinnedView>();
 const minerMessage = ref<string[]>([]);
 

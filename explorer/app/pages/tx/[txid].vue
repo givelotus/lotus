@@ -27,7 +27,7 @@ const tx = shallowRef<ObjectValue | null>(null);
 const blockTime = ref<Json | null>(null);
 const statusNodes = shallowRef<Node[]>([]);
 const watchNodes = shallowRef<Node[]>([]);
-const inputPages = useRecordPages(), outputPages = useRecordPages();
+const inputPages = useRecordPages('inputs'), outputPages = useRecordPages('outputs');
 const inputs = inputPages.items, outputs = outputPages.items;
 /** Coinbase data of the inputs that have it, by input index. */
 const coinbaseData = shallowRef<Record<string, Fact>>({});
@@ -370,7 +370,7 @@ await load.settled;
                 <WitnessList v-if="view && witnesses.includes(String(row.input_index))" :view="view" :route="'/transactions/by-id/' + tx.txid + '/witnesses?input_index=' + row.input_index" @error="reportPaging" />
               </CoinCard>
             </ul>
-            <MoreButton :pages="inputPages" />
+            <MoreButton :pages="inputPages" only-button />
           </UiCard>
           <UiCard class="explorer-panel" bordered flat data-testid="tx-outputs">
             <h3 class="explorer-panel__title">Outputs</h3>

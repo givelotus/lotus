@@ -11,7 +11,7 @@ const route = useRoute();
 const id = computed(() => String(route.params.id ?? ''));
 useHead(() => ({ title: 'Token ' + id.value.slice(0, 12) + '… · Lotus Explorer' }));
 const token = shallowRef<ObjectValue | null>(null);
-const events = useRecordPages(), outputs = useRecordPages();
+const events = useRecordPages('events'), outputs = useRecordPages('outputs');
 const unspentOnly = ref(false);
 let view: RecordView;
 
@@ -73,7 +73,7 @@ await load.settled;
             <FactList :facts="[eventTx(event)]" layout="rows" />
           </li>
         </ul>
-        <MoreButton :pages="events" />
+        <MoreButton :pages="events" only-button />
       </UiCard>
       <UiCard class="explorer-panel" bordered flat data-testid="token-outputs">
         <div class="explorer-hero__top">

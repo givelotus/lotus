@@ -5,7 +5,7 @@ import { usePageLoad } from '~/composables/usePageLoad';
 import { useRecordPages } from '~/composables/useRecordPages';
 
 useHead({ title: 'Transactions · Lotus Explorer' });
-const pages = useRecordPages();
+const pages = useRecordPages('transactions');
 const view = shallowRef<PinnedView>();
 
 /** A page of blocks, answered with the transactions in them. */

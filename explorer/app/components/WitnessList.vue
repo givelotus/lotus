@@ -33,6 +33,6 @@ const facts = (witness: ObjectValue): Fact[] => [
 <template>
   <div ref="root" class="witnesses" role="status" tabindex="-1">
     <FactList v-for="witness in pages.items.value" :key="String(witness.witness_index)" :facts="facts(witness)" layout="line" :aria-label="'Witness ' + witness.witness_index" />
-    <MoreButton :pages="pages" />
+    <MoreButton :pages="pages" only-button />
   </div>
 </template>

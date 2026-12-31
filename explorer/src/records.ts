@@ -552,15 +552,22 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   return row;
 }
 
-export function appendTransactionRows(table: HTMLElement, items: ObjectValue[], options?: BlockTransactionsOptions) {
-  const body = table.querySelector('tbody');
-  if (!body || items.length === 0) return;
-  for (const transaction of items) {
-    body.append(transactionRow(transaction, options));
-  }
+/** Makes the table's rows those of `items`; a row that is there already stays. */
+export function setTransactionRows(table: HTMLElement, items: readonly ObjectValue[], options?: BlockTransactionsOptions) {
+  const body = table.querySelector('tbody')!;
+  const key = (tx: ObjectValue) => String(object(tx.location).block_id) + ':' + String(tx.txid);
+  const kept = new Map(Array.from(body.children, row => [(row as HTMLElement).dataset.key, row]));
+  const rows = items.map(tx => {
+    const row = kept.get(key(tx)) ?? transactionRow(tx, options);
+    (row as HTMLElement).dataset.key = key(tx);
+    return row;
+  });
+  const wanted = new Set(rows);
+  for (const row of Array.from(body.children)) if (!wanted.has(row)) row.remove();
+  rows.forEach((row, i) => { if (body.children[i] !== row) body.insertBefore(row, body.children[i] ?? null); });
 }
 
-export function blockTransactions(items: ObjectValue[], options?: BlockTransactionsOptions) {
+export function blockTransactions(items: readonly ObjectValue[], options?: BlockTransactionsOptions) {
   if (items.length === 0) return node('p', 'No transactions on this page.');
   const table = node('table');
   table.className = 'block-transactions tx-table' + (options?.showBlockColumn ? ' tx-table-global' : '');
@@ -588,7 +595,7 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
 
   const body = node('tbody');
   table.append(head, body);
-  appendTransactionRows(table, items, options);
+  setTransactionRows(table, items, options);
   return table;
 }
 

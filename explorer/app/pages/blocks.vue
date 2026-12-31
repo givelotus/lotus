@@ -14,7 +14,7 @@ const columns = [
   { key: 'block_id', label: 'Block hash' },
 ];
 
-const pages = useRecordPages();
+const pages = useRecordPages('blocks');
 const load = usePageLoad(() => 'blocks', ({ pinned }) => pages.start(pinned, '/blocks?page_size=25'), pages.reset);
 
 await load.settled;

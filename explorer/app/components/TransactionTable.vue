@@ -1,8 +1,9 @@
 <script setup lang="ts">
-// A table of transactions that grows by a page at a time. A fee is read when its row is seen.
+// A table of transactions. When the list changes, a row that stays keeps its
+// place and its fee, which is read when the row is seen.
 import { shallowRef, watch } from 'vue';
 import type { Client, ObjectValue } from '~~/src/client';
-import { appendTransactionRows, blockTransactions, fillFees } from '~~/src/records';
+import { blockTransactions, fillFees, setTransactionRows } from '~~/src/records';
 
 const props = defineProps<{
   items: readonly ObjectValue[];
@@ -12,11 +13,10 @@ const props = defineProps<{
   showBlockColumn?: boolean;
 }>();
 const table = shallowRef<HTMLElement>();
-watch([() => props.items, () => props.signal], ([items, signal], [before, signalBefore]) => {
+watch([() => props.items, () => props.signal], ([items, signal], [, signalBefore]) => {
   const options = { showBlockColumn: props.showBlockColumn };
-  if (table.value?.tagName === 'TABLE' && signal === signalBefore && before!.every((tx, i) => tx.txid === items[i]?.txid)) {
-    appendTransactionRows(table.value, items.slice(before!.length), options);
-  } else table.value = blockTransactions([...items], options);
+  if (table.value?.tagName === 'TABLE' && signal === signalBefore) setTransactionRows(table.value, items, options);
+  else table.value = blockTransactions(items, options);
   fillFees(table.value, props.client, signal);
 }, { immediate: true });
 </script>
