@@ -2182,6 +2182,17 @@ export async function refundExpiredSwaps({
       const free = [];
       const returning = new Map(); // our own transactions that wait, and the coins of the lock that each one spends
       const add = (list, coin) => list.some(({ txid, vout }) => txid === coin.txid && vout === coin.vout) || list.push(coin);
+      /** Whether this change is worth the fee rate of now for itself and for all that it comes after. */
+      const paysForAll = async (change) => {
+        const some = [{ ...change, waitingVbytes: await client.waitingVbytes(change.txid) }];
+        const feeRateSatPerVbyte = await client.getFeeRate().catch(() => undefined);
+        try {
+          const plan = planLockInputReturn({ chain: lockChain, network: walletNetwork, coins: some, feeRateSatPerVbyte, most: 'all' });
+          return plan.feeSats >= plan.feeRateSatPerVbyte * BigInt(plan.estimatedVbytes);
+        } catch {
+          return false; // worth less than any fee
+        }
+      };
       let otherLock = null;
       let isWaiting = false;
       for (const coin of coins) {
@@ -2212,7 +2223,8 @@ export async function refundExpiredSwaps({
           if (!lockOf(input.spendTxid)) isWaiting = true; // another lock can be as lost as this one
           continue;
         }
-        const own = await client.followOwnCoin({ coin, txid: input.spendTxid, address: localKey.address });
+        let own = await client.followOwnCoin({ coin, txid: input.spendTxid, address: localKey.address });
+        if (own.lock && !(await paysForAll(own.coin))) own = own.lock;
         if (!own.txid) add(free, own.coin);
         else if (own.isReturn) returning.set(own.txid, [...(returning.get(own.txid) ?? []), own.coin]);
         else otherLock = own;

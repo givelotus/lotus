@@ -2011,17 +2011,18 @@ export function createForeignChainClient({
    * `txid` waits and spends `coin` of the user at `address`, so the user made it: here or on another device, and the
    * answer of the server can have got lost. What it does shows what it is. When it pays only the user it is a return.
    * Otherwise it is a lock, and its change can pay for it too, or be spent again. The result is the last `coin` on
-   * this way, and the `txid` that spends it: none when it is free.
+   * this way, and the `txid` that spends it: none when it is free. `lock`: the same for the lock whose change it is.
    */
   async function followOwnCoin({ coin, txid, address }) {
-    for (;;) {
+    for (let lock; ; ) {
       const outputs = (await readWaitingTx(txid))?.tx.outputs ?? [];
       const vout = outputs.findIndex(paysTo(address));
       const isReturn = vout >= 0 && outputs.every(paysTo(address));
-      if (isReturn || vout < 0) return { coin, txid, isReturn };
+      if (isReturn || vout < 0) return { coin, txid, isReturn, lock };
       const change = { txid, vout, at: 'waiting', valueSats: outputs[vout].value.toString() };
       const next = await watchOutpointSpend({ txid, vout });
-      if (!next.spent) return { coin: change };
+      lock = { coin, txid };
+      if (!next.spent) return { coin: change, lock };
       if (!next.spendTxid) throw new Error(`The ${info.chain} server does not say what spends ${txid}:${vout}.`);
       coin = change;
       txid = next.spendTxid;

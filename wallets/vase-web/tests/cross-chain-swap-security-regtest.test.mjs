@@ -6393,7 +6393,7 @@ swapTest('A3a: the return of a lost BTC lock pays more when the fees go up, also
   await openVase(env, { ...env.V, storage }).minutes(1);
 }, 'second device'), FULL_RBF);
 
-for (const [name, sats] of [['has change', 50_000], ['has no change', 999_700]]) {
+for (const [name, sats] of [['has change', 50_000], ['has too little change', 996_700], ['has no change', 999_700]]) {
   swapTest(`A3a: the coin of a lost BTC lock is safe when the lock of another swap has it, waits and ${name}`, async (env) => {
     const { A, V, btc, prep, lockT } = env;
     await leaveCoins(env, [1_000_000]);
@@ -6405,7 +6405,7 @@ for (const [name, sats] of [['has change', 50_000], ['has no change', 999_700]])
       second = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(two.swapId, 'bitcoin', two.hashLockHex, sats, T, A.btc), responderRefundTimeUnix: T - 2 * DAY, responderChain: 'lotus' }));
       assert.deepEqual(Object.keys(V.rec(two.swapId).lockInputs), Object.keys(V.rec(swapId).lockInputs), 'both locks have the same coin');
     }, `another lock that ${name}`);
-    // With change the other swap goes on. Without it only one of the two locks can be saved from the other side.
+    // With change that pays for both the other swap goes on. Otherwise only one of the two locks can be saved.
     const goesOn = name === 'has change';
     assert.equal(await isMined(env, second.txid), goesOn);
     if (goesOn) return assert.equal(V.rec(two.swapId).state, 'initiator_locked');
