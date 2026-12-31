@@ -82,14 +82,17 @@ for (const [what, change, expected] of [
   });
 }
 
-test('the load balancer may set its cookie, nobody else', async t => {
+test('the load balancer may set its cookie once and in its own form, nobody else', async t => {
   const watched = cookies => run(t, { current: { files: versions.b, versions, headers: { 'set-cookie': cookies } }, history: onlyB });
   assert.equal((await watched([pod])).ok, true);
-  for (const cookies of [['id=1'], [pod, 'id=1']]) assert.equal((await watched(cookies)).ok, false, cookies.join());
+  for (const cookies of [
+    ['id=1'], [pod, 'id=1'], [pod, pod.replace('4fd2', '4fd3')],
+    [`${pod}; Domain=lotus.net`], [pod.replace('600', '6000')], [pod.replace('; HttpOnly', '')], [pod.replace('4fd2', 'user')],
+  ]) assert.equal((await watched(cookies)).ok, false, cookies.join());
 });
 
 // A change that only some requests get, from the third minute on.
-const pod = 'GCLB="4fd2"; Max-Age=600; Path=/; HttpOnly';
+const pod = 'GCLB="0123456789ab4fd2"; Max-Age=600; Path=/; HttpOnly';
 async function changedFor(t, matches, body = 'changed') {
   let on = false;
   const current = { files: versions.b, versions, etag: '"b"', headers: { 'set-cookie': [pod] }, answer: request => on && matches(request) ? body : undefined };
@@ -110,7 +113,7 @@ for (const [what, matches] of [
   ['connect links', ({ url }) => url.startsWith('/connect?')],
   ['a browser that returns', ({ url, headers }) => url.endsWith('.js') && headers['if-none-match']],
   ["the service worker's look for an update", ({ url, headers }) => url === '/sw.js' && headers['service-worker'] === 'script'],
-  ['visitors with the load balancer\'s cookie', ({ url, headers }) => url === '/' && headers.cookie === 'GCLB="4fd2"'],
+  ['visitors with the load balancer\'s cookie', ({ url, headers }) => url === '/' && headers.cookie === 'GCLB="0123456789ab4fd2"'],
   ['visitors without that cookie', ({ url, headers }) => url === '/' && !headers.cookie],
   ['iPhones', ({ headers }) => /iPhone/.test(headers['user-agent'])],
   ['Chrome on Windows', ({ headers }) => headers['sec-ch-ua-platform'] === '"Windows"'],

@@ -26,7 +26,7 @@ Open Chromium's extensions page, enable Developer mode and load the `artifacts/c
 
 For about three minutes servers of two versions answer, and a page of one asks the other for files it does not have. A visitor without the installed service worker then stayed on "Opening Vase" (38 of 40 test loads).
 
-- **One server per visitor.** The load balancer sets a cookie, `GCLB`, for ten minutes (`deploy/citizens/cloudflare-only-backendpolicy.yaml` in `givelotus/lotus-infra`). It names a server, not a person; the wallet does not read it, and the watch below accepts this cookie and no other, and sends it back like a visitor.
+- **One server per visitor.** The load balancer sets a cookie, `GCLB`, for ten minutes (`deploy/citizens/cloudflare-only-backendpolicy.yaml` in `givelotus/lotus-infra`). It names a server, not a person; the wallet does not read it, and the watch below accepts this cookie in its exact form and no other, and sends it back like a visitor.
 - **One reload.** [`src/startup.js`](src/startup.js) loads first and has a name that never changes, so the server sends it with `no-store`. If a script or stylesheet does not load before the wallet is on screen, it reloads the page once. After that, or once the wallet is on screen, it only shows a message with a button, so nothing typed is lost. `src/live-main.js` reads one-time links after the screen has loaded, so a link survives the reload. Hosted wallet only: the extension and the desktop app carry their files with them.
 
 Test: `tests/missing-file-browser.mjs`, part of `npm run test:browsers`.
