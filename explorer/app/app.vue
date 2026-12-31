@@ -11,6 +11,7 @@ onMounted(() => { explorer.state.started = true; });
 const nuxtApp = useNuxtApp();
 /** Tells Nuxt and the scroll position (router.options.ts) that the next page is on the screen. */
 function pageShown() {
+  nuxtApp._route.sync?.();
   void nuxtApp.callHook('page:finish');
   void nuxtApp.callHook('page:loading:end');
 }
