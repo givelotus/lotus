@@ -2070,6 +2070,8 @@ test('D3 security: refuses misleading headlines for foreign-controlled, fake, or
         'Lock funds in a contract',
         `W3c real auction bid with foreign new_bidder: expected "Lock funds in a contract", got "${r3c.heading}"`,
       );
+      // The 6 XPI go into the auction that the call runs: that is not somebody else.
+      assert.doesNotMatch(r3c.mainHtml, /Goes to someone else/);
     }
 
     // W7: Honest seller listing 2 WK (20,000 atoms) or 2 NFT units in real NftAuctionLc2
@@ -2715,5 +2717,119 @@ test('D3 terms: the approval screen shows the price, the token and every loss, a
       const res = await lock(order(spoof.tokenId, 1n, 2_000_000n, 2_000_000n), '2000000', [spoof], null);
       shows(res, 'You get when all of it is taken', `1 ${shown} (${short(spoof.tokenId)})`);
     }
+  });
+});
+
+test('D3 rest: the approval screen says what stays for sale, what goes to a stranger, what is destroyed and the step between bids', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const rules = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules', bindings: { StandardTransferRules: {} },
+    }).policy.root;
+    const ZERO = '00'.repeat(32);
+    const strangerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const strangerRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(strangerPub))));
+    const wk = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: strangerPub, transferRulesRoot: rules, metadata: { standard: 'LRC-20', name: 'Walk Token', symbol: 'WK', decimals: 4 },
+    });
+    const art = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: strangerPub, transferRulesRoot: rules, metadata: { standard: 'LRC-721', name: 'Art #1', symbol: 'ART1', decimals: 0 },
+    });
+    const wkAsset = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, wk.tokenId);
+    const wkId = `${wk.tokenId.slice(0, 10)}…${wk.tokenId.slice(-8)}`;
+    const textOf = (html) => html.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+    const shows = (res, label, value) =>
+      assert.ok(
+        textOf(res.mainHtml).includes(`${label} | ${value}`),
+        `D3 rest: expected "${label}: ${value}" on the screen, got: ${textOf(res.mainHtml)}`,
+      );
+    const txid = 'e3'.repeat(32);
+    // The order needs the user's own key, so the wallet is made first and its coins are filled in after.
+    const coins = new Map([[txid, []]]);
+    const { wallet, originSigner, originPubHex, originHolderRoot, firstRoot } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n],
+      tokenCoins: [
+        { value: 4_000_000n, tokenId: wk.tokenId, transferRulesRoot: rules },
+        { value: 1n, tokenId: art.tokenId, transferRulesRoot: rules },
+      ],
+      txOutputsByTxid: coins,
+    });
+    const order = (quoteToken, priceNum, priceDen, maker = originPubHex, makerPayout = originHolderRoot) =>
+      compileRealLimitOrder(compileContract, {
+        maker, makerPayout, quoteToken, quoteRules: quoteToken === ZERO ? ZERO : rules, priceNum, priceDen, minFill: 1n,
+      });
+    const ask = (intent) => captureAndRenderApproval({
+      ...mods, wallet, originSigner, intent: { kind: 'contractCall', tokenMetadata: [wk, art], maxFeeAtoms: '900000', ...intent },
+    });
+    const wkOut = (value, root, extra = {}) => ({ value, asset: wkAsset, branches: [rules, root], paths: [[0, 1]], ...extra });
+    const xpiOut = (value, root) => ({ value, branches: [root], paths: [[0]] });
+
+    // 1. A cancel that puts 39 of 40 WK back on sale. Mined on regtest: a stranger bought them.
+    const sell = order(ZERO, 1n, 20n);
+    const transfer = { artifact: compileContract(STANDARD_TRANSFER_RULES_SOURCE, { contract: 'StandardTransferRules', bindings: { StandardTransferRules: {} } }), method: 'transfer', args: {} };
+    coins.set(txid, [
+      { outIdx: 0, value: 400_000n, tokenId: wk.tokenId, branches: [rules, sell.policy.root], paths: [[0, 1]], spent: false },
+    ]);
+    const cancel = (outputs) => ask({
+      artifact: sell, method: 'cancel', args: { maker_sig: null },
+      contractInputs: [{ prevTxid: wireTxidToRpcHex(txid), prevIndex: 0, sequence: 0xffffffff, spend: { path: [0, 1], witnesses: [transfer, { artifact: sell, method: 'cancel', args: { maker_sig: null } }] } }],
+      outputs,
+    });
+    const partly = await cancel([wkOut('10000', firstRoot), wkOut('390000', sell.policy.root)]);
+    shows(partly, 'Not cancelled, can still be bought', `39 WK (${wkId})`);
+    assert.equal(partly.heading, 'Take 1 WK out of an order');
+    const whole = await cancel([wkOut('400000', firstRoot)]);
+    assert.equal(whole.heading, 'Cancel order and reclaim 40 WK');
+    assert.doesNotMatch(whole.mainHtml, /Not cancelled/);
+
+    // 2. An honest order beside 100 XPI for a stranger, before or after it; and beside a burn.
+    const buy = order(wk.tokenId, 400_000n, 1_000_000n);
+    const fund = (outputs) => ask({ artifact: buy, method: 'fill', args: {}, outputs });
+    const own = xpiOut('1000000', buy.policy.root);
+    const GOES = 'Goes to someone else or to another contract';
+    for (const outputs of [[own, xpiOut('100000000', strangerRoot)], [xpiOut('100000000', strangerRoot), own]]) {
+      shows(await fund(outputs), GOES, '100 XPI');
+    }
+    shows(await fund([own, { value: '100000000', branches: [buy.policy.root, strangerRoot], paths: [[0], [1]] }]), GOES, '100 XPI');
+    shows(await fund([own, wkOut('10000', strangerRoot)]), GOES, `1 WK (${wkId})`);
+    shows(await fund([own, { value: '100000000', burn: true, branches: [ZERO] }]), 'Destroyed for ever', '100 XPI');
+    assert.doesNotMatch((await fund([own])).mainHtml, /Goes to someone|Destroyed/);
+
+    // 3. A step between bids that nobody can pay: the first bid at the lowest price wins.
+    const auction = compileContract(NFT_AUCTION_LC2_SOURCE, {
+      contract: 'NftAuctionLc2',
+      bindings: {
+        NftAuctionLc2: {
+          seller_pubkey: originPubHex, seller_payout: originHolderRoot, nft_token: art.tokenId, nft_rules: rules,
+          auction_kind: 0n, start_price: 5_000_000n, reserve_price: 5_000_000n, min_increment: 1_000_000_000_000_000n,
+          start_time: 1_700_000_000n, end_time: 1_700_086_400n, settle_delay: 1n,
+        },
+      },
+    });
+    const listing = await ask({
+      artifact: auction, method: 'bid', args: {},
+      outputs: [{ value: '1', asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, art.tokenId), branches: [rules, auction.policy.root], paths: [[0, 1]] }],
+    });
+    assert.equal(listing.heading, 'Put 1 Art #1 up for auction');
+    shows(listing, 'Each new bid must be higher by at least', '1,000,000,000 XPI');
+
+    // 4. New tokens for a stranger's order.
+    const theirs = order(ZERO, 1n, 1n, strangerPub, strangerRoot);
+    const openMint = compileContract(`pragma edition "2026.2";
+pragma optimizer "v2";
+token OpenToken<salt: Int> {
+  function issue(amount: Amount) {
+    require(amount > salt - salt);
+  }
+}`, { contract: 'OpenToken', bindings: { OpenToken: { salt: 7n } } });
+    const openId = openMint.policy.root;
+    const openAsset = formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, openId);
+    const mint = await ask({
+      artifact: theirs, method: 'fill', args: {}, mintInputs: [{ artifact: openMint, method: 'issue', args: {} }],
+      outputs: [{ value: '10', asset: openAsset, branches: [firstRoot], paths: [[0]] }, { value: '390', asset: openAsset, branches: [theirs.policy.root], paths: [[0]] }],
+    });
+    const openShort = `${openId.slice(0, 10)}…${openId.slice(-8)}`;
+    shows(mint, 'New tokens that go into a contract, not to you', `390 units of ${openShort}`);
+    assert.equal(mint.heading, `Mint 400 units of ${openShort}`);
   });
 });

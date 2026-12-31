@@ -1533,11 +1533,11 @@ String shortTokenIdLabel(String tokenId) {
 // A token's maker chooses its name. `000 WK`, `k WK`, `Art for 900 XPI` or a letter that
 // only looks like another one would change what the sentence around the name says.
 final RegExp _amountLikeLabelPattern = RegExp(
-  r'[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!](?:$|[^a-z])',
+  r'[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!]s?(?:$|[^a-z])',
   caseSensitive: false,
 );
 final RegExp _multiplierLabelPattern = RegExp(
-  r'^(?:k|m|mm|b|bn|t|thousand|million|billion|trillion)\b',
+  r'^(?:k|m|mm|b|bn|t|mil|mio|dozen|hundred|thousand|million|billion|trillion)\b',
   caseSensitive: false,
 );
 final RegExp _printableAsciiPattern = RegExp(r'^[\x20-\x7e]*$');
@@ -1875,9 +1875,12 @@ ContractCallActionSummary deriveContractCallActionSummary({
               positiveTokens.single.tokenId.toLowerCase() ==
                   mintInputs.single.tokenId.toLowerCase())) {
         final tok = positiveTokens.single;
+        final lockedToo = lockedInContractTokens
+            .where((t) => t.tokenId.toLowerCase() == tok.tokenId.toLowerCase())
+            .fold(BigInt.zero, (sum, t) => sum + t.value);
         return ContractCallActionSummary(
           actionTitle:
-              'Mint ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))}',
+              'Mint ${formatTokenAmountPlain(tok.deltaAtoms + lockedToo, tok.tokenId, metadata: metaFor(tok.tokenId))}',
           contractDetailLabel: contractDetailLabel,
           nftTokenIds: List<String>.unmodifiable(nftTokenIds),
         );
@@ -2440,13 +2443,19 @@ ContractCallActionSummary deriveContractCallActionSummary({
           isOwnedPubKey(_bindingHex32(w.bindings, 'maker')),
     )) {
       final noun = isOfferContract ? 'offer' : 'order';
+      final partly = _outputsLeftInCancelledOrders(
+        executedWitnesses,
+        txOutputs,
+      ).isNotEmpty;
+      String reclaim(String amount) => partly
+          ? 'Take $amount out of an $noun'
+          : 'Cancel $noun and reclaim $amount';
       if (xpiReceive > BigInt.zero &&
           nonFeeXpiOut == BigInt.zero &&
           negativeTokens.isEmpty &&
           positiveTokens.isEmpty) {
         return ContractCallActionSummary(
-          actionTitle:
-              'Cancel $noun and reclaim ${formatExactXpiCompact(xpiReceive)}',
+          actionTitle: reclaim(formatExactXpiCompact(xpiReceive)),
           contractDetailLabel: contractDetailLabel,
           nftTokenIds: List<String>.unmodifiable(nftTokenIds),
         );
@@ -2457,8 +2466,13 @@ ContractCallActionSummary deriveContractCallActionSummary({
           xpiReceive == BigInt.zero) {
         final tok = positiveTokens.single;
         return ContractCallActionSummary(
-          actionTitle:
-              'Cancel $noun and reclaim ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metadata: metaFor(tok.tokenId))}',
+          actionTitle: reclaim(
+            formatTokenAmountPlain(
+              tok.deltaAtoms,
+              tok.tokenId,
+              metadata: metaFor(tok.tokenId),
+            ),
+          ),
           contractDetailLabel: contractDetailLabel,
           nftTokenIds: List<String>.unmodifiable(nftTokenIds),
         );
@@ -2550,6 +2564,29 @@ ContractCallActionSummary deriveContractCallActionSummary({
   );
 }
 
+/// Titles that do not say what the user pays and gets.
+const Set<String> _unnamedActionTitles = <String>{
+  'Approve contract transaction',
+  'Lock funds in a contract',
+  'Send funds via contract',
+  'Mint tokens',
+};
+
+/// Coins that a cancel puts back under the order it cancels. They can still be bought there.
+List<ContractCallOutputSummary> _outputsLeftInCancelledOrders(
+  Iterable<ExecutedContractWitnessDescriptor> executed,
+  List<ContractCallOutputSummary> outputs,
+) {
+  final roots = <String>{
+    for (final w in executed)
+      if (w.methodName == 'cancel') w.root.toLowerCase(),
+  };
+  return [
+    for (final o in outputs)
+      if (!o.burn && o.branches.any((b) => roots.contains(b.toLowerCase()))) o,
+  ];
+}
+
 /// `2026-12-31 08:05 UTC`, the same in every wallet, whatever the language of the phone.
 String _formatUnixTimeUtc(BigInt seconds) {
   if (seconds.isNegative) return 'before 1970';
@@ -2570,7 +2607,8 @@ String _formatDurationPlain(BigInt seconds) {
 
 /// The terms the user agrees to, read from the verified contract and transaction and never
 /// from the page: what an own order pays, the prices and times of an auction, which NFT a
-/// bid is for, and tokens that the transaction destroys. Same rules as
+/// bid is for, coins that go to someone else or stay for sale, and coins that the
+/// transaction destroys. [actionTitle] is the title of the same call. Same rules as
 /// `deriveContractCallTerms` in the TypeScript SDK, checked against the same vectors.
 List<ContractCallTerm> deriveContractCallTerms({
   String? contractRoot,
@@ -2584,7 +2622,10 @@ List<ContractCallTerm> deriveContractCallTerms({
       const <ContractCallOutputSummary>[],
   required bool Function(String rootHex) ownsRoot,
   required bool Function(String pubkeyHex) ownsPubKey,
+  BigInt? thirdPartyNativeOutAtoms,
+  List<({String tokenId, BigInt value})> thirdPartyTokensOut = const [],
   Map<String, VerifiedTokenMetadata> tokenMetadataById = const {},
+  String? actionTitle,
 }) {
   final terms = <ContractCallTerm>[];
   bool ownsBoth(String? pubkey, String? root) =>
@@ -2682,6 +2723,14 @@ List<ContractCallTerm> deriveContractCallTerms({
               formatExactXpiCompact(reserve),
             ),
           )
+          ..add(
+            ContractCallTerm(
+              'Each new bid must be higher by at least',
+              formatExactXpiCompact(
+                _bindingBigInt(b, 'min_increment') ?? BigInt.zero,
+              ),
+            ),
+          )
           ..add(ContractCallTerm('Bids from', _formatUnixTimeUtc(startTime)));
         auctionEnd(b);
       } else if (kind == BigInt.one && startPrice != null) {
@@ -2736,45 +2785,121 @@ List<ContractCallTerm> deriveContractCallTerms({
     if (auction.methodName == 'bid') auctionEnd(auction.bindings);
   }
 
-  // A token that goes in and does not come out is gone for ever.
-  if (txOutputs.isNotEmpty) {
-    final contractIn = <String, BigInt>{};
-    final seenInputs = <int>{};
-    for (final w in executedWitnesses) {
-      final id = w.coinTokenId?.toLowerCase();
-      final value = w.coinValue;
-      final index = w.inputIndex;
-      if (id == null || value == null || index == null) continue;
-      if (!seenInputs.add(index)) continue;
-      contractIn[id] = (contractIn[id] ?? BigInt.zero) + value;
+  void addAmounts(String label, BigInt xpiAtoms, Map<String, BigInt> tokens) {
+    if (xpiAtoms > BigInt.zero) {
+      terms.add(
+        ContractCallTerm(label, formatExactXpiCompact(xpiAtoms), warning: true),
+      );
     }
+    for (final MapEntry(key: id, value: atoms) in tokens.entries) {
+      if (atoms <= BigInt.zero) continue;
+      final amount = formatTokenAmountPlain(
+        atoms,
+        id,
+        metadata: tokenMetadataById[id],
+        isNftContext: id == nft,
+      );
+      final shortId = shortTokenIdLabel(id);
+      terms.add(
+        ContractCallTerm(
+          label,
+          amount.contains(shortId) ? amount : '$amount ($shortId)',
+          warning: true,
+        ),
+      );
+    }
+  }
+
+  Map<String, BigInt> sumTokens(
+    Iterable<({String? tokenId, BigInt value})> list,
+  ) {
+    final sums = <String, BigInt>{};
+    for (final (:tokenId, :value) in list) {
+      if (tokenId == null) continue;
+      sums.update(
+        tokenId.toLowerCase(),
+        (sum) => sum + value,
+        ifAbsent: () => value,
+      );
+    }
+    return sums;
+  }
+
+  Map<String, BigInt> tokensOf(Iterable<ContractCallOutputSummary> list) =>
+      sumTokens(list.map((o) => (tokenId: o.tokenId, value: o.value)));
+  BigInt xpiOf(Iterable<ContractCallOutputSummary> list) => list
+      .where((o) => o.tokenId == null)
+      .fold(BigInt.zero, (sum, o) => sum + o.value);
+
+  final left = _outputsLeftInCancelledOrders(
+    executedWitnesses.where(
+      (w) =>
+          verifyKnownContractTemplate(
+            contract: w.contract,
+            root: w.root,
+            methods: w.methods,
+            methodScripts: w.methodScripts,
+            bindings: w.bindings,
+          )?.kind ==
+          KnownContractTemplateKind.indexedLimitOrder,
+    ),
+    txOutputs,
+  );
+  addAmounts('Not cancelled, can still be bought', xpiOf(left), tokensOf(left));
+
+  // New tokens that are locked at once never show up in the user's balance.
+  if (executedWitnesses.isEmpty) {
+    final minted = sumTokens(lockedInContractTokens);
+    for (final d in tokenDeltas) {
+      final id = d.tokenId.toLowerCase();
+      if (d.deltaAtoms.isNegative && minted.containsKey(id)) {
+        minted[id] = minted[id]! + d.deltaAtoms;
+      }
+    }
+    addAmounts(
+      'New tokens that go into a contract, not to you',
+      BigInt.zero,
+      minted,
+    );
+  }
+
+  // A named trade already says its whole price. Nothing else says who gets the rest.
+  if (executedWitnesses.isEmpty ||
+      actionTitle == null ||
+      _unnamedActionTitles.contains(actionTitle)) {
+    addAmounts(
+      'Goes to someone else or to another contract',
+      thirdPartyNativeOutAtoms ?? BigInt.zero,
+      sumTokens(thirdPartyTokensOut),
+    );
+  }
+
+  // What is burned, or goes in and does not come out, is gone for ever.
+  if (txOutputs.isNotEmpty) {
+    final burned = txOutputs.where((o) => o.burn);
+    final seenInputs = <int>{};
+    final atomsIn = sumTokens([
+      for (final w in executedWitnesses)
+        if (w.coinTokenId != null &&
+            w.coinValue != null &&
+            w.inputIndex != null &&
+            seenInputs.add(w.inputIndex!))
+          (tokenId: w.coinTokenId, value: w.coinValue!),
+    ]);
     for (final d in tokenDeltas) {
       if (d.deltaAtoms.isNegative) {
-        contractIn.putIfAbsent(d.tokenId.toLowerCase(), () => -d.deltaAtoms);
+        atomsIn.putIfAbsent(d.tokenId.toLowerCase(), () => -d.deltaAtoms);
       }
     }
-    for (final MapEntry(key: id, value: atomsIn) in contractIn.entries) {
-      var atomsOut = BigInt.zero;
-      for (final o in txOutputs) {
-        if (!o.burn && o.tokenId?.toLowerCase() == id) atomsOut += o.value;
-      }
-      if (atomsIn > atomsOut) {
-        final amount = formatTokenAmountPlain(
-          atomsIn - atomsOut,
-          id,
-          metadata: tokenMetadataById[id],
-          isNftContext: id == nft,
-        );
-        final shortId = shortTokenIdLabel(id);
-        terms.add(
-          ContractCallTerm(
-            'Destroyed for ever',
-            amount.contains(shortId) ? amount : '$amount ($shortId)',
-            warning: true,
-          ),
-        );
+    final atomsOut = tokensOf(txOutputs);
+    final destroyed = tokensOf(burned);
+    for (final MapEntry(key: id, value: atoms) in atomsIn.entries) {
+      final missing = atoms - (atomsOut[id] ?? BigInt.zero);
+      if (missing > BigInt.zero) {
+        destroyed[id] = (destroyed[id] ?? BigInt.zero) + missing;
       }
     }
+    addAmounts('Destroyed for ever', xpiOf(burned), destroyed);
   }
   return List<ContractCallTerm>.unmodifiable(terms);
 }

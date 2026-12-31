@@ -2025,6 +2025,11 @@ void main() {
           reason:
               'M3b bid with foreign new_bidder: expected "Lock funds in a contract", got $tStolenBidder',
         );
+        // The 6 XPI go into the auction that the call runs: that is not somebody else.
+        expect(
+          tStolenBidder,
+          isNot(contains('Goes to someone else or to another contract')),
+        );
       }
 
       // M4: Listing 2 WK (20,000 atoms) into real NftAuctionLc2 with wallet as honest seller
@@ -2678,6 +2683,359 @@ void main() {
         }),
       );
       shows(lost, 'Destroyed for ever', '1 Art #1 (${short(artTokenId)})');
+    },
+  );
+
+  testWidgets(
+    'D3 mobile rest: the approval sheet says what stays for sale, what goes to a stranger, what is destroyed and the step between bids',
+    (tester) async {
+      final relay = _InMemoryRelay();
+      final manager = RelaySessionManager(
+        clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
+          role: RelayRole.wallet,
+          allowLocalhost: allowLocalhost,
+          webSocketFactory: relay.connect,
+        ),
+      );
+
+      final fakeChronik = FakeChronik();
+      final wallet = Wallet(
+        fixtureKeys(),
+        chronik: fakeChronik.client,
+        socketFactory: (_) async => FakeSocket(),
+        auxRand: () => Uint8List(32),
+      );
+      final established = await tester.runAsync(
+        () => _establishSession(
+          relay: relay,
+          manager: manager,
+          network: wallet.network,
+        ),
+      );
+      expect(established, isNotNull);
+
+      final caip2 = constants.walletProfileId(wallet.network);
+      final walletRoot = wallet.keys.receiveKey.key.branchRoot;
+      final walletRootHex = HEX.encode(walletRoot);
+      final counterpartyHex = HEX.encode(fixtureKey(9).xOnlyPublicKey);
+
+      final stdRulesArt = _buildStandardRulesArtifact();
+      final stdRulesRootHex =
+          ((stdRulesArt['policy']! as Map)['root']! as String).toLowerCase();
+
+      final artBundle = _buildLotusTokenBundle(
+        issuerHex: counterpartyHex,
+        transferRulesRootHex: stdRulesRootHex,
+        name: 'Art #1',
+        symbol: 'ART1',
+        decimals: 0,
+        standard: 'LRC-721',
+      );
+      final artTokenId = artBundle['tokenId']! as String;
+
+      final wkBundle = _buildPadmaSwapTokenBundle(
+        issuerHex: counterpartyHex,
+        transferRulesRootHex: stdRulesRootHex,
+        name: 'Walk Token',
+        ticker: 'WK',
+        decimals: 4,
+      );
+      final wkTokenId = wkBundle['tokenId']! as String;
+
+      fakeChronik.confirmed.add(
+        FakeCoin(
+          _hex('01' * 32),
+          0,
+          V2Output.payment(BigInt.from(20000000), walletRoot),
+          100,
+          1,
+        ),
+      );
+      await tester.runAsync(() => wallet.updateUtxosChronik());
+
+      final holderArt = _buildArtifact(
+        contract: 'HolderWallet',
+        ctor: [
+          {'name': 'owner', 'type': 'PublicKey'},
+        ],
+        bindings: [
+          {
+            'name': 'owner',
+            'type': 'PublicKey',
+            'value': HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
+          },
+        ],
+        methods: [
+          (
+            name: 'spend',
+            invocation: 'spend',
+            mintAmountParam: null,
+            args: [
+              {'name': 'sig', 'type': 'Signature'},
+            ],
+            script: lotusHolderWalletProgram(
+              wallet.keys.receiveKey.key.xOnlyPublicKey,
+            ),
+          ),
+        ],
+      );
+      final holderRootHex = ((holderArt['policy']! as Map)['root']! as String)
+          .toLowerCase();
+
+      // Honest wallet-controlled auction for listing (wallet's verified SLIP-13 identity).
+      final ownAuctionArt = _buildRealNftAuctionArtifact(
+        sellerPubHex: originPubHex,
+        sellerPayoutHex: originHolderRootHex,
+        nftTokenHex: artTokenId,
+        nftRulesHex: stdRulesRootHex,
+      );
+      final ownAuctionRootHex =
+          ((ownAuctionArt['policy']! as Map)['root']! as String).toLowerCase();
+
+      final chainCoins = <String, V2Output>{};
+      RelayContractCallSummary? captured;
+      final executor = RelayContractCallExecutor(
+        getWallet: () => wallet,
+        feePolicy: testFeePolicy,
+        seedBytesProvider: () => testSeedBytes,
+        resolveInputCoin: (txid, outIdx) async =>
+            chainCoins['${HEX.encode(txid)}:$outIdx'],
+        approveContractCall: (session, summary) async {
+          captured = summary;
+          return false;
+        },
+      );
+
+      Future<List<String>> runAndPump(Map<String, Object?> intent) async {
+        captured = null;
+        final res = await tester.runAsync(
+          () => executor.execute(established!.session, <String, Object?>{
+            'jsonrpc': '2.0',
+            'id': 'd3-test',
+            'method': 'wallet_fulfillIntent',
+            'params': {'caip2': caip2, 'broadcast': false, 'intent': intent},
+          }, autoApproved: false),
+        );
+        expect(
+          captured,
+          isNotNull,
+          reason:
+              'Expected approval summary to be captured for intent (res=${res?.errorCode} ${res?.errorMessage})',
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: RelayContractCallApprovalSheet(
+                key: UniqueKey(),
+                session: established!.session,
+                summary: captured!,
+                onDecision: (_) {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return _visibleTexts(tester);
+      }
+
+      String short(String id) =>
+          '${id.substring(0, 10)}…${id.substring(id.length - 8)}';
+      void shows(List<String> texts, String label, String value) {
+        final at = texts.indexOf(label);
+        expect(
+          at >= 0 && at + 1 < texts.length && texts[at + 1] == value,
+          isTrue,
+          reason: 'D3 mobile rest: expected "$label: $value", got $texts',
+        );
+      }
+
+      String rootOf(Map<String, Object?> artifact) =>
+          ((artifact['policy']! as Map)['root']! as String).toLowerCase();
+      Map<String, Object?> order(
+        String quote,
+        String rules,
+        int num,
+        int den,
+      ) => _buildRealIndexedLimitOrderArtifact(
+        makerPubHex: originPubHex,
+        makerPayoutHex: originHolderRootHex,
+        quoteTokenHex: quote,
+        quoteRulesHex: rules,
+        priceNum: BigInt.from(num),
+        priceDen: BigInt.from(den),
+        minFill: BigInt.one,
+      );
+      Map<String, Object?> xpi(int value, String root) => {
+        'value': '$value',
+        'branches': [root],
+        'paths': [
+          [0],
+        ],
+      };
+      Map<String, Object?> wk(int value, String root) => {
+        'value': '$value',
+        'asset': '$caip2/lotus-token:$wkTokenId',
+        'branches': [stdRulesRootHex, root],
+        'paths': [
+          [0, 1],
+        ],
+      };
+
+      // A cancel that puts 39 of 40 WK back on sale.
+      final sell = order('00' * 32, '00' * 32, 1, 20);
+      chainCoins['${'03' * 32}:0'] = V2Output(
+        flags: V2OutputFlags.hasToken,
+        value: BigInt.from(400000),
+        tokenId: _hex(wkTokenId),
+        branches: [_hex(stdRulesRootHex), _hex(rootOf(sell))],
+        paths: const [
+          [0, 1],
+        ],
+      );
+      Future<List<String>> cancelSell(List<Object?> outputs) => runAndPump({
+        'kind': 'contractCall',
+        'artifact': sell,
+        'method': 'cancel',
+        'args': <String, Object?>{'maker_sig': null},
+        'contractInputs': [
+          {
+            'prevTxid': wireTxidToRpcHex('03' * 32),
+            'prevIndex': 0,
+            'spend': {
+              'path': [0, 1],
+              'witnesses': [
+                {
+                  'artifact': stdRulesArt,
+                  'method': 'transfer',
+                  'args': <String, Object?>{},
+                },
+                {
+                  'artifact': sell,
+                  'method': 'cancel',
+                  'args': {'maker_sig': null},
+                },
+              ],
+            },
+          },
+        ],
+        'outputs': outputs,
+        'tokenMetadata': [wkBundle],
+      });
+      final partly = await cancelSell([
+        wk(10000, walletRootHex),
+        wk(390000, rootOf(sell)),
+      ]);
+      shows(
+        partly,
+        'Not cancelled, can still be bought',
+        '39 WK (${short(wkTokenId)})',
+      );
+      expect(partly, contains('Take 1 WK out of an order'));
+      final whole = await cancelSell([wk(400000, walletRootHex)]);
+      expect(whole, contains('Cancel order and reclaim 40 WK'));
+      expect(whole, isNot(contains('Not cancelled, can still be bought')));
+
+      // The same with XPI.
+      final buy = order(wkTokenId, stdRulesRootHex, 400000, 1000000);
+      chainCoins['${'04' * 32}:0'] = V2Output.payment(
+        BigInt.from(100000000),
+        _hex(rootOf(buy)),
+      );
+      final partlyXpi = await runAndPump({
+        'kind': 'contractCall',
+        'artifact': buy,
+        'method': 'cancel',
+        'args': <String, Object?>{'maker_sig': null},
+        'contractInputs': [
+          {'prevTxid': wireTxidToRpcHex('04' * 32), 'prevIndex': 0},
+        ],
+        'outputs': [xpi(1000000, walletRootHex), xpi(98900000, rootOf(buy))],
+        'tokenMetadata': [wkBundle],
+      });
+      shows(partlyXpi, 'Not cancelled, can still be bought', '98.9 XPI');
+
+      // An honest order beside 10 XPI for a stranger, and beside a burn.
+      Future<List<String>> fund(List<Object?> outputs) => runAndPump({
+        'kind': 'contractCall',
+        'artifact': buy,
+        'method': 'fill',
+        'args': <String, Object?>{},
+        'outputs': outputs,
+        'tokenMetadata': [wkBundle],
+      });
+      const goes = 'Goes to someone else or to another contract';
+      final own = xpi(1000000, rootOf(buy));
+      shows(await fund([own, xpi(10000000, counterpartyHex)]), goes, '10 XPI');
+      shows(
+        await fund([
+          own,
+          {
+            'value': '10000000',
+            'burn': true,
+            'branches': ['00' * 32],
+          },
+        ]),
+        'Destroyed for ever',
+        '10 XPI',
+      );
+      expect(await fund([own]), isNot(contains(goes)));
+
+      // The step between bids.
+      final wireNftTxid = '02' * 32;
+      final rpcNftTxid = wireTxidToRpcHex(wireNftTxid);
+      chainCoins['$wireNftTxid:0'] = V2Output(
+        flags: V2OutputFlags.hasToken,
+        value: BigInt.one,
+        tokenId: _hex(artTokenId),
+        branches: [_hex(stdRulesRootHex), _hex(holderRootHex)],
+        paths: const [
+          [0, 1],
+        ],
+      );
+      Map<String, Object?> fromNft(Map<String, Object?> output) => {
+        'kind': 'contractCall',
+        'artifact': ownAuctionArt,
+        'method': 'bid',
+        'args': <String, Object?>{},
+        'contractInputs': [
+          {
+            'prevTxid': rpcNftTxid,
+            'prevIndex': 0,
+            'spend': {
+              'path': [0, 1],
+              'witnesses': [
+                {
+                  'artifact': stdRulesArt,
+                  'method': 'transfer',
+                  'args': <String, Object?>{},
+                },
+                {
+                  'artifact': holderArt,
+                  'method': 'spend',
+                  'args': {'sig': null},
+                },
+              ],
+            },
+          },
+        ],
+        'outputs': [output],
+        'tokenMetadata': [artBundle],
+      };
+      Future<List<String>> fundNft() => runAndPump(
+        fromNft({
+          'value': '1',
+          'asset': '$caip2/lotus-token:$artTokenId',
+          'branches': [stdRulesRootHex, ownAuctionRootHex],
+          'paths': [
+            [0, 1],
+          ],
+        }),
+      );
+      shows(
+        await fundNft(),
+        'Each new bid must be higher by at least',
+        '1 XPI',
+      );
     },
   );
 }

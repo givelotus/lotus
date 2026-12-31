@@ -947,6 +947,15 @@ class RelayContractCallExecutor {
       tokenRulesByTokenId: tokenRulesByTokenId,
     );
     final txOutputSummaries = _toOutputSummaries(allOutputs);
+    final toOthersXpi = executedWitnesses.isEmpty
+        ? fundFlow.thirdPartyNative
+        : accounting.toOthersNative;
+    final toOthersTokens = executedWitnesses.isEmpty
+        ? fundFlow.thirdPartyTokens
+        : [
+            for (final e in accounting.toOthersTokens.entries)
+              (tokenId: e.key.toLowerCase(), value: e.value),
+          ];
     final summaryContractContinuationAtoms = executedWitnesses.isEmpty
         ? fundFlow.lockedXpi
         : accounting.contractContinuationAtoms;
@@ -994,8 +1003,8 @@ class RelayContractCallExecutor {
       lockedOutputs: fundFlow.lockedOutputs,
       ownsRoot: ownsRoot,
       ownsPubKey: ownsPubKey,
-      thirdPartyNativeOutAtoms: fundFlow.thirdPartyNative,
-      thirdPartyTokenOutCount: fundFlow.thirdPartyTokenCount,
+      thirdPartyNativeOutAtoms: toOthersXpi,
+      thirdPartyTokenOutCount: toOthersTokens.length,
       tokenMetadataById: tokenMetadataById,
     );
 
@@ -1034,7 +1043,10 @@ class RelayContractCallExecutor {
         txOutputs: txOutputSummaries,
         ownsRoot: ownsRoot,
         ownsPubKey: ownsPubKey,
+        thirdPartyNativeOutAtoms: toOthersXpi,
+        thirdPartyTokensOut: toOthersTokens,
         tokenMetadataById: tokenMetadataById,
+        actionTitle: actionSummary.actionTitle,
       ),
       // Mobile Vase does not execute a local script VM; report honestly so the
       // approval sheet never displays a false "verified on device" badge.
@@ -1194,7 +1206,7 @@ class RelayContractCallExecutor {
     List<({String tokenId, BigInt value})> lockedTokens,
     List<ContractCallOutputSummary> lockedOutputs,
     BigInt thirdPartyNative,
-    int thirdPartyTokenCount,
+    List<({String tokenId, BigInt value})> thirdPartyTokens,
   })
   _collectContractFundingFlow({
     required List<V2Output> allOutputs,
@@ -1206,7 +1218,7 @@ class RelayContractCallExecutor {
     final lockedTokenMap = <String, BigInt>{};
     final lockedOutputs = <ContractCallOutputSummary>[];
     var thirdPartyNative = BigInt.zero;
-    final thirdPartyTokenIds = <String>{};
+    final thirdPartyTokenMap = <String, BigInt>{};
 
     for (var i = 0; i < allOutputs.length; i++) {
       final out = allOutputs[i];
@@ -1259,7 +1271,8 @@ class RelayContractCallExecutor {
           lockedTokenMap[tid] =
               (lockedTokenMap[tid] ?? BigInt.zero) + out.value;
         } else if (out.value > BigInt.zero) {
-          thirdPartyTokenIds.add(tid);
+          thirdPartyTokenMap[tid] =
+              (thirdPartyTokenMap[tid] ?? BigInt.zero) + out.value;
         }
       } else if (lockedInContract) {
         lockedXpi += out.value;
@@ -1277,7 +1290,10 @@ class RelayContractCallExecutor {
       ],
       lockedOutputs: lockedOutputs,
       thirdPartyNative: thirdPartyNative,
-      thirdPartyTokenCount: thirdPartyTokenIds.length,
+      thirdPartyTokens: [
+        for (final entry in thirdPartyTokenMap.entries)
+          (tokenId: entry.key, value: entry.value),
+      ],
     );
   }
 
@@ -1935,6 +1951,9 @@ class RelayContractCallExecutor {
     var thirdPartyNativeOut = BigInt.zero;
     final tokenDeltaMap = <String, BigInt>{};
     final thirdPartyTokenOut = <String, BigInt>{};
+    // For the approval screen: no burns, and no coins that go into a contract of this call.
+    var toOthersNative = BigInt.zero;
+    final toOthersTokens = <String, BigInt>{};
     var signedContractInputCount = 0;
     final remainingNativeBudget = <ContinuationBudgetEntry>[];
     final remainingTokenBudget = <String, List<ContinuationBudgetEntry>>{};
@@ -2122,6 +2141,15 @@ class RelayContractCallExecutor {
           budgetEntries: budgetEntries,
         );
       }
+      if (!toWallet && !toContract && !out.isBurn) {
+        if (out.hasToken) {
+          final tid = HEX.encode(out.tokenId!);
+          toOthersTokens[tid] =
+              (toOthersTokens[tid] ?? BigInt.zero) + out.value;
+        } else {
+          toOthersNative += out.value;
+        }
+      }
       if (out.hasToken) {
         final tid = HEX.encode(out.tokenId!);
         if (toWallet) {
@@ -2187,6 +2215,8 @@ class RelayContractCallExecutor {
       contractContinuationAtoms: contractContinuationAtoms,
       thirdPartyNativeOut: thirdPartyNativeOut,
       thirdPartyTokenOut: thirdPartyTokenOut,
+      toOthersNative: toOthersNative,
+      toOthersTokens: toOthersTokens,
       signedContractInputCount: signedContractInputCount,
       unsignedContractNativeIn: unsignedContractNativeIn,
       unsignedContractTokenIn: unsignedContractTokenIn,
@@ -2377,6 +2407,8 @@ class _ContractAccounting {
   final BigInt contractContinuationAtoms;
   final BigInt thirdPartyNativeOut;
   final Map<String, BigInt> thirdPartyTokenOut;
+  final BigInt toOthersNative;
+  final Map<String, BigInt> toOthersTokens;
   final int signedContractInputCount;
   final BigInt unsignedContractNativeIn;
   final Map<String, BigInt> unsignedContractTokenIn;
@@ -2389,6 +2421,8 @@ class _ContractAccounting {
     required this.contractContinuationAtoms,
     required this.thirdPartyNativeOut,
     required this.thirdPartyTokenOut,
+    required this.toOthersNative,
+    required this.toOthersTokens,
     required this.signedContractInputCount,
     required this.unsignedContractNativeIn,
     required this.unsignedContractTokenIn,

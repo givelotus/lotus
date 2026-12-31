@@ -823,6 +823,9 @@ function computeTransactionAccounting({
   let thirdPartyNativeOut = 0n;
   const tokenDeltaMap = new Map();
   const thirdPartyTokenOut = new Map();
+  // For the approval screen: no burns, and no coins that go into a contract of this call.
+  let toOthersNative = 0n;
+  const toOthersTokens = new Map();
   let signedContractInputCount = 0;
   const remainingNativeBudget = [];
   const remainingTokenBudget = new Map();
@@ -1002,6 +1005,10 @@ function computeTransactionAccounting({
         : remainingNativeBudget;
       unbackedContinuation = drawContinuationBudget(budgetBackingRoots, out.value, budgetEntries);
     }
+    if (!toWallet && !toContract && !out.burn) {
+      if (out.tokenId) toOthersTokens.set(out.tokenId, (toOthersTokens.get(out.tokenId) ?? 0n) + out.value);
+      else toOthersNative += out.value;
+    }
     if (out.tokenId) {
       if (toWallet) {
         tokenDeltaMap.set(out.tokenId, (tokenDeltaMap.get(out.tokenId) ?? 0n) + out.value);
@@ -1057,6 +1064,8 @@ function computeTransactionAccounting({
     contractContinuationAtoms,
     thirdPartyNativeOut,
     thirdPartyTokenOut,
+    toOthersNative,
+    toOthersTokens,
     signedContractInputCount,
     unsignedContractNativeIn,
     unsignedContractTokenIn,
@@ -1433,7 +1442,7 @@ function collectContractFundingFlow({
   const lockedTokenMap = new Map();
   const lockedOutputs = [];
   let thirdPartyNativeOutAtoms = 0n;
-  const thirdPartyTokenIds = new Set();
+  const thirdPartyTokenMap = new Map();
 
   for (let index = 0; index < outputs.length; index++) {
     const out = outputs[index];
@@ -1468,7 +1477,7 @@ function collectContractFundingFlow({
       if (lockedInContract) {
         lockedTokenMap.set(tid, (lockedTokenMap.get(tid) ?? 0n) + out.value);
       } else if (out.value > 0n) {
-        thirdPartyTokenIds.add(tid);
+        thirdPartyTokenMap.set(tid, (thirdPartyTokenMap.get(tid) ?? 0n) + out.value);
       }
     } else if (lockedInContract) {
       lockedInContractXpiAtoms += out.value;
@@ -1485,7 +1494,8 @@ function collectContractFundingFlow({
     lockedInContractTokens,
     lockedOutputs,
     thirdPartyNativeOutAtoms,
-    thirdPartyTokenOutCount: thirdPartyTokenIds.size,
+    thirdPartyTokenOutCount: thirdPartyTokenMap.size,
+    thirdPartyTokensOut: [...thirdPartyTokenMap].map(([tokenId, value]) => ({ tokenId, value })),
   };
 }
 
@@ -1816,6 +1826,7 @@ async function prepareContractCall({
       ownsPubKey,
       thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
       thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
+      thirdPartyTokensOut: fundFlow.thirdPartyTokensOut,
       tokenMetadataById,
     };
     const actionSummary = deriveContractCallActionSummary(derivationInput);
@@ -1841,7 +1852,7 @@ async function prepareContractCall({
         actionTitle: actionSummary.actionTitle,
         contractDetailLabel: actionSummary.contractDetailLabel,
         nftTokenIds: [...actionSummary.nftTokenIds],
-        terms: deriveContractCallTerms(derivationInput),
+        terms: deriveContractCallTerms(derivationInput, actionSummary.actionTitle),
         walletChecks: { total: 0, passed: 0, checks: [] },
         vmVerified: true,
         ...(provenance ? { provenance } : {}),
@@ -2970,6 +2981,18 @@ async function prepareContractCall({
     ownsRoot,
     tokenRulesByTokenId: fundingTokenRulesByTokenId,
   });
+  const toOthers =
+    executedWitnesses.length === 0
+      ? {
+          thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
+          thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
+          thirdPartyTokensOut: fundFlow.thirdPartyTokensOut,
+        }
+      : {
+          thirdPartyNativeOutAtoms: accounting.toOthersNative,
+          thirdPartyTokenOutCount: accounting.toOthersTokens.size,
+          thirdPartyTokensOut: [...accounting.toOthersTokens].map(([tokenId, value]) => ({ tokenId, value })),
+        };
   const summaryContractContinuationAtoms =
     executedWitnesses.length === 0
       ? fundFlow.lockedInContractXpiAtoms
@@ -3008,8 +3031,7 @@ async function prepareContractCall({
     lockedOutputs: fundFlow.lockedOutputs,
     ownsRoot,
     ownsPubKey,
-    thirdPartyNativeOutAtoms: fundFlow.thirdPartyNativeOutAtoms,
-    thirdPartyTokenOutCount: fundFlow.thirdPartyTokenOutCount,
+    ...toOthers,
     tokenMetadataById,
   };
   const actionSummary = deriveContractCallActionSummary(derivationInput);
@@ -3037,7 +3059,7 @@ async function prepareContractCall({
     actionTitle: actionSummary.actionTitle,
     contractDetailLabel: actionSummary.contractDetailLabel,
     nftTokenIds: [...actionSummary.nftTokenIds],
-    terms: deriveContractCallTerms(derivationInput),
+    terms: deriveContractCallTerms(derivationInput, actionSummary.actionTitle),
     ...(estimatedCu !== undefined ? { estimatedCu } : {}),
     walletChecks: {
       total: verifiedChecks.length,

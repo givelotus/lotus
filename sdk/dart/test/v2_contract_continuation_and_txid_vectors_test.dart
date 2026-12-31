@@ -615,7 +615,19 @@ void main() {
             txOutputs: parseOutputs(inp['txOutputs']),
             ownsRoot: ownedRoots.contains,
             ownsPubKey: ownedPubKeys.contains,
+            thirdPartyNativeOutAtoms: BigInt.parse(
+              inp['thirdPartyNativeOutAtoms'] as String? ?? '0',
+            ),
+            thirdPartyTokensOut: [
+              for (final t
+                  in (inp['thirdPartyTokensOut'] as List<dynamic>? ?? const []))
+                (
+                  tokenId: (t as Map)['tokenId'] as String,
+                  value: BigInt.parse(t['value'] as String),
+                ),
+            ],
             tokenMetadataById: metaMap,
+            actionTitle: summary.actionTitle,
           );
           expect(
             [

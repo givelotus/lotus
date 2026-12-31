@@ -260,11 +260,15 @@ test('shared plain-English approval display and decimal token vectors (D3)', () 
       walletOwnedPubKeys: inp.walletOwnedPubKeys ?? [],
       thirdPartyNativeOutAtoms: BigInt(inp.thirdPartyNativeOutAtoms ?? '0'),
       thirdPartyTokenOutCount: inp.thirdPartyTokenOutCount ?? 0,
+      thirdPartyTokensOut: (inp.thirdPartyTokensOut ?? []).map((t) => ({
+        tokenId: t.tokenId,
+        value: BigInt(t.value),
+      })),
       tokenMetadataById: inp.tokenMetadataById ?? {},
     }
     const summary = deriveContractCallActionSummary(derivationInput)
     assert.deepEqual(
-      deriveContractCallTerms(derivationInput),
+      deriveContractCallTerms(derivationInput, summary.actionTitle),
       tc.expectedTerms,
       `action vector "${tc.name}" terms`,
     )

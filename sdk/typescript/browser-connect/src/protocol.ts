@@ -3552,6 +3552,8 @@ export interface ContractCallActionDerivationInput {
   readonly ownsPubKey?: (pubkeyHex: string) => boolean
   readonly thirdPartyNativeOutAtoms?: bigint
   readonly thirdPartyTokenOutCount?: number
+  /** Tokens that go neither to the user nor into the contract of this call. */
+  readonly thirdPartyTokensOut?: readonly { readonly tokenId: string; readonly value: bigint }[]
   readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
 }
 
@@ -3935,8 +3937,9 @@ export function shortTokenIdLabel(tokenId: string): string {
 
 // A token's maker chooses its name. `000 WK`, `k WK`, `Art for 900 XPI` or a letter that
 // only looks like another one would change what the sentence around the name says.
-const AMOUNT_LIKE_LABEL_RE = /[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!](?:$|[^a-z])/i
-const MULTIPLIER_LABEL_RE = /^(?:k|m|mm|b|bn|t|thousand|million|billion|trillion)\b/i
+const AMOUNT_LIKE_LABEL_RE = /[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!]s?(?:$|[^a-z])/i
+const MULTIPLIER_LABEL_RE =
+  /^(?:k|m|mm|b|bn|t|mil|mio|dozen|hundred|thousand|million|billion|trillion)\b/i
 
 /**
  * A token name that is safe inside a sentence. A plain name stays as it is. Any other
@@ -4096,6 +4099,17 @@ function isExplicitlyFungibleMetadata(meta: VerifiedTokenMetadata | undefined): 
   return meta.standard === 'LRC-20' || (meta.decimals !== undefined && meta.decimals > 0)
 }
 
+/** Coins that a cancel puts back under the order it cancels. They can still be bought there. */
+function outputsLeftInCancelledOrders(
+  executed: readonly { readonly root: string; readonly methodName: string }[],
+  outputs: readonly ContractCallOutputSummary[],
+): readonly ContractCallOutputSummary[] {
+  const roots = new Set(
+    executed.filter((w) => w.methodName === 'cancel').map((w) => w.root.toLowerCase()),
+  )
+  return outputs.filter((o) => !o.burn && o.branches.some((b) => roots.has(b.toLowerCase())))
+}
+
 function isLimitOrderOffer(
   bindings: Readonly<Record<string, string | boolean>> | undefined,
   quoteMeta: VerifiedTokenMetadata | undefined,
@@ -4243,7 +4257,10 @@ export function deriveContractCallActionSummary(
           positiveTokens[0]!.tokenId.toLowerCase() === mints[0]!.tokenId.toLowerCase())
       ) {
         const tok = positiveTokens[0]!
-        const actionTitle = `Mint ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))}`
+        const lockedToo = lockedTokens
+          .filter((t) => t.tokenId.toLowerCase() === tok.tokenId.toLowerCase())
+          .reduce((sum, t) => sum + t.value, 0n)
+        const actionTitle = `Mint ${formatTokenAmountPlain(tok.deltaAtoms + lockedToo, tok.tokenId, metaFor(tok.tokenId))}`
         return { actionTitle, contractDetailLabel, nftTokenIds: [...nftTokenIdSet] }
       }
       if (
@@ -4733,6 +4750,10 @@ export function deriveContractCallActionSummary(
       )
     ) {
       const noun = isOfferContract ? 'offer' : 'order'
+      const reclaim = (amount: string): string =>
+        outputsLeftInCancelledOrders(executed, txOutputs).length > 0
+          ? `Take ${amount} out of an ${noun}`
+          : `Cancel ${noun} and reclaim ${amount}`
       if (
         xpiReceive > 0n &&
         nonFeeXpiOut === 0n &&
@@ -4740,7 +4761,7 @@ export function deriveContractCallActionSummary(
         positiveTokens.length === 0
       ) {
         return {
-          actionTitle: `Cancel ${noun} and reclaim ${formatExactXpiCompact(xpiReceive)}`,
+          actionTitle: reclaim(formatExactXpiCompact(xpiReceive)),
           contractDetailLabel,
           nftTokenIds: [...nftTokenIdSet],
         }
@@ -4753,7 +4774,9 @@ export function deriveContractCallActionSummary(
       ) {
         const tok = positiveTokens[0]!
         return {
-          actionTitle: `Cancel ${noun} and reclaim ${formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId))}`,
+          actionTitle: reclaim(
+            formatTokenAmountPlain(tok.deltaAtoms, tok.tokenId, metaFor(tok.tokenId)),
+          ),
           contractDetailLabel,
           nftTokenIds: [...nftTokenIdSet],
         }
@@ -4834,6 +4857,14 @@ export function deriveContractCallActionSummary(
   }
 }
 
+/** Titles that do not say what the user pays and gets. */
+const UNNAMED_ACTION_TITLES: ReadonlySet<string> = new Set([
+  'Approve contract transaction',
+  'Lock funds in a contract',
+  'Send funds via contract',
+  'Mint tokens',
+])
+
 /** `2026-12-31 08:05 UTC`, the same in every wallet, whatever the language of the phone. */
 function formatUnixTimeUtc(seconds: bigint): string {
   if (seconds < 0n) return 'before 1970'
@@ -4851,10 +4882,12 @@ function formatDurationPlain(seconds: bigint): string {
 /**
  * The terms the user agrees to, read from the verified contract and transaction and never
  * from the page: what an own order pays, the prices and times of an auction, which NFT a
- * bid is for, and tokens that the transaction destroys.
+ * bid is for, coins that go to someone else or stay for sale, and coins that the
+ * transaction destroys. `actionTitle` is the title of the same call.
  */
 export function deriveContractCallTerms(
   input: ContractCallActionDerivationInput,
+  actionTitle?: string,
 ): readonly ContractCallTerm[] {
   const terms: ContractCallTerm[] = []
   const executed = input.executedWitnesses ?? []
@@ -4946,6 +4979,10 @@ export function deriveContractCallTerms(
       if (kind === 0n) {
         terms.push(
           { label: 'Lowest price you may get', value: formatExactXpiCompact(reserve) },
+          {
+            label: 'Each new bid must be higher by at least',
+            value: formatExactXpiCompact(parseBindingBigInt(b, 'min_increment') ?? 0n),
+          },
           { label: 'Bids from', value: formatUnixTimeUtc(startTime) },
         )
         auctionEnd(b)
@@ -4972,37 +5009,85 @@ export function deriveContractCallTerms(
     if (auction.methodName === 'bid') auctionEnd(auction.bindings)
   }
 
-  // A token that goes in and does not come out is gone for ever.
   const outputs = input.txOutputs ?? []
-  if (outputs.length > 0) {
-    const contractIn = new Map<string, bigint>()
-    const seenInputs = new Set<number>()
-    for (const w of executed) {
-      if (!w.coinTokenId || w.coinValue === undefined || w.inputIndex === undefined) continue
-      if (seenInputs.has(w.inputIndex)) continue
-      seenInputs.add(w.inputIndex)
-      const id = w.coinTokenId.toLowerCase()
-      contractIn.set(id, (contractIn.get(id) ?? 0n) + w.coinValue)
+  const addAmounts = (
+    label: string,
+    xpiAtoms: bigint,
+    tokens: ReadonlyMap<string, bigint>,
+  ): void => {
+    if (xpiAtoms > 0n) terms.push({ label, value: formatExactXpiCompact(xpiAtoms), warning: true })
+    for (const [id, atoms] of tokens) {
+      if (atoms <= 0n) continue
+      const amount = formatTokenAmountPlain(atoms, id, metaFor(id), { isNftContext: id === nft })
+      const shortId = shortTokenIdLabel(id)
+      terms.push({
+        label,
+        value: amount.includes(shortId) ? amount : `${amount} (${shortId})`,
+        warning: true,
+      })
     }
+  }
+  const sumTokens = (
+    list: readonly { readonly tokenId?: string; readonly value: bigint }[],
+  ): Map<string, bigint> => {
+    const sums = new Map<string, bigint>()
+    for (const { tokenId, value } of list) {
+      const id = tokenId?.toLowerCase()
+      if (id) sums.set(id, (sums.get(id) ?? 0n) + value)
+    }
+    return sums
+  }
+  const sumXpi = (list: readonly ContractCallOutputSummary[]): bigint =>
+    list.reduce((sum, o) => (o.tokenId ? sum : sum + o.value), 0n)
+
+  const left = outputsLeftInCancelledOrders(
+    executed.filter((w) => verifyKnownContractTemplate(w)?.kind === 'indexed_limit_order'),
+    outputs,
+  )
+  addAmounts('Not cancelled, can still be bought', sumXpi(left), sumTokens(left))
+
+  // New tokens that are locked at once never show up in the user's balance.
+  if (executed.length === 0) {
+    const minted = sumTokens(input.lockedInContractTokens ?? [])
     for (const d of deltas) {
       const id = d.tokenId.toLowerCase()
-      if (d.deltaAtoms < 0n && !contractIn.has(id)) contractIn.set(id, -d.deltaAtoms)
+      if (d.deltaAtoms < 0n && minted.has(id)) minted.set(id, minted.get(id)! + d.deltaAtoms)
     }
-    for (const [id, atomsIn] of contractIn) {
-      let atomsOut = 0n
-      for (const o of outputs) if (!o.burn && o.tokenId?.toLowerCase() === id) atomsOut += o.value
-      if (atomsIn > atomsOut) {
-        const amount = formatTokenAmountPlain(atomsIn - atomsOut, id, metaFor(id), {
-          isNftContext: id === nft,
-        })
-        const shortId = shortTokenIdLabel(id)
-        terms.push({
-          label: 'Destroyed for ever',
-          value: amount.includes(shortId) ? amount : `${amount} (${shortId})`,
-          warning: true,
-        })
-      }
+    addAmounts('New tokens that go into a contract, not to you', 0n, minted)
+  }
+
+  // A named trade already says its whole price. Nothing else says who gets the rest.
+  if (executed.length === 0 || !actionTitle || UNNAMED_ACTION_TITLES.has(actionTitle)) {
+    addAmounts(
+      'Goes to someone else or to another contract',
+      input.thirdPartyNativeOutAtoms ?? 0n,
+      sumTokens(input.thirdPartyTokensOut ?? []),
+    )
+  }
+
+  // What is burned, or goes in and does not come out, is gone for ever.
+  if (outputs.length > 0) {
+    const burned = outputs.filter((o) => o.burn)
+    const seenInputs = new Set<number>()
+    const atomsIn = sumTokens(
+      executed.flatMap(({ coinTokenId, coinValue, inputIndex }) => {
+        if (!coinTokenId || coinValue === undefined || inputIndex === undefined) return []
+        if (seenInputs.has(inputIndex)) return []
+        seenInputs.add(inputIndex)
+        return [{ tokenId: coinTokenId, value: coinValue }]
+      }),
+    )
+    for (const d of deltas) {
+      const id = d.tokenId.toLowerCase()
+      if (d.deltaAtoms < 0n && !atomsIn.has(id)) atomsIn.set(id, -d.deltaAtoms)
     }
+    const atomsOut = sumTokens(outputs)
+    const destroyed = sumTokens(burned)
+    for (const [id, atoms] of atomsIn) {
+      const missing = atoms - (atomsOut.get(id) ?? 0n)
+      if (missing > 0n) destroyed.set(id, (destroyed.get(id) ?? 0n) + missing)
+    }
+    addAmounts('Destroyed for ever', sumXpi(burned), destroyed)
   }
   return terms
 }
