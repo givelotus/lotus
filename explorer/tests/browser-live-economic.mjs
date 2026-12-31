@@ -51,6 +51,14 @@ if(origin.hostname==='127.0.0.1'){
 // Explorer's policy blocks it. The owner decided on 2026-12-31 to keep both, so
 // this one refusal, as Chromium and as WebKit word it, is no error.
 const cloudflareScriptBlocked=/^(Loading the script 'https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/[^']+' violates the following Content Security Policy directive: "script-src |Refused to load https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/\S+ because it does not appear in the script-src directive of the Content Security Policy\.$)/;
+// It also has the browser preload the page behind a link, and refuses that with a
+// 503 (the owner keeps this too). A click asks again and gets the page. So only a
+// refused preload of a page of ours is no failure.
+const preloadRefused=async response=>{
+  const sent=await response.request().allHeaders();
+  return response.status()===503&&'cf-speculation-refused' in response.headers()&&
+    sent['sec-purpose']==='prefetch'&&sent['sec-fetch-dest']==='document'&&new URL(response.url()).origin===new URL(base).origin;
+};
 const viewports=[[1440,900],[768,900],[390,844],[320,568]];
 try{
   for(const engine of [chromium,webkit]){
@@ -58,11 +66,11 @@ try{
     try{
       const context=await browser.newContext();
       const page=await context.newPage();
-      const errors=[],bad=[],requests=[];
+      const errors=[],failed=[],requests=[];
       page.on('pageerror',error=>errors.push(error.message));
-      page.on('console',message=>{if(message.type()==='error'&&!cloudflareScriptBlocked.test(message.text()))errors.push(message.text());});
+      page.on('console',message=>{if(message.type()==='error'&&!cloudflareScriptBlocked.test(message.text()))errors.push(message.text()+' '+message.location().url);});
       page.on('response',response=>{
-        if(response.status()>=400)bad.push(response.status()+' '+response.url());
+        if(response.status()>=400)failed.push(response);
         if(response.url().includes('/api/v1/explorer/'))requests.push(response.url());
       });
       page.setDefaultTimeout(40000);
@@ -138,6 +146,13 @@ try{
       await page.setViewportSize({width:1440,height:900});
       assert.ok(requests.some(url=>url.includes('/price/history?')));
       assert.ok(requests.some(url=>url.includes('/stats/history?')));
+      const bad=[];
+      for(const response of failed){
+        if(!await preloadRefused(response)){bad.push(response.status()+' '+response.url());continue;}
+        // WebKit reports each refused preload in the console as well, once.
+        const at=errors.indexOf('Failed to load resource: the server responded with a status of 503 () '+response.url());
+        if(at>=0)errors.splice(at,1);
+      }
       assert.deepEqual(errors,[]);
       assert.deepEqual(bad,[]);
       console.log(engine.name(),origin.origin,'overview, both history charts and the genesis pages pass at all four viewports');
