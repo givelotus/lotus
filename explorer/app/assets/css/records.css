@@ -1,5 +1,5 @@
 /* Record renderer styles for DOM produced by src/records.ts, analytics.ts,
- * history.ts, mempool-cloud.ts, mining-cost.ts, watches.ts and address-*.ts.
+ * history.ts, mempool-cloud.ts, watches.ts and address-*.ts.
  * Scoped to RecordMount (.explorer-records) and mapped onto @givelotus/ui
  * lotus-dark tokens. Generated from the former explorer/style.css. */
 .explorer-records {
@@ -384,13 +384,6 @@
 .explorer-records .block-list .copyable-id { flex-wrap: nowrap; }
 .explorer-records .miner-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .explorer-records .coinbase-data-text { margin: 0 0 0.35rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
-.explorer-records .mining-cost-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem 1rem; align-items: end; }
-.explorer-records .mining-cost-form label { margin: 0; color: var(--muted); }
-.explorer-records .mining-cost-form input { display: block; inline-size: 100%; margin-block-start: .2rem; }
-.explorer-records .mining-cost-form button { justify-self: start; }
-.explorer-records .mining-cost-note { margin: 0; color: var(--muted); font-size: .85rem; }
-.explorer-records .result-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .6rem 1rem; margin-block: 1rem .8rem; }
-.explorer-records .result-tiles dd { margin: 0; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .explorer-records .watch-actions { display: flex; flex-wrap: wrap; gap: .5rem .85rem; align-items: center; margin-block-start: .75rem; padding-block-start: .7rem; border-top: 1px solid rgba(148, 163, 184, 0.14); }
 .explorer-records .watch-actions button {
   min-block-size: 36px;

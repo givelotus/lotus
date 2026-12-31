@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {estimateMiningCost, miningDefaults} from '../dist/mining-cost.js';
+import {estimateMiningCost, exampleMiner, networkFigures, networkPayout} from '../dist/mining-cost.js';
 
 const scenario = {
   wallWatts: 100,
@@ -28,22 +28,23 @@ test('mining cost rejects impossible hashrates, empty payouts and unbounded arit
   assert.throws(() => estimateMiningCost({...scenario, networkPayoutPerHour: Number.MIN_VALUE}), /range/);
 });
 
-test('mining defaults use the published hashrate and the payouts it earns at the current difficulty', () => {
+test('the network figures are the published hashrate and what it earns at the current difficulty', () => {
   // Mainnet block 134: 71.79 GH/s in /stats, 7,981,194 XPI to the miner.
   const bits = 453134472, miner = '7981194297416';
-  const defaults = miningDefaults(bits, '71788792093', miner);
-  assert.equal(defaults.networkGigahashes, 71.79);
-  const {expectedXpiPerHour} = estimateMiningCost(defaults);
-  assert.ok(expectedXpiPerHour > 0);
-  // What the example miner earns depends on the difficulty, not on the estimate of the network's hashrate.
-  const doubled = miningDefaults(bits, '143577584186', miner);
-  assert.equal(doubled.networkGigahashes, 143.6);
-  assert.ok(Math.abs(estimateMiningCost(doubled).expectedXpiPerHour / expectedXpiPerHour - 1) < 1e-4);
+  const earned = (figures, networkGigahashes = figures.networkGigahashes) => estimateMiningCost({
+    ...exampleMiner, networkGigahashes, networkPayoutPerHour: networkPayout(networkGigahashes, figures)}).expectedXpiPerHour;
+  const now = networkFigures(bits, '71788792093', miner);
+  assert.equal(now.networkGigahashes, 71.79);
+  assert.ok(earned(now) > 0);
+  // The payouts follow the hashrate, so what the example miner earns depends on the difficulty alone.
+  assert.ok(Math.abs(networkPayout(143.58, now) / networkPayout(71.79, now) - 2) < 1e-4);
+  assert.ok(Math.abs(earned(now, 143.6) / earned(now) - 1) < 1e-4);
+  assert.equal(networkFigures(bits, '143577584186', miner).networkGigahashes, 143.6);
   // On a test network slower than the example miner, the miner joins it.
-  const small = miningDefaults(0x1e7fffff, '283900', miner);
+  const small = networkFigures(0x1e7fffff, '283900', miner);
   assert.equal(small.networkGigahashes, 2.2);
-  assert.ok(estimateMiningCost(small).dollarsPerXpi > 0);
-  assert.equal(miningDefaults(bits, 'null', miner), undefined);
-  assert.equal(miningDefaults(bits, '71788792093', 'null'), undefined);
-  assert.equal(miningDefaults(0x1effffff, '71788792093', miner), undefined);
+  assert.ok(earned(small) > 0);
+  assert.equal(networkFigures(bits, 'null', miner), undefined);
+  assert.equal(networkFigures(bits, '71788792093', 'null'), undefined);
+  assert.equal(networkFigures(0x1effffff, '71788792093', miner), undefined);
 });
