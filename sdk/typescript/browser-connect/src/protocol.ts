@@ -3957,35 +3957,38 @@ export function shortTokenIdLabel(tokenId: string): string {
 
 // A token's maker chooses its name. `000 WK`, `k WK`, `Art for 900 XPI` or a letter that
 // only looks like another one would change what the sentence around the name says.
-const AMOUNT_LIKE_LABEL_RE = /[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!]s?(?:$|[^a-z])/i
+// No list of words catches every such name: `Bid 6 XPI on hold until you cancel`. So only one word,
+// with a number behind it or not, stands without quotes: `WK`, `Art #1`.
+const PLAIN_LABEL_RE = /^[A-Z][A-Za-z0-9]{0,15}(?:[-_.][A-Za-z0-9]{1,15})?(?: #\d{1,10})?$/
+const XPI_LIKE_LABEL_RE = /(?:^|[^a-z])[rt]?xp[i1l]s?(?:$|[^a-z])/i
 const MULTIPLIER_LABEL_RE =
   /^(?:k|m|mm|b|bn|t|mil|mio|dozen|hundred|thousand|million|billion|trillion)\b/i
-// `Sell 1 Cat for five Lotus for 1 XPI`: words that carry the sentence on, and the wallet's own.
-const SENTENCE_LABEL_RE = /\b(?:for|and|or|plus|with|from|free|refund\w*|verified)\b|^(?:nfts?|units?)$/i
+// Words that carry the sentence on, and the wallet's own.
+const SENTENCE_LABEL_RE = /\b(?:for|and|or|plus|with|from|free|refund\w*|verified|nfts?|units?)\b/i
 
 function isNftMetadata(metadata: VerifiedTokenMetadata | null | undefined): boolean {
   return Boolean(metadata?.isNft || metadata?.standard === 'LRC-721')
 }
 
 /**
- * A token name that is safe inside a sentence. A plain name stays as it is. Any other
+ * A token name that is safe inside a sentence. One plain word stays as it is. Any other
  * name is put in quotes, with the token ID behind it.
  */
 export function disambiguateTokenLabel(label: string, tokenId: string): string {
   const shortId = shortTokenIdLabel(tokenId)
   if (isNativeCurrencyLookalike(label)) return `${label} (${shortId})`
-  const ascii = /^[\x20-\x7e]*$/.test(label)
   if (
-    ascii &&
-    /^[A-Za-z]/.test(label) &&
-    !AMOUNT_LIKE_LABEL_RE.test(label) &&
+    PLAIN_LABEL_RE.test(label) &&
+    !XPI_LIKE_LABEL_RE.test(label) &&
     !MULTIPLIER_LABEL_RE.test(label) &&
     !SENTENCE_LABEL_RE.test(label)
   ) {
     return label
   }
   // The isolates keep right-to-left letters from moving the numbers next to the name.
-  return ascii ? `“${label}” (${shortId})` : `“\u2068${label}\u2069” (${shortId})`
+  return /^[\x20-\x7e]*$/.test(label)
+    ? `“${label}” (${shortId})`
+    : `“\u2068${label}\u2069” (${shortId})`
 }
 
 /** Plain-English token quantity using verified metadata when available, never guessing decimals. */
@@ -4122,14 +4125,12 @@ function isExplicitlyFungibleMetadata(meta: VerifiedTokenMetadata | undefined): 
   return meta.standard === 'LRC-20' || (meta.decimals !== undefined && meta.decimals > 0)
 }
 
-/** Coins that a cancel puts back under the order it cancels. They can still be bought there. */
-function outputsLeftInCancelledOrders(
-  executed: readonly { readonly root: string; readonly methodName: string }[],
+/** Coins that the call puts back under the contracts it opened. */
+function outputsLeftIn(
+  executed: readonly { readonly root: string }[],
   outputs: readonly ContractCallOutputSummary[],
 ): readonly ContractCallOutputSummary[] {
-  const roots = new Set(
-    executed.filter((w) => w.methodName === 'cancel').map((w) => w.root.toLowerCase()),
-  )
+  const roots = new Set(executed.map((w) => w.root.toLowerCase()))
   return outputs.filter((o) => !o.burn && o.branches.some((b) => roots.has(b.toLowerCase())))
 }
 
@@ -4534,9 +4535,10 @@ export function deriveContractCallActionSummary(
       nftTokenIdSet.add(nftTokenId)
       const nftMeta = metaFor(nftTokenId)
       // The auction sells one atom. Of a token with decimals that is next to nothing: "0.0001 WK".
+      // A name without a number reads like a part of the sentence: "Bid 6 XPI on Credit".
       const nftName = nftMeta?.name || nftMeta?.symbol
       const nftLabel =
-        isNftMetadata(nftMeta) && nftName && !nftMeta?.decimals
+        isNftMetadata(nftMeta) && nftName && !nftMeta?.decimals && /#\d+$/.test(nftName)
           ? disambiguateTokenLabel(nftName, nftTokenId)
           : formatTokenAmountPlain(1n, nftTokenId, nftMeta, { isNftContext: true })
       const outputAt = (idx: number): ContractCallOutputSummary | undefined =>
@@ -4777,7 +4779,7 @@ export function deriveContractCallActionSummary(
     ) {
       const noun = isOfferContract ? 'offer' : 'order'
       const reclaim = (amount: string): string =>
-        outputsLeftInCancelledOrders(executed, txOutputs).length > 0
+        outputsLeftIn(executed, txOutputs).length > 0
           ? `Take ${amount} out of an ${noun}`
           : `Cancel ${noun} and reclaim ${amount}`
       if (
@@ -4813,9 +4815,11 @@ export function deriveContractCallActionSummary(
   // 4c. Generic asset-flow fallback for other executed contracts (AMM swap, Vault, HTLC, etc.).
   // Never assert a Buy/Sell/Swap when a cancel method is mixed in, or when a multi-contract
   // transaction combines a wallet-signed witness with an outflow (e.g. bid on fake A + cancel B).
+  // Nor when the user's signature opens an unknown contract: what comes out was the user's own.
   const uniqueExecutedRoots = new Set(executed.map((w) => w.root.toLowerCase()))
   const blockTradeInference =
     executed.some((w) => w.methodName === 'cancel') ||
+    verifiedExecuted.some((item) => !item.verified && item.witness.hasWalletFilledSig) ||
     (executed.some((w) => w.hasWalletFilledSig) &&
       uniqueExecutedRoots.size > 1 &&
       (nonFeeXpiOut > 0n || negativeTokens.length > 0))
@@ -5071,11 +5075,29 @@ export function deriveContractCallTerms(
   const sumXpi = (list: readonly ContractCallOutputSummary[]): bigint =>
     list.reduce((sum, o) => (o.tokenId ? sum : sum + o.value), 0n)
 
-  const left = outputsLeftInCancelledOrders(
-    executed.filter((w) => verifyKnownContractTemplate(w)?.kind === 'indexed_limit_order'),
+  // A named trade already says its whole price.
+  const isNamedTrade =
+    actionTitle !== undefined &&
+    !UNNAMED_ACTION_TITLES.has(actionTitle) &&
+    !actionTitle.startsWith('Receive ')
+  const known = executed.map((w) => ({ w, kind: verifyKnownContractTemplate(w)?.kind }))
+  const left = outputsLeftIn(
+    known
+      .filter(({ w, kind }) => kind === 'indexed_limit_order' && w.methodName === 'cancel')
+      .map(({ w }) => w),
     outputs,
   )
   addAmounts('Not cancelled, can still be bought', sumXpi(left), sumTokens(left))
+  // An unknown contract may now obey somebody else: its new state is the page's choice.
+  const kept = outputsLeftIn(
+    known.filter(({ w, kind }) => !kind && (w.hasWalletFilledSig || !isNamedTrade)).map(({ w }) => w),
+    outputs,
+  )
+  addAmounts(
+    'Stays in the contract. Vase cannot tell who can take it',
+    sumXpi(kept),
+    sumTokens(kept),
+  )
 
   // New tokens that are locked at once never show up in the user's balance.
   if (executed.length === 0) {
@@ -5090,13 +5112,8 @@ export function deriveContractCallTerms(
     addAmounts('New tokens that do not go to you', 0n, sumTokens(input.mintedNotToUser ?? []))
   }
 
-  // A named trade already says its whole price. Nothing else says who gets the rest.
-  if (
-    executed.length === 0 ||
-    !actionTitle ||
-    UNNAMED_ACTION_TITLES.has(actionTitle) ||
-    actionTitle.startsWith('Receive ')
-  ) {
+  // Nothing else says who gets the rest.
+  if (executed.length === 0 || !isNamedTrade) {
     addAmounts(
       'Goes to someone else or to another contract',
       input.thirdPartyNativeOutAtoms ?? 0n,

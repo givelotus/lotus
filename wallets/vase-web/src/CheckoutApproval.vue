@@ -79,7 +79,7 @@ const displayTokenLabel = computed(() => {
   const rawId = props.tokenId || props.asset;
   const shortId = rawId && rawId.length >= 20 ? shortTokenIdLabel(rawId) : rawId;
   if (verified?.name || verified?.symbol) {
-    const label = verified.name || verified.symbol;
+    const label = disambiguateTokenLabel(verified.name || verified.symbol, rawId);
     return shortId && !label.includes(shortId) ? `${label} (${shortId})` : label;
   }
   return shortId;
@@ -203,9 +203,7 @@ const formattedAmount = computed(() => {
 });
 const approvalHeading = computed(() => {
   if (isSessionAllowance.value) {
-    return props.sessionAllowance.label
-      ? `Approve session budget · ${props.sessionAllowance.label}`
-      : 'Approve scoped session budget';
+    return 'Approve scoped session budget';
   }
   if (isContractCall.value) {
     return contractActionDisplay.value.actionTitle;
@@ -438,7 +436,7 @@ function submitApproval() {
     <div class="checkout-approval-body">
     <div v-if="isSessionAllowance" class="checkout-summary-card">
       <div v-if="sessionAllowance.label" class="checkout-row">
-        <span class="muted">Session</span>
+        <span class="muted">Name from the site</span>
         <strong>{{ sessionAllowance.label }}</strong>
       </div>
       <div class="checkout-row">
@@ -780,14 +778,14 @@ function submitApproval() {
           data-testid="compound-allowance-checkbox"
         >
         <span>
-          {{
-            sessionAllowance.label
-              ? `Also enable zero-popup calls · ${sessionAllowance.label}`
-              : 'Also enable zero-popup calls for this contract'
-          }}
+          Also enable zero-popup calls for this contract
         </span>
       </label>
       <template v-if="grantCompoundAllowance">
+        <div v-if="sessionAllowance.label" class="checkout-row">
+          <span class="muted">Name from the site</span>
+          <strong>{{ sessionAllowance.label }}</strong>
+        </div>
         <div v-if="allowanceAllowedMethodsText" class="checkout-row">
           <span class="muted">Allowed methods</span>
           <strong class="mono">{{ allowanceAllowedMethodsText }}</strong>

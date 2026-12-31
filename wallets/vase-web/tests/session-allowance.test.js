@@ -1853,7 +1853,8 @@ test('Compound opt-in sessionAllowance on wallet_fulfillIntent: atomic grant aft
       );
       assert.match(html, /data-testid="compound-session-allowance"/);
       assert.match(html, /<input[^>]*checked[^>]*data-testid="compound-allowance-checkbox"/);
-      assert.match(html, /Also enable zero-popup calls · Lotus Chess Match/);
+      assert.match(html, /Also enable zero-popup calls for this contract/);
+      assert.match(html, /Name from the site<\/span><strong[^>]*>Lotus Chess Match/);
       assert.match(html, /move, castle/);
       assert.match(html, /data-testid="compound-per-tx-cap-input"/);
       assert.match(html, /data-testid="compound-total-cap-input"/);

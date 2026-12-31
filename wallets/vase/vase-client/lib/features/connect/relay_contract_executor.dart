@@ -514,7 +514,7 @@ class RelayContractCallExecutor {
     final lock = _parseOptionalBigInt(intent['lock']);
     final maxFeeOverride = _parseOptionalBigInt(intent['maxFeeAtoms']);
     final memo = intent['memo'] is String
-        ? (intent['memo']! as String).trim()
+        ? singleLineSiteText(intent['memo']! as String)
         : null;
 
     // 4. Compute wallet-owned roots (HD keys — both standard branchRoot and

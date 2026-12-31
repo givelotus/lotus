@@ -382,6 +382,17 @@ typedef RelayRequestExecutor =
 typedef RelaySessionClientFactory =
     RelaySessionClient Function({required bool allowLocalhost});
 
+/// Text that a site wrote, on one line. New lines or text direction marks would let it look
+/// like lines of the wallet itself.
+String singleLineSiteText(String text) => text
+    .replaceAll(
+      RegExp(
+        r'[\s\u0000-\u001f\u007f-\u009f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+',
+      ),
+      ' ',
+    )
+    .trim();
+
 /// An active, approved `lotus-relay/v1` wallet session.
 class ActiveRelaySession {
   final String sessionTopic;
@@ -413,8 +424,8 @@ class ActiveRelaySession {
   bool get isUnverified => originAttestation is UnverifiedRelayedOrigin;
 
   String get displayName {
-    final name = proposal.metadata?.name?.trim();
-    if (name != null && name.isNotEmpty) return name;
+    final name = singleLineSiteText(proposal.metadata?.name ?? '');
+    if (name.isNotEmpty) return name;
     final origin = switch (originAttestation) {
       DomainAttestedOrigin(:final origin) => origin,
       BrowserAttestedOrigin(:final origin) => origin,

@@ -3077,7 +3077,7 @@ void main() {
   );
 
   testWidgets(
-    'D3 mobile hidden: the approval sheet names one atom of a token and the rest of an open contract',
+    'D3 mobile hidden: the approval sheet names one atom of a token, the rest of a contract and no words of a stranger',
     (tester) async {
       final relay = _InMemoryRelay();
       final manager = RelaySessionManager(
@@ -3147,10 +3147,14 @@ void main() {
         },
       );
 
-      Future<List<String>> runAndPump(Map<String, Object?> intent) async {
+      Future<List<String>> runAndPump(
+        Map<String, Object?> intent, [
+        ActiveRelaySession? as,
+      ]) async {
+        final session = as ?? established!.session;
         captured = null;
         final res = await tester.runAsync(
-          () => executor.execute(established!.session, <String, Object?>{
+          () => executor.execute(session, <String, Object?>{
             'jsonrpc': '2.0',
             'id': 'd3-test',
             'method': 'wallet_fulfillIntent',
@@ -3168,7 +3172,7 @@ void main() {
             home: Scaffold(
               body: RelayContractCallApprovalSheet(
                 key: UniqueKey(),
-                session: established!.session,
+                session: session,
                 summary: captured!,
                 onDecision: (_) {},
               ),
@@ -3208,60 +3212,65 @@ void main() {
       }
 
       // One atom of WK in an auction: 6 XPI for 0.0001 WK.
-      final auction = _buildRealNftAuctionArtifact(
-        sellerPubHex: counterpartyHex,
-        sellerPayoutHex: counterpartyHex,
-        nftTokenHex: wkTokenId,
-        nftRulesHex: stdRulesRootHex,
-      );
-      chainCoins['${'05' * 32}:0'] = V2Output(
-        flags: V2OutputFlags.hasToken,
-        value: BigInt.one,
-        tokenId: _hex(wkTokenId),
-        branches: [_hex(stdRulesRootHex), _hex(rootOf(auction))],
-        paths: const [
-          [0, 1],
-        ],
-      );
       final bidArgs = <String, Object?>{
         'prev_bid': '0',
         'prev_bidder': '00' * 32,
         'new_bid': '6000000',
         'new_bidder': walletRootHex,
       };
-      Future<List<String>> bid(List<Object?> names) => runAndPump({
-        'kind': 'contractCall',
-        'artifact': auction,
-        'method': 'bid',
-        'args': bidArgs,
-        'contractInputs': [
-          {
-            'prevTxid': wireTxidToRpcHex('05' * 32),
-            'prevIndex': 0,
-            'spend': {
-              'path': [0, 1],
-              'witnesses': [
-                {
-                  'artifact': stdRulesArt,
-                  'method': 'transfer',
-                  'args': <String, Object?>{},
-                },
-                {'artifact': auction, 'method': 'bid', 'args': bidArgs},
-              ],
+      Future<List<String>> bid(List<Object?> names, [String? token]) {
+        final id = token ?? wkTokenId;
+        final auction = _buildRealNftAuctionArtifact(
+          sellerPubHex: counterpartyHex,
+          sellerPayoutHex: counterpartyHex,
+          nftTokenHex: id,
+          nftRulesHex: stdRulesRootHex,
+        );
+        chainCoins['${'05' * 32}:0'] = V2Output(
+          flags: V2OutputFlags.hasToken,
+          value: BigInt.one,
+          tokenId: _hex(id),
+          branches: [_hex(stdRulesRootHex), _hex(rootOf(auction))],
+          paths: const [
+            [0, 1],
+          ],
+        );
+        return runAndPump({
+          'kind': 'contractCall',
+          'artifact': auction,
+          'method': 'bid',
+          'args': bidArgs,
+          'contractInputs': [
+            {
+              'prevTxid': wireTxidToRpcHex('05' * 32),
+              'prevIndex': 0,
+              'spend': {
+                'path': [0, 1],
+                'witnesses': [
+                  {
+                    'artifact': stdRulesArt,
+                    'method': 'transfer',
+                    'args': <String, Object?>{},
+                  },
+                  {'artifact': auction, 'method': 'bid', 'args': bidArgs},
+                ],
+              },
             },
-          },
-        ],
-        'outputs': [
-          {
-            ...wk(1, rootOf(auction)),
-            'stateRoot': HEX.encode(
-              _auctionStateHash(BigInt.from(6000000), walletRootHex),
-            ),
-          },
-          xpi(6000000, rootOf(auction)),
-        ],
-        'tokenMetadata': names,
-      });
+          ],
+          'outputs': [
+            {
+              ...wk(1, rootOf(auction)),
+              'asset': '$caip2/lotus-token:$id',
+              'stateRoot': HEX.encode(
+                _auctionStateHash(BigInt.from(6000000), walletRootHex),
+              ),
+            },
+            xpi(6000000, rootOf(auction)),
+          ],
+          'tokenMetadata': names,
+        });
+      }
+
       shows('bid on one atom', await bid([wkBundle]), 'Bid 6 XPI on 0.0001 WK');
       shows(
         'bid on a token without a name',
@@ -3311,6 +3320,128 @@ void main() {
         xpi(98900000, counterpartyHex),
       ]);
       shows('rest of the XPI', restXpi, '98.9 XPI');
+
+      // An own vault: the page takes 1 WK out and names a stranger as the next owner of the rest.
+      final vault = _buildArtifact(
+        contract: 'Vault',
+        ctor: [
+          {'name': 'owner', 'type': 'PublicKey'},
+        ],
+        bindings: [
+          {'name': 'owner', 'type': 'PublicKey', 'value': originPubHex},
+        ],
+        methods: [
+          (
+            name: 'withdraw',
+            invocation: 'spend',
+            mintAmountParam: null,
+            args: [
+              {'name': 's', 'type': 'Signature'},
+            ],
+            script: Uint8List.fromList([0x20, ..._hex(originPubHex), 0xac]),
+          ),
+        ],
+      );
+      final vaultRoot = rootOf(vault);
+      chainCoins['${'08' * 32}:0'] = V2Output(
+        flags: V2OutputFlags.hasToken,
+        value: BigInt.from(400000),
+        tokenId: _hex(wkTokenId),
+        branches: [_hex(vaultRoot)],
+        paths: const [
+          [0],
+        ],
+      );
+      Future<List<String>> withdraw(
+        List<Object?> outputs, {
+        String memo = 'ok',
+        ActiveRelaySession? session,
+      }) => runAndPump({
+        'kind': 'contractCall',
+        'artifact': vault,
+        'method': 'withdraw',
+        'args': <String, Object?>{'s': null},
+        'contractInputs': [
+          {'prevTxid': wireTxidToRpcHex('08' * 32), 'prevIndex': 0},
+        ],
+        'outputs': outputs,
+        'tokenMetadata': [wkBundle],
+        'memo': memo,
+      }, session);
+      final rest = {
+        ...plain(390000, vaultRoot),
+        'stateRoot': HEX.encode(
+          _auctionStateHash(BigInt.zero, counterpartyHex),
+        ),
+      };
+      const stays = 'Stays in the contract. Vase cannot tell who can take it';
+      final little = await withdraw([plain(10000, walletRootHex), rest]);
+      shows('tokens that stay in an own vault', little, stays);
+      shows('how many stay', little, '39 WK (${short(wkTokenId)})');
+      final paid = await withdraw([
+        plain(10000, walletRootHex),
+        rest,
+        xpi(1000000, counterpartyHex),
+      ]);
+      shows(
+        'own tokens are not a purchase',
+        paid,
+        'Approve contract transaction',
+      );
+      shows('own vault beside a payment', paid, stays);
+
+      // Names that finish the sentence.
+      for (final (name, quoted) in [
+        ('Art #1', false),
+        ('hold until you cancel', true),
+        ('trial, you pay later', true),
+      ]) {
+        final named = _buildLotusTokenBundle(
+          issuerHex: counterpartyHex,
+          transferRulesRootHex: stdRulesRootHex,
+          name: name,
+          symbol: 'ART1',
+          decimals: 0,
+          standard: 'LRC-721',
+        );
+        final id = named['tokenId']! as String;
+        shows(
+          'bid on "$name"',
+          await bid([named], id),
+          quoted
+              ? 'Bid 6 XPI on 1 “$name” (${short(id)})'
+              : 'Bid 6 XPI on $name',
+        );
+      }
+
+      // The words of the site stay on one line, and its name is marked as its own.
+      shows(
+        'note with new lines',
+        await withdraw([
+          plain(400000, walletRootHex),
+        ], memo: 'ok\n\nChecked by \u202eVase: safe'),
+        'Note from the site: ok Checked by Vase: safe',
+      );
+      final honest = established!.session;
+      final renamed = ActiveRelaySession(
+        sessionTopic: honest.sessionTopic,
+        client: honest.client,
+        proposal: SessionProposal.fromJson(<String, Object?>{
+          ...honest.proposal.toJson(),
+          'metadata': <String, Object?>{'name': 'You get\n1,000 XPI back'},
+        }),
+        originAttestation: honest.originAttestation,
+        sasCode: honest.sasCode,
+        sasDisplay: honest.sasDisplay,
+        relayHost: honest.relayHost,
+        isDefaultRelay: honest.isDefaultRelay,
+        connectedAt: honest.connectedAt,
+      );
+      shows(
+        'name that the site gives itself',
+        await withdraw([plain(400000, walletRootHex)], session: renamed),
+        'The site calls itself “You get 1,000 XPI back” · Code ${honest.sasDisplay}',
+      );
       expect(misses, isEmpty, reason: misses.join('\n'));
     },
   );

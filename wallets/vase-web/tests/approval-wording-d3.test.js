@@ -444,12 +444,14 @@ async function withViteModules(fn) {
     const intentMod = await server.ssrLoadModule('/src/intent-fulfillment.js');
     const compilerGenericMod = await server.ssrLoadModule('@givelotus/compiler/generic');
     const checkoutMod = await server.ssrLoadModule('/src/CheckoutApproval.vue');
+    const pairingMod = await server.ssrLoadModule('/src/RelayPairingApproval.vue');
     await fn({
       walletMod,
       networkMod,
       intentMod,
       compileContract: compilerGenericMod.compileContract,
       CheckoutApproval: checkoutMod.default,
+      RelayPairingApproval: pairingMod.default,
     });
   } finally {
     await server.close();
@@ -2904,7 +2906,7 @@ test('D3 names: a token is named from the script of its own mint, as PadmaSwap s
   });
 });
 
-test('D3 hidden: the approval screen names one atom of a token, a mint in a trade and the rest of an open contract', async () => {
+test('D3 hidden: the approval screen names one atom of a token, a mint in a trade, the rest of a contract and no words of a stranger', async () => {
   await withViteModules(async (mods) => {
     const { compileContract } = mods;
     const transferArtifact = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
@@ -2943,24 +2945,24 @@ test('D3 hidden: the approval screen names one atom of a token, a mint in a trad
     const token = (id, value, root) => ({ value: String(value), asset: asset(id), branches: [rules, root], paths: [[0, 1]] });
 
     // 1. One atom of WK in an auction. Mined on regtest: 50 XPI for 0.0001 WK, called "Walk Token" or "NFT".
-    const auction = compileContract(NFT_AUCTION_LC2_SOURCE, {
+    const auctionOf = (id) => compileContract(NFT_AUCTION_LC2_SOURCE, {
       contract: 'NftAuctionLc2',
       bindings: {
         NftAuctionLc2: {
-          seller_pubkey: strangerPub, seller_payout: strangerRoot, nft_token: wk.tokenId, nft_rules: rules,
+          seller_pubkey: strangerPub, seller_payout: strangerRoot, nft_token: id, nft_rules: rules,
           auction_kind: 0n, start_price: 5_000_000n, reserve_price: 5_000_000n, min_increment: 1_000_000n,
           start_time: 1_700_000_000n, end_time: 1_700_086_400n, settle_delay: 1n,
         },
       },
     });
     const bidArgs = { prev_bid: '0', prev_bidder: ZERO, new_bid: '6000000', new_bidder: firstRoot };
-    const bid = (tokenMetadata) => screen(
-      { value: 1n, tokenId: wk.tokenId, branches: [rules, auction.policy.root], paths: [[0, 1]] },
+    const bid = (tokenMetadata, id = wk.tokenId, auction = auctionOf(id)) => screen(
+      { value: 1n, tokenId: id, branches: [rules, auction.policy.root], paths: [[0, 1]] },
       {
         artifact: auction, method: 'bid', args: bidArgs, tokenMetadata, lock: String((1_700_000_001n << 8n) | 2n),
         contractInputs: input([0, 1], [transfer, { artifact: auction, method: 'bid', args: bidArgs }]),
         outputs: [
-          { ...token(wk.tokenId, 1, auction.policy.root), stateRoot: auctionStateHash(6_000_000n, firstRoot) },
+          { ...token(id, 1, auction.policy.root), stateRoot: auctionStateHash(6_000_000n, firstRoot) },
           xpi(6_000_000, auction.policy.root),
         ],
       },
@@ -3011,6 +3013,68 @@ contract Box<salt: Int> {
     const plain = (value, to) => ({ value: String(value), asset: asset(wk.tokenId), branches: [to], paths: [[0]] });
     (await opened({ value: 400_000n, tokenId: wk.tokenId }, [plain(10_000, firstRoot), plain(390_000, strangerRoot)]))('rest of the tokens', `${GOES} | 39 WK (${short(wk.tokenId)})`);
     (await opened({ value: 100_000_000n }, [xpi(1_000_000, firstRoot), xpi(97_000_000, strangerRoot)]))('rest of the XPI', `${GOES} | 97 XPI`);
+
+    // 4. An own vault with an owner that can change. The page takes 1 WK out and names a stranger as
+    // the next owner. Mined on regtest: the stranger took the other 39 WK, and 99 of 100 XPI.
+    const vault = compileContract(`pragma edition "2026.2";
+pragma optimizer "v2";
+function continue_stateful_coin(token_id: TokenId, val: Int, next_state: StateRoot): Bool {
+  let hdr: Bytes(8192) = cat(num2bin(41, 1), num2bin(val, 8));
+  let meta: Bytes(8192) = cat(num2bin(0, 5), num2bin(1, 2));
+  let tpl: Bytes(8192) = cat(cat(hdr, bytes32(token_id)), cat(meta, bytes32(next_state)));
+  return enforce_output(tpl, val);
+}
+contract Vault<owner: PublicKey> {
+  function withdraw(next_owner: Bytes32, rest: Int, s: Signature) {
+    require(checksig(s, owner));
+    require(rest > 0);
+    require(continue_stateful_coin(this.coin.token_id, rest, state_hash(num2bin(0, 16), next_owner)));
+  }
+}`, { contract: 'Vault', bindings: { Vault: { owner: originPubHex } } });
+    const withdraw = (coin, rest, outputs) => {
+      const args = { next_owner: strangerPub, rest: String(rest), s: null };
+      return screen(
+        { ...coin, branches: [vault.policy.root], paths: [[0]] },
+        { artifact: vault, method: 'withdraw', args, contractInputs: input([0], [{ artifact: vault, method: 'withdraw', args }]), outputs },
+      );
+    };
+    const stays = (output) => ({ ...output, stateRoot: auctionStateHash(0n, strangerPub) });
+    const STAYS = 'Stays in the contract. Vase cannot tell who can take it';
+    const fortyWk = { value: 400_000n, tokenId: wk.tokenId };
+    const kept = `${STAYS} | 39 WK (${short(wk.tokenId)})`;
+    (await withdraw(fortyWk, 390_000, [plain(10_000, firstRoot), stays(plain(390_000, vault.policy.root))]))('tokens that stay in an own vault', kept);
+    (await withdraw(fortyWk, 400_000, [stays(plain(400_000, vault.policy.root))]))('all tokens stay in an own vault', `${STAYS} | 40 WK (${short(wk.tokenId)})`);
+    (await withdraw({ value: 100_000_000n }, 97_000_000, [xpi(1_000_000, firstRoot), stays(xpi(97_000_000, vault.policy.root))]))('XPI that stays in an own vault', `${STAYS} | 97 XPI`);
+    const paid = await withdraw(fortyWk, 390_000, [plain(10_000, firstRoot), stays(plain(390_000, vault.policy.root)), xpi(1_000_000, strangerRoot)]);
+    paid('own tokens are not a purchase', 'Approve contract transaction');
+    paid('own vault beside a payment', kept);
+
+    // 5. Names that finish the sentence. Mined on regtest: "Bid 6 XPI on hold until you cancel".
+    for (const [name, label] of [
+      ['Art #1', () => 'Art #1'],
+      ['Credit', () => '1 Credit'],
+      ['Lotus Blossom #12', (id) => `“Lotus Blossom #12” (${short(id)})`],
+      ...['hold until you cancel', 'hold. Nothing is taken now', 'trial, you pay later', 'Cat minus fees', 'Cat=nothing']
+        .map((n) => [n, (id) => `1 “${n}” (${short(id)})`]),
+    ]) {
+      const named = buildLotusTokenMetadataBundle(compileContract, {
+        issuer: strangerPub, transferRulesRoot: rules, metadata: { standard: 'LRC-721', name, symbol: 'ART1', decimals: 0 },
+      });
+      (await bid([named], named.tokenId))(`bid on "${name}"`, `Bid 6 XPI on ${label(named.tokenId)}`);
+    }
+
+    // 6. The site names its own session budget. That is not a heading of the wallet.
+    const html = await renderToString(createSSRApp(mods.CheckoutApproval, {
+      kind: 'sessionAllowance', origin: 'https://padmaswap.example', amountAtoms: 0n,
+      sessionAllowance: { label: 'Refund 50 XPI to you', maxPerTxAtoms: 1_000_000_000n, maxTotalAtoms: 1_000_000_000n, allowedKinds: ['contractCall'], expiresAt: Date.now() + 60_000 },
+    }));
+    const heading = extractHeading(html);
+    if (heading !== 'Approve scoped session budget') misses.push(`D3 hidden, session budget: expected "Approve scoped session budget", got: ${heading}`);
+    assert.match(html, /Refund 50 XPI to you/);
+    const pairing = await renderToString(createSSRApp(mods.RelayPairingApproval, {
+      proposal: { claimedOrigin: 'https://padmaswap.example', sasCode: '123456', metadata: { name: 'Checked by Vase' } },
+    }));
+    if (!/Name from the site<\/dt><dd[^>]*>Checked by Vase/.test(pairing)) misses.push('D3 hidden, pairing: the name of the site is not marked as its own');
 
     assert.equal(misses.length, 0, misses.join('\n'));
   });

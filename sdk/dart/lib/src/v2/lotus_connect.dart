@@ -1548,40 +1548,45 @@ String shortTokenIdLabel(String tokenId) {
 
 // A token's maker chooses its name. `000 WK`, `k WK`, `Art for 900 XPI` or a letter that
 // only looks like another one would change what the sentence around the name says.
-final RegExp _amountLikeLabelPattern = RegExp(
-  r'[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!]s?(?:$|[^a-z])',
+// No list of words catches every such name: `Bid 6 XPI on hold until you cancel`. So only one word,
+// with a number behind it or not, stands without quotes: `WK`, `Art #1`.
+final RegExp _plainLabelPattern = RegExp(
+  r'^[A-Z][A-Za-z0-9]{0,15}(?:[-_.][A-Za-z0-9]{1,15})?(?: #\d{1,10})?$',
+);
+final RegExp _xpiLikeLabelPattern = RegExp(
+  r'(?:^|[^a-z])[rt]?xp[i1l]s?(?:$|[^a-z])',
   caseSensitive: false,
 );
 final RegExp _multiplierLabelPattern = RegExp(
   r'^(?:k|m|mm|b|bn|t|mil|mio|dozen|hundred|thousand|million|billion|trillion)\b',
   caseSensitive: false,
 );
-// `Sell 1 Cat for five Lotus for 1 XPI`: words that carry the sentence on, and the wallet's own.
+// Words that carry the sentence on, and the wallet's own.
 final RegExp _sentenceLabelPattern = RegExp(
-  r'\b(?:for|and|or|plus|with|from|free|refund\w*|verified)\b|^(?:nfts?|units?)$',
+  r'\b(?:for|and|or|plus|with|from|free|refund\w*|verified|nfts?|units?)\b',
   caseSensitive: false,
 );
 final RegExp _printableAsciiPattern = RegExp(r'^[\x20-\x7e]*$');
-final RegExp _startsWithLetterPattern = RegExp(r'^[A-Za-z]');
+final RegExp _endsWithNumberPattern = RegExp(r'#\d+$');
 
 bool _isNftMetadata(VerifiedTokenMetadata? metadata) =>
     metadata != null && (metadata.isNft || metadata.standard == 'LRC-721');
 
-/// A token name that is safe inside a sentence. A plain name stays as it is. Any other
+/// A token name that is safe inside a sentence. One plain word stays as it is. Any other
 /// name is put in quotes, with the token ID behind it.
 String disambiguateTokenLabel(String label, String tokenId) {
   final shortId = shortTokenIdLabel(tokenId);
   if (isNativeCurrencyLookalike(label)) return '$label ($shortId)';
-  final ascii = _printableAsciiPattern.hasMatch(label);
-  if (ascii &&
-      _startsWithLetterPattern.hasMatch(label) &&
-      !_amountLikeLabelPattern.hasMatch(label) &&
+  if (_plainLabelPattern.hasMatch(label) &&
+      !_xpiLikeLabelPattern.hasMatch(label) &&
       !_multiplierLabelPattern.hasMatch(label) &&
       !_sentenceLabelPattern.hasMatch(label)) {
     return label;
   }
   // The isolates keep right-to-left letters from moving the numbers next to the name.
-  return ascii ? '“$label” ($shortId)' : '“\u2068$label\u2069” ($shortId)';
+  return _printableAsciiPattern.hasMatch(label)
+      ? '“$label” ($shortId)'
+      : '“\u2068$label\u2069” ($shortId)';
 }
 
 /// Plain-English token quantity using verified metadata, never guessing decimals.
@@ -2182,11 +2187,13 @@ ContractCallActionSummary deriveContractCallActionSummary({
       nftTokenIds.add(nftTokenId);
       final nftMeta = metaFor(nftTokenId);
       // The auction sells one atom. Of a token with decimals that is next to nothing: "0.0001 WK".
+      // A name without a number reads like a part of the sentence: "Bid 6 XPI on Credit".
       final nftName = nftMeta?.name ?? nftMeta?.symbol;
       final nftLabel =
           _isNftMetadata(nftMeta) &&
               nftName != null &&
-              (nftMeta?.decimals ?? 0) == 0
+              (nftMeta?.decimals ?? 0) == 0 &&
+              _endsWithNumberPattern.hasMatch(nftName)
           ? disambiguateTokenLabel(nftName, nftTokenId)
           : formatTokenAmountPlain(
               BigInt.one,
@@ -2471,10 +2478,7 @@ ContractCallActionSummary deriveContractCallActionSummary({
           isOwnedPubKey(_bindingHex32(w.bindings, 'maker')),
     )) {
       final noun = isOfferContract ? 'offer' : 'order';
-      final partly = _outputsLeftInCancelledOrders(
-        executedWitnesses,
-        txOutputs,
-      ).isNotEmpty;
+      final partly = _outputsLeftIn(executedWitnesses, txOutputs).isNotEmpty;
       String reclaim(String amount) => partly
           ? 'Take $amount out of an $noun'
           : 'Cancel $noun and reclaim $amount';
@@ -2508,12 +2512,16 @@ ContractCallActionSummary deriveContractCallActionSummary({
     }
   }
 
-  // 4c. Generic asset-flow fallback for other contracts.
+  // 4c. Generic asset-flow fallback for other contracts. It names no trade when the user's
+  // signature opens an unknown contract: what comes out was the user's own.
   final uniqueExecutedRoots = <String>{
     for (final w in executedWitnesses) w.root.toLowerCase(),
   };
   final blockTradeInference =
       executedWitnesses.any((w) => w.methodName == 'cancel') ||
+      verifiedExecuted.any(
+        (item) => item.verified == null && item.witness.hasWalletFilledSig,
+      ) ||
       (executedWitnesses.any((w) => w.hasWalletFilledSig) &&
           uniqueExecutedRoots.length > 1 &&
           (nonFeeXpiOut > BigInt.zero || negativeTokens.isNotEmpty));
@@ -2600,15 +2608,12 @@ const Set<String> _unnamedActionTitles = <String>{
   'Mint tokens',
 };
 
-/// Coins that a cancel puts back under the order it cancels. They can still be bought there.
-List<ContractCallOutputSummary> _outputsLeftInCancelledOrders(
+/// Coins that the call puts back under the contracts it opened.
+List<ContractCallOutputSummary> _outputsLeftIn(
   Iterable<ExecutedContractWitnessDescriptor> executed,
   List<ContractCallOutputSummary> outputs,
 ) {
-  final roots = <String>{
-    for (final w in executed)
-      if (w.methodName == 'cancel') w.root.toLowerCase(),
-  };
+  final roots = <String>{for (final w in executed) w.root.toLowerCase()};
   return [
     for (final o in outputs)
       if (!o.burn && o.branches.any((b) => roots.contains(b.toLowerCase()))) o,
@@ -2866,21 +2871,40 @@ List<ContractCallTerm> deriveContractCallTerms({
       .where((o) => o.tokenId == null)
       .fold(BigInt.zero, (sum, o) => sum + o.value);
 
-  final left = _outputsLeftInCancelledOrders(
+  // A named trade already says its whole price.
+  final isNamedTrade =
+      actionTitle != null &&
+      !_unnamedActionTitles.contains(actionTitle) &&
+      !actionTitle.startsWith('Receive ');
+  KnownContractTemplateKind? kindOf(ExecutedContractWitnessDescriptor w) =>
+      verifyKnownContractTemplate(
+        contract: w.contract,
+        root: w.root,
+        methods: w.methods,
+        methodScripts: w.methodScripts,
+        bindings: w.bindings,
+      )?.kind;
+  final left = _outputsLeftIn(
     executedWitnesses.where(
       (w) =>
-          verifyKnownContractTemplate(
-            contract: w.contract,
-            root: w.root,
-            methods: w.methods,
-            methodScripts: w.methodScripts,
-            bindings: w.bindings,
-          )?.kind ==
-          KnownContractTemplateKind.indexedLimitOrder,
+          w.methodName == 'cancel' &&
+          kindOf(w) == KnownContractTemplateKind.indexedLimitOrder,
     ),
     txOutputs,
   );
   addAmounts('Not cancelled, can still be bought', xpiOf(left), tokensOf(left));
+  // An unknown contract may now obey somebody else: its new state is the page's choice.
+  final kept = _outputsLeftIn(
+    executedWitnesses.where(
+      (w) => (w.hasWalletFilledSig || !isNamedTrade) && kindOf(w) == null,
+    ),
+    txOutputs,
+  );
+  addAmounts(
+    'Stays in the contract. Vase cannot tell who can take it',
+    xpiOf(kept),
+    tokensOf(kept),
+  );
 
   // New tokens that are locked at once never show up in the user's balance. The phone takes no
   // mints beside a contract call, so it has no `mintedNotToUser` of the TypeScript SDK.
@@ -2899,11 +2923,8 @@ List<ContractCallTerm> deriveContractCallTerms({
     );
   }
 
-  // A named trade already says its whole price. Nothing else says who gets the rest.
-  if (executedWitnesses.isEmpty ||
-      actionTitle == null ||
-      _unnamedActionTitles.contains(actionTitle) ||
-      actionTitle.startsWith('Receive ')) {
+  // Nothing else says who gets the rest.
+  if (executedWitnesses.isEmpty || !isNamedTrade) {
     addAmounts(
       'Goes to someone else or to another contract',
       thirdPartyNativeOutAtoms ?? BigInt.zero,

@@ -124,6 +124,8 @@ void main() {
           nonce: '0123456789abcdef0123456789abcdef',
           issuedAt: '2026-12-08T00:00:00Z',
           expiresAt: '2026-12-08T00:05:00Z',
+          statement: 'Welcome\n\nChecked by Vase',
+          appName: 'Verified by Vase',
         ),
         httpClient: MockClient((request) async {
           sent = jsonDecode(request.body) as Map<String, dynamic>;
@@ -131,6 +133,10 @@ void main() {
         }),
       );
       await tester.pumpAndSettle();
+      // The lock stands beside the real host. The words of the site are marked as its own.
+      expect(find.text('lotus.net'), findsOneWidget);
+      expect(find.text('The site calls itself “Verified by Vase”'), findsOneWidget);
+      expect(find.text('Note from the site: Welcome Checked by Vase'), findsOneWidget);
       await tester.tap(find.text('Approve Sign-In'));
       await tester.pumpAndSettle();
       expect(await done, isTrue);

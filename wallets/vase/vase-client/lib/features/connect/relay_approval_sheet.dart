@@ -68,9 +68,11 @@ class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
   @override
   Widget build(BuildContext context) {
     final attestation = widget.proposal.originAttestation;
-    final metaName = widget.proposal.proposal.metadata?.name?.trim();
-    final appLabel = (metaName != null && metaName.isNotEmpty)
-        ? metaName
+    final metaName = singleLineSiteText(
+      widget.proposal.proposal.metadata?.name ?? '',
+    );
+    final appLabel = metaName.isNotEmpty
+        ? 'Calls itself “$metaName”'
         : widget.proposal.proposal.claimedOrigin;
 
     return SafeArea(
@@ -679,11 +681,6 @@ String _formatSignedXpi(BigInt atoms) {
   return '$sign${atomsToXpi(atoms.abs())} XPI';
 }
 
-String _shortTokenLabel(String tokenId) {
-  if (tokenId.length <= 12) return tokenId;
-  return '${tokenId.substring(0, 6)}...${tokenId.substring(tokenId.length - 4)}';
-}
-
 /// Interactive net-change approval sheet for a relayed `contractCall` request.
 ///
 /// Displays the origin verification status, 6-digit security code, contract
@@ -880,7 +877,7 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${summary.displayName} · Code ${summary.sasDisplay}',
+                        'The site calls itself “${summary.displayName}” · Code ${summary.sasDisplay}',
                         style: const TextStyle(
                           color: LotusTokens.darkInkMuted,
                           fontSize: LotusTokens.fontSizeXs,
@@ -986,11 +983,11 @@ class RelayContractCallApprovalSheet extends StatelessWidget {
                             ? ((meta.isNft || meta.standard == 'LRC-721')
                                   ? (meta.name ??
                                         meta.symbol ??
-                                        'Token ${_shortTokenLabel(delta.tokenId)}')
+                                        'Token ${shortTokenIdLabel(delta.tokenId)}')
                                   : (meta.symbol ??
                                         meta.name ??
-                                        'Token ${_shortTokenLabel(delta.tokenId)}'))
-                            : 'Token ${_shortTokenLabel(delta.tokenId)}';
+                                        'Token ${shortTokenIdLabel(delta.tokenId)}'))
+                            : 'Token ${shortTokenIdLabel(delta.tokenId)}';
                         final shortId = shortTokenIdLabel(delta.tokenId);
                         final rowLabel = meta != null
                             ? disambiguateTokenLabel(rawRowLabel, delta.tokenId)
