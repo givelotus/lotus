@@ -1556,8 +1556,16 @@ final RegExp _multiplierLabelPattern = RegExp(
   r'^(?:k|m|mm|b|bn|t|mil|mio|dozen|hundred|thousand|million|billion|trillion)\b',
   caseSensitive: false,
 );
+// `Sell 1 Cat for five Lotus for 1 XPI`: words that carry the sentence on, and the wallet's own.
+final RegExp _sentenceLabelPattern = RegExp(
+  r'\b(?:for|and|or|plus|with|from|free|refund\w*|verified)\b|^(?:nfts?|units?)$',
+  caseSensitive: false,
+);
 final RegExp _printableAsciiPattern = RegExp(r'^[\x20-\x7e]*$');
 final RegExp _startsWithLetterPattern = RegExp(r'^[A-Za-z]');
+
+bool _isNftMetadata(VerifiedTokenMetadata? metadata) =>
+    metadata != null && (metadata.isNft || metadata.standard == 'LRC-721');
 
 /// A token name that is safe inside a sentence. A plain name stays as it is. Any other
 /// name is put in quotes, with the token ID behind it.
@@ -1568,7 +1576,8 @@ String disambiguateTokenLabel(String label, String tokenId) {
   if (ascii &&
       _startsWithLetterPattern.hasMatch(label) &&
       !_amountLikeLabelPattern.hasMatch(label) &&
-      !_multiplierLabelPattern.hasMatch(label)) {
+      !_multiplierLabelPattern.hasMatch(label) &&
+      !_sentenceLabelPattern.hasMatch(label)) {
     return label;
   }
   // The isolates keep right-to-left letters from moving the numbers next to the name.
@@ -1585,10 +1594,8 @@ String formatTokenAmountPlain(
   final abs = absAtoms.abs();
   final d = metadata?.decimals;
   final hasDecimals = d != null && d >= 0 && d <= 18;
-  final isNft =
-      (metadata?.isNft ?? false) ||
-      metadata?.standard == 'LRC-721' ||
-      (isNftContext && (!hasDecimals || d == 0));
+  // An auction says "NFT" of any token. Only the token's own proof makes it one.
+  final isNft = _isNftMetadata(metadata) || (isNftContext && d == 0);
   if (hasDecimals) {
     final qty = formatDecimalTokenAtoms(abs, d);
     final rawLabel = isNft
@@ -1607,14 +1614,12 @@ String formatTokenAmountPlain(
     final label = disambiguateTokenLabel(rawLabel, tokenId);
     return '${_groupDigits(abs.toString())} $label';
   }
-  if (metadata != null && (metadata.symbol != null || metadata.name != null)) {
-    final label = disambiguateTokenLabel(
-      metadata.symbol ?? metadata.name!,
-      tokenId,
-    );
-    return '${_groupDigits(abs.toString())} units of $label';
-  }
-  return '${_groupDigits(abs.toString())} units of ${shortTokenIdLabel(tokenId)}';
+  final units =
+      '${_groupDigits(abs.toString())} ${abs == BigInt.one ? 'unit' : 'units'} of';
+  final name = metadata?.symbol ?? metadata?.name;
+  return name != null
+      ? '$units ${disambiguateTokenLabel(name, tokenId)}'
+      : '$units ${shortTokenIdLabel(tokenId)}';
 }
 
 /// Plain-English signed token balance delta (e.g. `+40 WK`, `-1 Art #1`).
@@ -1629,19 +1634,17 @@ String formatSignedTokenDeltaPlain(
   final abs = deltaAtoms.abs();
   final d = metadata?.decimals;
   final hasDecimals = d != null && d >= 0 && d <= 18;
-  final isNft =
-      (metadata?.isNft ?? false) ||
-      metadata?.standard == 'LRC-721' ||
-      (isNftContext && (!hasDecimals || d == 0));
+  // An auction says "NFT" of any token. Only the token's own proof makes it one.
+  final isNft = _isNftMetadata(metadata) || (isNftContext && d == 0);
   if (hasDecimals) {
     final qty = formatDecimalTokenAtoms(abs, d);
     final rawLabel = isNft
         ? (metadata!.name ??
               metadata.symbol ??
               (abs == BigInt.one ? 'NFT' : 'NFTs'))
-        : (metadata!.symbol ?? metadata.name ?? 'units');
-    final label = rawLabel == 'units'
-        ? rawLabel
+        : (metadata!.symbol ?? metadata.name);
+    final label = rawLabel == null
+        ? 'units'
         : disambiguateTokenLabel(rawLabel, tokenId);
     return '$sign$qty $label';
   }
@@ -1653,7 +1656,7 @@ String formatSignedTokenDeltaPlain(
     final label = disambiguateTokenLabel(rawLabel, tokenId);
     return '$sign${_groupDigits(abs.toString())} $label';
   }
-  return '$sign${_groupDigits(abs.toString())} units';
+  return '$sign${_groupDigits(abs.toString())} ${abs == BigInt.one ? 'unit' : 'units'}';
 }
 
 BigInt? _bindingBigInt(Map<String, Object?> bindings, String key) {
@@ -2178,10 +2181,19 @@ ContractCallActionSummary deriveContractCallActionSummary({
     if (validNftCoin && validHelperCoin) {
       nftTokenIds.add(nftTokenId);
       final nftMeta = metaFor(nftTokenId);
-      final nftLabelRaw = nftMeta?.name ?? nftMeta?.symbol ?? 'NFT';
-      final nftLabel = nftLabelRaw == 'NFT'
-          ? nftLabelRaw
-          : disambiguateTokenLabel(nftLabelRaw, nftTokenId);
+      // The auction sells one atom. Of a token with decimals that is next to nothing: "0.0001 WK".
+      final nftName = nftMeta?.name ?? nftMeta?.symbol;
+      final nftLabel =
+          _isNftMetadata(nftMeta) &&
+              nftName != null &&
+              (nftMeta?.decimals ?? 0) == 0
+          ? disambiguateTokenLabel(nftName, nftTokenId)
+          : formatTokenAmountPlain(
+              BigInt.one,
+              nftTokenId,
+              metadata: nftMeta,
+              isNftContext: true,
+            );
       ContractCallOutputSummary? outputAt(int idx) {
         for (final o in txOutputs) {
           if (o.index == idx) return o;
@@ -2798,7 +2810,12 @@ List<ContractCallTerm> deriveContractCallTerms({
     if (!tokenDeltas.any(
       (d) => d.deltaAtoms != BigInt.zero && d.tokenId.toLowerCase() == nft,
     )) {
-      terms.add(ContractCallTerm('NFT ID', shortTokenIdLabel(nft!)));
+      terms.add(
+        ContractCallTerm(
+          _isNftMetadata(tokenMetadataById[nft]) ? 'NFT ID' : 'ID of the token',
+          shortTokenIdLabel(nft!),
+        ),
+      );
     }
     if (auction.methodName == 'bid') auctionEnd(auction.bindings);
   }
@@ -2865,7 +2882,8 @@ List<ContractCallTerm> deriveContractCallTerms({
   );
   addAmounts('Not cancelled, can still be bought', xpiOf(left), tokensOf(left));
 
-  // New tokens that are locked at once never show up in the user's balance.
+  // New tokens that are locked at once never show up in the user's balance. The phone takes no
+  // mints beside a contract call, so it has no `mintedNotToUser` of the TypeScript SDK.
   if (executedWitnesses.isEmpty) {
     final minted = sumTokens(lockedInContractTokens);
     for (final d in tokenDeltas) {
@@ -2884,7 +2902,8 @@ List<ContractCallTerm> deriveContractCallTerms({
   // A named trade already says its whole price. Nothing else says who gets the rest.
   if (executedWitnesses.isEmpty ||
       actionTitle == null ||
-      _unnamedActionTitles.contains(actionTitle)) {
+      _unnamedActionTitles.contains(actionTitle) ||
+      actionTitle.startsWith('Receive ')) {
     addAmounts(
       'Goes to someone else or to another contract',
       thirdPartyNativeOutAtoms ?? BigInt.zero,

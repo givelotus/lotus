@@ -2961,6 +2961,13 @@ async function prepareContractCall({
   const mintArtifactsByTokenId = new Map(
     resolvedMintInputs.map((m) => [m.tokenId.toLowerCase(), m.artifact]),
   );
+  const mintedNotToUser = [...mintArtifactsByTokenId.keys()].map((tokenId) => {
+    const atoms = (list) =>
+      list.reduce((sum, o) => (o.tokenId?.toLowerCase() === tokenId && !o.burn ? sum + o.value : sum), 0n);
+    const minted = atoms(allResolvedOutputs) - atoms(preparedInputs.map((pi) => pi.coin)) - atoms(selectedCoins);
+    const gained = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
+    return { tokenId, value: gained > 0n ? minted - gained : minted };
+  });
   const fundingTokenRulesByTokenId = new Map(tokenRulesByTokenId);
   for (const [tid, rules] of mintedTokenRulesByTokenId.entries()) {
     if (!fundingTokenRulesByTokenId.has(tid)) {
@@ -3032,6 +3039,7 @@ async function prepareContractCall({
     ownsRoot,
     ownsPubKey,
     ...toOthers,
+    mintedNotToUser,
     tokenMetadataById,
   };
   const actionSummary = deriveContractCallActionSummary(derivationInput);

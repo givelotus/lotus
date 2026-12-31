@@ -3555,6 +3555,8 @@ export interface ContractCallActionDerivationInput {
   readonly thirdPartyTokenOutCount?: number
   /** Tokens that go neither to the user nor into the contract of this call. */
   readonly thirdPartyTokensOut?: readonly { readonly tokenId: string; readonly value: bigint }[]
+  /** What this call mints and the user does not get, wherever it goes. */
+  readonly mintedNotToUser?: readonly { readonly tokenId: string; readonly value: bigint }[]
   readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
 }
 
@@ -3958,6 +3960,12 @@ export function shortTokenIdLabel(tokenId: string): string {
 const AMOUNT_LIKE_LABEL_RE = /[^#\-_A-Za-z0-9]\d|(?:^|[^a-z])[rt]?xp[i1l|!]s?(?:$|[^a-z])/i
 const MULTIPLIER_LABEL_RE =
   /^(?:k|m|mm|b|bn|t|mil|mio|dozen|hundred|thousand|million|billion|trillion)\b/i
+// `Sell 1 Cat for five Lotus for 1 XPI`: words that carry the sentence on, and the wallet's own.
+const SENTENCE_LABEL_RE = /\b(?:for|and|or|plus|with|from|free|refund\w*|verified)\b|^(?:nfts?|units?)$/i
+
+function isNftMetadata(metadata: VerifiedTokenMetadata | null | undefined): boolean {
+  return Boolean(metadata?.isNft || metadata?.standard === 'LRC-721')
+}
 
 /**
  * A token name that is safe inside a sentence. A plain name stays as it is. Any other
@@ -3971,7 +3979,8 @@ export function disambiguateTokenLabel(label: string, tokenId: string): string {
     ascii &&
     /^[A-Za-z]/.test(label) &&
     !AMOUNT_LIKE_LABEL_RE.test(label) &&
-    !MULTIPLIER_LABEL_RE.test(label)
+    !MULTIPLIER_LABEL_RE.test(label) &&
+    !SENTENCE_LABEL_RE.test(label)
   ) {
     return label
   }
@@ -3994,11 +4003,9 @@ export function formatTokenAmountPlain(
     Number.isInteger(metadata.decimals) &&
     metadata.decimals >= 0 &&
     metadata.decimals <= 18
-  const isNft = Boolean(
-    metadata?.isNft ||
-      metadata?.standard === 'LRC-721' ||
-      (options?.isNftContext && (!hasDecimals || metadata?.decimals === 0)),
-  )
+  // An auction says "NFT" of any token. Only the token's own proof makes it one.
+  const isNft =
+    isNftMetadata(metadata) || Boolean(options?.isNftContext && metadata?.decimals === 0)
   if (hasDecimals) {
     const qty = formatDecimalTokenAtoms(abs, metadata!.decimals!)
     const rawLabel = isNft
@@ -4012,11 +4019,11 @@ export function formatTokenAmountPlain(
     const label = disambiguateTokenLabel(rawLabel, tokenId)
     return `${groupDecimalDigits(abs.toString())} ${label}`
   }
+  const units = `${groupDecimalDigits(abs.toString())} ${abs === 1n ? 'unit' : 'units'} of`
   if (metadata && (metadata.symbol || metadata.name)) {
-    const label = disambiguateTokenLabel(metadata.symbol || metadata.name!, tokenId)
-    return `${groupDecimalDigits(abs.toString())} units of ${label}`
+    return `${units} ${disambiguateTokenLabel(metadata.symbol || metadata.name!, tokenId)}`
   }
-  return `${groupDecimalDigits(abs.toString())} units of ${shortTokenIdLabel(tokenId)}`
+  return `${units} ${shortTokenIdLabel(tokenId)}`
 }
 
 /** Plain-English signed token balance delta (e.g. `+40 WK`, `-1 Art #1`, `+400,000 units`). */
@@ -4036,17 +4043,15 @@ export function formatSignedTokenDeltaPlain(
     Number.isInteger(metadata.decimals) &&
     metadata.decimals >= 0 &&
     metadata.decimals <= 18
-  const isNft = Boolean(
-    metadata?.isNft ||
-      metadata?.standard === 'LRC-721' ||
-      (options?.isNftContext && (!hasDecimals || metadata?.decimals === 0)),
-  )
+  // An auction says "NFT" of any token. Only the token's own proof makes it one.
+  const isNft =
+    isNftMetadata(metadata) || Boolean(options?.isNftContext && metadata?.decimals === 0)
   if (hasDecimals) {
     const qty = formatDecimalTokenAtoms(abs, metadata!.decimals!)
     const rawLabel = isNft
       ? metadata!.name || metadata!.symbol || (abs === 1n ? 'NFT' : 'NFTs')
-      : metadata!.symbol || metadata!.name || 'units'
-    const label = rawLabel === 'units' ? rawLabel : disambiguateTokenLabel(rawLabel, tokenId)
+      : metadata!.symbol || metadata!.name
+    const label = rawLabel ? disambiguateTokenLabel(rawLabel, tokenId) : 'units'
     return `${sign}${qty} ${label}`
   }
   if (isNft) {
@@ -4054,7 +4059,7 @@ export function formatSignedTokenDeltaPlain(
     const label = disambiguateTokenLabel(rawLabel, tokenId)
     return `${sign}${groupDecimalDigits(abs.toString())} ${label}`
   }
-  return `${sign}${groupDecimalDigits(abs.toString())} units`
+  return `${sign}${groupDecimalDigits(abs.toString())} ${abs === 1n ? 'unit' : 'units'}`
 }
 
 function parseBindingBigInt(
@@ -4528,9 +4533,12 @@ export function deriveContractCallActionSummary(
     if (validNftCoin && validHelperCoin) {
       nftTokenIdSet.add(nftTokenId)
       const nftMeta = metaFor(nftTokenId)
-      const nftLabelRaw = nftMeta?.name || nftMeta?.symbol || 'NFT'
+      // The auction sells one atom. Of a token with decimals that is next to nothing: "0.0001 WK".
+      const nftName = nftMeta?.name || nftMeta?.symbol
       const nftLabel =
-        nftLabelRaw === 'NFT' ? nftLabelRaw : disambiguateTokenLabel(nftLabelRaw, nftTokenId)
+        isNftMetadata(nftMeta) && nftName && !nftMeta?.decimals
+          ? disambiguateTokenLabel(nftName, nftTokenId)
+          : formatTokenAmountPlain(1n, nftTokenId, nftMeta, { isNftContext: true })
       const outputAt = (idx: number): ContractCallOutputSummary | undefined =>
         txOutputs.find((o) => o.index === idx)
 
@@ -5024,7 +5032,10 @@ export function deriveContractCallTerms(
   const nft = auction?.coinTokenId?.toLowerCase()
   if (auction && nft && nft === parseBindingHex32(auction.bindings, 'nft_token')) {
     if (!deltas.some((d) => d.deltaAtoms !== 0n && d.tokenId.toLowerCase() === nft)) {
-      terms.push({ label: 'NFT ID', value: shortTokenIdLabel(nft) })
+      terms.push({
+        label: isNftMetadata(metaFor(nft)) ? 'NFT ID' : 'ID of the token',
+        value: shortTokenIdLabel(nft),
+      })
     }
     if (auction.methodName === 'bid') auctionEnd(auction.bindings)
   }
@@ -5074,10 +5085,18 @@ export function deriveContractCallTerms(
       if (d.deltaAtoms < 0n && minted.has(id)) minted.set(id, minted.get(id)! + d.deltaAtoms)
     }
     addAmounts('New tokens that go into a contract, not to you', 0n, minted)
+  } else {
+    // A page can hide a mint of the user's own token in a trade. The title names only the trade.
+    addAmounts('New tokens that do not go to you', 0n, sumTokens(input.mintedNotToUser ?? []))
   }
 
   // A named trade already says its whole price. Nothing else says who gets the rest.
-  if (executed.length === 0 || !actionTitle || UNNAMED_ACTION_TITLES.has(actionTitle)) {
+  if (
+    executed.length === 0 ||
+    !actionTitle ||
+    UNNAMED_ACTION_TITLES.has(actionTitle) ||
+    actionTitle.startsWith('Receive ')
+  ) {
     addAmounts(
       'Goes to someone else or to another contract',
       input.thirdPartyNativeOutAtoms ?? 0n,

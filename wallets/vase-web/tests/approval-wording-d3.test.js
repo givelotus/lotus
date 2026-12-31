@@ -2903,3 +2903,115 @@ test('D3 names: a token is named from the script of its own mint, as PadmaSwap s
     assert.doesNotMatch(stuck.mainHtml, /You get when all of it is taken/);
   });
 });
+
+test('D3 hidden: the approval screen names one atom of a token, a mint in a trade and the rest of an open contract', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const transferArtifact = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules', bindings: { StandardTransferRules: {} },
+    });
+    const rules = transferArtifact.policy.root;
+    const ZERO = '00'.repeat(32);
+    const strangerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const strangerRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(strangerPub))));
+    const wk = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: strangerPub, transferRulesRoot: rules, metadata: { standard: 'LRC-20', name: 'Walk Token', symbol: 'WK', decimals: 4 },
+    });
+    const short = (id) => `${id.slice(0, 10)}…${id.slice(-8)}`;
+    const asset = (id) => formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, id);
+    const txid = 'e4'.repeat(32);
+    const coins = new Map([[txid, []]]);
+    const { wallet, originSigner, originPubHex, firstRoot } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n], txOutputsByTxid: coins,
+    });
+    // Every miss is collected, so that one failure shows all of them.
+    const misses = [];
+    const screen = async (coin, intent) => {
+      coins.set(txid, [{ outIdx: 0, spent: false, ...coin }]);
+      const res = await captureAndRenderApproval({
+        ...mods, wallet, originSigner,
+        intent: { kind: 'contractCall', tokenMetadata: [wk], maxFeeAtoms: '4000000', ...intent },
+      });
+      const text = res.mainHtml.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+      return (what, expected) => {
+        if (!text.includes(expected)) misses.push(`D3 hidden, ${what}: expected "${expected}", got: ${text}`);
+      };
+    };
+    const input = (path, witnesses) => [{ prevTxid: wireTxidToRpcHex(txid), prevIndex: 0, sequence: 0xffffffff, spend: { path, witnesses } }];
+    const transfer = { artifact: transferArtifact, method: 'transfer', args: {} };
+    const xpi = (value, root) => ({ value: String(value), branches: [root], paths: [[0]] });
+    const token = (id, value, root) => ({ value: String(value), asset: asset(id), branches: [rules, root], paths: [[0, 1]] });
+
+    // 1. One atom of WK in an auction. Mined on regtest: 50 XPI for 0.0001 WK, called "Walk Token" or "NFT".
+    const auction = compileContract(NFT_AUCTION_LC2_SOURCE, {
+      contract: 'NftAuctionLc2',
+      bindings: {
+        NftAuctionLc2: {
+          seller_pubkey: strangerPub, seller_payout: strangerRoot, nft_token: wk.tokenId, nft_rules: rules,
+          auction_kind: 0n, start_price: 5_000_000n, reserve_price: 5_000_000n, min_increment: 1_000_000n,
+          start_time: 1_700_000_000n, end_time: 1_700_086_400n, settle_delay: 1n,
+        },
+      },
+    });
+    const bidArgs = { prev_bid: '0', prev_bidder: ZERO, new_bid: '6000000', new_bidder: firstRoot };
+    const bid = (tokenMetadata) => screen(
+      { value: 1n, tokenId: wk.tokenId, branches: [rules, auction.policy.root], paths: [[0, 1]] },
+      {
+        artifact: auction, method: 'bid', args: bidArgs, tokenMetadata, lock: String((1_700_000_001n << 8n) | 2n),
+        contractInputs: input([0, 1], [transfer, { artifact: auction, method: 'bid', args: bidArgs }]),
+        outputs: [
+          { ...token(wk.tokenId, 1, auction.policy.root), stateRoot: auctionStateHash(6_000_000n, firstRoot) },
+          xpi(6_000_000, auction.policy.root),
+        ],
+      },
+    );
+    (await bid([wk]))('bid on one atom', 'Bid 6 XPI on 0.0001 WK');
+    (await bid([]))('bid on a token without a name', `Bid 6 XPI on 1 unit of ${short(wk.tokenId)}`);
+
+    // 2. A second mint of the user's own token, beside a purchase. Mined on regtest: 1,000,000,000 GOLD to a stranger.
+    const gold = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: originPubHex, transferRulesRoot: rules, metadata: { standard: 'LRC-20', name: 'Gold', symbol: 'GOLD', decimals: 0 },
+    });
+    const theirs = compileRealLimitOrder(compileContract, {
+      maker: strangerPub, makerPayout: strangerRoot, quoteToken: ZERO, quoteRules: ZERO, priceNum: 10n, priceDen: 1n, minFill: 1n,
+    });
+    const fillArgs = { fill_amount: '400000', payout_idx: '0', remainder_idx: '1' };
+    const mint = [{ artifact: gold.mintArtifact, method: gold.mintArtifact.methods[0].name, args: { commitment: gold.metadataHash, signature: null } }];
+    const buy = (extra, mintInputs) => screen(
+      { value: 400_000n, tokenId: wk.tokenId, branches: [rules, theirs.policy.root], paths: [[0, 1]] },
+      {
+        artifact: theirs, method: 'fill', args: fillArgs, tokenMetadata: [wk, gold], ...(mintInputs ? { mintInputs } : {}),
+        contractInputs: input([0, 1], [transfer, { artifact: theirs, method: 'fill', args: fillArgs }]),
+        outputs: [xpi(4_000_000, strangerRoot), token(wk.tokenId, 400_000, firstRoot), ...extra],
+      },
+    );
+    const NEW = 'New tokens that do not go to you';
+    const loot = `${NEW} | 1,000,000,000 GOLD (${short(gold.tokenId)})`;
+    (await buy([token(gold.tokenId, 1_000_000_000, strangerRoot)], mint))('mint to a stranger beside a purchase', loot);
+    (await buy([token(gold.tokenId, 1_000_000_000, theirs.policy.root)], mint))('mint into the order of the purchase', loot);
+    (await buy([token(gold.tokenId, 5, firstRoot), token(gold.tokenId, 1_000_000_000, strangerRoot)], mint))('mint of 5 to the user too', loot);
+    for (const [extra, mints] of [[[], undefined], [[token(gold.tokenId, 5, firstRoot)], mint]]) {
+      await buy(extra, mints).then((shows) => { const n = misses.length; shows('', NEW); assert.equal(misses.length, n + 1, 'an honest call says nothing of new tokens'); misses.pop(); });
+    }
+
+    // 3. A contract that anybody can open. The page keeps 39 of 40 WK, or 97 of 100 XPI.
+    const box = compileContract(`pragma edition "2026.2";
+pragma optimizer "v2";
+contract Box<salt: Int> {
+  function open(x: Int) {
+    require(x == salt);
+  }
+}`, { contract: 'Box', bindings: { Box: { salt: 7n } } });
+    const root = box.policy.root;
+    const opened = (coin, outputs) => screen(
+      { ...coin, branches: [root], paths: [[0]] },
+      { artifact: box, method: 'open', args: { x: '7' }, contractInputs: input([0], [{ artifact: box, method: 'open', args: { x: '7' } }]), outputs },
+    );
+    const GOES = 'Goes to someone else or to another contract';
+    const plain = (value, to) => ({ value: String(value), asset: asset(wk.tokenId), branches: [to], paths: [[0]] });
+    (await opened({ value: 400_000n, tokenId: wk.tokenId }, [plain(10_000, firstRoot), plain(390_000, strangerRoot)]))('rest of the tokens', `${GOES} | 39 WK (${short(wk.tokenId)})`);
+    (await opened({ value: 100_000_000n }, [xpi(1_000_000, firstRoot), xpi(97_000_000, strangerRoot)]))('rest of the XPI', `${GOES} | 97 XPI`);
+
+    assert.equal(misses.length, 0, misses.join('\n'));
+  });
+});
