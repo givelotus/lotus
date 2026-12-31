@@ -2,8 +2,8 @@
 // renderers in `src/records.ts` and friends take DOM nodes, so these helpers
 // keep that contract while the surrounding page structure is Vue.
 // All text goes through `textContent` (via `node`); nothing here parses HTML.
-import { ApiError, decimal, hash, object, type Envelope, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
-import { formatFieldLabel, link, node, outputCard } from '~~/src/records';
+import { ApiError, decimal, hash, type Envelope, type ObjectValue, type RecordView } from '~~/src/client';
+import { node } from '~~/src/records';
 import { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder } from '~~/src/address-codec';
 import type { AddressWatches } from '~~/src/address-watches';
 
@@ -16,51 +16,10 @@ export function domButton(label: string, fn: () => void): HTMLButtonElement {
   return b;
 }
 
-/** Generic record renderer (the vanilla `render()`), producing hash links that the router maps. */
-export function renderJson(value: Json, key = '', parent?: ObjectValue): HTMLElement {
-  if (value === null) return node('span', 'Unknown / not applicable');
-  if (Array.isArray(value)) {
-    const list = node('ol');
-    if (!value.length) list.append(node('li', 'No records on this page.'));
-    for (const v of value) { const li = node('li'); li.append(renderJson(v)); list.append(li); }
-    return list;
-  }
-  if (typeof value === 'object') {
-    const dl = node('dl');
-    for (const [k, v] of Object.entries(value)) {
-      const dd = node('dd');
-      dd.append(renderJson(v, k, value));
-      dl.append(node('dt', formatFieldLabel(k)), dd);
-    }
-    return dl;
-  }
-  if (key === 'reward_basis' && value === 'native_coinbase_payout_share') return node('span', 'Share of native coinbase payout');
-  const prefix = jsonLinkPrefix(key, parent);
-  if (prefix && typeof value === 'string' && /^[0-9a-f]{64}$/.test(value) && !(prefix === '/blocks/' && /^0{64}$/.test(value))) {
-    const a = node('a', value) as HTMLAnchorElement;
-    a.href = '#' + prefix + value;
-    return a;
-  }
-  return node(key.includes('wire') || key.includes('hex') ? 'code' : 'span', String(value));
-}
-
-export function jsonLinkPrefix(key: string, parent?: ObjectValue): string | null {
-  const prevTxidIsTx = parent?.kind === 'spend' || parent?.kind === 'expired_spend'
-    || parent?.kind === 'legacy_spend' || parent?.kind === 'read';
-  return key === 'prev_txid' && parent?.kind === 'mint' ? '/assets/'
-    : key === 'txid' || (key === 'prev_txid' && prevTxidIsTx) ? '/transactions/by-id/'
-      : key === 'txhash' ? '/transactions/by-hash/'
-        : key === 'block_id' || key === 'prev_id' ? '/blocks/'
-          : key === 'token_id' && parent?.has_token !== false ? '/assets/' : null;
-}
-
 export interface SectionOptions {
-  payload?: ObjectValue;
-  presentation?: (data: ObjectValue) => HTMLElement[];
+  presentation: (data: ObjectValue) => HTMLElement[];
   /** Called on paging failures that are not aborts (shows the shared notice). */
   onError?: (error: unknown) => void;
-  /** Append rows into the existing section instead of new sections per page. */
-  onAppend?: (existing: HTMLElement, data: ObjectValue) => void;
 }
 
 /**
@@ -68,69 +27,36 @@ export interface SectionOptions {
  * envelope and the `<section>` element. Follow-up pages are appended inside the
  * same container through a "Load next page" button.
  */
-export async function loadSection(pinned: PinnedView, title: string, route: string, options: SectionOptions = {},
-  container: HTMLElement = node('div'), existingSection?: HTMLElement): Promise<{ env: Envelope; element: HTMLElement }> {
-  const { payload, presentation, onAppend, onError } = options;
-  const env = await pinned.get(route, payload);
+export async function loadSection(pinned: RecordView, title: string, route: string, options: SectionOptions,
+  container: HTMLElement = node('div')): Promise<{ env: Pick<Envelope, 'data'>; element: HTMLElement }> {
+  const env = await pinned.get(route);
   pinned.signal.throwIfAborted();
-  let s: HTMLElement;
-  if (existingSection && onAppend) {
-    s = existingSection;
-    onAppend(s, env.data);
-  } else {
-    s = node('section');
-    s.append(node('h3', title), ...(presentation ? presentation(env.data) : [renderJson(env.data)]));
-    container.append(s);
+  const s = node('section');
+  s.append(node('h3', title), ...options.presentation(env.data));
+  container.append(s);
+  const cursor = env.data.next_cursor;
+  if (typeof env.data.exhausted !== 'boolean' || !(cursor === null || typeof cursor === 'string') || (!env.data.exhausted && cursor === null)) {
+    throw new Error('Invalid page continuation');
   }
-  if (Array.isArray(env.data.items)) {
-    const cursor = env.data.next_cursor;
-    if (typeof env.data.exhausted !== 'boolean' || !(cursor === null || typeof cursor === 'string') || (!env.data.exhausted && cursor === null)) {
-      throw new Error('Invalid page continuation');
-    }
-    if (cursor !== null) {
-      const url = new URL(route, 'http://local');
-      if (url.searchParams.get('cursor') === cursor || payload?.cursor === cursor) throw new Error('Nonadvancing cursor');
-      let loadingNext = false;
-      const nextPage = domButton('Load next page', () => {
-        if (loadingNext || pinned.signal.aborted) return;
-        loadingNext = true;
-        nextPage.disabled = true;
-        nextPage.textContent = 'Loading more…';
-        const next = payload
-          ? loadSection(pinned, title, route, { ...options, payload: { ...payload, cursor } }, container, onAppend ? s : undefined)
-          : (url.searchParams.set('cursor', cursor),
-            loadSection(pinned, title, url.pathname + url.search, options, container, onAppend ? s : undefined));
-        next.then(() => nextPage.remove(), (err: unknown) => {
-          if (pinned.signal.aborted) return;
-          loadingNext = false;
-          nextPage.disabled = false;
-          nextPage.textContent = 'Load next page';
-          onError?.(err);
-        });
+  if (cursor !== null) {
+    const url = new URL(route, 'http://local');
+    if (url.searchParams.get('cursor') === cursor) throw new Error('Nonadvancing cursor');
+    url.searchParams.set('cursor', cursor);
+    const nextPage = domButton('Load next page', () => {
+      if (nextPage.disabled || pinned.signal.aborted) return;
+      nextPage.disabled = true;
+      nextPage.textContent = 'Loading more…';
+      loadSection(pinned, title, url.pathname + url.search, options, container).then(() => nextPage.remove(), (err: unknown) => {
+        if (pinned.signal.aborted) return;
+        nextPage.disabled = false;
+        nextPage.textContent = 'Load next page';
+        options.onError?.(err);
       });
-      nextPage.dataset.nextPage = '';
-      s.append(nextPage);
-    }
+    });
+    nextPage.dataset.nextPage = '';
+    s.append(nextPage);
   }
   return { env, element: s };
-}
-
-export function branchOutputs(data: ObjectValue): HTMLElement[] {
-  const present = (item: Json, pending: boolean) => {
-    const match = object(item), record = object(match.record);
-    const id = hash(record.txid), index = decimal(record.out_idx, 4294967295n);
-    const destination = pending ? '/transactions/by-id/' + id : '/outputs/' + id + '/' + index;
-    return outputCard(record, renderJson(match), link(destination, 'Output ' + index + ' · ' + id));
-  };
-  const confirmed = (data.items as Json[]).map(item => present(item, false));
-  const pending = (data.unconfirmed_items as Json[] | undefined) ?? [];
-  const sections = [node('h4', 'Confirmed snapshot'), ...confirmed];
-  if (pending.length) {
-    sections.push(node('h4', 'Mempool observations'),
-      node('p', 'These outputs and pending spends can change while the confirmed snapshot stays the same.'),
-      ...pending.map(item => present(item, true)));
-  }
-  return sections;
 }
 
 export function verifyWireDetails(transaction: ObjectValue, chunk: ObjectValue) {
@@ -159,7 +85,7 @@ export function resolveBranchToken(
   try {
     return hash(trimmed.toLowerCase());
   } catch {
-    throw new ValidationError('Enter a 64-character lowercase hex ID for each branch root, or paste a Lotus receiving address.');
+    throw new ValidationError('Enter a Lotus address or a branch ID of 64 hex digits.');
   }
 }
 
@@ -182,15 +108,15 @@ export function parseBranchForm(
   let parsed: unknown = [];
   if (rawPositions) {
     try { parsed = JSON.parse(rawPositions); }
-    catch { throw new ValidationError('Position predicates must be valid JSON, e.g. [{"position":"0","roots":["<64-hex>"]}].'); }
+    catch { throw new ValidationError('The position must be valid JSON, for example [{"position":"0","roots":["<64-hex>"]}].'); }
   }
   if (!Array.isArray(parsed)) {
-    throw new ValidationError('Position predicates must be a JSON array, e.g. [{"position":"0","roots":["<64-hex>"]}].');
+    throw new ValidationError('The position must be a JSON list, for example [{"position":"0","roots":["<64-hex>"]}].');
   }
   const positions: ObjectValue[] = [];
   for (const item of parsed) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) {
-      throw new ValidationError('Each position predicate must be an object with "position" and "roots".');
+      throw new ValidationError('Each position must be an object with "position" and "roots".');
     }
     const p = item as Record<string, unknown>;
     let posStr: string;
@@ -202,16 +128,16 @@ export function parseBranchForm(
       catch { throw new ValidationError('Position must be an integer from 0 to 255.'); }
     }
     if (!Array.isArray(p.roots) || p.roots.length === 0) {
-      throw new ValidationError('Each position predicate must include a non-empty array of 64-character lowercase hex roots.');
+      throw new ValidationError('Each position needs a list of branch IDs ("roots").');
     }
     const roots: string[] = [];
     for (const r of p.roots) {
       try { roots.push(hash(r)); }
-      catch { throw new ValidationError('Each position predicate root must be a 64-character lowercase hex ID.'); }
+      catch { throw new ValidationError('Each branch ID in "roots" must be 64 lowercase hex digits.'); }
     }
     positions.push({ position: posStr, roots });
   }
-  if (any_branch.length === 0 && positions.length === 0) throw new ValidationError('Enter at least one branch root or position predicate.');
+  if (any_branch.length === 0 && positions.length === 0) throw new ValidationError('Enter an address, a branch ID or a position.');
   const payload: ObjectValue = { any_branch, positions, page_size: '25' };
   if (!input.unspent) payload.include_burn = input.includeBurn;
   return { route: input.unspent ? '/branches/utxos' : '/branches/outputs', payload };
@@ -231,7 +157,7 @@ export function describeLoadError(e: unknown, context: { route: string; hasPrevi
     if (e.status === 404) {
       return {
         message: context.route.startsWith('/tx/')
-          ? 'No confirmed transaction found. Check the network in your wallet or try again after confirmation.'
+          ? 'No transaction with this ID is in a block or waiting for one. Check the ID and the network in your wallet.'
           : 'No matching record was found in the indexed blocks.',
         retry: false,
       };

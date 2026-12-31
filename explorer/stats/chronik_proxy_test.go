@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -740,33 +741,36 @@ func testPinnedProxyChecksDecodedProtobufOrder(t *testing.T, order string) {
 	set("", nil)
 	expect("/readyz", http.StatusOK, "ready")
 
-	pendingIDWire := "06" + strings.Repeat("ab", 30) + "07"
-	pendingIDDisplay := convertNodeHash(pendingIDWire, order)
-	corePath := "/tx/" + pendingIDDisplay
-	pendingPath := "/api/v1/explorer/transactions/by-id/" + pendingIDDisplay + "/pending"
-	for _, tc := range []struct {
+	// Each case has its own ID, because a reading is reused for a few seconds.
+	pendingWire := func(i int) string { return "06" + strings.Repeat("ab", 30) + "0" + strconv.Itoa(i) }
+	for i, tc := range []struct {
 		name string
 		tx   *chronikpb.Tx
 		code int
 		body string
 	}{
-		{"unconfirmed", &chronikpb.Tx{Txid: mustHex(pendingIDWire)}, http.StatusOK, `"tx_status":"unconfirmed"`},
-		{"frozen", &chronikpb.Tx{Txid: mustHex(pendingIDWire), TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN}, http.StatusOK, `"tx_status":"frozen"`},
-		{"old confirmed wire", &chronikpb.Tx{Txid: mustHex(pendingIDWire), Block: &chronikpb.BlockMetadata{}}, http.StatusNotFound, ""},
+		{"unconfirmed", &chronikpb.Tx{}, http.StatusOK, `"tx_status":"unconfirmed"`},
+		{"frozen", &chronikpb.Tx{TxStatus: chronikpb.TxStatus_TX_STATUS_FROZEN}, http.StatusOK, `"tx_status":"frozen"`},
+		{"old confirmed wire", &chronikpb.Tx{Block: &chronikpb.BlockMetadata{}}, http.StatusNotFound, ""},
 		{"different digest", &chronikpb.Tx{Txid: mustHex(zeroHash)}, http.StatusServiceUnavailable, "index_unavailable"},
-		{"confirmed without block", &chronikpb.Tx{Txid: mustHex(pendingIDWire), TxStatus: chronikpb.TxStatus_TX_STATUS_CONFIRMED}, http.StatusServiceUnavailable, "index_unavailable"},
+		{"confirmed without block", &chronikpb.Tx{TxStatus: chronikpb.TxStatus_TX_STATUS_CONFIRMED}, http.StatusServiceUnavailable, "index_unavailable"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			set(corePath, tc.tx)
-			code, body := get(pendingPath)
+			display := convertNodeHash(pendingWire(i), order)
+			if tc.tx.Txid == nil {
+				tc.tx.Txid = mustHex(pendingWire(i))
+			}
+			set("/tx/"+display, tc.tx)
+			code, body := get("/api/v1/explorer/transactions/by-id/" + display + "/pending")
 			if code != tc.code || !strings.Contains(body, tc.body) {
 				t.Fatalf("expected %d with %q, got %d %s", tc.code, tc.body, code, body)
 			}
-			if tc.code == http.StatusOK && (!strings.Contains(body, pendingIDDisplay) || strings.Contains(body, "snapshot")) {
+			if tc.code == http.StatusOK && (!strings.Contains(body, display) || strings.Contains(body, "snapshot")) {
 				t.Fatalf("wrong pending observation: %s", body)
 			}
 		})
 	}
+	pendingPath := "/api/v1/explorer/transactions/by-id/" + convertNodeHash(pendingWire(0), order) + "/pending"
 	expect(pendingPath+"?snapshot_token=confirmed", http.StatusBadRequest, "")
 	set("", nil)
 

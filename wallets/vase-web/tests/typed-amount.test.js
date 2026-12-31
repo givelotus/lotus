@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { computed, ref } from 'vue';
 import * as sendAmount from '../src/send-amount.js';
 import { parseLiveAmount } from '../src/live-amount.js';
@@ -74,7 +74,7 @@ test('P1 the field can be corrected in the middle, and Max replaces what was typ
 });
 
 test('P1 the other amount fields take a comma as the decimal mark and refuse what is not clear', async () => {
-  const vite = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  const vite = await startVite();
   const { resolveRainTotalAtoms } = await vite.ssrLoadModule('/src/rain.js').finally(() => vite.close());
   assert.deepEqual(parseXpiInputToAtoms('2,5'), { ok: true, atoms: 2_500_000n });
   assert.equal(parseXpiInputToAtoms('2,,5').ok, false);

@@ -1,8 +1,6 @@
-import { object, type Json, type ObjectValue } from './client.js';
+import { ApiError, object, type Client, type Json, type ObjectValue } from './client.js';
 import { nativeTicker } from './network-base.js';
 import { mempoolCloudElement } from './mempool-cloud.js';
-import { coinbaseText } from './coinbase-data.js';
-import { networkBase } from './network-base.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -78,16 +76,6 @@ export function link(route: string, text: string): HTMLAnchorElement {
   return element;
 }
 
-function fields(entries: [string, string | HTMLElement][]) {
-  const list = node('dl');
-  for (const [label, value] of entries) {
-    const detail = node('dd');
-    detail.append(value);
-    list.append(node('dt', label), detail);
-  }
-  return list;
-}
-
 function wireIdentity(label: string, value: Json | undefined, route: string) {
   const id = String(value);
   const anchor = link(route + id, id);
@@ -96,20 +84,14 @@ function wireIdentity(label: string, value: Json | undefined, route: string) {
   return copyableWrap(anchor, id, label);
 }
 
-export function nativeAmount(atoms: Json | undefined): string {
+export function nativeAmount(atoms: Json | undefined, ticker: string = nativeTicker()): string {
   const exact = BigInt(String(atoms));
   const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  return (exact / 1_000_000n).toString() + (fraction ? '.' + fraction : '') + ' ' + nativeTicker();
+  return (exact / 1_000_000n).toLocaleString('en-US') + (fraction ? '.' + fraction : '') + ' ' + ticker;
 }
 
 export function amount(record: ObjectValue) {
-  return record.has_token ? String(record.value) + ' asset units' : nativeAmount(record.value);
-}
-
-function details(title: string, content: HTMLElement) {
-  const section = node('section');
-  section.append(node('h4', title), content);
-  return section;
+  return record.has_token ? BigInt(String(record.value)).toLocaleString('en-US') + ' token units' : nativeAmount(record.value);
 }
 
 function blockTime(seconds: Json | undefined): string {
@@ -215,6 +197,10 @@ function mempoolCloud(mempool: MempoolSnapshot, variant: 'overview' | 'strip', h
   }, { variant, height });
 }
 
+export function txCountText(count: string | number): string {
+  return new Intl.NumberFormat('en-US').format(BigInt(count)) + (String(count) === '1' ? ' tx' : ' txs');
+}
+
 export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAULT_BLOCK_CAPACITY_BYTES): HTMLElement {
   const card = link('/live', '');
   card.className = 'block-strip-card block-strip-mempool';
@@ -228,8 +214,7 @@ export function mempoolStripCard(mempool: MempoolSnapshot, capacityBytes = DEFAU
   pill.className = 'mempool-pill';
   top.append(title, pill);
 
-  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
-  const txLabel = txCount + (mempool.tx_count === '1' ? ' tx' : ' txs');
+  const txLabel = txCountText(mempool.tx_count);
   const meta = node('div');
   meta.className = 'block-strip-meta';
   meta.append(
@@ -268,9 +253,8 @@ export function mempoolOverviewCard(mempool: MempoolSnapshot, capacityBytes = DE
   pill.className = 'mempool-pill';
   head.append(title, pill);
 
-  const txCount = new Intl.NumberFormat('en-US').format(BigInt(mempool.tx_count));
   const empty = mempool.tx_count === '0';
-  const main = node('strong', empty ? 'No transactions waiting' : txCount + (mempool.tx_count === '1' ? ' tx' : ' txs') + ' · ' + formatBytes(mempool.bytes));
+  const main = node('strong', empty ? 'No transactions waiting' : txCountText(mempool.tx_count) + ' · ' + formatBytes(mempool.bytes));
   main.className = 'analytics-card-value';
 
   card.append(head, main);
@@ -408,9 +392,41 @@ export function setBlockReward(root: ParentNode, blockId: string, totals: Json |
   else return;
   for (const cell of Array.from(root.querySelectorAll<HTMLElement>('[data-reward-for]'))) {
     if (cell.dataset.rewardFor !== blockId) continue;
-    cell.textContent = text;
+    const [amount, unit] = text.split(' ');
+    cell.replaceChildren(amount!, ...(unit ? [wideOnly(' ' + unit)] : []));
     cell.title = title;
   }
+}
+
+/** A block hash that keeps its end when space is short: every block hash starts with zeros. */
+function tailHash(id: string): HTMLElement {
+  const code = node('code');
+  code.className = 'tail-hash';
+  code.title = id;
+  const start = node('span', id.slice(0, -8));
+  start.className = 'tail-hash__start';
+  code.append(start, node('span', id.slice(-8)));
+  return code;
+}
+
+function wideOnly(text: string): HTMLElement {
+  const part = node('span', text);
+  part.className = 'wide-only';
+  return part;
+}
+
+/** "2026-12-29 19:05:04"; a phone leaves out the year and the seconds. */
+function timeCell(time: string): HTMLElement {
+  const cell = node('td');
+  cell.append(wideOnly(time.slice(0, 5)), time.slice(5, 16), wideOnly(time.slice(16)));
+  return cell;
+}
+
+function ageCell(time: Json | undefined): HTMLElement {
+  const cell = node('td'), age = formatRelativeAge(time);
+  if (age.endsWith(' ago')) cell.append(age.slice(0, -4), wideOnly(' ago'));
+  else cell.textContent = age;
+  return cell;
 }
 
 function blockTableRow(block: ObjectValue) {
@@ -421,13 +437,12 @@ function blockTableRow(block: ObjectValue) {
   anchor.setAttribute('aria-label', 'Block ' + String(block.height));
   height.append(anchor);
   const hashCell = node('td');
-  const code = node('code', id);
-  code.title = id;
-  hashCell.append(copyableWrap(code, id, 'block hash'));
+  hashCell.append(copyableWrap(tailHash(id), id, 'block hash'));
   const reward = node('td', '—');
   reward.dataset.rewardFor = id;
-  row.append(height, node('td', formatRelativeAge(block.time)), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
-    node('td', blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  row.append(height, ageCell(block.time), node('td', String(block.tx_count)), node('td', formatBytes(block.size)), reward,
+    timeCell(blockTime(block.time).replace(/ UTC$/, '')), hashCell);
+  (row.children[1] as HTMLElement).title = blockTime(block.time);
   setBlockReward(row, id, block.totals);
   return row;
 }
@@ -464,7 +479,7 @@ function blockRows(items: ObjectValue[]) {
   table.setAttribute('aria-label', 'Blocks');
   const head = node('thead');
   const headings = node('tr');
-  for (const label of ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
+  for (const label of ['Height', 'Age', 'Txs', 'Size', 'Reward', 'Time (UTC)', 'Block hash']) {
     const cell = node('th', label);
     cell.setAttribute('scope', 'col');
     headings.append(cell);
@@ -489,6 +504,7 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   const loc = object(transaction.location);
   const index = String(loc.tx_index);
   const isCoinbase = index === '0';
+  // The row's link opens the transaction; the column only has to tell rows apart.
   const label = isCoinbase ? (String(loc.height) === '0' ? 'Genesis transaction' : 'Block reward transaction') : 'Transaction ' + index;
   const id = String(transaction.txid);
   const txHref = '/transactions/by-id/' + id;
@@ -510,15 +526,10 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   labelCell.className = 'tx-col-label';
   const labelWrap = node('div');
   labelWrap.className = 'tx-label-cell';
-  if (options?.showBlockColumn) {
-    const compactLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
-    compactLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
-    compactLink.setAttribute('aria-label', label);
-    labelWrap.append(compactLink);
-  } else {
-    labelWrap.append(link(txHref, label));
-    if (isCoinbase) labelWrap.append(txBadge('Coinbase', 'coinbase'));
-  }
+  const typeLink = link(txHref, isCoinbase ? 'Coinbase' : '#' + index);
+  typeLink.className = isCoinbase ? 'tx-badge tx-badge-coinbase tx-badge-link' : 'tx-index-link';
+  typeLink.setAttribute('aria-label', label);
+  labelWrap.append(typeLink);
   labelCell.append(labelWrap);
   cells.push(labelCell);
 
@@ -538,14 +549,9 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   sizeCell.className = 'tx-col-size';
   cells.push(sizeCell);
 
-  const acct = transaction.accounting && typeof transaction.accounting === 'object' && !Array.isArray(transaction.accounting)
-    ? transaction.accounting as ObjectValue
-    : undefined;
-  let feeText = '—';
-  if (acct?.availability === 'known' && acct.fee_atoms !== undefined && acct.fee_atoms !== null) {
-    feeText = nativeAmount(acct.fee_atoms);
-  }
-  const feeCell = node('td', feeText);
+  // A coinbase transaction pays no fee. The list leaves the others out: `fillFees` reads them.
+  const feeCell = node('td', isCoinbase ? '' : '…');
+  if (!isCoinbase) feeCell.dataset.feeFor = id;
   feeCell.className = 'tx-col-fee';
   cells.push(feeCell);
 
@@ -571,11 +577,11 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   const columns: [string, string][] = [];
   if (options?.showBlockColumn) columns.push(['Block', 'tx-col-block']);
   columns.push(
-    [options?.showBlockColumn ? 'Type' : 'Transaction', 'tx-col-label'],
-    ['Transaction ID', 'tx-col-id'],
+    ['No.', 'tx-col-label'],
+    ['TxID', 'tx-col-id'],
     ['In / Out', 'tx-col-io'],
     ['Size', 'tx-col-size'],
-    ['Fee', 'tx-col-fee'],
+    ['Fee (' + nativeTicker() + ')', 'tx-col-fee'],
   );
 
   const head = node('thead');
@@ -592,6 +598,61 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
   table.append(head, body);
   appendTransactionRows(table, items, options);
   return table;
+}
+
+/**
+ * Reads the fee of each listed transaction once its row is on the screen, one at a
+ * time: the block's list has no fees, and the node serves one detailed read at a time.
+ * A fee never changes, so it is read from the chain as it is now. Tied to the list's
+ * snapshot, every read after a new block would be refused.
+ */
+export function fillFees(table: HTMLElement, client: Pick<Client, 'request'>, signal: AbortSignal, pauseMs = 1000): void {
+  const waiting = new Map<Element, string>(), queue: Element[] = [];
+  let running = false;
+  const show = (cell: Element, text: string) => { waiting.delete(cell); cell.textContent = text; };
+  const read = async (id: string, retry = true): Promise<string> => {
+    try {
+      const { data } = await client.request('/transactions/by-id/' + id, signal);
+      const fee = data.totals === undefined ? null : object(data.totals).fee_atoms;
+      return typeof fee === 'string' ? nativeAmount(fee).split(' ')[0]! : '—';
+    } catch (error) {
+      // A new block can interrupt the read, and the node can be busy.
+      if (!retry || signal.aborted || !(error instanceof ApiError && [409, 503].includes(error.status))) return '—';
+      await new Promise(resolve => setTimeout(resolve, pauseMs));
+      return signal.aborted ? '—' : read(id, false);
+    }
+  };
+  const run = async () => {
+    if (running) return;
+    running = true;
+    for (let cell = queue.shift(); cell && !signal.aborted; cell = queue.shift()) show(cell, await read(waiting.get(cell)!));
+    running = false;
+  };
+  const seen = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      seen!.unobserve(entry.target);
+      queue.push(entry.target);
+    }
+    void run();
+  }) : null;
+  for (const cell of Array.from(table.querySelectorAll<HTMLElement>('[data-fee-for]'))) {
+    waiting.set(cell, cell.dataset.feeFor!);
+    delete cell.dataset.feeFor; // a later page does not ask again
+    if (seen) seen.observe(cell); else queue.push(cell);
+  }
+  // The rows can outlive the page load that filled them.
+  signal.addEventListener('abort', () => {
+    seen?.disconnect();
+    for (const cell of [...waiting.keys()]) show(cell, '—');
+  }, { once: true });
+  void run();
+}
+
+/** The state of a transaction that is in no block. */
+export function waitingBadges(status: 'unconfirmed' | 'frozen'): HTMLElement[] {
+  const waiting = txBadge('Waiting for a block', 'unconfirmed');
+  return status === 'frozen' ? [waiting, txBadge('Frozen by Snowstorm', 'frozen')] : [waiting];
 }
 
 export function transactionFinalityBadge(record: ObjectValue): HTMLElement {
@@ -640,24 +701,16 @@ function txLinkBadge(label: string, route: string, variant: TxBadgeVariant, titl
   return el;
 }
 
-/** What an input spends or reads, for a summary row. */
-export function inputSource(record: ObjectValue, blockHeight?: string): HTMLElement {
-  const wrap = node('span');
-  wrap.className = 'tx-input-source';
-  const previous = String(record.prev_txid), index = String(record.prev_index);
-  const outpoint = (label: string) => {
-    const anchor = link('/outputs/' + previous + '/' + index, previous.slice(0, 10) + '…' + previous.slice(-6) + ':' + index);
-    anchor.className = 'id-pill id-pill-link';
-    anchor.title = previous + ':' + index;
-    anchor.setAttribute('aria-label', label + ' ' + previous + ':' + index);
-    return anchor;
-  };
-  if (record.kind === 'spend' || record.kind === 'legacy_spend') wrap.append(outpoint('Previous output'));
-  else if (record.kind === 'expired_spend') wrap.append(node('span', 'Expired coin '), outpoint('Previous output'));
-  else if (record.kind === 'read') wrap.append(txBadge('Read', 'read'), outpoint('Referenced output'));
-  else if (record.kind === 'mint') wrap.append(txBadge('Token', 'token'), node('span', ' Mint'));
-  else wrap.append(txBadge('Coinbase', 'coinbase'), node('span', blockHeight === '0' ? ' Genesis' : ' Block reward'));
-  return wrap;
+/** What an input is, unless it is an ordinary spend. */
+export function inputBadges(record: ObjectValue, blockHeight?: string): HTMLElement[] {
+  if (record.kind === 'expired_spend') return [txBadge('Claims an expired coin', 'coinbase')];
+  if (record.kind === 'read') return [txBadge('Read, not spent', 'read')];
+  if (record.kind === 'mint') return [txBadge('Token mint', 'token')];
+  if (record.kind === 'spend' || record.kind === 'legacy_spend') {
+    const resolved = record.resolved_coin ? object(record.resolved_coin) : {};
+    return resolved.output && object(resolved.output).has_token ? [txBadge('Token', 'token')] : [];
+  }
+  return [txBadge(blockHeight === '0' ? 'Genesis' : 'Block reward', 'coinbase')];
 }
 
 /** The amount an input brings in, when the spent coin is resolved. */
@@ -668,158 +721,17 @@ export function inputAmount(record: ObjectValue): string | null {
   return output && typeof output === 'object' && !Array.isArray(output) ? amount(output as ObjectValue) : null;
 }
 
-/** `compact` leaves out the title badges and amount, for a card listed under a summary table that shows them. */
-export function inputCard(record: ObjectValue, raw: HTMLElement, witness: HTMLElement, blockHeight?: string, compact = false) {
-  const card = node('article');
-  card.className = 'flow-card flow-card-input';
-  const desc: [string, string | HTMLElement][] = [];
-  const previous = String(record.prev_txid);
-  const index = String(record.prev_index);
-  let title = blockHeight === '0' ? 'Genesis' : 'Block reward';
-  const badges: HTMLElement[] = [];
-  let headerAmount: string | undefined;
-  if (record.kind === 'spend' || record.kind === 'expired_spend' || record.kind === 'legacy_spend') {
-    title = record.kind === 'expired_spend' ? 'Claims an expired coin' : 'Spends a previous output';
-    const coin = object(object(record.resolved_coin).output);
-    const outpoint = previous + ':' + index;
-    const outpointLink = link('/outputs/' + previous + '/' + index, outpoint);
-    outpointLink.className = 'id-pill';
-    headerAmount = amount(coin);
-    if (coin.has_token) badges.push(txBadge('Token', 'token'));
-    desc.push(['Previous output', copyableWrap(outpointLink, outpoint, 'previous outpoint')]);
-    if (record.kind === 'spend') desc.push(['Selected spending path', String(record.path_index)]);
-  } else if (record.kind === 'mint') {
-    title = 'Mints a native asset';
-    badges.push(txBadge('Token', 'token'));
-    desc.push(['Asset selector', wireIdentity('Asset', previous, '/assets/')], ['Selector index', index]);
-  } else if (record.kind === 'read') {
-    title = 'Reads a coin (not spent)';
-    badges.push(txBadge('Read', 'read'));
-    const outpoint = previous + ':' + index;
-    const outpointLink = link('/outputs/' + previous + '/' + index, outpoint);
-    outpointLink.className = 'id-pill';
-    desc.push(['Referenced output', copyableWrap(outpointLink, outpoint, 'referenced outpoint')]);
-  } else if (hasNormalizedCoinbaseSelector(record)) {
-    badges.push(txBadge('Coinbase', 'coinbase'));
-    desc.push(['Block height', blockHeight ?? 'Unknown']);
-  } else {
-    badges.push(txBadge('Coinbase', 'coinbase'));
-    const parentSelector = NULL_HASH.test(previous)
-      ? node('code', 'None (coinbase)')
-      : wireIdentity('Parent block', previous, '/blocks/');
-    desc.push(['Parent block selector', parentSelector], ['Height selector', index]);
-  }
-  if (record.kind !== 'expired_spend' && record.kind !== 'read') desc.push(['Public witnesses', String(record.witness_count)]);
-
-  const head = node('div');
-  head.className = 'flow-card-head';
-  const titleWrap = node('div');
-  titleWrap.className = 'flow-card-title';
-  titleWrap.append(node('h4', 'Input ' + String(record.input_index) + ' · ' + title), ...(compact ? [] : badges));
-  head.append(titleWrap);
-  if (headerAmount && !compact) {
-    const amt = node('span', headerAmount);
-    amt.className = 'flow-card-amount';
-    head.append(amt);
-  }
-  card.append(head, fields(desc));
-  const expanded = details('All input fields', raw);
-  if (record.witness_count !== '0') card.append(witness);
-  card.append(expanded);
-  return card;
-}
-
-/**
- * Adds the coinbase data (or legacy input script) of an input to its card:
- * readable text first, unless `withText` is false, then the exact hex.
- */
-export function appendCoinbaseData(card: HTMLElement, hex: string, label = 'Coinbase data', withText = true) {
-  const list = card.querySelector('dl');
-  if (!list) return;
-  const detail = node('dd');
-  detail.className = 'coinbase-data';
-  for (const text of withText ? coinbaseText(hex) : []) {
-    const line = node('p');
-    line.className = 'coinbase-data-text';
-    line.append(node('bdi', text));
-    detail.append(line);
-  }
-  const code = node('code', hex || '(empty)');
-  code.className = 'coinbase-data-hex';
-  detail.append(hex ? copyableWrap(code, hex, label.toLowerCase()) : code);
-  list.append(node('dt', label), detail);
-}
-
 export function transactionStatusLabel(value: Json | undefined) {
   if (value === 'frozen') return 'Frozen by Snowstorm';
   if (value === 'unconfirmed') return 'Unconfirmed';
   return 'Confirmed';
 }
 
-/** `compact` leaves out the badges and amount, for a card listed under a summary table that shows them. */
-export function outputCard(record: ObjectValue, raw: HTMLElement, detailLink?: HTMLAnchorElement, compact = false) {
-  const card = node('article');
-  card.className = 'flow-card flow-card-output';
-  const spend = record.spend === null ? undefined : object(record.spend);
-  const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
-  const paths = record.paths as Json[][];
-  const branches = record.branches as string[];
-  const formattedValue = amount(record);
-  const rows: [string, string | HTMLElement][] = [];
-  if (record.tx_status === 'unconfirmed' || record.tx_status === 'frozen') {
-    rows.push(['Transaction status', transactionStatusLabel(record.tx_status)]);
-  }
-  if (spend) {
-    rows.push(['Spent by', wireIdentity('Spending transaction', object(spend.transaction).txid, '/transactions/by-id/')]);
-  }
-  if (pendingSpend) {
-    rows.push(['Pending spend', wireIdentity('Spending transaction', pendingSpend.txid, '/transactions/by-id/')],
-      ['Pending spend status', transactionStatusLabel(pendingSpend.tx_status)]);
-  }
-  if (spend?.expired === true) rows.push(['How it was spent', 'Claimed after expiry']);
-  if (record.expiry_height !== undefined) rows.push(['Expires at block', String(record.expiry_height)]);
-  if (record.has_token) rows.push(['Asset', wireIdentity('Asset', record.token_id, '/assets/')]);
-  if (record.has_state) rows.push(['State root', copyableWrap(node('code', String(record.state_root)), String(record.state_root), 'state root')]);
-  const branchList = node('ol');
-  branchList.setAttribute('start', '0');
-  for (const branch of branches) {
-    const item = node('li');
-    const anchor = node('a', branch) as HTMLAnchorElement;
-    anchor.href = networkBase() + '/branches?root=' + encodeURIComponent(branch);
-    anchor.className = 'id-pill id-pill-link';
-    anchor.setAttribute('aria-label', 'Branch root ' + branch);
-    item.append(copyableWrap(anchor, branch, 'branch root'));
-    branchList.append(item);
-  }
-  rows.push(['Spending paths', paths.length ? paths.map((path, index) => index + ': [' + path.join(', ') + ']').join(' · ') : 'None']);
-
-  const badges = compact ? [] : outputBadges(record);
-
-  const head = node('div');
-  head.className = 'flow-card-head';
-  const titleWrap = node('div');
-  titleWrap.className = 'flow-card-title';
-  const title = node('h4', detailLink ? undefined : 'Output ' + String(record.out_idx));
-  if (detailLink) title.append(detailLink);
-  titleWrap.append(title, ...badges);
-  head.append(titleWrap);
-  if (!compact) {
-    const amt = node('span', formattedValue);
-    amt.className = 'flow-card-amount';
-    head.append(amt);
-  }
-
-  card.append(head, fields(rows), details('Ordered branch roots (' + branches.length + ')', branchList));
-  // A compact card links to the output's own page, which shows every raw field.
-  if (!compact) card.append(details('Technical details', raw));
-  return card;
-}
-
 /**
- * Spend state and kind badges of an output. `inTransaction` leaves out what every
- * row of a transaction's table would repeat: that it is a coinbase, and the ordinary kind.
+ * Spend state and kind badges of an output. A list leaves out the ordinary kind,
+ * and the list of one transaction also that it is a coinbase, which all its rows would repeat.
  */
-export function outputBadges(record: ObjectValue, inTransaction = false): HTMLElement[] {
+export function outputBadges(record: ObjectValue, listed?: 'list' | 'transaction'): HTMLElement[] {
   const spend = record.spend === null || record.spend === undefined ? undefined : object(record.spend);
   const pendingSpend = record.unconfirmed_spend === undefined ? undefined : object(record.unconfirmed_spend);
   const paths = record.paths as Json[][];
@@ -846,14 +758,14 @@ export function outputBadges(record: ObjectValue, inTransaction = false): HTMLEl
     } else {
       badges.push(txBadge('Spent (pending)', 'spent'));
     }
-  } else if (creation) {
+  } else if (creation || record.tx_status === 'unconfirmed' || record.tx_status === 'frozen') {
     badges.push(txBadge('Unspent', 'unspent'));
   }
-  if (!inTransaction && creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
+  if (listed !== 'transaction' && creation?.tx_index === '0') badges.push(txBadge('Coinbase', 'coinbase'));
   if (record.has_token) badges.push(txBadge('Token', 'token'));
   if (branches.length > 1) {
     badges.push(txBadge('MAST covenant (' + branches.length + ' branches)', 'covenant'));
-  } else if (!inTransaction && !record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
+  } else if (!listed && !record.is_burn && branches.length === 1 && record.has_state !== true && !paths.some(path => path.length > 1)) {
     badges.push(txBadge('Standard pay', 'standard'));
   }
   if (record.has_state === true || paths.some(path => path.length > 1)) {

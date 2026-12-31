@@ -37,7 +37,7 @@ test('current oracle routes bind verified snapshot and distinguish qualified pay
   const price = await request('/price', 'window_blocks=2');
   assert.equal(price.status, 200);
   assert.equal(price.body.snapshot_token, 'pinned');
-  assert.equal(calls.at(-1), 2);
+  assert.equal(calls.at(-1), 720, 'its hashrate covers a day, whatever the window');
   assert.equal(price.body.data.window_blocks, '2');
   assert.ok(Number(price.body.data.usd_per_xpi) > 0);
   assert.equal(price.body.data.assumptions.reward_basis, 'native_coinbase_payout_share');
@@ -87,6 +87,12 @@ test('bounded history uses a pinned cursor rather than dropping older buckets', 
   assert.equal(second.body.data.exhausted, true);
   assert.equal(second.body.data.next_cursor, null);
   assert.notEqual(second.body.data.items[0].bucket_start, page.body.data.items[0].bucket_start);
+  const points = await request('/stats/history', 'interval=block');
+  assert.equal(points.status, 200);
+  assert.ok(points.body.data.items.length > 0 && points.body.data.items.every(p => !('bucket_start' in p)));
+  validateRoute('/stats/history?interval=block', points.body.data);
+  assert.equal((await request('/stats/history', 'interval=block&page_size=721')).status, 400);
+  assert.equal((await request('/price/history', 'interval=block')).status, 400);
   const prices = await request('/price/history');
   assert.equal(prices.status, 200);
   validateRoute('/price/history', prices.body.data);
@@ -94,6 +100,7 @@ test('bounded history uses a pinned cursor rather than dropping older buckets', 
 
 test('durable history validates identity, revision, bounded dates and same-snapshot source vintages',async()=>{
   const identity={profile:'testnet',genesis:hash,signing_chain_id:hash,index_profile_id:hash,block_one:hash};
+  let supply=null, asOf={block_id:tip,height:'4'};
   let revision='1', rateRevision='1', badIdentity=false, sourceFresh=true, sourceAuditSeen=false;
   const sourceRows={electricity:[{id:'1'.repeat(64),series:'electricity',series_id:'EIA-EPM-5.3-US-industrial-monthly',kind:'industrial_retail',region:'US (50 states and DC)',unit:'USD/kWh',value:'0.0952',
     effective_from:'2026-09-01',effective_to:'2026-10-01',first_verified_at:'2026-11-24T00:00:00Z',last_verified_at:'2026-12-01T00:00:00Z',
@@ -110,16 +117,17 @@ test('durable history validates identity, revision, bounded dates and same-snaps
         return sourceEnvelope(url.pathname.split('/').at(-1));
       }
       const from=url.searchParams.get('from'),to=url.searchParams.get('to'),interval=url.searchParams.get('interval');
-      return {...identity,profile:badIdentity?'other':'testnet',from,to,interval,revision,economic_version:'1',source_revision:rateRevision,difficulty_scale:'1000000000000000000',as_of:{block_id:tip,height:'4'},last_observed_source_tip:{block_id:tip,height:'4'},fresh:true,
-        coverage:{complete:true,scope:'canonical_confirmed',from_height:'0',through_height:'4'},timestamp_from:String(Date.parse('2026-12-03T00:00:00Z')/1000),timestamp_through:String(Date.parse('2026-12-04T00:00:00Z')/1000+100),
+      return {...identity,profile:badIdentity?'other':'testnet',from,to,interval,revision,economic_version:'1',source_revision:rateRevision,difficulty_scale:'1000000000000000000',as_of:asOf,last_observed_source_tip:asOf,fresh:true,
+        coverage:{complete:true,scope:'canonical_confirmed',from_height:'0',through_height:asOf.height},timestamp_from:String(Date.parse('2026-12-03T00:00:00Z')/1000),timestamp_through:String(Date.parse('2026-12-04T00:00:00Z')/1000+100),
         totals:{block_count:'5',priced_block_count:'4',work_known_blocks:'4',payout_known_blocks:'4',burn_known_blocks:'5',expected_work:'524288',gross_coinbase_payout_atoms:'20000000000',explicit_burn_atoms:'4',non_coinbase_tx_count:'2'},
         sources:{electricity:sourceEnvelope('electricity'),efficiency:sourceEnvelope('efficiency')},
         items:['2026-12-03T00:00:00Z','2026-12-04T00:00:00Z'].map((bucket_start,i)=>({
           bucket_start,first_height:String(i*2+1),last_height:String(i*2+2),first_time:String(Date.parse(bucket_start)/1000),last_time:String(Date.parse(bucket_start)/1000+100),
           block_count:'2',priced_block_count:'2',work_known_blocks:'2',payout_known_blocks:'2',burn_known_blocks:'2',
           expected_work:'262144',gross_coinbase_payout_atoms:'10000000000',explicit_burn_atoms:'2',sum_difficulty_scaled:'2',
-          non_coinbase_tx_count:'1',provisional:false,
-        }))};
+          non_coinbase_tx_count:'1',hashrate_hs:null,provisional:false,
+        })),
+        ...(interval==='block'?{items:[],points:[{time:String(Date.parse('2026-12-03T07:12:13Z')/1000),from_height:'4',through_height:'4',block_count:'1',avg_difficulty:'1',hashrate_hs:'9',avg_block_interval_secs:'37'}]}:{}),...supply};
     }};
   async function get(route,query=''){
     const r=await oracleRead(source,route,new URLSearchParams(query),verified,new AbortController().signal,true,context);
@@ -131,6 +139,10 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   assert.equal(first.body.data.history_coverage.scope,'canonical_timestamp_buckets');
   assert.ok(Number(first.body.data.items[0].usd_per_xpi)>0);
   validateRoute('/price/history',first.body.data);
+  const byBlock=await get('/stats/history','from=2026-12-03T07:00:00Z&to=2026-12-05&interval=block');
+  assert.equal(byBlock.status,200);
+  assert.deepEqual(byBlock.body.data.items.map(p=>p.time),[String(Date.parse('2026-12-03T07:12:13Z')/1000)]);
+  validateRoute('/stats/history?interval=block',byBlock.body.data);
   const continuation=query+'&snapshot_token=pinned&cursor='+first.body.data.next_cursor;
   assert.equal((await get('/price/history',continuation)).status,200);
   rateRevision='2';
@@ -170,6 +182,25 @@ test('durable history validates identity, revision, bounded dates and same-snaps
   assert.equal(sourceAuditSeen,true);
   const known=await get('/price','as_known_at=2026-11-01T00:00:00Z');
   assert.equal(known.body.data.usd_per_xpi,null);
+  supply={items:[]};
+  const unknown=await get('/stats');
+  assert.equal(unknown.body.data.supply.circulating_atoms,null);
+  assert.ok(unknown.body.data.accounting.totals);
+  for(const height of ['4','3']){
+    asOf={block_id:height==='4'?tip:'8'.repeat(64),height};
+    supply={supply:{through_height:height,circulating_atoms:'9',cumulative_burned_atoms:'1',gross_issuance_atoms:'10',annualized_inflation_pct:null},
+      rewards:{height,total_subsidy_atoms:'10',miner_atoms:'7',staker_atoms:'0',treasury_atoms:'2',net_issuance_atoms:'9',burned_fees_atoms:'1',coinbase_payout_atoms:'9'},
+      totals:{block_count:String(+height+1),priced_block_count:height,work_known_blocks:height,payout_known_blocks:height,burn_known_blocks:String(+height+1),expected_work:'1',gross_coinbase_payout_atoms:'1',explicit_burn_atoms:'0',non_coinbase_tx_count:'0'},
+      items:[]};
+    const stats=await get('/stats');
+    validateRoute('/stats',stats.body.data);
+    assert.deepEqual(stats.body.data.supply,supply.supply);
+    assert.deepEqual(stats.body.data.rewards,supply.rewards);
+    // An earlier block's supply stays; its lifetime totals and history wait for the tip.
+    assert.equal('totals' in stats.body.data.accounting,height==='4');
+    assert.equal((await get('/stats/history',query)).status,height==='4'?200:503);
+  }
+  asOf={block_id:tip,height:'4'};supply=null;
   badIdentity=true;
   assert.equal((await get('/price/history',query)).status,503);
 });

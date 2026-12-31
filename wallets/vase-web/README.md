@@ -8,7 +8,7 @@ Vase is the Lotus (`XPI`) web wallet and browser extension suite.
 
 ## Run it locally
 
-From this directory, with Node 22.12 or newer, and the `zip` command:
+From this directory, with Node 22.12 or newer:
 
 ```sh
 npm ci
@@ -20,7 +20,33 @@ The build consumes `@givelotus/nakamoto` and the shared Lotus TypeScript SDK pac
 
 Open [Vase](http://127.0.0.1:4180/) on the same computer. After the first online load, the app shell is available offline. Use Chromium's install action to open it as a standalone window. The service worker caches only the app shell and assets, and the merchant remains online-only.
 
-Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. Open the [test merchant](http://127.0.0.1:4180/merchant.html), choose **Connect Vase**, collect **5 practice XPI**, then choose **Request fixture payment** and review the origin, network, recipient and total in the extension window. Approve or decline. Approving returns a simulated receipt and debits the test merchant’s page-local balance. Reloading the merchant resets that balance. The extension toolbar button also opens the shared wallet interface.
+Open Chromium's extensions page, enable Developer mode and load the `artifacts/chromium/` folder unpacked. The same files are in `artifacts/vase-chromium.zip`. It opens the practice wallet and answers no payment or sign-in requests. The [test merchant](http://127.0.0.1:4180/merchant.html) needs the wallet extension that `npm run build:live` writes to `dist-live/downloads/vase-chromium.zip`; `tests/browser.mjs` pays that merchant from a wallet with made-up coins. The extension toolbar button also opens the shared wallet interface.
+
+## While a deploy replaces the servers
+
+For about three minutes servers of two versions answer, and a page of one asks the other for files it does not have. A visitor without the installed service worker then stayed on "Opening Vase" (38 of 40 test loads).
+
+- **One server per visitor.** The load balancer sets a cookie, `GCLB`, for ten minutes (`deploy/citizens/cloudflare-only-backendpolicy.yaml` in `givelotus/lotus-infra`). It names a server, not a person; the wallet does not read it, and the watch below accepts this cookie in its exact form and no other, and sends it back like a visitor.
+- **One reload.** [`src/startup.js`](src/startup.js) loads first and has a name that never changes, so the server sends it with `no-store`. If a script or stylesheet does not load before the wallet is on screen, it reloads the page once. After that, or once the wallet is on screen, it only shows a message with a button, so nothing typed is lost. `src/live-main.js` reads one-time links after the screen has loaded, so a link survives the reload. Hosted wallet only: the extension and the desktop app carry their files with them.
+
+Test: `tests/missing-file-browser.mjs`, part of `npm run test:browsers`.
+
+## Watching the live site
+
+[`wallet-watch.yml`](../../.github/workflows/wallet-watch.yml) checks once a minute that `https://wallet.lotus.net` serves the build of `main`. [`scripts/watch-live.mjs`](scripts/watch-live.mjs) builds the public source again on a GitHub machine, asks that build's own server for every file, page address and header, and compares the answers with the live ones. The build gives the same bytes on every machine, so TeamCity and the cluster have no say in what is expected.
+
+- **What may be live:** the tip of `main`, or a build it replaced less than 105 minutes ago, but never one older than a build already seen live. The last 44 deploys took 10 to 101 minutes from the merge, half of them under 15; the rest is TeamCity's queue. A deploy that takes longer raises the alarm too.
+- **What it sends:** the headers of real Chrome, Firefox and Safari on computers and phones, for a page, its parts and the service worker, a different browser each time. Pages are opened directly, from a link on another site or in an app, and by reloading; files also as by a browser that has kept a copy. Payment, pairing, sign-in, connect and gift links are made up again for each check. `node scripts/capture-browser-headers.mjs` records the headers again; do that a few times a year, so that they stay those of current browsers.
+- **How soon:** within a minute or two for the pages and the service worker. Cloudflare keeps copies of the scripts, so in ten checks each file is asked for twice with a new query and twice with a new `origin`, once with the load balancer's cookie and once without, which only the wallet's own server can answer. A script changed under its old name can take ten minutes. So can any change while `main` does not build.
+- **Alarm:** the run fails and GitHub emails the person who last changed the schedule. The run's page names each file with its expected and served checksum, and the commit. "Could not build" means that nothing could be compared.
+- **After an alarm** nothing watches until the next push to `main` or the next scheduled run. Once the cause is fixed, choose "Re-run all jobs" on the failed run. A run cannot start the next one itself: that takes a write permission.
+- **To try the alarm,** choose "Run workflow" on the [workflow's page](https://github.com/givelotus/lotus/actions/workflows/wallet-watch.yml) and leave the test box ticked. The run fails like a real alarm and says that it is a test; the running watch goes on. GitHub sends this email to whoever started the run. Without the tick it starts a watch, if none is running.
+- **If the watching stops,** Google Cloud Monitoring sends an email: it looks at GitHub's public API for a run in progress (`infra/observability/wallet-watch.tf` in `chancellordev/chancellor.dev`).
+- **Not caught:** a malicious commit on `main`, a version shown only to some visitors by their address or place, a file that no served page refers to, and changes to the server's `/api/` and `/node-profile` answers.
+
+GitHub starts most scheduled runs hours late. One run therefore watches for about 23 hours in four jobs, and a later one takes over after 17. A few minutes pass unwatched between two jobs, while the new one builds.
+
+When the build steps, the account keys or the deployment's settings change in `chancellordev/chancellor.dev`, change them in [`scripts/watch-live-site.sh`](scripts/watch-live-site.sh) as well, or the alarm goes off. Each commit is built with its own copy of that file, so the change goes live like any other. When the script of the watch itself changes on `main`, the running watch goes on with the new one; a change to `wallet-watch.yml` counts from the next run.
 
 ## Fixture and protocol
 
@@ -128,50 +154,47 @@ own page and offer both. The list of networks, and what each one fixes, is
 | testnet | `/node-profile`, `/api/v1/chronik/…` | `VASE_CHRONIK_ORIGIN` and the testnet settings | whatever its node reports, since a testnet is reset from time to time |
 | mainnet | `/mainnet/node-profile`, `/mainnet/api/v1/chronik/…` | `VASE_MAINNET_CHRONIK_ORIGIN`, the origin of the mainnet node's Chronik, such as `http://10.0.0.1:19445` | genesis and signing chain from [the network registry](../../docs/lotus/network-profiles/v1.json), with the genesis block as the wallet's checkpoint; the index profile read from the node |
 
-Mainnet needs no setting when it starts. It is open as soon as the gateway's
-mainnet node answers and its genesis is the one in the registry
-(`mainnetNode` in [`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)).
-That is true before any block is mined, so the wallet does not wait for
-block 1. The genesis block is the checkpoint mainnet wallets are pinned to
-and file their state under; on testnet it is still block 1. The genesis
-already names the chain, so a replaced block 1 is an ordinary reorganisation
-and does not close mainnet. If the chain ever forks, its chain id changes
-instead.
+Mainnet is the network a new visitor starts on, from the first load, in the
+hosted wallet, the extension and the desktop app alike. The page decides this
+before it asks any node, so it holds when the node is slow or cannot be
+reached. A browser starts on testnet instead only when:
+
+- the person chose testnet (`vase.network` in local storage), or
+- it holds a wallet that has never been used on mainnet. Until 2026-12-29 the
+  wallet started on testnet, and stored mainnet as the choice by itself the
+  first time it saw mainnet's node answer (marked by `vase.network.opened`).
+  `settleNetworkChoice` in [`src/networks.js`](src/networks.js) puts such a
+  wallet's choice back to testnet and removes the mark, once.
+
+The first wallet opened in a browser with no stored choice stores the network
+of the page it was opened on.
+
+The gateway serves mainnet while its mainnet node answers and its genesis is
+the one in the registry (`mainnetNode` in
+[`scripts/chronik-node.mjs`](scripts/chronik-node.mjs)). The genesis block is
+the checkpoint mainnet wallets are pinned to and file their state under; on
+testnet it is still block 1. The genesis already names the chain, so a
+replaced block 1 is an ordinary reorganisation. If the chain ever forks, its
+chain id changes instead.
 
 While no node is set, the node cannot be reached or it is on another genesis,
-every path under `/mainnet` answers 503, the update socket included, and the
-wallet lists the network as "not open yet" and works on testnet. Update
+every path under `/mainnet` answers 503, the update socket included. Update
 sockets that were already open are closed within five seconds. A broadcast is
-checked against the node every time and answers 503 when mainnet is not open.
+checked against the node every time and answers 503 when that check fails.
 
 A value of `VASE_MAINNET_CHRONIK_ORIGIN` that is not an origin (a path, a
 query, another scheme; one trailing slash is accepted) is logged once at start
 and treated as unset. Testnet starts either way.
 
-Each gateway process reuses its answer to "is mainnet open" for five seconds,
-open or not, and shares nothing between replicas. Replicas can therefore
-disagree for a few seconds around the moment of opening; a wallet that is
-told "not yet" asks again.
-
-An open wallet asks again after 30 seconds and then at growing intervals up to
-five minutes, and when it returns to the foreground. The first time a browser
-sees mainnet open, mainnet becomes its stored choice, so the next page load
-opens on mainnet. That happens once per browser (`vase.network.opened` in
-local storage); after it the person's own choice (`vase.network`) is kept,
-including a choice to go back to testnet.
+Each gateway process reuses its answer to "can mainnet be served" for five
+seconds, yes or no, and shares nothing between replicas, so replicas can
+disagree for a few seconds.
 
 A page serves the network it loaded on until it is loaded again. Nothing
-switches network in place and nothing reloads by itself. A page that is open
-when mainnet opens shows "Lotus mainnet is open. Reload to switch." with
-Reload and "Stay on Lotus testnet". The notice reports its height as
-`--vase-notice-block`, and everything sized to the viewport subtracts it, so
-the notice never makes the page taller than the window. A page that began from a one-time link (a
-payment request, a pairing, sign-in or claim link, an account email link)
-shows no notice and finishes on the network it started on. Choosing a network
-from either menu, or "Stay", stores the choice; the page loads again only if
-it is on another network. The notice and both menus are disabled while
-anything is in progress: a send, an account action, a site request, a Rain or
-a gift.
+switches network in place and nothing reloads by itself. Choosing a network
+from either menu stores the choice; the page loads again only if it is on
+another network. Both menus are disabled while anything is in progress: a
+send, an account action, a site request, a Rain or a gift.
 
 One page, one chain. [`src/live-wallet.js`](src/live-wallet.js) exports the
 chain of the network the page loaded on, and the wallet, the recipient field,
@@ -193,26 +216,22 @@ A request is answered only by a page loaded on the request's network:
   chains a sign-in asks for or the one chain any other request names (by
   CAIP-2, signing chain, network name or address).
   [`src/link-network.js`](src/link-network.js) reads them, and the page loads
-  on the first of those networks this browser can use, testnet always and
-  mainnet once it is open here. The stored choice is not read and not changed.
+  on the first of those networks this wallet offers. The stored choice is not
+  read and not changed.
 - A request for a network the page is not on is refused as an unsupported
-  network: mainnet before it is open in this browser, or a popup opened by a
-  site with the earlier connect code (no chains in the address, so the page
-  loads on the stored choice). A sign-in that asks for an address on another
+  network, such as from a popup opened by a site with the earlier connect code
+  (no chains in the address, so the page loads on the stored choice). A sign-in that asks for an address on another
   Lotus network is refused with that answer before the person is asked;
   earlier it was approved and returned no address.
 - A one-time link that names a network (a `/send` link by its address or
   chain, an `/auth` link by its chains, a long gift link by name) loads the
-  page on that network when it is open in this browser, without changing the
-  stored choice. [`src/link-network.js`](src/link-network.js) reads this
-  before the link is stripped from the address.
-- When the link's network is not open yet, the page says "This link is for
-  Lotus mainnet", leaves the link in the address, and offers "Continue on
-  Lotus mainnet" once its own check finds mainnet open. A short gift link
-  (`/c/<id>`) and a `#pay=` request keep their network where the page cannot
-  read it before loading; they are refused on the wrong network as before.
+  page on that network, without changing the stored choice.
+  [`src/link-network.js`](src/link-network.js) reads this before the link is
+  stripped from the address. A short gift link (`/c/<id>`) and a `#pay=`
+  request keep their network where the page cannot read it before loading;
+  they are refused on the wrong network.
 
-If the stored choice is mainnet and the gateway cannot serve it, a page with
+If the page is on mainnet and the gateway cannot serve it, a page with
 no earlier mainnet record asks four times over about five seconds (another
 replica may answer) and then shows "Lotus mainnet can't be reached right
 now." with Retry and "Use testnet". It does not reload by itself.
@@ -355,8 +374,18 @@ Set `VITE_VASE_PAYMENT_RETURN_ORIGINS` at build time to a comma-separated list o
 
 For the isolated browser suite, include `http://localhost:4187` in `VITE_VASE_PAYMENT_RETURN_ORIGINS`, build and serve the wallet, then run `npm run test:intent` with the same regtest environment. The test uses a separate local shop fixture on port 4187. Set `VASE_INTENT_RETURN_PORT` and the corresponding allowed origin if that port is already in use.
 
-Two browser tests need no node; each serves the built wallet with its own fake
-one. Build with the return site the second test uses, then run both:
+Run every browser test that needs no node. Several run at a
+time, so a test must not send requests to an address where another one's server
+listens. One that takes longer than 10 minutes is stopped with all it started, and
+fails. CI runs them too. Add a new one to
+[`tests/run-browsers.mjs`](tests/run-browsers.mjs):
+
+```sh
+npx playwright install chromium webkit   # once
+npm run test:browsers
+```
+
+To run one alone, first build with the return site the checkout test uses:
 
 ```sh
 VITE_VASE_PAYMENT_RETURN_ORIGINS=http://localhost:42733 npm run build:live
@@ -429,6 +458,12 @@ Vase interoperability requires agreement on payload and derivation plus
 verification that export and import recover the same wallet on each client.
 
 The screen priorities reflect research on unclear payment fees and status and on making address confirmation usable without sight. Keep a labeled address and fee, a distinct review step and readable receipts. The scanner is a shortcut, with a keyboard-accessible address field retained. [CHI wallet-use interviews](https://doi.org/10.1145/3613904.3642534) · [SOUPS novice-wallet usability studies](https://www.usenix.org/conference/soups2023/presentation/zhou)
+
+## Payments from several wallets
+
+In the merged view one payment can spend coins of every wallet on the account. `LotusWallet.sendMultiSeed` in `src/lotus-wallet/wallet.ts` reads all of them again, holds all their locks, and stores the whole payment in every wallet that gives a coin or takes the change. That is why any of them, opened alone, holds the coins back, shows the amount and fee, and can finish a payment that was interrupted. When the network turns the payment down, the first wallet to learn it removes the record from the others, so none of them sends it later. `mergeWalletHistories` in `src/multi-wallet.js` turns the records into one Ledger row. **Sweep to default** sends the most a payment can carry (`planMaxSend`) and repeats until nothing worth its fee is left.
+
+Tests: `tests/multi-wallet-payments.test.js` uses real wallets on an in-memory chain. `node tests/multi-wallet-browser.mjs` runs the built app with funded test wallets; set `ENGINE=webkit` for WebKit.
 
 ## Funds that expire
 

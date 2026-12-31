@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
-import { useRoute } from 'vue-router';
 import { addressHistory, type AddressEvent, type AddressHistoryResult } from '~~/src/address-watches';
 import { rootAddress } from '~~/src/address-codec';
 import { decodeAddressForView, renderQrSvg } from '~~/src/address-view';
 import { nativeTickerForHrp } from '~~/src/network-base';
+import { nativeAmount } from '~~/src/records';
+import type { Fact } from '~/components/FactList.vue';
 import { ApiError } from '~~/src/client';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
 import { ValidationError } from '~/utils/legacy-render';
 import { shortHash } from '~/utils/format';
+import { grouped } from '~/utils/coin-facts';
 
 const route = useRoute();
 const explorer = useExplorer();
@@ -25,7 +27,7 @@ const qr = shallowRef<Node[]>([]);
 const watchStatus = ref('');
 const watched = ref(false);
 
-usePageLoad(() => raw.value, async ({ pinned, signal }) => {
+const load = usePageLoad(() => raw.value, async ({ pinned, signal }) => {
   let view;
   try {
     view = decodeAddressForView(raw.value, explorer.addressWatches, explorer.state.config.resetBranch, explorer.state.config.hashOrder);
@@ -54,19 +56,12 @@ const outputForm = computed(() => {
 });
 const networkLabel = computed(() => decoded.value?.hrp === 'txpi' ? 'Lotus Testnet' : decoded.value?.hrp === 'rxpi' ? 'Lotus Regtest' : 'Lotus Mainnet');
 const canWatch = computed(() => Boolean(decoded.value && explorer.addressWatches && explorer.addressWatches.hrp === decoded.value.hrp));
-const pendingNote = computed(() => {
-  const h = history.value;
-  if (!h) return undefined;
-  if (h.pendingDelta !== 0n) return 'Pending: ' + (h.pendingDelta > 0n ? '+' : '−') + formatAtoms(h.pendingDelta < 0n ? -h.pendingDelta : h.pendingDelta);
-  return h.pendingCount > 0 ? h.pendingCount + ' pending' : undefined;
+const waitingNote = computed(() => {
+  const delta = history.value?.pendingDelta ?? 0n;
+  return delta === 0n ? 'no change' : (delta > 0n ? '+' : '−') + formatAtoms(delta < 0n ? -delta : delta);
 });
 
-function formatAtoms(atoms: bigint): string {
-  const whole = atoms / 1_000_000n;
-  const frac = (atoms % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
-  const ticker = nativeTickerForHrp(decoded.value?.hrp || explorer.state.config.watchHrp);
-  return whole.toString() + (frac ? '.' + frac : '') + ' ' + ticker;
-}
+const formatAtoms = (atoms: bigint) => nativeAmount(atoms.toString(), nativeTickerForHrp(decoded.value?.hrp));
 
 function toggleWatch() {
   const store = explorer.addressWatches;
@@ -86,41 +81,35 @@ function toggleWatch() {
   }
 }
 
-const statusLabel = (event: AddressEvent) => event.status === 'confirmed' ? (event.height ? 'Block ' + event.height : 'Confirmed')
-  : event.status === 'frozen' ? 'Frozen' : 'Unconfirmed';
-const columns = [
-  { key: 'direction', label: 'Direction', width: '7rem' },
-  { key: 'amount', label: 'Amount', numeric: true },
-  { key: 'status', label: 'Status' },
-  { key: 'txid', label: 'Transaction' },
-];
-const rows = computed(() => (history.value?.events ?? []).map((event, index) => ({
-  key: event.txid + ':' + (event.inputIndex ?? event.outIdx) + ':' + event.direction + ':' + index,
-  direction: event.direction,
-  amount: event.amount,
-  status: statusLabel(event),
-  txid: event.txid,
-})));
+const tiles = computed<Fact[]>(() => {
+  const h = history.value;
+  if (!h) return [];
+  return [
+    { label: 'Current balance', value: formatAtoms(h.confirmedBalance) },
+    ...h.pendingCount ? [{ label: 'Balance with waiting payments', value: formatAtoms(h.confirmedBalance + h.pendingDelta), detail: waitingNote.value }] : [],
+    { label: 'Total received', value: formatAtoms(h.totalReceived) },
+    { label: 'Unspent outputs', value: h.utxoCount.toLocaleString('en-US') },
+  ];
+});
+const names = computed<Fact[]>(() => [
+  { label: 'Address', value: decoded.value!.address, mono: true },
+  ...outputForm.value ? [{ label: 'Shown on outputs as', value: outputForm.value, mono: true }] : [],
+]);
+const eventFacts = (event: AddressEvent): Fact[] => event.height ? [{ label: 'Block', value: grouped(event.height), to: '/block/' + event.height }]
+  : [{ label: 'Status', value: event.status === 'confirmed' ? 'Confirmed' : event.status === 'frozen' ? 'Waiting for a block · Frozen by Snowstorm' : 'Waiting for a block' }];
+
+await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page">
+  <div class="explorer-page record-page">
     <h2 class="explorer-page__title">Address</h2>
     <template v-if="decoded && history">
       <UiCard class="explorer-panel address-hero" bordered flat data-testid="address-hero">
         <div class="address-hero__main">
           <UiBadge class="address-hero__network" :label="networkLabel" rounded outline />
-          <LotusAddressPill :value="decoded.address" kind="address" />
-          <LotusCopyField v-if="outputForm" label="Shown on outputs as" :value="outputForm" monospace data-testid="output-form" />
-          <div class="stat-grid">
-            <StatTile label="Current balance" :detail="pendingNote">
-              <LotusAmount :atoms="history.confirmedBalance" :max-decimals="6" />
-            </StatTile>
-            <StatTile label="Total received">
-              <LotusAmount :atoms="history.totalReceived" :max-decimals="6" />
-            </StatTile>
-            <StatTile label="Unspent outputs" :value="history.utxoCount + (history.utxoCount === 1 ? ' UTXO' : ' UTXOs')" />
-          </div>
+          <FactList :facts="tiles" layout="tiles" />
+          <FactList :facts="names" layout="rows" />
           <div class="address-hero__actions">
             <UiTooltip :content="canWatch ? undefined : 'Address watches require browser storage on a pinned network.'" :disabled="canWatch">
               <UiButton
@@ -139,24 +128,24 @@ const rows = computed(() => (history.value?.events ?? []).map((event, index) => 
             <span class="explorer-muted" role="status">{{ watchStatus }}</span>
           </div>
         </div>
-        <LotusPaymentQr :size="184" :copy-value="decoded.address" copy-label="Copy address" caption="Scan to pay this address">
+        <LotusPaymentQr :size="148" caption="Scan to pay this address">
           <RecordMount :nodes="qr" />
         </LotusPaymentQr>
       </UiCard>
       <p v-if="history.truncated" class="explorer-muted">Showing the first 12 pages of branch history. Totals reflect loaded records only.</p>
-      <UiCard class="explorer-panel" bordered flat>
+      <UiCard class="explorer-panel" bordered flat data-testid="address-activity">
         <h3 class="explorer-panel__title">Activity ({{ history.events.length }})</h3>
-        <LotusTable :columns="columns" :rows="rows" row-key="key" empty-text="No confirmed or pending activity found for this address.">
-          <template #cell-direction="{ row }">
-            <UiBadge :label="row.direction === 'in' ? 'Received' : 'Sent'" :color="row.direction === 'in' ? 'positive' : 'negative'" rounded outline />
-          </template>
-          <template #cell-amount="{ row }">
-            <LotusAmount :atoms="row.amount as bigint" :max-decimals="6" />
-          </template>
-          <template #cell-txid="{ row }">
-            <NuxtLink :to="'/tx/' + row.txid" class="mono" :title="String(row.txid)">{{ shortHash(String(row.txid)) }}</NuxtLink>
-          </template>
-        </LotusTable>
+        <p v-if="!history.events.length" class="explorer-muted">No confirmed or waiting activity found for this address.</p>
+        <ul v-else class="record-list">
+          <li v-for="(event, i) in history.events" :key="i" class="coin">
+            <div class="coin__head">
+              <UiBadge :label="event.direction === 'in' ? 'Received' : 'Sent'" :color="event.direction === 'in' ? 'positive' : 'negative'" rounded outline />
+              <NuxtLink :to="'/tx/' + event.txid" class="mono" :title="event.txid" :aria-label="'Transaction ' + event.txid">{{ shortHash(event.txid) }}</NuxtLink>
+              <FactList :facts="eventFacts(event)" layout="line" />
+              <strong class="coin__amount lotus-tabular">{{ formatAtoms(event.amount) }}</strong>
+            </div>
+          </li>
+        </ul>
       </UiCard>
     </template>
   </div>

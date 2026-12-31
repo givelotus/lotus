@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
 import { withoutAnySignal } from './older-browser.mjs';
 
@@ -14,11 +14,7 @@ const TIP = 700_000;
 const LIFESPAN = { height: TIP, targetBlockIntervalSeconds: 120, minBlocks: 262_980, maxBlocks: 21_024_000, rentAtomsPerBlockQ32: 1n << 32n };
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     await fn({
       walletMod: await server.ssrLoadModule('/src/lotus-wallet/wallet.ts'),

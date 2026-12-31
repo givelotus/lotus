@@ -4,7 +4,18 @@ import { coreHashHex, fromHex } from '@givelotus/chronik-client';
 import { wireTxidToRpcHex } from '@givelotus/browser-connect/wallet';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
-import { LotusFeeChangedError, LotusInsufficientFundsError } from '#frank-lotus-wallet/wallet.ts';
+import { LotusFeeChangedError, LotusInsufficientFundsError, LotusWallet } from '#frank-lotus-wallet/wallet.ts';
+import WalletsManager from './WalletsManager.vue';
+import {
+  decryptCloudWalletSeeds,
+  loadMultiWalletPrefs,
+  mergeWalletHistories,
+  saveMultiWalletPrefs,
+  sumWalletBalances,
+  sweepWallet,
+  zeroSeedMap,
+} from './multi-wallet.js';
+import { autoLinkAccountWalletAddress } from './account-state-sync.js';
 import PaymentDetails from './PaymentDetails.vue';
 import BalanceDiffCard from './BalanceDiffCard.vue';
 import SnowstormStepper from './SnowstormStepper.vue';
@@ -136,6 +147,8 @@ const props = defineProps({
   networkLocked: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
   accountWallets: { type: Array, default: () => [] },
+  accountSession: { type: Object, default: null },
+  accountChain: { type: Object, default: null },
   activeWalletId: { type: String, default: '' },
   activeWalletName: { type: String, default: 'Default' },
   canQuickSwitch: { type: Boolean, default: false },
@@ -143,8 +156,6 @@ const props = defineProps({
   walletSwitching: { type: Boolean, default: false },
   walletSwitchError: { type: String, default: '' },
   networkChoices: { type: Array, default: () => [] },
-  // Offered networks whose node has not shown its first block yet.
-  waitingNetworks: { type: Array, default: () => [] },
   activeNetworkId: { type: String, default: '' },
   activeNetworkLabel: { type: String, default: '' },
 });
@@ -204,6 +215,319 @@ function openAccountFromWalletMenu() {
   closeWalletMenu();
   void show('more-account');
 }
+function openWalletsPageFromMenu() {
+  closeWalletMenu();
+  void openWalletsPage();
+}
+
+// --- Multi-wallet (Merged wallet view & default receive wallet) ---
+const multiWalletPrefs = ref(loadMultiWalletPrefs(props.checkpoint));
+const secondarySeeds = new Map();
+const secondaryWallets = new Map();
+const secondaryReceiveInfo = ref(new Map());
+const secondaryBalanceMap = ref(new Map());
+const secondaryHistoryMap = ref(new Map());
+const multiWalletLoading = ref(false);
+const consolidatingWalletId = ref('');
+const multiWalletStatus = ref('');
+const multiWalletError = ref('');
+
+const effectiveMergedView = computed(() =>
+  Boolean(multiWalletPrefs.value.mergedView && props.canQuickSwitch && visibleAccountWallets.value.length > 1),
+);
+const effectiveDefaultReceiveWalletId = computed(() => {
+  const saved = multiWalletPrefs.value.defaultReceiveWalletId;
+  if (saved && visibleAccountWallets.value.some((item) => item.scope.WalletID === saved)) {
+    return saved;
+  }
+  return props.activeWalletId;
+});
+const walletManagerRows = computed(() =>
+  visibleAccountWallets.value.map((item) => {
+    const id = item.scope.WalletID;
+    const isActive = id === props.activeWalletId;
+    const isDefaultReceive = id === effectiveDefaultReceiveWalletId.value;
+    const sec = secondaryBalanceMap.value.get(id);
+    const spendable = isActive
+      ? (typeof balance.value === 'bigint' ? balance.value : 0n)
+      : (sec?.spendable ?? 0n);
+    const immature = isActive
+      ? (typeof immatureBalance.value === 'bigint' ? immatureBalance.value : 0n)
+      : (sec?.immature ?? 0n);
+    return {
+      walletId: id,
+      label: walletLabel(item),
+      defaultAddress: item.defaultAddress || '',
+      shortAddress: shortAddress(item.defaultAddress),
+      paymentCode: item.paymentCode || '',
+      revision: item.revision,
+      isActive,
+      isDefaultReceive,
+      spendable,
+      immature,
+      loading: isActive ? balance.value === undefined : Boolean(sec?.loading || (!sec && multiWalletLoading.value)),
+      error: isActive ? '' : (sec?.error || ''),
+      backup: item,
+    };
+  }),
+);
+const combinedWalletBalance = computed(() => sumWalletBalances(walletManagerRows.value));
+const displayedSpendableBalance = computed(() =>
+  effectiveMergedView.value
+    ? (balance.value === undefined ? undefined : combinedWalletBalance.value.spendable)
+    : balance.value,
+);
+const displayedImmatureBalance = computed(() =>
+  effectiveMergedView.value ? combinedWalletBalance.value.immature : immatureBalance.value,
+);
+/** Which wallets the combined balance leaves out, and why. */
+const uncountedWalletsNote = computed(() => {
+  if (!effectiveMergedView.value) return '';
+  const names = rows => rows.map(row => row.label).join(', ');
+  const failed = walletManagerRows.value.filter(row => row.error);
+  if (failed.length) return `Not counted, because it could not be loaded: ${names(failed)}.`;
+  const loading = walletManagerRows.value.filter(row => row.loading);
+  return loading.length ? `Still loading: ${names(loading)}.` : '';
+});
+/** The most one payment from all wallets together can send now, once its fee is paid. */
+const mergedSendable = ref();
+/** What the Send screen may spend. */
+const sendableBalance = computed(() => (effectiveMergedView.value
+  ? mergedSendable.value ?? displayedSpendableBalance.value
+  : balance.value));
+const activeDefaultReceiveLabel = computed(() => {
+  const row = walletManagerRows.value.find((w) => w.isDefaultReceive);
+  return row ? row.label : props.activeWalletName;
+});
+const displayedReceiveAddress = computed(() => {
+  const targetId = effectiveDefaultReceiveWalletId.value;
+  if (targetId && targetId !== props.activeWalletId) {
+    const secInfo = secondaryReceiveInfo.value.get(targetId);
+    if (secInfo?.address) return secInfo.address;
+    const backup = visibleAccountWallets.value.find((w) => w.scope.WalletID === targetId);
+    if (backup?.defaultAddress) return backup.defaultAddress;
+  }
+  return receiveAddress.value;
+});
+const displayedPaymentCode = computed(() => {
+  const targetId = effectiveDefaultReceiveWalletId.value;
+  if (targetId && targetId !== props.activeWalletId) {
+    const secInfo = secondaryReceiveInfo.value.get(targetId);
+    if (secInfo?.paymentCode) return secInfo.paymentCode;
+    const backup = visibleAccountWallets.value.find((w) => w.scope.WalletID === targetId);
+    if (backup?.paymentCode) return backup.paymentCode;
+  }
+  return paymentCodeAddress.value;
+});
+function withOtherWallets(records) {
+  if (!effectiveMergedView.value) return records;
+  return mergeWalletHistories(walletManagerRows.value.map(row => ({
+    walletId: row.walletId,
+    walletLabel: row.label,
+    items: row.isActive ? records : secondaryHistoryMap.value.get(row.walletId),
+  })));
+}
+const mergedHistoryRecords = computed(() => history.value && withOtherWallets(history.value));
+function paymentRecord(txid) {
+  return mergedHistoryRecords.value?.find(record => record.txid === txid);
+}
+
+function disposeSecondaryWallets() {
+  zeroSeedMap(secondarySeeds);
+  secondaryWallets.clear();
+  secondaryReceiveInfo.value = new Map();
+  secondaryBalanceMap.value = new Map();
+  secondaryHistoryMap.value = new Map();
+}
+
+/** The wallets a payment is made from: every one that is loaded in the merged view, else the active one. */
+function payingWallets() {
+  if (!effectiveMergedView.value) return [wallet];
+  const others = visibleAccountWallets.value
+    .filter(item => item.scope.WalletID !== props.activeWalletId)
+    .map(item => secondaryWallets.get(item.scope.WalletID))
+    .filter(Boolean);
+  return [wallet, ...others];
+}
+
+function getDefaultReceiveLotusWallet() {
+  const targetId = effectiveDefaultReceiveWalletId.value;
+  if (targetId && targetId !== props.activeWalletId) {
+    const sec = secondaryWallets.get(targetId);
+    if (sec) return sec;
+  }
+  return wallet;
+}
+
+const secondaryWalletsNeeded = () => props.canQuickSwitch && visibleAccountWallets.value.length > 1
+  && (effectiveMergedView.value || screen.value === 'more-wallets'
+    || effectiveDefaultReceiveWalletId.value !== props.activeWalletId);
+let secondarySync;
+function syncSecondaryWallets() {
+  secondarySync ??= readSecondaryWallets().finally(() => { secondarySync = undefined; });
+  return secondarySync;
+}
+
+async function readSecondaryWallets() {
+  // Signing out or leaving drops these wallets; a read that is still running must not bring them back.
+  const wanted = () => mounted && props.canQuickSwitch;
+  if (!wanted() || !props.accountSession || !props.accountChain) return;
+  const backups = visibleAccountWallets.value.filter((item) => item.scope.WalletID !== props.activeWalletId);
+  if (!backups.length) return;
+  multiWalletLoading.value = true;
+  multiWalletError.value = '';
+  try {
+    const missingBackups = backups.filter((item) => !secondarySeeds.has(item.scope.WalletID));
+    if (missingBackups.length) {
+      const decrypted = await decryptCloudWalletSeeds({
+        authority: props.accountSession.authority,
+        auth: props.accountSession.auth,
+        chain: props.accountChain,
+        credential: props.accountSession.credential,
+        backups: missingBackups,
+        excludeWalletId: props.activeWalletId,
+      });
+      if (!wanted()) {
+        zeroSeedMap(decrypted);
+        return;
+      }
+      for (const [id, s] of decrypted.entries()) {
+        secondarySeeds.set(id, s);
+      }
+    }
+    const nextBalances = new Map(secondaryBalanceMap.value);
+    const nextHistories = new Map(secondaryHistoryMap.value);
+    const nextReceive = new Map(secondaryReceiveInfo.value);
+    await Promise.all(backups.map(async (item) => {
+      const id = item.scope.WalletID;
+      const secSeed = secondarySeeds.get(id);
+      if (!secSeed) {
+        nextBalances.set(id, { spendable: 0n, immature: 0n, loading: false, error: 'Locked' });
+        return;
+      }
+      try {
+        let secWallet = secondaryWallets.get(id);
+        if (!secWallet) {
+          secWallet = await runWithSnapshotRetry(() => openVaseWallet(secSeed));
+          if (!wanted()) return;
+          secondaryWallets.set(id, secWallet);
+        }
+        const secTracker = attachImmatureBalanceTracker(secWallet);
+        const [{ spendable }, transfers] = await Promise.all([
+          runWithSnapshotRetry(() => secWallet.balance()),
+          // Keep the payments already on show when they cannot be read again.
+          secWallet.getNativeTransfers({ recoverConfirmedSends: true }).catch(() => undefined),
+        ]);
+        if (!wanted()) return;
+        nextBalances.set(id, { spendable, immature: secTracker.getImmatureBalance(), loading: false, error: '' });
+        if (transfers) nextHistories.set(id, readActivity(transfers));
+        nextReceive.set(id, {
+          address: secWallet.localReceiveAddress().raw,
+          paymentCode: secWallet.getPaymentCodeAddress().raw,
+        });
+      } catch (err) {
+        nextBalances.set(id, { spendable: 0n, immature: 0n, loading: false, error: err?.message || 'Sync failed' });
+      }
+    }));
+    if (!wanted()) return;
+    secondaryBalanceMap.value = nextBalances;
+    secondaryHistoryMap.value = nextHistories;
+    secondaryReceiveInfo.value = nextReceive;
+    updateChronikWatches();
+  } catch (err) {
+    if (mounted) multiWalletError.value = err?.message || 'Could not load other wallets.';
+  } finally {
+    if (mounted) multiWalletLoading.value = false;
+  }
+}
+
+function setMergedView(enabled) {
+  multiWalletPrefs.value = saveMultiWalletPrefs(props.checkpoint, {
+    ...multiWalletPrefs.value,
+    mergedView: Boolean(enabled),
+  });
+  multiWalletStatus.value = '';
+  multiWalletError.value = '';
+  if (enabled) {
+    void syncSecondaryWallets();
+  }
+}
+
+const autoLinkedKeys = new Set();
+
+function resolveLinkNetworkName() {
+  const id = String(props.activeNetworkId || '').toLowerCase();
+  if (id === 'mainnet' || id.includes('mainnet')) return 'mainnet';
+  if (id === 'testnet' || id.includes('testnet')) return 'testnet';
+  const profileId = String(props.accountChain?.ProfileID || '').toLowerCase();
+  if (profileId.includes('mainnet')) return 'mainnet';
+  if (profileId.includes('testnet')) return 'testnet';
+  return '';
+}
+
+function maybeAutoLinkCitizensAddress({ force = false } = {}) {
+  if (!props.canQuickSwitch || !props.hasAccountPanel) return;
+  const net = resolveLinkNetworkName();
+  const addr = String(displayedReceiveAddress.value || '').trim();
+  if (!net || !addr) return;
+  const key = `${props.accountSession?.auth?.accountId || 'session'}:${net}:${addr.toLowerCase()}`;
+  if (!force && autoLinkedKeys.has(key)) return;
+  autoLinkedKeys.add(key);
+  void autoLinkAccountWalletAddress({ network: net, address: addr, force }).catch(() => {
+    autoLinkedKeys.delete(key);
+  });
+}
+
+function setDefaultReceiveWallet(walletId) {
+  multiWalletPrefs.value = saveMultiWalletPrefs(props.checkpoint, {
+    ...multiWalletPrefs.value,
+    defaultReceiveWalletId: walletId || '',
+  });
+  multiWalletStatus.value = 'Updated default receive wallet.';
+  multiWalletError.value = '';
+  if (walletId && walletId !== props.activeWalletId && !secondaryWallets.has(walletId)) {
+    void syncSecondaryWallets().then(() => {
+      maybeAutoLinkCitizensAddress({ force: true });
+    });
+  } else {
+    maybeAutoLinkCitizensAddress({ force: true });
+  }
+}
+
+async function openWalletsPage() {
+  await show('more-wallets');
+  void syncSecondaryWallets();
+}
+
+async function consolidateWalletToDefault(sourceWalletId) {
+  if (!sourceWalletId || consolidatingWalletId.value || busy.value) return;
+  const targetId = effectiveDefaultReceiveWalletId.value;
+  if (!targetId || sourceWalletId === targetId) return;
+  consolidatingWalletId.value = sourceWalletId;
+  multiWalletStatus.value = '';
+  multiWalletError.value = '';
+  try {
+    if (!secondaryWallets.has(sourceWalletId) && sourceWalletId !== props.activeWalletId) {
+      await syncSecondaryWallets();
+    }
+    const sourceWallet = sourceWalletId === props.activeWalletId ? wallet : secondaryWallets.get(sourceWalletId);
+    const targetWallet = targetId === props.activeWalletId ? wallet : secondaryWallets.get(targetId);
+    const targetAddr = targetWallet?.localReceiveAddress().raw ?? displayedReceiveAddress.value;
+    if (!sourceWallet || !targetAddr) {
+      throw new Error('Could not resolve source wallet or default receive address.');
+    }
+    const swept = await sweepWallet(sourceWallet, targetAddr, (soFar) => {
+      multiWalletStatus.value = `Swept ${formatXpi(soFar)} to ${activeDefaultReceiveLabel.value}.`;
+    });
+    if (swept === 0n) throw new Error('No spendable balance large enough to cover the network fee.');
+  } catch (err) {
+    multiWalletError.value = err?.message || 'Could not sweep wallet.';
+  } finally {
+    consolidatingWalletId.value = '';
+    await Promise.all([sync({ background: true }), syncSecondaryWallets()]);
+  }
+}
+
 function onWalletMenuDocClick(event) {
   if (!walletMenuOpen.value) return;
   if (walletMenuWrapRef.value && !walletMenuWrapRef.value.contains(event.target)) {
@@ -376,15 +700,11 @@ const contactFilterOptions = computed(() => [
   { value: ALL_CONTACTS_SENTINEL, label: 'All contacts' },
   ...savedContacts.value.map((contact) => ({ value: contact.address, label: contact.label })),
 ]);
-const waitingNetworkOptions = computed(() =>
-  props.waitingNetworks.map((item) => ({ value: item.id, label: `${item.name} · not open yet`, disabled: true })),
-);
 const headerNetworkOptions = computed(() => [
   ...props.networkChoices.map((item) => ({
     value: item.id,
     label: item.notice ? `${item.name} · ${item.notice}` : item.name,
   })),
-  ...waitingNetworkOptions.value,
 ]);
 const attachContactOptions = computed(() =>
   savedContacts.value.map((contact) => ({
@@ -679,7 +999,9 @@ const manualCheckoutReturn = ref(null);
 const insufficientBalanceHint = ref(false);
 /** What the payment needs, fee included, shown with the insufficient-balance notice. */
 const insufficientDetail = ref('');
-const amountExceedsBalance = computed(() => exceedsBalance(amount.value, balance.value, parseLiveAmount));
+const amountExceedsBalance = computed(() => exceedsBalance(amount.value, sendableBalance.value, parseLiveAmount));
+// A payment link is paid from the open wallet alone, also in the merged view.
+const linkExceedsBalance = computed(() => exceedsBalance(amount.value, balance.value, parseLiveAmount));
 /** What the user types while its comma or dot can be read in two ways. The field groups it when left. */
 const typedAmount = ref(null);
 const formattedAmount = computed({
@@ -848,7 +1170,7 @@ function refreshContacts() {
 
 function refreshNotes() {
   const notes = {};
-  for (const record of history.value ?? []) {
+  for (const record of mergedHistoryRecords.value ?? []) {
     const note = getPaymentNote(props.checkpoint, record.txid);
     if (note) notes[record.txid] = note;
   }
@@ -1015,6 +1337,7 @@ const screenTitle = computed(() => ({
   history: 'Payments',
   more: 'More',
   'more-shipping': 'Shipping & Contact',
+  'more-wallets': 'Wallets',
   'more-account': 'Account & Security',
   'more-backup': 'Recovery & Backup',
   'more-pairing': 'Pair / Add Device',
@@ -1079,9 +1402,10 @@ const pluginPackages = [
 ];
 const normalizedPaymentId = computed(() => paymentId.value.trim().toLowerCase());
 const visiblePayments = computed(() => {
-  if (!history.value) return undefined;
+  const source = mergedHistoryRecords.value;
+  if (!source) return undefined;
   const query = normalizedPaymentId.value;
-  return history.value.filter((record) => {
+  return source.filter((record) => {
     if (directionFilter.value === 'sent' && record.direction !== 'sent') return false;
     if (directionFilter.value === 'received' && record.direction !== 'received') return false;
     if (contactFilter.value && record.recipient?.toLowerCase() !== contactFilter.value) return false;
@@ -1204,28 +1528,29 @@ function updateChronikWatches() {
   const { branchRoots, txids } = wallet.chronikWatchTargets();
   const shown = screen.value === 'receipt' && /^[0-9a-f]{64}$/.test(receipt.value?.txid ?? '')
     ? receipt.value.txid : undefined;
-  blockSubscription.setWatches({ branchRoots, txids: shown ? [...txids, shown] : txids });
+  for (const other of secondaryWallets.values()) {
+    const targets = other.chronikWatchTargets();
+    branchRoots.push(...targets.branchRoots);
+    txids.push(...targets.txids);
+  }
+  if (shown) txids.push(shown);
+  blockSubscription.setWatches({ branchRoots, txids: [...new Set(txids)] });
 }
 
 function applyWatchedPaymentStatus(txid, status) {
   if (!mounted) return;
   activityStatus.record(txid, status);
-  const current = history.value;
-  let paymentRecord;
-  if (current) {
-    const index = current.findIndex(record => record.txid === txid);
-    if (index !== -1) {
-      paymentRecord = withActivityStatus(current[index], status);
-      if (paymentRecord !== current[index]) {
-        history.value = current.map((record, position) => position === index ? paymentRecord : record);
-      }
-    }
-  }
+  const mark = records => (records?.some(record => record.txid === txid)
+    ? records.map(record => (record.txid === txid ? withActivityStatus(record, status) : record))
+    : records);
+  history.value = mark(history.value);
+  secondaryHistoryMap.value = new Map([...secondaryHistoryMap.value].map(([id, records]) => [id, mark(records)]));
+  const record = paymentRecord(txid);
   if (receipt.value?.txid === txid) {
     receipt.value = {
       ...receipt.value,
       status,
-      ...(paymentRecord && { record: paymentRecord }),
+      ...(record && { record }),
     };
   }
   if (unresolved.value === txid) unresolved.value = '';
@@ -1283,7 +1608,7 @@ function stopBlockSubscription() {
   blockSubscription = undefined;
 }
 
-watch(balance, (next, prev) => {
+watch(displayedSpendableBalance, (next, prev) => {
   if (typeof next === 'bigint' && (typeof prev !== 'bigint' || next > prev)) {
     insufficientBalanceHint.value = false;
   }
@@ -1326,6 +1651,7 @@ async function sync({ background = false } = {}) {
     const codeAddress = typeof client.getPaymentCodeAddress === 'function'
       ? client.getPaymentCodeAddress() : undefined;
     paymentCodeAddress.value = typeof codeAddress === 'string' ? codeAddress : codeAddress?.raw ?? '';
+    const otherWallets = secondaryWalletsNeeded() ? syncSecondaryWallets() : undefined;
     await runWithSnapshotRetry(async () => {
       const nextBalance = await client.balance();
       if (!mounted) return;
@@ -1343,6 +1669,7 @@ async function sync({ background = false } = {}) {
         });
       }
     });
+    await otherWallets;
     if (!mounted) return;
     await runWithSnapshotRetry(async () => {
       await updateHistory();
@@ -1445,7 +1772,7 @@ function applyRecipientOnlyPaymentRequest(request) {
   insufficientBalanceHint.value = false;
   payment.value = undefined;
   amount.value = '';
-  if (balance.value === 0n) insufficientBalanceHint.value = true;
+  if (displayedSpendableBalance.value === 0n) insufficientBalanceHint.value = true;
   screen.value = 'send';
   return true;
 }
@@ -1477,7 +1804,7 @@ async function applyPaymentRequest(request) {
   const rawAmount = typeof request.amount === 'string' ? request.amount.trim() : '';
   if (!rawAmount) {
     amount.value = '';
-    if (balance.value === 0n) insufficientBalanceHint.value = true;
+    if (displayedSpendableBalance.value === 0n) insufficientBalanceHint.value = true;
     await show('send');
     return;
   }
@@ -1497,14 +1824,15 @@ async function applyPaymentRequest(request) {
     await show('send');
     return;
   }
-  if (balance.value === 0n || balance.value < amountAtoms) {
+  await secondarySync;
+  if (displayedSpendableBalance.value === 0n || displayedSpendableBalance.value < amountAtoms) {
     insufficientBalanceHint.value = true;
     await show('send');
     return;
   }
 
   try {
-    const fee = await wallet.estimateFee(requestFor({ recipient: validRecipient, amountAtoms }));
+    const fee = await quoteLiveSendFee(validRecipient, amountAtoms);
     if (!mounted) return;
     payment.value = paymentDetails(validRecipient, amountAtoms, fee);
     await show('review');
@@ -1534,7 +1862,7 @@ async function preparePaymentIntent() {
   const destination = checkRecipient(address);
   const amountAtoms = checkIntentAmount(amount);
   const fee = await runWithSnapshotRetry(() =>
-    wallet.estimateFee(requestFor({ recipient: destination, amountAtoms })),
+    quoteLiveSendFee(destination, amountAtoms),
   );
   if (!mounted) return;
   payment.value = paymentDetails(destination, amountAtoms, fee);
@@ -1553,7 +1881,7 @@ async function updateHistory() {
     if (!mounted) return;
     const activity = readActivity(transfers);
     let unknownPayment = '';
-    for (const record of activity) {
+    for (const record of withOtherWallets(activity)) {
       if (record.direction === 'sent' && record.state === 'pending' && record.txStatus === undefined
           && !updates.has(record.txid) && await checkStatus(record.txid) === 'unknown'
           && !updates.has(record.txid)) {
@@ -1781,13 +2109,13 @@ function home() {
 }
 
 async function fillMaxAmount() {
-  if (!wallet || chainBusy.value || !balanceFresh.value || balance.value === undefined || balance.value <= 0n) return;
+  if (!wallet || chainBusy.value || !balanceFresh.value || !displayedSpendableBalance.value) return;
   error.value = '';
   insufficientBalanceHint.value = false;
   let max;
   try {
     // Priced at the network's current fee: the most that can be sent once the fee is paid.
-    max = await wallet.planMaxSend();
+    max = await planMaxLiveSend();
   } catch (failure) {
     if (mounted) error.value = failureMessage(failure);
     return;
@@ -1800,6 +2128,36 @@ async function fillMaxAmount() {
   amount.value = formatAtomsInput(max.value);
 }
 
+async function planMaxLiveSend() {
+  if (effectiveMergedView.value) await secondarySync;
+  const wallets = payingWallets();
+  return wallets.length > 1 ? LotusWallet.planMaxMultiSeed(wallets) : wallet.planMaxSend();
+}
+
+let sendableRead = 0;
+watch(
+  () => [effectiveMergedView.value && screen.value === 'send', displayedSpendableBalance.value],
+  async ([composing]) => {
+    const read = ++sendableRead;
+    if (!composing) {
+      mergedSendable.value = undefined;
+      return;
+    }
+    // Without a quote the combined balance stays on show; the review step still checks the payment.
+    const sendable = await runWithSnapshotRetry(planMaxLiveSend).then(max => max?.value ?? 0n, () => undefined);
+    if (mounted && read === sendableRead) mergedSendable.value = sendable;
+  },
+);
+
+async function quoteLiveSendFee(address, amountAtoms) {
+  if (effectiveMergedView.value) await secondarySync;
+  const wallets = payingWallets();
+  const request = requestFor({ recipient: address, amountAtoms });
+  return wallets.length > 1
+    ? (await LotusWallet.quoteMultiSeed(wallets, getDefaultReceiveLotusWallet(), request)).fee
+    : wallet.estimateFee(request);
+}
+
 function requestFor({ recipient: address, amountAtoms }) {
   return { recipient: { raw: address }, value: amountAtoms };
 }
@@ -1810,7 +2168,7 @@ async function review() {
     const address = checkRecipient(recipient.value);
     const amountAtoms = parseLiveAmount(amount.value);
     const fee = await runWithSnapshotRetry(() =>
-      wallet.estimateFee(requestFor({ recipient: address, amountAtoms })),
+      quoteLiveSendFee(address, amountAtoms),
     );
     if (!mounted) return;
     if (contactNickname.value.trim()) {
@@ -1833,7 +2191,7 @@ async function refreshWatchedReceipt(txid) {
   await activityStatus.read(async updates => {
     const indexedStatus = await wallet.readWatchedTransactionStatus(txid);
     if (!mounted || screen.value !== 'receipt' || receipt.value?.txid !== txid) return;
-    const record = history.value?.find((item) => item.txid === txid);
+    const record = paymentRecord(txid);
     const status = updates.get(txid) ?? indexedStatus;
     const currentStatus = status === 'unknown' && !record ? 'unavailable' : status;
     receipt.value = { ...receipt.value, txid, status: currentStatus, record };
@@ -1849,7 +2207,7 @@ async function refreshWatchedReceipt(txid) {
 
 async function openReceipt(txid) {
   if (busy.value) return;
-  const record = history.value?.find((item) => item.txid === txid);
+  const record = paymentRecord(txid);
   const details = record?.direction === 'sent' && !record.purpose ? receiptDetails(record) : undefined;
   receipt.value = { txid, status: 'checking', record, payment: details };
   receiptNote.value = getPaymentNote(props.checkpoint, txid);
@@ -1906,7 +2264,7 @@ async function send(event) {
       await show('review');
     };
     try {
-      const result = await client.sendNative({
+      const sendArgs = {
         ...requestFor(quoted),
         expectedFee: quoted.feeAtoms,
         onSigned: async ({ txHash }) => {
@@ -1923,7 +2281,21 @@ async function send(event) {
           paymentIntent.value = null;
           await show('receipt');
         },
-      });
+      };
+      if (effectiveMergedView.value) await secondarySync;
+      const wallets = payingWallets();
+      let result;
+      if (wallets.length > 1) {
+        try {
+          result = await LotusWallet.sendMultiSeed(wallets, getDefaultReceiveLotusWallet(), sendArgs);
+        } finally {
+          await syncSecondaryWallets();
+          // This wallet's own balance follows as soon as the payment is done.
+          pendingBlockSync = true;
+        }
+      } else {
+        result = await client.sendNative(sendArgs);
+      }
       if (!mounted) return;
       if (isPaymentCodeAddress(quoted.recipient)) {
         const keys = getWalletPaymentCodeKeys();
@@ -2088,7 +2460,6 @@ const networkSelectorOptions = computed(() => {
       label: item.notice ? `${item.name} · ${item.notice}` : item.name,
       disabled: false,
     }));
-    items.push(...waitingNetworkOptions.value);
     if (!items.some((item) => item.value === 'mainnet')) {
       items.push({ value: 'mainnet', label: 'Lotus mainnet (unavailable)', disabled: true });
     }
@@ -2155,7 +2526,7 @@ const selectedContact = computed(
 );
 const selectedContactPayments = computed(() => {
   if (!selectedContactAddress.value) return [];
-  return (history.value ?? []).filter(
+  return (mergedHistoryRecords.value ?? []).filter(
     (record) => record.recipient?.toLowerCase() === selectedContactAddress.value,
   );
 });
@@ -2428,6 +2799,24 @@ function onRemoteWalletStateSynced() {
   refreshPendingOutgoingGifts();
 }
 
+watch(
+  () => [props.canQuickSwitch, props.activeNetworkId, displayedReceiveAddress.value],
+  ([canSwitch, , addr]) => {
+    if (canSwitch && addr) {
+      maybeAutoLinkCitizensAddress({ force: false });
+    }
+  },
+  { immediate: true },
+);
+
+watch(
+  () => [props.canQuickSwitch, visibleAccountWallets.value.length, effectiveMergedView.value],
+  ([canSwitch]) => {
+    if (!canSwitch) disposeSecondaryWallets();
+    else if (secondaryWalletsNeeded()) void syncSecondaryWallets();
+  },
+  { immediate: true },
+);
 onMounted(() => {
   didMount=true;
   if (props.checkpoint) {
@@ -2474,6 +2863,7 @@ onMounted(() => {
   maybeInitialSync();
 });
 onBeforeUnmount(() => {
+  disposeSecondaryWallets();
   unsubscribeCouponDrops?.();
   unsubscribeCouponDrops = null;
   window.removeEventListener('message', onExtensionPairingHint);
@@ -2568,9 +2958,21 @@ onBeforeUnmount(() => {
             data-testid="rail-wallets-menu"
           >
             <div class="wallet-menu-header">
-              <span class="wallet-menu-eyebrow">Active wallet</span>
-              <strong class="wallet-menu-active-name">{{ activeWalletName }}</strong>
+              <span class="wallet-menu-eyebrow">{{ effectiveMergedView ? 'Merged wallet view' : 'Active wallet' }}</span>
+              <strong class="wallet-menu-active-name">{{ effectiveMergedView ? `${visibleAccountWallets.length} wallets` : activeWalletName }}</strong>
             </div>
+            <label
+              v-if="canQuickSwitch && visibleAccountWallets.length > 1"
+              class="wallet-menu-merge-toggle"
+              data-testid="rail-merged-view-toggle"
+            >
+              <input
+                type="checkbox"
+                :checked="multiWalletPrefs.mergedView"
+                @change="setMergedView($event.target.checked)"
+              >
+              <span>Merged wallet view</span>
+            </label>
             <p v-if="walletSwitchError" class="error small wallet-menu-error" role="alert">{{ walletSwitchError }}</p>
             <p v-if="!canQuickSwitch" class="small muted wallet-menu-note">
               Sign in under Account &amp; Security to view and switch cloud wallets.
@@ -2605,8 +3007,11 @@ onBeforeUnmount(() => {
               </div>
             </div>
             <div class="wallet-menu-footer">
+              <button type="button" class="wallet-menu-manage-btn" data-testid="rail-wallets-page-btn" @click="openWalletsPageFromMenu">
+                Wallets &amp; merged view…
+              </button>
               <button type="button" class="wallet-menu-manage-btn" data-testid="rail-wallets-manage" @click="openAccountFromWalletMenu">
-                Manage or create wallets…
+                Account &amp; backups…
               </button>
             </div>
           </div>
@@ -2750,17 +3155,29 @@ onBeforeUnmount(() => {
       <div class="overview-card ledger-header-card">
         <div class="ledger-header-top">
           <div class="balance-bar">
-            <h1 id="live-heading" ref="title" tabindex="-1">Spendable balance</h1>
-            <p v-if="balance !== undefined" id="live-balance" class="balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
-              <span class="balance-whole">{{ formatWholeXpiParts(balance).amount }}</span>{{ ' ' }}<span class="balance-unit">{{ formatWholeXpiParts(balance).unit }}</span>
+            <div class="balance-heading-row">
+              <h1 id="live-heading" ref="title" tabindex="-1">{{ effectiveMergedView ? 'Combined balance' : 'Spendable balance' }}</h1>
+              <button
+                v-if="effectiveMergedView"
+                type="button"
+                class="merged-view-pill"
+                data-testid="merged-view-badge"
+                @click="openWalletsPage"
+              >
+                Merged · {{ visibleAccountWallets.length }} wallets
+              </button>
+            </div>
+            <p v-if="displayedSpendableBalance !== undefined" id="live-balance" class="balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(displayedSpendableBalance)}`">
+              <span class="balance-whole">{{ formatWholeXpiParts(displayedSpendableBalance).amount }}</span>{{ ' ' }}<span class="balance-unit">{{ formatWholeXpiParts(displayedSpendableBalance).unit }}</span>
             </p>
-            <p v-if="immatureBalance > 0n" id="live-immature-balance" class="small balance-immature" :title="`Exact maturing: ${formatGroupedExactXpi(immatureBalance)}`">
-              + {{ formatWholeXpi(immatureBalance) }} maturing (coinbase, 100 confirmations)
+            <p v-if="displayedImmatureBalance > 0n" id="live-immature-balance" class="small balance-immature" :title="`Exact maturing: ${formatGroupedExactXpi(displayedImmatureBalance)}`">
+              + {{ formatWholeXpi(displayedImmatureBalance) }} maturing (coinbase, 100 confirmations)
             </p>
-            <p v-if="balance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
-              ≈ {{ formatXpiUsdEstimate(balance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
+            <p v-if="displayedSpendableBalance !== undefined && priceReference" class="small muted balance-fiat" aria-label="Estimated balance in US dollars">
+              ≈ {{ formatXpiUsdEstimate(displayedSpendableBalance, priceReference.usdPerXpi) }} USD · Explorer energy-spend reference
             </p>
-            <p v-if="balance === undefined" role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
+            <p v-if="uncountedWalletsNote" role="status" class="small muted" data-testid="uncounted-wallets">{{ uncountedWalletsNote }}</p>
+            <p v-if="displayedSpendableBalance === undefined" role="status" class="muted">{{ chainBusy ? 'Checking the network…' : 'The wallet is disconnected.' }}</p>
           </div>
           <div class="wallet-actions ledger-header-actions">
             <button type="button" :disabled="!walletReady || busy || !!unresolved" @click="compose()">Send XPI</button>
@@ -2815,7 +3232,7 @@ onBeforeUnmount(() => {
         <div v-if="unresolved" class="home-links">
           <button type="button" class="text-button" :disabled="chainBusy" @click="openReceipt(unresolved)">Check payment</button>
         </div>
-        <aside v-if="balanceFresh && balance === 0n && immatureBalance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
+        <aside v-if="balanceFresh && !uncountedWalletsNote && displayedSpendableBalance === 0n && displayedImmatureBalance === 0n" class="empty-onboarding" aria-labelledby="empty-onboarding-heading">
           <h2 id="empty-onboarding-heading">No XPI yet</h2>
           <p v-if="miningEnabled" class="small muted">Share your receiving address to get paid, or mine Lotus (XPI) directly in your browser.</p>
           <p v-else-if="testFunds" class="small muted">Share your receiving address to get paid, or earn free practice coins with a Citizens account.</p>
@@ -2878,7 +3295,7 @@ onBeforeUnmount(() => {
           v-if="paginatedPayments.items && (paginatedPayments.items.length || historyFresh)"
           ref="homeActivityRef"
           :records="paginatedPayments.items"
-          :export-records="history ?? []"
+          :export-records="mergedHistoryRecords ?? []"
           :tip-height="tipHeight"
           :unresolved-payment="unresolved"
           :contacts="contactsByAddress"
@@ -2909,10 +3326,18 @@ onBeforeUnmount(() => {
       </p>
 
       <template v-if="screen === 'receive'">
+        <div
+          v-if="visibleAccountWallets.length > 1"
+          class="receive-wallet-banner"
+          data-testid="receive-default-wallet-banner"
+        >
+          <span>Receiving to <strong>{{ activeDefaultReceiveLabel }}</strong></span>
+          <button type="button" class="text-button" @click="openWalletsPage">Change</button>
+        </div>
         <ReceiveAddress
-          v-if="paymentCodeAddress || receiveAddress"
-          :address="receiveAddress"
-          :payment-code="paymentCodeAddress"
+          v-if="displayedPaymentCode || displayedReceiveAddress"
+          :address="displayedReceiveAddress"
+          :payment-code="displayedPaymentCode"
           :mode="receiveMode"
           :qr-label="hostedPayments ? `QR code for receiving XPI on ${activeNetworkDisplayName}` : 'QR code for receiving regtest Lotus XPI'"
           @update:mode="selectReceiveMode"
@@ -2942,16 +3367,17 @@ onBeforeUnmount(() => {
               autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false" @blur="typedAmount = null" @paste="pasteAmountInput">
             <span class="send-composer-amount-unit" :class="{ 'send-composer-amount-unit--over': amountExceedsBalance }" aria-hidden="true">XPI</span>
           </div>
-          <p v-if="balance !== undefined" class="send-composer-spendable-pill send-balance" :title="`Exact on-chain balance: ${formatGroupedExactXpi(balance)}`">
-            {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(balance) }}</strong>
+          <p v-if="sendableBalance !== undefined" class="send-composer-spendable-pill send-balance" :title="effectiveMergedView ? `Most one payment can send after its fee: ${formatGroupedExactXpi(sendableBalance)}` : `Exact on-chain balance: ${formatGroupedExactXpi(sendableBalance)}`">
+            {{ balanceFresh ? 'Spendable:' : 'Last known:' }} <strong>{{ formatWholeXpi(sendableBalance) }}</strong>
           </p>
+          <p v-if="uncountedWalletsNote" role="status" class="small muted">{{ uncountedWalletsNote }}</p>
         </div>
         <p v-if="typedAmount && /^[\d.]+$/.test(amount)" role="status" class="text-center text-sm" data-testid="typed-amount-reading">Read as {{ amount.replace(/\.$/, '') }} XPI</p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a v-if="testFunds" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
         </p>
-        <AmountCalculator v-model="amount" :disabled="busy" :over-balance="amountExceedsBalance" :can-max="balance !== undefined && balance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" @paste-fallback="focusAmountInput" />
+        <AmountCalculator v-model="amount" :disabled="busy" :over-balance="amountExceedsBalance" :can-max="displayedSpendableBalance > 0n && !chainBusy && balanceFresh" @max="fillMaxAmount" @paste-fallback="focusAmountInput" />
         <div class="send-composer-to-field">
           <label for="live-recipient" class="send-composer-to-label">To</label>
           <span v-if="selectedRecipientContact" class="send-composer-to-contact-badge">{{ selectedRecipientContact.label }}</span>
@@ -3021,6 +3447,7 @@ onBeforeUnmount(() => {
           >
         </div>
         <p v-if="unresolved" role="status" class="small muted">Check the previous payment before starting another.</p>
+        <p v-if="!recipient.trim() && linkExceedsBalance && !amountExceedsBalance" role="status" class="small muted">A payment link is paid from {{ activeWalletName }} only, which has {{ formatWholeXpi(balance) }}. Enter a recipient to pay from all your wallets.</p>
         <p v-if="!recipient.trim() && !paymentLinksAvailable" class="small muted">{{ GIFT_CLAIM_UNAVAILABLE }}</p>
         <div class="send-composer-actions">
           <button type="button" class="secondary send-composer-cancel-btn" :disabled="busy" @click="home">Cancel</button>
@@ -3028,7 +3455,7 @@ onBeforeUnmount(() => {
             v-if="!recipient.trim()"
             type="button"
             class="send-composer-pay-btn"
-            :disabled="!paymentLinksAvailable || !walletReady || busy || !!unresolved || amountExceedsBalance"
+            :disabled="!paymentLinksAvailable || !walletReady || busy || !!unresolved || linkExceedsBalance"
             data-testid="send-primary-btn"
             @click="giftMode = 'create'; giftOpen = true"
           >Generate Payment Link</button>
@@ -3204,7 +3631,7 @@ onBeforeUnmount(() => {
       <template v-else-if="screen === 'intent'">
         <p v-if="busy" role="status" class="muted">Checking the payment and network fee…</p>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="update(preparePaymentIntent)">Check payment again</button>
+          <button type="button" :disabled="chainBusy" @click="update(preparePaymentIntent)">Check payment again</button>
           <button type="button" class="secondary" :disabled="busy" @click="cancelPaymentIntent">Cancel</button>
         </div>
       </template>
@@ -3241,7 +3668,7 @@ onBeforeUnmount(() => {
         </p>
         <p class="review-reassurance">One-time payment. The fee is locked before you sign. Confirmed payments cannot be reversed.</p>
         <div class="actions">
-          <button type="button" :disabled="busy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
+          <button type="button" :disabled="chainBusy" @click="send">Pay {{ formatXpi(payment.totalAtoms) }}</button>
           <button v-if="!paymentIntent" type="button" class="secondary" :disabled="busy" @click="show('send')">Edit payment</button>
           <button type="button" class="secondary" :disabled="busy" @click="cancelPaymentIntent">Cancel</button>
         </div>
@@ -3328,6 +3755,19 @@ onBeforeUnmount(() => {
         </template>
         <p class="more-section-heading">Wallet &amp; Security</p>
         <div class="more-group">
+          <button v-if="hasAccountPanel" type="button" class="more-row" data-testid="more-wallets-btn" @click="openWalletsPage">
+            <span class="more-row-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>
+            </span>
+            <span class="more-row-text">
+              <span class="more-row-title">Wallets</span>
+              <span class="more-row-subtitle">{{ effectiveMergedView ? `Merged view · ${visibleAccountWallets.length} wallets` : 'Combined balances, merged view & default receive' }}</span>
+            </span>
+            <span class="more-row-chevron" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </span>
+          </button>
+
           <button v-if="hasAccountPanel" type="button" class="more-row" @click="show('more-account')">
             <span class="more-row-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
@@ -3576,6 +4016,26 @@ onBeforeUnmount(() => {
         </form>
       </section>
 
+      <WalletsManager
+        v-else-if="screen === 'more-wallets'"
+        :wallets="walletManagerRows"
+        :combined-balance="combinedWalletBalance"
+        :merged-view="multiWalletPrefs.mergedView"
+        :can-manage="canQuickSwitch"
+        :loading="multiWalletLoading"
+        :busy="busy || externalBusy || walletSwitching"
+        :consolidating-id="consolidatingWalletId"
+        :status-message="multiWalletStatus"
+        :error-message="multiWalletError"
+        :format-xpi="formatWholeXpi"
+        @update:merged-view="setMergedView"
+        @set-default-receive="setDefaultReceiveWallet"
+        @switch-wallet="selectWalletFromMenu"
+        @consolidate-wallet="consolidateWalletToDefault"
+        @refresh="syncSecondaryWallets"
+        @open-account="show('more-account')"
+      />
+
       <template v-else-if="screen === 'more-account'">
         <slot name="settings-account" />
       </template>
@@ -3744,6 +4204,7 @@ onBeforeUnmount(() => {
         </dl>
         <p role="status" class="inline-status small muted">{{ copyStatus }}</p>
         <p v-if="receipt.record?.purpose === 'coin-renewal'" class="small muted receipt-note-banner" data-testid="receipt-funds-refreshed">{{ refreshedLine(receipt.record.fee ?? 0n) }}</p>
+        <p v-else-if="receipt.record?.purpose === 'wallet-transfer'" class="small muted receipt-note-banner">Moved {{ formatXpi(receipt.record.moved) }} between your wallets. Cost: {{ formatXpi(receipt.record.fee) }}.</p>
         <p v-else-if="receipt.record?.purpose === 'expired-claim'" class="small muted receipt-note-banner">{{ activityCopy.claimedDetail }}</p>
         <p v-else-if="receipt.record?.valueKind === 'net-wallet-debit'" class="small muted receipt-note-banner">This amount includes any network fee. The original payment details were stored in the sender’s browser.</p>
         <p v-else-if="!receipt.payment && receipt.record?.direction === 'sent' && !receipt.record?.purpose" class="small muted receipt-note-banner">Actual fee unavailable. Refresh to check the payment.</p>
@@ -6644,5 +7105,54 @@ onBeforeUnmount(() => {
   background: rgba(255, 255, 255, 0.08);
   transform: none;
   box-shadow: none;
+}
+.wallet-menu-merge-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 9px;
+  background: rgba(232, 93, 153, 0.08);
+  border: 1px solid rgba(232, 93, 153, 0.22);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.wallet-menu-merge-toggle input {
+  width: auto;
+  margin: 0;
+}
+.balance-heading-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+.merged-view-pill {
+  width: auto;
+  padding: 0.18rem 0.58rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(232, 93, 153, 0.18);
+  border: 1px solid rgba(232, 93, 153, 0.35);
+  color: #f472b6;
+  cursor: pointer;
+}
+.receive-wallet-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.75rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(232, 93, 153, 0.08);
+  border: 1px solid rgba(232, 93, 153, 0.22);
+  font-size: 0.84rem;
+}
+.receive-wallet-banner .text-button {
+  width: auto;
+  padding: 0.2rem 0.5rem;
 }
 </style>

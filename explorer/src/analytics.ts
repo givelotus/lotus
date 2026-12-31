@@ -1,40 +1,44 @@
 import { ApiError, PinnedView, anySignal, object, type Client, type Envelope, type ObjectValue } from './client.js';
 import { nativeTicker, networkBase } from './network-base.js';
-import { TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
+import { MAX_BLOCK_POINTS, TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
 
 type Area = 'stats' | 'price';
 type PresetRange = '24h' | '7d' | '30d' | '90d' | 'all';
 type Range = PresetRange | 'custom';
-type Technical = (data: ObjectValue) => HTMLElement;
-type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string };
+type Metric = { id: string; label: string; unit: string; current: string[]; history: string; atoms?: boolean; context?: string; perBlock?: boolean; now?: string; note?: string };
 type DateRange = { from: string; to: string };
 type Selection = { area: Area; metric: Metric; range: Range; window: string | null; note: string | null; custom?: DateRange };
-type Point = { time: number; value: string | null; status: string; provisional: boolean; provenance: string };
-type RangeRequest = { route: string; from: number | null; to: number | null; interval: '1h' | '1d' };
+// `now` names the current value where the chart shows something else, and `note`
+// says what a value counts.
+// Counts are per hour or day. A metric of the blocks themselves (`perBlock`) is
+// drawn at their own times instead.
+type Interval = '1h' | '1d' | 'block';
+type RangeRequest = { route: string; from: number | null; to: number | null; interval: Interval };
 
 const hour = 3_600_000;
 const day = 24 * hour;
 const rangeLabels: Record<PresetRange, string> = { '24h': '24 hours', '7d': '7 days', '30d': '30 days', '90d': '90 days', all: 'All available' };
 const statsMetrics: readonly Metric[] = [
-  { id: 'hashrate', label: 'Estimated hashrate', unit: 'H/s', current: ['hashrate_hs'], history: 'hashrate_hs' },
-  { id: 'difficulty', label: 'Difficulty', unit: '', current: ['difficulty'], history: 'avg_difficulty' },
-  { id: 'interval', label: 'Average block interval', unit: 's', current: ['avg_block_interval_secs'], history: 'avg_block_interval_secs' },
+  { id: 'hashrate', label: 'Estimated hashrate', unit: 'H/s', current: ['hashrate_hs'], history: 'hashrate_hs', perBlock: true },
+  { id: 'difficulty', label: 'Difficulty', unit: '', current: ['difficulty'], history: 'avg_difficulty', perBlock: true },
+  { id: 'interval', label: 'Average block interval', unit: 's', current: ['avg_block_interval_secs'], history: 'avg_block_interval_secs', perBlock: true },
   { id: 'transactions', label: 'Transactions (excluding block rewards)', unit: 'transactions', current: ['activity', 'non_coinbase_tx_count'], history: 'non_coinbase_tx_count' },
   { id: 'blocks', label: 'Blocks', unit: 'blocks', current: ['window_blocks'], history: 'block_count' },
   { id: 'height', label: 'Indexed height', unit: 'blocks', current: [], history: 'through_height' },
-  { id: 'supply', label: 'Spendable supply', unit: 'XPI', current: ['supply', 'circulating_atoms'], history: 'circulating_atoms', atoms: true },
-  { id: 'burned', label: 'Cumulative protocol burns', unit: 'XPI', current: ['supply', 'cumulative_burned_atoms'], history: 'cumulative_burned_atoms', atoms: true },
+  { id: 'supply', label: 'Supply', unit: 'XPI', current: ['supply', 'circulating_atoms'], history: 'circulating_atoms', atoms: true, note: 'Includes block rewards that cannot be spent yet' },
+  { id: 'burned', label: 'Protocol burns, total', unit: 'XPI', current: ['supply', 'cumulative_burned_atoms'], history: 'cumulative_burned_atoms', atoms: true },
   { id: 'issuance', label: 'Cumulative gross issuance', unit: 'XPI', current: ['supply', 'gross_issuance_atoms'], history: 'cumulative_issuance_atoms', atoms: true },
-  { id: 'period-burns', label: 'Protocol burns', unit: 'XPI', current: ['rewards', 'burned_fees_atoms'], history: 'burned_atoms', atoms: true },
+  { id: 'block-issuance', label: 'Issuance per block', unit: 'XPI', current: ['rewards', 'total_subsidy_atoms'], history: 'avg_issuance_atoms', atoms: true, perBlock: true, now: 'Issuance, latest block' },
+  { id: 'period-burns', label: 'Protocol burns per hour or day', unit: 'XPI', current: ['rewards', 'burned_fees_atoms'], history: 'burned_atoms', atoms: true, now: 'Protocol burns, latest block' },
   { id: 'explicit_burn', label: 'Explicit native burns', unit: 'XPI', current: ['accounting', 'totals', 'explicit_burn_atoms'], history: 'explicit_burn_atoms', atoms: true, context: 'Cumulative through indexed tip' },
-  { id: 'period-issuance', label: 'Gross issuance', unit: 'XPI', current: ['rewards', 'total_subsidy_atoms'], history: 'issuance_atoms', atoms: true },
-  { id: 'net-issuance', label: 'Net issuance', unit: 'XPI', current: ['rewards', 'net_issuance_atoms'], history: 'net_issuance_atoms', atoms: true },
+  { id: 'period-issuance', label: 'Gross issuance per hour or day', unit: 'XPI', current: ['rewards', 'total_subsidy_atoms'], history: 'issuance_atoms', atoms: true, now: 'Gross issuance, latest block' },
+  { id: 'net-issuance', label: 'Net issuance per hour or day', unit: 'XPI', current: ['rewards', 'net_issuance_atoms'], history: 'net_issuance_atoms', atoms: true, now: 'Net issuance, latest block' },
   { id: 'gross_payout', label: 'Gross native coinbase payout', unit: 'XPI', current: ['accounting', 'totals', 'gross_coinbase_payout_atoms'], history: 'gross_coinbase_payout_atoms', atoms: true, context: 'Cumulative through indexed tip' },
   { id: 'miner', label: 'Miner reward', unit: 'XPI', current: ['rewards', 'miner_atoms'], history: 'miner_atoms', atoms: true },
-  { id: 'foundation', label: 'Foundation reward', unit: 'XPI', current: ['rewards', 'foundation_atoms'], history: 'foundation_atoms', atoms: true },
-  { id: 'treasury', label: 'Treasury reward', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'treasury_atoms', atoms: true },
+  { id: 'treasury', label: 'Treasury share', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'treasury_atoms', atoms: true },
 ];
+const blockIssuance = statsMetrics.find(m => m.id === 'block-issuance')!;
 const priceMetrics: readonly Metric[] = [
   { id: 'usd', label: 'USD energy-spend reference', unit: 'USD/XPI', current: ['usd_per_xpi'], history: 'usd_per_xpi' },
   { id: 'avu', label: 'Energy-spend reference', unit: 'AVU/XPI', current: ['avu_per_xpi'], history: 'avu_per_xpi' },
@@ -82,6 +86,13 @@ function currentValue(env: Envelope, metric: Metric) {
       totals.priced_block_count !== env.snapshot.height || !completeNativeMetric(metric, totals)) return null;
   }
   return amount(metric.id === 'height' ? env.snapshot.height : field(env.data, metric.current), metric.atoms);
+}
+/** The block a supply or reward value belongs to; it can trail the newest block by a few seconds. */
+function moneyBlock(env: Envelope, metric: Metric): string | null {
+  if (metric.current[0] !== 'supply' && metric.current[0] !== 'rewards') return null;
+  const supply = metric.current[0] === 'supply';
+  const height = field(env.data, supply ? ['supply', 'through_height'] : ['rewards', 'height']);
+  return typeof height !== 'string' ? supply ? 'Through indexed tip' : 'Latest block' : (supply ? 'Through block ' : 'Block ') + height;
 }
 function historyValue(row: ObjectValue | undefined, metric: Metric) {
   if (metric.id === 'explicit_burn' || metric.id === 'gross_payout') {
@@ -176,15 +187,15 @@ export function selectionFor(route: string): Selection {
   return { area, metric, range, window, note, ...(range === 'custom' && custom ? { custom } : {}) };
 }
 export function rangeRequest(selection: Selection, now = Date.now()): RangeRequest {
-  const interval = selection.range === '24h' ? '1h' : '1d';
-  const step = interval === '1h' ? hour : day;
+  const step = selection.range === '24h' ? hour : day;
+  const interval = selection.metric.perBlock ? 'block' : step === hour ? '1h' : '1d';
   const to = selection.custom ? dateBound(selection.custom.to)! : Math.floor(now / step) * step + step;
   const n = selection.range === '24h' ? 24 : selection.range === 'all' || selection.range === 'custom' ? null : Number(selection.range.slice(0, -1));
   const from = selection.custom ? dateBound(selection.custom.from)! : n === null ? null : to - n * step;
-  const params = new URLSearchParams({ interval, page_size: '100' });
+  const params = new URLSearchParams({ interval, page_size: String(interval === 'block' ? MAX_BLOCK_POINTS : 100) });
   if (from !== null) {
-    params.set('from', interval === '1d' ? utcIso(from).slice(0, 10) : utcIso(from));
-    params.set('to', interval === '1d' ? utcIso(to).slice(0, 10) : utcIso(to));
+    params.set('from', step === day ? utcIso(from).slice(0, 10) : utcIso(from));
+    params.set('to', step === day ? utcIso(to).slice(0, 10) : utcIso(to));
   }
   return { route: '/' + selection.area + '/history?' + params, from, to: from === null ? null : to, interval };
 }
@@ -248,7 +259,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
     current?.abort();
     const own = current = new AbortController();
     const run = anySignal([signal, own.signal]);
-    live.classList.toggle('visually-hidden', refresh);
+    live.classList.toggle('visually-hidden', refresh && content.hasChildNodes());
     live.textContent = 'Loading…';
     content.setAttribute('aria-busy', 'true');
     if (!refresh) content.replaceChildren();
@@ -276,52 +287,72 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
   };
 }
 
-/** "Reward basis: 1/2 of coinbase payout." from a reported share basis, else ''. */
+/** Published rate series by the name the API gives them. */
+const rateNames: Readonly<Record<string, string>> = { 'EIA-EPM-5.3-US-industrial-monthly': 'the U.S. industrial average (EIA)' };
+/** "Counts 1/2 of the block payout." from a reported share basis, else ''. */
 function shareBasis(owner: ObjectValue | undefined): string {
   const share = record(owner?.reward_share);
   return owner?.reward_basis === 'native_coinbase_payout_share' && typeof share?.numerator === 'string' && typeof share.denominator === 'string'
-    ? 'Reward basis: ' + share.numerator + '/' + share.denominator + ' of coinbase payout.' : '';
+    ? 'Counts ' + share.numerator + '/' + share.denominator + ' of the block payout.' : '';
 }
+// What the estimate rests on, and anything wrong with it. The API has every field.
 function sourceStatus(env: Envelope): HTMLElement[] {
   const data = env.data;
   const assumptions = record(data.assumptions);
   const q = record(data.qualification);
-  const basis = assumptions?.reward_basis;
-  const provenance = [
-    q?.chain === 'qualified' ? 'Qualified chain observation.' : 'Chain qualification status not reported.',
-    q?.assumptions === 'measured' ? (q.hardware_freshness==='stale'?'Measured hardware input is stale.':'Measured hardware input.') : q?.assumptions === 'model' ? 'Declared hardware model; not measured Lotus fleet efficiency.' : 'Hardware verification status not reported or unavailable.',
-    q?.source_origin === 'bundled' ? 'Bundled verified baseline; not a live provider poll.' : q?.source_origin === 'persistent' ? 'Persistent source history.' : '',
-    q?.electricity === 'current' ? 'Electricity source current at last verification.' : q?.electricity === 'stale' ? 'Electricity source is stale.' : 'Electricity source freshness unverified or unavailable.',
-    q?.strict_eligible === false || q?.reference_eligible === false ? 'Reference is not qualified for strict consumers.' : '',
-    basis === 'native_coinbase_payout_share' ? shareBasis(assumptions) || 'Reward basis not reported.' : basis === 'verified_miner_reward' ? 'Uses verified miner reward.' : 'Reward basis not reported.',
-  ].filter(Boolean).join(' ');
-  const source = node('p', provenance);
-  source.className = 'analytics-source-line';
-  const rate = assumptions?.rate_source;
-  const effective = assumptions?.rate_effective_date;
-  if (typeof rate === 'string') source.append(document.createTextNode(' Electricity: ' + rate + (typeof effective === 'string' ? ' (effective ' + effective + ')' : '') + (assumptions?.rate_carried_forward===true?' — latest prior reported period.':'.')));
-  const metaRow = node('div');
-  metaRow.className = 'analytics-meta-row';
-  const observed = node('span', 'Observed ' + utc(data.observed_at) + ' · Through block ' + env.snapshot.height + '.');
-  observed.className = 'analytics-observed';
-  const methodApi = node('a', 'Versioned methodology API') as HTMLAnchorElement;
+  const rate = amount(assumptions?.usd_per_kwh), source = assumptions?.rate_source, month = assumptions?.rate_effective_date;
+  const line = node('p', [
+    rate === null ? 'No electricity price is available.'
+      : 'Electricity at $' + rate + ' per kWh' + (typeof source === 'string' ? ', ' + (rateNames[source] ?? source) : '') + (typeof month === 'string' ? ' for ' + month.slice(0, 7) : '') + '.',
+    q?.electricity === 'current' ? '' : q?.electricity === 'stale' ? 'That price is out of date.' : 'It is not known if that price is up to date.',
+    q?.assumptions === 'measured' ? 'Power use is measured' + (q.hardware_freshness === 'stale' ? ', but the measurement is out of date.' : '.') : q?.assumptions === 'model' ? 'Power use is assumed, not measured.' : 'Power use is not verified.',
+    assumptions?.reward_basis === 'verified_miner_reward' ? 'Counts what miners were paid.' : shareBasis(assumptions) || 'The reward it counts is not reported.',
+    q?.chain === 'qualified' ? '' : 'The chain data is not verified.',
+    'Block ' + env.snapshot.height + ', ' + utc(data.observed_at) + '.',
+  ].filter(Boolean).join(' ') + ' ');
+  line.className = 'analytics-source-line';
+  const methodApi = node('a', 'Method (API)') as HTMLAnchorElement;
   methodApi.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-  metaRow.append(observed, source, methodApi);
-  return [metaRow];
+  line.append(methodApi);
+  return [line];
 }
 let scrollChartIntoView = false;
 
-function currentCards(env: Envelope, area: Area, selection?: Selection, chartTarget?: HTMLElement) {
+// The overview's own tiles have hashrate, difficulty, block interval and height.
+// Supply stands for the gross issuance and the coinbase payout, which are the same
+// figure before burns; all three have charts on the statistics page.
+const overviewTitles: Readonly<Record<string, string>> = {
+  supply: 'Supply', transactions: 'Transactions', 'net-issuance': 'New coins', miner: 'To the miner', treasury: 'To the treasury',
+  'period-burns': 'Burned', burned: 'Burned in total', explicit_burn: 'Burned on purpose',
+};
+/** "1.474B XPI": large amounts read at a glance, the exact one is the title. */
+function glance(value: string, metric: Metric): string {
+  return metric.atoms && Math.abs(Number(value)) >= 1e6
+    ? new Intl.NumberFormat('en-US', { notation: 'compact', maximumSignificantDigits: 4 }).format(Number(value)) + ' ' + metricUnit(metric)
+    : numberWithUnit(value, metric);
+}
+function statsCards(env: Envelope): HTMLElement {
+  const grid = node('div');
+  grid.className = 'analytics-grid analytics-grid--stats';
+  const blocks = env.data.window_blocks;
+  for (const [id, title] of Object.entries(overviewTitles)) {
+    const metric = statsMetrics.find(m => m.id === id)!;
+    const value = currentValue(env, metric);
+    if (value === null && id === 'explicit_burn') continue; // the node does not report it yet
+    const detail = id === 'transactions' ? typeof blocks === 'string' && blocks !== '0' ? 'last ' + blocks + ' blocks' : ''
+      : id === 'explicit_burn' ? 'all blocks' : (moneyBlock(env, metric) ?? '').replace(/^Block/, 'block').replace(/^Through/, 'through').replace(/^Latest/, 'latest');
+    grid.append(card(title, value === null ? 'Unavailable' : glance(value, metric).replace(/ transactions?$/, ''), detail, routeFor('stats', id), value));
+  }
+  return grid;
+}
+function priceCards(env: Envelope, selection?: Selection, chartTarget?: HTMLElement) {
   const grid = node('div');
   grid.className = 'analytics-grid';
-  // Hashrate, difficulty and block interval are the overview's tiles, so this grid leaves them out.
-  const selectedMetrics = area === 'price' ? priceMetrics : statsMetrics.filter(m => ['transactions','supply','burned','issuance','net-issuance','period-burns','explicit_burn','gross_payout','miner','foundation'].includes(m.id));
-  for (const metric of selectedMetrics) {
+  for (const metric of priceMetrics) {
     const value = currentValue(env, metric);
-    const window = metric.context ?? (metric.current[0] === 'rewards' ? 'Latest block' : metric.current[0] === 'supply' ? 'Through indexed tip' : metric.id === 'difficulty' ? 'Indexed tip' : 'Current window');
     const isActive = selection?.metric.id === metric.id;
-    const item = card(metric.label, numberWithUnit(value, metric), area === 'price' ? metric.id === 'avu' ? '1 AVU = 1 kWh · View chart' : 'Estimate · View chart' : window + ' · View chart',
-      routeFor(area, metric.id, selection?.range, selection?.window, selection?.custom), value);
+    const item = card(metric.label, numberWithUnit(value, metric), metric.id === 'avu' ? '1 AVU = 1 kWh' : 'Estimate',
+      routeFor('price', metric.id, selection?.range, selection?.window, selection?.custom), value);
     if (selection && chartTarget) {
       if (isActive) item.setAttribute('aria-current', 'true');
       item.addEventListener('click', event => {
@@ -342,7 +373,7 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
   const price = panel(nativeTicker() + ' energy-spend reference');
   const stats = panel('Network metrics');
   const grid = node('div');
-  grid.className = 'analytics-grid';
+  grid.className = 'overview-mempool';
   const warning = node('p', networkNotice());
   warning.className = 'analytics-warning';
   price.section.insertBefore(warning, price.content);
@@ -352,7 +383,9 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
     const env = await new PinnedView(client, signal).get('/price');
     signal.throwIfAborted();
     warning.textContent = networkNotice(env);
-    return [currentCards(env, 'price'), ...sourceStatus(env), link('/price', 'View method, assumptions and charts')];
+    const [source] = sourceStatus(env);
+    source!.append(' · ', link('/price', 'How this is worked out'));
+    return [priceCards(env), source!];
   });
   const startStats = independent(stats.content, signal, async () => {
     const env = await new PinnedView(client, signal).get('/stats');
@@ -361,12 +394,12 @@ export function networkAnalytics(client: Client, signal: AbortSignal, onMempool?
     if (mempool) grid.prepend(mempoolOverviewCard(mempool));
     onMempool?.(mempool);
     onStats?.(env);
-    const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
-      ? env.data.window_blocks + '-block window'
-      : 'unpinned explorer (oracle disabled)';
-    return [node('p', 'Observed ' + utc(env.data.observed_at) + ' · Through block ' + env.snapshot.height + ' · ' + windowLabel + '.'), currentCards(env, 'stats'), link('/stats', 'View all network and accounting metrics')];
+    const note = node('p', 'Supply includes block rewards that cannot be spent yet. ');
+    note.className = 'analytics-source-line';
+    note.append(link('/stats', 'All statistics'));
+    return [statsCards(env), note];
   });
-  return { elements: [price.section, grid, stats.section], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
+  return { elements: [stats.section, price.section, grid], start: () => Promise.all([startPrice(), startStats()]).then(() => {}) };
 }
 
 // The range controls of a chart. A metric's own page (`ownPage`) has no metric
@@ -440,13 +473,14 @@ function chartOptions(selection: Selection, ownPage: boolean) {
   if (selection.note) controls.append(statusText(selection.note));
   return { controls, showDates };
 }
-// "2026-12-22 07:00 UTC" for hourly charts, "2026-12-22" for daily ones.
+// "2026-12-22 07:00 UTC" for a range of hours, "2026-12-22" for one of days.
 function rangeText(series: Series): string {
-  const at = (t: number) => series.interval === '1h' ? utcIso(t).slice(0, 16).replace('T', ' ') : utcIso(t).slice(0, 10);
-  return 'UTC range: ' + at(series.from) + ' to ' + at(series.to) + (series.interval === '1h' ? ' UTC' : '') + ' (end exclusive)';
+  const hours = series.interval === '1h' || series.from % day !== 0 || series.to % day !== 0;
+  const at = (t: number) => hours ? utcIso(t).slice(0, 16).replace('T', ' ') : utcIso(t).slice(0, 10);
+  return 'UTC range: ' + at(series.from) + ' to ' + at(series.to) + (hours ? ' UTC' : '') + ' (end exclusive)';
 }
 
-type Series = { points: Point[]; rows: Map<number, ObjectValue>; anchor: Envelope; from: number; to: number; interval: '1h' | '1d' };
+type Series = { points: ChartPoint[]; rows: ObjectValue[]; anchor: Envelope; from: number; to: number; interval: Interval; axis?: [number, number] };
 async function fetchSeries(client: Client, signal: AbortSignal, selection: Selection, now = Date.now()): Promise<Series> {
   const query = rangeRequest(selection, now);
   const pinned = new PinnedView(client, signal);
@@ -455,10 +489,10 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
   let env = await pinned.get(query.route);
   const first = env;
   const coverage = record(first.data.history_coverage);
-  const step = query.interval === '1h' ? hour : day;
+  const step = query.interval === '1d' ? day : hour;
   const from = dateBound(coverage?.from) ?? query.from;
   const to = dateBound(coverage?.to) ?? query.to;
-  if (from === null || to === null || from >= to || from % step !== 0 || to % step !== 0 || (to - from) / step > (query.interval === '1h' ? 168 : 366)) {
+  if (from === null || to === null || from >= to || from % step !== 0 || to % step !== 0 || to - from > (query.interval === '1h' ? 7 : 366) * day) {
     throw new Error('History range or coverage is not established.');
   }
   if ((query.from !== null && from !== query.from) || (query.to !== null && to !== query.to)) throw new Error('History response changed the requested range.');
@@ -470,7 +504,7 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     if (JSON.stringify(env.data.history_coverage) !== JSON.stringify(first.data.history_coverage) ||
       env.data.dataset_revision !== first.data.dataset_revision || env.data.history_revision !== first.data.history_revision) throw new ApiError(409, 'stale_snapshot', 'History revision changed.');
     rows.push(...env.data.items.map(object));
-    if (rows.length > 366) throw new Error('History row bound exceeded.');
+    if (rows.length > (query.interval === 'block' ? MAX_BLOCK_POINTS : 366)) throw new Error('History row bound exceeded.');
     const cursor = env.data.next_cursor;
     if (cursor === null && env.data.exhausted === true) break;
     if (typeof cursor !== 'string' || env.data.exhausted !== false || env.data.items.length===0 || seen.has(cursor)) throw new Error('Invalid history continuation.');
@@ -479,13 +513,15 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
     url.searchParams.set('cursor', cursor);
     env = await pinned.get(url.pathname + url.search);
   }
+  const series = { rows, anchor: first, from, to, interval: query.interval };
+  if (query.interval === 'block') return { ...series, ...blockSeries(rows, selection.metric, from, to, coverage?.timestamp_from, now) };
   const byTime = new Map<number, ObjectValue>();
   for (const row of rows) {
     const time = dateBound(row.bucket_start);
     if (time === null || time < from || time >= to || time % step !== 0 || byTime.has(time)) throw new Error('Invalid or duplicated history bucket.');
     byTime.set(time, row);
   }
-  const points: Point[] = [];
+  const points: ChartPoint[] = [];
   for (let time = from; time < to; time += step) {
     const row = byTime.get(time);
     const value = historyValue(row, selection.metric);
@@ -499,9 +535,43 @@ async function fetchSeries(client: Client, signal: AbortSignal, selection: Selec
       hardware !== null ? 'Hardware: ' + hardware + ' J per billion Lotus trials' + (row.energy_assumption_status==='scenario'?' · declared scenario':row.energy_assumption_status==='measured'?' · measured device':'') + '.' : 'Hardware input unavailable.',
       basis === 'native_coinbase_payout_share' ? shareBasis(row) : basis === 'verified_miner_reward' ? 'Verified miner reward basis.' : '',
     ].filter(Boolean).join(' ') : '';
-    points.push({ time, value, status, provisional, provenance });
+    const label = step === hour ? utcIso(time).slice(0, 16).replace('T', ' ') + ' UTC' : utcIso(time).slice(0, 10);
+    points.push({ key: label, label, tick: step === hour ? label.slice(11, 16) : label.slice(5), value, status, provisional, provenance });
   }
-  return { points, rows: byTime, anchor: first, from, to, interval: query.interval };
+  return { ...series, points };
+}
+// The blocks of a range at their own times, in time order: timestamps can go
+// backwards from one block to the next. The axis leaves out the time before the
+// chain's first block and after now.
+function blockSeries(rows: ObjectValue[], metric: Metric, from: number, to: number, chainStart: unknown, now: number): { points: ChartPoint[]; axis: [number, number] } {
+  const timed = rows.map(row => ({ row, time: Number(row.time) * 1000 })).sort((a, b) => a.time - b.time || Number(a.row.through_height) - Number(b.row.through_height));
+  if (timed.some(p => p.time < from || p.time >= to)) throw new Error('Block outside the requested range.');
+  const start = typeof chainStart === 'string' ? Math.max(from, Number(chainStart) * 1000) : from;
+  const end = Math.max(Math.min(to, now), timed.at(-1)?.time ?? 0);
+  const points = timed.map(({ row, time }): ChartPoint => {
+    const height = String(row.through_height), at = blockTimeText(String(row.time));
+    return {
+      key: row.from_height === height ? height : String(row.from_height) + ' to ' + height, path: '/block/' + height,
+      label: 'Block ' + height + ' · ' + at.replace(/:\d\d UTC$/, ' UTC'), tick: '', value: historyValue(row, metric), status: at.replace(/ UTC$/, ''),
+      provisional: false, provenance: '', detail: metric === blockIssuance ? payoutText(row) : '', at: end > start ? (time - start) / (end - start) : 1,
+    };
+  });
+  return { points, axis: [start, end] };
+}
+// Who a point's blocks paid, where every one's split is known.
+function payoutText(row: ObjectValue): string {
+  const miner = amount(row.avg_miner_atoms, true), treasury = amount(row.avg_treasury_atoms, true);
+  return miner === null || treasury === null ? '' : 'miner ' + glance(miner, blockIssuance) + ', treasury ' + glance(treasury, blockIssuance);
+}
+// What a point of a per-block chart stands for, in one or two sentences.
+function pointText(metric: Metric, rows: ObjectValue[]): string {
+  const size = Number(rows.at(-1)?.block_count);
+  if (!size) return '';
+  const each = size === 1 ? 'Each point is one block, at that block’s time' : 'Each point covers ' + size + ' blocks in a row, at the time of the last one';
+  const value = metric.id === 'hashrate' ? 'Hashrate is the work of the day of blocks up to that time, divided by the time they took.' + (rows.some(row => row.hashrate_hs === null) ? ' Blocks without a full day before them have no estimate.' : '')
+    : metric.id === 'interval' ? (size === 1 ? 'The interval is the time since the block before it.' : 'The interval is their average.')
+      : size === 1 ? '' : metric === blockIssuance ? 'The issuance is their average.' : 'The difficulty is their average.';
+  return (each + '. ' + value).trim();
 }
 
 const svgNs = 'http://www.w3.org/2000/svg';
@@ -510,32 +580,50 @@ function svgPart(tag: string, attrs: Record<string, string | number>) {
   for (const [name, value] of Object.entries(attrs)) el.setAttribute(name, String(value));
   return el;
 }
-function bucketLabel(point: Point, interval: Series['interval']) {
-  return interval === '1h' ? utcIso(point.time).slice(0, 16).replace('T', ' ') + ' UTC' : utcIso(point.time).slice(0, 10);
-}
 // One plotted value. `key` heads its table row (linked to `path`), `label`
-// names it in the readout and `tick` is its short axis label.
-type ChartPoint = { key: string; path?: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string };
+// names it in the readout and `tick` is its short axis label. `at` places it on a
+// time axis, from 0 to 1; without it the points are evenly spaced. `detail` follows
+// the value in the readout.
+type ChartPoint = { key: string; path?: string; label: string; tick: string; value: string | null; status: string; provisional: boolean; provenance: string; at?: number; detail?: string };
+// `fit` sets the value axis around the data instead of from zero.
 type ChartSpec = {
   name: string; unit: string; keyHeader: string; valueHeader: string; statusHeader: string; inspect: string; empty: string;
   text: (value: string) => string; cell?: (value: string) => string; axis: (n: number, max: number) => string;
-  bars?: boolean; reference?: number;
+  bars?: boolean; reference?: number; ticks?: string[]; fit?: boolean;
 };
-function metricSpec(metric: Metric, interval: Series['interval']): ChartSpec {
+function metricSpec(metric: Metric, { interval, axis }: Series): ChartSpec {
   const unit = metricUnit(metric);
+  const perBlock = interval === 'block';
   return {
-    name: metric.label, unit, keyHeader: interval === '1h' ? 'Hour' : 'Date', valueHeader: 'Value', statusHeader: 'Status', inspect: 'Inspect chart point',
+    name: metric.label, unit, keyHeader: perBlock ? 'Block' : interval === '1h' ? 'Hour' : 'Date', valueHeader: 'Value', statusHeader: perBlock ? 'Time (UTC)' : 'Status', inspect: 'Inspect chart point',
     empty: 'No available ' + metric.label.toLowerCase() + ' observations in this range.',
     text: value => numberWithUnit(value, metric),
     axis: (n, max) => unit === 'H/s' ? hashrateText(String(n), hashrateStep(max)) : unit === 's' ? durationText(n) : significant(String(n)),
+    ...(axis ? { ticks: axisTicks(...axis) } : {}),
+    // Issuance moves a little from block to block, which an axis from zero hides.
+    ...(metric === blockIssuance ? { fit: true, axis: (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 }).format(n) } : {}),
   };
 }
-function seriesPoints(series: Series): ChartPoint[] {
-  return series.points.map(p => {
-    const label = bucketLabel(p, series.interval);
-    const tick = series.interval === '1h' ? utcIso(p.time).slice(11, 16) : utcIso(p.time).slice(5, 10);
-    return { key: label, label, tick, value: p.value, status: p.status, provisional: p.provisional, provenance: p.provenance };
-  });
+/** The labels at the start, middle and end of a time axis. */
+function axisTicks(start: number, end: number): string[] {
+  return [start, (start + end) / 2, end].map(t => end - start <= 2 * day ? utcIso(t).slice(11, 16) : utcIso(t).slice(5, 10));
+}
+/**
+ * Round limits just outside `low` and `high`, an even number of round steps apart
+ * so that the middle is round too. A single value gets steps of about 1% of it.
+ */
+export function fitAxis(low: number, high: number): [number, number] {
+  const rough = high > low ? (high - low) / 4 : high / 100 || 1;
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = [1, 2, 5, 10].find(m => m * power >= rough * (1 - 1e-9))! * power;
+  let from = Math.max(0, Math.ceil(low / step) - 1);
+  let to = Math.floor(high / step) + 1;
+  // An odd count gets one more step on the side with less room.
+  if ((to - from) % 2) {
+    if (from > 0 && low - from * step < to * step - high) from--;
+    else to++;
+  }
+  return [Number((from * step).toPrecision(12)), Number((to * step).toPrecision(12))];
 }
 // Every value of a chart, newest first: the readable value, then the exact one
 // where the readable one is rounded or in other units.
@@ -588,16 +676,16 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
     root.append(node('p', spec.empty));
     return root;
   }
-  const min = Math.min(0, ...valid);
+  const lowest = Math.min(0, ...valid);
   const highest = Math.max(0, ...valid, spec.reference ?? 0);
-  const max = highest === min ? min + 1 : highest;
+  const [min, max] = spec.fit ? fitAxis(Math.min(...valid), Math.max(...valid)) : [lowest, highest === lowest ? lowest + 1 : highest];
   const span = max - min;
   const width = 600, height = 180;
   const n = points.length;
   // Bars keep a margin of half a bar so the outermost ones are not clipped.
   const barWidth = spec.bars ? Math.min(48, (width - 12) / n * 0.72) : 0;
   const pad = spec.bars ? Math.max(6, barWidth / 2 + 1) : 6;
-  const x = (i: number) => n === 1 && spec.bars ? width / 2 : pad + i / Math.max(1, n - 1) * (width - 2 * pad);
+  const x = (i: number) => n === 1 && spec.bars ? width / 2 : pad + (points[i]!.at ?? i / Math.max(1, n - 1)) * (width - 2 * pad);
   const y = (v: number) => height - 6 - (v - min) / span * (height - 12);
   const plot = svgPart('svg', { viewBox: '0 0 ' + width + ' ' + height, role: 'img', 'aria-hidden': 'true', preserveAspectRatio: 'none' });
   for (const v of [min, (min + max) / 2, max]) plot.append(svgPart('line', { x1: 0, x2: width, y1: y(v), y2: y(v), class: 'analytics-gridline' }));
@@ -612,7 +700,8 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
     // One line from each known point straight to the next, across empty buckets.
     const path = known.map((i, k) => (k ? ' L ' : 'M ') + x(i) + ' ' + y(Number(points[i]!.value))).join('');
     plot.append(svgPart('path', { d: path, class: 'analytics-series-line' }));
-    points.forEach((p, i) => {
+    // Dots closer together than their own size would only thicken the line.
+    if (known.length <= 180) points.forEach((p, i) => {
       if (p.value === null || !Number.isFinite(Number(p.value))) return;
       // A round-capped stroke of no length: a circle however the plot is stretched.
       const dot = (name: string) => plot.append(svgPart('path', { d: 'M ' + x(i) + ' ' + y(Number(p.value)) + ' h .001', class: name }));
@@ -634,7 +723,8 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
   for (const v of [max, (max + min) / 2, min]) axis.append(node('span', spec.axis(v, scale)));
   const dates = node('div');
   dates.className = 'analytics-axis-dates';
-  for (const i of new Set([0, Math.floor((n - 1) / 2), n - 1])) dates.append(node('span', points[i]!.tick));
+  const ticks = spec.ticks ?? [...new Set([0, Math.floor((n - 1) / 2), n - 1])].map(i => points[i]!.tick);
+  for (const tick of ticks) dates.append(node('span', tick));
   // Pointer, touch and arrow keys select the nearest point with a value; a
   // popup at the point shows its time and value.
   const area = node('div');
@@ -653,29 +743,25 @@ function plotChart(points: ChartPoint[], spec: ChartSpec) {
   function select(i: number) {
     current = i;
     const point = points[i]!;
-    const exact = point.value + (spec.unit ? ' ' + spec.unit : '');
-    popup.textContent = point.label + ' · ' + spec.text(point.value!);
+    const exact = point.value + (spec.unit ? ' ' + spec.unit : ''), detail = point.detail ? ' · ' + point.detail : '';
+    popup.textContent = point.label + ' · ' + spec.text(point.value!) + detail;
     popup.title = exact;
     const left = x(i) / width * 100;
+    // Shifted back by the same share of its own width, the popup stays inside
+    // the plot at every point and every window width.
     popup.style.left = left + '%';
+    popup.style.setProperty('--shift', -left + '%');
     const top = y(Number(point.value)) / height * 100;
     popup.style.top = top + '%';
     popup.dataset.below = String(top < 30);
-    popup.dataset.align = left < 20 ? 'start' : left > 80 ? 'end' : 'center';
     area.setAttribute('aria-valuenow', String(i));
-    area.setAttribute('aria-valuetext', point.label + ' · ' + exact + ' · ' + point.status);
+    area.setAttribute('aria-valuetext', point.label + ' · ' + exact + detail + ' · ' + point.status);
     cursor.setAttribute('x1', String(x(i)));
     cursor.setAttribute('x2', String(x(i)));
   }
   function show(visible: boolean) {
     popup.hidden = !visible;
     cursor.setAttribute('visibility', visible ? 'visible' : 'hidden');
-    // With layout, keep the whole popup inside the plot.
-    const w = area.clientWidth, pw = popup.offsetWidth;
-    if (visible && w > 0 && pw > 0) {
-      popup.style.left = Math.min(Math.max(x(current) / width * w, pw / 2), Math.max(pw / 2, w - pw / 2)) + 'px';
-      popup.dataset.align = 'center';
-    }
   }
   function nearest(clientX: number): number {
     const box = plot.getBoundingClientRect();
@@ -777,7 +863,7 @@ export function blockCharts(blocks: ObjectValue[]): HTMLElement[] {
 export async function lastDayActivity(client: Client, signal: AbortSignal): Promise<{ blocks: bigint; transactions: bigint }> {
   const series = await fetchSeries(client, signal, selectionFor('/stats?metric=blocks&range=24h'));
   let blocks = 0n, transactions = 0n;
-  for (const row of series.rows.values()) {
+  for (const row of series.rows) {
     const count = amount(row.block_count), txs = amount(row.non_coinbase_tx_count);
     if (count === null || txs === null || count.includes('.') || txs.includes('.')) throw new Error('Invalid history bucket counts.');
     blocks += BigInt(count);
@@ -799,7 +885,8 @@ function fact(label: string, value: string) {
 
 // One metric's chart over a range, with its range controls. On its own page
 // (`ownPage`) every value follows in a table; elsewhere the title links there.
-function historyPanel(initial: Selection, client: Client, signal: AbortSignal, ownPage: boolean, onLoad?: (env: Envelope) => void) {
+// A chart that follows another's range (`follows`) has no controls of its own.
+function historyPanel(initial: Selection, client: Client, signal: AbortSignal, { ownPage = false, follows = false, onLoad }: { ownPage?: boolean; follows?: boolean; onLoad?: (env: Envelope) => void } = {}) {
   let selection = initial;
   const { section, content } = panel('');
   const title = section.querySelector('h3')!;
@@ -819,8 +906,9 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, o
       scrollChartIntoView = false;
       queueMicrotask(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     }
-    const points = seriesPoints(series), spec = metricSpec(shown.metric, series.interval);
-    return [metaRow, plotChart(points, spec), ...(ownPage ? [valueTable(points, spec)] : [])];
+    if (series.interval === 'block') metaRow.append(node('span', pointText(shown.metric, series.rows)));
+    const spec = metricSpec(shown.metric, series);
+    return [metaRow, plotChart(series.points, spec), ...(ownPage ? [valueTable(series.points, spec)] : [])];
   });
   const label = () => {
     const name = selection.metric.label + ' history';
@@ -829,11 +917,11 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, o
     else title.replaceChildren(chartLink(chartRoute(selection.area, selection.metric.id, selection.range, selection.window, selection.custom), name));
   };
   label();
-  section.insertBefore(options.controls, content);
+  if (!follows) section.insertBefore(options.controls, content);
   return {
     section,
     start: () => startHistory(),
-    show(chosen: Selection) {
+    show(chosen: Selection): Promise<void> {
       selection = chosen;
       label();
       const replaced = chartOptions(selection, ownPage);
@@ -847,9 +935,29 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, o
           : Array.from(replaced.controls.querySelectorAll<HTMLElement>(focused.tagName)).find(el => el.textContent === focused.textContent);
         same?.focus();
       }
-      void startHistory(true);
+      return startHistory(true);
     },
   };
+}
+
+/** A metric's current value, with its name above and what it counts below. */
+function headline(env: Envelope, metric: Metric): HTMLElement {
+  const value = currentValue(env, metric);
+  const hero = node('div');
+  hero.className = 'analytics-hero';
+  const heroLabel = node('span', metric.now ?? metric.label);
+  heroLabel.className = 'analytics-hero-label';
+  const heroValue = node('strong', numberWithUnit(value, metric));
+  heroValue.className = 'analytics-hero-value';
+  if (value !== null) heroValue.title = value;
+  hero.append(heroLabel, heroValue);
+  const about = [metric.context ?? moneyBlock(env, metric), metric.note].filter(Boolean);
+  if (about.length) {
+    const context = node('span', about.join('. ') + '.');
+    context.className = 'analytics-hero-context';
+    hero.append(context);
+  }
+  return hero;
 }
 
 /**
@@ -858,66 +966,65 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, o
  * are, without rebuilding the page. It returns false for a route it cannot
  * show, which the caller then loads from scratch.
  */
-export function analyticsDetail(route: string, client: Client, signal: AbortSignal, technical: Technical) {
+export function analyticsDetail(route: string, client: Client, signal: AbortSignal) {
   let selection = selectionFor(route);
   const current = panel(selection.area === 'price' ? 'Current energy-spend reference' : 'Current network statistics');
-  const history = historyPanel(selection, client, signal, false);
+  const history = historyPanel(selection, client, signal);
+  // Under the running total of issuance: what each block of the same range added.
+  // It loads after the first chart, as the server answers only a few statistics
+  // reads at a time.
+  const withBlocks = () => selection.metric.id === 'issuance';
+  const ofBlocks = () => ({ ...selection, metric: blockIssuance });
+  const blocks = historyPanel(ofBlocks(), client, signal, { follows: true });
+  const showBlocks = async () => { if (withBlocks() && !signal.aborted) await blocks.show(ofBlocks()); };
+  const latestBlock = node('div');
+  blocks.section.querySelector('h3')!.after(latestBlock);
   // Only the price area carries an intro: its reference-only notice.
   const intro = selection.area === 'price' ? node('p', networkNotice()) : null;
   if (intro) intro.className = 'analytics-warning';
+  // Under the chart: how the price is worked out, and a link to the exact figures.
+  const footer = node(selection.area === 'price' ? 'section' : 'div'), raw = node('a', 'Raw data') as HTMLAnchorElement;
+  footer.className = 'analytics-footer';
+  if (selection.area === 'price') {
+    footer.append(node('h3', 'How this is worked out'), node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
+  }
+  footer.append(raw);
+  const currentPath = () => '/' + selection.area + (selection.window ? '?window_blocks=' + selection.window : '');
+  const linkRaw = () => { raw.href = networkBase() + '/api/v1/explorer' + currentPath(); };
+  linkRaw();
   // Keep controls present and preserve current route even if an independent request fails.
   current.content.append(statusText('Loading…'));
   const startCurrent = independent(current.content, signal, async run => {
     const shown = selection;
-    const query = shown.window ? '?window_blocks=' + shown.window : '';
-    const env = await new PinnedView(client, run).get('/' + shown.area + query);
+    const env = await new PinnedView(client, run).get(currentPath());
     if (intro) intro.textContent = networkNotice(env);
-    const value = currentValue(env, shown.metric);
-    const hero = node('div');
-    hero.className = 'analytics-hero';
-    const heroLabel = node('span', shown.metric.label);
-    heroLabel.className = 'analytics-hero-label';
-    const heroValue = node('strong', numberWithUnit(value, shown.metric));
-    heroValue.className = 'analytics-hero-value';
-    if (value !== null) heroValue.title = value;
-    hero.append(heroLabel, heroValue);
-    if (shown.metric.context) {
-      const context = node('span', shown.metric.context + '.');
-      context.className = 'analytics-hero-context';
-      hero.append(context);
-    }
-    const details = node('section');
-    details.append(node('h4', shown.area === 'price' ? 'Method, assumptions and exact inputs' : 'Technical details and exact amounts'));
-    if (shown.area === 'price') details.append(node('p', `Expected complete nonce trials ÷ 1 billion × the applicable joules per billion trials gives estimated energy in joules. Divide by 3,600,000 for kWh, and by qualified ${nativeTicker()} reward or gross coinbase payout for AVU/${nativeTicker()}. Applying the corresponding dated USD/kWh rate gives the USD reference. A gross payout is not a measured miner reward; neither estimate is a market price.`));
-    details.append(technical(env.data), node('h4', 'Canonical snapshot'), technical(env.snapshot), node('h4', 'Index coverage'), technical(env.coverage));
+    latestBlock.replaceChildren(headline(env, blockIssuance));
     const windowLabel = typeof env.data.window_blocks === 'string' && env.data.window_blocks !== '0'
       ? env.data.window_blocks + '-block window'
       : 'unpinned explorer (oracle disabled)';
     let summary: HTMLElement[];
-    if (shown.area === 'price') summary = [...sourceStatus(env), currentCards(env, shown.area, shown, history.section)];
+    if (shown.area === 'price') summary = [...sourceStatus(env), priceCards(env, shown, history.section)];
     else {
       const facts = node('div');
       facts.className = 'analytics-grid analytics-facts';
       facts.append(fact('Observed', utc(env.data.observed_at)), fact('Through block', env.snapshot.height), fact('Window', windowLabel));
       summary = [facts];
     }
-    if (shown.area === 'price') {
-      const method = node('a', 'Versioned methodology API') as HTMLAnchorElement;
-      method.href = networkBase() + '/api/v1/explorer/oracle/methodology';
-      details.append(method);
-    }
-    return [hero, ...summary, details];
+    return [headline(env, shown.metric), ...summary];
   });
   return {
-    elements: [...(intro ? [intro] : []), current.section, history.section],
-    start: () => Promise.all([startCurrent(), history.start()]).then(() => {}),
+    get elements() { return [...(intro ? [intro] : []), current.section, history.section, ...(withBlocks() ? [blocks.section] : []), footer]; },
+    start: () => Promise.all([startCurrent(), history.start().then(showBlocks)]).then(() => {}),
     navigate(next: string): boolean {
       const chosen = selectionFor(next);
       if (signal.aborted || chosen.area !== selection.area) return false;
       const currentChanged = chosen.metric.id !== selection.metric.id || chosen.window !== selection.window;
       selection = chosen;
+      linkRaw();
       if (currentChanged) void startCurrent(true);
-      history.show(chosen);
+      if (withBlocks()) history.section.after(blocks.section);
+      else blocks.section.remove();
+      void history.show(chosen).then(() => { if (chosen === selection) return showBlocks(); });
       return true;
     },
   };
@@ -1010,14 +1117,14 @@ export function chartDetail(route: string, client: Client, signal: AbortSignal) 
   const initial = selectionFor(route);
   const notice = node('p', networkNotice());
   notice.className = 'analytics-warning';
-  const history = historyPanel(initial, client, signal, true, env => { notice.textContent = networkNotice(env); });
+  const history = historyPanel(initial, client, signal, { ownPage: true, onLoad: env => { notice.textContent = networkNotice(env); } });
   return {
     elements: [...(initial.area === 'price' ? [notice] : []), history.section],
     start: () => history.start(),
     navigate(next: string): boolean {
       const chosen = selectionFor(next);
       if (signal.aborted || chosen.metric !== initial.metric) return false;
-      history.show(chosen);
+      void history.show(chosen);
       return true;
     },
   };

@@ -1,8 +1,10 @@
 // Isolated component regression: the actual LiveWallet mounts while an account
 // opening action owns the busy flag. No network, funds, or real wallet material.
 import assert from 'node:assert/strict';
-import { resolve } from 'node:path';
-import { createServer } from 'vite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { startVite } from './vite-server.mjs';
 import { chromium } from 'playwright';
 
 const syntheticWallet = {
@@ -23,7 +25,8 @@ const syntheticWallet = {
     `;
     if (id !== '\0synthetic-wallet') return;
     return `
-      export const paymentChain = {};
+      import { mainnetPaymentChain } from '/src/payment-chain.js';
+      export const paymentChain = mainnetPaymentChain();
       export async function openVaseWallet() {
         window.opens++;
         return {
@@ -41,17 +44,22 @@ const syntheticWallet = {
     });
   },
 };
-const server=await createServer({
-  configFile:resolve('vite.live.config.js'),
+// The browser cannot load the wallet's CommonJS packages until Vite has bundled them. That goes
+// in a folder of this test's own.
+const cacheDir=await mkdtemp(join(tmpdir(),'vase-account-opening-'));
+const server=await startVite({
+  cacheDir,
+  optimizeDeps:{noDiscovery:false,entries:['src/LiveWallet.vue']},
   plugins:[syntheticWallet],
-  optimizeDeps:{include:['vue']},
-  server:{host:'127.0.0.1',port:0},
+  server:{ middlewareMode:false, host:'127.0.0.1', port:0 },
 });
 await server.listen();
 const browser=await chromium.launch({executablePath:process.env.VASE_CHROMIUM_PATH||undefined});
 try {
   const page=await browser.newPage();
   const {port}=server.httpServer.address();
+  // The wallet asks its usual address for prices, where another test's server may be counting requests.
+  await page.route(url=>url.port!==String(port),route=>route.abort());
   await page.goto(`http://127.0.0.1:${port}/account-opening-regression`);
   const receive=page.getByRole('button',{name:'Receive',exact:true});
   await receive.waitFor();
@@ -70,4 +78,5 @@ try {
 } finally {
   await browser.close();
   await server.close();
+  await rm(cacheDir,{recursive:true,force:true});
 }

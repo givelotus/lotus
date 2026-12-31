@@ -509,11 +509,14 @@ const footerColumns = computed(() => [
 }
 
 .footer-locale {
-  display: grid;
-  gap: .35rem;
-  margin-block-start: 1rem;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .6rem;
   max-inline-size: 100%;
 }
+/* At 200% text the menu's own minimum is wider than a phone. */
+.footer-locale :deep(.lotus-select__trigger) { min-inline-size: min(11rem, 100%); max-inline-size: 100%; }
 
 .footer-locale-label {
   font-size: .85rem;

@@ -37,8 +37,13 @@ async function mount(page, kind, config = {}) {
     const { fromRpc, toRpc } = await import('/wallet/lib/amount.js');
     const { bytesToHex, taggedBlake3 } = await import('/wallet/lib/mining-hashes.js');
     const { decodeTyped, encode } = await import('/wallet/lib/xpiaddr.js');
+    const { lotusRpcHashOrder } = await import('/wallet/lib/lotus-rpc-hash.js');
     const { MessagesView } = await import('/wallet/views/messages.js');
     const { MiningView } = await import('/wallet/views/mining.js');
+    const { RpcError } = await import('/wallet/lib/rpc.js');
+    const folders = ['.', '/node/data', '/node/data/wallets', '/safe'];
+    const files = new Set(['/safe/taken.dat', '/node/data/wallets/savings/.walletlock']);
+    const onDisk = (path) => files.has(path) || folders.includes(path.replace(/\/\.?$/, ''));
     window.calls = [];
     window.workerStarts = 0; window.workerStops = 0;
     if (config.fakeWorker) {
@@ -54,9 +59,11 @@ async function mount(page, kind, config = {}) {
     const discovered = new ChainConfig(discovery);
     const profile = config.disableGpu ? { ...discovered, mining: { supported: false, reason: 'GPU mining is unavailable for this configuration.' } }
       : config.pow ? { ...discovered, mining: { supported: true, descriptor: config.pow } } : discovered;
-    const state = { wallets: config.loaded ?? [], wallet: kind === 'receive' || kind === 'send' || kind === 'mining' || (kind === 'messages' && !config.noWallet) ? '' : null, net: { networkactive: true }, profile };
+    const state = { wallets: config.loaded ?? [], wallet: kind === 'wallets' && config.selected !== undefined ? config.selected : kind === 'receive' || kind === 'send' || kind === 'mining' || (kind === 'messages' && !config.noWallet) ? '' : null, net: { networkactive: true }, profile };
     const txid = config.txid ?? 'aa'.repeat(32);
     const changeRoot = '44'.repeat(32);
+    // The node writes branch roots in its RPC hash order; the wire has them raw.
+    const rpcRoot = (root) => lotusRpcHashOrder(profile) === 'digest' ? root : root.match(/../g).reverse().join('');
     let templateOutputs;
     let finalized;
     const nativePolicy = (address) => {
@@ -118,11 +125,11 @@ async function mount(page, kind, config = {}) {
         }
         if (method === 'decodepsbt') return {
           chain_id: profile.network.chainid,
-          tx: { version: 7, txid, vout: templateOutputs },
+          tx: { version: 7, txid, vout: templateOutputs.map((out) => ({ ...out, branches: out.branches.map(rpcRoot) })) },
         };
         if (method === 'getaddressinfo' && kind === 'send') {
           const address = encode(profile.address.nativeHrp, new Uint8Array(32).fill(0x44));
-          return { native: true, root: changeRoot, known_policy: true, ismine: params[0] === address && !config.foreignChange, spendable: false, ischange: false };
+          return { native: true, root: rpcRoot(changeRoot), known_policy: true, ismine: params[0] === address && !config.foreignChange, spendable: false, ischange: false };
         }
         if (method === 'walletprocesspsbt') return { psbt: 'signed-psbt', complete: !config.incomplete };
         if (method === 'finalizepsbt') {
@@ -153,7 +160,7 @@ async function mount(page, kind, config = {}) {
         if (method === 'getbestblockhash') return 'ab'.repeat(32);
         if (method === 'getblockchaininfo') return { chain: config.actualChain ?? config.chain ?? 'regtest' };
         if (method === 'generatetoaddress') return Array.from({ length: params[0] }, () => 'ab'.repeat(32));
-        if (method === 'getwalletinfo') return config.locked ? { unlocked_until: 0 } : {};
+        if (method === 'getwalletinfo') return config.locked || window.calls.some((c) => c.method === 'encryptwallet') ? { unlocked_until: 0 } : {};
         if (method === 'signmessage') return compactSignature;
         if (method === 'verifymessage') return config.verify !== false;
         if (method === 'listwalletdir') {
@@ -166,6 +173,13 @@ async function mount(page, kind, config = {}) {
           state.wallets = [...state.wallets, params[0]];
           return { name: params[0] };
         }
+        if (method === 'getrpcinfo') return { logpath: '/node/data/debug.log' };
+        if (method === 'backupwallet') { files.add(params[0]); return null; }
+        if (method === 'encryptwallet') return 'wallet encrypted';
+        if (method === 'restorewallet' && !onDisk(params[1])) throw new RpcError(-8, 'Backup file does not exist', method);
+        if (method === 'restorewallet' && params[0].length > 255) throw new RpcError(-1, `filesystem error: cannot remove all: File name too long [/node/data/wallets/${params[0]}]`, method);
+        if (method === 'restorewallet') { state.wallets = [...state.wallets, params[0]]; return { name: params[0] }; }
+        if (method === 'unloadwallet') { state.wallets = state.wallets.filter((w) => w !== params[0]); return {}; }
         if (method === 'setnetworkactive') state.net = { ...state.net, networkactive: params[0] };
       } },
     };
@@ -187,9 +201,66 @@ test('create default wallet passes empty name and selects it', async ({ page }) 
   await mount(page, 'wallets');
   await page.getByRole('button', { name: 'Create default wallet', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.selected)).toBe('');
-  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'createwallet').params)).toEqual(['']);
+  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'createwallet').params)).toEqual(['', false, false, '', false, false, true]);
   expect(await page.evaluate(() => window.refreshed)).toBe(1);
   await expect(page.getByRole('button', { name: 'Create default wallet', exact: true })).toHaveCount(0);
+});
+
+test('only a wallet opened here changes what the node loads at startup', async ({ page }) => {
+  await mount(page, 'wallets', { loaded: ['theirs'], disk: ['theirs', 'mine'] });
+  page.on('dialog', (dialog) => dialog.accept());
+  const calls = (method) => page.evaluate((m) => window.calls.filter((c) => c.method === m).map((c) => c.params), method);
+  await page.getByRole('button', { name: 'Open', exact: true }).click();
+  await expect.poll(() => calls('loadwallet')).toEqual([['mine', true]]);
+  for (const name of ['theirs', 'mine']) {
+    await page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('listitem').filter({ hasText: name }).getByRole('button', { name: 'Close', exact: true })).toHaveCount(0);
+  }
+  expect(await calls('unloadwallet')).toEqual([['theirs'], ['mine', false]]);
+});
+
+test('backup, encryption and restore use the node and keep no passphrase', async ({ page }) => {
+  await mount(page, 'wallets', { loaded: ['savings'], selected: 'savings' });
+  page.on('dialog', (dialog) => dialog.accept());
+  const call = (method) => page.evaluate((m) => window.calls.find((c) => c.method === m), method);
+  const path = page.getByLabel("Backup file on the node's computer");
+  await expect(path).toHaveValue(/^\/node\/data\/ecash-regtest-savings-backup-[\d-]+\.dat$/);
+  const submit = page.getByRole('button', { name: 'Back up wallet' });
+  for (const [typed, why] of [['/node/data/wallets', /wallets folder/], ['/safe/taken.dat', /already exists/]]) {
+    await path.fill(typed);
+    await submit.click();
+    await expect(page.getByRole('alert')).toContainText(why);
+  }
+  expect(await call('backupwallet')).toBeUndefined();
+  await page.getByRole('button', { name: 'Use it' }).click();
+  await expect(path).toHaveValue(/^\/safe\/ecash-regtest-savings-backup-[\d-]+\.dat$/);
+  await path.fill('/safe');
+  await submit.click();
+  await expect(page.getByText(/^Backup saved: \/safe\/ecash-regtest-savings-backup-[\d-]+\.dat$/)).toBeVisible();
+  await page.evaluate(() => { window.calls = []; });
+  await path.fill('/safe/one.dat');
+  await page.getByRole('button', { name: 'Back up wallet' }).click();
+  await expect(page.getByText('Backup saved: /safe/one.dat')).toBeVisible();
+  expect(await call('backupwallet')).toEqual({ method: 'backupwallet', params: ['/safe/one.dat'], wallet: 'savings' });
+
+  await page.getByLabel('New passphrase', { exact: true }).fill('correct horse');
+  await page.getByLabel('Repeat new passphrase').fill('wrong');
+  await page.getByRole('button', { name: 'Encrypt wallet' }).click();
+  await expect(page.getByText('The passphrases do not match.')).toBeVisible();
+  expect(await call('encryptwallet')).toBeUndefined();
+  await page.getByLabel('Repeat new passphrase').fill('correct horse');
+  await page.getByRole('button', { name: 'Encrypt wallet' }).click();
+  await expect(page.getByTestId('backup-again')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Encrypt wallet' })).toHaveCount(0);
+  expect(await call('encryptwallet')).toEqual({ method: 'encryptwallet', params: ['correct horse'], wallet: 'savings' });
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, location.href, history.state, document.body.innerHTML])))
+    .not.toContain('correct horse');
+
+  await page.getByLabel('Name for the restored wallet').fill('old');
+  await page.getByLabel('Backup file to restore').fill('/safe/one.dat');
+  await page.getByRole('button', { name: 'Restore wallet' }).click();
+  await expect.poll(() => page.evaluate(() => window.selected)).toBe('old');
+  expect(await page.evaluate(() => window.calls.filter((c) => c.method === 'restorewallet').at(-1).params)).toEqual(['old', '/safe/one.dat', true]);
 });
 
 test('default created by another tab is opened without recreating', async ({ page }) => {
@@ -197,7 +268,7 @@ test('default created by another tab is opened without recreating', async ({ pag
   await page.getByRole('button', { name: 'Create default wallet', exact: true }).click();
   await expect.poll(() => page.evaluate(() => window.selected)).toBe('');
   expect(await page.evaluate(() => window.calls.filter((c) => c.method === 'createwallet'))).toEqual([]);
-  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'loadwallet').params)).toEqual(['']);
+  expect(await page.evaluate(() => window.calls.find((c) => c.method === 'loadwallet').params)).toEqual(['', true]);
 });
 
 test('existing default offers open instead of duplicate creation', async ({ page }) => {

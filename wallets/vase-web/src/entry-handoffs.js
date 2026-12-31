@@ -82,13 +82,8 @@ export function parseAuthEntry(locationLike, historyLike, options = {}) {
  * Read the one-time link the wallet was opened with, by path: a payment
  * request, a pairing, a sign-in or a gift claim. Reading strips what works
  * only once from the address.
- *
- * With `waitsFor` (the network the link names, which is not open yet) nothing
- * is read and nothing is stripped: the link has to still be in the address
- * when the page loads again on that network.
  */
-export function readOneTimeLinks(locationLike, historyLike, { waitsFor = null, returnOrigins, allowLoopback = false, claim } = {}) {
-  if (waitsFor) return {};
+export function readOneTimeLinks(locationLike, historyLike, { returnOrigins, allowLoopback = false, claim } = {}) {
   const pathname = locationLike?.pathname ?? '';
   const links = {};
   if (pathname === '/send') links.paymentEntry = parseSendEntry(locationLike, historyLike, { returnOrigins, allowLoopback });
@@ -197,15 +192,24 @@ export function buildDirectAuthCallbackUrl(authRequest, outcome) {
 /**
  * Sign a direct `/auth` universal link challenge using the wallet seed's
  * SLIP-0013/BIP-340 identity key for `authRequest.origin`.
+ *
+ * `@givelotus/browser-connect`'s `signAuthChallenge()` only accepts base
+ * identity actions (`'login' | 'signup' | 'link'`), while universal links can
+ * request `'login+payout'` or `'payout'`. Normalize payout-bearing actions to
+ * `'login'` when signing the identity challenge.
  */
 export function signDirectAuthRequest(authRequest, seed) {
+  const action =
+    authRequest.action === 'login+payout' || authRequest.action === 'payout'
+      ? 'login'
+      : authRequest.action;
   return signAuthChallenge({
     seed,
     origin: authRequest.origin,
     nonce: authRequest.nonce,
     issuedAt: authRequest.issuedAt,
     expiresAt: authRequest.expiresAt,
-    action: authRequest.action,
+    action,
     index: 0,
   });
 }

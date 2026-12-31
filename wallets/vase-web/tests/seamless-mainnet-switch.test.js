@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { encrypt } from '@metamask/browser-passworder';
 import { bytesToHex } from '@noble/hashes/utils';
 
@@ -18,11 +18,7 @@ function installMemoryLocalStorage() {
 }
 
 async function withVite(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const vaultMod = await server.ssrLoadModule('/src/vault.js');
     const flowMod = await server.ssrLoadModule('/src/account-wallet-flow.js');

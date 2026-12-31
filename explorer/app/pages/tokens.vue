@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue';
-import { useRoute } from 'vue-router';
 import { assetList } from '~~/src/records';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { loadSection } from '~/utils/legacy-render';
@@ -16,6 +15,8 @@ const load = usePageLoad(() => '/assets' + route.fullPath.slice(route.path.lengt
   });
   nodes.value = [element];
 }, () => { nodes.value = []; });
+
+await load.settled;
 </script>
 
 <template>

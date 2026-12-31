@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { sha256 } from '@noble/hashes/sha256';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { compileStandardContract } from '@givelotus/compiler/std';
@@ -1475,11 +1475,7 @@ test('WalletAccess wires CrossChainApproval modal', async () => {
   assert.match(accessSrc, /crossChain:\s*\{[\s\S]*?approve:\s*requestCrossChainApproval/);
   assert.match(accessSrc, /<CrossChainApproval\b/);
 
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
     const openVaseNotice = async (role) => /data-testid="cross-chain-open-vase"[^>]*>([\s\S]*?)<\/p>/.exec(await renderToString(
@@ -1797,7 +1793,7 @@ test('A3b: right after the unlock, on every page and before any server answers, 
   const notices = access.indexOf('<OpenSwaps v-if="seed && checkpoint"');
   assert.ok(notices > 0 && notices < access.indexOf('<main v-if='), 'A3b question of a site: it takes the check of the swap away');
 
-  const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  const server = await startVite();
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {
     const storage = memoryStorage();
@@ -2958,7 +2954,7 @@ test('A3b: the lock screen and the approval of a claim say that an open swap nee
   const both = openSwapNotice([swap, claim], early);
   assert.ok(/2 open swaps/.test(both) && /Keep it open until/.test(both) && both.includes(`After ${at(T_B)} UTC the other side`), both);
 
-  const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  const server = await startVite();
   try {
     const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
     const html = await renderToString(createSSRApp(CrossChainApproval, {
@@ -2978,7 +2974,7 @@ test('A3b: the lock screen and the approval of a claim say that an open swap nee
 });
 
 test('A3b: the approval of a lock says when its coins, or those of the other side, are too few to reach the user', async () => {
-  const server = await createServer({ configFile: 'vite.live.config.js', server: { middlewareMode: true, watch: null, hmr: false }, appType: 'custom' });
+  const server = await startVite();
   try {
     const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
     const lock = async (refundCost, claimCost, more = {}) => (await renderToString(createSSRApp(CrossChainApproval, {
@@ -3017,11 +3013,7 @@ test('A3b: the approval of a lock says when its coins, or those of the other sid
 });
 
 test('A3b: the approval says that Vase can raise the fee of a claim or refund later', async () => {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const { default: CrossChainApproval } = await server.ssrLoadModule('/src/CrossChainApproval.vue');
     for (const kind of ['lock', 'claim', 'refund']) {

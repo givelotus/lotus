@@ -1,22 +1,21 @@
 <script setup lang="ts">
 import { shallowRef } from 'vue';
-import { ApiError, hash, object, type Json } from '~~/src/client';
-import { miningCostCalculator, recentMiningDefaults } from '~~/src/mining-cost';
+import { ApiError, PinnedView, hash, object, type Json } from '~~/src/client';
+import { miningCostCalculator, miningDefaults } from '~~/src/mining-cost';
 import { usePageLoad } from '~/composables/usePageLoad';
 
 useHead({ title: 'Mining cost · Lotus Explorer' });
 const nodes = shallowRef<Node[]>([]);
 
-usePageLoad(() => 'mining', async ({ pinned, signal }) => {
+const load = usePageLoad(() => 'mining', async ({ pinned, client, signal }) => {
   let defaults;
   try {
-    const env = await pinned.get('/blocks?page_size=12');
-    const blocks = (env.data.items as Json[]).map(object);
-    const latest = blocks[0], earliest = blocks.at(-1);
-    if (latest && earliest && blocks.length > 1) {
-      const tip = await pinned.get('/blocks/' + hash(latest.block_id));
-      defaults = recentMiningDefaults(Number(object(tip.data.header).bits), blocks.length - 1,
-        Number(latest.time) - Number(earliest.time), String(object(tip.data.totals).reward_atoms));
+    // The same figures as the rest of the site: /stats has the last day's hashrate.
+    const [stats, latest] = await Promise.all([new PinnedView(client, signal).get('/stats'), pinned.get('/blocks?page_size=1')]);
+    const block = (latest.data.items as Json[]).map(object)[0];
+    if (block) {
+      const tip = await pinned.get('/blocks/' + hash(block.block_id));
+      defaults = miningDefaults(Number(object(tip.data.header).bits), String(stats.data.hashrate_hs), String(object(stats.data.rewards).miner_atoms));
     }
   } catch (failure) {
     signal.throwIfAborted();
@@ -24,6 +23,8 @@ usePageLoad(() => 'mining', async ({ pinned, signal }) => {
   }
   nodes.value = miningCostCalculator(defaults);
 });
+
+await load.settled;
 </script>
 
 <template>

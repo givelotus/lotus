@@ -1,7 +1,9 @@
-// Real Chromium multi-session E2E QA for multiple named wallets under one
+// ENGINE=webkit runs the same checks in WebKit; the default is Chromium.
+// Real browser multi-session E2E QA for multiple named wallets under one
 // Lotus account: legacy unnamed "Default" backwards compatibility, naming and
 // backing up, creating a second named wallet, live switching between wallets,
-// and restoring/switching across 3 completely isolated browser contexts.
+// restoring/switching across isolated browser contexts, and paying and sweeping with funded
+// wallets on a chain that exists only in this process.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createServer as createHttpsServer } from 'node:https';
@@ -9,8 +11,9 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { chromium } from 'playwright';
-import { build as viteBuild, createServer as createViteServer } from 'vite';
+import { chromium, webkit } from 'playwright';
+import { build as viteBuild } from 'vite';
+import { startVite } from './vite-server.mjs';
 import * as opaque from '@serenity-kit/opaque';
 import { ChronikClient } from '@givelotus/chronik-client';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
@@ -19,6 +22,7 @@ import { networkBackupChain } from '../src/account-backup-network.js';
 import { profileIdentityFailure, rpcChainDescription } from '../src/connect-check.js';
 import { publishedChainIdentity } from '../src/testnet-review-profile.js';
 import { startSyntheticWalletReads } from './shared-account-node-fixture.mjs';
+import { fundedWalletChain } from './funded-wallet-chain.mjs';
 
 await opaque.ready;
 
@@ -135,6 +139,9 @@ const MIME = {
   '.wasm': 'application/wasm',
 };
 let viteServer;
+let ledger;
+/** Set to hold back what the chain answers, until its release. */
+let held;
 let httpServer;
 let origin;
 
@@ -149,22 +156,15 @@ const handler = async (req, res) => {
       ? path.slice('/api/v1/chronik'.length)
       : null;
   if (chronikPath !== null) {
-    const target = `http://127.0.0.1:${reads.chronikPort}${chronikPath}${url.search}`;
-    const bodyChunks = [];
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
-      for await (const chunk of req) bodyChunks.push(chunk);
-    }
-    const upstream = await fetch(target, {
-      method: req.method,
-      headers: req.headers['content-type'] ? { 'content-type': req.headers['content-type'] } : undefined,
-      body: bodyChunks.length ? Buffer.concat(bodyChunks) : undefined,
-    });
-    const buf = Buffer.from(await upstream.arrayBuffer());
-    res.writeHead(upstream.status, {
-      'content-type': upstream.headers.get('content-type') || 'application/octet-stream',
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    await held?.release.promise;
+    const answer = await ledger.answer(req.method, chronikPath, url.search, Buffer.concat(chunks));
+    res.writeHead(answer.status, {
+      'content-type': answer.type ?? 'application/x-protobuf',
       'cache-control': 'no-store',
     });
-    res.end(buf);
+    res.end(Buffer.from(answer.bytes));
     return;
   }
 
@@ -377,11 +377,7 @@ await viteBuild({
   logLevel: 'silent',
 });
 
-viteServer = await createViteServer({
-  configFile: 'vite.live.config.js',
-  server: { middlewareMode: true, hmr: false, watch: null },
-  appType: 'custom',
-});
+viteServer = await startVite();
 
 // Seed ONE legacy unnamed cloud backup (no walletName / no StateCiphertext)
 // using the real account-wallet-envelope module, exactly like an existing user!
@@ -410,25 +406,72 @@ backups.set(legacyWalletId, {
   deleted: false,
 });
 
-const browser = await chromium.launch({ headless: true });
+const sdk = await viteServer.ssrLoadModule('@givelotus/nakamoto/lotus');
+const { lotusAddressRoot, lotusPaymentCodec } = await viteServer.ssrLoadModule('/src/lotus-wallet/network.ts');
+ledger = fundedWalletChain({
+  upstream: `http://127.0.0.1:${reads.chronikPort}`, blockId: block1Chronik, chain: sdk.LOTUS_TESTNET, sdk,
+});
+const browser = await { chromium, webkit }[process.env.ENGINE ?? 'chromium'].launch({ headless: true });
 
-async function readReceiveAddress(page) {
+async function openContext() {
+  const context = await browser.newContext({ ignoreHTTPSErrors: true });
+  // The price reference is read from the live site; this test stays on this computer.
+  await context.route('https://wallet.lotus.net/**', route => route.fulfill({
+    status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}',
+  }));
+  return context;
+}
+
+/** Opening another wallet replaces the screen; the sidebar then names the one that is open. */
+const walletOpened = (page, name = '') => page.locator(`[data-testid="rail-wallets-btn"][title*="(${name}"]:enabled`).waitFor();
+
+/** The address on the Receive screen; `expected` when the test knows which wallet's it must become. */
+async function readReceiveAddress(page, expected = 'txpi1') {
   await page.getByRole('button', { name: 'Receive', exact: true }).click();
-  const showFull = page.getByRole('button', { name: 'Show full address', exact: true });
-  if (await showFull.isVisible({ timeout: 3000 }).catch(() => false)) {
-    await showFull.click();
+  const address = (await page.locator('code', { hasText: expected }).first().textContent()).trim();
+  assert.match(address, /^txpi1[0-9a-z]+$/);
+  return address;
+}
+
+/** The address a payment to the wallet on show can be made to, rather than its payment code. */
+async function readKeyAddress(page) {
+  await page.getByRole('button', { name: 'Receive', exact: true }).click();
+  await page.getByRole('tab', { name: 'Address', exact: true }).click();
+  const shown = page.getByLabel('Full receiving address');
+  if (!await shown.isVisible()) await page.getByRole('button', { name: /^Show full/ }).first().click();
+  return (await shown.inputValue()).trim();
+}
+
+async function openWallets(page) {
+  await page.getByTestId('rail-wallets-btn').click();
+  await page.getByTestId('rail-wallets-page-btn').click();
+  await page.getByTestId('wallets-manager').waitFor({ timeout: 15000 });
+}
+
+const balanceShown = (page, text) => page.locator('#live-balance').filter({ hasText: text }).waitFor({ timeout: 30000 });
+
+async function composePayment(page, recipient, amount) {
+  await page.getByRole('button', { name: 'Send', exact: true }).first().click();
+  await page.locator('#live-recipient').fill(recipient);
+  await page.locator('#live-amount').fill(amount);
+}
+
+/** The Ledger rows as "title|status|amount", sorted: every block here has the same height. */
+async function ledgerRows(page) {
+  await page.getByRole('button', { name: 'History', exact: true }).click();
+  return page.locator('.ledger-row').evaluateAll(rows => rows.map(row => ['.payment-title', '.payment-status', '.payment-amount']
+    .map(part => row.querySelector(part).textContent.trim()).join('|')).sort());
+}
+
+async function untilRows(page, rowsWanted) {
+  const expected = rowsWanted.toSorted();
+  let rows;
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    rows = await ledgerRows(page);
+    if (JSON.stringify(rows) === JSON.stringify(expected)) return;
+    await page.waitForTimeout(500);
   }
-  const fullInput = page.getByLabel('Full receiving address');
-  if (await fullInput.isVisible({ timeout: 5000 }).catch(() => false)) {
-    const val = (await fullInput.inputValue()).trim();
-    assert.match(val, /^txpi1[0-9a-z]+$/i, `Expected txpi1 address, got: ${val}`);
-    return val;
-  }
-  const addrLocator = page.locator('code, textarea, [data-testid="receive-address"]').filter({ hasText: /^txpi1/ }).first();
-  await addrLocator.waitFor({ timeout: 15000 });
-  const text = (await addrLocator.textContent() || await addrLocator.inputValue()).trim();
-  assert.match(text, /^txpi1[0-9a-z]+$/i, `Expected txpi1 address, got: ${text}`);
-  return text;
+  assert.deepEqual(rows, expected);
 }
 
 async function openAccountAndSecurity(page) {
@@ -439,7 +482,9 @@ async function openAccountAndSecurity(page) {
 
 async function signInAccountForm(page) {
   const emailInput = page.locator('#lotus-wallet-email');
-  await emailInput.waitFor({ timeout: 15000 });
+  const open = page.getByTestId('lotus-account-open');
+  await emailInput.or(open).first().waitFor();
+  if (await open.isVisible()) await open.click();
   await emailInput.fill(EMAIL);
   await page.locator('#lotus-wallet-account-password').fill(PASSWORD);
   await page.getByTestId('lotus-account-sign-in').click();
@@ -449,7 +494,7 @@ let lastPage;
 try {
   // === SESSION A: Legacy unnamed wallet backwards-compat + rename + create second named wallet ===
   console.log('QA Step 1: Session A signs in and verifies legacy unnamed wallet surfaces as "Default"');
-  const ctxA = await browser.newContext({ ignoreHTTPSErrors: true });
+  const ctxA = await openContext();
   const pageA = await ctxA.newPage();
   lastPage = pageA;
   const errorsA = [];
@@ -459,15 +504,12 @@ try {
   const restoreTabA = pageA.getByText('Sign in / Restore', { exact: true });
   await restoreTabA.waitFor({ timeout: 15000 });
   await restoreTabA.click();
-  const openBtnA = pageA.getByTestId('lotus-account-open');
-  if (await openBtnA.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await openBtnA.click();
-  }
   await signInAccountForm(pageA);
 
   // Single backup in cloud must auto-download and open immediately (no manual restore click!)
-  await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageA);
   const defaultWalletAddr = await readReceiveAddress(pageA);
+  const mainKeyAddr = await readKeyAddress(pageA);
   console.log('  ✓ Session A auto-downloaded legacy unnamed wallet as "Default", addr:', defaultWalletAddr.slice(0, 18) + '…');
 
   console.log('QA Step 2: Session A opens Account & Security (NO re-login!), sees default address as primary key, renames to "Main Wallet" & backs up');
@@ -498,8 +540,9 @@ try {
   await pageA.getByLabel('Archive my current local wallet and open the new named wallet in this browser.').check();
   await pageA.getByTestId('lotus-wallet-create-named').click();
   // LiveWallet remounts cleanly with a brand-new address
-  await pageA.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageA, 'Mining Rig');
   const miningWalletAddr = await readReceiveAddress(pageA);
+  const miningKeyAddr = await readKeyAddress(pageA);
   assert.notEqual(miningWalletAddr, defaultWalletAddr, 'New named wallet must have a distinct address');
   await openAccountAndSecurity(pageA);
   const miningRecordText = await pageA.getByTestId('lotus-wallet-record').textContent();
@@ -508,7 +551,7 @@ try {
 
   // === SESSION B: Separate clean browser context restores "Main Wallet" then switches live to "Mining Rig" ===
   console.log('QA Step 4: Session B (clean browser) signs in, sees both named wallets, restores "Main Wallet"');
-  const ctxB = await browser.newContext({ ignoreHTTPSErrors: true });
+  const ctxB = await openContext();
   const pageB = await ctxB.newPage();
   lastPage = pageB;
   const errorsB = [];
@@ -518,10 +561,6 @@ try {
   const restoreTabB = pageB.getByText('Sign in / Restore', { exact: true });
   await restoreTabB.waitFor({ timeout: 15000 });
   await restoreTabB.click();
-  const openBtnB = pageB.getByTestId('lotus-account-open');
-  if (await openBtnB.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await openBtnB.click();
-  }
   await signInAccountForm(pageB);
 
   const restoreSelectB = pageB.getByLabel('Encrypted wallet to restore');
@@ -531,7 +570,7 @@ try {
   await pageB.getByRole('option', { name: /Mining Rig .* revision 1/ }).waitFor({ timeout: 10000 });
   await pageB.getByRole('option', { name: /Main Wallet .* revision 2/ }).click();
   await pageB.getByTestId('lotus-wallet-restore').click();
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageB, 'Main Wallet');
   const sessionBMainAddr = await readReceiveAddress(pageB);
   assert.equal(sessionBMainAddr, defaultWalletAddr, 'Session B restored Main Wallet address must match Session A');
   console.log('  ✓ Session B saw both named wallets and restored "Main Wallet" with matching address');
@@ -544,7 +583,7 @@ try {
   await railMenu.waitFor({ timeout: 10000 });
   await railMenu.getByTestId('rail-wallet-option').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
   await railMenu.getByTestId('rail-wallet-option').filter({ hasText: 'Mining Rig' }).click();
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageB, 'Mining Rig');
   const sessionBMiningAddr = await readReceiveAddress(pageB);
   assert.equal(sessionBMiningAddr, miningWalletAddr, 'Session B 1-click sidebar switched Mining Rig address must match Session A');
   await openAccountAndSecurity(pageB);
@@ -556,10 +595,131 @@ try {
   console.log('QA Step 6: Session B reloads browser and unlocks directly back into "Mining Rig"');
   await pageB.reload({ waitUntil: 'domcontentloaded' });
   await signInAccountForm(pageB);
-  await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 20000 });
+  await walletOpened(pageB, 'Mining Rig');
   const reloadedAddr = await readReceiveAddress(pageB);
   assert.equal(reloadedAddr, miningWalletAddr, 'Reloaded Session B must unlock into switched Mining Rig wallet');
   console.log('  ✓ Session B persisted "Mining Rig" cleanly across full page reload');
+
+  console.log('QA Step 7: Session B opens dedicated Wallets page, enables Merged wallet view, and sets "Main Wallet" as default receive');
+  await pageB.getByTestId('rail-wallets-btn').click();
+  await pageB.getByTestId('rail-wallets-page-btn').click();
+  await pageB.getByTestId('wallets-manager').waitFor({ timeout: 15000 });
+  await pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Main Wallet' }).waitFor({ timeout: 15000 });
+  await pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Mining Rig' }).waitFor({ timeout: 15000 });
+  await pageB.getByTestId('merged-wallet-toggle').click();
+  const mainRow = pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Main Wallet' });
+  await mainRow.getByTestId('wallet-set-default-receive').click();
+  await mainRow.getByTestId('wallet-default-receive-badge').waitFor({ timeout: 10000 });
+  await pageB.getByRole('button', { name: 'History', exact: true }).click();
+  await pageB.getByTestId('merged-view-badge').waitFor({ timeout: 15000 });
+  const receiveAddrAfterDefault = await readReceiveAddress(pageB, defaultWalletAddr);
+  assert.equal(receiveAddrAfterDefault, defaultWalletAddr, 'Receive screen must display the chosen default receive wallet (Main Wallet)');
+  console.log('  ✓ Session B enabled Merged wallet view and set "Main Wallet" as default receive wallet');
+
+  console.log('QA Step 8: Mining Rig holds 35 + 35 and Main Wallet 40, so the merged view can send 100');
+  const rootOf = address => lotusAddressRoot('testnet', address);
+  const recipient = lotusPaymentCodec('testnet').keyhashDestination(new Uint8Array(32).fill(0x79)).address;
+  ledger.fund(rootOf(miningKeyAddr), 35_000_000n);
+  ledger.fund(rootOf(miningKeyAddr), 35_000_000n);
+  ledger.fund(rootOf(mainKeyAddr), 40_000_000n);
+  const reopen = async () => {
+    await pageB.reload({ waitUntil: 'domcontentloaded' });
+    await signInAccountForm(pageB);
+    await pageB.getByRole('button', { name: 'Receive', exact: true }).waitFor({ timeout: 30000 });
+    await pageB.getByRole('button', { name: 'History', exact: true }).click();
+  };
+  await reopen();
+  await balanceShown(pageB, '110 XPI');
+  await composePayment(pageB, recipient, '100');
+  await pageB.locator('.send-composer-spendable-pill').filter({ hasText: '109 XPI' }).waitFor({ timeout: 15000 });
+  const sendButton = pageB.locator('button[type=submit][data-testid="send-primary-btn"]');
+  assert.equal(await sendButton.isEnabled(), true);
+  await pageB.locator('#live-amount').fill('110');
+  assert.equal(await sendButton.isDisabled(), true, 'the fee is not spendable');
+  console.log('  ✓ 100 of 110 can be sent, 110 cannot');
+
+  console.log('QA Step 9: Two payments one after the other, before the first confirms');
+  /** Clicks Pay while a refresh of the balance is held back, and only then lets the refresh finish. */
+  const payDuringRefresh = async (pay) => {
+    const before = ledger.payments.length;
+    const refresh = pageB.getByRole('button', { name: 'Refresh balance', exact: true });
+    await pay.click({ trial: true }); // Waits until Pay is ready, without clicking.
+    // The wallet also refreshes by itself. If a silent refresh is under way, the click does nothing: let it end and try again.
+    for (let i = 0; i < 20 && (!held || await pay.isEnabled()); i += 1) {
+      held?.release.resolve();
+      await pageB.waitForTimeout(250);
+      held = { release: Promise.withResolvers() };
+      await refresh.evaluate(element => element.click());
+    }
+    // A click that lands now must not vanish: the button is off, and a waiting click goes through once.
+    assert.equal(await pay.isDisabled(), true, 'Pay shows that it is not ready');
+    const { x, y, width, height } = await pay.boundingBox();
+    await pageB.mouse.click(x + width / 2, y + height / 2);
+    const clicked = pay.click();
+    assert.equal(await pageB.getByRole('button', { name: 'Pay again', exact: true }).count(), 0);
+    assert.equal(ledger.payments.length, before);
+    held.release.resolve();
+    held = undefined;
+    await clicked;
+  };
+  const payNow = async (amount, click = pay => pay.click()) => {
+    const before = ledger.payments.length;
+    await composePayment(pageB, recipient, amount);
+    await sendButton.click();
+    await click(pageB.getByRole('button', { name: /^Pay / }).last());
+    await pageB.locator('.receipt-status, [role="status"]').first().waitFor({ timeout: 30000 });
+    for (let i = 0; i < 60 && ledger.payments.length === before; i += 1) await pageB.waitForTimeout(250);
+    assert.equal(ledger.payments.length, before + 1);
+    await pageB.getByRole('button', { name: 'Pay again', exact: true }).waitFor({ timeout: 30000 });
+    return ledger.payments.at(-1);
+  };
+  const first = await payNow('60');
+  assert.deepEqual([first.sent, first.inputs.length], [60_000_000n, 2]);
+  const receipt = await pageB.locator('main').first().innerText();
+  assert.match(receipt, /60(?:\.0+)? XPI/);
+  assert.ok(receipt.includes(String(Number(first.fee) / 1e6)), `the receipt shows the fee of ${first.fee}`);
+  const deposits = ['Received|Confirmed|+35 XPI', 'Received|Confirmed|+35 XPI', 'Received|Confirmed|+40 XPI'];
+  await untilRows(pageB, ['Sent|Unconfirmed|\u221260 XPI', ...deposits]);
+  const second = await payNow('45', payDuringRefresh);
+  assert.equal(second.sent, 45_000_000n);
+  await untilRows(pageB, ['Sent|Unconfirmed|\u221245 XPI', 'Sent|Unconfirmed|\u221260 XPI', ...deposits]);
+  assert.equal(ledger.payments.length, 2, 'the click during the refresh paid once');
+  if (process.env.OUT) await pageB.screenshot({ path: join(process.env.OUT, `${browser.browserType().name()}-history.png`) });
+  ledger.mine();
+  await reopen();
+  await balanceShown(pageB, '4 XPI');
+  await untilRows(pageB, ['Sent|Confirmed|\u221245 XPI', 'Sent|Confirmed|\u221260 XPI', ...deposits]);
+  console.log('  ✓ Both show as sent, waiting and confirmed, and no payment reads as income');
+
+  console.log('QA Step 10: With the merged view off, one click sweeps Mining Rig into Main Wallet');
+  await openWallets(pageB);
+  await pageB.getByTestId('merged-wallet-toggle').click();
+  for (let i = 0; i < 12; i += 1) ledger.fund(rootOf(miningKeyAddr), 1_000_000n);
+  ledger.fund(rootOf(miningKeyAddr), 260_000_000n, { maturing: true });
+  await reopen();
+  await balanceShown(pageB, '12 XPI');
+  await openWallets(pageB);
+  await pageB.getByTestId('wallet-consolidate-btn').click();
+  await pageB.locator('.wallets-status').filter({ hasText: /^Swept 11\.\d+ XPI to Main Wallet\.$/ }).waitFor({ timeout: 30000 });
+  const sweep = ledger.payments.at(-1);
+  assert.equal(sweep.inputs.length, 12, 'the maturing coin stays');
+  assert.equal(sweep.sent + sweep.fee, 12_000_000n);
+  await pageB.getByTestId('merged-wallet-toggle').click();
+  await pageB.getByTestId('wallets-manager-row').filter({ hasText: 'Mining Rig' }).filter({ hasText: '260 XPI maturing' }).waitFor({ timeout: 15000 });
+  await pageB.getByRole('button', { name: 'History', exact: true }).click();
+  await pageB.getByText('Moved between your wallets').waitFor({ timeout: 30000 });
+  if (process.env.OUT) await pageB.screenshot({ path: join(process.env.OUT, `${browser.browserType().name()}-sweep.png`) });
+  console.log('  ✓ Everything but the fee and the maturing coin moved');
+
+  console.log('QA Step 11: Switching the open wallet in the merged view keeps the combined balance');
+  const combined = await pageB.locator('#live-balance').innerText();
+  await pageB.getByTestId('rail-wallets-btn').click();
+  await pageB.getByTestId('rail-wallet-option').filter({ hasText: 'Main Wallet' }).click();
+  await walletOpened(pageB, 'Main Wallet');
+  await pageB.getByRole('button', { name: 'History', exact: true }).click();
+  await balanceShown(pageB, combined);
+  await pageB.getByTestId('merged-view-badge').waitFor({ timeout: 15000 });
+  console.log('  ✓ Same combined balance from the other wallet');
 
   assert.deepEqual(errorsA, [], `Uncaught page errors in Session A: ${errorsA.join('; ')}`);
   assert.deepEqual(errorsB, [], `Uncaught page errors in Session B: ${errorsB.join('; ')}`);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { CoreProto, LotusProto } from '@givelotus/chronik-client';
 import {
   LOTUS_REGTEST,
@@ -17,11 +17,7 @@ const hexToBytes = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
 const bytesToHex = (bytes) => Buffer.from(bytes).toString('hex');
 
 async function withViteModules(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const chronikMod = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');

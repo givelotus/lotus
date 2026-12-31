@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {estimateMiningCost, recentMiningDefaults} from '../dist/mining-cost.js';
+import {estimateMiningCost, miningDefaults} from '../dist/mining-cost.js';
 
 const scenario = {
   wallWatts: 100,
@@ -28,12 +28,22 @@ test('mining cost rejects impossible hashrates, empty payouts and unbounded arit
   assert.throws(() => estimateMiningCost({...scenario, networkPayoutPerHour: Number.MIN_VALUE}), /range/);
 });
 
-test('mining defaults use the compact target, measured block pace, and an explicit example miner', () => {
-  const defaults = recentMiningDefaults(0x1e7fffff, 11, 512, '11270000000000');
-  assert.ok(defaults.networkGigahashes > defaults.minerGigahashes);
-  assert.equal(defaults.networkPayoutPerHour, 653748000);
-  assert.ok(estimateMiningCost(defaults).dollarsPerXpi > 0);
-  assert.equal(recentMiningDefaults(0x1e7fffff, 11, 0, '1'), undefined);
-  assert.equal(recentMiningDefaults(0x1e7fffff, 11, 512, 'null'), undefined);
-  assert.equal(recentMiningDefaults(0x1effffff, 11, 512, '1'), undefined);
+test('mining defaults use the published hashrate and the payouts it earns at the current difficulty', () => {
+  // Mainnet block 134: 71.79 GH/s in /stats, 7,981,194 XPI to the miner.
+  const bits = 453134472, miner = '7981194297416';
+  const defaults = miningDefaults(bits, '71788792093', miner);
+  assert.equal(defaults.networkGigahashes, 71.79);
+  const {expectedXpiPerHour} = estimateMiningCost(defaults);
+  assert.ok(expectedXpiPerHour > 0);
+  // What the example miner earns depends on the difficulty, not on the estimate of the network's hashrate.
+  const doubled = miningDefaults(bits, '143577584186', miner);
+  assert.equal(doubled.networkGigahashes, 143.6);
+  assert.ok(Math.abs(estimateMiningCost(doubled).expectedXpiPerHour / expectedXpiPerHour - 1) < 1e-4);
+  // On a test network slower than the example miner, the miner joins it.
+  const small = miningDefaults(0x1e7fffff, '283900', miner);
+  assert.equal(small.networkGigahashes, 2.2);
+  assert.ok(estimateMiningCost(small).dollarsPerXpi > 0);
+  assert.equal(miningDefaults(bits, 'null', miner), undefined);
+  assert.equal(miningDefaults(bits, '71788792093', 'null'), undefined);
+  assert.equal(miningDefaults(0x1effffff, '71788792093', miner), undefined);
 });

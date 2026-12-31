@@ -81,7 +81,8 @@
     "signInWithPassword": "Iniciar sesión con contraseña",
     "orContinueWith": "o continúa con",
     "continueWithPasskey": "Continuar con llave de acceso",
-    "helpDisclosure": "¿Necesitas ayuda para iniciar sesión?",
+    "signInHelp": "¿Necesitas ayuda para iniciar sesión?",
+    "newVerificationLink": "Solicitar un nuevo enlace de verificación",
     "trustFootnote": "Tus claves permanecen en Vase en tu dispositivo. Citizens nunca guarda tus fondos y el XPI de prueba no tiene valor en efectivo.",
     "signInWithVase": "Iniciar sesión con Vase",
     "vaseNotInstalled": "No se detectó la extensión Vase en el navegador. Instala la extensión Vase o inicia sesión con tu correo electrónico o llave de acceso.",
@@ -117,7 +118,7 @@
     "moreLinks": "Más sobre Lotus",
     "rapture": "Rapture Messenger",
     "research": "Investigación",
-    "writing": "Artículos",
+    "writing": "Blog",
     "history": "Historia del dinero y Bitcoin",
     "gameplan": "Hoja de ruta",
     "community": "Comunidad",
@@ -870,6 +871,13 @@
         "question": "¿Cómo evito estafas y qué pasa si borro mi navegador o pierdo mi teléfono?",
         "body": "Escribe tu código de recuperación en papel y mantenlo en privado. Ignora mensajes directos que ofrezcan «soporte» o rendimientos garantizados, y practica restaurar tu cartera antes de guardar saldos reales. Como Vase guarda las claves localmente en el almacenamiento del navegador, respalda ese código antes de borrar datos del sitio o cambiar de dispositivo."
       },
+      "coinExpiry": {
+        "question": "¿Caducan las monedas de Lotus y quién se queda con ellas?",
+        "lead": "Sí. Una moneda que nadie gasta caduca 262.980 bloques después de crearse, cerca de un año. Una comisión mayor en el pago que la crea compra una vida más larga, hasta unos 80 años. En diciembre de 2026 cada año adicional costaba unos 0,83 XPI por moneda, y el precio varía con la red. Gastar una moneda la termina, y las monedas nuevas que crea ese pago empiezan otra vez desde cero.",
+        "why": "Cada nodo tiene que guardar todas las monedas sin gastar. Sin caducidad, las monedas cuyas claves se perdieron quedarían para siempre en esa lista, que solo crecería.",
+        "who": "En la fecha de caducidad no se te quita nada. A partir de entonces cualquiera puede reclamar la moneda, sea minero o no, y se queda con su valor quien logre que su reclamación entre primero en un bloque. Snowstorm no asigna las monedas caducadas a nadie. Tú también puedes gastarla mientras nadie más lo haya hecho.",
+        "keep": "Abre y desbloquea Vase Web al menos una vez cada seis meses. Te reenvía las monedas que envejecen por una pequeña comisión y te avisa de los tokens y de los importes muy pequeños, que no renueva. Puede que otras carteras no lo hagan, y un código de recuperación en papel no renueva nada. En esos casos, envíate tus monedas a ti mismo antes de que se cumpla el año."
+      },
       "officialDomains": {
         "question": "¿Cuál es el sitio web oficial de Lotus (XPI)? ¿Son oficiales givelotus.org, lotusia.network, lotusia.org o los tokens ERC-20 LOTUS?",
         "body": "lotus.net (incluidos wallet.lotus.net, explorer.lotus.net y samples.lotus.net), github.com/givelotus, {'@'}givelotus en X/Twitter y {'@'}TheLotusNetwork en Telegram son las únicas sedes oficiales de Lotus (XPI). Lotus (XPI) es una cadena de bloques UTXO nativa de Proof-of-Work, sin relación con tokens ERC-20 de Ethereum llamados LOTUS (como White Lotus). El antiguo dominio givelotus.org expiró y está controlado por un tercero sin afiliación, y lotusia.network es una bifurcación hostil sin afiliación: nunca descargues software, instales carteras ni introduzcas códigos de recuperación o claves en ninguno de esos sitios. Por separado, lotusia.org y LotusiaStewardship son proyectos mantenidos por la comunidad que continúan la cadena anterior Lotus Legacy (v1) (direcciones lotus_), distinta de la red actual de Lotus (xpi1...) en lotus.net.",
@@ -1544,9 +1552,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Artículos",
+    "metaTitle": "Blog",
     "metaDescription": "Ensayos sobre dinero ético, moneda fiduciaria, Bitcoin, Lotus y Rapture.",
-    "heading": "Artículos",
+    "heading": "Blog",
     "lead": "La mayoría de la gente nunca piensa en que puede elegir qué dinero usa. Existen los dólares y parece que eso es todo. Estos ensayos analizan por qué el dinero es una decisión ética, dónde encontró sus límites Bitcoin y por qué construimos Lotus y Rapture.",
     "sections": {
       "start": {
@@ -1572,7 +1580,7 @@
     },
     "article": {
       "notFound": "Ensayo no encontrado",
-      "allWriting": "Todos los artículos",
+      "allWriting": "Todas las entradas",
       "originalSource": "Leer fuente original"
     }
   },
@@ -2150,7 +2158,8 @@
       "item1After": "estrictamente separados.",
       "item2": "Ejecuta un depósito y un retiro de prueba completos de principio a fin, y repite el ciclo tras reiniciar tanto el nodo como Chronik.",
       "item3": "Simula un evento duplicado de Chronik y una reorganización de cadena para verificar el abono idempotente y la reversión.",
-      "item4": "Confirma que tu manual operativo puede detener abonos/retiros y conciliar saldos a partir del estado de la cadena."
+      "item4": "Confirma que tu manual operativo puede detener abonos/retiros y conciliar saldos a partir del estado de la cadena.",
+      "item5": "Controla la altura de caducidad de cada moneda que custodias. Cualquiera puede reclamar una moneda guardada en frío cerca de un año después de su creación, salvo que su comisión haya comprado una vida más larga. Mueve las reservas a salidas nuevas antes de esa fecha."
     }
   },
   "explorerPage": {

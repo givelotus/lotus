@@ -17,8 +17,60 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) {
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :where(h1, h2, h3, strong):not(.ctg *) { color: var(--ui-ink); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :where(p, li, label, span, small):not(.ctg *) { color: var(--ui-ink-secondary); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) a:not(.ctg *) { color: var(--ui-accent-text); }
-/* The tier gallery keeps its own light styling as a self-contained island. */
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg { color: #221c25; }
+/* The tier gallery sits on the same dark surface as the sign-in card. */
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg {
+  margin-block: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg :is(.ctg-head h3, .ctg-info-col h4) { color: var(--ui-ink); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg :is(.ctg-lead, .ctg-summary, .ctg-perks, .ctg-privacy-note, .ctg-free-note) { color: var(--ui-ink-secondary); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg :is(.ctg-eyebrow, .ctg-edition-label) { color: var(--ui-accent-text); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg .ctg-tab {
+  background: var(--ui-surface-muted);
+  border-color: var(--ui-border-strong);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg .lc-btn {
+  background: none;
+  border-color: var(--ui-border-strong);
+  color: var(--ui-ink);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg .ctg-tab:hover { border-color: var(--ui-accent-border); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg .ctg-tab.active {
+  background: var(--ui-accent-bg);
+  border-color: var(--ui-accent-primary);
+  color: var(--ui-accent-text);
+}
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .ctg .ctg-cta-row a.ctg-cta {
+  background: var(--ui-accent-primary);
+  color: var(--ui-ink-on-accent);
+}
+/* Sign in on the left and the cards on the right, across the page. */
+main.article.citizens-auth-screen {
+  width: min(94%, 78rem);
+  margin-block: 1rem;
+  padding: clamp(1rem, 2.5vw, 2rem);
+}
+main.citizens-auth-screen .auth-shell { margin-block: 0; }
+main.citizens-auth-screen .auth-card { margin-bottom: 0; }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) > .ctg { margin-block-start: 1.5rem; }
+@media (min-width: 64rem) {
+  main.article.citizens-auth-screen:has(> .ctg) {
+    display: grid;
+    grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1rem 2rem;
+  }
+  main[data-ui-theme="lotus-dark"].citizens-auth-screen > .ctg { margin-block-start: 0; }
+}
+/* The card and what it includes stay side by side in the narrower column. */
+@container (min-width: 42rem) {
+  main.citizens-auth-screen .ctg .ctg-stage { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+  main.citizens-auth-screen .ctg .ctg-cta-row a.ctg-cta { white-space: normal; }
+}
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card, .reset-card) {
   background: var(--ui-surface);
   border-color: var(--ui-border);
@@ -26,7 +78,7 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.aut
   color: var(--ui-ink);
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-title, .auth-field label) { color: var(--ui-ink); }
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-subtitle, .auth-card-note, .reset-lead) { color: var(--ui-ink-muted); }
+main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-card-subtitle, .auth-card-note, .auth-help, .reset-lead) { color: var(--ui-ink-muted); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(input:not([type="checkbox"]), select, textarea) {
   background: var(--ui-surface-subtle);
   color: var(--ui-ink);
@@ -60,20 +112,6 @@ main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-di
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.auth-divider::before, .auth-divider::after) {
   background: var(--ui-border);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure {
-  background: var(--ui-surface-subtle);
-  border-color: var(--ui-border);
-  color: var(--ui-ink);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary {
-  color: var(--ui-ink-secondary);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure summary:hover {
-  color: var(--ui-ink);
-}
-main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-disclosure-body {
-  border-block-start-color: var(--ui-border);
 }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) :is(.quiet-action, .auth-inline-link, .reset-back-link) { color: var(--ui-accent-text); }
 main[data-ui-theme="lotus-dark"]:is(.citizens-auth-screen, .reset-page) .auth-tabs {

@@ -15,6 +15,8 @@ Lotus runs three networks with one set of rules: mainnet, the public testnet and
 | Block-file magic (`diskMagic`) | `da c6 dd e4` | `f3 9f f4 96` | `8d 99 bf cc` |
 | First peer (`vSeeds`) | `mainnet.lotus.net` | `testnet.lotus.net` | none |
 | Snowstorm sample size K (default) | 37 | 15 | 37 |
+| Shortest coin life ([coin expiry](monetary.md#coin-expiry)) | 262,980 blocks | 262,980 blocks | 1,000 blocks |
+| Longest coin life | 21,024,000 blocks | 21,024,000 blocks | 21,024,000 blocks |
 
 - A chain id is the tagged hash of the network's name, `ChainID = H_chain(ASCII(name))`, that is `B3("Lotus/chain" || 00 || ASCII(name))`. Every network uses this rule, regtest included. The tag is listed in [Serialization formats](serialization.md#tagged-hash-labels).
 - The first peer is a public node, not a DNS seeder. Finding no seeder records under the name, the node keeps the name as a peer address on the default port, syncs from it as an outbound peer, and learns the rest by address gossip.
@@ -61,8 +63,8 @@ The rules that use these values are in [Blocks, headers and proof of work](block
 | --- | --- | --- | --- |
 | Least value of a staked coin | 100,000 XPI | 100,000 XPI | 100 XPI |
 | Confirmations of a staked coin | 5,040 (a week of blocks) | 5,040 | 2,016 |
-| Least total stake of known proofs | 62,500,000,000 XPI (about 5,040 blocks of issuance at launch) | 62,500,000,000 XPI | 10,000 XPI |
-| Least share of the issued supply staked | 1% | 1% | 0.1% |
+| Least total stake of known proofs | 10,000,000 XPI | 10,000,000 XPI | 10,000 XPI |
+| Least share of the issued supply staked | none | none | 0.1% |
 | Least number of Avalanche nodes | 8 | 15 | 8 |
 
 ## Default treasury slate

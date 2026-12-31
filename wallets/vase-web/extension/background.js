@@ -5,12 +5,14 @@ import {
   CUSTOMER_INFO_FIELDS,
   WalletConnectError,
   createWalletConnectMessages,
+  declinedError,
   isWalletConnectProtocolErrorCode,
   normalizeOrigin,
   validateAuthRequest,
   validateCaip2ChainId,
   validateDeriveAppSecretRequest,
   validateFulfillIntentRequest,
+  validateGetFundingOutpointRequest,
   validateSessionAllowanceControlRequest,
   validateSessionAllowanceRequest,
   validateSignDataSigRequest,
@@ -46,6 +48,7 @@ const CROSS_CHAIN_METHOD_SET = new Set(CROSS_CHAIN_METHODS);
 export const SUPPORTED_METHODS = Object.freeze([
   ...(!localOrigin ? [
     'wallet_fulfillIntent',
+    'wallet_getFundingOutpoint',
     'wallet_requestSessionAllowance',
     'wallet_revokeSessionAllowance',
     'wallet_getSessionAllowanceStatus',
@@ -399,6 +402,10 @@ export function validateBrowserConnectRequest(request, now = Date.now()) {
     return validateSignDataSigRequest(request);
   }
 
+  if (request.method === 'wallet_getFundingOutpoint') {
+    return validateGetFundingOutpointRequest(request);
+  }
+
   if (request.method === 'wallet_fulfillIntent') {
     const validated = validateFulfillIntentRequest(request, now);
     const rawIntentChainId = request.intent?.chainId;
@@ -637,15 +644,15 @@ export function createBackgroundController(api, options = {}) {
     }
   }
 
-  function rejectAllPending(error) {
+  function declineAllPending() {
     for (const item of [...pendingById.values()]) {
-      finishSession(item.session, error);
+      finishSession(item.session, declinedError(item.request, 'Vase'));
     }
   }
 
   const approvalWindow = createApprovalWindow({
     api,
-    onClosedByUser: () => rejectAllPending({ code: 'user_rejected', message: VASE_MESSAGES.user_rejected }),
+    onClosedByUser: declineAllPending,
   });
 
   // Cancel any in-flight request if the originating tab navigates, closes, or is replaced (C5/C8).
@@ -1134,7 +1141,7 @@ export function createBackgroundController(api, options = {}) {
           return;
         }
         if (decision.approved !== true) {
-          const structured = toStructuredError(decision.error, 'user_rejected');
+          const structured = toStructuredError(decision.error ?? declinedError(item.request, 'Vase'), 'user_rejected');
           const keepWindowOpen =
             decision.keepWindowOpen === true || structured.code === 'account_unsupported';
           finishSession(item.session, structured, undefined, { keepWindowOpen });
@@ -1218,7 +1225,7 @@ export function createBackgroundController(api, options = {}) {
           return;
         }
         if (decision.approved !== true) {
-          const structured = toStructuredError(decision.error, 'user_rejected');
+          const structured = toStructuredError(decision.error ?? declinedError(item.request, 'Vase'), 'user_rejected');
           finishSession(item.session, structured);
           return;
         }

@@ -4,9 +4,11 @@ This browser client implements the private `/api/v1/explorer` contract in
 [the explorer API specification](../docs/lotus/research/plans/lotus-v2-explorer-api.md). It browses canonical blocks, both native
 transaction identities, paged inputs/outputs/witnesses, bounded wire chunks,
 assets/events/history/unspent outputs and branch/path predicates. Native amounts
-are exact integer strings. A pinned Explorer can look up an unconfirmed or
-Snowstorm-frozen transaction by its exact transaction ID. It uses the confirmed
-index for block locations, transaction history and wire bytes.
+are exact integer strings. A pinned Explorer shows a transaction that waits for a
+block on the same page as a confirmed one. The page becomes the confirmed one when
+the transaction is mined, and says so when it is dropped or replaced
+([API](../docs/lotus/explorer-api.md#waiting-transactions),
+[stats/pending_tx.go](stats/pending_tx.go)).
 
 A block and its coinbase transaction can display a **Coinbase message**: the
 text of a recognized Lotus `lotus:vanity:v1` coinbase payload, without that
@@ -33,14 +35,17 @@ height 0, and every reward display names the genesis block instead
 (`addBlockTotals` in [stats/chronik_proxy.go](stats/chronik_proxy.go),
 mirrored in [server.mjs](server.mjs)).
 
-The block and transaction pages lead with formatted facts
-([app/components/FactList.vue](app/components/FactList.vue)) and fold every raw
-field once under one collapsed Details section; exact values stay on hover.
+The pages of one record (transaction, output, block, token, branch, address and
+index status) use the width of the screen and show only what says something:
+[FactList.vue](app/components/FactList.vue) lays out short facts and full hashes,
+[CoinCard.vue](app/components/CoinCard.vue) one input or output, and
+[coin-facts.ts](app/utils/coin-facts.ts) decides which of its facts apply. They
+have no fold-outs. A field that is left out because it is empty, unknown or
+always the same is in the API answers linked by
+[RawData.vue](app/components/RawData.vue); exact values stay on hover.
 Difficulty is derived from the header bits by
 [src/block-header.ts](src/block-header.ts), pinned to the stats server's value
 by `tests/block-header.test.mjs` and `stats/block_header_difficulty_test.go`.
-The live check (`tests/browser-live-economic.mjs`) opens that section to read
-the genesis coinbase hex.
 
 ## Explorer ancestry
 
@@ -65,10 +70,9 @@ window, an unknown category, and documented attribution. A coinbase message
 alone does not establish pool identity. Individual worker shares and estimated
 payouts come from the pool operator and do not follow from public blocks.
 
-Before displaying a V2 supply total, agree on which outputs the figure counts
-and reconcile consensus issuance, burns and any maturity treatment against one
-network and block hash. Show gross issuance and outstanding XPI as separate
-metrics. Keep amounts in exact integer atoms and label testnet data. Estimates
+The supply counts every reward paid, including those too recent to spend, less
+everything burned ([stats/README.md](stats/README.md#supply)). Gross issuance is
+a separate metric: its running total has a chart of the issuance of each block under it. Keep amounts in exact integer atoms and label testnet data. Estimates
 such as network hashrate need a stated work and time window.
 
 ### Mining electricity cost
@@ -151,10 +155,25 @@ file for the `script-src 'self'` CSP and adds the runtime-config markers the ser
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
 `/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/nodes`, `/charts/<id>`, `/branches` and `/live`; both
-servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. Every chart's title links to its own page, `/charts/<id>` ([app/pages/charts/[id].vue](app/pages/charts/%5Bid%5D.vue), `chartDetail` in [src/analytics.ts](src/analytics.ts)), which shows a larger graph and all its values in an open table, newest first. The id is a metric's (`/charts/difficulty?range=30d`, with the same range parameters as `/stats`) or `block-time` or `block-transactions`, which cover the newest 100 blocks and reach further back with `?blocks=<count>`. Do not fold a chart's values under the chart: opening them there pushed the rest of the page around. `/live` is enabled
+servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. Every chart's title links to its own page, `/charts/<id>` ([app/pages/charts/[id].vue](app/pages/charts/%5Bid%5D.vue), `chartDetail` in [src/analytics.ts](src/analytics.ts)), which shows a larger graph and all its values in an open table, newest first. The id is a metric's (`/charts/difficulty?range=30d`, with the same range parameters as `/stats`) or `block-time` or `block-transactions`, which cover the newest 100 blocks and reach further back with `?blocks=<count>`. Hashrate, difficulty and block interval are properties of blocks, so their charts read `/stats/history?interval=block` and put each point at a real block time ([Block series](../docs/lotus/explorer-api.md#block-series)); hour and day marks suit only counts per period, and a hashrate worked out inside one hour spikes when two blocks land seconds apart. Do not fold a chart's values under the chart: opening them there pushed the rest of the page around. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
-and rendering an unavailable state on `/live`). `/pool` shows the mining pool of one
+and rendering an unavailable state on `/live`). It shows the transactions already waiting when
+it opens, not only new ones: [stats/live_feed.go](stats/live_feed.go) sends every visitor the
+shared mempool reading behind the `/stats` figure ([stats/mempool.go](stats/mempool.go)), on
+connect and every 12 seconds, with the node's events applied in between. Visitors never cause
+node reads of their own. The stream carries the newest 250 transactions and the full count, and
+the page says how many of the total it shows. In the picture a waiting transaction blows about in
+the wind, one that Snowstorm agreed on spirals into the vortex and freezes, and a block draws what
+it includes into the lotus. [snowScene.ts](app/utils/snowScene.ts) decides where everything is,
+without a clock or drawing, so its tests can run it; [LiveSnowstormCanvas.vue](app/components/LiveSnowstormCanvas.vue)
+draws it. Everything frozen is one crystal, because the node reports only that a transaction is
+frozen, not the layer it froze in. Nor does the stream say whether Snowstorm is on: the empty
+Snowstorm band says only that nothing is frozen and that Snowstorm needs enough nodes. When the stream is refused or
+drops (a restarting node makes the server answer `503`), the page says it is reconnecting and
+retries by itself after 5 to 60 seconds, cut by a random part so open pages do not return
+together ([useLiveFeed.ts](app/composables/useLiveFeed.ts)). A `404` means no live stream; the
+page says so and keeps asking at the same pace. `/pool` shows the mining pool of one
 node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORER_NETWORKS`,
 e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
@@ -220,8 +239,9 @@ and mine at least 22 blocks one at a time after the last restart before sending.
 The network-size estimate needs to cover the connected peers.
 
 1. Submit a payment to a known branch on the supplied node. Before mining, open
-   the transaction by ID in the Explorer. It should show **Unconfirmed**, or
-   **Frozen by Snowstorm** when the node reports it frozen. The pending lookup,
+   the transaction by ID in the Explorer. It should show **Waiting for a block**,
+   and also **Frozen by Snowstorm** when the node reports it frozen, with its
+   addresses, amounts and fee. The pending lookup,
    `GET /api/v1/explorer/transactions/by-id/<txid>/pending`, should report that
    same ID and status.
 2. Post the branch filter to `/api/v1/explorer/branches/outputs` and
@@ -234,8 +254,8 @@ The network-size estimate needs to cover the connected peers.
    `unconfirmed_items` list.
 3. Mine the payment. If it was just frozen, allow one more block for inclusion.
    Check that the live transaction and address watches show **Confirmed**.
-   Refresh the transaction and branch pages. The transaction should have a
-   confirmed block location, the branch result should be in `data.items`,
+   The open transaction page should become the confirmed one without a reload.
+   Refresh the branch page. The transaction should have a confirmed block location, the branch result should be in `data.items`,
    and the pending lookup should return HTTP 404. Saved confirmed history and
    watch results continue to use the confirmed snapshot.
 4. Watch a payment that freezes, leaves its frozen layer while still in the
@@ -445,6 +465,16 @@ the public testnet.
 The first data response pins the complete screen. Every following detail,
 page, witness and wire request carries its opaque snapshot token. Epoch,
 generation, chain/profile, anchor and token must agree before rendering.
+Going from one page to another, the page before stays on the screen, with a loading
+line under the header, until the next one has loaded or failed; then both change in one
+go. When the target changes meanwhile, the last whole page stays until the final one is
+ready; `app.vue` holds the pages itself for this, because Nuxt's own page holder empties
+the screen then. A page that loads data therefore ends its setup with `await load.settled`
+([usePageLoad.ts](app/composables/usePageLoad.ts)), and pages use Nuxt's own `useRoute`,
+which keeps a page at its own address until it is replaced; the one from `vue-router`
+does not. From the moment the address changes, the page being left stops loading and no
+longer touches the shared loading sign and notice; anything of its own that does must
+check `load.current`. `tests/browser-analytics.mjs` checks every frame of such a change.
 Navigating cancels earlier requests. A 409 from initial composition or continuation clears pages and retries the whole
 screen once; repeated changes require a manual reload. For temporary 503 responses,
 read requests retry at most three times within one five-second deadline, including
@@ -501,22 +531,28 @@ returning an estimate over partial data. Current queries use a configurable
 by UTC hour or day and uses snapshot-bound pagination of up to 100 buckets.
 
 Native Chronik provides canonical block work, timestamps, transaction counts
-and native coinbase output amounts. Its public accounting API does not establish
-gross subsidy, fee burns, circulating supply or allocation of payouts to miner,
-staker and treasury roles; those fields are explicitly null. The energy-spend
+and native coinbase output amounts. The statistics database works out subsidy,
+burns and supply from them ([stats/README.md](stats/README.md#supply)); without
+it those fields are null. The energy-spend
 reference divides by half of the qualified native coinbase payout on mainnet
 and the approved public testnet, and names that basis in the response
 (`rewardShare` in [stats/oracle_web.go](stats/oracle_web.go), mirrored by
 `REWARD_SHARE` in [src/oracle.ts](src/oracle.ts); owner decisions 2026-12-23).
 The `/stats` `mempool` figure counts the node's Chronik `/unconfirmed-txs`
 page as it streams in (transactions and the sum of their sizes; reused for
-10 seconds) in [stats/mempool.go](stats/mempool.go). The node publishes no
+10 seconds, and shared with `/live`) in [stats/mempool.go](stats/mempool.go). The node publishes no
 minimum fee rate, so `min_fee_per_kb_atoms` is null. The Node dev server
-reports no mempool figure. The figure needs the node relay in front of Chronik
+reports no mempool figure, there or on `/live`. The figure needs the node relay in front of Chronik
 to allow `/unconfirmed-txs`; when the read fails the tile shows "—", and
 `tests/browser-live-economic.mjs` fails the deploy on either network. A payout outside the qualified output format leaves
 the estimate null. Other profiles require qualified miner reward evidence. Unavailable or changed
 native observations return the canonical API error envelope.
+
+Transaction lists have no fee, so `fillFees` in [src/records.ts](src/records.ts) reads
+`totals.fee_atoms` from `/transactions/by-id/<id>` for the rows on screen, one at a time
+because the node serves one detailed read at a time. These reads carry no snapshot
+token: a new block would make the server refuse them. `/mining` fills in the `/stats`
+hashrate and miner reward; it must not estimate its own from the block list.
 
 For longer daily activity ranges, the recovered [Go/PostgreSQL service](stats/README.md)
 provides canonical block and transaction counts, including reward transactions.

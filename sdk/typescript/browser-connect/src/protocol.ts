@@ -104,27 +104,28 @@ export type WalletConnectErrorCode =
   | 'window_closed'
 
 /**
- * Create localized/branded user-facing messages for all `WalletConnectErrorCode`
- * values without hardcoding any single wallet brand.
+ * Create branded user-facing messages for all `WalletConnectErrorCode` values
+ * without hardcoding any single wallet brand. A code does not say what was asked
+ * for, so these fit every request; `declinedError` names it.
  */
 export function createWalletConnectMessages(
   walletName = 'your wallet',
 ): Readonly<Record<WalletConnectErrorCode, string>> {
   const brand = walletName.trim() || 'your wallet'
   return Object.freeze({
-    user_rejected: `The sign-in request was declined in ${brand}.`,
-    expired: 'The sign-in request expired. Please try again.',
+    user_rejected: `The request was declined in ${brand}.`,
+    expired: 'The request expired. Please try again.',
     wallet_locked: `${brand} is locked. Unlock ${brand} and try again.`,
-    origin_mismatch: 'This sign-in request does not belong to this website.',
-    invalid_request: `${brand} could not read this sign-in request.`,
+    origin_mismatch: 'This request does not belong to this website.',
+    invalid_request: `${brand} could not read this request.`,
     unsupported_method: `This version of ${brand} does not support that request.`,
     unauthorized: `This website is not signed in to ${brand}.`,
     disconnected: `The connection to ${brand} closed.`,
     account_unsupported: `This ${brand} account does not support browser sign-in yet. Follow the recovery steps in ${brand} and try again.`,
-    busy: `Another sign-in request is already in progress in ${brand}.`,
+    busy: `Another request is already in progress in ${brand}.`,
     unavailable: `${brand} was not found. Install or open ${brand} and try again.`,
     popup_blocked: `Your browser blocked the ${brand} window. Allow pop-ups for this site and try again.`,
-    window_closed: `The ${brand} window was closed before signing in.`,
+    window_closed: `The ${brand} window was closed before the request was finished.`,
   })
 }
 
@@ -162,6 +163,18 @@ export class WalletConnectError extends Error {
   toJSON(): { code: WalletConnectProtocolErrorCode; message: string } {
     return { code: this.code, message: this.message }
   }
+}
+
+/** The error for a person's "no": it tells the site whether they declined a sign-in, a payment or something else. */
+export function declinedError(request: unknown, walletName = 'your wallet'): WalletConnectError {
+  const { method, intent } = (request ?? {}) as { method?: unknown; intent?: { kind?: unknown } }
+  const what =
+    method === 'wallet_authenticate'
+      ? 'sign-in request'
+      : method === 'wallet_fulfillIntent' && intent?.kind === 'payment'
+        ? 'payment'
+        : 'request'
+  return new WalletConnectError('user_rejected', `The ${what} was declined in ${walletName}.`)
 }
 
 export function isWalletConnectProtocolErrorCode(

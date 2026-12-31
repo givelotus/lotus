@@ -1,5 +1,6 @@
 import {
   WalletConnectError,
+  declinedError,
   errorResponse,
   isOriginAttestation,
   normalizeOrigin,
@@ -71,7 +72,7 @@ export async function handleFulfillIntentRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
 
     const validated = validateFulfillIntentRequest(request, now());
@@ -434,7 +435,7 @@ export async function handleFulfillIntentRequest(
 
       const decision = await approve?.(approvalPayload, signal);
       if (signal?.aborted || !decision?.approved) {
-        return errorResponse(validated.id, new WalletConnectError('user_rejected'), walletName);
+        return errorResponse(validated.id, declinedError(request, walletName), walletName);
       }
 
       if (validated.requestedCustomerInfo && decision.customerInfo !== undefined) {
@@ -596,7 +597,7 @@ export async function handleSessionAllowanceRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
     const validAttestation = isOriginAttestation(originAttestation) ? originAttestation : null;
     const isUnverifiedRelayed = validAttestation?.kind === 'unverified-relayed';
@@ -692,7 +693,7 @@ export async function handleSessionAllowanceRequest(
 
     const decision = await approveAllowance?.(approvalPayload, signal);
     if (signal?.aborted || !decision?.approved) {
-      return errorResponse(validated.id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(validated.id, declinedError(request, walletName), walletName);
     }
 
     const capOverride =
@@ -755,7 +756,7 @@ export async function handleGetFundingOutpointRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
     const validated = validateGetFundingOutpointRequest(request);
     let resolvedNetwork = null;

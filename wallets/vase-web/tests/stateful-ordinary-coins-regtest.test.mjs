@@ -5,7 +5,7 @@ import { createServer as createHttpServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { schnorr } from '@noble/curves/secp256k1';
 import { blake3 } from '@noble/hashes/blake3';
 import {
@@ -191,11 +191,7 @@ function signAndEncode({ chain, inputs, resolvedCoins, outputs, signers, lock = 
 
 test('A5 regtest: stamped ordinary XPI (flags=4) and ruled-token (flags=5) coins show in Vase balance and spend cleanly on lotusd v20.0.0', async () => {
   const node = await startRegtestNodeWithChronik();
-  const vite = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const vite = await startVite();
 
   try {
     const { LotusWallet, memoryLotusWalletStore } = await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts');
@@ -428,11 +424,7 @@ test('A5 regtest: stamped ordinary XPI (flags=4) and ruled-token (flags=5) coins
 /** A mined regtest chain with Vase wallets and a stranger who sends coins and sells tokens. */
 async function withStrangerRegtest(run) {
   const node = await startRegtestNodeWithChronik();
-  const vite = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const vite = await startVite();
   const wallets = [];
   try {
     const { LotusWallet, memoryLotusWalletStore } = await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts');

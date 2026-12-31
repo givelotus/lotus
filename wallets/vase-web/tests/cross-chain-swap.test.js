@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import {
@@ -139,11 +139,7 @@ test('session allowance store refuses contractCall auto-approval outside its sco
 });
 
 test('CheckoutApproval renders swap and prediction trade previews', async () => {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const { default: CheckoutApproval } = await server.ssrLoadModule('/src/CheckoutApproval.vue');
     const render = (tradePreview) => renderToString(createSSRApp(CheckoutApproval, {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {chromium,webkit} from '../../../wallets/vase-web/node_modules/playwright/index.mjs'
+import {injectGuestAttribute} from '../edge/member-edge.mjs'
 const base=process.env.LOTUS_SITE_URL ?? process.argv[2] ?? "http://127.0.0.1:54649"
 const email='citizen@example.test'
 const settle=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -14,6 +15,11 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     let signInPosts=0
     await page.route('**/_nuxt/*.js',async r=>{await settle(700); await r.continue()})
     await page.route('**/assets/lotus-primary.png',async r=>{await settle(800); await r.continue()})
+    // The edge marks a page for a visitor without a session; a plain file server does not.
+    await page.route('**/citizens/',async r=>{
+      const response=await r.fetch()
+      await r.fulfill({response,body:injectGuestAttribute(await response.text())})
+    })
     await page.route('**/api/member',async r=>{
       assert.ok(signedIn,'Anonymous homepage should not query the account API')
       await r.fulfill({json:{email,subscribed:false}})
@@ -42,6 +48,16 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     await page.waitForLoadState('load')
     assert.equal((await heading(page,'Sign in to Lotusia Citizens').boundingBox()).y,initial)
     assert.equal(await page.locator('.session-status').evaluate(x=>x.getBoundingClientRect().height).catch(()=>0)<=1,true)
+    // Password help is one link beside the field, and still there after the other ways in.
+    const forgot=page.getByRole('button',{name:'Forgot your password?',exact:true})
+    assert.equal(await forgot.count(),1)
+    assert.equal(await page.getByText('Need help signing in?').count(),0)
+    await page.getByRole('tab',{name:'Create account',exact:true}).click()
+    await page.getByRole('tab',{name:'Sign in',exact:true}).click()
+    await forgot.click()
+    await heading(page,'Reset your password').waitFor()
+    await page.getByRole('button',{name:'Back to sign in'}).click()
+    await forgot.waitFor()
     await page.getByRole('tab',{name:'Create account',exact:true}).click()
     await heading(page,'Create an account').waitFor()
     await page.getByRole('form',{name:'Create an account'}).getByLabel('Email address').fill(email)
@@ -62,9 +78,15 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     assert.equal(await username.getAttribute('autocomplete'),'username')
     const password=page.getByLabel('New password',{exact:true})
     assert.equal(await password.getAttribute('autocomplete'),'new-password')
-    assert.equal(await page.locator('input[type=password]').count(),1)
+    const confirmation=page.getByLabel('Confirm new password',{exact:true})
+    assert.equal(await confirmation.getAttribute('autocomplete'),'new-password')
+    assert.equal(await page.locator('input[type=password]').count(),2)
+    const create=page.getByRole('button',{name:'Create account and get updates'})
     await password.fill('a-test-password-in-a-local-fixture')
-    await page.getByRole('button',{name:'Create account and get updates'}).click()
+    await confirmation.fill('another-password-in-a-local-fixture')
+    assert.equal(await create.isDisabled(),true,'Passwords that differ cannot be sent')
+    await confirmation.fill('a-test-password-in-a-local-fixture')
+    await create.click()
     await heading(page,'Sign in to Lotusia Citizens').waitFor()
     await page.setViewportSize({width:1280,height:800})
     const signIn=page.getByRole('form',{name:'Sign in to Lotusia Citizens'})
@@ -88,11 +110,12 @@ for(const [engine,type] of Object.entries({chromium,webkit})){
     assert.equal(await heading(signed,'Create an account').isVisible(),false)
     const nav=signed.getByRole('navigation',{name:'Citizens sections'})
     await nav.getByRole('link',{name:'Membership'}).click()
-    await heading(signed,'Lotusia Citizen').waitFor()
+    // The member's own card comes first; the card gallery below it shows another.
+    await signed.locator('#membership').getByRole('heading',{name:'Lotusia Citizen',exact:true}).first().waitFor()
     assert.equal(await nav.getByRole('link',{name:'Membership'}).getAttribute('aria-current'),'page')
     await nav.getByRole('link',{name:'Email'}).click()
     await heading(signed,'Email preferences').waitFor()
-    assert.equal(await heading(signed,'Lotusia Citizen').isVisible(),false)
+    assert.equal(await heading(signed,'Lotusia Citizen').filter({visible:true}).count(),0)
     await ctx.close()
     console.log(engine+' passed stable guest paint, duplicate prevention, readonly username, and signed-in panel navigation')
   } finally {await browser.close()}

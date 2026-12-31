@@ -4,7 +4,7 @@
 // and failure ordering without making network requests.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createServer} from 'vite';
+import { startVite } from './vite-server.mjs';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with {type:'json'};
 // The testnet that the reset replaced. Its backups name one chain instance.
 const profileId='lotus-public-testnet-2';
@@ -16,7 +16,7 @@ const profile=registry.profiles[profileId];
 const anyChain='0'.repeat(64);
 
 test('a passkey from the old testnet cannot restore its backup on the reset network', async t => {
- const server = await createServer({ configFile:'vite.live.config.js', server:{ middlewareMode:true, watch:null, hmr:false }, appType:'custom' });
+ const server = await startVite();
  const originalFetch = globalThis.fetch;
  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
  const storage = new Map();
@@ -103,7 +103,7 @@ test('a passkey from the old testnet cannot restore its backup on the reset netw
 });
 
 test('pre-reset testnet local vault in localStorage never triggers Wallet storage changed trap on new testnet', async t => {
- const server = await createServer({ configFile:'vite.live.config.js', server:{ middlewareMode:true, watch:null, hmr:false }, appType:'custom' });
+ const server = await startVite();
  const originalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
  const storage = new Map();
  Object.defineProperty(globalThis, 'localStorage', { configurable:true, value:{
@@ -168,7 +168,7 @@ function localStorageFixture(){
  return {getItem:k=>all.get(k)??null,setItem:(k,v)=>all.set(k,String(v)),removeItem:k=>all.delete(k),clear:()=>all.clear(),keys:()=>[...all.keys()]};
 }
 test(name+': wallet backup, clean-device restoration and staged rotation preserve identity',async t=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const server=await startVite();
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  Object.defineProperty(globalThis,'localStorage',{value:localStorageFixture(),configurable:true,writable:true});
@@ -378,12 +378,14 @@ test(name+': wallet backup, clean-device restoration and staged rotation preserv
   assert.match(await flow.manageAccountWallet({...newerBase,action:'enroll-passkey',seed}),/sign-in only/);
   assert.equal(JSON.stringify(local.inspectAccountWallet(slot)),beforeUnsupported);
   passkeySupported=true;
-  assert.match(await flow.manageAccountWallet({...newerBase,action:'enroll-passkey',seed}),/unlock is set up/);
+  assert.match(await flow.manageAccountWallet({...newerBase,action:'enroll-passkey',seed}),/unlock is set up and synced/);
   assert.equal(local.inspectAccountWallet(slot).passkeyCredentials[0].credentialId,passkeyId);
+  assert.equal(records.get(first.scope.WalletID).revision,4,'enroll-passkey auto-syncs the updated encrypted backup');
+  assert.equal(records.get(first.scope.WalletID).envelope.Wraps.some(w=>w.CredentialID===passkeyId),true);
   const passkeyAuth={accountId,credentialEpoch:2,credentialId:passkeyId,keyEpoch:1,prfKey:passkeySecret.slice()};
   const passkeyOpened=await flow.openAccountWallet({...base,auth:passkeyAuth,credential:flow.walletCredential(passkeyAuth,'webauthn-prf'),action:'unlock'});
   assert.deepEqual(passkeyOpened.seed,seed);flow.clearUnlocked(passkeyOpened);
-  assert.equal(await flow.manageAccountWallet({...newerBase,action:'backup',seed,confirm:true}),4);
+  assert.equal(await flow.manageAccountWallet({...newerBase,action:'backup',seed,confirm:true}),5);
   const latest=records.get(first.scope.WalletID);
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===oldId),false,'retired OPAQUE wrappers are not re-uploaded');
   assert.equal(latest.envelope.Wraps.some(w=>w.CredentialID===passkeyId),true);
@@ -501,7 +503,7 @@ test(name+': wallet backup, clean-device restoration and staged rotation preserv
 });
 
 test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys, and StateCiphertext round-trip/tamper fail closed',async ()=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const server=await startVite();
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  const storage=localStorageFixture();
@@ -640,7 +642,7 @@ test(name+': adversarial backup/restore: CAS 409 conflict, wrong OPAQUE/PRF keys
 });
 
 test(name+': multiple named wallets can be backed up, listed with decrypted names, created, and switched cleanly', async()=>{
- const server=await createServer({configFile:'vite.live.config.js',server:{middlewareMode:true,watch:null,hmr:false},appType:'custom'});
+ const server=await startVite();
  const originalFetch=globalThis.fetch;
  const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
  const storage=localStorageFixture();
@@ -731,6 +733,148 @@ test(name+': multiple named wallets can be backed up, listed with decrypted name
   flow.clearUnlocked(switched);
   firstSeed.fill(0);
   secondSeed.fill(0);
+ }finally{
+  globalThis.fetch=originalFetch;
+  if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);
+  else delete globalThis.localStorage;
+  await server.close();
+ }
+});
+
+test(name+': passkey enroll/remove auto-sync cloud backup, fall back locally on network error, and surface plain-English unlinked-passkey guidance', async()=>{
+ const server=await startVite();
+ const originalFetch=globalThis.fetch;
+ const originalStorage=Object.getOwnPropertyDescriptor(globalThis,'localStorage');
+ const storage=localStorageFixture();
+ Object.defineProperty(globalThis,'localStorage',{value:storage,configurable:true,writable:true});
+ const sessionId='abababab-abab-4bab-abab-abababababab';
+ const passkeyId='66666666-6666-4666-a666-666666666666';
+ const secondPasskeyId='77777777-7777-4777-a777-777777777777';
+ const unlinkedPasskeyId='88888888-8888-4888-a888-888888888888';
+ const passkeySecret=new Uint8Array(32).fill(41);
+ const secondPasskeySecret=new Uint8Array(32).fill(42);
+ const unlinkedPasskeySecret=new Uint8Array(32).fill(43);
+ let issued=0, failPut=false, nextPasskey=0;
+ const registeredPasskeys=[];
+ const authority={
+  assertion:async scopes=>({token:'synthetic-'+(++issued),accountId,sessionId,credentialEpoch:1,expiresAt:new Date(Date.now()+300_000).toISOString(),scopes}),
+  account:async()=>({accountId,sessionId,credentialEpoch:1,opaqueCredentialId:oldId,authenticatedAt:new Date().toISOString()}),
+  listPasskeys:async()=>registeredPasskeys.map(id=>({credentialId:id})),
+  registerPasskey:async()=>{
+    nextPasskey++;
+    const id=nextPasskey===1?passkeyId:secondPasskeyId;
+    const secret=nextPasskey===1?passkeySecret:secondPasskeySecret;
+    registeredPasskeys.push(id);
+    return {accountId,credentialEpoch:1,credentialId:id,publicCredentialId:'pk-'+nextPasskey,keyEpoch:1,prfKey:secret.slice()};
+  },
+  evaluatePasskeyPRF:async()=>undefined,
+ };
+ const remote=new Map();
+ globalThis.fetch=async(url,init={})=>{
+  const path=new URL(url,'https://wallet.lotus.net').pathname;
+  if(path==='/api/v1/backup-profiles') return new Response(JSON.stringify({profiles:[chain]}),{status:200});
+  if(path==='/api/v1/backups') return new Response(JSON.stringify({backups:[...remote.values()].map(item=>({
+   scope:item.scope,revision:item.revision,credentialEpoch:1,deleted:false,
+  }))}),{status:200});
+  if(path.startsWith('/api/v1/backups/')){
+   const id=path.split('/').pop();
+   if(init.method==='PUT'){
+    if(failPut) return new Response(JSON.stringify({error:'unavailable'}),{status:503});
+    const body=JSON.parse(init.body);
+    const existing=remote.get(id);
+    if(body.expectedRevision!==(existing?.revision??0)) return new Response(JSON.stringify({error:'conflict'}),{status:409});
+    const nextRevision=(existing?.revision??0)+1;
+    const scope={AccountID:accountId,WalletID:id,...chain};
+    const saved={scope,envelope:body.envelope,revision:nextRevision,credentialEpoch:1,deleted:false};
+    remote.set(id,saved);
+    return new Response(JSON.stringify(saved),{status:200});
+   }
+   const found=remote.get(id);
+   if(!found) return new Response(JSON.stringify({error:'not found'}),{status:404});
+   return new Response(JSON.stringify(found),{status:200});
+  }
+  throw new Error('Unexpected URL '+url);
+ };
+ try{
+  const flow=await server.ssrLoadModule('/src/account-wallet-flow.js');
+  const local=await server.ssrLoadModule('/src/account-wallet-local.js');
+  const credential=flow.walletCredential(auth,'opaque-export');
+  const base={auth,credential,authority,chain,checkpoint:slot,ensureCurrent:()=>{}};
+
+  const created=await flow.openAccountWallet({...base,action:'create'});
+  const seed=new Uint8Array(created.seed);
+  flow.clearUnlocked(created);
+  const walletId=local.inspectAccountWallet(slot).scope.WalletID;
+  assert.equal(remote.get(walletId).revision,1);
+
+  // 1. Unlinked passkey unlock fails with plain-English guidance (no raw envelope/credential jargon).
+  const unlinkedAuth={accountId,credentialEpoch:1,credentialId:unlinkedPasskeyId,keyEpoch:1,prfKey:unlinkedPasskeySecret.slice()};
+  await assert.rejects(
+   flow.openAccountWallet({...base,auth:unlinkedAuth,credential:flow.walletCredential(unlinkedAuth,'webauthn-prf'),action:'unlock'}),
+   err=>{
+    assert.match(err.message,/passkey isn’t linked to your wallet yet/i);
+    assert.match(err.message,/Lotus Account password/i);
+    assert.doesNotMatch(err.message,/wallet envelope|selected credential/i);
+    return true;
+   },
+  );
+  // Extension restore with an unlinked passkey also returns plain-English guidance.
+  const extStorage=localStorageFixture();
+  const prevStorage=globalThis.localStorage;
+  globalThis.localStorage=extStorage;
+  await assert.rejects(
+   flow.restoreExtensionAccountWallet({
+    session:{token:'ext-token',accountId,sessionId,credentialEpoch:1,expiresAt:new Date(Date.now()+300_000).toISOString()},
+    credential:{kind:'webauthn-prf',credentialId:unlinkedPasskeyId,keyEpoch:1,secret:unlinkedPasskeySecret.slice()},
+    chain,
+    checkpoint:slot,
+    serverOrigin:'https://wallet.lotus.net',
+   }),
+   err=>{
+    assert.match(err.message,/passkey isn’t linked to your wallet yet/i);
+    assert.doesNotMatch(err.message,/wallet envelope|selected credential/i);
+    return true;
+   },
+  );
+  globalThis.localStorage=prevStorage;
+
+  // 2. Enrolling a passkey automatically uploads the updated encrypted backup to the server (rev 2).
+  const enrollMsg=await flow.manageAccountWallet({...base,action:'enroll-passkey',seed});
+  assert.match(enrollMsg,/unlock is set up and synced/i);
+  assert.equal(local.inspectAccountWallet(slot).revision,2);
+  assert.equal(remote.get(walletId).revision,2);
+  assert.equal(remote.get(walletId).envelope.Wraps.some(w=>w.CredentialID===passkeyId),true);
+
+  // Another device / extension can now immediately restore with that newly enrolled passkey.
+  globalThis.localStorage=localStorageFixture();
+  const extRestored=await flow.restoreExtensionAccountWallet({
+   session:{token:'ext-token',accountId,sessionId,credentialEpoch:1,expiresAt:new Date(Date.now()+300_000).toISOString()},
+   credential:{kind:'webauthn-prf',credentialId:passkeyId,keyEpoch:1,secret:passkeySecret.slice()},
+   chain,
+   checkpoint:slot,
+   serverOrigin:'https://wallet.lotus.net',
+  });
+  assert.deepEqual(extRestored.seed,seed);
+  flow.clearUnlocked(extRestored);
+  globalThis.localStorage=prevStorage;
+
+  // 3. When network upload fails during enroll-passkey, local wrap is preserved with local-only notice.
+  failPut=true;
+  const fallbackMsg=await flow.manageAccountWallet({...base,action:'enroll-passkey',seed});
+  assert.match(fallbackMsg,/set up on this browser/i);
+  assert.equal(local.inspectAccountWallet(slot).revision,2);
+  assert.equal(local.inspectAccountWallet(slot).envelope.Wraps.some(w=>w.CredentialID===secondPasskeyId),true);
+  assert.equal(remote.get(walletId).revision,2);
+  failPut=false;
+
+  // 4. Removing a passkey also auto-syncs the updated encrypted backup to the server (rev 3).
+  const removeMsg=await flow.manageAccountWallet({...base,action:'remove-passkey',seed,confirm:true,removeCredentialId:passkeyId});
+  assert.match(removeMsg,/removed from this wallet and synced/i);
+  assert.equal(local.inspectAccountWallet(slot).revision,3);
+  assert.equal(remote.get(walletId).revision,3);
+  assert.equal(remote.get(walletId).envelope.Wraps.some(w=>w.CredentialID===passkeyId),false);
+
+  seed.fill(0);
  }finally{
   globalThis.fetch=originalFetch;
   if(originalStorage)Object.defineProperty(globalThis,'localStorage',originalStorage);

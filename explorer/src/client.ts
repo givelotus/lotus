@@ -5,7 +5,10 @@ export interface BlockSummary {block_id:string;prev_id:string;height:string;time
 export interface TxSummary {txid:string;txhash:string;location:ObjectValue;status:'confirmed';confirmations:string;input_count:string;output_count:string;wire_size:string}
 export interface ByteRef {offset:string;length:string}
 export type Envelope = {api_version:'1'; snapshot_token:string; snapshot:Snapshot; coverage:ObjectValue; data:ObjectValue};
-export type PendingTransaction = {txid:string; tx_status:'unconfirmed'|'frozen'};
+/** `data` is absent from a server that reports only the status. */
+export type PendingTransaction = {txid:string; tx_status:'unconfirmed'|'frozen'; data?:ObjectValue};
+/** Where a page reads one record's parts: a pinned snapshot, or a waiting transaction. */
+export interface RecordView {readonly signal:AbortSignal; get(route:string,body?:ObjectValue):Promise<Pick<Envelope,'data'>>}
 export class ApiError extends Error {
  attempts:RequestAttempt[]=[];
  constructor(public status:number, public code:string, message:string, readonly snapshot:Snapshot|null=null,
@@ -31,7 +34,7 @@ export function anySignal(signals:readonly AbortSignal[]):AbortSignal {
  return controller.signal;
 }
 const u64=(v:unknown)=>decimal(v,18446744073709551615n);
-const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version','atoms_per_kcu','floor_atoms_per_kcu']);
+const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version','atoms_per_kcu','floor_atoms_per_kcu','time_first_seen']);
 const hashes=new Set(['block_id','prev_id','txid','txhash','prev_txid','token_id','tx_root','state_root','chain_id','genesis','profile_id','tip']);
 // All wire integers must stay strings; arbitrary metadata text is never interpreted as markup.
 export function validateTree(value:unknown,key='',depth=0): asserts value is Json {
@@ -111,8 +114,9 @@ export class Client {
      const parsed=await responseJson(response,attemptSignal);const envelope=validateEnvelope(parsed);validateRoute(route,envelope.data,body);return envelope;
    });
  }
- async pendingTransaction(txid:string,signal:AbortSignal):Promise<PendingTransaction|null>{
-   const url=new URL(this.base+'/api/v1/explorer/transactions/by-id/'+hash(txid)+'/pending');
+ /** A transaction that waits for a block, or null when none does; `part` is one page of its inputs, outputs or wire. */
+ async pendingTransaction(txid:string,signal:AbortSignal,part=''):Promise<PendingTransaction|null>{
+   const url=new URL(this.base+'/api/v1/explorer/transactions/by-id/'+hash(txid)+'/pending'+part);
    return this.read(url,signal,{method:'GET'},true,async(response,attemptSignal)=>{
      if(response.status===404){void response.body?.cancel().catch(()=>{});return null;}
      const value=await responseJson(response,attemptSignal);
@@ -120,7 +124,9 @@ export class Client {
      const data=object(value);
      literal(data.api_version,'1');
      if(data.txid!==txid)throw new Error('Wrong pending transaction identity');
-     return {txid,tx_status:pendingStatus(data.tx_status)};
+     const pending:PendingTransaction={txid,tx_status:pendingStatus(data.tx_status)};
+     if(part||'data' in data){pending.data=object(data.data);validatePending(txid,part,pending.data);}
+     return pending;
    });
  }
  async status(signal:AbortSignal):Promise<ObjectValue>{
@@ -166,6 +172,28 @@ export class PinnedView {
   this.envelope??=result; return result;
  }
 }
+/** Reads a waiting transaction's parts by the routes of a confirmed one. */
+export class PendingView implements RecordView {
+ constructor(private client:Client,readonly signal:AbortSignal,private txid:string){}
+ async get(route:string):Promise<{data:ObjectValue}>{
+  const base='/transactions/by-id/'+this.txid;
+  if(!route.startsWith(base+'/'))throw new Error('Not part of this transaction');
+  const pending=await this.client.pendingTransaction(this.txid,this.signal,route.slice(base.length));
+  if(!pending?.data)throw new ApiError(409,'stale_snapshot','This transaction is no longer waiting for a block.');
+  return {data:pending.data};
+ }
+}
+/** An output of a block's transaction or of a waiting one. */
+export async function findOutput(pinned:PinnedView,client:Client,txid:string,index:string):Promise<ObjectValue>{
+ try{return (await pinned.get('/outputs/'+txid+'/'+index)).data;}
+ catch(error){
+  if(!(error instanceof ApiError&&error.status===404))throw error;
+  const waiting=await client.pendingTransaction(txid,pinned.signal);
+  if(!waiting?.data||BigInt(index)>=BigInt(String(waiting.data.output_count)))throw error;
+  const page=await new PendingView(client,pinned.signal,txid).get('/transactions/by-id/'+txid+'/outputs?cursor='+index);
+  return object((page.data.items as Json[])[0]);
+ }
+}
 
 const U8=255n,U32=4294967295n,U64=18446744073709551615n,U256=(1n<<256n)-1n;
 const MAX_OUTPUT_VALUE = 1n << 62n;
@@ -188,13 +216,25 @@ function publishedFinality(value: unknown) {
   }
 }
 function block(o:ObjectValue,detail=false){fields(o,['block_id','prev_id'],{height:U64,time:281474976710655n,size:U64,tx_count:MAX_BLOCK_TRANSACTIONS,confirmations:U64});literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed block without confirmations');if(detail){hex(o.header_wire,134);literal(o.body_availability,'complete');publishedFinality(o.finality);const h=object(o.header);fields(h,['prev_id','tx_root','state_root'],{bits:U32,time:281474976710655n,nonce:U64,version:U32,size:U64,height:U64});for(const k of ['prev_id','height','time','size'])if(h[k]!==o[k])throw new Error('Contradictory block header');if('totals' in o){const totals=object(o.totals);for(const key of ['spent_atoms','sent_atoms','burned_atoms'])decimal(totals[key]);if(o.height==='0'&&totals.reward_atoms===null)decimal(totals.genesis_output_atoms);else decimal(totals.reward_atoms);}}}
-function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);publishedFinality(o.finality);literal(object(o.accounting).availability,'unknown');}}
+function totals(o:ObjectValue){const t=object(o.totals);u64(t.output_atoms);requireFields(t,['fee_atoms']);if(t.fee_atoms!==null)u64(t.fee_atoms);if('tokens' in o)for(const item of o.tokens as Json[]){const token=object(item);hash(token.token_id);decimal(token.units);}}
+function validatePending(txid:string,part:string,data:ObjectValue){
+ const url=new URL(part,'http://local');
+ if(url.pathname==='/'){
+  fields(data,[],{input_count:U32,output_count:U32,wire_size:U64,lock:U64});bool(data.wire_available);
+  requireFields(data,['time_first_seen']);if(data.time_first_seen!==null)u64(data.time_first_seen);totals(data);
+ }else if(url.pathname==='/wire'){wire(data,url.searchParams,true);if(data.txid!==txid)throw new Error('Wrong wire identity');}
+ else for(const o of list(data)){
+  if(url.pathname==='/inputs')input(o,true);
+  else{output(o,false,true);if(o.txid!==txid)throw new Error('Wrong output transaction');}
+ }
+}
+function transaction(o:ObjectValue,detail=false){fields(o,['txid','txhash'],{confirmations:U64,input_count:U32,output_count:U32,wire_size:U64});location(o.location);literal(o.status,'confirmed');if(o.confirmations==='0')throw new Error('Confirmed transaction without confirmations');if(detail){u64(o.lock);for(const k of ['core_available','witness_available','wire_available'])literal(o[k],true);publishedFinality(o.finality);literal(object(o.accounting).availability,'unknown');if('totals' in o)totals(o);}}
 export function pendingStatus(value:unknown):PendingTransaction['tx_status']{
  if(value!=='unconfirmed'&&value!=='frozen')throw new Error('Invalid pending transaction status');
  return value;
 }
 function output(v:unknown,creationOnly=false,pending=false){const o=object(v);fields(o,['txid','token_id'],{out_idx:U32,flags:U8});decimal(o.value,MAX_OUTPUT_VALUE);bool(o.has_token);bool(o.is_burn);const branches=array(o.branches);branches.forEach(hash);for(const path of array(o.paths)){for(const position of array(path)){decimal(position,U8);if(BigInt(String(position))>=BigInt(branches.length))throw new Error('Path references absent branch');}}
- if(pending){pendingStatus(o.tx_status);literal(o.creation,null);literal(o.spend,null);}
+ if(pending){literal(o.creation,null);if(!creationOnly){pendingStatus(o.tx_status);literal(o.spend,null);}}
  else {location(o.creation,true);if('tx_status' in o)literal(o.tx_status,'confirmed');}
  if('expiry_height' in o){u64(o.expiry_height);if(pending||creationOnly||o.spend!==null||o.is_burn===true)throw new Error('Unexpected expiry on this output');}
  if(creationOnly){if('spend' in o||'unconfirmed_spend' in o)throw new Error('Historical creation cannot contain spend state');}
@@ -203,21 +243,24 @@ function output(v:unknown,creationOnly=false,pending=false){const o=object(v);fi
   if(o.spend!==null||o.is_burn===true)throw new Error('Unexpected pending spend on this output');
   const spend=object(o.unconfirmed_spend);
   fields(spend,['txid'],{input_index:U32});
-  pendingStatus(spend.tx_status);
+  if(!pending||'tx_status' in spend)pendingStatus(spend.tx_status);
  }
  return o;
 }
 function byteRef(v:unknown){const o=object(v);u64(o.offset);u64(o.length);if(BigInt(String(o.offset))+BigInt(String(o.length))>U64)throw new Error('Byte range overflow');}
-function input(o:ObjectValue){
- fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32,witness_count:U32});
+/** A waiting input does not say where its coin was created, nor, for a coin with several spending paths, which one it takes. */
+function input(o:ObjectValue,pending=false){
+ fields(o,['prev_txid'],{input_index:U32,flags:U8,prev_index:U32,sequence:U32});
+ const untold=pending&&o.kind==='spend'&&o.path_index===null&&o.witness_count===null;
+ if(!untold)decimal(o.witness_count,U32);
  const kind=o.kind;
  if(typeof kind!=='string'||!['spend','expired_spend','legacy_spend','coinbase','legacy_coinbase','mint','read'].includes(kind))throw new Error('Unknown input kind');
- if(kind==='spend')decimal(o.path_index,U8);else literal(o.path_index,null);
+ if(kind==='spend'&&!untold)decimal(o.path_index,U8);else literal(o.path_index,null);
  if(kind==='expired_spend'||kind==='read'){literal(o.sequence,'4294967295');literal(o.witness_count,'0');}
  const resolved=object(o.resolved_coin);
  if(kind==='spend'||kind==='legacy_spend'||kind==='expired_spend'){
   literal(resolved.availability,'complete');
-  const prior=output(resolved.output,true);
+  const prior=output(resolved.output,true,pending);
   if(prior.txid!==o.prev_txid||prior.out_idx!==o.prev_index)throw new Error('Resolved creation does not match spend');
  }else{
   literal(resolved.availability,'not_applicable');
@@ -228,8 +271,9 @@ function input(o:ObjectValue){
 function witness(o:ObjectValue){decimal(o.witness_index,U32);byteRef(o.script);for(const k of ['siblings','arguments']){const table=object(o[k]);decimal(table.count,U32);byteRef(table.table_ref);requireFields(table,['inline']);if(table.inline!==null){const entries=array(table.inline);if(BigInt(entries.length)!==BigInt(String(table.count)))throw new Error('Incomplete inline witness table');for(const entry of entries){if(k==='siblings')hash(entry);else byteRef(entry);}}}}
 function asset(o:ObjectValue){hash(o.token_id);location(o.first_seen,true);fields(o,[],{event_count:U64,output_count:U64});const metadata=object(o.metadata);literal(metadata.availability,'unknown');for(const k of ['name','symbol','decimals','issuer','mint_cap'])literal(metadata[k],null);literal(object(o.supply).availability,'unknown');}
 function event(o:ObjectValue){hash(o.token_id);location(o.location,true);for(const k of ['spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units'])decimal(o[k]);bool(o.has_mint_input);}
-function wire(o: ObjectValue, query: URLSearchParams) {
-  fields(o, ['txid', 'txhash'], {total_bytes: U64, offset: U64});
+function wire(o: ObjectValue, query: URLSearchParams, pending = false) {
+  fields(o, ['txid'], {total_bytes: U64, offset: U64});
+  if (pending) literal(o.txhash, null); else hash(o.txhash);
   hex(o.bytes_hex);
   const length = BigInt(String(o.bytes_hex).length / 2);
   const offset = BigInt(String(o.offset));
@@ -245,16 +289,17 @@ function wire(o: ObjectValue, query: URLSearchParams) {
   if (end === total) literal(o.next_offset, null);
   else if (BigInt(u64(o.next_offset)) !== end) throw new Error('Invalid wire continuation');
 }
-function list(data:ObjectValue){const entries=array(data.items,100).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
+function list(data:ObjectValue,max=100){const entries=array(data.items,max).map(object);bool(data.exhausted);requireFields(data,['next_cursor']);if(data.next_cursor!==null)text(data.next_cursor);if((data.exhausted===true)!==(data.next_cursor===null))throw new Error('Contradictory list exhaustion');return entries;}
 const decimalString = (v:unknown) => { if(typeof v!=='string'||!/^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/.test(v)||v.length>128) throw new Error('Invalid canonical decimal string'); return v; };
 function statsData(o:ObjectValue){
  text(o.observed_at,64); decimal(o.window_blocks,720n); requireFields(o,['difficulty']); if(o.difficulty!==null)decimalString(o.difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
  const s=object(o.supply);
  for(const k of ['circulating_atoms','cumulative_burned_atoms','gross_issuance_atoms'])if(s[k]!==null)decimal(s[k]);
+ if('through_height' in s)u64(s.through_height);
  if(s.annualized_inflation_pct!==null)decimalString(s.annualized_inflation_pct);
  const r=object(o.rewards);
  for(const k of ['total_subsidy_atoms','miner_atoms','staker_atoms','treasury_atoms','burned_fees_atoms'])if(r[k]!==null)decimal(r[k]);
- if('foundation_atoms' in r&&r.foundation_atoms!==null)decimal(r.foundation_atoms);
+ if('height' in r)u64(r.height);
  if('net_issuance_atoms' in r&&r.net_issuance_atoms!==null){if(typeof r.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(r.net_issuance_atoms))throw new Error('Invalid signed atom count');}
  if('coinbase_payout_atoms' in r && r.coinbase_payout_atoms!==null)decimal(r.coinbase_payout_atoms);
  const act=object(o.activity); requireFields(act,['non_coinbase_tx_count']); if(act.non_coinbase_tx_count!==null)decimal(act.non_coinbase_tx_count);
@@ -266,8 +311,14 @@ function statsHistoryItem(o:ObjectValue){
  text(o.bucket_start,64); u64(o.from_height); u64(o.through_height); decimal(o.block_count); if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256);
  decimal(o.non_coinbase_tx_count);
  for(const k of ['issuance_atoms','burned_atoms','cumulative_issuance_atoms','cumulative_burned_atoms'])if(o[k]!==null)decimal(o[k]);
- for(const k of ['circulating_atoms','miner_atoms','foundation_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
+ for(const k of ['circulating_atoms','miner_atoms','treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
  if('net_issuance_atoms' in o&&o.net_issuance_atoms!==null){if(typeof o.net_issuance_atoms!=='string'||!/^-?(0|[1-9][0-9]*)$/.test(o.net_issuance_atoms))throw new Error('Invalid signed atom count');}
+}
+function blockPoint(o:ObjectValue){
+ fields(o,[],{time:281474976710655n,from_height:U64,through_height:U64}); decimal(o.block_count);
+ requireFields(o,['avg_difficulty','hashrate_hs','avg_block_interval_secs']);
+ if(o.avg_difficulty!==null)decimalString(o.avg_difficulty); if(o.hashrate_hs!==null)decimal(o.hashrate_hs,U256); if(o.avg_block_interval_secs!==null)decimalString(o.avg_block_interval_secs);
+ for(const k of ['avg_issuance_atoms','avg_miner_atoms','avg_treasury_atoms'])if(k in o&&o[k]!==null)decimal(o[k]);
 }
 function priceData(o:ObjectValue){
  literal(o.asset,'XPI'); literal(o.kind,'energy_spend_reference'); text(o.methodology_version,64); text(o.observed_at,64); decimal(o.window_blocks,720n);
@@ -306,6 +357,7 @@ export function validateRoute(route:string,data:ObjectValue,body?:ObjectValue){
  const url=new URL(route,'http://local'),path=url.pathname;let match:RegExpMatchArray|null;
  if(path==='/blocks'){for(const o of list(data))block(o);}
  else if(path==='/stats'){statsData(data);}
+ else if(path==='/stats/history'&&url.searchParams.get('interval')==='block'){for(const o of list(data,720))blockPoint(o);}
  else if(path==='/stats/history'){for(const o of list(data))statsHistoryItem(o);}
  else if(path==='/price'){priceData(data);}
  else if(path==='/price/history'){for(const o of list(data))priceHistoryItem(o);}

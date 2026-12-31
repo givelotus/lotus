@@ -1033,9 +1033,9 @@ const personas = [
     },
   },
   {
-    name: 'Reader looking for the Christian case in Writing', width: 375, height: 667,
+    name: 'Reader looking for the Christian case in Blog', width: 375, height: 667,
     async visit(page) {
-      await follow(page, 'Writing', '/writing/');
+      await follow(page, 'Blog', '/writing/');
       await page.addStyleTag({ content: 'html { font-size: 150%; }' });
       const start = page.getByRole('region', { name: 'Start here' });
       await start.getByRole('link', { name: 'The need for ethical money' }).waitFor();

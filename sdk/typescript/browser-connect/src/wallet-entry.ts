@@ -56,6 +56,7 @@ export {
   collectExecutedSpentContractRoots,
   createLotusAuthUri,
   createWalletConnectMessages,
+  declinedError,
   deriveContractCallActionSummary,
   drawContinuationBudget,
   errorResponse,

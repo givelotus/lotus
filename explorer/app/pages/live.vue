@@ -4,6 +4,7 @@ import { useExplorer } from '~/composables/useExplorer';
 import { useLiveFeed, type LiveBlockItem, type LiveTxInspection, type LiveTxItem } from '~/composables/useLiveFeed';
 import { nativeTicker, nativeTickerForHrp } from '~~/src/network-base';
 import { formatBytes } from '~/utils/format';
+import { txCountText } from '~~/src/records';
 import type LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
 useHead({ title: 'Live · Lotus Explorer' });
@@ -26,11 +27,41 @@ let inspectAbort: AbortController | null = null;
 let clockTimer: ReturnType<typeof setInterval> | null = null;
 
 const feed = useLiveFeed({
+  onWaiting: items => canvasRef.value?.setWaiting(items),
+  onMined: txids => canvasRef.value?.harvestTxs(txids),
   onTxAdded: item => canvasRef.value?.addTx(item),
   onTxStatus: (txid, state) => canvasRef.value?.updateTxStatus(txid, state),
   onTxMeta: meta => canvasRef.value?.updateTxMeta(meta),
   onTxDissolve: txid => canvasRef.value?.dissolveTx(txid),
-  onBlockConnected: block => canvasRef.value?.triggerBlockBloom(block) ?? 0,
+  onBlockConnected: () => canvasRef.value?.triggerBlockBloom(),
+});
+
+// The list shows the newest few of the transactions drawn in the scene.
+const LIST_TXS = 28;
+const mempool = computed(() => feed.snapshot.value?.mempool ?? null);
+const listed = computed(() => feed.waitingTxs.value.slice(0, LIST_TXS));
+const mempoolDetail = computed(() => {
+  if (mempool.value) return formatBytes(mempool.value.bytes);
+  if (feed.status.value === 'reconnecting') return 'Reconnecting…';
+  return feed.snapshot.value || feed.status.value === 'error' ? 'Unavailable right now' : 'Loading…';
+});
+// Say so whenever the page shows fewer transactions than are waiting.
+const partialNote = computed(() => {
+  const drawn = feed.waitingTxs.value.length;
+  const total = Math.max(mempool.value?.tx_count ?? 0, drawn);
+  if (!drawn || total <= listed.value.length) return null;
+  const number = (n: number) => n.toLocaleString('en-US');
+  return `Listing the newest ${number(listed.value.length)} of ${number(total)} waiting transactions; `
+    + (drawn < total ? `the scene above shows the newest ${number(drawn)}.` : 'the scene above shows them all.');
+});
+const offline = computed(() => feed.status.value === 'reconnecting' || feed.status.value === 'error');
+const emptyNote = computed(() => {
+  if (feed.status.value === 'error') return 'This explorer is not serving a live stream.';
+  if (feed.status.value === 'reconnecting') return 'Reconnecting to the live stream…';
+  if (mempool.value?.tx_count === 0) return 'Quiet network — no transactions are waiting. New ones appear here as they arrive.';
+  return feed.snapshot.value && !mempool.value
+    ? 'The waiting transactions are unavailable right now. New ones appear here as they arrive.'
+    : 'Loading waiting transactions…';
 });
 
 const elapsedSeconds = computed(() => {
@@ -54,7 +85,7 @@ const statusLabel = computed(() => {
     case 'connected': return feed.snapshot.value?.sampled ? 'Connected · Sampled' : 'Connected';
     case 'connecting': return 'Connecting…';
     case 'reconnecting': return 'Reconnecting…';
-    case 'error': return 'Stream unavailable';
+    case 'error': return 'No live stream';
     default: return 'Disabled';
   }
 });
@@ -173,10 +204,10 @@ onBeforeUnmount(() => {
       <UiCard v-if="showLegend" class="explorer-panel live-legend" bordered flat data-testid="live-legend-card">
         <h3 class="explorer-panel__title">How to read the scene</h3>
         <ul class="live-legend__list">
-          <li><strong>Mempool drift (top):</strong> Neutral snowflakes entering the mempool (unconfirmed).</li>
-          <li><strong>Snowstorm band (middle):</strong> Glowing cyan crystals locked in Snowstorm pre-consensus agreement (not finality).</li>
-          <li><strong>Lotus bloom (bottom):</strong> Warm gold pulse when a ~2-minute PoW block arrives, harvesting visible transactions into a block pill.</li>
-          <li><strong>Best-effort visual hints:</strong> When idle enrichment succeeds, larger flakes indicate larger {{ ticker }} outputs, gold bursts highlight large transfers, violet auras mark native tokens, and emerald auras mark MAST covenants.</li>
+          <li><strong>Mempool (top):</strong> Each snowflake is a waiting transaction, blown about until a block takes it.</li>
+          <li><strong>Snowstorm (middle):</strong> Transactions the nodes agree on spiral in and freeze into one crystal. This is agreement, not finality. Snowstorm runs only when enough nodes take part.</li>
+          <li><strong>Block (bottom):</strong> When a block is found, the lotus draws in the transactions it includes. One that leaves without being mined blows away. One that fades has only left the list shown here.</li>
+          <li><strong>Size and color:</strong> The larger a flake, the more {{ ticker }} its transaction sends, change included. Gold ones send 100,000 or more. Violet marks native tokens, green marks MAST covenants. A flake stays plain until its details are read.</li>
         </ul>
       </UiCard>
 
@@ -188,8 +219,8 @@ onBeforeUnmount(() => {
         />
         <StatTile
           label="Mempool"
-          :value="feed.snapshot.value?.mempool_tx_count !== null && feed.snapshot.value?.mempool_tx_count !== undefined ? `${feed.snapshot.value.mempool_tx_count} txs` : '—'"
-          :detail="feed.snapshot.value?.mempool_bytes !== null && feed.snapshot.value?.mempool_bytes !== undefined ? formatBytes(feed.snapshot.value.mempool_bytes) : 'Cached every 12s'"
+          :value="mempool ? txCountText(mempool.tx_count) : '—'"
+          :detail="mempoolDetail"
         />
         <StatTile
           label="Observed rate (10s)"
@@ -203,6 +234,9 @@ onBeforeUnmount(() => {
         :paused="paused"
         :calm-mode="calmMode"
         :elapsed-seconds="elapsedSeconds"
+        :current="feed.status.value === 'connected' && mempool !== null"
+        :total="mempool?.tx_count ?? null"
+        :last-block="feed.recentBlocks.value[0]"
         @select="sel => openTxInspector(sel.txid, sel.state)"
       />
 
@@ -222,11 +256,13 @@ onBeforeUnmount(() => {
 
       <UiCard class="explorer-panel live-activity" bordered flat>
         <h3 class="explorer-panel__title">Recent live activity</h3>
-        <p v-if="!feed.recentTxs.value.length" class="live-activity__empty">
-          Quiet network — waiting for new mempool or Snowstorm events.
+        <p v-if="offline && listed.length" class="live-activity__note" data-testid="live-stale-note">
+          Not live: these were waiting when the connection was lost.
         </p>
+        <p v-if="partialNote" class="live-activity__note" data-testid="live-partial-note">{{ partialNote }}</p>
+        <p v-if="!listed.length" class="live-activity__note">{{ emptyNote }}</p>
         <ul v-else class="live-activity__list">
-          <li v-for="tx in feed.recentTxs.value" :key="tx.txid" class="live-activity__item">
+          <li v-for="tx in listed" :key="tx.txid" class="live-activity__item">
             <button
               type="button"
               class="live-activity__btn"
@@ -330,8 +366,8 @@ onBeforeUnmount(() => {
   margin-top: 12px;
 }
 
-.live-activity__empty {
-  margin: 0;
+.live-activity__note {
+  margin: 0 0 10px;
   color: var(--lotus-text-muted, #94a3b8);
 }
 

@@ -575,6 +575,8 @@ contract PasskeyGuard<p256_pk: Bytes(33)> {
 | `check_lock(kind, bound)` | `(Int, Int)` | `Bool` | `CHECKLOCKTIMEVERIFY; N(1)` (`0xf3`) | Absolute lock: `kind` **must** be compile-time constant (`E0415`) `1` (block height, `0 .. 2^32-1`) or `2` (median time past seconds, `0 .. 2^56-1`) (`E0416`/`E0417`). |
 | `check_sequence(kind, bound)` | `(Int, Int)` | `Bool` | `CHECKSEQUENCEVERIFY; N(1)` (`0xf4`) | Relative lock (**spend methods only**, `E0418` in mints): `kind` must be constant `1` (blocks) or `2` (512-second units), constant `bound` in `0 .. 65535` (`E0415`–`E0417`). |
 
+A lock does not stop a coin from expiring. From the coin's expiry height, one year after creation unless its fee bought longer, anyone may spend it without running its script. Fund a coin locked for longer than that with a fee that buys a life past the end of the lock ([coin expiry](monetary.md#coin-expiry)).
+
 ### 5.6 State & output enforcement
 
 | Builtin / Sugar | Signature | Return Type | Emitted Opcode(s) | Notes |

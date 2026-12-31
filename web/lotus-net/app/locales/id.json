@@ -81,7 +81,8 @@
     "signInWithPassword": "Masuk dengan Kata Sandi",
     "orContinueWith": "atau lanjutkan dengan",
     "continueWithPasskey": "Lanjutkan dengan Passkey",
-    "helpDisclosure": "Perlu bantuan masuk?",
+    "signInHelp": "Perlu bantuan masuk?",
+    "newVerificationLink": "Minta tautan verifikasi baru",
     "trustFootnote": "Kunci Anda tetap berada di Vase pada perangkat Anda. Citizens tidak pernah menyimpan dana Anda, dan test XPI tidak memiliki nilai tunai.",
     "signInWithVase": "Masuk dengan Vase",
     "vaseNotInstalled": "Ekstensi browser Vase tidak terdeteksi. Pasang ekstensi Vase atau masuk dengan email atau passkey.",
@@ -117,7 +118,7 @@
     "moreLinks": "Lainnya dari Lotus",
     "rapture": "Rapture Messenger",
     "research": "Riset",
-    "writing": "Tulisan",
+    "writing": "Blog",
     "history": "Sejarah Uang & Bitcoin",
     "gameplan": "Rencana Aksi",
     "community": "Komunitas",
@@ -870,6 +871,13 @@
         "question": "Bagaimana cara menghindari penipuan, dan bagaimana jika saya menghapus peramban atau kehilangan ponsel?",
         "body": "Tulis Kode Pemulihan Anda di atas kertas dan simpan secara pribadi. Abaikan pesan langsung yang menawarkan 'bantuan' atau jaminan keuntungan, dan latih pemulihan dompet sebelum menyimpan saldo nyata. Karena Vase menyimpan kunci secara lokal di penyimpanan browser, cadangkan kode itu sebelum menghapus data situs atau berganti perangkat."
       },
+      "coinExpiry": {
+        "question": "Apakah koin Lotus kedaluwarsa, dan siapa yang mendapatkannya?",
+        "lead": "Ya. Koin yang tidak dibelanjakan siapa pun kedaluwarsa 262.980 blok setelah dibuat, sekitar satu tahun. Biaya lebih besar pada pembayaran yang membuatnya membeli masa yang lebih panjang, hingga sekitar 80 tahun. Pada Desember 2026, setiap tahun tambahan berharga sekitar 0,83 XPI per koin, dan harganya berubah mengikuti jaringan. Koin yang dibelanjakan berakhir, dan koin baru dari pembayaran itu mulai lagi dari nol.",
+        "why": "Setiap node harus menyimpan semua koin yang belum dibelanjakan. Tanpa kedaluwarsa, koin yang kuncinya hilang akan tetap di daftar itu selamanya dan daftarnya hanya akan bertambah panjang.",
+        "who": "Tidak ada yang diambil dari Anda pada tanggal kedaluwarsa. Sejak saat itu siapa pun boleh mengklaim koin tersebut, penambang atau bukan, dan nilainya menjadi milik orang yang klaimnya lebih dulu masuk ke blok. Snowstorm tidak memberikan koin kedaluwarsa kepada siapa pun. Anda sendiri masih bisa membelanjakannya selama belum ada orang lain yang melakukannya.",
+        "keep": "Buka dan buka kunci Vase Web setidaknya sekali setiap enam bulan. Dompet ini mengirim koin yang menua kembali kepada Anda dengan biaya kecil, dan memperingatkan Anda tentang token serta jumlah sangat kecil yang tidak diperpanjangnya. Dompet lain mungkin tidak melakukannya, dan Kode Pemulihan di kertas tidak memperpanjang apa pun. Dalam keadaan itu, kirim koin Anda ke diri sendiri sebelum genap setahun."
+      },
       "officialDomains": {
         "question": "Apa situs web resmi Lotus (XPI)? Apakah givelotus.org, lotusia.network, lotusia.org, atau token ERC-20 LOTUS resmi?",
         "body": "lotus.net (termasuk wallet.lotus.net, explorer.lotus.net, dan samples.lotus.net), github.com/givelotus, {'@'}givelotus di X/Twitter, dan {'@'}TheLotusNetwork di Telegram adalah satu-satunya rumah resmi Lotus (XPI). Lotus (XPI) adalah blockchain UTXO Proof-of-Work asli—tidak terkait dengan token ERC-20 Ethereum bernama LOTUS (seperti White Lotus). Domain lama givelotus.org telah kedaluwarsa dan dikendalikan oleh pihak ketiga yang tidak terafiliasi, dan lotusia.network adalah fork bermusuhan yang tidak terafiliasi—jangan pernah mengunduh perangkat lunak, memasang dompet, atau memasukkan Kode Pemulihan maupun kunci di kedua situs tersebut. Secara terpisah, lotusia.org dan LotusiaStewardship adalah proyek yang dikelola komunitas untuk melanjutkan rantai Lotus Legacy (v1) yang lebih lama (alamat lotus_), berbeda dari jaringan Lotus saat ini (xpi1...) di lotus.net.",
@@ -1544,9 +1552,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Tulisan",
+    "metaTitle": "Blog",
     "metaDescription": "Esai-esai tentang uang yang etis, mata uang fiat, Bitcoin, Lotus, dan Rapture.",
-    "heading": "Tulisan",
+    "heading": "Blog",
     "lead": "Kebanyakan orang tidak pernah berpikir bahwa mereka punya pilihan soal uang yang digunakan. Ada dolar, dan seolah hanya itu saja. Esai-esai ini mengurai mengapa uang adalah keputusan etis, di mana Bitcoin menemui batasnya, dan mengapa kami membangun Lotus serta Rapture.",
     "sections": {
       "start": {
@@ -1572,7 +1580,7 @@
     },
     "article": {
       "notFound": "Esai tidak ditemukan",
-      "allWriting": "Semua tulisan",
+      "allWriting": "Semua tulisan blog",
       "originalSource": "Baca sumber asli"
     }
   },
@@ -2150,7 +2158,8 @@
       "item1After": "tetap terpisah secara ketat.",
       "item2": "Jalankan uji setoran dan penarikan penuh dari awal hingga akhir, lalu ulangi siklus tersebut setelah memulai ulang node dan Chronik.",
       "item3": "Simulasikan peristiwa Chronik duplikat dan reorganisasi chain untuk memverifikasi pengkreditan idempoten dan rollback.",
-      "item4": "Pastikan buku panduan operasi Anda dapat menghentikan pengkreditan/penarikan dan merekonsiliasi saldo dari status chain."
+      "item4": "Pastikan buku panduan operasi Anda dapat menghentikan pengkreditan/penarikan dan merekonsiliasi saldo dari status chain.",
+      "item5": "Pantau tinggi blok kedaluwarsa setiap koin yang Anda simpan. Koin di penyimpanan dingin dapat diklaim siapa pun sekitar satu tahun setelah dibuat, kecuali biayanya membeli masa yang lebih panjang. Pindahkan cadangan ke output baru sebelum saat itu."
     }
   },
   "explorerPage": {

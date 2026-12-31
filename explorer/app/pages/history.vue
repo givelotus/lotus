@@ -8,9 +8,11 @@ useHead({ title: 'Chain history · Lotus Explorer' });
 const explorer = useExplorer();
 const nodes = shallowRef<Node[]>([]);
 
-usePageLoad(() => 'history', async ({ signal }) => {
+const load = usePageLoad(() => 'history', async ({ signal }) => {
   nodes.value = historyView(explorer.state.config.dailyStats, signal);
 });
+
+await load.settled;
 </script>
 
 <template>

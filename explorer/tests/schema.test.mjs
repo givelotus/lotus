@@ -1,7 +1,7 @@
 // Synthetic fixtures conform to the reviewed contract, including full native locations.
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {Client,validateRoute,validateStatus,ApiError} from '../dist/client.js';
+import {Client,PendingView,validateRoute,validateStatus,ApiError} from '../dist/client.js';
 const h='ab'.repeat(32),x='cd'.repeat(32),loc={block_id:h,height:'0',tx_index:'0'},full={...loc,txid:h,txhash:x};
 const out={txid:h,out_idx:'0',flags:'1',value:'1',has_token:true,token_id:h,is_burn:false,branches:[h],paths:[['0']],creation:full,spend:null};
 const tx={txid:h,txhash:x,location:loc,status:'confirmed',confirmations:'1',input_count:'1',output_count:'1',wire_size:'2',lock:'0',core_available:true,witness_available:true,wire_available:true,finality:'unknown',accounting:{availability:'unknown'}};
@@ -60,6 +60,22 @@ test('pending lookup validates identity and pending state separately from confir
  assert.deepEqual(await read(Response.json({api_version:'1',txid:x,tx_status:'frozen'})),{txid:x,tx_status:'frozen'});
  await assert.rejects(read(Response.json({api_version:'1',txid:h,tx_status:'unconfirmed'})),/pending transaction identity/);
  await assert.rejects(read(Response.json({api_version:'1',txid:x,tx_status:'confirmed'})),/pending transaction status/);
+});
+test('waiting transaction parts are checked against its ID and never look confirmed',async()=>{
+ const waiting=JSON.parse(readFileSync(new URL('./fixtures/waiting-tx.json',import.meta.url),'utf8'));
+ const id=waiting[''].txid,signal=new AbortController().signal,base='/transactions/by-id/'+id;
+ const view=change=>new PendingView(new Client('http://localhost',async url=>{
+  const reply=structuredClone(waiting[url.pathname.split('/pending')[1]]);change?.(reply.data);return Response.json(reply);
+ }),signal,id);
+ for(const part of ['/inputs','/outputs','/wire'])assert.deepEqual((await view().get(base+part)).data,waiting[part].data);
+ const spent=o=>{Object.assign(o.items[0],{path_index:null,witness_count:null});};
+ await view(spent).get(base+'/inputs');
+ await assert.rejects(view(o=>{o.items[0].witness_count=null;}).get(base+'/inputs'));
+ await assert.rejects(view(o=>{o.items[0].tx_status='confirmed';}).get(base+'/outputs'),/pending transaction status/);
+ await assert.rejects(view(o=>{o.items[0].txid=h;}).get(base+'/outputs'),/Wrong output transaction/);
+ await assert.rejects(view(o=>{o.txid=h;}).get(base+'/wire'),/Wrong wire identity/);
+ const gone=new PendingView(new Client('http://localhost',async()=>new Response(null,{status:404})),signal,id);
+ await assert.rejects(gone.get(base+'/inputs'),/no longer waiting/);
 });
 test('individual confirmed output amounts have an inclusive 2^62 limit', async () => {
   const native = {...out, flags: '0', has_token: false, token_id: '00'.repeat(32)};

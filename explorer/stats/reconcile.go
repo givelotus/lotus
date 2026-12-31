@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
+	"slices"
 	"time"
 )
 
@@ -11,6 +13,9 @@ const blockBudget = 512
 // An economic batch adds several native reads per block. Bound it separately
 // from cheap block summaries so the ingestion deadline is meaningful.
 const economicBlockBudget = 32
+
+// Supply facts are optional to a publication: slow ones must not hold it up.
+const supplyReadTime = 3 * time.Second
 
 func reconcile(ctx context.Context, db store, upstream source) error {
 	old, retained, err := db.retained(ctx)
@@ -90,10 +95,19 @@ func (s source) prepare(ctx context.Context, old state, retained map[int64]block
 		return plan{}, errors.New("source tip disagrees with the common ancestor")
 	}
 	var facts map[int64]economicFact
+	var supply []supplyFact
 	if obs.economic {
 		facts, err = s.collectEconomic(ctx, obs, suffix)
 		if err != nil {
 			return plan{}, err
+		}
+		ascending := slices.Clone(suffix)
+		slices.Reverse(ascending)
+		supplyCtx, cancel := context.WithTimeout(ctx, supplyReadTime)
+		supply, err = s.collectSupply(supplyCtx, obs, ascending)
+		cancel()
+		if err != nil {
+			log.Printf("%v; the blocks are published without them for now", err)
 		}
 	}
 	// Recheck the exact pin at its tip, including when all fetched pages were
@@ -110,7 +124,7 @@ func (s source) prepare(ctx context.Context, old state, retained map[int64]block
 			return plan{}, errStalePin
 		}
 	}
-	return plan{ancestor: ancestor, suffix: suffix, source: obs, economic: facts,
+	return plan{ancestor: ancestor, suffix: suffix, source: obs, economic: facts, supply: supply,
 		observed: at, validated: time.Now().UTC()}, nil
 }
 

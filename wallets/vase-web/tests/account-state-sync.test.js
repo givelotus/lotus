@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 
 function installMemoryLocalStorage() {
   const store = new Map();
@@ -16,11 +16,7 @@ function installMemoryLocalStorage() {
 }
 
 async function withVite(fn) {
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const syncMod = await server.ssrLoadModule('/src/account-state-sync.js');
     const envMod = await server.ssrLoadModule('/src/account-wallet-envelope.js');
@@ -323,5 +319,50 @@ test('ensureInitialAccountBackup auto-uploads rev 0, respects deleted flag, and 
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+});
+
+test('autoLinkAccountWalletAddress links empty address, respects existing manual address unless forced, and rejects network mismatch', async () => {
+  await withVite(async ({ syncMod }) => {
+    const calls = [];
+    let currentAddress = null;
+    const scope = 'test-scope-token';
+    const fakeFetch = async (url, init = {}) => {
+      const method = (init.method || 'GET').toUpperCase();
+      calls.push({ method, url, body: init.body ? JSON.parse(init.body) : null });
+      if (method === 'GET') {
+        return Response.json({ email: 'alice@example.test', address: currentAddress, scope });
+      }
+      if (method === 'PUT') {
+        const body = JSON.parse(init.body);
+        assert.equal(body.scope, scope);
+        currentAddress = body.address;
+        return Response.json({ email: 'alice@example.test', address: currentAddress, scope: 'next-scope' });
+      }
+      return new Response('{}', { status: 405 });
+    };
+
+    const mainAddr1 = 'xpi1q9x30z7rz52c97jwc2j79w76y7l3ny54nlvd4ew';
+    const mainAddr2 = 'xpi1q00000000000000000000000000000000000000';
+
+    // Network/prefix mismatch skips without network call.
+    const bad = await syncMod.autoLinkAccountWalletAddress({ network: 'mainnet', address: 'txpi1q9x3', fetchImpl: fakeFetch });
+    assert.deepEqual(bad, { skipped: true, reason: 'network-mismatch' });
+    assert.equal(calls.length, 0);
+
+    // Empty Citizens address gets auto-linked.
+    const linked = await syncMod.autoLinkAccountWalletAddress({ network: 'mainnet', address: mainAddr1, fetchImpl: fakeFetch });
+    assert.deepEqual(linked, { linked: true, address: mainAddr1 });
+    assert.equal(currentAddress, mainAddr1);
+
+    // Existing Citizens address is NOT overwritten when force is false.
+    const preserved = await syncMod.autoLinkAccountWalletAddress({ network: 'mainnet', address: mainAddr2, force: false, fetchImpl: fakeFetch });
+    assert.deepEqual(preserved, { skipped: true, reason: 'already-set', address: mainAddr1 });
+    assert.equal(currentAddress, mainAddr1);
+
+    // Explicit Default receive wallet choice (force: true) updates Citizens address.
+    const updated = await syncMod.autoLinkAccountWalletAddress({ network: 'mainnet', address: mainAddr2, force: true, fetchImpl: fakeFetch });
+    assert.deepEqual(updated, { linked: true, address: mainAddr2 });
+    assert.equal(currentAddress, mainAddr2);
   });
 });

@@ -31,7 +31,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createServer as createViteServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { ChronikClient } from '@givelotus/chronik-client';
 import {
   BROWSER_CONNECT_PROTOCOL,
@@ -508,11 +508,7 @@ test(
       await lotus.stop(); // a node that still runs keeps this test from ending
       throw err;
     });
-    const vite = await createViteServer({
-      configFile: 'vite.live.config.js',
-      server: { middlewareMode: true, watch: null, hmr: false },
-      appType: 'custom',
-    });
+    const vite = await startVite();
 
     let aliceSession;
     let bobSession;

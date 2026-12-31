@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { object, type Envelope, type Json, type ObjectValue } from '~~/src/client';
 import { blockCharts, durationText, hashrateText, lastDayActivity, networkAnalytics, significant, statsChart } from '~~/src/analytics';
-import { formatFeeRate, formatRelativeAge, recentBlockActivity, setBlockReward, setStripMempool, type MempoolSnapshot } from '~~/src/records';
+import { formatFeeRate, formatRelativeAge, recentBlockActivity, setBlockReward, setStripMempool, txCountText, type MempoolSnapshot } from '~~/src/records';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { formatBytes } from '~/utils/format';
 
@@ -30,7 +30,7 @@ const statText = (key: string, format: (value: string) => string) => {
   return typeof value === 'string' ? format(value) : undefined;
 };
 
-usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
+const load = usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
   const env = await pinned.get('/blocks?page_size=' + CHART_BLOCKS);
   const items = (env.data.items as Json[]).map(object);
   const listed = items.slice(0, LIST_BLOCKS);
@@ -67,10 +67,12 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
   chartNodes.value = [];
   activityNodes.value = [];
 });
+
+await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page">
+  <div class="explorer-page explorer-page--wide overview-page">
     <h2 class="explorer-page__title">Network overview</h2>
     <NetworkTabs />
     <div class="stat-grid stat-grid--glance">
@@ -78,14 +80,14 @@ usePageLoad(() => 'network', async ({ pinned, client, signal }) => {
       <StatTile label="Block time" :value="statText('avg_block_interval_secs', v => durationText(Number(v)))" :to="statsChart('interval')" :detail="day ? count(day.blocks) + (day.blocks === 1n ? ' block' : ' blocks') + ' in 24 h' : undefined" />
       <StatTile label="Estimated hashrate" :value="statText('hashrate_hs', v => hashrateText(v))" :to="statsChart('hashrate')" detail="last 24 h" />
       <StatTile label="Difficulty" :value="statText('difficulty', v => significant(v))" :to="statsChart('difficulty')" />
-      <StatTile label="Mempool" to="/live" :value="mempool ? mempool.tx_count + ' txs' : undefined" :detail="mempool ? formatBytes(mempool.bytes) + (mempool.min_fee_per_kb_atoms === null ? '' : ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms)) : 'Next block (mempool)'" />
+      <StatTile label="Mempool" to="/live" :value="mempool ? txCountText(mempool.tx_count) : undefined" :detail="mempool ? formatBytes(mempool.bytes) + (mempool.min_fee_per_kb_atoms === null ? '' : ' · min ' + formatFeeRate(mempool.min_fee_per_kb_atoms)) : 'Next block (mempool)'" />
       <StatTile label="Transactions in 24 h" :value="day ? count(day.transactions) : undefined" :to="statsChart('transactions', '24h')" detail="excl. block rewards" />
     </div>
     <div v-if="chartNodes.length" class="block-charts">
       <RecordMount :nodes="chartNodes" />
     </div>
-    <RecordMount :nodes="analyticsNodes" />
-    <UiCard v-if="activityNodes.length" class="explorer-panel" bordered flat>
+    <RecordMount class="overview-panels" :nodes="analyticsNodes" />
+    <UiCard v-if="activityNodes.length" class="explorer-panel latest-blocks" bordered flat>
       <h3 class="explorer-panel__title">Latest blocks</h3>
       <RecordMount :nodes="activityNodes" />
       <UiButton to="/blocks" flat no-caps label="All blocks →" />

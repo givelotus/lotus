@@ -105,14 +105,14 @@ test('the latest-blocks table has age, size and reward columns and fills rewards
   const list = blocks([Math.floor(now / 1000) - 7200, Math.floor(now / 1000) - 1380], 5);
   const nodes = recentBlockActivity(list);
   const table = nodes.find(n => n.querySelector?.('table.block-list'));
-  assert.deepEqual([...table.querySelectorAll('th')].map(th => th.textContent), ['Height', 'Age', 'Transactions', 'Size', 'Reward', 'Time (UTC)', 'Block hash']);
+  assert.deepEqual([...table.querySelectorAll('th')].map(th => th.textContent), ['Height', 'Age', 'Txs', 'Size', 'Reward', 'Time (UTC)', 'Block hash']);
   const first = table.querySelector('tbody tr');
   assert.equal(first.children[1].textContent, '23m ago');
   assert.equal(first.children[3].textContent, '1.7 kB');
   assert.equal(first.children[4].textContent, '—');
   setBlockReward(table, list[0].block_id, {reward_atoms: '11814330480702'});
   assert.equal(first.children[4].textContent, '11.81M XPI');
-  assert.equal(first.children[4].title, '11814330.480702 XPI');
+  assert.equal(first.children[4].title, '11,814,330.480702 XPI');
   setBlockReward(table, list[0].block_id, {reward_atoms: 'not-a-number'});
   assert.equal(first.children[4].textContent, '11.81M XPI');
   // Genesis outputs are not reward: the cell names the block instead.
@@ -156,12 +156,21 @@ test('hovering a chart selects the nearest point on the x axis and shows a popup
   assert.equal(popup.textContent, 'Block 104 · 2m');
   assert.equal(plot.getAttribute('aria-valuenow'), '3');
   assert.equal(svg.querySelector('.analytics-cursor').getAttribute('visibility'), 'visible');
-  assert.match(popup.style.left, /%$/);
+  // Shifted back by the same share of its width as its place along the plot,
+  // the popup never passes either edge, whatever the window width.
+  const inside = () => {
+    assert.match(popup.style.left, /^[\d.]+%$/);
+    const left = parseFloat(popup.style.left);
+    assert.ok(left >= 0 && left <= 100);
+    assert.equal(parseFloat(popup.style.getPropertyValue('--shift')), -left);
+    return left;
+  };
+  const middle = inside();
   plot.dispatchEvent(new win.PointerEvent('pointerdown', { clientX: 100 }));
   assert.equal(popup.textContent, 'Block 101 · 2m');
-  assert.equal(popup.dataset.align, 'start');
+  assert.ok(inside() < middle);
   plot.dispatchEvent(new win.PointerEvent('pointermove', { clientX: 700 }));
-  assert.equal(popup.dataset.align, 'end');
+  assert.ok(inside() > middle);
   plot.dispatchEvent(new win.PointerEvent('pointerleave'));
   assert.equal(popup.hidden, true);
   plot.dispatchEvent(new win.FocusEvent('focus'));

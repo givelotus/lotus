@@ -18,7 +18,7 @@ import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { execFileSync } from 'node:child_process';
-import { createServer as createViteServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { ChronikClient } from '@givelotus/chronik-client';
 
 function resolveCommonRepoRoot() {
@@ -131,12 +131,7 @@ const runPart = (name) => PART === 'all' || PART === name;
 
 test('958 lifecycle ' + PART, { timeout: 240000 }, async () => {
   const lotus = await startRegtestLotusd();
-  const mkVite = () => createViteServer({
-    configFile: 'vite.live.config.js',
-    cacheDir: mkdtempSync(join(tmpdir(), 'vite958-')),
-    server: { middlewareMode: true, watch: null, hmr: false, ws: false },
-    appType: 'custom',
-  });
+  const mkVite = () => startVite({ cacheDir: mkdtempSync(join(tmpdir(), 'vite958-')) });
   let vite = await mkVite();
   const ok = (n, c, d = '') => {
     console.log(`MX ${c ? 'PASS' : 'FAIL'} ${n}${d ? ' :: ' + d : ''}`);

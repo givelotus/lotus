@@ -265,6 +265,8 @@ export interface LotusWalletStore {
   load(): string | undefined;
   /** Must not return before the text is durable. */
   save(serialized: string): void;
+  /** The record of another wallet on the same chain in the same storage. */
+  peer?(firstAddress: string): LotusWalletStore;
 }
 
 export function memoryLotusWalletStore(): LotusWalletStore {
@@ -311,6 +313,7 @@ export function browserLotusWalletStore(params: {
       return storage().getItem(name) ?? undefined;
     },
     save: (text) => storage().setItem(name, text),
+    peer: (firstAddress) => browserLotusWalletStore({ ...params, firstAddress }),
   };
 }
 
@@ -325,6 +328,8 @@ interface PendingSend {
   readonly inputs: readonly Outpoint[];
   /** Since when a swap lock waits for its swap to be saved. It goes to no node before that. */
   readonly unsavedSince?: number;
+  /** First addresses of every wallet that recorded this send, when several wallets paid it. */
+  readonly wallets?: readonly string[];
 }
 
 /** A send seen mined, kept with its bytes while a reorg can still take it back. */
@@ -387,7 +392,9 @@ const validSend = (send: PendingSend) =>
   /^[0-9a-f]{64}$/.test(send.txid) &&
   typeof send.raw === "string" &&
   Array.isArray(send.inputs) &&
-  send.inputs.every(validOutpoint);
+  send.inputs.every(validOutpoint) &&
+  (send.wallets === undefined ||
+    (Array.isArray(send.wallets) && send.wallets.every((w: unknown) => typeof w === "string")));
 
 function validOutpoint(o: unknown): o is Outpoint {
   const v = o as Outpoint;
@@ -836,6 +843,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private readonly paymentCodeSpendSecret: Uint8Array;
   private readonly seedCopy: Uint8Array;
   private readonly watchedOriginSet = new Set<string>();
+  private readonly branchNodeCache = new Map<0 | 1, HdPrivateNode>();
+  private readonly destinationCache = new Map<
+    string,
+    { readonly root: string; readonly address: string }
+  >();
   readonly network: LotusNetwork | "mainnet";
 
   private constructor(
@@ -1267,7 +1279,11 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       if (!canRecover) return;
       ownedOutputs.set(output.txid, (ownedOutputs.get(output.txid) ?? 0n) + output.value);
       const spentBy = output.spentBy;
-      if (!spentBy || own.has(spentBy.txid)) return;
+      if (!spentBy) return;
+      if (own.has(spentBy.txid)) {
+        sentHeight.set(spentBy.txid, spentBy.height);
+        return;
+      }
       const previous = spends.get(spentBy.txid);
       if (previous && previous.height !== spentBy.height)
         throw new Error("Inconsistent confirmed spend height");
@@ -1295,12 +1311,6 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     );
     const nativeOutputsFor = (root: string) =>
       (outputsByRoot.get(root) ?? []).filter((output) => !output.tokenId);
-    for (const root of changeRoots) {
-      for (const output of nativeOutputsFor(root)) {
-        accumulate(output);
-        if ("height" in output && own.has(output.txid)) sentHeight.set(output.txid, output.height);
-      }
-    }
     const received = new Map<string, { value: bigint; height: number; maturing: boolean }>();
     const recordReceive = (output: LotusBranchCoin) => {
       accumulate(output);
@@ -1317,6 +1327,15 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         maturing: Boolean(row?.maturing || maturing),
       });
     };
+    for (const root of changeRoots) {
+      for (const output of nativeOutputsFor(root)) {
+        // Change of a payment that other wallets of this person paid is money this wallet took
+        // in. Change of its own payments is netted against what they spent, below.
+        if (canRecover) recordReceive(output);
+        else accumulate(output);
+        if ("height" in output && own.has(output.txid)) sentHeight.set(output.txid, output.height);
+      }
+    }
     for (const root of receiveRoots)
       for (const output of nativeOutputsFor(root)) recordReceive(output);
     for (const root of otherRoots)
@@ -1623,30 +1642,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
         this.paymentCodec.signPayment({ inputs, outputs })
       );
-      this.persist({
-        ...this.state,
-        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
-        pending: [
-          ...this.state.pending,
-          {
-            txid: tx.txid,
-            raw: tx.raw,
-            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
-          },
-        ],
-        sends: [
-          ...this.state.sends,
-          {
-            txid: tx.txid,
-            recipient: parsed.raw,
-            value: params.value.toString(),
-            fee: plan.fee.toString(),
-            recordedAt: Date.now(),
-          },
-        ],
-      });
-      this.inFlight.add(tx.txid);
-      this.markClaims();
+      this.recordSend(tx, plan, { recipient: parsed.raw, value: params.value }, plan.change !== undefined);
       return tx;
     });
     if (params.broadcast === false) {
@@ -1693,30 +1689,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       const tx = this.withResolvedInputSecrets(plan.inputs, (inputs) =>
         this.paymentCodec.signTransaction({ inputs, outputs })
       );
-      this.persist({
-        ...this.state,
-        changeIndex: plan.change === undefined ? changeIndex : changeIndex + 1,
-        pending: [
-          ...this.state.pending,
-          {
-            txid: tx.txid,
-            raw: tx.raw,
-            inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
-          },
-        ],
-        sends: [
-          ...this.state.sends,
-          {
-            txid: tx.txid,
-            recipient: parsed.raw,
-            value: params.value.toString(),
-            fee: plan.fee.toString(),
-            recordedAt: Date.now(),
-          },
-        ],
-      });
-      this.inFlight.add(tx.txid);
-      this.markClaims();
+      this.recordSend(tx, plan, { recipient: parsed.raw, value: params.value }, plan.change !== undefined);
       return tx;
     });
     if (params.broadcast === false) {
@@ -1725,6 +1698,207 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return this.broadcastSigned(signed, params.onSigned, (coins, rate) =>
       planLotusOutputs(coins, paymentOutputs, rate, undefined, this.chain).fee
     );
+  }
+
+  /**
+   * Read the coins of several wallets that pay together. A wallet that cannot be read is left
+   * out and its failure kept: a payment the others cover still goes ahead.
+   */
+  private static async readPool(wallets: readonly LotusWallet[]) {
+    const unique = [...new Map(wallets.map((wallet) => [wallet.addressAt(0, 0), wallet])).values()];
+    if (unique.length === 0) throw new Error("At least one wallet is required");
+    const read = await Promise.allSettled(unique.map((wallet) => wallet.readPaymentView()));
+    const views: { wallet: LotusWallet; rate: LotusFeeRate; snapshotIdentity?: string }[] = [];
+    let failure: unknown;
+    read.forEach((result, index) => {
+      if (result.status === "fulfilled") views.push({ wallet: unique[index], ...result.value });
+      else failure ??= result.reason;
+    });
+    if (views.length === 0) throw failure;
+    return { views, wallets: views.map((view) => view.wallet), rate: views[0].rate, failure };
+  }
+
+  /** The coins of several wallets, each with its owner. A coin any of them has claimed is taken. */
+  private static poolCoins(wallets: readonly LotusWallet[]) {
+    const claimed = new Set(wallets.flatMap((wallet) => [...wallet.claimed()]));
+    const owners = new Map<string, LotusWallet>();
+    const coins: LotusCoin[] = [];
+    for (const wallet of wallets) {
+      for (const coin of wallet.coinList) {
+        const key = outpointKey(coin);
+        if (owners.has(key)) continue;
+        owners.set(key, wallet);
+        coins.push(claimed.has(key) ? { ...coin, state: "pending" } : coin);
+      }
+    }
+    return { coins, ownerOf: (coin: LotusCoin) => owners.get(outpointKey(coin))! };
+  }
+
+  /** Plan over a pool. When a wallet could not be read, that is why the coins fall short. */
+  private static planPool<T>(failure: unknown, plan: () => T): T {
+    try {
+      return plan();
+    } catch (error) {
+      if (failure !== undefined && error instanceof LotusInsufficientFundsError) throw failure;
+      throw error;
+    }
+  }
+
+  /** Hold every wallet's lock, always taken in the same order. */
+  private static exclusiveAll<T>(
+    wallets: readonly LotusWallet[],
+    operation: () => Promise<T>
+  ): Promise<T> {
+    const ordered = [...new Map(wallets.map((wallet) => [wallet.addressAt(0, 0), wallet]))]
+      .sort(([a], [b]) => (a < b ? -1 : 1));
+    return ordered.reduceRight<() => Promise<T>>(
+      (inner, [, wallet]) => () => wallet.exclusive(inner),
+      operation
+    )();
+  }
+
+  /**
+   * Quote one native XPI payment paid by several unlocked wallets together (merged wallet
+   * view), without changing any wallet's state.
+   */
+  static async quoteMultiSeed(
+    wallets: readonly LotusWallet[],
+    changeWallet: LotusWallet,
+    params: {
+      readonly recipient: ChainAddress;
+      readonly value: bigint;
+    }
+  ): Promise<{
+    readonly fee: bigint;
+    readonly change?: bigint;
+    readonly inputCount: number;
+    readonly walletCount: number;
+  }> {
+    if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
+    const parsed = changeWallet.parseRecipientOrThrow(params.recipient.raw);
+    const pool = await LotusWallet.readPool(wallets);
+    const { coins, ownerOf } = LotusWallet.poolCoins(pool.wallets);
+    const plan = LotusWallet.planPool(pool.failure, () =>
+      parsed.paymentCode
+        ? planLotusOutputs(
+            coins,
+            changeWallet.paymentCodeOutputSpecs(parsed.paymentCode, params.value),
+            pool.rate,
+            undefined,
+            changeWallet.chain
+          )
+        : planLotusSend(coins, params.value, pool.rate)
+    );
+    return {
+      fee: plan.fee,
+      change: plan.change,
+      inputCount: plan.inputs.length,
+      walletCount: new Set(plan.inputs.map(ownerOf)).size,
+    };
+  }
+
+  /** {@link planMaxSend} for several wallets that pay together. */
+  static async planMaxMultiSeed(
+    wallets: readonly LotusWallet[]
+  ): Promise<{ readonly value: bigint; readonly fee: bigint } | undefined> {
+    const pool = await LotusWallet.readPool(wallets);
+    if (pool.failure !== undefined) throw pool.failure;
+    return planLotusMax(LotusWallet.poolCoins(pool.wallets).coins, pool.rate);
+  }
+
+  /**
+   * One native XPI payment with coins of several unlocked wallets. Each input is signed with its
+   * owner's key and the change goes to `changeWallet`. Every wallet that gives a coin or takes
+   * the change records the whole payment, so none of them spends its coins again and each shows
+   * what was paid. Fees behave as in {@link sendNative}.
+   */
+  static async sendMultiSeed(
+    wallets: readonly LotusWallet[],
+    changeWallet: LotusWallet,
+    params: {
+      readonly recipient: ChainAddress;
+      readonly value: bigint;
+      readonly maxFee?: bigint;
+      readonly expectedFee?: bigint;
+      readonly broadcast?: boolean;
+      readonly onSigned?: (signed: ChainTransaction) => Promise<void>;
+    }
+  ): Promise<ChainTransaction> {
+    if (params.value <= 0n) throw new RangeError("Transfer value must be greater than zero");
+    if (wallets.length === 1 && wallets[0] === changeWallet) return changeWallet.sendNative(params);
+    const parsed = changeWallet.parseRecipientOrThrow(params.recipient.raw);
+    let paymentOutputs: readonly LotusOutputSpec[] = [{ value: params.value, root: parsed.root! }];
+    if (parsed.paymentCode) {
+      const ephemeral = randomBytes(32);
+      try {
+        paymentOutputs = changeWallet.paymentCodeOutputSpecs(parsed.paymentCode, params.value, ephemeral);
+      } finally {
+        ephemeral.fill(0);
+      }
+    }
+    for (const wallet of wallets) await wallet.finishPending();
+    const pool = await LotusWallet.readPool(wallets);
+    const { tx, participants } = await LotusWallet.exclusiveAll(
+      [...pool.wallets, changeWallet],
+      async () => {
+        if (pool.views.some((view) => view.snapshotIdentity !== view.wallet.coinSnapshotIdentity))
+          throw new LotusSnapshotExpired();
+        const { coins, ownerOf } = LotusWallet.poolCoins(pool.wallets);
+        const plan = LotusWallet.planPool(pool.failure, () =>
+          parsed.paymentCode
+            ? planLotusOutputs(coins, paymentOutputs, pool.rate, params.expectedFee, changeWallet.chain)
+            : planLotusSend(coins, params.value, pool.rate, params.expectedFee)
+        );
+        if (params.expectedFee !== undefined && plan.fee !== params.expectedFee)
+          throw new LotusFeeChangedError(plan.fee);
+        if (params.maxFee !== undefined && plan.fee > params.maxFee)
+          throw new NativeFeeExceededError(plan.fee);
+        const outputs: LotusOutputSpec[] = [...paymentOutputs];
+        const participants = new Set(plan.inputs.map(ownerOf));
+        if (plan.change !== undefined) {
+          outputs.push({
+            kind: "spendable",
+            value: plan.change,
+            root: changeWallet.rootAt(1, changeWallet.state.changeIndex),
+          });
+          participants.add(changeWallet);
+        }
+        const tx = LotusWallet.withInputSecrets(plan.inputs, ownerOf, (inputs) =>
+          changeWallet.paymentCodec.signTransaction({ inputs, outputs })
+        );
+        const names = [...participants].map((wallet) => wallet.addressAt(0, 0));
+        const recorded: LotusWallet[] = [];
+        try {
+          for (const wallet of participants) {
+            wallet.recordSend(
+              tx,
+              plan,
+              { recipient: parsed.raw, value: params.value },
+              plan.change !== undefined && wallet === changeWallet,
+              names
+            );
+            recorded.push(wallet);
+          }
+        } catch (error) {
+          // Nothing was sent. A record left behind would send it later.
+          for (const wallet of recorded) {
+            wallet.inFlight.delete(tx.txid);
+            wallet.dropPending(tx.txid);
+          }
+          throw error;
+        }
+        return { tx, participants };
+      }
+    );
+    const [payer] = participants;
+    try {
+      if (params.broadcast === false) return await payer.finalizeUnbroadcastSigned(tx, params.onSigned);
+      return await payer.broadcastSigned(tx, params.onSigned, async () =>
+        (await LotusWallet.quoteMultiSeed(wallets, changeWallet, params)).fee
+      );
+    } finally {
+      for (const wallet of participants) wallet.inFlight.delete(tx.txid);
+    }
   }
 
   /** Plan a native LRC-20 token payment (token outputs + XPI fee). */
@@ -3250,7 +3424,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private async broadcastSigned(
     signed: { readonly txid: string; readonly raw: string },
     onSigned: ((signed: ChainTransaction) => Promise<void>) | undefined,
-    requote?: (coins: readonly LotusCoin[], rate: FeeParameters) => bigint
+    requote?: (coins: readonly LotusCoin[], rate: FeeParameters) => bigint | Promise<bigint>
   ): Promise<ChainTransaction> {
     const transaction = {
       txHash: signed.txid,
@@ -3272,7 +3446,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         if (requote) {
           try {
             const { coins, rate } = await this.readPaymentView();
-            const freshFee = requote(coins, rate);
+            const freshFee = await requote(coins, rate);
             if (freshFee > fee) fee = freshFee;
           } catch {
             // The node's required amount is still useful when a fresh quote is unavailable.
@@ -3329,14 +3503,34 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       }[]
     ) => T
   ): T {
+    return LotusWallet.withInputSecrets(coins, () => this, sign);
+  }
+
+  private static withInputSecrets<T>(
+    coins: readonly LotusCoin[],
+    ownerOf: (coin: LotusCoin) => LotusWallet,
+    sign: (
+      inputs: readonly {
+        readonly txid: string;
+        readonly outIdx: number;
+        readonly value: bigint;
+        readonly tokenId?: string;
+        readonly transferRulesRoot?: string;
+        readonly stateRoot?: string;
+        readonly spendTemplate?: "keyhash" | "holder-wallet";
+        readonly secret: Uint8Array;
+      }[]
+    ) => T
+  ): T {
     const ephemeralSecrets: Uint8Array[] = [];
     try {
       const resolved = coins.map((coin) => {
+        const owner = ownerOf(coin);
         if (coin.origin === "origin-identity") {
           if (!coin.identityOrigin) {
             throw new Error("Origin-identity coin is missing its origin metadata");
           }
-          const identity = deriveSlip13Identity(this.seedCopy, coin.identityOrigin, 0);
+          const identity = deriveSlip13Identity(owner.seedCopy, coin.identityOrigin, 0);
           const secret = Uint8Array.from(identity.secret);
           identity.dispose();
           ephemeralSecrets.push(secret);
@@ -3356,15 +3550,15 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
             throw new Error("Payment-code coin is missing public derivation metadata");
           }
           const recovered = recoverLotusPaymentCodeSpendKey(
-            this.chain,
-            this.paymentCodeBinding(),
-            this.paymentCode,
-            this.paymentCodeScanSecret,
-            this.paymentCodeSpendSecret,
+            owner.chain,
+            owner.paymentCodeBinding(),
+            owner.paymentCode,
+            owner.paymentCodeScanSecret,
+            owner.paymentCodeSpendSecret,
             fromHex(coin.paymentCodeMeta.ephemeralPublicKeyHex, 32)
           );
           ephemeralSecrets.push(recovered.bytes);
-          const root = this.paymentCodec.keyhashDestination(
+          const root = owner.paymentCodec.keyhashDestination(
             lotusXOnlyKey(recovered.bytes)
           ).root;
           if (root !== coin.paymentCodeMeta.destinationRoot) {
@@ -3601,10 +3795,34 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
   private async finishPending(swapLock?: string): Promise<void> {
     let unresolved: NativeTransactionSubmissionError | undefined;
     const pending = await this.exclusive(async () => this.state.pending);
-    for (const send of pending) {
+    const actionable = pending.filter((send) => !this.inFlight.has(send.txid));
+    if (actionable.length === 0) {
+      this.unresolved = undefined;
+      return;
+    }
+    let reader: Awaited<ReturnType<NonNullable<LotusIndexer["readSnapshot"]>>> | undefined;
+    const ensureReader = async () => {
+      if (!reader && this.indexer.readSnapshot) {
+        reader = await this.indexer.readSnapshot(this.checkpoint);
+      }
+      return reader ?? this.indexer;
+    };
+    const readPendingState = async (txid: string) => {
+      const current = await ensureReader();
+      try {
+        return await current.transactionState(txid);
+      } catch (error) {
+        if (error instanceof LotusSnapshotExpired && this.indexer.readSnapshot) {
+          reader = await this.indexer.readSnapshot(this.checkpoint);
+          return reader.transactionState(txid);
+        }
+        throw error;
+      }
+    };
+    for (const send of actionable) {
       if (this.inFlight.has(send.txid)) continue;
       try {
-        const state = await this.transactionState(send.txid);
+        const state = await readPendingState(send.txid);
         if (state === "confirmed") {
           await this.dropMined(send.txid);
           continue;
@@ -3620,7 +3838,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
         } catch (reason) {
           if (!(reason instanceof LotusBroadcastRefused)) throw reason;
           // A payment refused for its fee is in no mempool; any other refusal is checked first.
-          if (reason.feeTooLow || (await this.transactionState(send.txid)) === "unknown")
+          if (reason.feeTooLow || (await readPendingState(send.txid)) === "unknown")
             await this.exclusive(async () => this.dropPending(send.txid));
         }
       } catch (reason) {
@@ -3663,6 +3881,41 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     this.state = next;
   }
 
+  /** Record a signed send before it leaves: its bytes, the coins it claims, and what it pays. */
+  private recordSend(
+    tx: { readonly txid: string; readonly raw: string },
+    plan: LotusSendPlan,
+    payment: { readonly recipient: string; readonly value: bigint },
+    usedChange: boolean,
+    wallets?: readonly string[]
+  ): void {
+    this.persist({
+      ...this.state,
+      changeIndex: this.state.changeIndex + (usedChange ? 1 : 0),
+      pending: [
+        ...this.state.pending,
+        {
+          txid: tx.txid,
+          raw: tx.raw,
+          inputs: plan.inputs.map(({ txid, outIdx }) => ({ txid, outIdx })),
+          ...(wallets && wallets.length > 1 ? { wallets } : {}),
+        },
+      ],
+      sends: [
+        ...this.state.sends,
+        {
+          txid: tx.txid,
+          recipient: payment.recipient,
+          value: payment.value.toString(),
+          fee: plan.fee.toString(),
+          recordedAt: Date.now(),
+        },
+      ],
+    });
+    this.inFlight.add(tx.txid);
+    this.markClaims();
+  }
+
   private async dropMined(txid: string): Promise<void> {
     const tip = await (await this.coinReader()).tipHeight();
     await this.exclusive(async () => this.dropPending(txid, tip));
@@ -3673,6 +3926,24 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     const send = this.state.pending.find((row) => row.txid === txid);
     if (!send) return;
     const mined = minedTip !== undefined;
+    if (!mined) {
+      // A payment that is off must be off for every wallet that recorded it: one of them would
+      // otherwise send it again, perhaps after it was paid another way.
+      for (const address of send.wallets ?? []) {
+        if (address === this.addressAt(0, 0)) continue;
+        const store = this.store.peer?.(address);
+        const text = store?.load();
+        if (!store || text === undefined) continue;
+        const state = parseState(text, this.chainIdentifier, this.checkpoint);
+        store.save(JSON.stringify({
+          ...state,
+          pending: state.pending.filter((row) => row.txid !== txid),
+          // It may have seen it mined before a reorg took it back.
+          ...(state.mined ? { mined: state.mined.filter((row) => row.txid !== txid) } : {}),
+          sends: state.sends.filter((row) => row.txid !== txid),
+        }));
+      }
+    }
     const consumed = mined
       ? [
           ...new Map(
@@ -3718,7 +3989,7 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
       ...this.state,
       pending: [
         ...this.state.pending,
-        ...recalled.map(({ txid, raw, inputs }) => ({ txid, raw, inputs })),
+        ...recalled.map(({ minedAt: _minedAt, tip: _tip, ...send }) => send),
       ],
       mined: mined.filter((send) => !recalled.includes(send)),
       consumedInputs: this.state.consumedInputs.filter(
@@ -3744,10 +4015,17 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     }));
   }
 
-  private nodeAt(chain: 0 | 1, index: number): HdPrivateNode {
+  private branchNodeAt(chain: 0 | 1): HdPrivateNode {
+    const cached = this.branchNodeCache.get(chain);
+    if (cached) return cached;
     const branch = deriveHdPrivate(this.account, chain);
     if (!branch.ok) throw new Error("Derivation failed");
-    const node = deriveHdPrivate(branch.value, index);
+    this.branchNodeCache.set(chain, branch.value);
+    return branch.value;
+  }
+
+  private nodeAt(chain: 0 | 1, index: number): HdPrivateNode {
+    const node = deriveHdPrivate(this.branchNodeAt(chain), index);
     if (!node.ok) throw new Error("Derivation failed");
     return node.value;
   }
@@ -3756,8 +4034,22 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     return Uint8Array.from(this.nodeAt(chain, index).privateKey.bytes);
   }
 
-  private destinationAt(chain: 0 | 1, index: number) {
-    return this.paymentCodec.keyhashDestination(lotusXOnlyKey(this.secretAt(chain, index)));
+  private destinationAt(
+    chain: 0 | 1,
+    index: number
+  ): { readonly root: string; readonly address: string } {
+    const key = `${chain}:${index}`;
+    const cached = this.destinationCache.get(key);
+    if (cached) return cached;
+    const secret = this.secretAt(chain, index);
+    try {
+      const dest = this.paymentCodec.keyhashDestination(lotusXOnlyKey(secret));
+      const entry = Object.freeze({ root: dest.root, address: dest.address });
+      this.destinationCache.set(key, entry);
+      return entry;
+    } finally {
+      secret.fill(0);
+    }
   }
 
   private rootAt(chain: 0 | 1, index: number): string {
@@ -3894,27 +4186,71 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
 
   private async discover(reader?: LotusCoinReader, signal?: AbortSignal): Promise<void> {
     const snapshot = reader ?? (await this.coinReader(signal));
-    const width = snapshot.snapshotIdentity === undefined ? 1 : DISCOVERY_BATCH_SIZE;
-    const next = async (chain: 0 | 1, from: number) => {
-      let used = from - 1;
-      for (let index = from; index <= used + ADDRESS_GAP; ) {
-        signal?.throwIfAborted();
-        const count = Math.min(width, used + ADDRESS_GAP + 1 - index);
-        const results = await Promise.allSettled(
-          Array.from({ length: count }, async (_, offset) =>
-            snapshot.hasHistory(this.rootAt(chain, index + offset))
-          )
-        );
-        for (const [offset, result] of results.entries()) {
-          if (result.status === "rejected") throw result.reason;
-          if (result.value) used = index + offset;
+    let receiveIndex: number;
+    let changeIndex: number;
+    if (snapshot.hasHistoryMany) {
+      const hasHistoryMany = snapshot.hasHistoryMany.bind(snapshot);
+      const startReceive = this.state.receiveIndex;
+      const startChange = this.state.changeIndex;
+      const windowSize = ADDRESS_GAP + 1;
+      signal?.throwIfAborted();
+      const initialReceiveRoots = Array.from({ length: windowSize }, (_, offset) =>
+        this.rootAt(0, startReceive + offset)
+      );
+      const initialChangeRoots = Array.from({ length: windowSize }, (_, offset) =>
+        this.rootAt(1, startChange + offset)
+      );
+      const initialUsed = await hasHistoryMany([...initialReceiveRoots, ...initialChangeRoots]);
+      const continueChain = async (
+        chain: 0 | 1,
+        from: number,
+        initialRoots: readonly string[]
+      ) => {
+        let used = from - 1;
+        for (let offset = 0; offset < initialRoots.length; offset++) {
+          if (initialUsed.has(initialRoots[offset])) used = from + offset;
         }
-        index += count;
-      }
-      return used + 1;
-    };
-    const receiveIndex = await next(0, this.state.receiveIndex);
-    const changeIndex = await next(1, this.state.changeIndex);
+        for (let index = from + initialRoots.length; index <= used + ADDRESS_GAP; ) {
+          signal?.throwIfAborted();
+          const count = Math.min(windowSize, used + ADDRESS_GAP + 1 - index);
+          const batchRoots = Array.from({ length: count }, (_, offset) =>
+            this.rootAt(chain, index + offset)
+          );
+          const batchUsed = await hasHistoryMany(batchRoots);
+          for (let offset = 0; offset < count; offset++) {
+            if (batchUsed.has(batchRoots[offset])) used = index + offset;
+          }
+          index += count;
+        }
+        return used + 1;
+      };
+      [receiveIndex, changeIndex] = await Promise.all([
+        continueChain(0, startReceive, initialReceiveRoots),
+        continueChain(1, startChange, initialChangeRoots),
+      ]);
+    } else {
+      const width = snapshot.snapshotIdentity === undefined ? 1 : DISCOVERY_BATCH_SIZE;
+      const next = async (chain: 0 | 1, from: number) => {
+        let used = from - 1;
+        for (let index = from; index <= used + ADDRESS_GAP; ) {
+          signal?.throwIfAborted();
+          const count = Math.min(width, used + ADDRESS_GAP + 1 - index);
+          const results = await Promise.allSettled(
+            Array.from({ length: count }, async (_, offset) =>
+              snapshot.hasHistory(this.rootAt(chain, index + offset))
+            )
+          );
+          for (const [offset, result] of results.entries()) {
+            if (result.status === "rejected") throw result.reason;
+            if (result.value) used = index + offset;
+          }
+          index += count;
+        }
+        return used + 1;
+      };
+      receiveIndex = await next(0, this.state.receiveIndex);
+      changeIndex = await next(1, this.state.changeIndex);
+    }
     await this.exclusive(async () => {
       signal?.throwIfAborted();
       if (receiveIndex > this.state.receiveIndex || changeIndex > this.state.changeIndex)

@@ -429,3 +429,53 @@ test("C14c rejects a spendable native output below the dust limit", () => {
   );
   prepareTransactionCall({ ...intent, outputs: [token(1000n), native(500n)] });
 });
+test("a plan is refused after any edit, also inside an artifact or an argument named artifact", () => {
+  const named = compileContract(
+    "contract Named { function open(artifact: Int, proof: Bytes32) { require(artifact == 5); require(proof == proof); } }",
+    { contract: "Named", bindings: {} },
+  );
+  const coin = { ...native(10000n), branches: [named.policy.root] };
+  const plan = () => prepareTransactionCall(structuredClone({
+    ...intent,
+    inputs: [{
+      ...nativeSpend("11".repeat(32), 0, coin),
+      witnesses: [w(named, "open", { artifact: 5n, proof: new Uint8Array(32) })],
+    }],
+    outputs: [native(9000n)],
+  }));
+  const witness = (p) => p.intent.inputs[0].witnesses[0];
+  assert.doesNotThrow(() => finalizeTransactionCall(plan(), {}));
+  // Bigints and bytes print as text, everything else as JSON.
+  const text = JSON.stringify(plan().intent, (_, v) => typeof v === "bigint" ? `${v}` : v instanceof Uint8Array ? hex(v) : v);
+  assert.equal(plan().seal, text);
+  for (const edit of [
+    (p) => { p.intent.outputs[0].value -= 1n; },
+    (p) => { p.intent.fee.parameters.relayAtomsPerKcu += 1n; },
+    (p) => { witness(p).args.artifact = 6n; },
+    (p) => { witness(p).args.proof[31] = 1; },
+    (p) => { witness(p).artifact.contract = "Other"; },
+    (p) => { witness(p).artifact.methods[0].scriptHex += "51"; },
+  ]) {
+    const edited = plan();
+    edit(edited);
+    assert.throws(() => finalizeTransactionCall(edited, {}), /stale transaction plan/);
+  }
+});
+test("an argument named schema may hold the artifact schema's own text", () => {
+  const text = "lotus/contract-artifact/2";
+  const named = compileContract(
+    'pragma edition "2026.4"; contract Named { function open(schema: String(32), amount: Int) { require(schema == schema); require(amount == 5); } }',
+    { contract: "Named", bindings: {} },
+  );
+  const plan = prepareTransactionCall({
+    ...intent,
+    inputs: [{
+      ...nativeSpend("11".repeat(32), 0, { ...native(10000n), branches: [named.policy.root] }),
+      witnesses: [w(named, "open", { schema: text, amount: 5n })],
+    }],
+    outputs: [native(9000n)],
+  });
+  assert.doesNotThrow(() => finalizeTransactionCall(plan, {}));
+  plan.intent.inputs[0].witnesses[0].args.amount = 6n;
+  assert.throws(() => finalizeTransactionCall(plan, {}), /stale transaction plan/);
+});

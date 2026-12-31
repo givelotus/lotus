@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { createServer as createViteServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { fixtureIdentity } from './connect-fixture.js';
 import {
   deleteDesktopKek,
@@ -244,13 +244,7 @@ test('walletOrigin and walletCheckpoint work cleanly on tauri://localhost and ht
   for (const originUrl of ['tauri://localhost/index.html', 'http://tauri.localhost/index.html']) {
     const prevWalletOrigin = process.env.VITE_VASE_WALLET_ORIGIN;
     process.env.VITE_VASE_WALLET_ORIGIN = 'https://wallet.lotus.net';
-    const vite = await createViteServer({
-      configFile: false,
-      logLevel: 'silent',
-      optimizeDeps: { noDiscovery: true },
-      server: { middlewareMode: true, hmr: false, watch: null },
-      define: { __VASE_REGTEST_CAPTURE__: 'null' },
-    });
+    const vite = await startVite({ configFile: false, logLevel: 'silent', define: { __VASE_REGTEST_CAPTURE__: 'null' } });
     try {
       await withTauriGlobals(
         { location: new URL(originUrl), tauriInvoke: null },

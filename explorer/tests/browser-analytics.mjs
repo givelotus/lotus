@@ -27,20 +27,63 @@ const coinbase={txid:'33'.repeat(32),txhash:'44'.repeat(32),location:{block_id:b
 const coinbaseRoute='/api/v1/explorer/transactions/by-id/'+coinbase.txid;
 const coinbaseInput={input_index:'0',flags:'2',kind:'coinbase',prev_txid:block.prev_id,prev_index:block.height,sequence:'0',path_index:null,witness_count:'0',
   coinbase_data:{present:true,wire_ref:{offset:'59',length:String(messageHex.length/2)}},resolved_coin:{availability:'not_applicable'}};
+// A mainnet transaction while it waited for a block, as the server replies.
+const waiting=JSON.parse(await readFile(new URL('./fixtures/waiting-tx.json',import.meta.url),'utf8'));
+const waitingRoute='/api/v1/explorer/transactions/by-id/'+waiting[''].txid+'/pending';
+const waitingTx={txid:'ab12'.repeat(16),total_output_atoms:'2000000',fee_atoms:'1000',size:694,has_token:false,has_covenant:false,is_coinbase:false,tx_status:'unconfirmed'};
+// Three blocks in a row before the one above, and a transaction in the last of them
+// that moved two tokens. A hold keeps back the replies of the routes that match it.
+const chain=[997,998,999].map(height=>({...detail,block_id:height+'a'.repeat(61),prev_id:(height-1)+'a'.repeat(61),height:String(height),confirmations:String(1001-height)}))
+  .map(b=>({...b,header:{...b.header,prev_id:b.prev_id,height:b.height}}));
+const blockTx=b=>({...coinbase,txid:b.height+'b'.repeat(61),location:{block_id:b.block_id,height:b.height,tx_index:'0'},confirmations:b.confirmations});
+const tokenIds=['0a'.repeat(32),'0b'.repeat(32)];
+const tokenTx={...blockTx(chain[2]),input_count:'0',totals:{output_atoms:'7000000',fee_atoms:'1000'},
+  tokens:[{token_id:tokenIds[0],units:'18446744073709551616'},{token_id:tokenIds[1],units:'9'}]};
+const holds=new Set();
+const hold=(route,fail=false)=>{let release;const own={route,fail,until:new Promise(resolve=>{release=resolve;})};holds.add(own);return()=>{holds.delete(own);release();};};
+let mined=false; // Whether the waiting transaction got into a block.
+let watcher; // The last stream opened on /watch-events.
+let liveStatus=200; // What the server answers the live stream with.
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
-  .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>');
+  .replace('LOTUS EXPLORER','TESTNET · LOTUS').replace('aria-label="Network" hidden','aria-label="Network"').replace('<form id="connect">','<form id="connect" hidden>')
+  .replace('data-live-traffic=""','data-live-traffic="1"');
 // Deterministic, read-only fixture server, bound to localhost.
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://localhost');
   const send=data=>{res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(envelope(data)));};
+  for(const own of holds)if(own.route.test(url.pathname)){
+    await own.until;
+    if(own.fail){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Not found'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage}));return;}
+  }
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
+  if(mined&&url.pathname===waitingRoute){res.writeHead(404);res.end();return;}
+  if(mined&&url.pathname+'/pending'===waitingRoute)return send({...coinbase,txid:waiting[''].txid});
+  for(const b of chain){
+    const base='/api/v1/explorer/blocks/',tx=blockTx(b),txBase='/api/v1/explorer/transactions/by-id/'+tx.txid;
+    if([base+b.block_id,base+'by-height/'+b.height].includes(url.pathname))return send(b);
+    if(url.pathname===base+b.block_id+'/transactions')return send(page([tx]));
+    if(url.pathname===txBase)return send(b===chain[2]?tokenTx:tx);
+    if([txBase+'/inputs',txBase+'/outputs'].includes(url.pathname))return send(page([]));
+  }
+  if(url.pathname==='/api/v1/explorer/blocks/by-height/1000')return send(detail);
   if(url.pathname===coinbaseRoute)return send(coinbase);
   if(url.pathname===coinbaseRoute+'/inputs')return send(page([coinbaseInput]));
   if(url.pathname===coinbaseRoute+'/outputs')return send(page([]));
   if(url.pathname===coinbaseRoute+'/wire')return send({txid:coinbase.txid,txhash:coinbase.txhash,total_bytes:coinbase.wire_size,offset:'59',bytes_hex:messageHex,next_offset:null});
+  if(url.pathname+'/pending'===waitingRoute){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Not found'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage}));return;}
+  if(url.pathname.startsWith(waitingRoute)){res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(waiting[url.pathname.slice(waitingRoute.length)]));return;}
+  if(url.pathname==='/api/v1/explorer/watch-events'){res.writeHead(200,{'Content-Type':'text/event-stream'});res.flushHeaders();watcher=res;return;}
+  // One transaction was already waiting when the page opened.
+  if(url.pathname==='/api/v1/explorer/live-events'){
+    if(liveStatus!==200){res.writeHead(liveStatus);res.end();return;}
+    res.writeHead(200,{'Content-Type':'text/event-stream'});
+    res.write('event: snapshot\ndata: '+JSON.stringify({height:block.height,block_id:block.block_id,block_time:Number(block.time),mempool:{tx_count:1,bytes:694},tps_10s:0,sampled:false,server_time_ms:0})+'\n\n'+
+      'event: waiting\ndata: '+JSON.stringify({txs:[waitingTx]})+'\n\n');
+    return;
+  }
   if(url.pathname==='/api/v1/explorer/price')return send(price);
   if(url.pathname==='/api/v1/explorer/stats')return send({...stats,mempool:{tx_count:'3',bytes:'1200',min_fee_per_kb_atoms:null}});
   if(['/api/v1/explorer/price/history','/api/v1/explorer/stats/history'].includes(url.pathname))return send(history(url));
@@ -82,16 +125,62 @@ async function verify(page, width, height, slow=false) {
   await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('3 txs').waitFor();
   assert.equal(await page.getByText(/Lotus testnet .* No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
-  const cols=await page.locator('.analytics-grid').first().evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
+  const cols=await page.locator('.analytics-grid').filter({has:card}).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
   assert.equal(cols,width<=390?1:2,'Price grid columns');
+  // Every column of the latest blocks is in view, whole. The narrowest phone leaves out the age, which the time covers.
+  const cells=await page.locator('.block-list tr').evaluateAll(rows=>rows.map(row=>[...row.children].filter(cell=>getComputedStyle(cell).display!=='none').map(cell=>{
+    const box=cell.getBoundingClientRect(),view=cell.closest('.table-scroll').getBoundingClientRect();return {text:cell.innerText.trim(),fits:box.width>0&&box.left>=view.left-1&&box.right<=view.right+1&&cell.scrollWidth<=cell.clientWidth};})));
+  assert.deepEqual(cells[0].map(cell=>cell.text.replace(/\W+UTC\W*$/,'')),['Height',...(width<=320?[]:['Age']),'Txs','Size','Reward','Time','Block hash']);
+  assert.match(cells[1].at(-2).text,/\d\d-\d\d \d\d:\d\d/,'The time of a block at '+width);
+  assert.deepEqual(cells.flat().filter(cell=>!cell.fits),[],'A cut-off column at '+width);
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-overview.png'});
   // The mempool card is a record link (`#/live`); it must open the Live page.
   await page.locator('a[href="#/live"]').first().click();
   await page.waitForURL(/\/live$/);
+  // It is counted, listed and drawn: calm mode holds its snowflake still, so
+  // pointing at its place in the top band names it.
+  await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('1 tx',{exact:true}).waitFor();
+  assert.equal(await page.locator('.live-activity__item').count(),1);
+  assert.equal(await page.getByText('Quiet network').count(),0);
+  await noOverflow();
+  // Nothing is frozen, and the picture says so. The snowflake keeps blowing
+  // about, until the keyboard is on it; Enter opens it.
+  await page.getByTestId('live-storm-empty').getByText('Snowstorm runs only when enough nodes take part.').waitFor();
+  const held=page.locator('.live-canvas__tooltip');
+  const place=async()=>{
+    await page.getByTestId('live-scene-keys').focus();
+    const style=await held.getAttribute('style');
+    await page.waitForTimeout(400);
+    assert.equal(await held.getAttribute('style'),style,'The snowflake is held still at '+width);
+    await page.getByTestId('live-scene-keys').blur();
+    return style;
+  };
+  const before=await place();
+  await page.waitForTimeout(1200);
+  assert.notEqual(await place(),before,'The waiting transaction blows about at '+width);
+  await page.getByTestId('live-scene-keys').focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('dialog').getByText(waitingTx.txid).waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  await page.getByTestId('live-scene-keys').blur();
+  await page.getByTestId('live-calm-btn').click();
+  const scene=page.locator('.live-canvas');
+  const box=await scene.boundingBox();
+  await scene.scrollIntoViewIfNeeded();
+  const tooltip=page.locator('.live-canvas__tooltip');
+  let drawnAt=null;
+  for(let y=8;y<box.height*0.38&&!drawnAt;y+=12)for(let x=8;x<box.width&&!drawnAt;x+=12){
+    await scene.dispatchEvent('pointermove',await scene.evaluate((el,[x,y])=>{const r=el.getBoundingClientRect();return{clientX:r.left+x,clientY:r.top+y};},[x,y]));
+    if(await tooltip.count())drawnAt=[x,y];
+  }
+  assert.ok(drawnAt,'The waiting transaction is drawn in the mempool band at '+width);
+  assert.match(await tooltip.textContent(),/ab12ab12ab…12ab12\s*Mempool/);
+  if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-live.png'});
   await page.goBack();
   await page.locator('.stat-tile',{hasText:'Mempool'}).waitFor();
-  const methodLink=page.getByRole('link',{name:'View method, assumptions and charts'});
+  const methodLink=page.getByRole('link',{name:'How this is worked out'});
   assert.equal(await methodLink.getAttribute('href'),'#/price');
   await card.click();
   // Legacy hash links land on their path route.
@@ -108,6 +197,12 @@ async function verify(page, width, height, slow=false) {
   assert.match(await slider.getAttribute('aria-valuetext'),/Provisional/,'arrow keys step over the empty second bucket');
   assert.ok(await page.locator('.analytics-popup').isVisible(),'focus shows the point popup');
   assert.ok((await slider.boundingBox()).height>=44);
+  // An open popup must not widen the page when the window narrows or turns.
+  const size=page.viewportSize();
+  await page.keyboard.press('End');
+  await page.setViewportSize({width:320,height:size.height});
+  await noOverflow();
+  await page.setViewportSize(size);
   // The title opens the chart's own page, with every value; its way back keeps the range.
   await historyPanel.getByRole('link',{name:'USD energy-spend reference history'}).click();
   await page.waitForURL(/\/charts\/usd\?range=7d$/);
@@ -118,6 +213,8 @@ async function verify(page, width, height, slow=false) {
   await noOverflow();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({fullPage:true,path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-chart-page.png'});
   await page.locator('.chart-page__back').click();
+  // The chart's page stays until the one it goes back to is ready.
+  await page.locator('.chart-page__back').waitFor({state:'detached'});
   await page.waitForURL(/\/economics\?metric=usd&range=7d$/);
   await historyPanel.locator('.analytics-plot-area').waitFor();
   if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,320].includes(width)) await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-chart.png'});
@@ -137,8 +234,12 @@ async function verify(page, width, height, slow=false) {
   assert.equal(await page.locator('.explorer-nav [aria-current="page"]').getAttribute('href'),'/');
   await historyPanel.locator('.analytics-plot-area').waitFor();
   const metric=page.getByLabel('Metric',{exact:true});
+  await metric.selectOption('issuance');
+  await page.getByRole('heading',{name:'Issuance per block history'}).waitFor();
+  assert.equal(await page.locator('.analytics-hero').count(),2);
+  await noOverflow();
   await metric.selectOption('burned');
-  await page.getByText(/No available cumulative protocol burns observations/).waitFor();
+  await page.getByText(/No available protocol burns, total observations/).waitFor();
   await page.getByLabel('From (UTC)',{exact:true}).fill('2026-11-01');
   await page.getByLabel('To (UTC, exclusive)',{exact:true}).fill('2026-11-08');
   await page.getByRole('button',{name:'Apply dates'}).click();
@@ -171,7 +272,316 @@ async function verify(page, width, height, slow=false) {
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(bad,[]);
+  // A waiting transaction reads like a confirmed one, from inputs to outputs.
+  if(!slow){
+    await page.goto(origin+'/tx/'+waiting[''].txid);
+    await page.getByTestId('tx-status').getByText('Waiting for a block',{exact:true}).waitFor();
+    const facts=await page.getByTestId('tx-hero').innerText();
+    for(const text of ['None yet','9,999.949946 XPI','0.050054 XPI','150,765','332 B'])assert.ok(facts.includes(text),text+' at '+width);
+    assert.equal(await page.getByTestId('tx-inputs').locator('a[href^="/address/"]').count(),1);
+    assert.equal(await page.getByTestId('tx-outputs').locator('a[href^="/address/"]').count(),3);
+    assert.equal(await page.getByTestId('tx-inputs').getByText('Spends',{exact:true}).isVisible(),true);
+    await noOverflow();
+    if(process.env.LOTUS_ANALYTICS_SCREENSHOTS && [1440,390].includes(width)) await page.screenshot({fullPage:true,path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-'+width+'-waiting-tx.png'});
+    // It is looked up among the confirmed ones first.
+    assert.deepEqual(bad.splice(0),['404: '+origin+waitingRoute.replace('/pending','')]);
+    assert.equal(errors.length,1);
+  }
   console.log(page.context().browser().browserType().name(),width+'x'+height,slow?'3G':'normal','passed',Date.now()-start+'ms');
+}
+
+// Going from one record to the next, every frame shows a whole page: the one
+// before with the sign that the next is loading, then the next one.
+async function verifySwap(page) {
+  const watch=()=>page.evaluate(()=>{
+    const frames=globalThis.frames_=[],text=(selector)=>document.querySelector(selector)?.textContent.trim()??'';
+    const look=()=>{
+      if(globalThis.frames_!==frames)return;
+      const frame=JSON.stringify({path:location.pathname,shown:text('.explorer-hero__height')||text('[data-testid="tx-hero"] .hash-value .mono, [data-testid="tx-hero"] .hash-value code'),
+        listed:text('.block-transactions .tx-col-id a, [data-testid="tx-outputs"] h3'),busy:!!document.querySelector('.explorer-loading.is-busy'),top:scrollY===0});
+      if(frames.at(-1)?.frame!==frame)frames.push({frame,at:performance.now()});
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  const frames=async()=>(await page.evaluate(async()=>{for(let i=0;i<2;i++)await new Promise(requestAnimationFrame);const all=globalThis.frames_;globalThis.frames_=null;return all;})).map(({frame,at})=>({...JSON.parse(frame),at}));
+  const height=page.locator('.explorer-hero__height');
+  await page.goto(origin+'/block/'+chain[0].block_id);
+  await height.getByText('#997').waitFor();
+  // Slow: the address changes at once, the old block stays, dimmed and with the word.
+  let release=hold(/998a+\/transactions$/);
+  await page.evaluate(()=>scrollTo(0,40));
+  await watch();
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.waitForURL(/\/block\/998$/);
+  await page.getByTestId('explorer-loading').getByText('Loading…').waitFor();
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector('.explorer-page')).opacity<0.7);
+  assert.equal(await height.textContent(),'#997');
+  if(process.env.LOTUS_ANALYTICS_SCREENSHOTS)await page.screenshot({path:process.env.LOTUS_ANALYTICS_SCREENSHOTS+'/'+page.context().browser().browserType().name()+'-loading.png'});
+  release();
+  await height.getByText('#998').waitFor();
+  await page.waitForFunction(()=>!document.querySelector('.explorer-loading.is-busy'));
+  const slow=await frames();
+  // At normal speed, on to a transaction, and back with the browser's button.
+  await watch();
+  await page.getByRole('link',{name:'Next block'}).click();
+  await height.getByText('#999').waitFor();
+  await page.locator('.block-transactions .tx-col-id a').first().click();
+  await page.getByTestId('tx-hero').waitFor();
+  const quick=await frames();
+  await watch();
+  await page.goBack();
+  await height.getByText('#999').waitFor();
+  const back=await frames();
+  // The browser changes the address a moment before it tells the page of a step
+  // back, so there the sign may come a moment after.
+  for(const frame of [...slow,...quick,...back.filter((frame,i)=>back[i-1]?.path===frame.path||!(back[i+1]?.at-frame.at<100))]){
+    assert.ok(frame.shown&&frame.listed,'An empty page: '+JSON.stringify(frame));
+    const shown=frame.shown.replace('#',''),own=frame.path.startsWith('/block/')?frame.path.startsWith('/block/'+shown.slice(0,3))&&shown.length===3:frame.path==='/tx/'+shown;
+    assert.ok(own||frame.busy,'An old page without a sign: '+JSON.stringify(frame));
+    assert.ok(frame.listed.startsWith(shown.slice(0,3))||shown.length>3,'Parts of two blocks: '+JSON.stringify(frame));
+  }
+  assert.deepEqual([...new Set(slow.map(frame=>frame.shown))],['#997','#998']);
+  assert.ok(slow.filter(frame=>frame.shown==='#998').every(frame=>frame.top),'The next block starts at its top');
+  assert.ok(slow.filter(frame=>frame.shown==='#997').every(frame=>!frame.top),'The block before stays where it was');
+  // Another link while the first is still loading: the last one wins.
+  release=hold(/by-height\/1000$/);
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.waitForURL(/\/block\/1000$/);
+  await page.getByRole('link',{name:'Previous block'}).click();
+  await height.getByText('#998').waitFor();
+  release();
+  await page.waitForTimeout(300);
+  assert.equal(await height.textContent(),'#998');
+  assert.equal(await page.locator('.explorer-loading.is-busy').count(),0);
+  // A block that cannot be had: the error stands alone, not under the old block.
+  await page.route('**/blocks/by-height/999',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({api_version:'1',error:{code:'index_unavailable',meaning:'Unavailable'},snapshot:null,coverage:null})}));
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.getByTestId('explorer-notice').getByText('The explorer is temporarily unavailable.').waitFor();
+  assert.equal(await height.count(),0);
+  assert.equal(await page.locator('.explorer-loading.is-busy').count(),0);
+  await page.unroute('**/blocks/by-height/999');
+  await page.getByRole('button',{name:'Retry'}).click();
+  await height.getByText('#999').waitFor();
+  // Tokens have rows of their own, and stay out of the XPI total.
+  await page.goto(origin+'/tx/'+tokenTx.txid);
+  const rows=page.getByTestId('tx-tokens').locator('li');
+  await rows.first().waitFor();
+  assert.deepEqual(await rows.locator('a').evaluateAll(all=>all.map(a=>[a.textContent,a.getAttribute('href')])),tokenIds.map(id=>[id,'/token/'+id]));
+  assert.deepEqual(await rows.locator('.lotus-tabular').allTextContents(),['18,446,744,073,709,551,616 units','9 units']);
+  assert.equal(await rows.getByRole('button',{name:/copy/i}).count(),2);
+  assert.match(await page.getByTestId('tx-hero').innerText(),/\b7 T?XPI/);
+  await page.goto(origin+'/tx/'+coinbase.txid);
+  await page.getByTestId('tx-hero').waitFor();
+  assert.equal(await page.getByTestId('tx-tokens').count(),0);
+  console.log(page.context().browser().browserType().name(),'whole pages while navigating passed');
+}
+
+// A page that is being left does nothing more: whatever it was loading, or
+// starts to, the sign and the notice belong to the page that comes next.
+async function verifyLeaving(page) {
+  const height=page.locator('.explorer-hero__height'),busy=page.locator('.explorer-loading.is-busy'),notice=page.getByTestId('explorer-notice');
+  const old=/\/blocks\/(by-height\/997|997a+)$/,next=/\/blocks\/by-height\/998$/;
+  const search=async()=>{
+    await page.getByRole('searchbox').fill('998');
+    await page.keyboard.press('Enter');
+    await page.waitForURL(/\/block\/998$/);
+  };
+  // Only the next page's sign is there, through and after the reply to the old one.
+  const quiet=async()=>{
+    for(let i=0;i<10;i++){
+      assert.equal(await busy.count(),1,'The next page is still loading');
+      assert.equal(await notice.count(),0,'No notice of the page being left');
+      await page.waitForTimeout(50);
+    }
+  };
+  // The site opens on a block. A search or the menu leaves before it has loaded, and it then comes or fails.
+  for(const [fail,menu] of [[false,false],[true,false],[false,true],[true,true]]){
+    const releaseOld=hold(old,fail),releaseNext=hold(menu?/\/explorer\/blocks$/:next);
+    await page.goto(origin+'/block/997');
+    await busy.waitFor();
+    if(menu){
+      await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Blocks',exact:true}).click();
+      await page.waitForURL(/\/blocks$/);
+    }else await search();
+    releaseOld();
+    await quiet();
+    assert.equal(await height.count(),0,'The block being left does not turn up');
+    releaseNext();
+    await (menu?page.locator('.block-page tbody a').first():height.getByText('#998')).waitFor();
+    await busy.waitFor({state:'detached'});
+    assert.equal(await notice.count(),0);
+  }
+  // Its Retry goes with it.
+  let release;
+  await page.route('**/blocks/by-height/997',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({api_version:'1',error:{code:'index_unavailable',meaning:'Unavailable'},snapshot:null,coverage:null})}));
+  await page.goto(origin+'/block/997');
+  await page.getByRole('button',{name:'Retry'}).waitFor();
+  release=hold(next);
+  await search();
+  await quiet();
+  release();
+  await height.getByText('#998').waitFor();
+  await page.unroute('**/blocks/by-height/997');
+  // A waiting transaction gets into a block just as its page is being left.
+  await page.goto(origin+'/tx/'+waiting[''].txid);
+  await page.getByTestId('tx-status').getByText('Waiting for a block',{exact:true}).waitFor();
+  await page.waitForTimeout(200);
+  release=hold(next);
+  await search();
+  mined=true;
+  try{
+    watcher.write('data: '+JSON.stringify({kind:'status',txid:waiting[''].txid,status:'confirmed'})+'\n\n');
+    await quiet();
+  }finally{mined=false;}
+  release();
+  await height.getByText('#998').waitFor();
+  // Back before the next page is there: the page works as before.
+  release=hold(/\/blocks\/by-height\/999$/);
+  await page.getByRole('link',{name:'Next block'}).click();
+  await page.waitForURL(/\/block\/999$/);
+  await page.goBack();
+  await height.getByText('#998').waitFor();
+  await busy.waitFor({state:'detached'});
+  release();
+  await page.waitForTimeout(300);
+  assert.equal(await height.textContent(),'#998');
+  await page.getByRole('link',{name:'Next block'}).click();
+  await height.getByText('#999').waitFor();
+  assert.equal(await busy.count(),0);
+  console.log(page.context().browser().browserType().name(),'leaving a page passed');
+}
+
+// The target changes, more than once, while pages are still loading: the last
+// whole page stays through all of it, and then comes the final target.
+async function verifyQuickChanges(page) {
+  const height=page.locator('.explorer-hero__height'),busy=page.locator('.explorer-loading.is-busy');
+  const watch=()=>page.evaluate(()=>{
+    const frames=globalThis.frames_=[];
+    const look=()=>{
+      if(globalThis.frames_!==frames)return;
+      const all=[...document.querySelectorAll('.explorer-hero__height')].map(el=>el.textContent.trim()).join();
+      const frame=JSON.stringify([location.pathname.split('/').at(-1).slice(0,3),all,document.querySelector('.block-transactions .tx-col-id a')?.textContent.trim().slice(0,3)??'',!!document.querySelector('.explorer-loading.is-busy')]);
+      if(frames.at(-1)!==frame)frames.push(frame);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  // Every frame shows one whole block, under its own address or with the sign.
+  const passed=async(...shown)=>{
+    await busy.waitFor({state:'detached'});
+    const frames=(await page.evaluate(async()=>{for(let i=0;i<2;i++)await new Promise(requestAnimationFrame);const all=globalThis.frames_;globalThis.frames_=null;return all;})).map(frame=>JSON.parse(frame));
+    for(const [at,block,listed,loading] of frames){
+      assert.match(block,/^#\d+$/,'Not one whole page: '+JSON.stringify(frames));
+      assert.equal(listed,block.slice(1),'Parts of two blocks: '+JSON.stringify(frames));
+      // The browser moves the address back a moment before it tells the page.
+      assert.ok(loading||at===block.slice(1)||back,'An old page without a sign: '+JSON.stringify(frames));
+    }
+    assert.deepEqual(frames.map(frame=>frame[1]).filter((block,i,all)=>block!==all[i-1]),shown);
+  };
+  let back=false;
+  const search=async text=>{
+    await page.getByRole('searchbox').fill(text);
+    await page.keyboard.press('Enter');
+    await page.waitForURL(origin+'/block/'+text);
+  };
+  await page.goto(origin+'/block/997');
+  await height.getByText('#997').waitFor();
+  // Two searches in a row; the reply to the first comes last.
+  let first=hold(/by-height\/998$/),second=hold(/by-height\/999$/);
+  await watch();
+  await search('998');
+  await page.waitForTimeout(100);
+  await search('999');
+  await page.waitForTimeout(100);
+  second();
+  await height.getByText('#999').waitFor();
+  first();
+  await page.waitForTimeout(200);
+  await passed('#997','#999');
+  // Back twice, with slow replies. 998 was never on the screen.
+  first=hold(/by-height\/998$/);second=hold(/by-height\/997$/);
+  await watch();
+  back=true;
+  await page.goBack();
+  await busy.waitFor();
+  await page.waitForURL(origin+'/block/998');
+  await page.waitForTimeout(100);
+  await page.goBack();
+  await page.waitForURL(origin+'/block/997');
+  await page.waitForTimeout(100);
+  first();
+  await page.waitForTimeout(100);
+  assert.equal(await height.textContent(),'#999');
+  assert.equal(await busy.count(),1);
+  second();
+  await height.getByText('#997').waitFor();
+  await passed('#999','#997');
+  back=false;
+  // Away and back to the block still on the screen: it loads again, in place.
+  first=hold(/by-height\/998$/);
+  await watch();
+  await search('998');
+  await search('997');
+  first();
+  await passed('#997');
+  // Quick clicks on "Next block", as fast as they can be made, up to the third block.
+  await watch();
+  await page.evaluate(()=>new Promise(resolve=>{
+    const click=()=>{
+      if(document.querySelector('.explorer-hero__height')?.textContent.trim()==='#999')return resolve();
+      [...document.querySelectorAll('.explorer-hero__nav a')].find(a=>a.textContent.includes('Next block'))?.click();
+      setTimeout(click,5);
+    };
+    click();
+  }));
+  await passed('#997','#998','#999');
+  // The same while the replies are slow, and with a search between the clicks.
+  await page.goto(origin+'/block/997');
+  await height.getByText('#997').waitFor();
+  first=hold(/by-height\/998$/);second=hold(/by-height\/999$/);
+  await watch();
+  const next=page.getByRole('link',{name:'Next block'});
+  await next.click();
+  await next.click();
+  await search('999');
+  await next.click();
+  await page.waitForURL(origin+'/block/998');
+  first();
+  second();
+  await height.getByText('#998').waitFor();
+  await passed('#997','#998');
+  // To a page of another kind, and on before it has come.
+  first=hold(/\/explorer\/blocks$/);
+  await watch();
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Blocks',exact:true}).click();
+  await page.waitForURL(origin+'/blocks');
+  await search('999');
+  await height.getByText('#999').waitFor();
+  first();
+  await passed('#998','#999');
+  console.log(page.context().browser().browserType().name(),'quick changes of target passed');
+}
+
+// A restarting node makes the server refuse the stream: the page says it is
+// reconnecting, and recovers without a reload.
+async function verifyLiveRecovery(page) {
+  const badge=page.getByTestId('live-status-badge');
+  liveStatus=503;
+  try{
+    await page.goto(origin+'/live');
+    await badge.getByText('Reconnecting…').waitFor();
+    await page.evaluate(()=>{globalThis.notReloaded=true;});
+    await page.waitForResponse(res=>res.url().endsWith('/live-events')&&res.status()===503);
+    assert.equal(await badge.textContent().then(text=>text.trim()),'Reconnecting…');
+    liveStatus=404;
+    await badge.getByText('No live stream').waitFor();
+  }finally{liveStatus=200;}
+  await badge.getByText('Connected',{exact:true}).waitFor({timeout:45000});
+  await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('1 tx',{exact:true}).waitFor();
+  assert.equal(await page.locator('.live-activity__item').count(),1);
+  assert.equal(await page.evaluate(()=>globalThis.notReloaded),true);
+  console.log(page.context().browser().browserType().name(),'live stream recovery passed');
 }
 
 try{
@@ -183,6 +593,10 @@ try{
         const page=await context.newPage();
         try{await verify(page,width,height);}finally{await context.close();}
       }
+      const recovery=await browser.newContext();
+      try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
+      const swap=await browser.newContext({viewport:{width:1280,height:500}});
+      try{await verifySwap(await swap.newPage());await verifyLeaving(await swap.newPage());await verifyQuickChanges(await swap.newPage());}finally{await swap.close();}
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{

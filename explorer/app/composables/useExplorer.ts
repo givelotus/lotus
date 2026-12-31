@@ -2,6 +2,7 @@ import { reactive, shallowRef } from 'vue';
 import { ApiError, Client, PinnedView } from '~~/src/client';
 import { TransactionWatches } from '~~/src/watches';
 import { AddressWatches } from '~~/src/address-watches';
+import { nativeHrp } from '~~/src/network-base';
 import { readBootConfig, resolveApiBase, DEFAULT_NETWORK_LABEL, DEFAULT_NODE_HASH_ORDER, type ExplorerBootConfig } from '~/utils/boot-config';
 import { describeLoadError } from '~/utils/legacy-render';
 import { recordListPath } from '~/utils/routes';
@@ -18,6 +19,8 @@ interface ExplorerState {
   apiBase: string;
   notice: ExplorerNotice | null;
   busy: boolean;
+  /** Set once the first page is on the screen. */
+  started: boolean;
   stale: boolean;
 }
 
@@ -30,6 +33,7 @@ const state = reactive<ExplorerState>({
   apiBase: '',
   notice: null,
   busy: false,
+  started: false,
   stale: false,
 });
 const client = shallowRef<Client | null>(null);
@@ -69,6 +73,7 @@ export function resetExplorerForTests() {
   addressWatches = undefined;
   state.notice = null;
   state.busy = false;
+  state.started = false;
   state.stale = false;
 }
 
@@ -93,6 +98,8 @@ export function useExplorer() {
     client,
     get transactionWatches() { return transactionWatches; },
     get addressWatches() { return addressWatches; },
+    /** How this network writes the address of a branch root. */
+    get addressFormat() { return { hrp: state.config.watchHrp || nativeHrp(), hashOrder: state.config.hashOrder }; },
     requireClient(): Client {
       if (!client.value) throw new Error('No Chronik API origin is configured.');
       return client.value;

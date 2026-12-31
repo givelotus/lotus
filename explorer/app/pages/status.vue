@@ -8,7 +8,7 @@ import { formatBytes } from '~/utils/format';
 
 useHead({ title: 'Index status · Lotus Explorer' });
 const status = shallowRef<ObjectValue | null>(null);
-const { loading } = usePageLoad(() => 'status', async ({ client, signal }) => {
+const { loading, settled } = usePageLoad(() => 'status', async ({ client, signal }) => {
   status.value = await client.status(signal);
 }, () => { status.value = null; });
 
@@ -26,9 +26,11 @@ const view = computed(() => {
     : behind > 0n ? count(String(behind)) + (behind === 1n ? ' block' : ' blocks') + ' behind the node'
     : indexed!.block_id === node!.block_id ? 'Up to date with the node' : 'On a different block than the node';
   const technical: Fact[] = [
-    ...(indexed ? [{ label: 'Latest block hash', value: String(indexed.block_id), mono: true }] : []),
     ...(node && node.block_id !== indexed?.block_id
       ? [{ label: 'Node height', value: count(node.height) }, { label: 'Node block hash', value: String(node.block_id), mono: true }] : []),
+    ...(indexed ? [{ label: 'Latest block hash', value: String(indexed.block_id), to: '/block/' + String(indexed.block_id), mono: true }] : []),
+    { label: 'Genesis hash', value: String(binding.genesis), to: '/block/' + String(binding.genesis), mono: true },
+    { label: 'Chain ID', value: String(binding.chain_id), mono: true },
     { label: 'Index profile', value: String(binding.profile_id), mono: true },
     { label: 'Service epoch', value: String(s.service_epoch), mono: true },
     { label: 'Generation', value: s.generation === null ? 'Unknown' : count(s.generation) },
@@ -42,11 +44,6 @@ const view = computed(() => {
     historyDetail: coverage ? 'Blocks ' + count(coverage.from_height) + '–' + count(coverage.through_height) : undefined,
     blockSize: blockSize ? formatBytes(blockSize.limit) : undefined,
     blockSizeDetail: blockSize ? count(blockSize.limit) + ' bytes' : undefined,
-    genesis: String(binding.genesis),
-    network: [
-      { label: 'Chain ID', value: String(binding.chain_id), mono: true },
-      { label: 'Genesis hash', value: String(binding.genesis), mono: true },
-    ] satisfies Fact[],
     features: Object.entries(part(s.capabilities)!).map(([key, on]) => ({ label: capabilityLabel(key), on: on === true }))
       .sort((a, b) => Number(b.on) - Number(a.on)),
     technical,
@@ -61,10 +58,12 @@ const view = computed(() => {
     ] satisfies Fact[],
   };
 });
+
+await settled;
 </script>
 
 <template>
-  <div class="explorer-page">
+  <div class="explorer-page record-page">
     <h2 class="explorer-page__title">Index status</h2>
     <p v-if="!view && loading" class="explorer-muted" data-testid="status-loading">Loading…</p>
     <template v-if="view">
@@ -75,11 +74,6 @@ const view = computed(() => {
         <StatTile v-if="view.blockSize" label="Next block can hold" :value="view.blockSize" :detail="view.blockSizeDetail" />
       </div>
       <UiCard class="explorer-panel" bordered flat>
-        <h3 class="explorer-panel__title">Network</h3>
-        <FactList :facts="view.network" />
-        <UiButton :to="'/block/' + view.genesis" flat no-caps label="Genesis block →" />
-      </UiCard>
-      <UiCard class="explorer-panel" bordered flat>
         <h3 class="explorer-panel__title">What this Explorer serves</h3>
         <ul class="status-features">
           <li v-for="feature in view.features" :key="feature.label" class="status-feature" :class="{ 'status-feature--off': !feature.on }">
@@ -87,12 +81,13 @@ const view = computed(() => {
           </li>
         </ul>
       </UiCard>
-      <section class="explorer-panel explorer-technical record-details" data-testid="status-details">
+      <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="status-details">
         <h3 class="explorer-panel__title">Details for developers</h3>
         <FactList :facts="view.technical" />
-        <h4>API limits</h4>
+        <h4 class="explorer-panel__title">API limits</h4>
         <FactList :facts="view.limits" />
-      </section>
+      </UiCard>
+      <RawData :links="[['Status', '/status']]" />
     </template>
   </div>
 </template>

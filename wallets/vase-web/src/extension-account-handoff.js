@@ -27,6 +27,9 @@ export function encodeUnlockCredential(auth) {
     return null;
   }
   const secret = isOpaque ? auth.exportKey : auth.prfKey;
+  if (!secret.some((b) => b !== 0)) {
+    return null;
+  }
   return {
     kind: isOpaque ? 'opaque-export' : 'webauthn-prf',
     credentialId: auth.credentialId,
@@ -41,7 +44,7 @@ export function decodeUnlockCredential(raw) {
   try {
     const secret = base64ToBytes(raw.secretB64);
     const expectedLen = raw.kind === 'opaque-export' ? 64 : 32;
-    if (secret.length !== expectedLen) return null;
+    if (secret.length !== expectedLen || !secret.some((b) => b !== 0)) return null;
     return {
       kind: raw.kind,
       credentialId: raw.credentialId,
@@ -167,6 +170,10 @@ export async function completeExtensionAccountHandoff(
   if (!targetOrigin || targetOrigin === 'null') {
     throw new Error('Invalid wallet origin for extension handoff.');
   }
+  // Snapshot the unlock credential synchronously BEFORE any await, because
+  // AccountWalletPanel may finish unlocking and zero auth.exportKey/prfKey
+  // while authority.assertion() is still in flight.
+  const unlockCredential = encodeUnlockCredential(auth);
   const assertion = await authority.assertion([...EXT_AUTH_SCOPES]);
   const payload = {
     accountId: assertion?.accountId,
@@ -175,7 +182,6 @@ export async function completeExtensionAccountHandoff(
     token: assertion?.token,
     expiresAt: assertion?.expiresAt,
   };
-  const unlockCredential = encodeUnlockCredential(auth);
 
   const result = await new Promise((resolve) => {
     let settled = false;

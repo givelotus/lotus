@@ -81,7 +81,8 @@
     "signInWithPassword": "Mag-sign in gamit ang Password",
     "orContinueWith": "o magpatuloy gamit ang",
     "continueWithPasskey": "Magpatuloy gamit ang Passkey",
-    "helpDisclosure": "Kailangan ng tulong sa pag-sign in?",
+    "signInHelp": "Kailangan ng tulong sa pag-sign in?",
+    "newVerificationLink": "Humiling ng bagong verification link",
     "trustFootnote": "Nananatili ang iyong mga susi sa Vase sa iyong device. Hindi kailanman hinahawakan ng Citizens ang iyong pondo, at walang halagang cash ang test XPI.",
     "signInWithVase": "Mag-sign in gamit ang Vase",
     "vaseNotInstalled": "Hindi na-detect ang Vase browser extension. I-install ang Vase extension o mag-sign in gamit ang email o passkey.",
@@ -117,7 +118,7 @@
     "moreLinks": "Higit pa mula sa Lotus",
     "rapture": "Rapture Messenger",
     "research": "Pananaliksik",
-    "writing": "Mga Sulatin",
+    "writing": "Blog",
     "history": "Kasaysayan ng Pera at Bitcoin",
     "gameplan": "Plano",
     "community": "Komunidad",
@@ -870,6 +871,13 @@
         "question": "Paano ko maiiwasan ang mga scam, at paano kung mabura ko ang browser o mawala ang telepono ko?",
         "body": "Isulat sa papel ang iyong Recovery Code at itago ito nang pribado. Huwag pansinin ang mga DM na nag-aalok ng 'support' o garantisadong kita, at magsanay munang mag-restore ng wallet bago magtabi ng totoong balanse. Dahil lokal na itinatabi ng Vase ang mga susi sa browser storage, i-backup ang code na iyon bago magbura ng site data o lumipat ng device."
       },
+      "coinExpiry": {
+        "question": "Nag-e-expire ba ang mga Lotus coin, at kanino napupunta ang mga ito?",
+        "lead": "Oo. Ang coin na walang gumagastos ay nag-e-expire 262,980 block matapos itong malikha, mga isang taon. Mas mahabang buhay ang mabibili ng mas malaking fee sa bayad na lumikha nito, hanggang mga 80 taon. Noong Disyembre 2026, mga 0.83 XPI bawat coin ang halaga ng bawat dagdag na taon, at nagbabago ang presyo ayon sa network. Kapag ginastos ang coin, tapos na ito, at magsisimula muli sa zero ang mga bagong coin na nilikha ng bayad.",
+        "why": "Kailangang itago ng bawat node ang lahat ng coin na hindi pa nagagastos. Kung walang expiry, mananatili sa listahang iyon habambuhay ang mga coin na nawala ang key, at lalaki lang ito nang lalaki.",
+        "who": "Walang kinukuha sa iyo sa petsa ng expiry. Mula noon, maaaring kunin ng sinuman ang coin, minero man o hindi, at mapupunta ang halaga sa kung kaninong claim ang unang makapasok sa block. Hindi ibinibigay ng Snowstorm kaninuman ang mga expired na coin. Maaari mo pa ring gastusin ang coin hangga’t wala pang ibang gumagastos nito.",
+        "keep": "Buksan at i-unlock ang Vase Web kahit minsan kada anim na buwan. Ipinapadala nito pabalik sa iyo ang mga tumatandang coin sa maliit na fee, at binabalaan ka tungkol sa mga token at napakaliit na halaga na hindi nito nire-renew. Maaaring hindi ito ginagawa ng ibang wallet, at walang nire-renew ang Recovery Code na nasa papel. Sa ganitong mga kaso, ipadala ang mga coin mo sa sarili mo bago matapos ang taon."
+      },
       "officialDomains": {
         "question": "Ano ang opisyal na website ng Lotus (XPI)? Opisyal ba ang givelotus.org, lotusia.network, lotusia.org, o ang mga ERC-20 LOTUS token?",
         "body": "Ang lotus.net (kabilang ang wallet.lotus.net, explorer.lotus.net, at samples.lotus.net), github.com/givelotus, {'@'}givelotus sa X/Twitter, at {'@'}TheLotusNetwork sa Telegram lamang ang mga opisyal na tahanan ng Lotus (XPI). Ang Lotus (XPI) ay isang katutubong Proof-of-Work UTXO blockchain—walang kaugnayan sa mga Ethereum ERC-20 token na may pangalang LOTUS (tulad ng White Lotus). Nag-expire na ang dating domain na givelotus.org at kontrolado ito ng isang hindi kaakibat na third party, at ang lotusia.network ay isang hindi kaakibat na mapanirang fork—huwag kailanman mag-download ng software, mag-install ng wallet, o maglagay ng Recovery Code o mga susi sa alinman sa dalawang site. Hiwalay naman, ang lotusia.org at LotusiaStewardship ay mga proyektong pinapanatili ng komunidad na nagpapatuloy sa mas lumang Lotus Legacy (v1) chain (mga lotus_ address), na iba sa kasalukuyang Lotus (xpi1...) network sa lotus.net.",
@@ -1544,9 +1552,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Mga Sulatin",
+    "metaTitle": "Blog",
     "metaDescription": "Mga sanaysay tungkol sa etikal na pera, fiat currency, Bitcoin, Lotus, at Rapture.",
-    "heading": "Mga Sulatin",
+    "heading": "Blog",
     "lead": "Karamihan sa mga tao ay hindi kailanman nag-iisip na may pagpipilian sila sa perang ginagamit nila. May dolyar, at parang hanggang doon na lang. Tinatalakay ng mga sanaysay na ito kung bakit isang etikal na desisyon ang pera, saan umabot sa hangganan ang Bitcoin, at bakit namin binuo ang Lotus at Rapture.",
     "sections": {
       "start": {
@@ -1572,7 +1580,7 @@
     },
     "article": {
       "notFound": "Hindi nahanap ang sanaysay",
-      "allWriting": "Lahat ng sulatin",
+      "allWriting": "Lahat ng post sa blog",
       "originalSource": "Basahin ang orihinal na pinagmulan"
     }
   },
@@ -2150,7 +2158,8 @@
       "item1After": ".",
       "item2": "Magpatakbo ng buong test deposit at withdrawal mula simula hanggang dulo, pagkatapos ay ulitin ang cycle matapos i-restart ang parehong node at Chronik.",
       "item3": "Mag-simulate ng dobleng kaganapan sa Chronik at isang chain reorganization upang i-verify ang idempotent na pag-credit at rollback.",
-      "item4": "Tiyaking kayang ihinto ng iyong operations runbook ang mga credit/withdrawal at i-reconcile ang mga balanse mula sa estado ng chain."
+      "item4": "Tiyaking kayang ihinto ng iyong operations runbook ang mga credit/withdrawal at i-reconcile ang mga balanse mula sa estado ng chain.",
+      "item5": "Subaybayan ang expiry height ng bawat coin na hawak mo. Ang coin na nasa cold storage ay maaaring kunin ng sinuman mga isang taon matapos itong malikha, maliban kung mas mahabang buhay ang binili ng fee nito. Ilipat ang mga reserba sa mga bagong output bago iyon."
     }
   },
   "explorerPage": {

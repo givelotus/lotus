@@ -48,6 +48,7 @@ export function formatConnectUnavailableMessage(err, api) {
   if (!localOrigin) {
     SUPPORTED_METHODS.unshift(
       'wallet_fulfillIntent',
+      'wallet_getFundingOutpoint',
       'wallet_requestSessionAllowance',
       'wallet_revokeSessionAllowance',
       'wallet_getSessionAllowanceStatus',

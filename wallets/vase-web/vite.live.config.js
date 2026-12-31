@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig } from 'vite';
@@ -53,6 +54,14 @@ export default defineConfig({
         .replaceAll('href="./icon-192.png"', 'href="/icon-192.png"')
         .replaceAll('href="./"', 'href="/"');
     },
+  }, {
+    // Its name has no hash, so that every server has it during an update.
+    name: 'vase-startup',
+    apply: 'build',
+    generateBundle() {
+      this.emitFile({ type: 'asset', fileName: 'assets/startup.js', source: readFileSync(resolve('src/startup.js')) });
+    },
+    transformIndexHtml: (_html, { path }) => (path === '/connect.html' ? [] : [{ tag: 'script', attrs: { src: '/assets/startup.js' }, injectTo: 'head-prepend' }]),
   }] : []), ...(hostedTestnet ? [{
     name: 'vase-hosted-testnet-title',
     transformIndexHtml(html, { path }) {

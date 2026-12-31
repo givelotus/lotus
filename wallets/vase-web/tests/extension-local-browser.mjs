@@ -82,7 +82,7 @@ const directory = await mkdtemp(join(scratch, 'extension-local-'));
 let context;
 try {
   const extension = join(directory, 'extension');
-  execFileSync('unzip', ['-q', zip, '-d', extension]);
+  execFileSync('python3', ['-m', 'zipfile', '-e', zip, extension]);
   if (!digest) {
     server.listen(Number(new URL(liveConnectOrigin).port), '127.0.0.1');
     await once(server, 'listening');
@@ -191,19 +191,30 @@ try {
       window.postMessage({ protocol: request.protocol, type: 'handshake-init', targetWalletId: 'vase-extension' }, location.origin, [port2]);
     });
   }, challenge);
-  const approvalOpened = context.waitForEvent('page');
-  await merchant.getByRole('button', { name: 'Request local approval' }).click();
-  const approval = await approvalOpened;
-  await approval.waitForURL(extensionOrigin + '/index.html?extMode=approval');
-  await approval.getByLabel('Wallet password', { exact: true }).fill(password);
-  await approval.getByRole('button', { name: 'Unlock wallet', exact: true }).click();
-  const consent = approval.getByRole('region', { name: 'Approve Vase sign-in' });
-  assert.equal(await consent.getByTitle('Verified site origin').innerText(), liveConnectOrigin);
-  await consent.getByRole('button', { name: 'Sign in', exact: true }).click();
-  const response = await merchant.waitForFunction(() => window.approvalResponse).then(handle => handle.jsonValue());
-  assert.equal(response.id, challenge.id);
-  const verified = verifyAuthResponse(response, { ...challenge, origin: liveConnectOrigin });
-  assert.equal(verified.ok, true, JSON.stringify(verified));
+  // The wallet was unlocked a moment ago, so the window asks for approval at once. After the
+  // session ends it asks for the password first.
+  for (const locked of [false, true]) {
+    if (locked) await worker.evaluate(() => chrome.storage.session.clear());
+    const approvalOpened = context.waitForEvent('page');
+    await merchant.evaluate(() => { window.approvalResponse = undefined; });
+    await merchant.getByRole('button', { name: 'Request local approval' }).click();
+    const approval = await approvalOpened;
+    await approval.waitForURL(extensionOrigin + '/index.html?extMode=approval');
+    const consent = approval.getByRole('region', { name: 'Approve Vase sign-in' });
+    if (locked) {
+      const unlock = approval.getByLabel('Wallet password', { exact: true });
+      await unlock.or(consent).waitFor();
+      assert.equal(await consent.count(), 0, 'A locked wallet asks for the password before approval');
+      await unlock.fill(password);
+      await approval.getByRole('button', { name: 'Unlock wallet', exact: true }).click();
+    }
+    assert.equal(await consent.getByTitle('Verified site origin').innerText(), liveConnectOrigin);
+    await consent.getByRole('button', { name: 'Sign in', exact: true }).click();
+    const response = await merchant.waitForFunction(() => window.approvalResponse).then(handle => handle.jsonValue());
+    assert.equal(response.id, challenge.id);
+    const verified = verifyAuthResponse(response, { ...challenge, origin: liveConnectOrigin });
+    assert.equal(verified.ok, true, JSON.stringify(verified));
+  }
   if (digest) {
     assert.deepEqual(await merchant.evaluate(() => window.approvalMethods), ['wallet_authenticate', 'wallet_disconnect']);
     assert.deepEqual(digest.errors, []);

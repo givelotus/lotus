@@ -38,6 +38,7 @@ html, body {
 
 .wallet { max-width: 32rem; margin: auto; }
 .wallet-startup { padding: max(1.25rem, env(safe-area-inset-top)) 1.25rem; }
+.missing-file { position: sticky; top: 0; z-index: 100; padding: 0.75rem 1.25rem; background: var(--bg-canvas); border-bottom: 1px solid var(--accent-soft); }
 .wallet-startup a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-soft); }
 
 /* The notices above the wallet (`notices` in WalletAccess.vue) report their height here,

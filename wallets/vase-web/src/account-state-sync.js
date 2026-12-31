@@ -234,3 +234,67 @@ export async function ensureInitialAccountBackup({
     api.close();
   }
 }
+
+/**
+ * Automatically links the wallet's receiving address to the signed-in Lotus
+ * (Citizens) account for the active network (`mainnet` or `testnet`) via the
+ * same-origin `/api/member/wallet-address` proxy.
+ *
+ * When `force` is false (default automatic sync), an already-linked address on
+ * Citizens is never overwritten so a user's manual choice is respected. When
+ * `force` is true (e.g. user explicitly chose a new Default receive wallet in
+ * Vase), Citizens' linked address is updated to match.
+ */
+export async function autoLinkAccountWalletAddress({
+  network,
+  address,
+  force = false,
+  fetchImpl = globalThis.fetch,
+}) {
+  const cleanNet = network === 'mainnet' || network === 'testnet' ? network : '';
+  const cleanAddr = typeof address === 'string' ? address.trim() : '';
+  if (!cleanNet || !cleanAddr || typeof fetchImpl !== 'function') {
+    return { skipped: true, reason: 'invalid-args' };
+  }
+  const expectedPrefix = cleanNet === 'mainnet' ? 'xpi1' : 'txpi1';
+  if (!cleanAddr.toLowerCase().startsWith(expectedPrefix)) {
+    return { skipped: true, reason: 'network-mismatch' };
+  }
+  const url = `/api/member/wallet-address?network=${cleanNet}`;
+  const getRes = await fetchImpl(url, {
+    method: 'GET',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json' },
+  });
+  if (!getRes.ok) {
+    return { skipped: true, reason: `http-${getRes.status}` };
+  }
+  const current = await getRes.json().catch(() => null);
+  if (!current || typeof current.scope !== 'string' || !current.scope) {
+    return { skipped: true, reason: 'missing-scope' };
+  }
+  const existingAddr = typeof current.address === 'string' ? current.address.trim() : '';
+  if (existingAddr && existingAddr.toLowerCase() === cleanAddr.toLowerCase()) {
+    return { alreadyLinked: true, address: existingAddr };
+  }
+  if (existingAddr && !force) {
+    return { skipped: true, reason: 'already-set', address: existingAddr };
+  }
+  const putRes = await fetchImpl(url, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({
+      address: cleanAddr,
+      scope: current.scope,
+    }),
+  });
+  if (!putRes.ok) {
+    return { skipped: true, reason: `put-http-${putRes.status}` };
+  }
+  const updated = await putRes.json().catch(() => null);
+  return { linked: true, address: updated?.address || cleanAddr };
+}

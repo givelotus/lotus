@@ -130,7 +130,7 @@ test('live-feed shares one upstream WS, caps clients, drops slow consumers, and 
     ready: async () => ({state: {service_epoch: 'epoch-1'}}),
     readChronik: async () => ({
       status: 200,
-      decoded: {data: {items: [{height: '42', block_id: BLK1, time: '1700000000'}], mempool: {tx_count: 3, bytes: 900}}},
+      decoded: {data: {items: [{height: '42', block_id: BLK1, time: '1700000000'}]}},
     }),
     WebSocketImpl: FakeWebSocket,
   });
@@ -153,7 +153,7 @@ test('live-feed shares one upstream WS, caps clients, drops slow consumers, and 
   assert.equal(c2.statusCode, 200);
   assert.equal(FakeWebSocket.instances.length, 1);
   assert.equal(FakeWebSocket.instances[0].sent.length, 2); // WsSub.txs + WsSub.blocks
-  assert.match(c1.chunks.join(''), /event: snapshot/);
+  assert.match(c1.chunks.join(''), /event: snapshot\ndata: .*"mempool":null/);
 
   // 3rd client hits maxClients cap -> 503
   const c3 = makeRes();
@@ -168,7 +168,7 @@ test('live-feed shares one upstream WS, caps clients, drops slow consumers, and 
   assert.equal(feed.stats().upstreamConnected, false);
 });
 
-test('live-feed samples high-TPS tx events, always forwards blocks, suppresses TX_CONFIRMED during sweep, and circuit-breaks enrichment', async () => {
+test('live-feed samples high-TPS tx events, always forwards blocks, sends confirmations as one frame, and circuit-breaks enrichment', async () => {
   FakeWebSocket.instances = [];
   let enrichCalls = 0;
   let failEnrich = false;
@@ -179,11 +179,12 @@ test('live-feed samples high-TPS tx events, always forwards blocks, suppresses T
     maxEventsPerSec: 2,
     maxEnrichPerSec: 1,
     enrichMaxTps: 100,
+    minedBatchMs: 10,
     idleTeardownMs: 1000,
     snapshotIntervalMs: 60000,
     epochCheckIntervalMs: 60000,
     ready: async () => ({state: {service_epoch: 'epoch-1'}}),
-    readChronik: async () => ({status: 200, decoded: {data: {items: [], mempool: null}}}),
+    readChronik: async () => ({status: 200, decoded: {data: {items: []}}}),
     readUpstream: async () => {
       enrichCalls++;
       if (failEnrich) return {status: 503, bytes: Buffer.alloc(0)};
@@ -214,11 +215,13 @@ test('live-feed samples high-TPS tx events, always forwards blocks, suppresses T
   ws.emitMessage(encodeWsBlock(watchWire.BlockMsgType.BLK_CONNECTED, BLK1, 100));
   assert.match(c1.chunks.join(''), /event: block/);
 
-  // TX_CONFIRMED during 2s sweep window is suppressed
+  // A block's confirmations arrive as one frame naming only announced transactions
   clock += 500;
   const beforeConfirm = c1.chunks.length;
-  ws.emitMessage(encodeWsTx(watchWire.TxMsgType.TX_CONFIRMED, TX1));
+  for (const id of [BLK1, TX1, TX2]) ws.emitMessage(encodeWsTx(watchWire.TxMsgType.TX_CONFIRMED, id));
   assert.equal(c1.chunks.length, beforeConfirm);
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual(c1.chunks.slice(beforeConfirm), [`event: mined\ndata: ${JSON.stringify({txids: [TX1, TX2], mempool: null})}\n\n`]);
 
   // Trigger circuit breaker on 503 enrichment error in next second
   clock += 2500;

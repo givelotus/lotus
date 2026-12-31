@@ -81,7 +81,8 @@
     "signInWithPassword": "Se connecter avec un mot de passe",
     "orContinueWith": "ou continuer avec",
     "continueWithPasskey": "Continuer avec une clé d’accès",
-    "helpDisclosure": "Besoin d’aide pour vous connecter ?",
+    "signInHelp": "Besoin d’aide pour vous connecter ?",
+    "newVerificationLink": "Demander un nouveau lien de vérification",
     "trustFootnote": "Vos clés restent dans Vase sur votre appareil. Citizens ne détient jamais vos fonds et les XPI de test n’ont aucune valeur monétaire.",
     "signInWithVase": "Se connecter avec Vase",
     "vaseNotInstalled": "L’extension de navigateur Vase n’a pas été détectée. Installez l’extension Vase ou connectez-vous par e-mail ou avec une clé d’accès.",
@@ -117,7 +118,7 @@
     "moreLinks": "Plus sur Lotus",
     "rapture": "Rapture Messenger",
     "research": "Recherche",
-    "writing": "Articles",
+    "writing": "Blog",
     "history": "Histoire de la monnaie et de Bitcoin",
     "gameplan": "Feuille de route",
     "community": "Communauté",
@@ -870,6 +871,13 @@
         "question": "Comment éviter les arnaques, et que faire si j’efface mon navigateur ou perds mon téléphone ?",
         "body": "Notez votre code de récupération sur papier et gardez-le confidentiel. Ignorez les messages privés proposant un « support » ou des rendements garantis, et entraînez-vous à restaurer votre portefeuille avant d’y détenir de vrais soldes. Comme Vase stocke les clés localement dans le navigateur, sauvegardez ce code avant d’effacer les données du site ou de changer d’appareil."
       },
+      "coinExpiry": {
+        "question": "Les pièces Lotus expirent-elles, et qui les récupère ?",
+        "lead": "Oui. Une pièce que personne ne dépense expire 262 980 blocs après sa création, soit environ un an. Des frais plus élevés sur le paiement qui la crée achètent une durée plus longue, jusqu’à environ 80 ans. En décembre 2026, chaque année supplémentaire coûtait environ 0,83 XPI par pièce, et ce prix varie avec le réseau. Dépenser une pièce y met fin, et les nouvelles pièces créées par ce paiement repartent de zéro.",
+        "why": "Chaque nœud doit conserver toutes les pièces non dépensées. Sans expiration, les pièces dont les clés sont perdues resteraient pour toujours dans cette liste, qui ne ferait que s’allonger.",
+        "who": "Rien ne vous est retiré à la date d’expiration. À partir de là, n’importe qui peut réclamer la pièce, mineur ou non, et sa valeur revient à celui dont la demande entre la première dans un bloc. Snowstorm n’attribue les pièces expirées à personne. Vous pouvez encore la dépenser vous-même tant que personne d’autre ne l’a fait.",
+        "keep": "Ouvrez et déverrouillez Vase Web au moins une fois tous les six mois. Il vous renvoie les pièces vieillissantes pour des frais modestes et vous avertit pour les jetons et les très petits montants, qu’il ne renouvelle pas. D’autres portefeuilles ne le font pas forcément, et un code de récupération sur papier ne renouvelle rien. Dans ces cas, envoyez-vous vos pièces avant la fin de l’année."
+      },
       "officialDomains": {
         "question": "Quel est le site officiel de Lotus (XPI) ? Les domaines givelotus.org, lotusia.network, lotusia.org ou les jetons ERC-20 LOTUS sont-ils officiels ?",
         "body": "lotus.net (y compris wallet.lotus.net, explorer.lotus.net et samples.lotus.net), github.com/givelotus, {'@'}givelotus sur X/Twitter et {'@'}TheLotusNetwork sur Telegram sont les seuls emplacements officiels de Lotus (XPI). Lotus (XPI) est une blockchain UTXO native en Proof-of-Work, sans aucun lien avec les jetons ERC-20 sur Ethereum nommés LOTUS (tels que White Lotus). L’ancien domaine givelotus.org a expiré et est contrôlé par un tiers non affilié, et lotusia.network est un fork hostile non affilié : ne téléchargez jamais de logiciel, n’installez jamais de portefeuille et ne saisissez jamais de codes de récupération ou de clés sur l’un ou l’autre de ces sites. Par ailleurs, lotusia.org et LotusiaStewardship sont des projets maintenus par la communauté qui poursuivent l’ancienne chaîne Lotus Legacy (v1) (adresses lotus_), distincte du réseau Lotus actuel (xpi1...) sur lotus.net.",
@@ -1544,9 +1552,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Articles",
+    "metaTitle": "Blog",
     "metaDescription": "Essais sur l’éthique monétaire, la monnaie fiduciaire, Bitcoin, Lotus et Rapture.",
-    "heading": "Articles",
+    "heading": "Blog",
     "lead": "La plupart des gens n’imaginent même pas pouvoir choisir la monnaie qu’ils utilisent. Il y a le dollar, et l’affaire semble entendue. Ces essais examinent pourquoi la monnaie est un choix éthique, où Bitcoin a rencontré ses limites et pourquoi nous avons créé Lotus et Rapture.",
     "sections": {
       "start": {
@@ -1572,7 +1580,7 @@
     },
     "article": {
       "notFound": "Essai introuvable",
-      "allWriting": "Tous les articles",
+      "allWriting": "Tous les articles du blog",
       "originalSource": "Lire la source originale"
     }
   },
@@ -2150,7 +2158,8 @@
       "item1After": "strictement séparés.",
       "item2": "Exécutez un dépôt et un retrait de test complets de bout en bout, puis répétez le cycle après avoir redémarré à la fois le nœud et Chronik.",
       "item3": "Simulez un événement Chronik dupliqué et une réorganisation de chaîne pour vérifier l’idempotence des crédits et le retour arrière.",
-      "item4": "Confirmez que votre procédure opérationnelle permet d’interrompre crédits/retraits et de réconcilier les soldes depuis l’état de la chaîne."
+      "item4": "Confirmez que votre procédure opérationnelle permet d’interrompre crédits/retraits et de réconcilier les soldes depuis l’état de la chaîne.",
+      "item5": "Suivez la hauteur d’expiration de chaque pièce que vous détenez. Une pièce laissée en stockage à froid peut être réclamée par n’importe qui environ un an après sa création, sauf si ses frais ont acheté une durée plus longue. Déplacez les réserves vers de nouvelles sorties avant cette échéance."
     }
   },
   "explorerPage": {

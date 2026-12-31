@@ -400,7 +400,7 @@ onBeforeUnmount(() => {
       </div>
 
       <p class="small muted mining-intro">
-        Mine Lotus (XPI) in your browser through the node’s mining pool using WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Each pool block pays out the oldest 1/8 (12.5%) of unpaid work to your wallet, and each reward becomes spendable 100 blocks after it is mined.
+        Mine Lotus (XPI) in your browser through the node’s mining pool using WebGPU. Mining stays active while your wallet is unlocked, even as you switch tabs. Each block the pool finds pays your wallet for 1/8 (12.5%) of your unpaid work (if it has no room for everyone, those owed the most go first), and each reward becomes spendable 100 blocks after it is mined.
       </p>
 
       <div class="mining-payout-box">
@@ -575,7 +575,7 @@ onBeforeUnmount(() => {
             <dd :title="unpaidWeight !== null ? `Share weight: ${unpaidWeight} (×2 expected hashes)` : undefined">
               {{ formattedUnpaidHashes ?? '—' }}
             </dd>
-            <span class="mining-stat-note">Each pool block pays the oldest 1/8 (12.5%) of unpaid work.</span>
+            <span class="mining-stat-note">Each block the pool finds pays 1/8 (12.5%) of your unpaid work. If it has no room for everyone, those owed the most go first.</span>
           </div>
           <div class="mining-stat" data-testid="mining-pending-payout">
             <dt>Pending payout (estimate)</dt>

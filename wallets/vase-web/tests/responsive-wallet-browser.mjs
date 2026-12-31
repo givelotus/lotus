@@ -1,3 +1,4 @@
+// ENGINE=webkit or ENGINE=chromium runs one browser; the default is both, one after the other.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
@@ -34,6 +35,18 @@ const checkout = origin + '/send?' + new URLSearchParams({ to: incomingAddress, 
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
   '.webmanifest': 'application/manifest+json', '.otf': 'font/otf', '.svg': 'image/svg+xml', '.png': 'image/png' };
 let fixture;
+
+/** Waits until the wallet has sent the request that `fixture[name]` holds back. */
+async function requested(name) {
+  const what = { coins: 'coins', history: 'history', discovery: 'used addresses', nextPage: 'second page of coins' }[name];
+  let timer;
+  await Promise.race([
+    fixture[name].started.promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`The wallet did not ask for its ${what} within 30 seconds.`)), 30_000);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 const json = (response, value) =>
   response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(value));
@@ -92,15 +105,16 @@ const server = createServer(async (request, response) => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
     const req = LotusProto.BranchQueryRequest.decode(Buffer.concat(chunks));
-    const root = toHex(req.anyBranch[0]);
-    const pageSize = req.pageSize;
+    const roots = req.anyBranch.map(root => toHex(root));
     if (fixture.stale === 'one' && pathname.endsWith('/utxos')) {
       fixture.stale = undefined;
       return staleView();
     }
     if (fixture.stale === 'coins' && pathname.endsWith('/utxos')) return staleView();
     const cursor = req.cursor;
-    if (pageSize === 1) {
+    // The wallet looks for used addresses in one read of a whole window of them; every
+    // other read names only the few it already uses.
+    if (pathname.endsWith('/outputs') && roots.length > 20) {
       if (fixture.discovery) {
         fixture.discovery.started.resolve();
         await fixture.discovery.release.promise;
@@ -112,17 +126,17 @@ const server = createServer(async (request, response) => {
     const control = pathname.endsWith('/utxos') ? fixture.coins : fixture.history;
     // Fund the wallet's own address. The payment-code lookup reads outputs of a
     // root every wallet shares, and can arrive first.
-    if (!fixture.root && pathname.endsWith('/utxos')) fixture.root = root;
+    if (!fixture.root && pathname.endsWith('/utxos')) [fixture.root] = roots;
     control.started.resolve();
     await control.release.promise;
     const txidBytes = fromHex((cursor ? '35' : '24').repeat(32));
-    const items = fixture.root === root ? [{
+    const items = roots.includes(fixture.root) ? [{
       record: {
         txid: txidBytes, outIdx: 0, value: BigInt(fixture.coinValue ?? '3000000'), flags: 0,
         tokenId: new Uint8Array(32), hasToken: false, hasState: false, isBurn: false, isLegacy: false,
         txStatus: CoreProto.TxStatus.TX_STATUS_CONFIRMED,
         stateRoot: new Uint8Array(32), legacyScript: new Uint8Array(0),
-        branches: [fromHex(root)], paths: [{ indices: [0] }],
+        branches: [fromHex(fixture.root)], paths: [{ indices: [0] }],
         creation: { height: 1n, blockId: fromHex(blockOne), txIndex: fixture.coinbase ? 0 : 1, txid: txidBytes, txhash: txidBytes },
       },
       matchingPositions: [0],
@@ -144,7 +158,7 @@ const server = createServer(async (request, response) => {
 await once(server, 'listening');
 
 try {
-  for (const engine of [webkit, chromium]) {
+  for (const engine of process.env.ENGINE ? [{ chromium, webkit }[process.env.ENGINE]] : [webkit, chromium]) {
     const browser = await engine.launch();
     const phase = () => ({ started: Promise.withResolvers(), release: Promise.withResolvers() });
     fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
@@ -164,10 +178,7 @@ try {
       await button('Create wallet').click();
       await heading('Spendable balance').waitFor();
       assert.equal(page.url(), origin + '/send');
-      await Promise.race([
-        fixture.coins.started.promise,
-        page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held UTXO request.')),
-      ]);
+      await requested('coins');
       assert.equal(await button('Send').isEnabled(), true, 'Send is available while the UTXO response is held');
       assert.equal(await button('Receive').isEnabled(), true, 'Receive is available while the UTXO response is held');
       await button('Receive').click();
@@ -186,10 +197,7 @@ try {
       await page.getByLabel('Recipient contact or address').fill(incomingAddress);
       assert.equal(await pay.isEnabled(), false);
       fixture.coins.release.resolve();
-      await Promise.race([
-        fixture.history.started.promise,
-        page.waitForTimeout(4_000).then(() => assert.fail('The wallet never reached the held history request.')),
-      ]);
+      await requested('history');
       assert.equal(await pay.isEnabled(), false);
       fixture.history.release.resolve();
       await payReady();
@@ -216,11 +224,11 @@ try {
       await page.goto(origin + '/');
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
       await button('Unlock wallet').click();
-      await fixture.discovery.started.promise;
+      await requested('discovery');
       await page.locator('#live-balance').waitFor();
       assert.equal(await page.locator('#live-balance').textContent(), '6 XPI');
       fixture.discovery.release.resolve();
-      await fixture.coins.started.promise;
+      await requested('coins');
       assert.equal(await page.locator('#live-balance').textContent(), '6 XPI');
       await button('Send').click();
       await page.getByLabel('Amount in XPI').fill(manual);
@@ -229,11 +237,11 @@ try {
       assert.equal(await button('Max').isEnabled(), false);
       assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.coins.release.resolve();
-      await fixture.nextPage.started.promise;
+      await requested('nextPage');
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), persisted.rows);
       assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.nextPage.release.resolve();
-      await fixture.history.started.promise;
+      await requested('history');
       assert.match(await page.locator('.send-balance').textContent(), /Last known:.*6 XPI/);
       fixture.history.release.resolve();
       await page.locator('.send-balance', { hasText: /Spendable:.*4 XPI/ }).waitFor();
@@ -250,7 +258,7 @@ try {
       await button('Send').click();
       await page.getByLabel('Amount in XPI').fill(manual);
       await page.getByLabel('Recipient contact or address').fill(incomingAddress);
-      await fixture.coins.started.promise;
+      await requested('coins');
       fixture.coins.release.resolve();
       const failure = page.getByRole('alert');
       await failure.waitFor();
@@ -270,11 +278,13 @@ try {
       await page.getByText('Switch or reset wallet in this browser', { exact: true }).click();
       await page.getByLabel('Type ERASE to confirm').fill('ERASE');
       await button('Reset active wallet').click();
+      // The reset empties the password field when it is done, so type once the new form is there.
+      await page.getByLabel('Confirm password', { exact: true }).waitFor();
       fixture = { coins: phase(), history: phase(), broadcasts: 0, unexpected: [] };
       await page.getByLabel('Wallet password', { exact: true }).fill(password);
       await page.getByLabel('Confirm password', { exact: true }).fill(password);
       await button('Create wallet').click();
-      await fixture.coins.started.promise;
+      await requested('coins');
       assert.equal(await page.locator('#live-balance').count(), 0);
       assert.deepEqual(await page.evaluate(key => JSON.parse(localStorage.getItem(key)), persisted.key), updatedRows);
       fixture.coins.release.resolve();

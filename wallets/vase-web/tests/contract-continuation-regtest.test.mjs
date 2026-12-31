@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { createServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import {
   LOTUS_REGTEST,
   decodeLotusTransaction,
@@ -211,11 +211,7 @@ function makeRpcIndexer(rpc) {
 
 test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill on real lotusd while refusing F1 attack', async () => {
   const node = await startRegtestNode();
-  const server = await createServer({
-    configFile: 'vite.live.config.js',
-    server: { middlewareMode: true, watch: null, hmr: false },
-    appType: 'custom',
-  });
+  const server = await startVite();
   try {
     const walletMod = await server.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const intentMod = await server.ssrLoadModule('/src/intent-fulfillment.js');

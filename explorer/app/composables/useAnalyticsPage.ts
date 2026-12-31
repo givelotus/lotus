@@ -1,8 +1,6 @@
 import { shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
 import { analyticsDetail, chartDetail } from '~~/src/analytics';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { renderJson } from '~/utils/legacy-render';
 
 /**
  * Loads a metric page (`/stats` or `/price` in the API) or one chart's own page
@@ -17,17 +15,15 @@ export function useAnalyticsPage(area: '/stats' | '/price' | `/charts/${string}`
   let view: ReturnType<typeof analyticsDetail | typeof chartDetail> | undefined;
   const page = usePageLoad(() => area, async ({ client, signal }) => {
     const at = area + query();
-    const analytics = view = area.startsWith('/charts/') ? chartDetail(at, client, signal) : analyticsDetail(at, client, signal, data => renderJson(data));
+    const analytics = view = area.startsWith('/charts/') ? chartDetail(at, client, signal) : analyticsDetail(at, client, signal);
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([analytics.start(), new Promise<void>(resolve => { timer = setTimeout(resolve, 1500); })]);
     if (timer) clearTimeout(timer);
     signal.throwIfAborted();
     nodes.value = analytics.elements;
   }, () => { nodes.value = []; view = undefined; });
-  const ownPath = route.path;
   watch(query, next => {
-    if (route.path !== ownPath) return;
     if (!view?.navigate(area + next)) void page.reload();
   });
-  return nodes;
+  return { nodes, settled: page.settled };
 }

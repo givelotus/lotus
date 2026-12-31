@@ -40,6 +40,7 @@ import {
   MIN_CLTV_TIMESTAMP_UNIX,
   WalletConnectError,
   computeSwapDeadlines,
+  declinedError,
   errorResponse,
   isSwapStepOpen,
   meetsHtlcConfirmationDepth,
@@ -3138,7 +3139,7 @@ export async function handleCrossChainRpcRequest(
   const id = extractRequestId(request);
   try {
     if (signal?.aborted) {
-      return errorResponse(id, new WalletConnectError('user_rejected'), walletName);
+      return errorResponse(id, declinedError(request, walletName), walletName);
     }
 
     const method = request?.method;
@@ -3175,7 +3176,7 @@ export async function handleCrossChainRpcRequest(
         signal,
       );
       if (!decision || decision.approved !== true || signal?.aborted) {
-        throw new WalletConnectError('user_rejected');
+        throw declinedError(request, walletName);
       }
       await assertLive?.();
     }

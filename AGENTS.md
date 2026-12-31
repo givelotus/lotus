@@ -108,8 +108,14 @@ lotus/
 
 CI and releases run on TeamCity (`https://ci.chancellor.dev`). The job definitions live in
 `chancellordev/chancellor.dev` under `infra/ci/.teamcity/`; this repository has no GitHub
-Actions workflows and none may be added. Node releases are published to the releases of
+Actions workflows and none may be added, with one exception. Node releases are published to the releases of
 `givelotus/lotusd` (Lotus and Lotus Legacy) and `givelotus/ecashd`, never to `givelotus/lotus`.
+
+The exception is `.github/workflows/wallet-watch.yml`, which the owner allowed on 2026-12-29 only
+as the alarm that wallet.lotus.net serves something other than the reviewed build of `main`
+([how it works](wallets/vase-web/README.md#watching-the-live-site)). It has to run where control of
+TeamCity or the cluster cannot change what it expects. Do not add a second workflow, and do not give
+this one another purpose, a secret, a write permission or a pull request trigger.
 
 Lotus maintains the [Go SDK](sdk/go/go.mod), the standalone [Go browser-connect module](sdk/go/browserconnect/go.mod), the [Nakamoto TypeScript core](sdk/typescript/nakamoto/package.json), its [TypeScript Browser Connect package](sdk/typescript/browser-connect/package.json), and [Vase Web](wallets/vase-web/README.md). [Rapture](https://github.com/givelotus/rapture) maintains CashWeb and the Rapture wallet, which consume the Lotus SDK.
 
@@ -118,7 +124,7 @@ Lotus maintains the [Go SDK](sdk/go/go.mod), the standalone [Go browser-connect 
 ## CI & Deployment Ownership (TeamCity)
 
 - **`web/lotus-net/` & `web/lotus-ui/` (`lotus.net`):** TeamCity (`chancellordev/chancellor.dev` → `Lotus_WebSitePromoteProd`) automatically builds, stages, smoke-tests, and promotes to Cloudflare Pages production (`lotus.net`) on merge to `main`. **Do NOT run manual `wrangler pages deploy` commands unless the user explicitly asks.**
-- **Vase Web (`wallets/vase-web/`, `wallet.lotus.net`):** TeamCity (`Lotus_VaseBuildAndPublish` → `Lotus_VaseDeploy`) automatically builds and rolls out the pinned `@sha256` image to `deploy/lotus-vase` on merge to `main` (60s quiet period; triggers on `wallets/vase-web/**`, `web/lotus-ui/**`, `wallets/node-pwa/src/{mining,lib}/**`, and `sdk/typescript/**`). Do not manually push or deploy `wallet.lotus.net`.
+- **Vase Web (`wallets/vase-web/`, `wallet.lotus.net`):** TeamCity (`Lotus_AppsBuildAndPublish`, the image build shared with the other Lotus apps, → `Lotus_VaseDeploy`) automatically builds and rolls out the pinned `@sha256` image to `deploy/lotus-vase` on merge to `main` (60s quiet period; triggers on `wallets/vase-web/**`, `web/lotus-ui/**`, `wallets/node-pwa/src/{mining,lib}/**`, `sdk/typescript/**`, and `docs/lotus/network-profiles/**`). Do not manually push or deploy `wallet.lotus.net`.
 - **Explorer / Citizens (`Lotus_AppsPromoteProd`):** TeamCity owns image builds and GKE promotion (including `citizens-resend-relay` alongside `citizens`); production promotion is operator-gated. Do not manually push or deploy production services.
 
 ---

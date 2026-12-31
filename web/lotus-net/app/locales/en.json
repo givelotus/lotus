@@ -81,7 +81,8 @@
     "signInWithPassword": "Sign in with Password",
     "orContinueWith": "or continue with",
     "continueWithPasskey": "Continue with Passkey",
-    "helpDisclosure": "Need help signing in?",
+    "signInHelp": "Need help signing in?",
+    "newVerificationLink": "Request a new verification link",
     "trustFootnote": "Your keys stay in Vase on your device. Citizens never holds your funds, and test XPI has no cash value.",
     "signInWithVase": "Sign in with Vase",
     "vaseNotInstalled": "Vase browser extension was not detected. Install the Vase extension or sign in with email or a passkey.",
@@ -117,7 +118,7 @@
     "moreLinks": "More from Lotus",
     "rapture": "Rapture Messenger",
     "research": "Research",
-    "writing": "Writing",
+    "writing": "Blog",
     "history": "History of Money & Bitcoin",
     "gameplan": "Gameplan",
     "community": "Community",
@@ -870,6 +871,13 @@
         "question": "How do I avoid scams, and what if I clear my browser or lose my phone?",
         "body": "Write your Recovery Code on paper and keep it private. Ignore DMs offering 'support' or guaranteed returns, and practice restoring your wallet before holding real balances. Because Vase keeps keys locally in browser storage, back up that code before clearing site data or switching devices."
       },
+      "coinExpiry": {
+        "question": "Do Lotus coins expire, and who gets them?",
+        "lead": "Yes. A coin that nobody spends expires 262,980 blocks after it was created, about a year. A larger fee on the payment that creates it buys a longer life, up to about 80 years. In December 2026 each extra year cost about 0.83 XPI per coin, and the price moves with the network. Spending a coin ends it, and the new coins that payment creates start again from zero.",
+        "why": "Every node has to store every unspent coin. Without expiry, coins whose keys are lost would stay in that list forever and it would only grow.",
+        "who": "Nothing is taken from you on the expiry date. From then on anyone may claim the coin, miner or not, and whoever’s claim gets into a block first keeps its value. Snowstorm does not hand expired coins to anyone. You can still spend the coin yourself until someone else has.",
+        "keep": "Open and unlock Vase Web at least once every six months. It sends aging coins back to you for a small fee, and warns you about tokens and very small amounts, which it does not renew. Other wallets may not do this, and a Recovery Code on paper renews nothing. In those cases, send your coins to yourself before the year is up."
+      },
       "officialDomains": {
         "question": "What is the official Lotus (XPI) website? Are givelotus.org, lotusia.network, lotusia.org, or ERC-20 LOTUS tokens official?",
         "body": "lotus.net (including wallet.lotus.net, explorer.lotus.net, and samples.lotus.net), github.com/givelotus, {'@'}givelotus on X/Twitter, and {'@'}TheLotusNetwork on Telegram are the only official homes of Lotus (XPI). Lotus (XPI) is a native Proof-of-Work UTXO blockchain—unrelated to Ethereum ERC-20 tokens named LOTUS (such as White Lotus). The former givelotus.org domain expired and is controlled by an unaffiliated third party, and lotusia.network is an unaffiliated hostile fork—never download software, install wallets, or enter Recovery Codes or keys on either site. Separately, lotusia.org and LotusiaStewardship are community-maintained projects continuing the older Lotus Legacy (v1) chain (lotus_ addresses), distinct from the current Lotus (xpi1...) network at lotus.net.",
@@ -1544,9 +1552,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "Writing",
+    "metaTitle": "Blog",
     "metaDescription": "Essays on ethical money, fiat currency, Bitcoin, Lotus, and Rapture.",
-    "heading": "Writing",
+    "heading": "Blog",
     "lead": "Most people never think about having a choice in what money they use. There are dollars, and that seems to be that. These essays work through why money is an ethical decision, where Bitcoin ran into limits, and why we built Lotus and Rapture.",
     "sections": {
       "start": {
@@ -1572,7 +1580,7 @@
     },
     "article": {
       "notFound": "Essay not found",
-      "allWriting": "All writing",
+      "allWriting": "All blog posts",
       "originalSource": "Read original source"
     }
   },
@@ -2150,7 +2158,8 @@
       "item1After": "wallets, nodes, and accounting tables strictly separate.",
       "item2": "Run a full test deposit and withdrawal end to end, then repeat the cycle after restarting both the node and Chronik.",
       "item3": "Simulate a duplicate Chronik event and a chain reorganization to verify idempotent crediting and rollback.",
-      "item4": "Confirm your operations runbook can halt credits/withdrawals and reconcile balances from chain state."
+      "item4": "Confirm your operations runbook can halt credits/withdrawals and reconcile balances from chain state.",
+      "item5": "Track the expiry height of every coin you hold. A coin left in cold storage can be claimed by anyone about a year after it was created, unless its fee bought a longer life. Move reserves to new outputs before then."
     }
   },
   "explorerPage": {

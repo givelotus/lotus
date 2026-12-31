@@ -21,7 +21,7 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { createServer as createViteServer } from 'vite';
+import { startVite } from './vite-server.mjs';
 import { ChronikClient } from '@givelotus/chronik-client';
 import { BROWSER_CONNECT_PROTOCOL } from '@givelotus/browser-connect';
 import { finalizeTransactionCall, prepareTransactionCall } from '@givelotus/compiler/transaction-runtime';
@@ -599,12 +599,7 @@ async function createSwapTestEnv({ feeArgs, lotusArgs } = {}) {
   try {
     btc = await startRegtestBitcoindAndEsplora(feeArgs);
     viteCacheDir = mkdtempSync(join(tmpdir(), 'vite-l2-'));
-    vite = await createViteServer({
-      configFile: 'vite.live.config.js',
-      cacheDir: viteCacheDir,
-      server: { middlewareMode: true, watch: null, hmr: false, ws: false },
-      appType: 'custom',
-    });
+    vite = await startVite({ cacheDir: viteCacheDir });
     const { LotusWallet } = await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts');
     const net = await vite.ssrLoadModule('/src/lotus-wallet/network.ts');
     const { capturedRegtestPaymentChain } = await vite.ssrLoadModule('/src/payment-chain.js');

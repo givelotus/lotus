@@ -45,8 +45,10 @@ function bindName(name: string, span: Span, bag: DiagnosticBag): void {
   catch (error) { bag.raise('E0115', (error as Error).message, span); }
 }
 
-function utf8Offset(source: string, utf16: number): number {
-  return new TextEncoder().encode(source.slice(0, utf16)).length;
+const utf8 = new TextEncoder();
+
+function utf8Length(text: string): number {
+  return utf8.encode(text).length;
 }
 
 function spanAt(file: string, start: number, end: number): Span {
@@ -63,29 +65,32 @@ function cover(start: Span, end: Span): Span {
 }
 
 export function lex(source: string, file: string, bag: DiagnosticBag): Token[] {
-  const encoded = new TextEncoder().encode(source);
-  if (encoded.length > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, encoded.length));
+  const total = utf8Length(source);
+  if (total > MAX_SOURCE) bag.raise('E0002', 'source exceeds 65536 UTF-8 bytes', spanAt(file, 0, total));
   const re = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|==|!=|>=|<=|\+=|-=|&&|\|\||::|\.\.|"(?:[^"\\\n]|\\["\\nrt])*"|[A-Za-z_][A-Za-z_0-9]*|[0-9]+|[<>{}()[\]:;,.!+*\-=/%&|^~@]/gy;
   const out: Token[] = [];
-  let pos = 0;
+  // `start` is the UTF-8 offset of `pos`. It advances token by token: encoding the
+  // whole prefix for every token would make lexing quadratic in the source length.
+  let pos = 0, start = 0;
   while (pos < source.length) {
     re.lastIndex = pos;
     const m = re.exec(source);
     if (!m) {
       const cp = source.codePointAt(pos) ?? 0, width = cp > 0xffff ? 2 : 1;
-      const start = utf8Offset(source, pos);
-      if (source.startsWith('/*', pos)) bag.raise('E0003', 'unterminated block comment', spanAt(file, start, encoded.length));
-      if (source.startsWith('"', pos) || source.startsWith("'", pos)) bag.raise('E0004', 'unterminated string literal', spanAt(file, start, encoded.length));
-      bag.raise('E0001', 'unsupported character', spanAt(file, start, utf8Offset(source, pos + width)));
+      if (source.startsWith('/*', pos)) bag.raise('E0003', 'unterminated block comment', spanAt(file, start, total));
+      if (source.startsWith('"', pos) || source.startsWith("'", pos)) bag.raise('E0004', 'unterminated string literal', spanAt(file, start, total));
+      bag.raise('E0001', 'unsupported character', spanAt(file, start, start + utf8Length(source.slice(pos, pos + width))));
     }
+    const end = start + utf8Length(m[0]);
     if (/^\/\/\/(?![/])/.test(m[0])) {
-      out.push({ text: m[0].slice(3).replace(/\r$/, ''), span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)), kind: 'doc' });
+      out.push({ text: m[0].slice(3).replace(/\r$/, ''), span: spanAt(file, start, end), kind: 'doc' });
     } else if (!/^\s|^\/\/|^\/\*/.test(m[0])) {
-      out.push({ text: m[0], span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, re.lastIndex)) });
+      out.push({ text: m[0], span: spanAt(file, start, end) });
     }
     pos = re.lastIndex;
+    start = end;
   }
-  out.push({ text: '<eof>', span: spanAt(file, utf8Offset(source, pos), utf8Offset(source, pos)) });
+  out.push({ text: '<eof>', span: spanAt(file, start, start) });
   return out;
 }
 

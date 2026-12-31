@@ -76,4 +76,13 @@ export default tseslint.config(
       eqeqeq: 'error',
     },
   },
+  {
+    files: ['tests/**'],
+    ignores: ['tests/vite-server.mjs'],
+    rules: {
+      'no-restricted-imports': ['error', { paths: [{
+        name: 'vite', importNames: ['createServer'], message: 'Start Vite with startVite from tests/vite-server.mjs.',
+      }] }],
+    },
+  },
 );

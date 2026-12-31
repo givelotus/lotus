@@ -81,7 +81,8 @@
     "signInWithPassword": "비밀번호로 로그인",
     "orContinueWith": "또는 다음으로 계속",
     "continueWithPasskey": "패스키로 계속",
-    "helpDisclosure": "로그인에 도움이 필요하신가요?",
+    "signInHelp": "로그인에 도움이 필요하신가요?",
+    "newVerificationLink": "새 인증 링크 요청",
     "trustFootnote": "개인 키는 사용자의 기기에 있는 Vase에 안전하게 보관됩니다. Citizens는 자금을 보관하지 않으며 테스트 XPI는 현금 가치가 없습니다.",
     "signInWithVase": "Vase로 로그인",
     "vaseNotInstalled": "Vase 브라우저 확장 프로그램이 감지되지 않았습니다. Vase 확장 프로그램을 설치하거나 이메일 또는 패스키로 로그인하세요.",
@@ -117,7 +118,7 @@
     "moreLinks": "Lotus 더 보기",
     "rapture": "Rapture 메신저",
     "research": "리서치",
-    "writing": "아티클",
+    "writing": "블로그",
     "history": "화폐와 Bitcoin의 역사",
     "gameplan": "로드맵",
     "community": "커뮤니티",
@@ -870,6 +871,13 @@
         "question": "사기는 어떻게 피하고, 브라우저를 지우거나 휴대폰을 잃어버리면 어떻게 되나요?",
         "body": "복구 코드는 종이에 적어 안전하게 비공개로 보관하세요. '지원'을 자처하거나 확정 수익을 약속하는 DM은 무시하고, 실제 잔액을 담기 전에 지갑 복구를 미리 연습해 두세요. Vase는 키를 브라우저 로컬 저장소에 보관하므로 사이트 데이터를 지우거나 기기를 바꾸기 전에 반드시 코드를 백업해야 합니다."
       },
+      "coinExpiry": {
+        "question": "Lotus 코인은 만료되나요? 만료되면 누가 갖나요?",
+        "lead": "네. 아무도 쓰지 않은 코인은 만들어진 뒤 262,980블록, 약 1년이 지나면 만료됩니다. 코인을 만드는 결제에서 수수료를 더 내면 수명을 늘릴 수 있으며 최대 약 80년입니다. 2026년 12월에는 1년을 늘리는 데 코인 하나당 약 0.83 XPI가 들었고, 이 가격은 네트워크에 따라 달라집니다. 코인을 쓰면 그 코인은 사라지고, 그 결제로 만들어진 새 코인의 수명은 처음부터 다시 시작됩니다.",
+        "why": "모든 노드는 아직 쓰지 않은 코인을 전부 저장해야 합니다. 만료가 없다면 키를 잃어버린 코인이 그 목록에 영원히 남아 목록이 계속 늘어나기만 합니다.",
+        "who": "만료일에 무언가를 빼앗기는 것은 아닙니다. 그때부터는 채굴자든 아니든 누구나 그 코인을 청구할 수 있고, 청구가 먼저 블록에 들어간 사람이 가치를 갖습니다. Snowstorm이 만료된 코인을 누군가에게 배정하지는 않습니다. 다른 사람이 쓰기 전까지는 본인도 여전히 쓸 수 있습니다.",
+        "keep": "적어도 6개월에 한 번은 Vase Web을 열고 잠금을 해제하세요. 오래된 코인을 적은 수수료로 본인에게 다시 보내 주고, 갱신하지 않는 토큰과 아주 작은 금액은 경고로 알려 줍니다. 다른 지갑은 이렇게 하지 않을 수 있으며, 종이에 적은 복구 코드는 아무것도 갱신하지 않습니다. 그런 경우에는 1년이 되기 전에 코인을 본인에게 보내세요."
+      },
       "officialDomains": {
         "question": "Lotus (XPI)의 공식 웹사이트는 어디인가요? givelotus.org, lotusia.network, lotusia.org 또는 ERC-20 LOTUS 토큰도 공식인가요?",
         "body": "lotus.net(wallet.lotus.net, explorer.lotus.net, samples.lotus.net 포함), github.com/givelotus, X/Twitter의 {'@'}givelotus, 그리고 Telegram의 {'@'}TheLotusNetwork만이 Lotus (XPI)의 유일한 공식 거점입니다. Lotus (XPI)는 네이티브 작업증명(PoW) UTXO 블록체인이며, LOTUS라는 이름의 Ethereum ERC-20 토큰(예: White Lotus)과는 무관합니다. 과거 givelotus.org 도메인은 만료되어 무관한 제3자가 관리하고 있으며, lotusia.network는 무관한 적대적 포크이므로 두 사이트 모두에서 소프트웨어를 다운로드하거나 지갑을 설치하거나 복구 코드 및 키를 절대 입력하지 마세요. 이와 별개로 lotusia.org와 LotusiaStewardship은 이전 Lotus Legacy (v1) 체인(lotus_ 주소 사용)을 이어가는 커뮤니티 운영 프로젝트로, lotus.net의 현재 Lotus(xpi1...) 네트워크와는 구분됩니다.",
@@ -1544,9 +1552,9 @@
     }
   },
   "writingPage": {
-    "metaTitle": "아티클",
+    "metaTitle": "블로그",
     "metaDescription": "윤리적 화폐, 법정화폐, Bitcoin, Lotus, Rapture에 관한 에세이 모음.",
-    "heading": "아티클",
+    "heading": "블로그",
     "lead": "대부분의 사람은 자신이 쓸 돈을 선택할 수 있다고 생각해 본 적이 없습니다. 달러가 있고, 그게 전부인 듯 보이니까요. 이 에세이들은 화폐가 왜 윤리적 선택인지, Bitcoin이 어디서 한계에 부딪혔는지, 그리고 우리가 왜 Lotus와 Rapture를 만들었는지 차근차근 짚어 나갑니다.",
     "sections": {
       "start": {
@@ -1572,7 +1580,7 @@
     },
     "article": {
       "notFound": "에세이를 찾을 수 없습니다",
-      "allWriting": "전체 글 목록",
+      "allWriting": "모든 블로그 글",
       "originalSource": "원문 보기"
     }
   },
@@ -2150,7 +2158,8 @@
       "item1After": "의 지갑, 노드, 회계 테이블을 엄격히 분리해 보관하세요.",
       "item2": "테스트 입출금을 처음부터 끝까지 한 번 완주한 뒤, 노드와 Chronik을 모두 재시작하고 같은 주기를 다시 검증하세요.",
       "item3": "중복 Chronik 이벤트와 체인 재구성(reorg)을 시뮬레이션해 멱등성(idempotent) 입금 반영과 롤백을 확인하세요.",
-      "item4": "운영 런북에 따라 입금 반영·출금을 중단하고 체인 상태로부터 잔액을 대사할 수 있는지 확인하세요."
+      "item4": "운영 런북에 따라 입금 반영·출금을 중단하고 체인 상태로부터 잔액을 대사할 수 있는지 확인하세요.",
+      "item5": "보유한 모든 코인의 만료 높이를 추적하세요. 콜드 스토리지에 둔 코인은 수수료로 더 긴 수명을 사 두지 않았다면 만들어진 지 약 1년 뒤부터 누구나 청구할 수 있습니다. 그 전에 준비금을 새 출력으로 옮기세요."
     }
   },
   "explorerPage": {
