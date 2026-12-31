@@ -145,6 +145,8 @@ const props = defineProps({
   // Something is in progress that choosing another network would interrupt.
   networkLocked: { type: Boolean, default: false },
   hasAccountPanel: { type: Boolean, default: false },
+  /** What the Account & Security screen holds. Empty when it would hold nothing. */
+  securitySummary: { type: String, default: '' },
   accountWallets: { type: Array, default: () => [] },
   accountSession: { type: Object, default: null },
   accountChain: { type: Object, default: null },
@@ -1455,7 +1457,7 @@ const statusText = {
 async function show(next) {
   if (props.externalBusy) return;
   const target = next === 'settings' ? 'more' : next;
-  if (screen.value === 'more-backup' || screen.value === 'more') emit('leave-settings');
+  if (['more', 'more-account', 'more-backup'].includes(screen.value)) emit('leave-settings');
   error.value = '';
   copyStatus.value = '';
   contactStatus.value = '';
@@ -3760,13 +3762,13 @@ onBeforeUnmount(() => {
             </span>
           </button>
 
-          <button v-if="hasAccountPanel" type="button" class="more-row" @click="show('more-account')">
+          <button v-if="securitySummary" type="button" class="more-row" @click="show('more-account')">
             <span class="more-row-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/></svg>
             </span>
             <span class="more-row-text">
               <span class="more-row-title">Account &amp; Security</span>
-              <span class="more-row-subtitle">Lotus account, passkeys &amp; sessions</span>
+              <span class="more-row-subtitle">{{ securitySummary }}</span>
             </span>
             <span class="more-row-chevron" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
