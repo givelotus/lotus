@@ -467,7 +467,9 @@ page, witness and wire request carries its opaque snapshot token. Epoch,
 generation, chain/profile, anchor and token must agree before rendering.
 Going from one page to another, the page before stays on the screen, with a loading
 line under the header, until the next one has loaded or failed; then both change in one
-go. A page that loads data therefore ends its setup with `await load.settled`
+go. When the target changes meanwhile, the last whole page stays until the final one is
+ready; `app.vue` holds the pages itself for this, because Nuxt's own page holder empties
+the screen then. A page that loads data therefore ends its setup with `await load.settled`
 ([usePageLoad.ts](app/composables/usePageLoad.ts)), and pages use Nuxt's own `useRoute`,
 which keeps a page at its own address until it is replaced; the one from `vue-router`
 does not. From the moment the address changes, the page being left stops loading and no

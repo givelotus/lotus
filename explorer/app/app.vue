@@ -1,12 +1,19 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { RouterView, useRoute, useRouter } from 'vue-router';
+import { RouteProvider } from '#app/components/route-provider';
 import { connect, setNotice, useExplorer } from '~/composables/useExplorer';
 
 const explorer = useExplorer();
 const route = useRoute();
 const router = useRouter();
 onMounted(() => { explorer.state.started = true; });
+const nuxtApp = useNuxtApp();
+/** Tells Nuxt and the scroll position (router.options.ts) that the next page is on the screen. */
+function pageShown() {
+  void nuxtApp.callHook('page:finish');
+  void nuxtApp.callHook('page:loading:end');
+}
 const config = computed(() => explorer.state.config);
 const notice = computed(() => explorer.state.notice);
 const base = ref(explorer.state.apiBase);
@@ -102,7 +109,13 @@ function submitConnect() {
           <UiButton v-if="notice.action" flat dense no-caps :label="notice.action.label" @click="notice.action.run()" />
         </template>
       </UiBanner>
-      <NuxtPage />
+      <!-- What NuxtPage does, but it empties the screen when the target changes while a page
+           loads. Here the last whole page stays until the final target is ready. -->
+      <RouterView v-slot="{ Component, route: target }">
+        <Suspense suspensible @resolve="pageShown">
+          <RouteProvider v-if="Component" :key="target.path" :render-key="target.path" :vnode="Component" :route="target" />
+        </Suspense>
+      </RouterView>
     </main>
 
     <footer class="explorer-footer">
