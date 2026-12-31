@@ -447,3 +447,29 @@ func TestTokensAreListedApart(t *testing.T) {
 		t.Fatalf("no token moved, but %v", got)
 	}
 }
+
+func TestTokensIgnoreZeroValueCopies(t *testing.T) {
+	realID := strings.Repeat("0a", 31) + "01"
+	decoyID := strings.Repeat("0b", 31) + "02"
+	token := func(id string, atoms uint64) *chronikpb.Token { return &chronikpb.Token{TokenId: id, Atoms: atoms} }
+	// A 0-value copy output (atoms=0) can be attached for any token ID without moving any units.
+	tx := &chronikpb.Tx{
+		Outputs: []*chronikpb.TxOutput{
+			{Token: token(decoyID, 0)},
+			{Token: token(realID, 50)},
+			{Sats: 40},
+		},
+	}
+	want := []jsonObject{{"token_id": realID, "units": "50"}}
+	if got := txTokensJSON(tx, "reverse-native"); !reflect.DeepEqual(got, want) {
+		t.Fatalf("0-value token copy appeared in tokens moved: got %v, want %v", got, want)
+	}
+	// A transaction with only a 0-value token output moved no tokens.
+	onlyDecoy := &chronikpb.Tx{
+		Inputs:  []*chronikpb.TxInput{{Token: token(decoyID, 0)}, {Sats: 100}},
+		Outputs: []*chronikpb.TxOutput{{Token: token(decoyID, 0)}, {Sats: 40}},
+	}
+	if got := txTokensJSON(onlyDecoy, "reverse-native"); got == nil || len(got) != 0 {
+		t.Fatalf("0-value copy alone listed as tokens moved: got %v", got)
+	}
+}

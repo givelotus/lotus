@@ -6,7 +6,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hex/hex.dart';
 import 'package:lotus_dart/relay_connect.dart';
-import 'package:lotus_dart/v2.dart';
+import 'package:lotus_dart/src/v2/address.dart' as lotus_addr;
+import 'package:lotus_dart/v2.dart' hide lotusHolderWalletProgram;
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/features/connect/relay_contract_executor.dart';
 import 'package:vase/features/connect/relay_session_manager.dart';
@@ -21,7 +22,7 @@ Uint8List _hex(String h) => Uint8List.fromList(HEX.decode(h));
 /// Builds a cryptographically valid `lotus/contract-artifact/2` JSON for a
 /// `HolderWallet<owner: PublicKey>` contract bound to [ownerPubKeyHex].
 Map<String, Object?> _buildHolderWalletArtifactJson(String ownerPubKeyHex) {
-  final script = lotusHolderWalletProgram(_hex(ownerPubKeyHex));
+  final script = lotus_addr.lotusHolderWalletProgram(_hex(ownerPubKeyHex));
   final leaf = branchLeaf(script);
   final rootHex = HEX.encode(leaf);
   return <String, Object?>{

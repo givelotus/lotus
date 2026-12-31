@@ -257,6 +257,9 @@ func txTokensJSON(tx *chronikpb.Tx, order string) []jsonObject {
 		if moved[id].spent.Cmp(amount) > 0 {
 			amount = &moved[id].spent
 		}
+		if amount.Sign() == 0 {
+			continue // A 0-value copy moves no units of the token.
+		}
 		out = append(out, jsonObject{"token_id": formatHashBytes(raw, order), "units": amount.String()})
 	}
 	return out
