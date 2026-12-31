@@ -225,7 +225,11 @@ function backupExtensionCorsHeaders(origin) {
 }
 
 export function sharedRoute(method, path, stageSite = false) {
-  if (typeof path !== 'string' || path.length > 2_048 || path.includes('?') || path.includes('%')) return null;
+  if (typeof path !== 'string' || path.length > 2_048 || path.includes('%')) return null;
+  if ((method === 'GET' || method === 'PUT') && /^\/api\/member\/wallet-address(?:\?network=(?:mainnet|testnet))?$/.test(path)) {
+    return 'auth';
+  }
+  if (path.includes('?')) return null;
   if (authRoutes.has(method + ' ' + path)) return 'auth';
   if (stageSite && method === 'GET' && path === '/api/member') return 'auth';
   if (path === '/api/v1/backup-profiles' && method === 'GET') return 'backup';

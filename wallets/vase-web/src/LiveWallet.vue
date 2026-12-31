@@ -14,6 +14,7 @@ import {
   sweepWallet,
   zeroSeedMap,
 } from './multi-wallet.js';
+import { autoLinkAccountWalletAddress } from './account-state-sync.js';
 import PaymentDetails from './PaymentDetails.vue';
 import BalanceDiffCard from './BalanceDiffCard.vue';
 import SnowstormStepper from './SnowstormStepper.vue';
@@ -451,6 +452,31 @@ function setMergedView(enabled) {
   }
 }
 
+const autoLinkedKeys = new Set();
+
+function resolveLinkNetworkName() {
+  const id = String(props.activeNetworkId || '').toLowerCase();
+  if (id === 'mainnet' || id.includes('mainnet')) return 'mainnet';
+  if (id === 'testnet' || id.includes('testnet')) return 'testnet';
+  const profileId = String(props.accountChain?.ProfileID || '').toLowerCase();
+  if (profileId.includes('mainnet')) return 'mainnet';
+  if (profileId.includes('testnet')) return 'testnet';
+  return '';
+}
+
+function maybeAutoLinkCitizensAddress({ force = false } = {}) {
+  if (!props.canQuickSwitch || !props.hasAccountPanel) return;
+  const net = resolveLinkNetworkName();
+  const addr = String(displayedReceiveAddress.value || '').trim();
+  if (!net || !addr) return;
+  const key = `${props.accountSession?.auth?.accountId || 'session'}:${net}:${addr.toLowerCase()}`;
+  if (!force && autoLinkedKeys.has(key)) return;
+  autoLinkedKeys.add(key);
+  void autoLinkAccountWalletAddress({ network: net, address: addr, force }).catch(() => {
+    autoLinkedKeys.delete(key);
+  });
+}
+
 function setDefaultReceiveWallet(walletId) {
   multiWalletPrefs.value = saveMultiWalletPrefs(props.checkpoint, {
     ...multiWalletPrefs.value,
@@ -459,7 +485,11 @@ function setDefaultReceiveWallet(walletId) {
   multiWalletStatus.value = 'Updated default receive wallet.';
   multiWalletError.value = '';
   if (walletId && walletId !== props.activeWalletId && !secondaryWallets.has(walletId)) {
-    void syncSecondaryWallets();
+    void syncSecondaryWallets().then(() => {
+      maybeAutoLinkCitizensAddress({ force: true });
+    });
+  } else {
+    maybeAutoLinkCitizensAddress({ force: true });
   }
 }
 
@@ -2761,6 +2791,16 @@ function onRemoteWalletStateSynced() {
   refreshNotes();
   refreshPendingOutgoingGifts();
 }
+
+watch(
+  () => [props.canQuickSwitch, props.activeNetworkId, displayedReceiveAddress.value],
+  ([canSwitch, , addr]) => {
+    if (canSwitch && addr) {
+      maybeAutoLinkCitizensAddress({ force: false });
+    }
+  },
+  { immediate: true },
+);
 
 watch(
   () => [props.canQuickSwitch, visibleAccountWallets.value.length, effectiveMergedView.value],

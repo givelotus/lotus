@@ -352,3 +352,14 @@ test('private HTTPS BFF binds authority, strips unrelated client headers, reject
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('sharedRoute allows GET/PUT /api/member/wallet-address for mainnet and testnet only', () => {
+  assert.equal(sharedRoute('GET', '/api/member/wallet-address'), 'auth');
+  assert.equal(sharedRoute('GET', '/api/member/wallet-address?network=mainnet'), 'auth');
+  assert.equal(sharedRoute('PUT', '/api/member/wallet-address?network=mainnet'), 'auth');
+  assert.equal(sharedRoute('PUT', '/api/member/wallet-address?network=testnet'), 'auth');
+  assert.equal(sharedRoute('DELETE', '/api/member/wallet-address?network=mainnet'), null);
+  assert.equal(sharedRoute('GET', '/api/member/wallet-address?network=regtest'), null);
+  assert.equal(sharedRoute('GET', '/api/member/wallet-address?network=mainnet&extra=1'), null);
+  assert.equal(sharedRoute('GET', '/api/member/other'), null);
+});
