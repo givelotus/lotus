@@ -1,41 +1,120 @@
-import { ref, shallowRef } from 'vue';
-import { object, type Json, type ObjectValue } from '~~/src/client';
+import { onMounted, ref, shallowRef } from 'vue';
+import { movedOn, object, readAtTip, type Json, type ObjectValue, type RecordView } from '~~/src/client';
+import { describeLoadError } from '~/utils/legacy-render';
 
-/** A list the API answers in pages, read one page at a time. */
-export function useRecordPages() {
+/** Reads the page at a cursor; null is the first. */
+type ReadPage = (view: RecordView, cursor: string | null) => Promise<ObjectValue>;
+
+/** What has been read of a list, from its start. */
+interface Listed {
+  rows: ObjectValue[];
+  /** The answer that began the list, which can hold more than its rows. */
+  first: ObjectValue | null;
+  following: string | null;
+  from: RecordView;
+}
+
+/** How many rows each list had, by the entry in the browser's history, for the way back to it. */
+const lengths = new Map<string, number>();
+function historyKey(name: string): string {
+  const state = window.history.state as { visit?: string } | null;
+  const visit = state?.visit ?? Math.random().toString(36);
+  if (!state?.visit) window.history.replaceState({ ...state, visit }, '');
+  return [visit, window.location.pathname, name].join(' ');
+}
+
+/**
+ * A list the API answers in pages, read one page at a time. MoreButton asks
+ * for the next. With a name, unique on its page, the list comes back as long
+ * as it was when the reader returns to the page.
+ */
+export function useRecordPages(name?: string) {
   const items = shallowRef<ObjectValue[]>([]);
+  const first = shallowRef<ObjectValue | null>(null);
   const next = ref<string | null>(null);
   const loading = ref(false);
-  let read: (cursor: string | null) => Promise<ObjectValue>;
+  /** Why the last page asked for did not come. */
+  const failed = ref<string | null>(null);
+  let view: RecordView;
+  let read: ReadPage;
+  let turn = 0; // Counts the starts: an answer for an earlier one is dropped.
 
-  async function page(cursor: string | null) {
-    const from = read, data = await from(cursor);
-    if (from !== read) return; // The list was started again meanwhile.
+  const key = name === undefined ? null : historyKey(name);
+  let before = key === null ? 0 : lengths.get(key) ?? 0;
+  if (key !== null) onMounted(() => { before = 0; });
+
+  async function readOn({ rows, first: head, following: cursor, from }: Listed): Promise<Listed> {
+    const data = await read(from, cursor);
     const following = data.next_cursor;
     if (typeof data.exhausted !== 'boolean' || !(following === null || typeof following === 'string') || (!data.exhausted && following === null)) {
       throw new Error('Invalid page continuation');
     }
     if (following !== null && following === cursor) throw new Error('Nonadvancing cursor');
-    const added = (data.items as Json[]).map(object);
-    items.value = cursor === null ? added : [...items.value, ...added];
-    next.value = following;
+    return { rows: [...rows, ...(data.items as Json[]).map(object)], first: head ?? data, following, from };
   }
+  async function readTo(list: Listed, count: number): Promise<Listed> {
+    while (list.following !== null && list.rows.length < count) list = await readOn(list);
+    return list;
+  }
+  const begin = (from: RecordView) => readOn({ rows: [], first: null, following: null, from });
+
+  /**
+   * The list with one page more. A cursor holds only while the chain stands
+   * still: after a new block the list is read again from its start, as far as
+   * it was, and one page on.
+   */
+  const longer = () => readAtTip(view, async from => from === view
+    ? readOn({ rows: items.value, first: first.value, following: next.value, from })
+    : readTo(await begin(from), items.value.length + 1));
+
+  function show(list: Listed) {
+    view = list.from;
+    first.value = list.first;
+    items.value = list.rows;
+    next.value = list.following;
+    if (key !== null) lengths.set(key, list.rows.length);
+  }
+
   return {
-    items, next, loading,
-    /** Reads the first page; `source` answers the page at a cursor. */
-    start(source: typeof read) { read = source; loading.value = false; return page(null); },
-    async more(onError: (error: unknown) => void) {
-      if (next.value === null || loading.value) return;
-      const from = read;
-      loading.value = true;
-      try { await page(next.value); }
-      catch (error) { if (from === read) onError(error); }
-      finally { if (from === read) loading.value = false; }
+    items, first, next, loading, failed,
+    /** Reads the first page of a route, or of what `source` reads. */
+    async start(from: RecordView, source: string | ReadPage) {
+      const own = ++turn;
+      read = typeof source === 'string' ? (at, cursor) => at.get(withCursor(source, cursor)).then(env => env.data) : source;
+      // The cursor belongs to the list before this one.
+      next.value = null;
+      loading.value = false;
+      failed.value = null;
+      let list = await begin(from);
+      try {
+        if (own === turn) list = await readTo(list, before);
+      } catch (error) {
+        // The first page is there: the rest can still come from the button.
+        if (from.signal.aborted || movedOn(error)) throw error;
+      }
+      if (own === turn) show(list);
     },
-    reset() { items.value = []; next.value = null; },
+    async more() {
+      if (next.value === null || loading.value || view.signal.aborted) return;
+      const own = turn;
+      loading.value = true;
+      failed.value = null;
+      try {
+        const list = await longer();
+        if (own === turn) show(list);
+      } catch (error) {
+        if (own === turn && !view.signal.aborted) failed.value = describeLoadError(error, { route: '', hasPrevious: false }).message;
+      } finally {
+        if (own === turn) loading.value = false;
+      }
+    },
+    reset() { items.value = []; first.value = null; next.value = null; failed.value = null; },
   };
 }
 
-export function withCursor(route: string, cursor: string | null): string {
-  return cursor === null ? route : route + (route.includes('?') ? '&' : '?') + 'cursor=' + encodeURIComponent(cursor);
+function withCursor(route: string, cursor: string | null): string {
+  if (cursor === null) return route;
+  const url = new URL(route, 'http://local');
+  url.searchParams.set('cursor', cursor);
+  return url.pathname + url.search;
 }

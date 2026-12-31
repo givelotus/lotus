@@ -76,14 +76,6 @@ export function link(route: string, text: string): HTMLAnchorElement {
   return element;
 }
 
-function wireIdentity(label: string, value: Json | undefined, route: string) {
-  const id = String(value);
-  const anchor = link(route + id, id);
-  anchor.className = 'id-pill';
-  anchor.setAttribute('aria-label', label + ' ' + id);
-  return copyableWrap(anchor, id, label);
-}
-
 export function nativeAmount(atoms: Json | undefined, ticker: string = nativeTicker()): string {
   const exact = BigInt(String(atoms));
   const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
@@ -560,15 +552,22 @@ function transactionRow(transaction: ObjectValue, options?: BlockTransactionsOpt
   return row;
 }
 
-export function appendTransactionRows(table: HTMLElement, items: ObjectValue[], options?: BlockTransactionsOptions) {
-  const body = table.querySelector('tbody');
-  if (!body || items.length === 0) return;
-  for (const transaction of items) {
-    body.append(transactionRow(transaction, options));
-  }
+/** Makes the table's rows those of `items`; a row that is there already stays. */
+export function setTransactionRows(table: HTMLElement, items: readonly ObjectValue[], options?: BlockTransactionsOptions) {
+  const body = table.querySelector('tbody')!;
+  const key = (tx: ObjectValue) => String(object(tx.location).block_id) + ':' + String(tx.txid);
+  const kept = new Map(Array.from(body.children, row => [(row as HTMLElement).dataset.key, row]));
+  const rows = items.map(tx => {
+    const row = kept.get(key(tx)) ?? transactionRow(tx, options);
+    (row as HTMLElement).dataset.key = key(tx);
+    return row;
+  });
+  const wanted = new Set(rows);
+  for (const row of Array.from(body.children)) if (!wanted.has(row)) row.remove();
+  rows.forEach((row, i) => { if (body.children[i] !== row) body.insertBefore(row, body.children[i] ?? null); });
 }
 
-export function blockTransactions(items: ObjectValue[], options?: BlockTransactionsOptions) {
+export function blockTransactions(items: readonly ObjectValue[], options?: BlockTransactionsOptions) {
   if (items.length === 0) return node('p', 'No transactions on this page.');
   const table = node('table');
   table.className = 'block-transactions tx-table' + (options?.showBlockColumn ? ' tx-table-global' : '');
@@ -596,7 +595,7 @@ export function blockTransactions(items: ObjectValue[], options?: BlockTransacti
 
   const body = node('tbody');
   table.append(head, body);
-  appendTransactionRows(table, items, options);
+  setTransactionRows(table, items, options);
   return table;
 }
 
@@ -804,33 +803,6 @@ export function formatFieldLabel(key: string): string {
     if (acronym !== undefined) return acronym;
     return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
   }).join(' ');
-}
-
-export function assetList(data: ObjectValue): HTMLElement[] {
-  const items = (data.items as Json[]).map(object);
-  if (items.length === 0) return [node('p', 'No tokens or assets indexed yet.')];
-
-  const count = items.length === 1 ? '1 asset shown' : items.length + ' assets shown';
-  const summary = node('p', data.exhausted === true ? count : count + ' · More pages available');
-  const list = node('ul');
-  list.className = 'asset-list';
-  for (const item of items) {
-    const row = node('li');
-    const id = String(item.token_id);
-    const firstSeen = object(item.first_seen);
-    const events = String(item.event_count);
-    const outputs = String(item.output_count);
-    const seen = node('span');
-    seen.append('First seen in ', link('/blocks/' + String(firstSeen.block_id), 'Block ' + String(firstSeen.height)));
-    row.append(
-      wireIdentity('Asset', id, '/assets/'),
-      seen,
-      node('span', events + (events === '1' ? ' event' : ' events')),
-      node('span', outputs + (outputs === '1' ? ' output' : ' outputs')),
-    );
-    list.append(row);
-  }
-  return [summary, list];
 }
 
 const statusReasonLabels: Readonly<Record<string, string>> = {
