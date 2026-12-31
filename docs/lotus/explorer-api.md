@@ -266,6 +266,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 - Every successful response keeps the v1 envelope: `api_version`, `snapshot_token`, `snapshot`, `coverage`, `data`.
 - `coverage` is canonical height coverage, not date coverage or monetary-state accounting.
 - History adds `history_coverage`, `dataset_revision`, `history_revision`, `mode` and `as_known_at`.
+- `history_coverage.through_height` is the last block the items count, and with durable stats `through_block_id` is its hash. After a new block it can be behind `snapshot.height` for a few seconds: the last complete history is served until the next one is ready, never a mix of the two.
 - A continuation binds the normalized query, interval or range, methodology, dataset and history revisions and the snapshot. Repeat the same query and snapshot token with `next_cursor`.
 - A client restarts a stale pagination sequence; it never blends pages.
 
