@@ -16,6 +16,7 @@ import {
   reverseTxidHex,
   rpcTxidToWireHex,
   sanitizeVerifiedTokenMetadata,
+  verifyCryptographicTokenMetadataBundle,
   wireTxidToRpcHex,
 } from '../dist/index.js'
 
@@ -174,6 +175,14 @@ test('shared real regtest txid byte-order vectors (S3)', () => {
   }
   assert.throws(() => reverseTxidHex('not-a-txid'))
   assert.throws(() => reverseTxidHex('00'.repeat(31)))
+})
+
+test('a token is named from the script of its own mint, and a lie gets no name (D3)', () => {
+  assert.ok(approvalDisplayVectors.mintScriptCases.length > 0)
+  for (const tc of approvalDisplayVectors.mintScriptCases) {
+    const verified = verifyCryptographicTokenMetadataBundle(tc.bundle)
+    assert.deepEqual(verified ? { ...verified.metadata } : null, tc.expected, `mint script vector "${tc.name}"`)
+  }
 })
 
 test('shared plain-English approval display and decimal token vectors (D3)', () => {

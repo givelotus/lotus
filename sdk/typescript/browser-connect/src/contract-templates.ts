@@ -1300,6 +1300,22 @@ export function verifyKnownContractTemplate(
   return null
 }
 
+/** The mint script of std `MetadataFungibleToken<issuer, metadata_hash, transfer_rules>`. */
+const METADATA_TOKEN_MINT_SCRIPT_RE =
+  /^4e7d20[0-9a-f]{64}bc4f7d20([0-9a-f]{64})92ca697ae2f291617a20([0-9a-f]{64})e8657a20\2e99c656364796a7979794e$/
+
+/**
+ * The metadata hash in the mint script of a std `MetadataFungibleToken`, or `null` if the script
+ * is another one or not that of `tokenId`: such a token has one method, so its id is the leaf.
+ */
+export function metadataHashOfMintScript(scriptHex: unknown, tokenId: string): string | null {
+  if (typeof scriptHex !== 'string') return null
+  const hash = METADATA_TOKEN_MINT_SCRIPT_RE.exec(scriptHex.toLowerCase())?.[1]
+  if (!hash) return null
+  const root = bytesToHexLower(branchLeafHash(hexToBytes(scriptHex)!))
+  return root === tokenId.toLowerCase() ? hash : null
+}
+
 /**
  * Compute `state_hash(num2bin(bidAtoms, 16), bytes32(bidderRootHex))` exactly as
  * `NftAuctionLc2` and the node's `ContractStateHash` compute it.

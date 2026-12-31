@@ -2833,3 +2833,73 @@ token OpenToken<salt: Int> {
     assert.equal(mint.heading, `Mint 400 units of ${openShort}`);
   });
 });
+
+test('D3 names: a token is named from the script of its own mint, as PadmaSwap sends it', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const rules = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules', bindings: { StandardTransferRules: {} },
+    }).policy.root;
+    const ZERO = '00'.repeat(32);
+    const issuer = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    // 160 bytes of script in place of 6,500 of artifact: a request to a phone has little room.
+    const proof = (metadata) => {
+      const { tokenId, metadata: signed, mintArtifact } = buildPadmaSwapTokenMetadataBundle(compileContract, {
+        issuer, transferRulesRoot: rules, metadata,
+      });
+      return { tokenId, metadata: signed, mintScript: mintArtifact.methods[0].scriptHex };
+    };
+    const wk = proof({ name: 'Walk Token', ticker: 'WK', decimals: 4, description: 'Läuft "gut" \u2028' });
+    const art = proof({ name: 'Art #1', ticker: 'ART1', decimals: 0, collection: 'Art', kind: 'nft' });
+    const { wallet, originSigner, originPubHex, originHolderRoot } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n],
+      tokenCoins: [
+        { value: 4_000_000n, tokenId: wk.tokenId, transferRulesRoot: rules },
+        { value: 1n, tokenId: art.tokenId, transferRulesRoot: rules },
+      ],
+    });
+    const lock = (artifact, token, value, tokenMetadata, more = {}) => captureAndRenderApproval({
+      ...mods, wallet, originSigner,
+      intent: {
+        kind: 'contractCall', artifact, method: artifact.methods[0].name, args: {}, tokenMetadata, maxFeeAtoms: '900000',
+        outputs: [{ value, asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, token), branches: [rules, artifact.policy.root], paths: [[0, 1]] }],
+        ...more,
+      },
+    });
+    const order = (minFill) => compileRealLimitOrder(compileContract, {
+      maker: originPubHex, makerPayout: originHolderRoot, quoteToken: ZERO, quoteRules: ZERO, priceNum: 1n, priceDen: 1n, minFill,
+    });
+
+    const sell = await lock(order(1n), wk.tokenId, '400000', [art, wk], { orderId: 'Buy 900 XPI' });
+    assert.equal(sell.heading, 'Lock 40 WK in a sell order');
+    assert.match(sell.mainHtml, /You get when all of it is taken/);
+    assert.match(sell.mainHtml, /Order number from the site/);
+    const auction = compileContract(NFT_AUCTION_LC2_SOURCE, {
+      contract: 'NftAuctionLc2',
+      bindings: {
+        NftAuctionLc2: {
+          seller_pubkey: originPubHex, seller_payout: originHolderRoot, nft_token: art.tokenId, nft_rules: rules,
+          auction_kind: 0n, start_price: 5_000_000n, reserve_price: 5_000_000n, min_increment: 1_000_000n,
+          start_time: 1_700_000_000n, end_time: 1_700_086_400n, settle_delay: 1n,
+        },
+      },
+    });
+    assert.equal((await lock(auction, art.tokenId, '1', [wk, art])).heading, 'Put 1 Art #1 up for auction');
+
+    // A page that lies about the name gets no name.
+    const raw = `Lock 400,000 units of ${wk.tokenId.slice(0, 10)}…${wk.tokenId.slice(-8)} in a sell order`;
+    for (const lie of [
+      { ...wk, metadata: { ...wk.metadata, decimals: 2 } },
+      { ...wk, metadata: { ...wk.metadata, ticker: 'XPI' } },
+      { ...wk, metadata: art.metadata, mintScript: art.mintScript },
+      { ...wk, mintScript: `${wk.mintScript}61` },
+      { ...wk, mintScript: null },
+    ]) {
+      assert.equal((await lock(order(1n), wk.tokenId, '400000', [lie])).heading, raw);
+    }
+
+    // Nobody can take less than the smallest part, so an order below it promises nothing.
+    const stuck = await lock(order(400_001n), wk.tokenId, '400000', [wk]);
+    assert.doesNotMatch(stuck.mainHtml, /You get when all of it is taken/);
+  });
+});

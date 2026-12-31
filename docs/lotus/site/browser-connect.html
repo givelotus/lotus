@@ -538,6 +538,7 @@ export type WalletFulfillIntentResponse = {
   lock?: bigint;                    // transaction lock, fits in uint64
   maxFeeAtoms?: bigint;             // wallet refuses to sign above this fee
   tradePreview?: ContractCallTradePreview;    // what the wallet shows beside its own check
+  tokenMetadata?: object[];         // proofs of token names, see below
   memo?: string;                    // off-chain, at most 140 characters
   orderId?: string;                 // off-chain, 1..128 characters
   expiresAt?: number;               // optional unix ms deadline
@@ -603,6 +604,7 @@ export type ContractCallTradePreview =
 <li>An input without <code>spend</code> is the 0.2.0 shape: it runs the top-level artifact, method and args on the coin's single-branch path. Such calls still validate.</li>
 <li><code>reads</code> are coins the call reads without spending; an outpoint appears at most once across <code>contractInputs</code> and <code>reads</code>.</li>
 <li><code>tradePreview</code> is display metadata. The wallet shows it beside the net asset changes it computes itself, and its amounts count toward a session allowance.</li>
+<li><code>tokenMetadata</code> holds one proof <code>{ tokenId, metadata, mintScript }</code> for each token that the call names. The node does not know names, so without a proof the wallet shows raw units and the token ID. <code>mintScript</code> is the script (hex) of the token's own mint, a std <code>MetadataFungibleToken</code>: its branch leaf is the token ID, and it holds the hash of <code>metadata</code>. The wallet checks both, and ignores a proof that does not match. <code>mintArtifact</code>, the whole artifact, can stand in its place.</li>
 <li>Output bounds follow the consensus output limits of <a href="transactions.html#output-size-bounds">transactions</a>: at most 4 branches and 6 paths.</li>
 <li>The wallet fetches every input coin from its own node connection and ignores the page's <code>coin</code>. It selects its own funding inputs and change, pays the relay fee at the node's published rate, signs with BIP-340, and runs every spent branch in the VM before it broadcasts or returns the transaction.</li>
 </ul>

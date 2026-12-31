@@ -218,17 +218,12 @@ Map<String, Object?> _buildMintArtifact({
   required String metadataHashHex,
   required String transferRulesRootHex,
 }) {
-  // Commit issuer, metadata_hash, and transfer_rules in the mint script so
-  // distinct issuers produce distinct token IDs (matching real MetadataFungibleToken).
-  final script = Uint8List.fromList([
-    ..._opPush(_hex(issuerHex)),
-    0x75, // DROP
-    ..._opPush(_hex(metadataHashHex)),
-    0x75, // DROP
-    ..._opPush(_hex(transferRulesRootHex)),
-    0x75, // DROP
-    0x4e, // OP_1
-  ]);
+  // The compiled script of std MetadataFungibleToken.
+  final script = _hex(
+    '4e7d20${issuerHex}bc4f7d20${metadataHashHex}92ca697ae2f291617a20'
+    '${transferRulesRootHex}e8657a20$transferRulesRootHex'
+    'e99c656364796a7979794e',
+  );
   return _buildArtifact(
     contract: 'MetadataFungibleToken',
     kind: 'token',
@@ -2979,6 +2974,48 @@ void main() {
         '10 XPI',
       );
       expect(await fund([own]), isNot(contains(goes)));
+
+      // PadmaSwap sends the script of the token's own mint, not an artifact.
+      Map<String, Object?> asSent(Map<String, Object?> bundle) => {
+        'tokenId': bundle['tokenId'],
+        'metadata': bundle['metadata'],
+        'mintScript':
+            (((bundle['mintArtifact']! as Map)['methods']! as List).single
+                as Map)['scriptHex'],
+      };
+      Future<List<String>> offerXpi(
+        Map<String, Object?> artifact,
+        Map<String, Object?> proof,
+      ) => runAndPump({
+        'kind': 'contractCall',
+        'artifact': artifact,
+        'method': 'fill',
+        'args': <String, Object?>{},
+        'outputs': [xpi(1000000, rootOf(artifact))],
+        'tokenMetadata': [proof],
+      });
+      const whole40 = 'You get when all of it is taken';
+      final honest = asSent(wkBundle);
+      shows(await offerXpi(buy, honest), whole40, '40 WK');
+      shows(
+        await offerXpi(buy, {
+          ...honest,
+          'metadata': {...honest['metadata']! as Map, 'decimals': 2},
+        }),
+        whole40,
+        '400,000 units of ${short(wkTokenId)}',
+      );
+      // Nobody can take less than the smallest part of an order.
+      final stuck = _buildRealIndexedLimitOrderArtifact(
+        makerPubHex: originPubHex,
+        makerPayoutHex: originHolderRootHex,
+        quoteTokenHex: wkTokenId,
+        quoteRulesHex: stdRulesRootHex,
+        priceNum: BigInt.from(400000),
+        priceDen: BigInt.from(1000000),
+        minFill: BigInt.from(1000001),
+      );
+      expect(await offerXpi(stuck, honest), isNot(contains(whole40)));
 
       // The step between bids.
       final wireNftTxid = '02' * 32;

@@ -674,7 +674,7 @@ function submitApproval() {
         <span>{{ memo }}</span>
       </div>
       <div v-if="orderId" class="checkout-row">
-        <span class="muted">Order</span>
+        <span class="muted">Order number from the site</span>
         <span class="mono">{{ orderId }}</span>
       </div>
       <p class="small muted checkout-broadcast-note">
@@ -715,7 +715,7 @@ function submitApproval() {
         <span>{{ memo }}</span>
       </div>
       <div v-if="orderId" class="checkout-row">
-        <span class="muted">Order</span>
+        <span class="muted">Order number from the site</span>
         <span class="mono">{{ orderId }}</span>
       </div>
       <div v-if="!isBurn && recipient" class="checkout-row">

@@ -8,6 +8,7 @@ import {
   UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
   computeNftAuctionStateRoot,
   isNativeCurrencyLookalike,
+  metadataHashOfMintScript,
   scriptPushes32ByteConstant,
   verifyKnownContractTemplate,
   type ContractApprovalTemplate,
@@ -3686,42 +3687,17 @@ function canonicalTokenMetadataJson(value: unknown): string {
   return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonicalTokenMetadataJson(v)}`).join(',')}}`
 }
 
-/**
- * Cryptographically verify a token metadata bundle against its `tokenId`:
- * - Verifies `mintArtifact` via `verifyArtifact` (when provided),
- * - Requires `mintArtifact.policy.root === tokenId` and every method root `=== tokenId`,
- * - Requires `mintArtifact.bindings` to bind `metadata_hash`, and that 32-byte hash to
- *   be embedded in a compiled method script (`scriptHex`),
- * - Recomputes either `lotus/token-metadata/1` (BLAKE3) or `padmaswap/token-metadata/1`
- *   (SHA-256) commitment hash and requires exact equality with `metadata_hash`.
- *
- * Returns `null` on any mismatch or tampered field so forged page metadata is never shown.
- */
-export function verifyCryptographicTokenMetadataBundle(
-  rawBundle: unknown,
-  options?: {
-    readonly expectedTokenId?: string
-    readonly fallbackMintArtifact?: Record<string, unknown>
-    readonly verifyArtifact?: (artifact: Record<string, unknown>) => void
-  },
-): { readonly tokenId: string; readonly metadata: VerifiedTokenMetadata } | null {
-  if (!rawBundle || typeof rawBundle !== 'object' || Array.isArray(rawBundle)) return null
-  const bundle = rawBundle as Record<string, unknown>
-  if (typeof bundle.tokenId !== 'string' || !HEX_32_BYTES_RE.test(bundle.tokenId)) return null
-  const tokenId = bundle.tokenId.toLowerCase()
-  if (options?.expectedTokenId && options.expectedTokenId.toLowerCase() !== tokenId) {
-    return null
-  }
-
-  const rawArtifact =
-    bundle.mintArtifact && typeof bundle.mintArtifact === 'object' && !Array.isArray(bundle.mintArtifact)
-      ? (bundle.mintArtifact as Record<string, unknown>)
-      : options?.fallbackMintArtifact
+/** The metadata hash that a mint artifact with the root `tokenId` binds, if every check passes. */
+function metadataHashOfMintArtifact(
+  rawArtifact: Record<string, unknown> | undefined,
+  tokenId: string,
+  verifyArtifact?: (artifact: Record<string, unknown>) => void,
+): string | null {
   if (!rawArtifact) return null
 
-  if (options?.verifyArtifact) {
+  if (verifyArtifact) {
     try {
-      options.verifyArtifact(rawArtifact)
+      verifyArtifact(rawArtifact)
     } catch {
       return null
     }
@@ -3768,6 +3744,48 @@ export function verifyCryptographicTokenMetadataBundle(
     }
   }
   if (!hashCommittedInScript) return null
+  return boundHash
+}
+
+/**
+ * Cryptographically verify a token metadata bundle against its `tokenId`:
+ * - Verifies `mintArtifact` via `verifyArtifact` (when provided),
+ * - Requires `mintArtifact.policy.root === tokenId` and every method root `=== tokenId`,
+ * - Requires `mintArtifact.bindings` to bind `metadata_hash`, and that 32-byte hash to
+ *   be embedded in a compiled method script (`scriptHex`),
+ * - Or, in place of the artifact, takes `mintScript`: the script of the token's own mint, whose
+ *   branch leaf is `tokenId` and which has the hash in the place of std `MetadataFungibleToken`.
+ *   It has 160 bytes, where an artifact has 6,500, and a request to a phone has little room,
+ * - Recomputes either `lotus/token-metadata/1` (BLAKE3) or `padmaswap/token-metadata/1`
+ *   (SHA-256) commitment hash and requires exact equality with `metadata_hash`.
+ *
+ * Returns `null` on any mismatch or tampered field so forged page metadata is never shown.
+ */
+export function verifyCryptographicTokenMetadataBundle(
+  rawBundle: unknown,
+  options?: {
+    readonly expectedTokenId?: string
+    readonly fallbackMintArtifact?: Record<string, unknown>
+    readonly verifyArtifact?: (artifact: Record<string, unknown>) => void
+  },
+): { readonly tokenId: string; readonly metadata: VerifiedTokenMetadata } | null {
+  if (!rawBundle || typeof rawBundle !== 'object' || Array.isArray(rawBundle)) return null
+  const bundle = rawBundle as Record<string, unknown>
+  if (typeof bundle.tokenId !== 'string' || !HEX_32_BYTES_RE.test(bundle.tokenId)) return null
+  const tokenId = bundle.tokenId.toLowerCase()
+  if (options?.expectedTokenId && options.expectedTokenId.toLowerCase() !== tokenId) {
+    return null
+  }
+
+  const rawArtifact =
+    bundle.mintArtifact && typeof bundle.mintArtifact === 'object' && !Array.isArray(bundle.mintArtifact)
+      ? (bundle.mintArtifact as Record<string, unknown>)
+      : options?.fallbackMintArtifact
+  const boundHash =
+    bundle.mintScript !== undefined && bundle.mintScript !== null
+      ? metadataHashOfMintScript(bundle.mintScript, tokenId)
+      : metadataHashOfMintArtifact(rawArtifact, tokenId, options?.verifyArtifact)
+  if (!boundHash) return null
 
   if (bundle.metadataHash !== undefined) {
     if (
@@ -4947,7 +4965,9 @@ export function deriveContractCallTerms(
       (quoteRules === ZERO_32_HEX || quoteRules === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT) &&
       priceNum > 0n &&
       priceDen > 0n &&
-      locked > 0n
+      locked > 0n &&
+      // Nobody can take less than the smallest part.
+      locked >= (parseBindingBigInt(b, 'min_fill') ?? 0n)
     ) {
       const receive = (locked * priceNum + priceDen - 1n) / priceDen
       const label = 'You get when all of it is taken'

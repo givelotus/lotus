@@ -365,6 +365,24 @@ void main() {
       );
     }
 
+    test('a token is named from the script of its own mint, and a lie gets no '
+        'name', () {
+      final cases = (data['mintScriptCases'] as List<dynamic>)
+          .cast<Map<String, dynamic>>();
+      expect(cases, isNotEmpty);
+      for (final tc in cases) {
+        final meta = verifyCryptographicTokenMetadataBundle(
+          tc['bundle'],
+        )?.metadata;
+        final want = parseMeta(tc['expected']);
+        expect(
+          (meta?.name, meta?.symbol, meta?.decimals, meta?.isNft),
+          (want?.name, want?.symbol, want?.decimals, want?.isNft),
+          reason: 'mint script vector "${tc['name']}"',
+        );
+      }
+    });
+
     test(
       'approval display vector file matches schema and token formatting parity',
       () {

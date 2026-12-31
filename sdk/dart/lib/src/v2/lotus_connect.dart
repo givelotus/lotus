@@ -1291,33 +1291,12 @@ String _canonicalMetadataJson(Object? value) {
   return '{${entries.map((e) => '${jsonEncode(e.key)}:${_canonicalMetadataJson(e.value)}').join(',')}}';
 }
 
-/// Cryptographically verify a token metadata bundle against its `tokenId`:
-/// - Parses and verifies `mintArtifact` MAST tree and policy root,
-/// - Requires `mintArtifact.rootHex == tokenId`,
-/// - Requires a `metadata_hash` binding committed in a method script bytecode,
-/// - Recomputes `lotus/token-metadata/1` (BLAKE3) or `padmaswap/token-metadata/1`
-///   (SHA-256) and requires exact equality with `metadata_hash`.
-({String tokenId, VerifiedTokenMetadata metadata})?
-verifyCryptographicTokenMetadataBundle(
-  Object? rawBundle, {
-  String? expectedTokenId,
-  Map<String, Object?>? fallbackMintArtifact,
-}) {
-  if (rawBundle is! Map) return null;
-  final rawTid = rawBundle['tokenId'];
-  if (rawTid is! String || !_hex64Pattern.hasMatch(rawTid.toLowerCase())) {
-    return null;
-  }
-  final tokenId = rawTid.toLowerCase();
-  if (expectedTokenId != null && expectedTokenId.toLowerCase() != tokenId) {
-    return null;
-  }
-
-  final rawArtObj = rawBundle['mintArtifact'] is Map
-      ? Map<String, dynamic>.from(rawBundle['mintArtifact'] as Map)
-      : (fallbackMintArtifact != null
-            ? Map<String, dynamic>.from(fallbackMintArtifact)
-            : null);
+/// The metadata hash that a mint artifact with the root [tokenId] binds, if
+/// every check passes.
+String? _metadataHashOfMintArtifact(
+  Map<String, dynamic>? rawArtObj,
+  String tokenId,
+) {
   if (rawArtObj == null) return null;
 
   final LotusContractArtifact mintArtifact;
@@ -1348,6 +1327,43 @@ verifyCryptographicTokenMetadataBundle(
     }
   }
   if (!hashCommittedInScript) return null;
+  return boundHash;
+}
+
+/// Cryptographically verify a token metadata bundle against its `tokenId`:
+/// - Parses and verifies `mintArtifact` MAST tree and policy root,
+/// - Requires `mintArtifact.rootHex == tokenId`,
+/// - Requires a `metadata_hash` binding committed in a method script bytecode,
+/// - Or, in place of the artifact, takes `mintScript`: the script of the token's
+///   own mint, whose branch leaf is `tokenId` and which has the hash in the place
+///   of std `MetadataFungibleToken`,
+/// - Recomputes `lotus/token-metadata/1` (BLAKE3) or `padmaswap/token-metadata/1`
+///   (SHA-256) and requires exact equality with `metadata_hash`.
+({String tokenId, VerifiedTokenMetadata metadata})?
+verifyCryptographicTokenMetadataBundle(
+  Object? rawBundle, {
+  String? expectedTokenId,
+  Map<String, Object?>? fallbackMintArtifact,
+}) {
+  if (rawBundle is! Map) return null;
+  final rawTid = rawBundle['tokenId'];
+  if (rawTid is! String || !_hex64Pattern.hasMatch(rawTid.toLowerCase())) {
+    return null;
+  }
+  final tokenId = rawTid.toLowerCase();
+  if (expectedTokenId != null && expectedTokenId.toLowerCase() != tokenId) {
+    return null;
+  }
+
+  final rawArtObj = rawBundle['mintArtifact'] is Map
+      ? Map<String, dynamic>.from(rawBundle['mintArtifact'] as Map)
+      : (fallbackMintArtifact != null
+            ? Map<String, dynamic>.from(fallbackMintArtifact)
+            : null);
+  final boundHash = rawBundle['mintScript'] != null
+      ? metadataHashOfMintScript(rawBundle['mintScript'], tokenId)
+      : _metadataHashOfMintArtifact(rawArtObj, tokenId);
+  if (boundHash == null) return null;
 
   final rawMetaHash = rawBundle['metadataHash'];
   if (rawMetaHash != null) {
@@ -2672,7 +2688,9 @@ List<ContractCallTerm> deriveContractCallTerms({
             quoteRules == universalStandardTransferRulesRootHexConst) &&
         priceNum > BigInt.zero &&
         priceDen > BigInt.zero &&
-        locked > BigInt.zero) {
+        locked > BigInt.zero &&
+        // Nobody can take less than the smallest part.
+        locked >= (_bindingBigInt(b, 'min_fill') ?? BigInt.zero)) {
       final receive = (locked * priceNum + priceDen - BigInt.one) ~/ priceDen;
       const label = 'You get when all of it is taken';
       if (quoteToken == _zero32Hex) {

@@ -340,6 +340,7 @@ export type ContractCallIntentPayload = {
   lock?: bigint;                    // transaction lock, fits in uint64
   maxFeeAtoms?: bigint;             // wallet refuses to sign above this fee
   tradePreview?: ContractCallTradePreview;    // what the wallet shows beside its own check
+  tokenMetadata?: object[];         // proofs of token names, see below
   memo?: string;                    // off-chain, at most 140 characters
   orderId?: string;                 // off-chain, 1..128 characters
   expiresAt?: number;               // optional unix ms deadline
@@ -416,6 +417,12 @@ export type ContractCallTradePreview =
   most once across `contractInputs` and `reads`.
 - `tradePreview` is display metadata. The wallet shows it beside the net asset
   changes it computes itself, and its amounts count toward a session allowance.
+- `tokenMetadata` holds one proof `{ tokenId, metadata, mintScript }` for each
+  token that the call names. The node does not know names, so without a proof the
+  wallet shows raw units and the token ID. `mintScript` is the script (hex) of the
+  token's own mint, a std `MetadataFungibleToken`: its branch leaf is the token ID,
+  and it holds the hash of `metadata`. The wallet checks both, and ignores a proof
+  that does not match. `mintArtifact`, the whole artifact, can stand in its place.
 - Output bounds follow the consensus output limits of
   [transactions](transactions.md#output-size-bounds): at most 4 branches and 6 paths.
 - The wallet fetches every input coin from its own node connection and ignores

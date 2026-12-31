@@ -2674,5 +2674,206 @@
         }
       ]
     }
+  ],
+  "mintScriptCases": [
+    {
+      "name": "padmaswap token",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4f7d205dea1c612ec2f40b077dc1721bd69956abd3c4a66ecc642fb4929471bd83674692ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e"
+      },
+      "expected": {
+        "name": "Walk Token",
+        "symbol": "WK",
+        "decimals": 4,
+        "standard": "LRC-20"
+      }
+    },
+    {
+      "name": "padmaswap nft",
+      "bundle": {
+        "tokenId": "c1fd9664886da9af912977de635ea0e600e18881aa4b058d443a92cb04b8cc29",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Art #1",
+          "ticker": "ART1",
+          "decimals": 0,
+          "description": "",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": "",
+          "collection": "Art",
+          "kind": "nft"
+        },
+        "mintScript": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4f7d20a249d72fcb88cf94501eab93193218d7fd2ff2bfdb843ad5f60e1093928aabf992ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e"
+      },
+      "expected": {
+        "name": "Art #1",
+        "symbol": "ART1",
+        "decimals": 0,
+        "standard": "LRC-721",
+        "isNft": true
+      }
+    },
+    {
+      "name": "upper-case script",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": "4E7D20F9308A019258C31049344F85F89D5229B531C845836F99B08601F113BCE036F9BC4F7D205DEA1C612EC2F40B077DC1721BD69956ABD3C4A66ECC642FB4929471BD83674692CA697AE2F291617A2097B42911D2A5144B075B0951058BF238A074296CF00E9123EF1C9921883DFA32E8657A2097B42911D2A5144B075B0951058BF238A074296CF00E9123EF1C9921883DFA32E99C656364796A7979794E"
+      },
+      "expected": {
+        "name": "Walk Token",
+        "symbol": "WK",
+        "decimals": 4,
+        "standard": "LRC-20"
+      }
+    },
+    {
+      "name": "other decimals",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 8,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4f7d205dea1c612ec2f40b077dc1721bd69956abd3c4a66ecc642fb4929471bd83674692ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e"
+      },
+      "expected": null
+    },
+    {
+      "name": "other name",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "XPI",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4f7d205dea1c612ec2f40b077dc1721bd69956abd3c4a66ecc642fb4929471bd83674692ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e"
+      },
+      "expected": null
+    },
+    {
+      "name": "name and script of another token",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Art #1",
+          "ticker": "ART1",
+          "decimals": 0,
+          "description": "",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": "",
+          "collection": "Art",
+          "kind": "nft"
+        },
+        "mintScript": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4f7d20a249d72fcb88cf94501eab93193218d7fd2ff2bfdb843ad5f60e1093928aabf992ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e"
+      },
+      "expected": null
+    },
+    {
+      "name": "script of another contract with the hash in the place of the issuer",
+      "bundle": {
+        "tokenId": "727a2c0b6067424e7f0a64cb6b16f62e2510977656cab51733884a01aae04367",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": "4e7d205dea1c612ec2f40b077dc1721bd69956abd3c4a66ecc642fb4929471bd836746bc4f7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f992ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e"
+      },
+      "expected": null
+    },
+    {
+      "name": "longer script with its own leaf",
+      "bundle": {
+        "tokenId": "609b36f85fc9492330714a8343618414edd072b3b96d13cc708ae9416146d7c7",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": "4e7d20f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9bc4f7d205dea1c612ec2f40b077dc1721bd69956abd3c4a66ecc642fb4929471bd83674692ca697ae2f291617a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8657a2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e99c656364796a7979794e61"
+      },
+      "expected": null
+    },
+    {
+      "name": "script that is not a string",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        },
+        "mintScript": 7
+      },
+      "expected": null
+    },
+    {
+      "name": "no proof",
+      "bundle": {
+        "tokenId": "e8d456e20c1e85fcd26dbc97a5e0bb128480469f4ac6ae1532b0a0703b3f8fac",
+        "metadata": {
+          "schema": "padmaswap/token-metadata/1",
+          "name": "Walk Token",
+          "ticker": "WK",
+          "decimals": 4,
+          "description": "Läuft \"gut\"\n",
+          "iconHash": "",
+          "websiteUrl": "",
+          "creatorAttestation": ""
+        }
+      },
+      "expected": null
+    }
   ]
 }
