@@ -3434,6 +3434,8 @@ export async function handleCrossChainRpcRequest(
       const lotusChronik = needsLotus ? await getLotusChronik() : null;
 
       let verifiedCounterparty = null;
+      let checkTheirLock = null;
+      let clockLagSeconds;
       let counterpartyTerms = null;
       // The answers that the user gave already, and that are not in the ledger yet: the wallet signs them.
       const answers = answersOnTheWay.get(storage ?? globalThis) ?? new Map();
@@ -3463,27 +3465,35 @@ export async function handleCrossChainRpcRequest(
           responderRefundTimeUnix: refundTimeUnix,
         });
 
-        // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
-        verifiedCounterparty = await verifyCounterpartyLockOnOwnConnection({
-          counterparty: counterpartyTerms,
-          expectedHashLockHex: hashLockHex,
-          seed,
-          swapId,
-          walletNetwork,
-          makeForeignClient,
-          lotusChronik,
-          lotusHtlcHandler,
-          isFree: ({ txid, vout }) => !sameSecretSwaps().some((swap) => isPaidBy(swap, { ...counterpartyTerms, txid, vout })),
-        });
+        checkTheirLock = async () => {
+          // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
+          verifiedCounterparty = await verifyCounterpartyLockOnOwnConnection({
+            counterparty: counterpartyTerms,
+            expectedHashLockHex: hashLockHex,
+            seed,
+            swapId,
+            walletNetwork,
+            makeForeignClient,
+            lotusChronik,
+            lotusHtlcHandler,
+            isFree: ({ txid, vout }) => !sameSecretSwaps().some((swap) => isPaidBy(swap, { ...counterpartyTerms, txid, vout })),
+          });
 
-        // 3. Check responderLock step deadline against the responder chain's lock clock (MTP).
-        const responderTip = await readChainLockClock({
-          chain: deadlines.responderLock.chain,
-          makeForeignClient,
-          lotusChronik,
-          lotusHtlcHandler,
-        });
-        assertStepOpenWithSdk(deadlines.responderLock, responderTip.medianTimePast, 'Responder lock');
+          // 3. Check responderLock step deadline against the responder chain's lock clock (MTP).
+          const { medianTimePast } = await readChainLockClock({
+            chain: deadlines.responderLock.chain,
+            makeForeignClient,
+            lotusChronik,
+            lotusHtlcHandler,
+          });
+          assertStepOpenWithSdk(deadlines.responderLock, medianTimePast, 'Responder lock');
+
+          // 4. The deadlines take it that the clocks of both chains go together. A chain with slow blocks falls behind:
+          // then the other side can have their coins back before our refund time comes, and take ours too.
+          const lag = verifiedCounterparty.medianTimePast - medianTimePast;
+          clockLagSeconds = refundTimeUnix + lag > deadlines.responderClaim.closesAt ? lag : undefined;
+        };
+        await checkTheirLock();
       }
 
       // Resolve wallet's own signing key for `chain`.
@@ -3541,7 +3551,7 @@ export async function handleCrossChainRpcRequest(
         );
       }
 
-      const theirLock = isInitiator ? null : {
+      const readTheirLock = () => (isInitiator ? null : {
         chain: counterpartyTerms.chain,
         hashLockHex: counterpartyTerms.hashLockHex,
         amountAtoms: counterpartyTerms.amountAtoms.toString(),
@@ -3550,7 +3560,8 @@ export async function handleCrossChainRpcRequest(
         recipientPubkeyHex: counterpartyTerms.recipientPubkeyHex,
         txid: verifiedCounterparty?.utxo?.txid ?? counterpartyTerms.txid,
         vout: verifiedCounterparty?.utxo?.vout ?? counterpartyTerms.vout ?? 0,
-      };
+      });
+      let theirLock = readTheirLock();
       const approveLock = async (details) => {
         // What the user locked for this secret already, unless Vase knows that another lock of the other side pays for it.
         // It knows none for a swap that the user started, before they claim: the lock of this question can be the only one.
@@ -3558,16 +3569,22 @@ export async function handleCrossChainRpcRequest(
           .filter((swap) => !theirLock || swapClaims(swap).length === 0 || isPaidBy(swap, theirLock))
           .map((swap) => formatChainAtoms(swap.lockChain, swap.amountAtoms)).join(' and ');
         let alreadyLocked;
+        let shownLag;
         // Another question for the same secret can be open at the same time. When its answer came first, this one asks again.
+        // It also does when a chain fell behind while the question was open.
         do {
           alreadyLocked = readLocked();
-          await requireCrossChainApproval(alreadyLocked ? { ...details, alreadyLocked } : details);
+          shownLag = clockLagSeconds;
+          await requireCrossChainApproval({ ...details, ...(alreadyLocked && { alreadyLocked }), ...(shownLag && { clockLagSeconds: shownLag }) });
+          // The question can have been open for hours, and the other side can have their coins back by now.
+          await checkTheirLock?.();
+          theirLock = readTheirLock();
           // The user can have answered another question about this swap meanwhile: its secret can be public by now.
           const now = getSwapRecord(swapId, { storage });
           if (answers.has(swapId) || (now && (!isInitiator || now.state !== 'created' || now.lockTxid))) {
             throw new WalletConnectError('invalid_request', `Swap ID "${swapId}" has already been used.`);
           }
-        } while (readLocked() !== alreadyLocked);
+        } while (readLocked() !== alreadyLocked || (clockLagSeconds && !shownLag));
         answers.set(swapId, { swapId, hashLockHex, lockChain: chain, amountAtoms, counterparty: theirLock });
         endAnswer = () => answers.delete(swapId);
       };
@@ -4042,7 +4059,8 @@ export async function handleCrossChainRpcRequest(
 
       // The other side has our coins, and this Vase did not know their lock (see 1b). From here on
       // the automatic sync finishes the swap, also when it is late or the lock is spent already.
-      const isSecretPublic = isInitiatorClaim && Boolean(existing?.counterpartyClaimTxid ?? existing?.publicPreimageHex);
+      const readSecretPublic = (swap) => isInitiatorClaim && Boolean(swap?.counterpartyClaimTxid ?? swap?.publicPreimageHex);
+      let isSecretPublic = readSecretPublic(existing);
       if (isSecretPublic && !existing.counterparty) {
         resolveWalletSigningKey(seed, chain, swapId, walletNetwork, targetTerms.recipientPubkeyHex);
         const { onChain } = await inspectResponderCounterpartyLock({
@@ -4053,7 +4071,7 @@ export async function handleCrossChainRpcRequest(
 
       // 2. Recompute counterparty lock address / Lotus root and verify unspent output + depth on wallet's OWN connection.
       let waitingTxid = null;
-      const verified = await verifyCounterpartyLockOnOwnConnection({
+      const verifyTheirLock = () => verifyCounterpartyLockOnOwnConnection({
         counterparty: targetTerms,
         expectedHashLockHex: hashLockHex,
         seed,
@@ -4078,14 +4096,24 @@ export async function handleCrossChainRpcRequest(
         return { ...waiting, utxo: { txid: waiting.txid, vout: waiting.vout, valueSats: targetTerms.amountAtoms } };
       });
 
+      let verified = await verifyTheirLock();
+
       // 3. Check claim step deadline against the claim chain's lock clock (MTP).
-      if (!isSecretPublic && !waitingTxid && step) {
-        assertStepOpenWithSdk(
-          step,
-          verified.medianTimePast,
-          isInitiatorClaim ? 'Initiator claim' : 'Responder claim',
-        );
-      }
+      const assertClaimOpen = () => {
+        if (!isSecretPublic && !waitingTxid && step) {
+          assertStepOpenWithSdk(step, verified.medianTimePast, isInitiatorClaim ? 'Initiator claim' : 'Responder claim');
+        }
+      };
+      assertClaimOpen();
+      const approveClaim = async (details) => {
+        await requireCrossChainApproval(details);
+        // The question can have been open for hours. A claim shows the secret, and that opens our lock: it goes out only
+        // while the other side cannot take their coins back. Once the secret is public, nothing holds a claim up.
+        isSecretPublic ||= readSecretPublic(getSwapRecord(swapId, { storage }));
+        if (!isInitiatorClaim || isSecretPublic || waitingTxid) return;
+        verified = await verifyTheirLock();
+        assertClaimOpen();
+      };
 
       // 4. Derive wallet-only payout destination, compute wallet-owned fee,
       //    require explicit user approval, then sign & broadcast claim.
@@ -4098,7 +4126,7 @@ export async function handleCrossChainRpcRequest(
       );
       const shouldBroadcast = params.broadcast !== false;
       const caip2 = caip2ForChain(chain, walletNetwork, wallet);
-      const lockId = `${verified.utxo.txid}:${verified.utxo.vout}`;
+      const readLockId = () => `${verified.utxo.txid}:${verified.utxo.vout}`;
 
       // Before a claim goes out, save what the automatic sync needs to finish it. A page can name a second
       // lock with the same secret: Vase keeps every one of them until it is claimed.
@@ -4154,7 +4182,7 @@ export async function handleCrossChainRpcRequest(
           localKey,
         );
 
-        await requireCrossChainApproval({
+        await approveClaim({
           kind: 'claim',
           method,
           role: isInitiatorClaim ? 'initiator' : 'responder',
@@ -4179,7 +4207,7 @@ export async function handleCrossChainRpcRequest(
             hashLockHex,
             refundTimeUnix: targetTerms.refundTimeUnix,
             confirmations: Number(verified.utxo.confirmations ?? 0),
-            lockId,
+            lockId: readLockId(),
           },
           broadcast: shouldBroadcast,
         });
@@ -4191,7 +4219,7 @@ export async function handleCrossChainRpcRequest(
           const res = await lotusHtlcHandler.claim(
             {
               swapId,
-              lockId,
+              lockId: readLockId(),
               utxo: verified.utxo,
               compiled: verified.compiled,
               preimageHex,
@@ -4245,7 +4273,7 @@ export async function handleCrossChainRpcRequest(
           }),
         });
 
-        await requireCrossChainApproval({
+        await approveClaim({
           kind: 'claim',
           method,
           role: isInitiatorClaim ? 'initiator' : 'responder',
@@ -4270,7 +4298,7 @@ export async function handleCrossChainRpcRequest(
             hashLockHex,
             refundTimeUnix: targetTerms.refundTimeUnix,
             confirmations: Number(verified.utxo.confirmations ?? 0),
-            lockId,
+            lockId: readLockId(),
           },
           broadcast: shouldBroadcast,
         });
@@ -4340,7 +4368,7 @@ export async function handleCrossChainRpcRequest(
         chain,
         caip2,
         txid,
-        lockId,
+        lockId: readLockId(),
         hashLockHex,
         broadcasted,
       });

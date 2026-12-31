@@ -2254,6 +2254,7 @@ onBeforeUnmount(() => {
       :coin-safe-until-unix="connectCrossChainApproval.coinSafeUntilUnix ?? null"
       :refund-cost="connectCrossChainApproval.refundCost ?? null"
       :already-locked="connectCrossChainApproval.alreadyLocked || ''"
+      :clock-lag-seconds="connectCrossChainApproval.clockLagSeconds ?? null"
       :initiator-refund-time-unix="connectCrossChainApproval.initiatorRefundTimeUnix ?? null"
       :responder-refund-time-unix="connectCrossChainApproval.responderRefundTimeUnix ?? null"
       :destination-address="connectCrossChainApproval.destinationAddress || ''"

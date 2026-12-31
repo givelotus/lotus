@@ -3522,7 +3522,7 @@ async function userStarts({ btc, A, V, now, prep, lockT, cp, lMined, mineL, rawL
   const terms = cp('bitcoin', H, sats, TB, A.btc, V.btc, theirs.result.lockId);
   return {
     swapId, H, TA, TB, terms, ourTerms, btcLock: theirs.result.txid, xpiLock: ours.result.txid,
-    claim: () => V.call('lotus_htlcClaim', { swapId, chain: 'bitcoin', hashLockHex: H, counterparty: terms }),
+    claim: (over) => V.call('lotus_htlcClaim', { swapId, chain: 'bitcoin', hashLockHex: H, counterparty: terms }, over),
     otherTakesOurs: async () => {
       await rawLotusSpend(A, ourTerms, ours.result.txid, 1_000_000, 'claim', secretOf(V, swapId).preimageHex);
       await mineL(1);
@@ -5964,7 +5964,7 @@ async function userStartsWithBtc(env, lock) {
   const { txid, value } = await lock(root);
   await mineL(8);
   const { lockId: _, ...counterparty } = cp('lotus', H, Number(value), TB, A.xpi, V.xpi);
-  return { swapId, root, txid, claim: () => V.call('lotus_htlcClaim', { swapId, chain: 'lotus', lockId: txid, hashLockHex: H, counterparty }) };
+  return { swapId, root, txid, TB, claim: (over) => V.call('lotus_htlcClaim', { swapId, chain: 'lotus', lockId: txid, hashLockHex: H, counterparty }, over) };
 }
 
 swapTest('A3a: new coins of the same amount never hide the XPI of the other side', async (env) => {
@@ -7102,4 +7102,184 @@ swapTest('A3b: a second lock with the same secret has no warning when the first 
   await vase.minutes(1);
   await btc.mine(1);
   assert.equal(await bUnspent(more.txid, more.vout), false);
+});
+
+const clockOf = async (node) => (await node.rpc('getblockchaininfo')).mediantime;
+/** Moves the clock of one chain only. The other tests move both together, which no two real chains do. */
+async function moveClock({ lotus, btc, mineL }, chain, t) {
+  const node = chain === 'lotus' ? lotus : btc;
+  await node.rpc('setmocktime', [t + 1]);
+  for (let i = 0; i < 20 && (await clockOf(node)) < t; i += 1) await (chain === 'lotus' ? mineL(1) : btc.mine(1));
+  assert.ok((await clockOf(node)) >= t);
+}
+
+/**
+ * The other side has a lock until TA on the one chain, and the user answers with a lock of `ours` until TB on the other
+ * one. `takeBack` and `takeOurs` are what the other side does. `dust` coins at the address of a BTC lock hide it.
+ */
+async function answerOnTwoClocks(env, ours, { TA, TB, dust = 0, over }) {
+  const { A, V, btc, prep, lockT, cp, lMined, mineL, bUnspent, lUnspent, rawLotusSpend, secretOf } = env;
+  const theirs = ours === 'lotus' ? 'bitcoin' : 'lotus';
+  const atoms = { lotus: 1_000_000, bitcoin: 100_000 };
+  const pub = (p, chain) => (chain === 'lotus' ? p.xpi : p.btc);
+  const { swapId, hashLockHex: H } = await prep(A, theirs);
+  const terms = cp(theirs, H, atoms[theirs], TA, pub(A, theirs), pub(V, theirs));
+  let lock;
+  if (theirs === 'bitcoin') {
+    const { address } = btcHtlc(env, H, A, V, TA);
+    if (dust) await btc.dustAddress(address, dust, 0.00001);
+    const txid = await btc.fundAddress(address, atoms.bitcoin / 1e8);
+    lock = { txid, vout: (await btc.rpc('getrawtransaction', [txid, true])).vout.findIndex((o) => o.scriptPubKey.address === address) };
+    await btc.mine(6);
+  } else {
+    await A.wallet.sync();
+    lock = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, atoms.lotus, TA, V.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' }));
+    assert.equal(await lMined(lock.txid), true);
+    await mineL(8);
+  }
+  await V.wallet.sync();
+  const mine = async (chain) => { await (chain === 'lotus' ? mineL(1) : btc.mine(1)); };
+  const isThere = (chain, { txid, vout = 0 }) => (chain === 'lotus' ? lUnspent(txid) : bUnspent(txid, vout));
+  const x = {
+    swapId,
+    takeBack: async () => {
+      if (theirs === 'lotus') await rawLotusSpend(A, terms, lock.txid, atoms.lotus, 'refund');
+      else await sendBtc(env, btcSpendOfThief(env, { ...lock, sats: atoms.bitcoin, locktime: TA, sequence: 0xfffffffd, script: btcHtlc(env, H, A, V, TA).redeemScript }));
+      await mine(theirs);
+      assert.equal(await isThere(theirs, lock), false, 'the attack: the other side has their coins back');
+    },
+    takeOurs: async () => {
+      const { preimageHex } = secretOf(A, swapId);
+      if (ours === 'lotus') await rawLotusSpend(A, cp('lotus', H, atoms.lotus, TB, V.xpi, A.xpi), x.answer.result.txid, atoms.lotus, 'claim', preimageHex);
+      else await sendBtc(env, btcSpendOfThief(env, { txid: x.answer.result.txid, sats: atoms.bitcoin, script: btcHtlc(env, H, V, A, TB).redeemScript, preimageHex }));
+      await mine(ours);
+      assert.equal(await isThere(ours, x.answer.result), false, 'the attack: the other side has the coins of the user');
+    },
+    isTheirsThere: () => isThere(theirs, lock),
+  };
+  x.answer = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, ours, H, atoms[ours], TB, pub(A, ours)), counterparty: terms }, over?.(x));
+  if (x.answer.result) await mine(ours);
+  return x;
+}
+const slowChain = (approval) => approval.clockLagSeconds ?? null;
+
+for (const [ours, theirs, amount, other] of [['lotus', 'bitcoin', '1 XPI', '0.001 BTC'], ['bitcoin', 'lotus', '0.001 BTC', '1 XPI']]) {
+  swapTest(`A3b: Vase says that ${amount} can be lost when the clock of its chain is far behind`, async (env) => {
+    const { V, lotus, btc } = env;
+    const start = await clockOf(ours === 'lotus' ? lotus : btc);
+    await moveClock(env, theirs, start + 2 * DAY);
+    const TB = start + 3 * DAY;
+    const TA = TB + 4 * 3_600 + 600;
+    const x = await answerOnTwoClocks(env, ours, { TA, TB });
+    accepted(x.answer);
+    await moveClock(env, theirs, TA);
+    await moveClock(env, ours, TA - 2 * DAY);
+    const vase = openVase(env, V);
+    await vase.minutes(1);
+    await x.takeBack();
+    await vase.minutes(2);
+    await x.takeOurs();
+    const lag = slowChain(V.approvals.at(-1));
+    assert.ok(lag > 2 * DAY - 7_200 && lag < 2 * DAY + 7_200, `A3b slow chain: the other side has ${amount} and their ${other}, and no approval says so`);
+  });
+
+  swapTest(`A3b: Vase does not lock ${amount} when the other side took their coins back while the question was open`, async (env) => {
+    const { V, now, warp } = env;
+    const TB = (await now()) + DAY;
+    const TA = TB + 4 * 3_600 + 600;
+    const x = await answerOnTwoClocks(env, ours, { TA, TB, over: (swap) => ({
+      approve: async (question) => {
+        V.approvals.push(question);
+        await warp(TA + 60);
+        await swap.takeBack();
+        return { approved: true };
+      },
+    }) });
+    if (x.answer.result) await x.takeOurs();
+    assert.equal(x.answer.result, undefined, `A3b old question: the other side has ${amount} and their ${other}`);
+    assert.match(errOf(x.answer), /not found unspent/);
+    assert.equal(V.rec(x.swapId), null);
+  });
+}
+
+swapTest('A3a: Vase says that 1 XPI can be lost when a BTC lock behind 60 coins can be taken back already', async (env) => {
+  const { V, lotus, btc } = env;
+  btc.state.maxAddressUtxos = 50;
+  const start = await clockOf(lotus);
+  await moveClock(env, 'bitcoin', start + 2 * DAY);
+  const x = await answerOnTwoClocks(env, 'lotus', { TA: start + DAY + 4 * 3_600, TB: start + DAY, dust: 60 });
+  accepted(x.answer);
+  await x.takeBack();
+  await openVase(env, V).minutes(2);
+  await x.takeOurs();
+  assert.ok(slowChain(V.approvals.at(-1)) > DAY, 'A3a slow chain: the other side has 1 XPI and their hidden 0.001 BTC, and no approval says so');
+});
+
+swapTest('A3b: Vase asks again when the clock of the chain falls behind while the question is open', async (env) => {
+  const { V, now } = env;
+  const t = await now();
+  await moveClock(env, 'bitcoin', t);
+  await moveClock(env, 'lotus', t);
+  const TB = t + 3 * DAY;
+  const x = await answerOnTwoClocks(env, 'lotus', { TA: TB + 4 * 3_600 + 600, TB, over: () => ({
+    approve: async (question) => {
+      V.approvals.push(question);
+      await moveClock(env, 'bitcoin', t + 2 * DAY);
+      return { approved: true };
+    },
+  }) });
+  accepted(x.answer);
+  assert.deepEqual(V.approvals.map((a) => slowChain(a) > DAY), [false, true], 'A3b slow chain, old question: the user agreed before the chain was slow, and no approval says so');
+});
+
+swapTest('A3b: a swap with enough time between the two dates has no warning on a slow chain, and is paid', async (env) => {
+  const { V, lotus, btc } = env;
+  const start = await clockOf(lotus);
+  await moveClock(env, 'bitcoin', start + 2 * DAY);
+  const TB = start + 3 * DAY;
+  const x = await answerOnTwoClocks(env, 'lotus', { TA: TB + 3 * DAY, TB });
+  accepted(x.answer);
+  assert.equal(slowChain(V.approvals.at(-1)), null, 'the user has two days of the three left');
+  await x.takeOurs();
+  await openVase(env, V).minutes(1);
+  await btc.mine(1);
+  assert.equal(await x.isTheirsThere(), false);
+});
+
+swapTest('A3b: Vase does not show the secret when the BTC of the other side can go back since the question was opened', async (env) => {
+  const { btc, warp, bUnspent, lUnspent } = env;
+  const x = await userStarts(env);
+  const claim = await x.claim({ approve: async () => { await warp(x.TB + 60); return { approved: true }; } });
+  if (claim.result) {
+    // The secret waits with the claim. The other side takes their BTC back with a higher fee, and the XPI with the secret.
+    await sendBtc(env, btcRefundOfThief(env, { H: x.H, btcLock: x.btcLock, refundAt: x.TB, fee: 60_000 }));
+    await btc.mine(1);
+    assert.equal(await bUnspent(x.btcLock), false);
+    assert.equal(await btc.rpc('gettxout', [claim.result.txid, 0]), null, 'the attack: the BTC went back, the user has none');
+    await x.otherTakesOurs();
+    assert.equal(await lUnspent(x.xpiLock), false, 'the attack: the other side has the XPI');
+  }
+  assert.equal(claim.result, undefined, 'A3b old claim question: the other side has 1 XPI and their 0.001 BTC back');
+  assert.match(errOf(claim), /Initiator claim window is not open/);
+}, FULL_RBF);
+
+swapTest('A3b: Vase does not show the secret when the XPI of the other side can go back since the question was opened', async (env) => {
+  const { lUnspent, warp } = env;
+  const x = await userStartsWithBtc(env, async (root) => ({ txid: await lockXpiAt(env, root), value: 1_000_000n }));
+  const claim = await x.claim({ approve: async () => { await warp(x.TB + 60); return { approved: true }; } });
+  assert.equal(claim.result, undefined, 'A3b old claim question: Vase showed the secret after the time at which the other side can take their XPI back');
+  assert.match(errOf(claim), /Initiator claim window is not open/);
+  assert.equal(await lUnspent(x.txid), true);
+});
+
+swapTest('A3b: two questions about one claim: the second answer finds the claim of the first one', async (env) => {
+  const { V, btc, bUnspent } = env;
+  const x = await userStarts(env);
+  let first;
+  const second = accepted(await x.claim({ approve: async () => { first = accepted(await x.claim()); return { approved: true }; } }));
+  assert.equal(second.txid, first.txid);
+  await btc.mine(1);
+  assert.equal(await bUnspent(x.btcLock), false);
+  await openVase(env, V).minutes(1);
+  assert.equal(V.rec(x.swapId).pendingClaimTxid ?? null, null);
 });

@@ -2979,6 +2979,9 @@ test('A3b: the approval of a lock says when its coins, or those of the other sid
     const twice = /You locked 1 XPI with the same secret already.*can take that and your 100 XPI, and you may be paid only once/;
     assert.match(await lock(cost, cost, { alreadyLocked: '1 XPI' }), twice, 'A3b approval: the lock of the other side already pays for another swap');
     assert.match(await lock(cost, cost, { alreadyLocked: '1 XPI', role: 'initiator', counterparty: null }), twice, 'A3b approval: the user who starts a swap locked coins for the same secret already');
+    const slow = /You can lose these coins: XPI blocks are slow, and the clock of that chain is about 2 days behind the clock of BTC\. The other side can get their 0\.000006 BTC back before you can take back your 100 XPI, and then take yours too/;
+    assert.match(await lock(cost, cost, { clockLagSeconds: 2 * 86_400 }), slow, 'A3b approval: the chain of the user is two days behind the other one');
+    assert.doesNotMatch(fine, /blocks are slow/);
     const never = await lock({ ...cost, never: true }, { ...cost, never: true, isDear: true });
     assert.match(never, /You will not get these coins: 0\.000006 BTC is too little.*can take your 100 XPI, and you get nothing/, 'A3b approval: the coins of the other side never reach the user');
     assert.match(never, /You cannot take these coins back: 100 XPI is too little.*stay in the lock for ever/, 'A3a approval: the coins of the user never come back');
@@ -2988,6 +2991,7 @@ test('A3b: the approval of a lock says when its coins, or those of the other sid
     assert.match(dear, /To take these coins back costs 0\.0000975 BTC/);
     assert.match(readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8'), /:refund-cost="connectCrossChainApproval\.refundCost \?\? null"/);
     assert.match(readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8'), /:already-locked="connectCrossChainApproval\.alreadyLocked \|\| ''"/, 'A3b approval: WalletAccess drops the warning');
+    assert.match(readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8'), /:clock-lag-seconds="connectCrossChainApproval\.clockLagSeconds \?\? null"/, 'A3b approval: WalletAccess drops the warning about a slow chain');
   } finally {
     await server.close();
   }

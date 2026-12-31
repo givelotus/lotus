@@ -23,6 +23,8 @@ const props = defineProps({
   refundCost: { type: Object, default: null },
   // What the user locked for the same secret in other swaps: see `approveLock` in cross-chain-rpc.js.
   alreadyLocked: { type: String, default: '' },
+  // How far the clock of our chain is behind that of the other one, when that is too much for this swap: see `checkTheirLock` there.
+  clockLagSeconds: { type: Number, default: null },
   initiatorRefundTimeUnix: { type: Number, default: null },
   responderRefundTimeUnix: { type: Number, default: null },
   destinationAddress: { type: String, default: '' },
@@ -85,17 +87,20 @@ function formatPlainEnglishDate(unixSeconds) {
 function formatPlainEnglishDurationFromNow(unixSeconds) {
   if (!Number.isSafeInteger(unixSeconds) || unixSeconds <= 0) return '';
   const diffSec = unixSeconds - Math.floor(Date.now() / 1000);
-  if (diffSec <= 0) return 'already refundable';
+  return diffSec <= 0 ? 'already refundable' : `in ${formatPlainEnglishDuration(diffSec)}`;
+}
+
+function formatPlainEnglishDuration(diffSec) {
   const minutes = Math.round(diffSec / 60);
-  if (minutes < 60) return `in about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+  if (minutes < 60) return `about ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
   const hours = Math.round(diffSec / 3600);
-  if (hours < 48) return `in about ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  if (hours < 48) return `about ${hours} ${hours === 1 ? 'hour' : 'hours'}`;
   const days = Math.round(diffSec / 86400);
-  if (days < 60) return `in about ${days} ${days === 1 ? 'day' : 'days'}`;
+  if (days < 60) return `about ${days} ${days === 1 ? 'day' : 'days'}`;
   const months = Math.round(days / 30.4375);
-  if (months < 24) return `in about ${months} ${months === 1 ? 'month' : 'months'}`;
+  if (months < 24) return `about ${months} ${months === 1 ? 'month' : 'months'}`;
   const years = (days / 365.25).toFixed(1).replace(/\.0$/, '');
-  return `in about ${years} ${years === '1' ? 'year' : 'years'}`;
+  return `about ${years} ${years === '1' ? 'year' : 'years'}`;
 }
 
 const claimCost = computed(() => (props.kind === 'lock' ? props.counterparty?.claimCost : null));
@@ -176,6 +181,11 @@ const timelockMarginText = computed(() => {
           <p v-if="plainCoinSafeUntil" role="alert" class="small error" data-testid="cross-chain-coin-expires">
             You can lose these coins: {{ asset }} coins expire. Your {{ amountFormatted }} is safe in this lock only until about <strong>{{ plainCoinSafeUntil }}</strong>.
             After that anyone can take it, and you cannot take it back before {{ plainRefundDate }}. Ask for a swap with an earlier refund date.
+          </p>
+          <p v-if="clockLagSeconds" role="alert" class="small error" data-testid="cross-chain-slow-chain">
+            You can lose these coins: {{ asset }} blocks are slow, and the clock of that chain is {{ formatPlainEnglishDuration(clockLagSeconds) }} behind the clock of {{ counterparty?.asset }}.
+            The other side can get their {{ counterparty?.amountFormatted }} back before you can take back your {{ amountFormatted }}, and then take yours too.
+            Your refund also comes later than the date above. Ask for a swap with more time between the two refund times.
           </p>
           <p v-if="role === 'responder' && openVaseWindow && !claimCost?.never" class="small cc-notice" data-testid="cross-chain-open-vase">
             Vase takes your {{ counterparty?.amountFormatted }} for you, but only while Vase is open and unlocked {{ here }},

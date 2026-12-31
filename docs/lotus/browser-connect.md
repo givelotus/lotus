@@ -539,7 +539,12 @@ transactions that the two wallets build, sign and broadcast.
   responder's wallet refunds as soon as `T_B` passes unclaimed; the responder
   claims on the initiator's chain before `T_A` less that chain's depth time; the
   initiator refunds after `T_A`. The responder must be online from `T_B` until
-  its refund or claim confirms.
+  its refund or claim confirms. The windows allow only for the usual lag of each
+  clock. When the responder's chain has slow blocks, its clock can be days behind
+  the other one, so `T_A` can pass there before `T_B` passes here. Before it
+  locks, the responder's wallet compares the two real clocks and warns the user
+  when `T_B` plus the difference is after the end of the responder's claim window.
+  It checks the lock and the clocks again after the user has approved.
 - **Vectors.** `@givelotus/browser-connect/vectors/htlc.json` holds the rule's
   vectors: 31-, 32- and 33-byte preimages, margins, deadlines and the
   Bitcoin-family script. The SDK's tests check them, and a regtest bitcoind
