@@ -486,7 +486,6 @@ async function main() {
           sessionId,
           pin,
           expectedCheckpoint: CHECKPOINT,
-          pollIntervalMs: 150,
           timeoutMs: 15_000,
         });
 
@@ -510,7 +509,6 @@ async function main() {
           sessionId: session.sessionId,
           pin: session.pin,
           ...fixture.jsInput,
-          pollIntervalMs: 150,
           timeoutMs: 15_000,
         });
 
@@ -568,7 +566,6 @@ async function main() {
           pin: session.pin,
           bundle: legacyPayload,
           appDomain: VASE_PAIRING_APP_DOMAIN,
-          pollIntervalMs: 150,
           timeoutMs: 15_000,
         });
 
@@ -625,7 +622,6 @@ async function main() {
             sessionId,
             pin: wrongPin,
             expectedCheckpoint: CHECKPOINT,
-            pollIntervalMs: 150,
             timeoutMs: 10_000,
           }),
         ]);
@@ -652,7 +648,6 @@ async function main() {
           pin: session.pin,
           ...fixture.jsInput,
           signal: ac.signal,
-          pollIntervalMs: 150,
           timeoutMs: 10_000,
           onNewPin: (nextPin) => {
             rotatedPin = nextPin;
