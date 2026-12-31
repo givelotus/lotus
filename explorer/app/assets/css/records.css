@@ -297,7 +297,6 @@
 .explorer-records .tx-badge-unconfirmed { background: rgba(245, 158, 11, 0.15); border-color: rgba(251, 191, 36, 0.38); color: #fbbf24; }
 .explorer-records section > section { margin-block: .45rem 0; padding: .42rem .65rem; background: rgba(255, 255, 255, 0.02); border-color: rgba(148, 163, 184, 0.14); font-size: .85rem; min-inline-size: 0; overflow-x: auto; }
 .explorer-records section > button { margin-block-start: .55rem; }
-.explorer-records .asset-list { padding: 0; margin: 0; list-style: none; }
 .explorer-records .tx-grid-section { padding: .35rem .55rem .75rem; }
 .explorer-records .tx-table {
   width: 100%;
@@ -383,9 +382,6 @@
 }
 .explorer-records .block-list .copyable-id { display: flex; align-items: center; }
 .explorer-records .block-list .copyable-id { flex-wrap: nowrap; }
-.explorer-records .block-transactions li:last-child, .explorer-records .asset-list li:last-child { border: 0; }
-.explorer-records .block-transactions li, .explorer-records .asset-list li { display: flex; flex-wrap: wrap; gap: .25rem .85rem; align-items: baseline; }
-.explorer-records .asset-list li > a:first-child { font-family: monospace; font-size: .84em; overflow-wrap: anywhere; }
 .explorer-records .miner-message-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .explorer-records .coinbase-data-text { margin: 0 0 0.35rem; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 1.05rem; }
 .explorer-records .mining-cost-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem 1rem; align-items: end; }

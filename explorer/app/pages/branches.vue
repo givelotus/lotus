@@ -48,8 +48,8 @@ const load = usePageLoad(queryKey, async ({ pinned }) => {
   submitted.value = null;
   const { route: api, payload } = request;
   let pending: ObjectValue[] = [];
-  await confirmed.start(async cursor => {
-    const env = await pinned.get(api, cursor === null ? payload : { ...payload, cursor });
+  await confirmed.start(pinned, async (view, cursor) => {
+    const env = await view.get(api, cursor === null ? payload : { ...payload, cursor });
     if (cursor === null) pending = ((env.data.unconfirmed_items ?? []) as Json[]).map(object);
     return env.data;
   });
@@ -80,7 +80,6 @@ function matchFacts(match: ObjectValue): Fact[] {
     ...(record.branches as Json[]).length > 1 ? [{ label: 'Matching branches', value: (match.matching_positions as string[]).join(', ') }] : [],
   ];
 }
-const paging = (error: unknown) => load.reportSecondary(error);
 
 function submit() {
   try {
@@ -171,7 +170,7 @@ await load.settled;
             :extra-short="matchFacts(match)"
           />
         </ul>
-        <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" @error="paging" />
+        <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" />
       </UiCard>
     </template>
   </div>

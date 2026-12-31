@@ -11,7 +11,7 @@ import { watchTransactionButton } from '~~/src/watches';
 import { WatchEvents } from '~~/src/watch-events';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
-import { useRecordPages, withCursor } from '~/composables/useRecordPages';
+import { useRecordPages } from '~/composables/useRecordPages';
 import { ValidationError, verifyWireDetails } from '~/utils/legacy-render';
 import { transactionApiRoute } from '~/utils/routes';
 import { loadCoinbaseData } from '~/utils/coinbase-data-loader';
@@ -135,7 +135,7 @@ async function replacement(client: Client, id: string, signal: AbortSignal): Pro
 }
 
 async function readInputs(pinned: RecordView, data: ObjectValue, cursor: string | null): Promise<ObjectValue> {
-  const env = await pinned.get(withCursor('/transactions/by-id/' + hash(data.txid) + '/inputs', cursor));
+  const env = await pinned.get('/transactions/by-id/' + hash(data.txid) + '/inputs' + (cursor === null ? '' : '?cursor=' + encodeURIComponent(cursor)));
   pinned.signal.throwIfAborted();
   const found: { label: string; texts: string[] }[] = [];
   const raw: Record<string, Fact> = {};
@@ -163,8 +163,8 @@ function loadCoins(pinned: RecordView, data: ObjectValue) {
   view.value = pinned;
   normalizedCoinbase = false;
   return Promise.all([
-    inputPages.start(cursor => readInputs(pinned, data, cursor)),
-    outputPages.start(cursor => pinned.get(withCursor('/transactions/by-id/' + hash(data.txid) + '/outputs', cursor)).then(env => env.data)),
+    inputPages.start(pinned, (from, cursor) => readInputs(from, data, cursor)),
+    outputPages.start(pinned, '/transactions/by-id/' + hash(data.txid) + '/outputs'),
   ]);
 }
 const reportPaging = (error: unknown) => { if (!view.value?.signal.aborted) load.reportSecondary(error); };
@@ -370,14 +370,14 @@ await load.settled;
                 <WitnessList v-if="view && witnesses.includes(String(row.input_index))" :view="view" :route="'/transactions/by-id/' + tx.txid + '/witnesses?input_index=' + row.input_index" @error="reportPaging" />
               </CoinCard>
             </ul>
-            <MoreButton :pages="inputPages" @error="reportPaging" />
+            <MoreButton :pages="inputPages" />
           </UiCard>
           <UiCard class="explorer-panel" bordered flat data-testid="tx-outputs">
             <h3 class="explorer-panel__title">Outputs</h3>
             <ul class="record-list">
               <CoinCard v-for="row in outputs" :key="String(row.out_idx)" :record="row" />
             </ul>
-            <MoreButton :pages="outputPages" @error="reportPaging" />
+            <MoreButton :pages="outputPages" />
           </UiCard>
         </div>
         <UiCard v-if="wire.length" class="explorer-panel wire-panel" bordered flat data-testid="tx-wire">

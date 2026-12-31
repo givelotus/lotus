@@ -76,14 +76,6 @@ export function link(route: string, text: string): HTMLAnchorElement {
   return element;
 }
 
-function wireIdentity(label: string, value: Json | undefined, route: string) {
-  const id = String(value);
-  const anchor = link(route + id, id);
-  anchor.className = 'id-pill';
-  anchor.setAttribute('aria-label', label + ' ' + id);
-  return copyableWrap(anchor, id, label);
-}
-
 export function nativeAmount(atoms: Json | undefined, ticker: string = nativeTicker()): string {
   const exact = BigInt(String(atoms));
   const fraction = (exact % 1_000_000n).toString().padStart(6, '0').replace(/0+$/, '');
@@ -804,33 +796,6 @@ export function formatFieldLabel(key: string): string {
     if (acronym !== undefined) return acronym;
     return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
   }).join(' ');
-}
-
-export function assetList(data: ObjectValue): HTMLElement[] {
-  const items = (data.items as Json[]).map(object);
-  if (items.length === 0) return [node('p', 'No tokens or assets indexed yet.')];
-
-  const count = items.length === 1 ? '1 asset shown' : items.length + ' assets shown';
-  const summary = node('p', data.exhausted === true ? count : count + ' · More pages available');
-  const list = node('ul');
-  list.className = 'asset-list';
-  for (const item of items) {
-    const row = node('li');
-    const id = String(item.token_id);
-    const firstSeen = object(item.first_seen);
-    const events = String(item.event_count);
-    const outputs = String(item.output_count);
-    const seen = node('span');
-    seen.append('First seen in ', link('/blocks/' + String(firstSeen.block_id), 'Block ' + String(firstSeen.height)));
-    row.append(
-      wireIdentity('Asset', id, '/assets/'),
-      seen,
-      node('span', events + (events === '1' ? ' event' : ' events')),
-      node('span', outputs + (outputs === '1' ? ' output' : ' outputs')),
-    );
-    list.append(row);
-  }
-  return [summary, list];
 }
 
 const statusReasonLabels: Readonly<Record<string, string>> = {

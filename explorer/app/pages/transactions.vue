@@ -1,56 +1,25 @@
 <script setup lang="ts">
-import { ref, shallowRef } from 'vue';
-import { hash, object, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
-import { appendTransactionRows, blockTransactions, fillFees } from '~~/src/records';
+import { shallowRef } from 'vue';
+import { hash, object, type Json, type PinnedView, type RecordView } from '~~/src/client';
 import { usePageLoad } from '~/composables/usePageLoad';
+import { useRecordPages } from '~/composables/useRecordPages';
 
 useHead({ title: 'Transactions · Lotus Explorer' });
-const nodes = shallowRef<Node[]>([]);
-const cursor = ref<string | null>(null);
-const loadingMore = ref(false);
-const empty = ref(false);
-let view: PinnedView | undefined;
-let table: HTMLElement | undefined;
-let options: Parameters<typeof blockTransactions>[1];
+const pages = useRecordPages();
+const view = shallowRef<PinnedView>();
 
-async function blockTxs(pinned: PinnedView, blocks: ObjectValue[]) {
-  const pages = await Promise.all(blocks.map(async block => {
-    const txs = await pinned.get('/blocks/' + hash(block.block_id) + '/transactions?page_size=25');
-    return (txs.data.items as Json[]).map(object);
-  }));
-  return pages.flat();
+/** A page of blocks, answered with the transactions in them. */
+async function blockTxs(from: RecordView, cursor: string | null) {
+  const { data } = await from.get('/blocks?page_size=12' + (cursor === null ? '' : '&cursor=' + encodeURIComponent(cursor)));
+  const lists = await Promise.all((data.items as Json[]).map(async block =>
+    (await from.get('/blocks/' + hash(object(block).block_id) + '/transactions?page_size=25')).data.items as Json[]));
+  return { ...data, items: lists.flat() };
 }
 
 const load = usePageLoad(() => 'transactions', async ({ pinned }) => {
-  view = pinned;
-  const env = await pinned.get('/blocks?page_size=12');
-  const blocks = (env.data.items as Json[]).map(object);
-  empty.value = !blocks.length;
-  if (!blocks.length) { nodes.value = []; cursor.value = null; return; }
-  options = { showBlockColumn: true };
-  table = blockTransactions(await blockTxs(pinned, blocks), options);
-  cursor.value = table.tagName === 'TABLE' && typeof env.data.next_cursor === 'string' ? env.data.next_cursor : null;
-  nodes.value = [table];
-  fillFees(table, pinned.client, pinned.signal);
-}, () => { nodes.value = []; cursor.value = null; });
-
-async function loadMore() {
-  const pinned = view, next = cursor.value;
-  if (!pinned || !next || !table || loadingMore.value || pinned.signal.aborted) return;
-  loadingMore.value = true;
-  try {
-    const env = await pinned.get('/blocks?page_size=12&cursor=' + encodeURIComponent(next));
-    const items = await blockTxs(pinned, (env.data.items as Json[]).map(object));
-    pinned.signal.throwIfAborted();
-    appendTransactionRows(table, items, options);
-    fillFees(table, pinned.client, pinned.signal);
-    cursor.value = typeof env.data.next_cursor === 'string' ? env.data.next_cursor : null;
-  } catch (error) {
-    load.reportSecondary(error);
-  } finally {
-    loadingMore.value = false;
-  }
-}
+  await pages.start(pinned, blockTxs);
+  view.value = pinned;
+}, pages.reset);
 
 await load.settled;
 </script>
@@ -58,12 +27,10 @@ await load.settled;
 <template>
   <div class="explorer-page">
     <h2 class="explorer-page__title">Recent transactions</h2>
-    <LotusEmptyState v-if="empty" title="No indexed blocks are available." />
+    <LotusEmptyState v-if="load.ready.value && !pages.items.value.length" title="No indexed blocks are available." />
     <UiCard v-else class="explorer-panel tx-grid-section" bordered flat>
-      <RecordMount :nodes="nodes" />
-      <div v-if="cursor" class="explorer-more">
-        <UiButton outline rounded no-caps data-next-page :loading="loadingMore" :disabled="loadingMore" label="Load more transactions" @click="loadMore" />
-      </div>
+      <TransactionTable v-if="view && pages.items.value.length" :items="pages.items.value" :client="view.client" :signal="view.signal" show-block-column />
+      <MoreButton :pages="pages" />
     </UiCard>
   </div>
 </template>

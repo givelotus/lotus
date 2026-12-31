@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
-import { ApiError, hash, object, type Json, type ObjectValue } from '~~/src/client';
-import { blockTransactions, compactNativeAmount, fillFees, formatRelativeAge, nativeAmount } from '~~/src/records';
+import { ApiError, hash, object, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
+import { compactNativeAmount, formatRelativeAge, nativeAmount } from '~~/src/records';
 import { difficultyFromBits } from '~~/src/block-header';
 import { significant } from '~~/src/analytics';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { ValidationError, loadSection } from '~/utils/legacy-render';
+import { useRecordPages } from '~/composables/useRecordPages';
+import { ValidationError } from '~/utils/legacy-render';
 import { loadMinerMessage } from '~/utils/miner-message-loader';
 import { blockApiRoute } from '~/utils/routes';
 import { blockTimeUtc, formatBytes } from '~/utils/format';
@@ -16,7 +17,8 @@ const id = computed(() => String(route.params.id ?? ''));
 useHead(() => ({ title: 'Block ' + id.value + ' · Lotus Explorer' }));
 
 const block = shallowRef<ObjectValue | null>(null);
-const transactionNodes = shallowRef<Node[]>([]);
+const transactions = useRecordPages();
+const view = shallowRef<PinnedView>();
 const minerMessage = ref<string[]>([]);
 
 const load = usePageLoad(() => id.value, async ({ pinned }) => {
@@ -25,29 +27,21 @@ const load = usePageLoad(() => id.value, async ({ pinned }) => {
   const env = await pinned.get(apiRoute);
   pinned.signal.throwIfAborted();
   const blockId = hash(env.data.block_id);
-  const container = document.createElement('div');
-  const transactions = await loadSection(pinned, 'Transactions', '/blocks/' + blockId + '/transactions', {
-    presentation: data => {
-      const el = blockTransactions((data.items as Json[]).map(object));
-      if (el.tagName === 'TABLE') fillFees(el, pinned.client, pinned.signal);
-      return [el];
-    },
-    onError: error => load.reportSecondary(error),
-  }, container);
+  await transactions.start(pinned, '/blocks/' + blockId + '/transactions');
   let message: string[] = [];
   try {
-    message = await loadMinerMessage(transactions.env, pinned);
+    message = await loadMinerMessage(transactions.items.value, pinned);
   } catch (error) {
     // A superseded snapshot still invalidates the entire view.
     if (error instanceof ApiError && error.status === 409) throw error;
   }
   pinned.signal.throwIfAborted();
   block.value = env.data;
-  transactionNodes.value = [...container.childNodes];
+  view.value = pinned;
   minerMessage.value = message;
 }, () => {
   block.value = null;
-  transactionNodes.value = [];
+  transactions.reset();
   minerMessage.value = [];
 });
 
@@ -125,7 +119,11 @@ await load.settled;
         <h3 class="explorer-panel__title">Coinbase message</h3>
         <p v-for="(text, i) in minerMessage" :key="i"><CoinbaseMessage class="miner-message-text" :text="text" /></p>
       </section>
-      <RecordMount :nodes="transactionNodes" />
+      <UiCard class="explorer-panel tx-grid-section" bordered flat data-testid="block-transactions">
+        <h3 class="explorer-panel__title">Transactions</h3>
+        <TransactionTable v-if="view" :items="transactions.items.value" :client="view.client" :signal="view.signal" />
+        <MoreButton :pages="transactions" />
+      </UiCard>
       <RawData :links="[['Block', '/blocks/' + block.block_id], ['Transactions', '/blocks/' + block.block_id + '/transactions']]" />
     </template>
   </div>

@@ -3,7 +3,7 @@ import { computed, ref, shallowRef, watch } from 'vue';
 import { hash, object, type ObjectValue, type RecordView } from '~~/src/client';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { useRecordPages, withCursor } from '~/composables/useRecordPages';
+import { useRecordPages } from '~/composables/useRecordPages';
 import { ValidationError } from '~/utils/legacy-render';
 import { grouped } from '~/utils/coin-facts';
 
@@ -16,16 +16,13 @@ const unspentOnly = ref(false);
 let view: RecordView;
 
 const outputsRoute = computed(() => '/assets/' + id.value + '/outputs?view=' + (unspentOnly.value ? 'unspent' : 'history'));
-const startOutputs = () => {
-  const api = outputsRoute.value;
-  return outputs.start(cursor => view.get(withCursor(api, cursor)).then(env => env.data));
-};
+const startOutputs = () => outputs.start(view, outputsRoute.value);
 const load = usePageLoad(() => id.value, async ({ pinned }) => {
   if (!/^[0-9a-f]{64}$/.test(id.value)) throw new ValidationError('Enter the 64-character token ID.');
   view = pinned;
   const { data } = await pinned.get('/assets/' + id.value);
   await Promise.all([
-    events.start(cursor => pinned.get(withCursor('/assets/' + hash(data.token_id) + '/events', cursor)).then(env => env.data)),
+    events.start(pinned, '/assets/' + hash(data.token_id) + '/events'),
     startOutputs(),
   ]);
   token.value = data;
@@ -76,7 +73,7 @@ await load.settled;
             <FactList :facts="[eventTx(event)]" layout="rows" />
           </li>
         </ul>
-        <MoreButton :pages="events" @error="paging" />
+        <MoreButton :pages="events" />
       </UiCard>
       <UiCard class="explorer-panel" bordered flat data-testid="token-outputs">
         <div class="explorer-hero__top">
@@ -87,7 +84,7 @@ await load.settled;
           <CoinCard v-for="output in outputs.items.value" :key="output.txid + ':' + output.out_idx" :record="output" standalone :omit="id" :extra-short="createdIn(output)" />
         </ul>
         <p v-if="!outputs.items.value.length" class="explorer-muted">{{ unspentOnly ? 'No unspent outputs.' : 'No outputs.' }}</p>
-        <MoreButton :pages="outputs" @error="paging" />
+        <MoreButton :pages="outputs" />
       </UiCard>
       <RawData :links="rawLinks" />
     </template>

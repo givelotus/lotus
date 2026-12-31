@@ -43,6 +43,24 @@ const holds=new Set();
 const hold=(route,fail=false)=>{let release;const own={route,fail,until:new Promise(resolve=>{release=resolve;})};holds.add(own);return()=>{holds.delete(own);release();};};
 let mined=false; // Whether the waiting transaction got into a block.
 let watcher; // The last stream opened on /watch-events.
+// Lists longer than a page: a block of 98 transactions, 60 tokens, and one of
+// them with 60 events and 60 outputs. As at the node, a cursor holds only until
+// the next block, which `epoch` counts.
+const long={block_id:'98'.repeat(32),height:'1001'};
+const longTxs=Array.from({length:98},(_,i)=>({...coinbase,txid:i.toString(16).padStart(64,'e'),location:{...long,tx_index:String(i)}}));
+const longTokens=Array.from({length:60},(_,i)=>({token_id:i.toString(16).padStart(64,'a'),first_seen:{...long,txid:longTxs[1].txid,txhash:longTxs[1].txhash,tx_index:'1'},event_count:'60',output_count:'60',
+  metadata:{availability:'unknown',name:null,symbol:null,decimals:null,issuer:null,mint_cap:null},supply:{availability:'unknown'}}));
+const longToken=longTokens[0].token_id;
+const place=i=>({...long,txid:longTxs[i].txid,txhash:longTxs[i].txhash,tx_index:String(i)});
+const longLists={
+  ['/blocks/'+long.block_id+'/transactions']:longTxs,
+  '/assets':longTokens,
+  ['/assets/'+longToken+'/events']:longTokens.map((_,i)=>({token_id:longToken,location:place(i),spent_units:'1',output_units:'1',explicit_burn_units:'0',minted_units:'0',implicit_burn_units:'0',has_mint_input:false})),
+  ['/assets/'+longToken+'/outputs']:longTokens.map((_,i)=>({txid:longTxs[i].txid,out_idx:'0',flags:'1',value:'1',has_token:true,has_state:false,is_burn:false,token_id:longToken,state_root:'00'.repeat(32),
+    branches:['78'.repeat(32)],paths:[['0']],creation:place(i),spend:null,tx_status:'confirmed',expiry_height:'21024000'})),
+};
+let epoch=0,failing=null; // `failing`: a route that answers its next pages with an error.
+let listed=[]; // The pages asked for, as [route, first row].
 let liveStatus=200; // What the server answers the live stream with.
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
@@ -59,6 +77,18 @@ const server=http.createServer(async(req,res)=>{
   if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
+  const longRoute=url.pathname.replace('/api/v1/explorer',''),list=longLists[longRoute];
+  const answer=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
+  if(list){
+    const token='token-'+epoch,[of,from]=(url.searchParams.get('cursor')??epoch+':0').split(':'),start=Number(from);
+    listed.push([longRoute,start]);
+    if(failing===longRoute&&start)return answer(500,{});
+    if((url.searchParams.get('snapshot_token')??token)!==token||of!==String(epoch))
+      return answer(409,{api_version:'1',error:{code:'stale_snapshot',meaning:'The chain moved on'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage});
+    return answer(200,{...envelope(page(list.slice(start,start+25),start+25<list.length?epoch+':'+(start+25):null)),snapshot_token:token});
+  }
+  if(longRoute==='/blocks/'+long.block_id)return answer(200,{...envelope({...detail,...long,tx_count:'98',header:{...detail.header,height:long.height}}),snapshot_token:'token-'+epoch});
+  if(longRoute==='/assets/'+longToken)return answer(200,{...envelope(longTokens[0]),snapshot_token:'token-'+epoch});
   if(mined&&url.pathname===waitingRoute){res.writeHead(404);res.end();return;}
   if(mined&&url.pathname+'/pending'===waitingRoute)return send({...coinbase,txid:waiting[''].txid});
   for(const b of chain){
@@ -563,6 +593,129 @@ async function verifyQuickChanges(page) {
   console.log(page.context().browser().browserType().name(),'quick changes of target passed');
 }
 
+// Lists longer than a page: the rest comes by scrolling or by the button, every
+// row once and in order.
+async function verifyLongLists(browser) {
+  const block={path:'/block/'+long.block_id,route:'/blocks/'+long.block_id+'/transactions',rows:'.block-transactions tbody tr .tx-col-id a',ids:longTxs.map(tx=>tx.txid)};
+  const tokens={path:'/tokens',route:'/assets',rows:'.record-list .hash-value a',ids:longTokens.map(token=>token.token_id)};
+  const open=async(list,{height=700,observer=true}={})=>{
+    const page=await browser.newPage({viewport:{width:1280,height}});
+    if(!observer)await page.addInitScript(()=>{delete globalThis.IntersectionObserver;});
+    listed=[];
+    await page.goto(origin+list.path);
+    await page.locator(list.rows).nth(24).waitFor();
+    return page;
+  };
+  const rows=(page,list)=>page.locator(list.rows).evaluateAll(all=>all.map(a=>a.textContent.trim()));
+  const asked=list=>listed.filter(([route])=>route===list.route).map(([,start])=>start);
+  const more=page=>page.locator('[data-next-page]'),alert=page=>page.locator('.explorer-more [role=alert]');
+  const toEnd=async page=>{
+    for(let i=0;i<100&&await more(page).count()&&!await alert(page).count();i++){
+      await page.mouse.wheel(0,400);
+      await page.waitForTimeout(40);
+    }
+  };
+  const whole=async(page,list)=>{
+    assert.deepEqual(await rows(page,list),list.ids);
+    assert.equal(await more(page).count(),0,'Nothing is left to load');
+    assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  };
+  for(const list of [block,tokens]){
+    const starts=list.ids.flatMap((_,i)=>i%25?[]:[i]);
+    // Only the first page until the end comes near, then one after the other.
+    let page=await open(list);
+    await page.mouse.move(640,400);
+    await page.waitForTimeout(200);
+    if(list===block)assert.deepEqual(asked(list),[0],'Nothing more is read far from the end');
+    await toEnd(page);
+    await whole(page,list);
+    assert.deepEqual(asked(list),starts,'Every page is read once');
+    if(list===block){
+      assert.equal(await page.locator('.block-transactions').count(),1);
+      assert.equal(await page.locator('.block-transactions thead').count(),1);
+      assert.deepEqual((await page.locator('.block-transactions tbody .tx-col-label').allTextContents()).slice(23,28).map(text=>text.trim()),['#23','#24','#25','#26','#27']);
+      // A fee is read when its row is seen.
+      await page.locator('.block-transactions tbody tr').last().scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>!/…/.test(document.querySelector('.block-transactions tbody tr:last-child .tx-col-fee').textContent));
+    }
+    await page.close();
+    // A screen larger than the whole list fills by itself.
+    page=await open(list,{height:9000});
+    await more(page).waitFor({state:'detached'});
+    await whole(page,list);
+    await page.close();
+    // The button alone, from the keyboard.
+    page=await open(list,{observer:false});
+    for(const start of starts.slice(1)){
+      assert.equal((await rows(page,list)).length,start);
+      await more(page).focus();
+      await page.keyboard.press('Enter');
+      await page.locator(list.rows).nth(start).waitFor();
+    }
+    await whole(page,list);
+    await page.close();
+    // A page that fails says so at the end of the list, and waits for the button.
+    page=await open(list);
+    await page.mouse.move(640,400);
+    failing=list.route;
+    await toEnd(page);
+    await alert(page).getByText('The next page did not load.').waitFor();
+    const before=asked(list).length,had=(await rows(page,list)).length;
+    await page.mouse.wheel(0,-3000);
+    await page.waitForTimeout(200);
+    await page.mouse.wheel(0,3000);
+    await page.waitForTimeout(500);
+    assert.equal(asked(list).length,before,'A failed page does not load again by itself');
+    assert.equal((await rows(page,list)).length,had);
+    failing=null;
+    await more(page).click();
+    await page.locator(list.rows).nth(had).waitFor();
+    assert.equal(await alert(page).count(),0);
+    await toEnd(page);
+    await whole(page,list);
+    await page.close();
+    // A new block ends the cursor: the list goes on, and keeps its rows meanwhile.
+    page=await open(list,{observer:false});
+    await more(page).click();
+    await page.locator(list.rows).nth(49).waitFor();
+    epoch++;
+    const release=hold(new RegExp(list.route+'$'));
+    await more(page).click();
+    await page.waitForTimeout(100);
+    assert.equal((await rows(page,list)).length,50);
+    release();
+    await page.locator(list.rows).nth(list.ids.length>75?74:59).waitFor();
+    if(await more(page).count())await more(page).click();
+    await more(page).waitFor({state:'detached'});
+    await whole(page,list);
+    await page.close();
+  }
+  // A page that is being left reads no further.
+  let page=await open(block);
+  await page.mouse.move(640,400);
+  const release=hold(/\/explorer\/blocks$/);
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Blocks',exact:true}).click();
+  await page.waitForURL(/\/blocks$/);
+  await page.mouse.wheel(0,9000);
+  await page.waitForTimeout(400);
+  assert.deepEqual(asked(block),[0]);
+  release();
+  await page.close();
+  // Two lists on one page: only the one whose end is near.
+  const events={path:'/token/'+longToken,route:'/assets/'+longToken+'/events',rows:'[data-testid="token-events"] .coin'},outputs={route:'/assets/'+longToken+'/outputs'};
+  page=await open(events);
+  await page.locator('[data-testid="token-events"] [data-next-page]').scrollIntoViewIfNeeded();
+  await page.locator(events.rows).nth(25).waitFor();
+  await page.waitForTimeout(200);
+  assert.deepEqual(asked(outputs),[0]);
+  await page.mouse.move(640,400);
+  await toEnd(page);
+  for(const testId of ['token-events','token-outputs'])assert.equal(await page.getByTestId(testId).locator('.coin').count(),60);
+  assert.deepEqual([asked(events),asked(outputs)],[[0,25,50],[0,25,50]]);
+  await page.close();
+  console.log(browser.browserType().name(),'lists longer than a page passed');
+}
+
 // A restarting node makes the server refuse the stream: the page says it is
 // reconnecting, and recovers without a reload.
 async function verifyLiveRecovery(page) {
@@ -597,6 +750,7 @@ try{
       try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
       const swap=await browser.newContext({viewport:{width:1280,height:500}});
       try{await verifySwap(await swap.newPage());await verifyLeaving(await swap.newPage());await verifyQuickChanges(await swap.newPage());}finally{await swap.close();}
+      await verifyLongLists(browser);
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{
