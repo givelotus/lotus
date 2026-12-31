@@ -330,8 +330,11 @@ func TestStaticAssetsSecurityHeadersAndSPAFallback(t *testing.T) {
 		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("GET %s: missing X-Content-Type-Options: nosniff", tc.path)
 		}
-		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-			t.Errorf("GET %s: missing strict CSP header", tc.path)
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "frame-ancestors 'none'") ||
+			!strings.Contains(csp, "script-src 'self' https://static.cloudflareinsights.com;") ||
+			!strings.Contains(csp, "https://cloudflareinsights.com") {
+			t.Errorf("GET %s: unexpected CSP header %q", tc.path, csp)
 		}
 		if tc.wantType != "" && rec.Header().Get("Content-Type") != tc.wantType {
 			t.Errorf("GET %s: Content-Type=%q, want %q", tc.path, rec.Header().Get("Content-Type"), tc.wantType)

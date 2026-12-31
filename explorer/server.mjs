@@ -253,7 +253,9 @@ const files = new Map(await Promise.all(assetEntries.map(async ([path, file]) =>
 })));
 if (!files.has('/index.html')) throw new Error('Explorer web UI is incomplete (webui/index.html missing).');
 files.set('/', files.get('/index.html'));
-const connectPolicy = pinned ? "'self'" : "'self' http://127.0.0.1:* http://localhost:*";
+const connectPolicy = pinned
+  ? "'self' https://cloudflareinsights.com"
+  : "'self' https://cloudflareinsights.com http://127.0.0.1:* http://localhost:*";
 
 function unavailable(res, meaning, code = 'index_unavailable') {
   if (!res.headersSent) res.writeHead(503, {'Content-Type': 'application/json'});
@@ -375,7 +377,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy',
     "default-src 'self'; connect-src " + connectPolicy +
-    "; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    "; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self' https://static.cloudflareinsights.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
 
   try {
     if (req.url.length > 32768) {
