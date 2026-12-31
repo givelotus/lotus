@@ -3254,9 +3254,8 @@ void main() {
         'outputs': [
           {
             ...wk(1, rootOf(auction)),
-            'stateRoot': computeNftAuctionStateRoot(
-              BigInt.from(6000000),
-              walletRootHex,
+            'stateRoot': HEX.encode(
+              _auctionStateHash(BigInt.from(6000000), walletRootHex),
             ),
           },
           xpi(6000000, rootOf(auction)),
