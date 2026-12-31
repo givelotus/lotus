@@ -58,7 +58,10 @@ try{
       page.on('pageerror',error=>errors.push(error.message));
       page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
       page.on('response',response=>{
-        if(response.status()>=400)bad.push(response.status()+' '+response.url());
+        const isSpeculationRefusal=response.status()===503
+          &&Boolean(response.headers()['cf-speculation-refused'])
+          &&String(response.request().headers()['sec-purpose']??'').includes('prefetch');
+        if(response.status()>=400&&!isSpeculationRefusal)bad.push(response.status()+' '+response.url());
         if(response.url().includes('/api/v1/explorer/'))requests.push(response.url());
       });
       page.setDefaultTimeout(40000);
