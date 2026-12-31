@@ -319,7 +319,14 @@ async function tryRestoreExtensionAccountWallet() {
       connectSession?.notifyUnlocked();
     } catch (failure) {
       extAccountStatus.value = '';
-      extAccountError.value = failure instanceof Error ? failure.message : 'Could not restore Lotus account wallet.';
+      let formatted = failure instanceof Error ? failure.message : 'Could not restore Lotus account wallet.';
+      try {
+        const { formatAccountWalletUnlockError } = await loadAccountWalletFlow();
+        formatted = formatAccountWalletUnlockError(failure, credential?.kind).message;
+      } catch {
+        // Keep fallback message if helper import fails.
+      }
+      extAccountError.value = formatted;
     } finally {
       extAccountBusy.value = false;
     }

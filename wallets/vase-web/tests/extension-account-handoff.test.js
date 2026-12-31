@@ -533,3 +533,83 @@ test('extension account handoff stores unlockCredential in memory-only session s
   assert.equal(secondConsume.ok, true);
   assert.equal(secondConsume.credential, null);
 });
+
+test('completeExtensionAccountHandoff snapshots unlockCredential before async assertion so caller zeroing auth.exportKey cannot corrupt handoff', async () => {
+  const validNonce = 'b'.repeat(64);
+  const originalExportKey = new Uint8Array(64).map((_, idx) => (idx * 7 + 13) & 0xff);
+  const liveAuth = {
+    exportKey: new Uint8Array(originalExportKey),
+    credentialId: '44444444-4444-4444-8444-444444444444',
+    keyEpoch: 1,
+  };
+
+  // Defense-in-depth: all-zero keys are rejected by both encode and decode.
+  assert.equal(
+    encodeUnlockCredential({
+      exportKey: new Uint8Array(64),
+      credentialId: liveAuth.credentialId,
+      keyEpoch: 1,
+    }),
+    null,
+  );
+  assert.equal(
+    decodeUnlockCredential({
+      kind: 'opaque-export',
+      credentialId: liveAuth.credentialId,
+      keyEpoch: 1,
+      secretB64: Buffer.from(new Uint8Array(64)).toString('base64'),
+    }),
+    null,
+  );
+
+  const listeners = new Set();
+  let postedMessage = null;
+  const win = {
+    location: { origin: 'https://wallet.lotus.net', pathname: '/', search: `?extAuth=${validNonce}`, hash: '' },
+    history: { replaceState() {} },
+    addEventListener(type, fn) {
+      if (type === 'message') listeners.add(fn);
+    },
+    removeEventListener(type, fn) {
+      if (type === 'message') listeners.delete(fn);
+    },
+    postMessage(data) {
+      postedMessage = data;
+      for (const fn of listeners) {
+        fn({
+          source: win,
+          origin: 'https://wallet.lotus.net',
+          data: {
+            channel: ACCOUNT_HANDOFF_CHANNEL,
+            direction: 'to-pwa',
+            type: 'complete-login-result',
+            ok: true,
+          },
+        });
+      }
+    },
+  };
+
+  const authority = {
+    async assertion() {
+      // Simulate AccountWalletPanel.dispose() -> clearAuthMaterial(auth)
+      // zeroing auth.exportKey while the assertion RPC is still in flight.
+      liveAuth.exportKey.fill(0);
+      return {
+        accountId: '11111111-1111-4111-8111-111111111111',
+        sessionId: '22222222-2222-4222-8222-222222222222',
+        credentialEpoch: 1,
+        token: 'tok-race-test',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      };
+    },
+  };
+
+  const res = await completeExtensionAccountHandoff(authority, validNonce, { win, auth: liveAuth });
+  assert.equal(res.ok, true);
+  assert.ok(postedMessage?.unlockCredential, 'unlockCredential must be included in handoff message');
+  const decoded = decodeUnlockCredential(postedMessage.unlockCredential);
+  assert.ok(decoded, 'decoded unlockCredential must be valid and non-zero');
+  assert.equal(decoded.kind, 'opaque-export');
+  assert.deepEqual(decoded.secret, originalExportKey);
+});

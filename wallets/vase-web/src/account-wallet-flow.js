@@ -140,6 +140,25 @@ function trustedOtherBackupChain(scope,chain) {
 function equalSeed(a,b) {
   return a?.length===b?.length && a.every((byte,index)=>byte===b[index]);
 }
+const RAW_ENVELOPE_UNLOCK_ERROR = 'Could not unlock this wallet envelope with the selected credential.';
+
+export function formatAccountWalletUnlockError(failure, credentialKind) {
+  const message = failure instanceof Error ? failure.message : String(failure ?? '');
+  if (!message.includes(RAW_ENVELOPE_UNLOCK_ERROR)) {
+    return failure instanceof Error ? failure : new Error(message || 'Could not unlock this wallet.');
+  }
+  if (credentialKind === 'webauthn-prf') {
+    return new Error(
+      'This passkey isn’t linked to your wallet yet. Sign in with your Lotus Account password once to unlock your wallet, then add this passkey under Account & Security.',
+      { cause: failure },
+    );
+  }
+  return new Error(
+    'Could not unlock this wallet with your Lotus Account password. If you reset your account password, use your Recovery Code to restore access.',
+    { cause: failure },
+  );
+}
+
 export async function openLocalPasskeyWallet(authority, record, mapping, checkpoint) {
   if(!record?.passkeyCredentials.some(item=>item.credentialId===mapping.credentialId && item.publicCredentialId===mapping.publicCredentialId)) {
     throw new Error('This passkey is not enrolled for wallet unlock.');
@@ -152,6 +171,8 @@ export async function openLocalPasskeyWallet(authority, record, mapping, checkpo
     if(!secret||!wrap)throw new Error('This passkey cannot unlock the local wallet.');
     return await unlockAccountWallet(checkpoint,{
       kind:'webauthn-prf',credentialId:wrap.CredentialID,keyEpoch:wrap.KeyEpoch,secret},record);
+  }catch(failure){
+    throw formatAccountWalletUnlockError(failure,'webauthn-prf');
   }finally{secret?.fill(0);}
 }
 export async function inspectCloudWallets(authority, auth, chain, { credential } = {}) {
@@ -586,7 +607,7 @@ export async function openAccountWallet({action, auth, credential, authority, ch
       return opened;
     }
     throw new Error('Unknown account wallet action.');
-  } catch(error) {clearUnlocked(opened);throw error;}
+  } catch(error) {clearUnlocked(opened);throw formatAccountWalletUnlockError(error,credential?.kind);}
   finally {api.close();}
 }
 
@@ -605,6 +626,30 @@ async function eligibleWalletEnvelope(record,unlocked,authority,auth,knownAllowe
     if(!allowed.has(wrap.CredentialID))envelope=await removeWalletWrap(record.scope,envelope,unlocked,wrap.CredentialID);
   }
   return envelope;
+}
+async function trySyncUpdatedEnvelope({api,current,unlocked,authority,auth,credential,checkpoint,ensureCurrent}) {
+  if(!current || current.deleted || !(current.revision > 0)) return false;
+  try {
+    await api.qualify();
+    ensureCurrent();
+    const eligible=await eligibleWalletEnvelope(current,unlocked,authority,auth);
+    ensureCurrent();
+    const remote=await api.put(current.scope,current.revision,eligible);
+    const readback=await api.get(current.scope);
+    if(readback.revision!==remote.revision||await walletEnvelopeDigest(readback.envelope)!==await walletEnvelopeDigest(eligible)) {
+      return false;
+    }
+    await assertRemoteWalletRevision(current,readback.scope,readback.envelope,readback.revision);
+    ensureCurrent();
+    const synced=await saveAccountWallet(current.scope,readback.envelope,credential,{
+      slot:checkpoint,expected:current,revision:readback.revision,synced:true,
+    });
+    clearUnlocked(synced);
+    ensureCurrent();
+    return true;
+  } catch {
+    return false;
+  }
 }
 export async function manageAccountWallet({action,auth,credential,authority,chain,checkpoint,seed,walletName,
   ensureCurrent,confirm=false,passkey,removeCredentialId,newPassword,email,rotationClock=()=>globalThis.performance.now(),rotationPacing={},reportProgress=()=>{}}) {
@@ -849,7 +894,13 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
         ensureCurrent();
         saved=await saveAccountWallet(prior.scope,envelope,credential,{slot:checkpoint,expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted,passkeyCredentials:[...prior.passkeyCredentials,{credentialId:created.credentialId,publicCredentialId:created.publicCredentialId}]});
         ensureCurrent();
-        return 'Passkey wallet unlock is set up on this browser. Update the encrypted server backup to include it.';
+        const syncedRemote=await trySyncUpdatedEnvelope({
+          api,current:inspectAccountWallet(checkpoint),unlocked,authority,auth,credential,checkpoint,ensureCurrent,
+        });
+        ensureCurrent();
+        return syncedRemote
+          ? 'Passkey wallet unlock is set up and synced to your encrypted cloud backup.'
+          : 'Passkey wallet unlock is set up on this browser. Update the encrypted server backup to include it.';
       }finally{clearAuthMaterial(created);}
     }
     if(action==='remove-passkey') {
@@ -859,7 +910,13 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       ensureCurrent();
       saved=await saveAccountWallet(prior.scope,envelope,credential,{slot:checkpoint,expected:prior,revision:prior.revision,synced:false,deleted:prior.deleted});
       ensureCurrent();
-      return 'Wallet wrapper removed locally. Update your backup and remove the account credential in account settings if needed.';
+      const syncedRemote=await trySyncUpdatedEnvelope({
+        api,current:inspectAccountWallet(checkpoint),unlocked,authority,auth,credential,checkpoint,ensureCurrent,
+      });
+      ensureCurrent();
+      return syncedRemote
+        ? 'Passkey removed from this wallet and synced to your encrypted cloud backup.'
+        : 'Passkey removed locally. Update your backup and remove the account passkey in account settings if needed.';
     }
     if(action==='delete-backup') {
       if(!confirm) throw new Error('Confirm deletion of the encrypted server backup.');
@@ -873,7 +930,8 @@ export async function manageAccountWallet({action,auth,credential,authority,chai
       return remote.revision;
     }
     throw new Error('Unknown account backup action.');
-  }finally{assertionPool.clear();clearUnlocked(unlocked);clearUnlocked(saved);}
+  }catch(error){throw formatAccountWalletUnlockError(error,credential?.kind);}
+  finally{assertionPool.clear();clearUnlocked(unlocked);clearUnlocked(saved);}
 }
 
 export async function restoreExtensionAccountWallet({
@@ -945,6 +1003,8 @@ export async function restoreExtensionAccountWallet({
       }
     }
     throw new Error('No encrypted cloud wallet backup was found for this Lotus account.');
+  } catch (error) {
+    throw formatAccountWalletUnlockError(error, credential?.kind);
   } finally {
     api.close();
     credential.secret.fill(0);
