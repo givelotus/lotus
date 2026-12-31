@@ -74,7 +74,7 @@ Try the last one against the public pool:
 curl https://mainnet.lotus.net/pool/stats
 ```
 
-While a node is still syncing, `/pool/jobs` answers HTTP 503 with `code: initial_sync`. Each client address may make 240 pool requests a minute; past that the pool answers HTTP 429 with a `Retry-After` header.
+While a node is still syncing, `/pool/jobs` answers HTTP 503 with `code: initial_sync`.
 
 ## Where the pool listens
 
@@ -85,7 +85,7 @@ The three routes are served in two places:
 
 Do not expose the RPC port itself to the internet.
 
-If a reverse proxy sits in front of the pool, have it send `X-Forwarded-For` and name the proxy in `-trustedproxy`, so the request limit counts each miner by its own address.
+If a reverse proxy sits in front of the pool, have it send `X-Forwarded-For` and name the proxy in `-trustedproxy`, so the node's limit of 64 connections per address does not count all your miners as one.
 
 ## JSON-RPC interface
 

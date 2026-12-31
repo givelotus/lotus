@@ -331,6 +331,13 @@ cargo build --locked --release -p lotus-miner-cli
 <p>Use <code>--device cpu</code> for CPU mining. For the offline launch search see <a href="genesis-grind.html">Grinding the genesis block</a>.</p>
 <h2 id="expected-hash-rate">Expected hash rate</h2>
 <p>An Apple M5 Max (40-core GPU) does about <strong>2.2 GH/s</strong>. The CPU fallback on its 18 cores does about 61 MH/s. The method and raw logs are in <a href="../../../daemon/docs/evidence/miner-v2-hashrate.html"><code>daemon/docs/evidence/miner-v2-hashrate.md</code></a>.</p>
+<h2 id="watch-a-miner-with-a-script">Watch a miner with a script</h2>
+<p><code>GET /pool/stats?worker=&lt;worker id&gt;</code> gives one worker's counters and hash rate. The public pool's web server limits how often an address may ask for statistics. Past the limit it answers HTTP 429.</p>
+<ul>
+<li>On HTTP 429 or 503, wait for the seconds in <code>Retry-After</code>, or 60 seconds without that header, and ask again.</li>
+<li>Never stop or restart a miner because a statistics request was refused. The refusal says nothing about the miner, which asks for jobs and sends shares on its own.</li>
+<li>Once a minute is often enough: the pool measures the hash rate over ten minutes.</li>
+</ul>
 <h2 id="test-the-pool-client">Test the pool client</h2>
 <p>From the miner directory, run the local job parsing and submission tests.</p>
 <pre><code class="language-sh">cargo test --locked -p lotus-miner-lib --lib -- v2_rpc:: v2_mine::</code></pre>
