@@ -29,6 +29,7 @@ import {
   SESSION_ALLOWANCE_STORAGE_KEY,
   SESSION_STORAGE_KEY,
   SILENT_OFFSCREEN_PATH,
+  SUPPORTED_METHODS,
   validateBrowserConnectRequest,
   VAULT_SESSION_STORAGE_KEY,
 } from '../extension/background.js';
@@ -1204,4 +1205,142 @@ test('resolveExtensionBuildEnv defaults --store builds to hosted wallet.lotus.ne
     env: {},
   });
   assert.equal(localEnv.VITE_VASE_HOSTED_PAYMENTS, undefined);
+});
+
+test('extension advertises, validates, and relays wallet_getFundingOutpoint end-to-end', async () => {
+  // 1. Both background SUPPORTED_METHODS and content.js advertise wallet_getFundingOutpoint
+  assert.ok(
+    SUPPORTED_METHODS.includes('wallet_getFundingOutpoint'),
+    'background SUPPORTED_METHODS must include wallet_getFundingOutpoint',
+  );
+  const contentSource = await readFile(
+    resolve(import.meta.dirname, '../extension/content.js'),
+    'utf8',
+  );
+  assert.ok(
+    contentSource.includes("'wallet_getFundingOutpoint'"),
+    'content.js SUPPORTED_METHODS must include wallet_getFundingOutpoint',
+  );
+
+  // 2. validateBrowserConnectRequest accepts valid wallet_getFundingOutpoint and rejects invalid ones
+  const validReq = {
+    protocol: PROTOCOL,
+    id: 'funding-1',
+    method: 'wallet_getFundingOutpoint',
+    caip2: LOTUS_MAINNET_CAIP2,
+    minAtoms: '1000000',
+  };
+  const validated = validateBrowserConnectRequest(validReq);
+  assert.equal(validated.method, 'wallet_getFundingOutpoint');
+  assert.equal(validated.caip2, LOTUS_MAINNET_CAIP2);
+  assert.equal(validated.minAtoms, 1000000n);
+  assert.throws(
+    () => validateBrowserConnectRequest({ ...validReq, caip2: 'not-a-caip2' }),
+    { code: 'invalid_request' },
+  );
+
+  // 3. Background controller accepts wallet_getFundingOutpoint over vase-browser-connect,
+  //    opens approval window with the requested chain hash, and relays the selected outpoint back.
+  const connectListeners = [];
+  const approvalUrls = [];
+  let createdWindows = 0;
+  const sessionState = {};
+  const makePort = (name, sender) => {
+    const msgListeners = [];
+    const discListeners = [];
+    const sent = [];
+    return {
+      name,
+      sender,
+      sent,
+      postMessage(m) { sent.push(m); },
+      disconnect() { discListeners.forEach((fn) => fn()); },
+      onMessage: { addListener(fn) { msgListeners.push(fn); } },
+      onDisconnect: { addListener(fn) { discListeners.push(fn); } },
+      emitMessage(m) { msgListeners.forEach((fn) => fn(m)); },
+    };
+  };
+  const api = {
+    runtime: {
+      id: 'vase-test-ext',
+      getURL: (p) => `chrome-extension://vase-test-ext/${p}`,
+      onConnect: { addListener(fn) { connectListeners.push(fn); } },
+      onMessage: { addListener() {} },
+    },
+    storage: {
+      local: { async get() { return {}; }, async set() {}, async remove() {} },
+      session: {
+        async get(k) { return typeof k === 'string' ? { [k]: sessionState[k] } : { ...sessionState }; },
+        async set(obj) { Object.assign(sessionState, obj); },
+        async remove(k) { delete sessionState[k]; },
+      },
+    },
+    windows: {
+      async create(opts) {
+        createdWindows += 1;
+        approvalUrls.push(opts.url);
+        return { id: 201, tabs: [{ id: 199, windowId: 201 }] };
+      },
+      async update() {},
+      async remove() {},
+      onRemoved: { addListener() {} },
+    },
+    alarms: { create() {}, onAlarm: { addListener() {} } },
+  };
+
+  createBackgroundController(api);
+
+  const pagePort = makePort('vase-browser-connect', {
+    id: 'vase-test-ext',
+    origin: 'https://xpi.win',
+    frameId: 0,
+    documentLifecycle: 'active',
+    tab: { id: 7 },
+  });
+  connectListeners[0](pagePort);
+  await new Promise((r) => setTimeout(r, 0));
+  pagePort.emitMessage({
+    type: 'handshake-init',
+    protocol: PROTOCOL,
+    origin: 'https://xpi.win',
+    isTopFrame: true,
+  });
+  assert.ok(
+    pagePort.sent[0]?.methods?.includes('wallet_getFundingOutpoint'),
+    'handshake-ack must include wallet_getFundingOutpoint',
+  );
+
+  pagePort.emitMessage({ type: 'request', request: validReq });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(createdWindows, 1);
+  assert.deepEqual(approvalUrls, [
+    `chrome-extension://vase-test-ext/index.html?extMode=approval#chains=${encodeURIComponent(LOTUS_MAINNET_CAIP2)}`,
+  ]);
+
+  const approvalPort = makePort('vase-approval', {
+    id: 'vase-test-ext',
+    frameId: 0,
+    tab: { id: 199, windowId: 201 },
+  });
+  connectListeners[0](approvalPort);
+  await new Promise((r) => setTimeout(r, 0));
+  approvalPort.emitMessage({
+    id: 'funding-1',
+    approved: true,
+    result: {
+      txid: 'ab'.repeat(32),
+      vout: 0,
+      valueAtoms: '25000000',
+    },
+  });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(pagePort.sent[1], {
+    protocol: PROTOCOL,
+    id: 'funding-1',
+    result: {
+      txid: 'ab'.repeat(32),
+      vout: 0,
+      valueAtoms: '25000000',
+    },
+  });
 });
