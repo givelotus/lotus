@@ -15,6 +15,7 @@ import {
   parsePairEntry,
   parseSendEntry,
   shouldInvalidateSendOnPageHide,
+  signDirectAuthRequest,
 } from '../src/entry-handoffs.js';
 
 const PAYMENT_CODE =
@@ -308,4 +309,51 @@ test('completeDirectAuthRequest surfaces 6-digit anti-relay verificationCode ret
   });
   assert.equal(malformed.status, 'approved');
   assert.equal(malformed.verificationCode, undefined);
+});
+
+test('direct /auth universal link with action=login+payout or payout normalizes action to login when signing', async () => {
+  const origin = 'https://xpi.win';
+  const callback = 'https://xpi.win/api/v1/auth/verify';
+  const nonce = '0123456789abcdef0123456789abcdef0123456789abcdef';
+  const state = 'auth_login_payout_123456';
+  const now = Date.now();
+  const universal = buildAuthUniversalLink({
+    action: 'login+payout',
+    origin,
+    callback,
+    nonce,
+    state,
+    chainId: 'lotus:mainnet',
+    responseMode: 'post',
+    now,
+  });
+  const loc = mockLocation(`https://wallet.lotus.net/auth${new URL(universal).search}`);
+  const entry = parseAuthEntry(loc, mockHistory(), { now });
+  assert.equal(entry.error, undefined);
+  assert.equal(entry.request.action, 'login+payout');
+
+  const seed = new Uint8Array(32).fill(11);
+  const directSigned = signDirectAuthRequest(entry.request, seed);
+  assert.equal(directSigned.action, 'login');
+  assert.equal(directSigned.origin, origin);
+  assert.equal(directSigned.nonce, nonce);
+  assert.equal(verifyAuthSignature(directSigned), true);
+
+  const payoutSigned = signDirectAuthRequest({ ...entry.request, action: 'payout' }, seed);
+  assert.equal(payoutSigned.action, 'login');
+  assert.equal(verifyAuthSignature(payoutSigned), true);
+
+  const posted = [];
+  const outcome = await completeDirectAuthRequest(entry.request, seed, {
+    approved: true,
+    fetchImpl: async (url, init) => {
+      posted.push({ url, method: init.method, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, async json() { return { ok: true }; } };
+    },
+  });
+  assert.equal(outcome.status, 'approved');
+  assert.equal(posted.length, 1);
+  assert.equal(posted[0].body.status, 'ok');
+  assert.equal(posted[0].body.result.action, 'login');
+  assert.equal(verifyAuthSignature(posted[0].body.result), true);
 });

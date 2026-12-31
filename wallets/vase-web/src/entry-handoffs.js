@@ -192,15 +192,24 @@ export function buildDirectAuthCallbackUrl(authRequest, outcome) {
 /**
  * Sign a direct `/auth` universal link challenge using the wallet seed's
  * SLIP-0013/BIP-340 identity key for `authRequest.origin`.
+ *
+ * `@givelotus/browser-connect`'s `signAuthChallenge()` only accepts base
+ * identity actions (`'login' | 'signup' | 'link'`), while universal links can
+ * request `'login+payout'` or `'payout'`. Normalize payout-bearing actions to
+ * `'login'` when signing the identity challenge.
  */
 export function signDirectAuthRequest(authRequest, seed) {
+  const action =
+    authRequest.action === 'login+payout' || authRequest.action === 'payout'
+      ? 'login'
+      : authRequest.action;
   return signAuthChallenge({
     seed,
     origin: authRequest.origin,
     nonce: authRequest.nonce,
     issuedAt: authRequest.issuedAt,
     expiresAt: authRequest.expiresAt,
-    action: authRequest.action,
+    action,
     index: 0,
   });
 }
