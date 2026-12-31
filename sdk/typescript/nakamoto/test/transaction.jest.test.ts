@@ -86,6 +86,7 @@ function hashed(
     amount?: bigint
     spent?: readonly SpentOutput[]
     commitUtxos?: boolean
+    tokenPrefix?: Uint8Array
     executedScriptHash?: Uint8Array
     replayProtection?: boolean
   } = {},
@@ -110,6 +111,7 @@ function digest(
     amount?: bigint
     spent?: readonly SpentOutput[]
     commitUtxos?: boolean
+    tokenPrefix?: Uint8Array
     executedScriptHash?: Uint8Array
     replayProtection?: boolean
   } = {},
@@ -520,6 +522,39 @@ describe('sighash', () => {
         amount,
         spent,
         commitUtxos: true,
+      }),
+    ).toEqual({ ok: false, error: { code: 'sighash-utxos' } })
+  })
+
+  test('a CashToken of the spent coin is in the BCH digest, right before the script', () => {
+    const raw = fromHex(BIP143_UNSIGNED)
+    const tx = mustTx(raw, BCH_MAINNET)
+    const scriptCode = fromHex('51')
+    const tokenPrefix = fromHex(`ef${'ab'.repeat(32)}1064`)
+    const hashType = SIGHASH_ALL | SIGHASH_FORKID
+    const options = { scriptCode, amount: 1n, tokenPrefix }
+    const hash = (bytes: Uint8Array) => sha256(sha256(bytes))
+    // One input and one output: the outpoint is at 5, the sequence at 42.
+    const preimage = concatBytes([
+      raw.subarray(0, 4),
+      hash(raw.subarray(5, 41)),
+      hash(raw.subarray(42, 46)),
+      raw.subarray(5, 41),
+      tokenPrefix,
+      Uint8Array.of(1, 0x51),
+      fromHex('0100000000000000'),
+      raw.subarray(42, 46),
+      hash(raw.subarray(47, -4)),
+      raw.subarray(-4),
+      fromHex('41000000'),
+    ])
+    expect(digest(tx, 0, BCH_MAINNET, hashType, 'forkid', options)).toBe(
+      display(hash(preimage)),
+    )
+    expect(
+      sighash(tx, 0, XEC_MAINNET, hashType, {
+        algorithm: 'forkid',
+        ...options,
       }),
     ).toEqual({ ok: false, error: { code: 'sighash-utxos' } })
   })

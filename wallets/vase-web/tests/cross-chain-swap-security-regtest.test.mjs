@@ -10,6 +10,7 @@
 //
 // Runs against real regtest `lotusd` (with Chronik) and real regtest `bitcoind`
 // (Docker `lncm/bitcoind:v27.0`) behind an ephemeral-port Esplora HTTP server.
+// The tests of coins with a CashToken need a real Bitcoin Cash node (Docker `zquestz/bitcoin-cash-node`).
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -26,7 +27,7 @@ import { ChronikClient } from '@givelotus/chronik-client';
 import { BROWSER_CONNECT_PROTOCOL } from '@givelotus/browser-connect';
 import { finalizeTransactionCall, prepareTransactionCall } from '@givelotus/compiler/transaction-runtime';
 import {
-  BTC_REGTEST, DOGE_TESTNET, SIGHASH_ALL, decodeAddress, encodeAddress, internalHashFromBytes, lockingScript,
+  BCH_REGTEST, BTC_REGTEST, DOGE_TESTNET, SIGHASH_ALL, SIGHASH_FORKID, decodeAddress, encodeAddress, internalHashFromBytes, lockingScript,
   privateKeyFromSecretBytes, serializeTransaction, sighash, signEcdsa,
 } from '@givelotus/nakamoto';
 import { LOTUS_NO_LOCK, LOTUS_SEQUENCE_FINAL, encodeLotusRawAddress, encodeLotusTransaction } from '@givelotus/nakamoto/lotus';
@@ -63,6 +64,7 @@ const LOTUSD_CANDIDATES = [
 ].filter(Boolean);
 const LOTUSD_BIN = LOTUSD_CANDIDATES.find((p) => existsSync(p)) || '';
 const BITCOIND_IMAGE = process.env.BITCOIND_IMAGE || 'lncm/bitcoind:v27.0';
+const BCHN_IMAGE = process.env.BCHN_IMAGE || 'zquestz/bitcoin-cash-node:29.2.0@sha256:f3109c7e75e5f15fd840b3fd21aa99e32f12d7753c3fefc93e19ed9e164e8d1e';
 
 function freePort() {
   return new Promise((res, rej) => {
@@ -958,27 +960,71 @@ async function startEndlessBlockbook() {
   return { url: `http://127.0.0.1:${srv.address().port}`, stop: () => { srv.closeAllConnections(); srv.close(); } };
 }
 /**
- * Chronik, as Vase reads Bitcoin Cash and eCash, in front of the regtest bitcoind. Its transaction
- * has no raw bytes in it: those are at /raw-tx/<txid>.
+ * Chronik, as Vase reads Bitcoin Cash and eCash, in front of a regtest node. Its transaction has no raw bytes in it:
+ * those are at /raw-tx/<txid>. `tokens` are the coins `txid:vout` that hold a token. Chronik sends no transaction that
+ * burns one, unless `skipTokenChecks` is set (chronik-indexer/src/query/broadcast.rs of Bitcoin ABC).
  */
-async function startChronik(btc) {
-  const spends = new Map();
-  const index = (tx) => tx.vin.forEach((i) => i.txid && spends.set(`${i.txid}:${i.vout}`, tx.txid));
-  const srv = http.createServer(async (req, res) => {
-    const out = (status, value) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(value)); };
-    const [, kind, txid] = /^\/(tx|raw-tx)\/([0-9a-f]{64})$/.exec(req.url) ?? [];
-    const tx = txid && (await btc.rpc('getrawtransaction', [txid, true]).catch(() => null));
-    if (!tx) return out(404, { msg: `404: ${req.url} not found` });
-    if (kind === 'raw-tx') return out(200, { rawTx: tx.hex });
-    for (let h = await btc.rpc('getblockcount'), i = 0; i < 10; i += 1) (await btc.rpc('getblock', [await btc.rpc('getblockhash', [h - i]), 2])).tx.forEach(index);
-    return out(200, {
-      txid,
-      outputs: tx.vout.map((o) => ({ sats: String(Math.round(o.value * 1e8)), outputScript: o.scriptPubKey.hex, ...(spends.has(`${txid}:${o.n}`) ? { spentBy: { txid: spends.get(`${txid}:${o.n}`), outIdx: 0 } } : {}) })),
-      ...(tx.blockhash ? { block: { height: (await btc.rpc('getblockheader', [tx.blockhash])).height, hash: tx.blockhash } } : {}),
+async function startChronik({ rpc }) {
+  const tokens = new Set();
+  const mined = new Map();
+  let next = 1;
+  const readChain = async () => {
+    for (const tip = await rpc('getblockcount'); next <= tip; next += 1) {
+      const { tx: txs, height, hash } = await rpc('getblock', [await rpc('getblockhash', [next]), 2]);
+      for (const tx of txs) mined.set(tx.txid, { ...tx, block: { height, hash } });
+    }
+    const all = new Map(mined);
+    for (const id of await rpc('getrawmempool')) all.set(id, await rpc('getrawtransaction', [id, true]));
+    const spends = new Map([...all.values()].flatMap((tx) => tx.vin.map((i) => [`${i.txid}:${i.vout}`, tx.txid])));
+    return { all, spends };
+  };
+  const outputOf = (tx, o) => ({ sats: String(Math.round(o.value * 1e8)), outputScript: o.scriptPubKey.hex, ...(tokens.has(`${tx.txid}:${o.n}`) ? { token: { tokenId: 'aa'.repeat(32), atoms: '1234' } } : {}) });
+  const scripts = { p2pkh: (hash) => `76a914${hash}88ac`, p2sh: (hash) => `a914${hash}87`, p2wpkh: (hash) => `0014${hash}`, p2wsh: (hash) => `0020${hash}` };
+  const answer = async (method, url, body) => {
+    const { pathname, searchParams } = new URL(url, 'http://x');
+    const [, kind, id, hash, list] = pathname.split('/');
+    if (kind === 'blockchain-info') return { tipHeight: await rpc('getblockcount') };
+    if (kind === 'block') {
+      const { height, time, mediantime } = await rpc('getblockheader', [await rpc('getblockhash', [Number(id)])]);
+      return { blockInfo: { height, timestamp: time, medianTime: mediantime } };
+    }
+    if (kind === 'broadcast-tx' && method === 'POST') {
+      const { rawTx, skipTokenChecks } = JSON.parse(body);
+      const tx = await rpc('decoderawtransaction', [rawTx]);
+      if (!skipTokenChecks && tx.vin.some((i) => tokens.has(`${i.txid}:${i.vout}`))) throw new Error(`Tx ${tx.txid} failed token checks: Unexpected burn: Burns 1234 atoms.`);
+      return { txid: await rpc('sendrawtransaction', [rawTx]) };
+    }
+    const { all, spends } = await readChain();
+    const view = (tx) => ({
+      txid: tx.txid,
+      inputs: tx.vin.filter((i) => i.txid).map((i) => ({ prevOut: { txid: i.txid, outIdx: i.vout } })),
+      outputs: tx.vout.map((o) => ({ ...outputOf(tx, o), ...(spends.has(`${tx.txid}:${o.n}`) ? { spentBy: { txid: spends.get(`${tx.txid}:${o.n}`), outIdx: 0 } } : {}) })),
+      ...(tx.block ? { block: tx.block } : {}),
     });
+    if (kind === 'tx' && all.has(id)) return view(all.get(id));
+    if (kind === 'raw-tx' && all.has(id)) return { rawTx: await rpc('getrawtransaction', [id]) };
+    if (kind !== 'script') return null;
+    const script = scripts[id](hash);
+    const txs = [...all.values()].filter((tx) => tx.vout.some((o) => o.scriptPubKey.hex === script)
+      || tx.vin.some((i) => all.get(i.txid)?.vout[i.vout].scriptPubKey.hex === script));
+    if (list === 'history') {
+      const [page, size] = [searchParams.get('page'), searchParams.get('page_size')].map(Number);
+      return { txs: txs.slice(page * size, (page + 1) * size).map(view), numPages: Math.ceil(txs.length / size) };
+    }
+    return { utxos: txs.flatMap((tx) => tx.vout.filter((o) => o.scriptPubKey.hex === script && !spends.has(`${tx.txid}:${o.n}`))
+      .map((o) => ({ ...outputOf(tx, o), outpoint: { txid: tx.txid, outIdx: o.n }, blockHeight: tx.block?.height ?? -1 }))) };
+  };
+  const srv = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    let status = 200;
+    const value = await answer(req.method, req.url, Buffer.concat(chunks).toString()).catch((err) => { status = 400; return { msg: `400: ${err.message}` }; });
+    if (value === null) status = 404;
+    res.writeHead(status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify(value ?? { msg: `404: ${req.url} not found` }));
   });
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  return { url: `http://127.0.0.1:${srv.address().port}`, stop: () => { srv.closeAllConnections(); srv.close(); } };
+  return { url: `http://127.0.0.1:${srv.address().port}`, tokens, stop: () => { srv.closeAllConnections(); srv.close(); } };
 }
 const DAY = 86_400;
 
@@ -8065,3 +8111,235 @@ swapTest('A3b: after a reorg puts the claim of the other side in the place of an
   await btc.mine(1);
   assert.equal(await bUnspent(x.btcLock), true);
 }, FULL_RBF);
+
+/** A coin that pays `address` and holds an eCash token. `chronik` knows the token, and the regtest node does not. */
+async function payWithToken({ btc }, chronik, address, amount) {
+  const txid = await btc.rpc('sendtoaddress', [address, amount], 'miner');
+  const vout = (await btc.rpc('getrawtransaction', [txid, true])).vout.find((o) => o.scriptPubKey.address === address).n;
+  chronik.tokens.add(`${txid}:${vout}`);
+  await btc.mine(6);
+  return { txid, vout, lockId: `${txid}:${vout}` };
+}
+
+/** A test with everybody on a chain that Vase reads through Chronik, like eCash. The coins are those of the regtest Bitcoin node. */
+const chronikTest = (name, run, options) => swapTest(name, async (env) => {
+  const chronik = await startChronik(env.btc);
+  for (const person of [env.A, env.V]) {
+    const { common } = person;
+    person.common = () => ({
+      ...common(), endpoints: { bitcoin: { regtest: chronik.url } },
+      createClient: (options) => env.U.createForeignChainClient({ ...options, adapter: 'chronik' }),
+    });
+  }
+  try {
+    await run(env, chronik);
+  } finally {
+    chronik.stop();
+  }
+}, options);
+
+chronikTest('A3b: a token in the lock of the other side never stops our claim (eCash)', async (env, chronik) => {
+  const { A, V, now, prep, lockT, cp, lMined, mineL, rawLotusSpend, secretOf, bUnspent } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+
+  // The other side starts, and the coin of their lock holds a token.
+  const x = await prep(A, 'bitcoin');
+  const theirs = await payWithToken(env, chronik, btcHtlc(env, x.hashLockHex, A, V, TA).address, 0.001);
+  await V.wallet.sync();
+  const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(x.swapId, 'lotus', x.hashLockHex, 1_000_000, TB, A.xpi), counterparty: cp('bitcoin', x.hashLockHex, 100_000, TA, A.btc, V.btc, theirs.lockId) }));
+  assert.equal(await lMined(ours.txid), true);
+  await rawLotusSpend(A, cp('lotus', x.hashLockHex, 1_000_000, TB, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(A, x.swapId).preimageHex);
+  await mineL(1);
+  const { errors } = await V.auto();
+  const claim = V.rec(x.swapId).pendingClaimTxid;
+  if (claim) {
+    for (let i = 0; i < 5; i += 1) { await env.btc.mineOnly([]); await V.auto(); }
+    assert.notEqual(V.rec(x.swapId).pendingClaimTxid, claim, 'A3b token in their lock: five blocks came without our claim, and it still pays the same');
+  }
+  await env.btc.mine(1);
+  assert.equal(await bUnspent(theirs.txid, theirs.vout), false, `A3b token in their lock: they have our XPI, and our claim never goes out: ${J(errors)}`);
+  await V.auto();
+  assert.equal(V.rec(x.swapId).state, 'claimed');
+
+  // The user starts, and the other side answers with such a coin.
+  const y = await prep(V, 'bitcoin');
+  await V.wallet.sync();
+  const first = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(y.swapId, 'lotus', y.hashLockHex, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoin' }));
+  assert.equal(await lMined(first.txid), true);
+  await mineL(8);
+  const answer = await payWithToken(env, chronik, btcHtlc(env, y.hashLockHex, A, V, TB).address, 0.001);
+  accepted(await V.call('lotus_htlcClaim', { swapId: y.swapId, chain: 'bitcoin', hashLockHex: y.hashLockHex, counterparty: cp('bitcoin', y.hashLockHex, 100_000, TB, A.btc, V.btc, answer.lockId) }));
+  await env.btc.mine(1);
+  assert.equal(await bUnspent(answer.txid, answer.vout), false);
+}, FULL_RBF);
+
+chronikTest('A3a: a coin with a token at the address of our lock or of the user never stops a lock or a refund (eCash)', async (env, chronik) => {
+  const { A, V, S, btc, warp, bUnspent } = env;
+  const gift = await payWithToken(env, chronik, V.btcAddr, 0.02);
+  const x = await lockBothSides(env, { chain: 'bitcoin', amount: 100_000, thiefKey: A.btc, victimKey: V.btc, depth: 6 })
+    .catch((err) => assert.fail(`A3a token of the user: the lock is not sent: ${err.message}`));
+  assert.equal(await bUnspent(gift.txid, gift.vout), true, 'A3a token of the user: the lock spent it');
+
+  // Our lock is there under another txid, and the coin with the token is listed first.
+  const coin = await payWithToken(env, chronik, btcHtlc(env, x.H, V, A, x.TB).address, 0.001);
+  S.updateSwapState(x.swapId, 'responder_locked', { lockTxid: 'ab'.repeat(32), lockId: `${'ab'.repeat(32)}:0` }, { storage: V.storage });
+  await warp(x.TB + 60);
+  const errors = [];
+  for (let i = 0; i < 3; i += 1) {
+    errors.push(...(await V.auto()).errors);
+    await btc.mine(1);
+  }
+  assert.deepEqual([await bUnspent(x.lock.txid), await bUnspent(coin.txid, coin.vout)], [false, false], `A3a token at our lock: a refund never goes out: ${J(errors)}`);
+  await V.auto();
+  assert.equal(V.rec(x.swapId).state, 'refunded');
+});
+
+/** A real Bitcoin Cash node behind Chronik. The other side has some coins, and the user has coins of half that size. */
+async function startBitcoinCash(env) {
+  const { A, V, EP, now, warp } = env;
+  const port = await freePort();
+  const name = `vase-l2-bch-${process.pid}-${Date.now()}`;
+  const auth = Buffer.from('regtest:regtest').toString('base64');
+  const rpc = async (method, params = []) => {
+    const res = await fetch(`http://127.0.0.1:${port}/`, {
+      method: 'POST', headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '1.0', id: method, method, params }), signal: AbortSignal.timeout(30_000),
+    });
+    const { error, result } = await res.json();
+    if (error) throw new Error(`Bitcoin Cash ${method}: ${error.message}`);
+    return result;
+  };
+  const stop = () => execFileSync('docker', ['rm', '-f', '-v', name], { stdio: 'ignore', timeout: 15_000 });
+  try {
+    execFileSync('docker', ['pull', '-q', BCHN_IMAGE], { stdio: 'pipe', timeout: 120_000 });
+    execFileSync('docker', [
+      'run', '-d', '--name', name, '-p', `127.0.0.1:${port}:18443`, '--entrypoint', 'bitcoind', BCHN_IMAGE,
+      '-regtest', '-server', '-txindex=1', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0', '-rpcuser=regtest', '-rpcpassword=regtest',
+      '-upgrade2027activationtime=4000000000', // a node of 2026 stops its RPC in May 2027
+    ], { stdio: 'pipe', timeout: 30_000 });
+    for (let i = 0; i < 150 && !(await rpc('getblockcount').then(() => true, () => false)); i += 1) await delay(200);
+    await rpc('setmocktime', [await now()]);
+    for (const person of [A, V]) {
+      const [account] = (await person.call('lotus_getMultiChainAccounts', { chains: ['bitcoincash'] })).result.accounts;
+      person.bch = account.publicKeyHex;
+      person.bchAddr = account.address;
+    }
+    const nobody = valueOf(encodeAddress({ kind: 'p2pkh', hash: new Uint8Array(20).fill(7) }, BCH_REGTEST, 'cashaddr'));
+    const mine = (blocks, address = nobody) => rpc('generatetoaddress', [blocks, address]);
+    const coins = (await Promise.all((await mine(5, A.bchAddr)).map((hash) => rpc('getblock', [hash])))).map(({ tx }) => tx[0]);
+    await mine(150);
+    await mine(5, V.bchAddr);
+    await mine(101);
+    const chronik = await startChronik({ rpc });
+    EP.bitcoincash = { regtest: chronik.url };
+    return {
+      rpc, mine, coins,
+      isUnspent: async (txid) => Boolean(await rpc('gettxout', [txid, 0, false])),
+      warp: async (time) => {
+        await warp(time);
+        await rpc('setmocktime', [time + 1]);
+        await mine(11);
+      },
+      stop: () => { chronik.stop(); stop(); },
+    };
+  } catch (err) {
+    stop();
+    throw err;
+  }
+}
+
+const bchScriptOf = (address) => lockingScript(valueOf(decodeAddress(address, BCH_REGTEST)).destination);
+const ONE_BCH_COIN = 5_000_000_000n;
+
+/** The other side pays `sats` to `address`, mined, in a coin that also holds the CashToken `kind`: what comes after its id. */
+async function payWithCashToken({ A, key }, bch, address, sats, kind) {
+  const from = internalHashFromBytes(fromHex(bch.coins.pop()).reverse());
+  const secret = key(A, 'bitcoincash').secretKey;
+  const own = bchScriptOf(A.bchAddr);
+  const input = { prevout: { txid: valueOf(from), vout: 0 }, scriptSig: new Uint8Array(0), sequence: 0xffffffff };
+  const tx = { version: 2, locktime: 0, inputs: [input], outputs: [
+    { value: BigInt(sats), scriptPubKey: Uint8Array.from([0xef, ...valueOf(from), ...fromHex(kind), ...bchScriptOf(address)]) },
+    { value: ONE_BCH_COIN - BigInt(sats) - 1_000n, scriptPubKey: own },
+  ] };
+  const type = SIGHASH_ALL | SIGHASH_FORKID;
+  const digest = valueOf(sighash(tx, 0, BCH_REGTEST, type, { algorithm: 'forkid', scriptCode: own, amount: ONE_BCH_COIN }));
+  const sig = valueOf(signEcdsa(valueOf(privateKeyFromSecretBytes(secret, true)), digest));
+  const scriptSig = Uint8Array.from([sig.length + 1, ...sig, type, 33, ...secp256k1.getPublicKey(secret, true)]);
+  const txid = await bch.rpc('sendrawtransaction', [Buffer.from(valueOf(serializeTransaction({ ...tx, inputs: [{ ...input, scriptSig }] }, BCH_REGTEST))).toString('hex')]);
+  await bch.mine(20);
+  assert.ok((await bch.rpc('getrawtransaction', [txid, true])).vout[0].tokenData, 'precondition: the node sees the token');
+  return txid;
+}
+const bchHtlc = ({ U }, H, from, to, refundTimeUnix) => U.deriveHtlcContract({
+  chain: 'bitcoincash', network: 'regtest', hashLockHex: H, recipientPubkeyHex: to.bch, senderPubkeyHex: from.bch, refundTimeUnix,
+});
+const CASH_TOKENS = [['an amount of a token', '1064'], ['an NFT with data', '6203010203'], ['an NFT and an amount', '7101fffd2c01']];
+
+const bchTest = (name, run) => swapTest(name, async (env) => {
+  const bch = await startBitcoinCash(env);
+  try {
+    await run(env, bch);
+  } finally {
+    bch.stop();
+  }
+});
+
+bchTest('A3b: a CashToken in the lock of the other side never stops our claim (Bitcoin Cash)', async (env, bch) => {
+  const { A, V, now, prep, lockT, cp, lMined, mineL, rawLotusSpend, secretOf } = env;
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  for (const [what, kind] of CASH_TOKENS) {
+    const { swapId, hashLockHex: H } = await prep(A, 'bitcoincash');
+    const theirs = await payWithCashToken(env, bch, bchHtlc(env, H, A, V, TA).address, 100_000, kind);
+    await V.wallet.sync();
+    const ours = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TB, A.xpi), counterparty: cp('bitcoincash', H, 100_000, TA, A.bch, V.bch, `${theirs}:0`) }));
+    assert.equal(await lMined(ours.txid), true);
+    await rawLotusSpend(A, cp('lotus', H, 1_000_000, TB, V.xpi, A.xpi), ours.txid, 1_000_000, 'claim', secretOf(A, swapId).preimageHex);
+    await mineL(1);
+    const { errors } = await V.auto();
+    await bch.mine(1);
+    assert.equal(await bch.isUnspent(theirs), false, `A3b CashToken in their lock (${what}): they have our XPI, and our claim is never valid: ${J(errors)}`);
+    await V.auto();
+    assert.equal(V.rec(swapId).state, 'claimed');
+  }
+
+  // The user starts, and the other side answers with such a coin.
+  const { swapId, hashLockHex: H } = await prep(V, 'bitcoincash');
+  await V.wallet.sync();
+  const first = accepted(await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, A.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoincash' }));
+  assert.equal(await lMined(first.txid), true);
+  await mineL(8);
+  const answer = await payWithCashToken(env, bch, bchHtlc(env, H, A, V, TB).address, 100_000, '1064');
+  accepted(await V.call('lotus_htlcClaim', { swapId, chain: 'bitcoincash', hashLockHex: H, counterparty: cp('bitcoincash', H, 100_000, TB, A.bch, V.bch, `${answer}:0`) }));
+  await bch.mine(1);
+  assert.equal(await bch.isUnspent(answer), false);
+});
+
+bchTest('A3a: a coin with a CashToken at the address of our lock or of the user never stops a lock or a refund (Bitcoin Cash)', async (env, bch) => {
+  const { A, V, S, now, prep, lockT, cp, lMined, mineL } = env;
+  // The biggest coin of the user holds a token.
+  const gift = await payWithCashToken(env, bch, V.bchAddr, 4_000_000_000, '1064');
+  const TA = (await now()) + 6 * DAY;
+  const TB = TA - 3 * DAY;
+  const { swapId, hashLockHex: H } = await prep(A, 'lotus');
+  await A.wallet.sync();
+  const theirs = accepted(await A.call('lotus_htlcCreateLock', { ...lockT(swapId, 'lotus', H, 1_000_000, TA, V.xpi), responderRefundTimeUnix: TB, responderChain: 'bitcoincash' }));
+  assert.equal(await lMined(theirs.txid), true);
+  await mineL(8);
+  const ours = await V.call('lotus_htlcCreateLock', { ...lockT(swapId, 'bitcoincash', H, 100_000, TB, A.bch), counterparty: cp('lotus', H, 1_000_000, TA, A.xpi, V.xpi, theirs.lockId) });
+  assert.ok(ours.result, `A3a CashToken of the user: the lock spends it and is not valid: ${errOf(ours)}`);
+  await bch.mine(1);
+  assert.equal(await bch.isUnspent(gift), true);
+
+  // Our lock is there under another txid, and a coin with a token is there too.
+  const coin = await payWithCashToken(env, bch, bchHtlc(env, H, V, A, TB).address, 100_000, '6203010203');
+  S.updateSwapState(swapId, 'responder_locked', { lockTxid: 'ab'.repeat(32), lockId: `${'ab'.repeat(32)}:0` }, { storage: V.storage });
+  await bch.warp(TB + 60);
+  const errors = [];
+  for (let i = 0; i < 3; i += 1) {
+    errors.push(...(await V.auto()).errors);
+    await bch.mine(1);
+  }
+  assert.deepEqual([await bch.isUnspent(ours.result.txid), await bch.isUnspent(coin)], [false, false], `A3a CashToken at our lock: a refund is never valid: ${J(errors)}`);
+});

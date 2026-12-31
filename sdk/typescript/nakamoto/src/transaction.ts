@@ -98,6 +98,12 @@ export interface SighashOptions {
    * matching SCRIPT_ENABLE_TOKENS. XEC has no such insertion.
    */
   readonly commitUtxos?: boolean
+  /**
+   * Bitcoin Cash only: the CashToken of the spent coin as its output has it in
+   * front of the script, from the 0xef byte on. The signature commits to it,
+   * so without it no spend of such a coin is valid.
+   */
+  readonly tokenPrefix?: Uint8Array
   /** Full annex item, including the 0x50 prefix. BIP341 only. */
   readonly annex?: Uint8Array
   /** Presence selects BIP341 ext_flag 1 and appends the BIP342 extension. */
@@ -692,6 +698,7 @@ function sighashBip143(
   amount: bigint,
   spent: readonly SpentOutput[] | undefined,
   commitUtxos: boolean,
+  tokenPrefix: Uint8Array | undefined,
   replayProtection: boolean,
 ): TxResult<InternalHash> {
   const input = tx.inputs[inputIndex]
@@ -754,6 +761,7 @@ function sighashBip143(
   if (utxoHash !== null) writer.write(utxoHash)
   writer.write(hashSequence)
   writer.write(prevout)
+  if (tokenPrefix !== undefined) writer.write(tokenPrefix)
   writeScript(writer, scriptCode)
   if (!writeU64(writer, amount)) return fail('sighash-amount')
   if (!writeU32(writer, input.sequence)) return fail('tx-range')
@@ -1166,7 +1174,7 @@ export function sighash(
   }
   if (options.algorithm === 'bip143' || options.algorithm === 'forkid') {
     if (
-      options.commitUtxos === true &&
+      (options.commitUtxos === true || options.tokenPrefix !== undefined) &&
       !(chain.sighash.kind === 'forkid' && chain.sighash.commitUtxos)
     ) {
       return fail('sighash-utxos')
@@ -1184,6 +1192,7 @@ export function sighash(
       amount.value,
       options.spent,
       options.commitUtxos === true,
+      options.tokenPrefix,
       options.replayProtection === true,
     )
   }

@@ -58,6 +58,10 @@ import { DEFAULT_FOREIGN_ENDPOINTS } from './foreign-endpoints.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
+/** What an output of Bitcoin Cash with a CashToken starts with, before the token and then the script. */
+const CASH_TOKEN_PREFIX = 0xef;
+/** The script of every lock there. */
+const P2SH_SCRIPT_BYTES = 23;
 const OP_PUSHDATA1 = 0x4c;
 const OP_PUSHDATA2 = 0x4d;
 const OP_1 = 0x51;
@@ -547,6 +551,7 @@ export function buildAndSignHtlcClaimTx({
     algorithm: spec.algorithm,
     scriptCode: scriptBytes,
     amount: valueSats,
+    tokenPrefix: utxo.tokenPrefix, // see `withToken`
   });
   if (!digestRes.ok) {
     throw new Error(`Failed to compute HTLC claim sighash: ${digestRes.error.code}`);
@@ -658,6 +663,7 @@ export function buildAndSignHtlcRefundTx({
     algorithm: spec.algorithm,
     scriptCode: scriptBytes,
     amount: valueSats,
+    tokenPrefix: utxo.tokenPrefix, // see `withToken`
   });
   if (!digestRes.ok) {
     throw new Error(`Failed to compute HTLC refund sighash: ${digestRes.error.code}`);
@@ -1753,6 +1759,7 @@ function normalizeUtxoList(rawList) {
         valueSats: valueSats.toString(),
         confirmed,
         blockHeight: Number.isFinite(blockHeight) ? blockHeight : 0,
+        ...(u.token ? { hasToken: true } : {}),
         ...(explicitConfirmations !== null ? { confirmations: explicitConfirmations } : {}),
       };
     })
@@ -1924,7 +1931,11 @@ export function createForeignChainClient({
     throw new Error(`Unsupported foreign chain adapter: ${mode}`);
   }
 
-  async function broadcastTx(rawTxHex) {
+  /**
+   * `mayBurnToken`: for a claim or refund of a lock. Whoever sends coins to a lock can put a token in the same output,
+   * and Chronik sends no transaction that burns a token, unless it is told to. A lock of the user keeps that check.
+   */
+  async function broadcastTx(rawTxHex, { mayBurnToken = false } = {}) {
     if (typeof rawTxHex !== 'string' || !/^[0-9a-fA-F]+$/.test(rawTxHex) || rawTxHex.length % 2 !== 0) {
       throw new TypeError('rawTxHex must be an even-length hex string.');
     }
@@ -1943,7 +1954,7 @@ export function createForeignChainClient({
       const res = await request('/broadcast-tx', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ rawTx: rawTxHex }),
+        body: JSON.stringify({ rawTx: rawTxHex, ...(mayBurnToken ? { skipTokenChecks: true } : {}) }),
       });
       const data = await readResponseJson(res);
       const txid = String(data?.txid ?? '').trim().toLowerCase();
@@ -2037,6 +2048,18 @@ export function createForeignChainClient({
     const { ok, value: tx } = parseTransaction(raw, info.descriptor);
     if (!ok) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
     return { raw, tx };
+  }
+
+  /**
+   * This coin with the CashToken that is in the same output, when it has one (`tokenPrefix`). On Bitcoin Cash the
+   * signature of whoever spends the coin covers it too. Without an answer of the server it is the coin alone: nearly
+   * no coin has a token, and a claim or refund cannot wait.
+   */
+  async function withToken(utxo) {
+    if (info.chain !== 'bitcoincash') return utxo;
+    const script = await readTx(utxo.txid).then(({ tx }) => tx.outputs[utxo.vout]?.scriptPubKey, () => null);
+    if (script?.[0] !== CASH_TOKEN_PREFIX) return utxo;
+    return { ...utxo, hasToken: true, tokenPrefix: script.slice(0, -P2SH_SCRIPT_BYTES) };
   }
 
   /** This transaction while no block has it, and the coins `txid:vout` that it spends. Null when it is mined or unknown. */
@@ -2145,7 +2168,7 @@ export function createForeignChainClient({
           const outScript = String(out.scriptpubkey ?? out.outputScript ?? out.hex ?? '').toLowerCase();
           if (outScript ? outScript !== script : !out.addresses?.includes(address)) return;
           const [coin] = normalizeUtxoList([{
-            txid: tx.txid, vout, value: out.value ?? out.sats, blockHeight, confirmed: Boolean(tx.status?.confirmed) || blockHeight > 0,
+            txid: tx.txid, vout, value: out.value ?? out.sats, token: out.token, blockHeight, confirmed: Boolean(tx.status?.confirmed) || blockHeight > 0,
           }]);
           if (coin) found.set(`${coin.txid}:${vout}`, coin);
         });
@@ -2179,12 +2202,16 @@ export function createForeignChainClient({
     return [...found].map(([id, coin]) => ({ ...coin, spent: spent.has(id) }));
   }
 
-  /** The coins at `address` to pay `amountSats` from. When the list of the server is too short, the history has the rest. */
+  /**
+   * The coins at `address` to pay `amountSats` from. When the list of the server is too short, the history has the rest.
+   * A coin with a token is not one of them: the lock would burn the token of the user, or no server would send it.
+   */
   async function getFundingUtxos(address, amountSats) {
     const need = BigInt(amountSats) + info.maxFeeSats;
     const sumOf = (coins) => coins.reduce((sum, u) => sum + BigInt(u.valueSats), 0n);
     let listError = null;
-    const utxos = await getUtxos(address).catch((err) => {
+    const withoutToken = async (coins) => (await Promise.all(coins.map(withToken))).filter((u) => !u.hasToken);
+    const utxos = await getUtxos(address).then(withoutToken).catch((err) => {
       listError = err;
       return [];
     });
@@ -2201,7 +2228,7 @@ export function createForeignChainClient({
     for (const coin of more) {
       if (sumOf(utxos) >= need) break;
       // The history shows only some of what waits in the mempool, so also only some of what spends a coin.
-      if (!(await watchOutpointSpend(coin)).spent) utxos.push(coin);
+      if (!(await watchOutpointSpend(coin)).spent) utxos.push(...(await withoutToken([coin])));
     }
     return utxos;
   }
@@ -2757,6 +2784,7 @@ export function createForeignChainClient({
     getFeeRate,
     getUtxos,
     getFundingUtxos,
+    withToken,
     readWaitingTx,
     feeOf,
     followOwnCoin,

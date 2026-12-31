@@ -904,6 +904,7 @@ async function prepareHtlcRefund({
   const amountAtoms = BigInt(lockCheck.utxo.valueSats);
   // Wallet-derived refund address ONLY (NEVER page-supplied `params.refundAddress`).
   const destinationAddress = localKey.address;
+  const utxo = await client.withToken(lockCheck.utxo);
   return {
     chain,
     swapId,
@@ -921,7 +922,7 @@ async function prepareHtlcRefund({
     sign: ({ feeSats }) => buildAndSignHtlcRefundTx({
       chain,
       network: walletNetwork,
-      utxo: lockCheck.utxo,
+      utxo,
       htlcScript: htlc.redeemScript,
       refundTimeUnix,
       senderSecretKey: localKey.secretKey,
@@ -1282,7 +1283,7 @@ async function raiseWaitingFee({ client, swapId, txid, feeAt, sign, takenFrom = 
       fee,
       send: async (plan) => {
         const signed = sign(plan);
-        await client.broadcastTx(signed.rawTxHex);
+        await client.broadcastTx(signed.rawTxHex, { mayBurnToken: true });
         return signed.txid;
       },
       isTooLow: isOutbid,
@@ -1419,7 +1420,7 @@ async function executeHtlcRefund(
       const signed = prepared.sign(fee);
       txid = signed.txid;
       if (shouldBroadcast) {
-        await prepared.client.broadcastTx(signed.rawTxHex);
+        await prepared.client.broadcastTx(signed.rawTxHex, { mayBurnToken: true });
         broadcasted = true;
       }
     };
@@ -1549,7 +1550,8 @@ async function autoClaimCounterpartyLock({
   }
 
   /** The fee and the signature of our claim of a lock on a foreign chain. */
-  const foreignClaim = async (client, utxo) => {
+  const foreignClaim = async (client, coin) => {
+    const utxo = await client.withToken(coin);
     const waitingVbytes = await waitingWith(client, utxo);
     return {
       feeAt: (feeRateSatPerVbyte, most) => computeForeignHtlcFee({
@@ -1790,7 +1792,7 @@ async function autoClaimCounterpartyLock({
       const signed = sign(fee);
       txid = signed.txid;
       if (!broadcast) return;
-      await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), swap.swapId, { storage, onSaveError });
+      await broadcastClaim(() => client.broadcastTx(signed.rawTxHex, { mayBurnToken: true }), swap.swapId, { storage, onSaveError });
       broadcasted = true;
     };
     // Their refund in the mempool can pay more than our claim: then pay more than it does.
@@ -4432,7 +4434,7 @@ export async function handleCrossChainRpcRequest(
         const signed = buildAndSignHtlcClaimTx({
           chain,
           network: walletNetwork,
-          utxo: verified.utxo,
+          utxo: await client.withToken(verified.utxo),
           htlcScript: verified.htlc.redeemScript,
           preimageHex,
           recipientSecretKey: localKey.secretKey,
@@ -4441,7 +4443,7 @@ export async function handleCrossChainRpcRequest(
         });
         txid = signed.txid;
         if (shouldBroadcast && !waitingTxid) {
-          await broadcastClaim(() => client.broadcastTx(signed.rawTxHex), ofSwap ? swapId : null, { storage });
+          await broadcastClaim(() => client.broadcastTx(signed.rawTxHex, { mayBurnToken: true }), ofSwap ? swapId : null, { storage });
           broadcasted = true;
         }
       }
