@@ -783,11 +783,11 @@ func TestGenesisGrindGuestGetJobReturnsNullAccountWhileMutationsRequireAuth(t *t
 }
 
 func TestGenesisGrindPostgresIntegration(t *testing.T) {
-	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	dbURL := os.Getenv("LOTUS_CITIZENS_GENESIS_TEST_DATABASE_URL")
 	if dbURL == "" {
-		t.Skip("DATABASE_URL not set; skipping PostgreSQL integration test")
+		t.Skip("Set LOTUS_CITIZENS_GENESIS_TEST_DATABASE_URL to an empty disposable PostgreSQL database")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dbURL)
 	if err != nil {
@@ -795,11 +795,13 @@ func TestGenesisGrindPostgresIntegration(t *testing.T) {
 	}
 	defer pool.Close()
 
-	if _, err := pool.Exec(ctx, genesisGrindMigration); err != nil {
-		t.Fatalf("apply 019_genesis_grind.sql: %v", err)
-	}
-	if _, err := pool.Exec(ctx, genesisStatelessMigration); err != nil {
-		t.Fatalf("apply 021_genesis_stateless_shares.sql: %v", err)
+	// The tables build on those of earlier migrations, so run all of them, as a
+	// deploy does. A later deploy runs them again.
+	t.Setenv("DATABASE_URL", dbURL)
+	for range 2 {
+		if err := runMigrations(ctx); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var exists bool
 	if err := pool.QueryRow(ctx, `SELECT to_regclass('citizens.genesis_best') IS NOT NULL`).Scan(&exists); err != nil || !exists {
