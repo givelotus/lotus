@@ -64,7 +64,9 @@ try{
       const page=await context.newPage();
       const errors=[],failed=[],requests=[];
       page.on('pageerror',error=>errors.push(error.message));
-      page.on('console',message=>{if(message.type()==='error')errors.push(message.text()+' '+message.location().url);});
+      // WebKit reports what a report-only policy would block. That blocks nothing, and
+      // the only such policy here is Cloudflare's script monitor; we send none.
+      page.on('console',message=>{if(message.type()==='error'&&!message.text().startsWith('[Report Only]'))errors.push(message.text()+' '+message.location().url);});
       page.on('response',response=>{
         if(response.status()>=400)failed.push(response);
         if(response.url().includes('/api/v1/explorer/'))requests.push(response.url());
@@ -145,8 +147,10 @@ try{
       const bad=[];
       for(const response of failed){
         if(!await preloadRefused(response)){bad.push(response.status()+' '+response.url());continue;}
-        // WebKit reports each refused preload in the console as well, once.
-        const at=errors.indexOf('Failed to load resource: the server responded with a status of 503 () '+response.url());
+        // WebKit reports each refused preload in the console as well, once; on Linux
+        // it adds the status's name, on a Mac it leaves that empty.
+        const at=errors.findIndex(text=>['','Service Unavailable'].some(reason=>
+          text==='Failed to load resource: the server responded with a status of 503 ('+reason+') '+response.url()));
         if(at>=0)errors.splice(at,1);
       }
       assert.deepEqual(errors,[]);
