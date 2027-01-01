@@ -4070,7 +4070,7 @@
     "networkHeading": "Netzwerkanfragen & öffentliche Blockchain-Daten",
     "networkBody": "Um Guthaben abzurufen, den Transaktionsverlauf anzuzeigen und signierte Transaktionen zu senden, verbindet sich Vase mit Chronik-Indexern und Lotus-Netzwerkknoten (standardmäßig öffentliche Endpunkte oder Ihr eigener konfigurierter Knoten). An das Lotus-Netzwerk gesendete Transaktionen sind auf der Blockchain öffentlich und dauerhaft sichtbar. Netzwerkendpunkte können Verbindungsmetadaten wie IP-Adressen vorübergehend für Routing und Missbrauchsschutz verarbeiten.",
     "websiteHeading": "Website & optionale Konten",
-    "websiteBody": "lotus.net speichert die von Ihnen gewählte Sprache lokal in Ihrem Browser. Wenn Sie sich für ein Lotusia Citizens-Konto oder einen Newsletter anmelden, speichern wir nur die Angaben, die Sie ausdrücklich für diesen Dienst übermitteln.",
+    "websiteBody": "lotus.net speichert die von Ihnen gewählte Sprache lokal in Ihrem Browser. Wenn Sie sich für ein Lotusia Citizens-Konto oder einen Newsletter anmelden, speichern wir die Angaben, die Sie ausdrücklich für diesen Dienst übermitteln. Bei einem Konto halten wir außerdem fest, an welchen Tagen Sie sich anmelden, um zu zählen, wie viele Menschen wiederkommen.",
     "contactHeading": "Fragen & Datenschutzanfragen",
     "contactBody": "Wenn Sie Fragen zu dieser Datenschutzerklärung oder zum Umgang von Lotus und Vase mit Daten haben, kontaktieren Sie uns unter {email} oder besuchen Sie unsere {supportLink}.",
     "supportLinkLabel": "Support-Seite",

@@ -4070,7 +4070,7 @@
     "networkHeading": "Kueri jaringan & data blockchain publik",
     "networkBody": "Untuk memeriksa saldo, mengambil riwayat transaksi, dan menyiarkan transaksi bertanda tangan, Vase terhubung ke pengindeks Chronik dan node jaringan Lotus (endpoint publik secara default, atau node Anda sendiri jika dikonfigurasi). Transaksi yang disiarkan ke jaringan Lotus bersifat publik dan permanen di blockchain. Endpoint jaringan dapat memproses metadata koneksi secara sementara seperti alamat IP untuk perutean dan pencegahan penyalahgunaan.",
     "websiteHeading": "Situs web & akun opsional",
-    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda memilih menggunakan akun Lotusia Citizens atau milis, kami hanya menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut.",
+    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda memilih menggunakan akun Lotusia Citizens atau milis, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali.",
     "contactHeading": "Pertanyaan & permintaan privasi",
     "contactBody": "Jika Anda memiliki pertanyaan tentang Kebijakan Privasi ini atau cara Lotus dan Vase menangani data, hubungi kami di {email} atau kunjungi {supportLink} kami.",
     "supportLinkLabel": "halaman Dukungan",
