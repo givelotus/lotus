@@ -183,6 +183,16 @@ export class PendingView implements RecordView {
   return {data:pending.data};
  }
 }
+/** Whether an answer was refused because the chain moved on since the view's first. */
+export const movedOn=(error:unknown):boolean=>error instanceof ApiError&&error.status===409;
+/** Reads what a reader asked for on a page that is already there; if a new block has come, once more from the new tip. */
+export async function readAtTip<T>(view:RecordView,read:(view:RecordView)=>Promise<T>):Promise<T>{
+ try{return await read(view);}
+ catch(error){
+  if(!movedOn(error)||!(view instanceof PinnedView)||view.signal.aborted)throw error;
+  return read(new PinnedView(view.client,view.signal));
+ }
+}
 /** An output of a block's transaction or of a waiting one. */
 export async function findOutput(pinned:PinnedView,client:Client,txid:string,index:string):Promise<ObjectValue>{
  try{return (await pinned.get('/outputs/'+txid+'/'+index)).data;}

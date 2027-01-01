@@ -43,6 +43,44 @@ const holds=new Set();
 const hold=(route,fail=false)=>{let release;const own={route,fail,until:new Promise(resolve=>{release=resolve;})};holds.add(own);return()=>{holds.delete(own);release();};};
 let mined=false; // Whether the waiting transaction got into a block.
 let watcher; // The last stream opened on /watch-events.
+// Lists longer than a page: a block of 98 transactions, 60 tokens, and one of
+// them with 60 events and 60 outputs. As at the node, a cursor holds only until
+// the next block, which `epoch` counts.
+const long={block_id:'98'.repeat(32),height:'1001'};
+const longTxs=Array.from({length:98},(_,i)=>({...coinbase,txid:i.toString(16).padStart(64,'e'),location:{...long,tx_index:String(i)}}));
+const longTokens=Array.from({length:60},(_,i)=>({token_id:i.toString(16).padStart(64,'a'),first_seen:{...long,txid:longTxs[1].txid,txhash:longTxs[1].txhash,tx_index:'1'},event_count:'60',output_count:'60',
+  metadata:{availability:'unknown',name:null,symbol:null,decimals:null,issuer:null,mint_cap:null},supply:{availability:'unknown'}}));
+const longToken=longTokens[0].token_id;
+const place=i=>({...long,txid:longTxs[i].txid,txhash:longTxs[i].txhash,tx_index:String(i)});
+const longLists={
+  ['/blocks/'+long.block_id+'/transactions']:longTxs,
+  '/assets':longTokens,
+  ['/assets/'+longToken+'/events']:longTokens.map((_,i)=>({token_id:longToken,location:place(i),spent_units:'1',output_units:'1',explicit_burn_units:'0',minted_units:'0',implicit_burn_units:'0',has_mint_input:false})),
+  ['/assets/'+longToken+'/outputs']:longTokens.map((_,i)=>({txid:longTxs[i].txid,out_idx:'0',flags:'1',value:'1',has_token:true,has_state:false,is_burn:false,token_id:longToken,state_root:'00'.repeat(32),
+    branches:['78'.repeat(32)],paths:[['0']],creation:place(i),spend:null,tx_status:'confirmed',expiry_height:'21024000'})),
+};
+// And a transaction with 60 inputs and 60 outputs.
+const longTx={...coinbase,txid:'7e'.repeat(32),location:place(1),input_count:'60',output_count:'60'};
+const longCoins=longLists['/assets/'+longToken+'/outputs'].map((coin,i)=>({...coin,txid:longTx.txid,out_idx:String(i),has_token:false,token_id:'00'.repeat(32),value:'1000000'}));
+longLists['/transactions/by-id/'+longTx.txid+'/outputs']=longCoins;
+longLists['/transactions/by-id/'+longTx.txid+'/inputs']=longCoins.map((coin,i)=>({input_index:String(i),kind:'spend',flags:'0',prev_txid:longTxs[2].txid,prev_index:String(i),sequence:'4294967295',path_index:'0',witness_count:i?'0':'1',
+  coinbase_data:{present:false,wire_ref:null},
+  resolved_coin:{availability:'complete',output:{...coin,txid:longTxs[2].txid,spend:undefined,tx_status:undefined,expiry_height:undefined}}}));
+const bytesAt={offset:'0',length:'1'},noneOf={count:'0',table_ref:{offset:'0',length:'0'},inline:[]};
+longLists['/transactions/by-id/'+longTx.txid+'/witnesses']=[{input_index:'0',witness_index:'0',script:bytesAt,siblings:noneOf,arguments:noneOf}];
+// Blocks for the lists of all blocks and transactions, newest first. A test
+// puts a new one on top. The lists are one block long when `manyBlocks` is null.
+const makeBlock=n=>({...block,block_id:n.toString(16).padStart(64,'c'),height:String(n),tx_count:'1'});
+const blockOf=id=>manyBlocks?.find(b=>b.block_id===id);
+let manyBlocks=null;
+// One branch with 60 coins in blocks and one waiting, until it gets into a block too.
+const branchRoot='78'.repeat(32),branchMatch=(i,waits=false)=>({matching_positions:['0'],record:{...longLists['/assets/'+longToken+'/outputs'][0],has_token:false,token_id:'00'.repeat(32),value:'1000000',
+  txid:i.toString(16).padStart(64,'d'),...waits?{creation:null,expiry_height:undefined,tx_status:'unconfirmed'}:{creation:place(1)}}});
+let branchMined=false;
+let restless=null; // A route that a new block interrupts at every read.
+let epoch=0,failing=null; // `failing`: a route that answers its next pages with an error.
+let feesRead=[]; // The transactions whose fee was asked for.
+let listed=[]; // The pages asked for, as [route, first row].
 let liveStatus=200; // What the server answers the live stream with.
 // The pinned testnet boot markers the server writes into index.html.
 const index=(await readFile(path.join(webui,'index.html'),'utf8'))
@@ -56,9 +94,43 @@ const server=http.createServer(async(req,res)=>{
     await own.until;
     if(own.fail){res.writeHead(404,{'Content-Type':'application/json'});res.end(JSON.stringify({api_version:'1',error:{code:'not_in_covered_chain',meaning:'Not found'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage}));return;}
   }
-  if(url.pathname==='/api/v1/explorer/blocks')return send(page([block]));
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id)return send(detail);
   if(url.pathname==='/api/v1/explorer/blocks/'+block.block_id+'/transactions')return send(page([coinbase]));
+  const longRoute=url.pathname.startsWith('/api/v1/explorer/')?url.pathname.slice('/api/v1/explorer'.length):'';
+  let list=longLists[longRoute],size=25,more={},asks=url.searchParams;
+  if(longRoute==='/blocks'){
+    if(!manyBlocks)return send(page([block]));
+    list=manyBlocks;size=Number(url.searchParams.get('page_size'));
+  }else if(longRoute==='/branches/outputs'){
+    let body='';for await(const part of req)body+=part;
+    asks=new URLSearchParams(Object.entries(JSON.parse(body)).filter(([,value])=>typeof value==='string'));
+    if(url.searchParams.has('snapshot_token'))asks.set('snapshot_token',url.searchParams.get('snapshot_token'));
+    list=[...Array(60).keys()].map(i=>branchMatch(i)).concat(branchMined?[branchMatch(60)]:[]);
+    more={posting_reads:'1',work:'1',unconfirmed_items:branchMined?[]:[branchMatch(60,true)]};
+  }else if(longRoute.endsWith('/outputs')&&asks.get('view')==='unspent')list=list?.slice(0,30);
+  const answer=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json'});res.end(JSON.stringify(body));};
+  const stale=()=>answer(409,{api_version:'1',error:{code:'stale_snapshot',meaning:'The chain moved on'},snapshot:envelope({}).snapshot,coverage:envelope({}).coverage});
+  if(list){
+    const token='token-'+epoch,[of,from]=(asks.get('cursor')??epoch+':0').split(':'),start=Number(from);
+    listed.push([longRoute,start]);
+    if(failing===longRoute&&start)return answer(500,{});
+    if(restless===longRoute)epoch++;
+    if((asks.get('snapshot_token')??token)!==token||of!==String(epoch))
+      return stale();
+    return answer(200,{...envelope({...page(list.slice(start,start+size),start+size<list.length?epoch+':'+(start+size):null),...more}),snapshot_token:token});
+  }
+  const [,of,rest]=/^\/blocks\/(\w{64})\/?(transactions)?$/.exec(longRoute)??[],in_=blockOf(of);
+  if(in_)return answer(200,{...envelope(rest?page([coinbase,{...coinbase,txid:in_.block_id.replace(/^c+/,c=>'f'.repeat(c.length)),location:{block_id:of,height:in_.height,tx_index:'1'}}].slice(1)):{...detail,...in_}),snapshot_token:'token-'+epoch});
+  const feeOf=/^\/transactions\/by-id\/(f{50}\w+)$/.exec(longRoute)?.[1];
+  if(feeOf){feesRead.push(feeOf);return send({...coinbase,totals:{fee_atoms:'87310'}});}
+  if(longRoute==='/blocks/'+long.block_id)return answer(200,{...envelope({...detail,...long,tx_count:'98',header:{...detail.header,height:long.height}}),snapshot_token:'token-'+epoch});
+  if(longRoute==='/transactions/by-id/'+longTx.txid+'/wire'){
+    const token='token-'+epoch;
+    if((asks.get('snapshot_token')??token)!==token)return stale();
+    return answer(200,{...envelope({txid:longTx.txid,txhash:longTx.txhash,total_bytes:longTx.wire_size,offset:'0',bytes_hex:'00'.repeat(Number(longTx.wire_size)),next_offset:null}),snapshot_token:token});
+  }
+  if(longRoute==='/transactions/by-id/'+longTx.txid)return answer(200,{...envelope(longTx),snapshot_token:'token-'+epoch});
+  if(longRoute==='/assets/'+longToken)return answer(200,{...envelope(longTokens[0]),snapshot_token:'token-'+epoch});
   if(mined&&url.pathname===waitingRoute){res.writeHead(404);res.end();return;}
   if(mined&&url.pathname+'/pending'===waitingRoute)return send({...coinbase,txid:waiting[''].txid});
   for(const b of chain){
@@ -563,6 +635,251 @@ async function verifyQuickChanges(page) {
   console.log(page.context().browser().browserType().name(),'quick changes of target passed');
 }
 
+// Lists longer than a page: the rest comes by scrolling or by the button, every
+// row once and in order.
+async function verifyLongLists(browser) {
+  const block={path:'/block/'+long.block_id,route:'/blocks/'+long.block_id+'/transactions',rows:'.block-transactions tbody tr .tx-col-id a',ids:longTxs.map(tx=>tx.txid)};
+  const tokens={path:'/tokens',route:'/assets',rows:'.record-list .hash-value a',ids:longTokens.map(token=>token.token_id)};
+  const open=async(list,{height=700,observer=true}={})=>{
+    const page=await browser.newPage({viewport:{width:1280,height}});
+    if(!observer)await page.addInitScript(()=>{delete globalThis.IntersectionObserver;});
+    listed=[];
+    await page.goto(origin+list.path);
+    await page.locator(list.rows).nth(24).waitFor();
+    return page;
+  };
+  const rows=(page,list)=>page.locator(list.rows).evaluateAll(all=>all.map(a=>a.textContent.trim()));
+  const asked=list=>listed.filter(([route])=>route===list.route).map(([,start])=>start);
+  const outputCoins=page=>page.getByTestId('token-outputs').locator('.coin');
+  const more=page=>page.locator('[data-next-page]'),alert=page=>page.locator('.explorer-more [role=alert]');
+  const toEnd=async page=>{
+    for(let i=0;i<100&&await more(page).count()&&!await alert(page).count();i++){
+      await page.mouse.wheel(0,400);
+      await page.waitForTimeout(40);
+    }
+  };
+  const whole=async(page,list)=>{
+    assert.deepEqual(await rows(page,list),list.ids);
+    assert.equal(await more(page).count(),0,'Nothing is left to load');
+    assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  };
+  for(const list of [block,tokens]){
+    const starts=list.ids.flatMap((_,i)=>i%25?[]:[i]);
+    // Only the first page until the end comes near, then one after the other.
+    let page=await open(list);
+    await page.mouse.move(640,400);
+    await page.waitForTimeout(200);
+    if(list===block)assert.deepEqual(asked(list),[0],'Nothing more is read far from the end');
+    await toEnd(page);
+    await whole(page,list);
+    assert.deepEqual(asked(list),starts,'Every page is read once');
+    if(list===block){
+      assert.equal(await page.locator('.block-transactions').count(),1);
+      assert.equal(await page.locator('.block-transactions thead').count(),1);
+      assert.deepEqual((await page.locator('.block-transactions tbody .tx-col-label').allTextContents()).slice(23,28).map(text=>text.trim()),['#23','#24','#25','#26','#27']);
+      // A fee is read when its row is seen.
+      await page.locator('.block-transactions tbody tr').last().scrollIntoViewIfNeeded();
+      await page.waitForFunction(()=>!/…/.test(document.querySelector('.block-transactions tbody tr:last-child .tx-col-fee').textContent));
+    }
+    await page.close();
+    // A screen larger than the whole list fills by itself.
+    page=await open(list,{height:9000});
+    await more(page).waitFor({state:'detached'});
+    await whole(page,list);
+    await page.close();
+    // The button alone, from the keyboard.
+    page=await open(list,{observer:false});
+    await more(page).focus();
+    for(const start of starts.slice(1)){
+      assert.equal((await rows(page,list)).length,start);
+      assert.equal(await more(page).evaluate(el=>el===document.activeElement),true,'The button keeps the focus');
+      await page.keyboard.press('Enter');
+      await page.locator(list.rows).nth(start).waitFor();
+    }
+    await whole(page,list);
+    await page.close();
+    // A page that fails says so at the end of the list, and waits for the button.
+    page=await open(list);
+    await page.mouse.move(640,400);
+    failing=list.route;
+    await toEnd(page);
+    await alert(page).getByText('The next page did not load.').waitFor();
+    const before=asked(list).length,had=(await rows(page,list)).length;
+    await page.mouse.wheel(0,-3000);
+    await page.waitForTimeout(200);
+    await page.mouse.wheel(0,3000);
+    await page.waitForTimeout(500);
+    assert.equal(asked(list).length,before,'A failed page does not load again by itself');
+    assert.equal((await rows(page,list)).length,had);
+    failing=null;
+    await more(page).click();
+    await page.locator(list.rows).nth(had).waitFor();
+    assert.equal(await alert(page).count(),0);
+    await toEnd(page);
+    await whole(page,list);
+    await page.close();
+    // A new block ends the cursor: the list goes on, and keeps its rows meanwhile.
+    page=await open(list,{observer:false});
+    await more(page).click();
+    await page.locator(list.rows).nth(49).waitFor();
+    epoch++;
+    const release=hold(new RegExp(list.route+'$'));
+    await more(page).click();
+    await page.waitForTimeout(100);
+    assert.equal((await rows(page,list)).length,50);
+    release();
+    await page.locator(list.rows).nth(list.ids.length>75?74:59).waitFor();
+    if(await more(page).count())await more(page).click();
+    await more(page).waitFor({state:'detached'});
+    await whole(page,list);
+    await page.close();
+  }
+  // A page that is being left reads no further.
+  let page=await open(block);
+  await page.mouse.move(640,400);
+  const release=hold(/\/explorer\/blocks$/);
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Blocks',exact:true}).click();
+  await page.waitForURL(/\/blocks$/);
+  await page.mouse.wheel(0,9000);
+  await page.waitForTimeout(400);
+  assert.deepEqual(asked(block),[0]);
+  release();
+  await page.close();
+  // Two lists on one page: only the last one loads by itself, so that it can be reached.
+  const events={path:'/token/'+longToken,route:'/assets/'+longToken+'/events',rows:'[data-testid="token-events"] .coin'},outputs={route:'/assets/'+longToken+'/outputs'};
+  page=await open(events);
+  const eventsMore=page.getByTestId('token-events').locator('[data-next-page]'),coins=outputCoins(page);
+  await eventsMore.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
+  assert.deepEqual(asked(events),[0],'A list with another below it waits for its button');
+  for(let i=0;i<6&&await coins.count()<60;i++){await page.keyboard.press('End');await page.waitForTimeout(300);}
+  assert.equal(await coins.count(),60,'The last list is reached with the End key');
+  assert.deepEqual([asked(events),asked(outputs)],[[0],[0,25,50]]);
+  await eventsMore.click();
+  await page.locator(events.rows).nth(25).waitFor();
+  await page.close();
+  // So it is with a transaction's inputs, on a phone, where they come before its outputs.
+  const inputs={path:'/tx/'+longTx.txid,route:'/transactions/by-id/'+longTx.txid+'/inputs',rows:'[data-testid="tx-inputs"] .coin'};
+  page=await open(inputs);
+  await page.setViewportSize({width:390,height:700});
+  const paidOut=page.getByTestId('tx-outputs').locator('.coin');
+  for(let i=0;i<6&&await paidOut.count()<60;i++){await page.keyboard.press('End');await page.waitForTimeout(300);}
+  assert.equal(await paidOut.count(),60);
+  assert.deepEqual(asked(inputs),[0]);
+  await page.getByTestId('tx-inputs').locator('[data-next-page]').click();
+  await page.locator(inputs.rows).nth(25).waitFor();
+  await page.close();
+  // "Unspent only" while a page is loading: the new list starts without the old cursor.
+  page=await open(events);
+  await page.locator('[data-testid="token-outputs"] .coin').first().waitFor();
+  const slow=hold(/\/outputs$/);
+  await page.getByTestId('token-outputs').locator('[data-next-page]').click();
+  await page.getByRole('checkbox',{name:'Unspent only'}).click();
+  await page.getByTestId('token-outputs').locator('[data-next-page]').waitFor({state:'detached'});
+  listed=[];
+  slow();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-testid="token-outputs"] .coin').length===25);
+  for(let i=0;i<4&&await outputCoins(page).count()<30;i++){await page.keyboard.press('End');await page.waitForTimeout(300);}
+  assert.equal(await outputCoins(page).count(),30);
+  assert.equal(await alert(page).count(),0);
+  assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  await page.close();
+  // The same after a new block: the list is read again by itself, and says so
+  // only when blocks keep coming in between.
+  page=await open(events);
+  epoch++;
+  await page.getByRole('checkbox',{name:'Unspent only'}).click();
+  for(let i=0;i<4&&await outputCoins(page).count()!==30;i++){await page.waitForTimeout(300);await page.keyboard.press('End');}
+  await page.waitForTimeout(300);
+  assert.equal(await outputCoins(page).count(),30);
+  assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  restless=outputs.route;
+  await page.getByRole('checkbox',{name:'Unspent only'}).click();
+  await page.getByTestId('explorer-notice').getByRole('button',{name:'Retry'}).waitFor();
+  restless=null;
+  await page.getByTestId('explorer-notice').getByRole('button',{name:'Retry'}).click();
+  await page.getByTestId('explorer-notice').waitFor({state:'detached'});
+  await page.waitForFunction(()=>document.querySelectorAll('[data-testid="token-outputs"] .coin').length!==30);
+  await page.close();
+  // So do a transaction's witnesses and its raw data.
+  page=await open(inputs);
+  epoch++;
+  await page.getByRole('button',{name:'Show witness of input 0'}).click();
+  await page.locator('.witnesses').getByText('Script').waitFor();
+  epoch++;
+  await page.getByRole('button',{name:'Show raw data'}).click();
+  await page.getByTestId('tx-wire').waitFor();
+  assert.equal(await page.getByTestId('explorer-notice').count(),0);
+  await page.close();
+  // A coin that gets into a block while the reader is on the page is in one list only.
+  page=await browser.newPage({viewport:{width:1280,height:700}});
+  await page.goto(origin+'/branches?root='+branchRoot);
+  await page.locator('.coin').nth(25).waitFor();
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.coin').count(),26,'The coins in blocks wait for their button while others are listed below');
+  branchMined=true;epoch++;
+  await more(page).click();
+  await page.getByRole('heading',{name:'Waiting for a block'}).waitFor({state:'detached'});
+  await page.mouse.move(640,400);
+  await toEnd(page);
+  await more(page).waitFor({state:'detached'});
+  const outs=await page.locator('.coin a[href^="/output/"]').evaluateAll(all=>all.map(a=>a.pathname));
+  assert.deepEqual([await page.locator('.coin').count(),new Set(outs).size],[61,61]);
+  branchMined=false;
+  await page.close();
+  // A new block between two pages of transactions, and of blocks: the rows stay
+  // where they are, and no fee is read twice.
+  for(const [at,row] of [['/transactions','.block-transactions tbody tr'],['/blocks','.block-page tbody tr']]){
+    manyBlocks=Array.from({length:60},(_,i)=>makeBlock(3000-i));
+    feesRead=[];listed=[];
+    page=await browser.newPage({viewport:{width:1280,height:400}});
+    await page.goto(origin+at);
+    const all=page.locator(row);
+    await all.first().waitFor();
+    await page.waitForTimeout(500);
+    const size=await all.count();
+    const releaseMore=hold(/\/explorer\/blocks$/);
+    const asks=page.waitForRequest(request=>/\/blocks\?.*cursor=/.test(request.url()));
+    await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));
+    await asks;
+    await page.waitForTimeout(500);
+    // A row in the middle of the screen, marked: it has to stay that very row, there.
+    const markAt=()=>page.evaluate(()=>Math.round(document.querySelector('[data-mark]').getBoundingClientRect().top));
+    await page.evaluate(sel=>[...document.querySelectorAll(sel)].find(el=>el.getBoundingClientRect().top>=100).setAttribute('data-mark',''),row);
+    const was=await markAt(),fees=feesRead.length;
+    manyBlocks=[makeBlock(3001),...manyBlocks];epoch++;
+    releaseMore();
+    await all.nth(size+1).waitFor();
+    await page.waitForTimeout(400);
+    assert.ok(Math.abs(await markAt()-was)<=1,at+': the reader stays at the same row, '+was+' '+await markAt());
+    assert.match(await all.first().textContent(),/3,?001/);
+    if(at==='/transactions')assert.ok(fees>0);
+    assert.equal(new Set(feesRead).size,feesRead.length,'No fee is read twice');
+    await page.close();
+  }
+  // Going back brings the rows that were there, and the place.
+  page=await open(block);
+  await page.mouse.move(640,400);
+  while(await page.locator(block.rows).count()<98){await page.mouse.wheel(0,400);await page.waitForTimeout(40);}
+  await page.locator(block.rows).nth(80).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  const place80=await page.evaluate(()=>scrollY);
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Tokens',exact:true}).evaluate(a=>a.click());
+  await page.locator(tokens.rows).first().waitFor();
+  await page.goBack();
+  await page.locator(block.rows).nth(80).waitFor();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(block.rows).count(),98);
+  assert.ok(Math.abs(await page.evaluate(()=>scrollY)-place80)<=2,'Back at row 80');
+  // A new visit to a page starts at its first page.
+  await page.getByRole('navigation',{name:'Primary'}).getByRole('link',{name:'Tokens',exact:true}).evaluate(a=>a.click());
+  await page.locator(tokens.rows).first().waitFor();
+  assert.equal(await page.locator(tokens.rows).count(),25);
+  await page.close();
+  manyBlocks=null;
+  console.log(browser.browserType().name(),'lists longer than a page passed');
+}
+
 // A restarting node makes the server refuse the stream: the page says it is
 // reconnecting, and recovers without a reload.
 async function verifyLiveRecovery(page) {
@@ -597,6 +914,7 @@ try{
       try{await verifyLiveRecovery(await recovery.newPage());}finally{await recovery.close();}
       const swap=await browser.newContext({viewport:{width:1280,height:500}});
       try{await verifySwap(await swap.newPage());await verifyLeaving(await swap.newPage());await verifyQuickChanges(await swap.newPage());}finally{await swap.close();}
+      await verifyLongLists(browser);
       if(engine===chromium){
         const context=await browser.newContext({hasTouch:true});
         try{

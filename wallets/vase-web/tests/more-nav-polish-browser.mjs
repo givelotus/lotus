@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve } from 'node:path';
 import { CoreProto, LotusProto, PROTOBUF_CONTENT_TYPE, fromHex, toHex } from '@givelotus/chronik-client';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 import { fixtureIdentity } from './connect-fixture.js';
 
 const port = Number(process.env.VITE_VASE_LIVE_PORT ?? 4181);
@@ -106,6 +106,93 @@ const server = createServer(async (request, response) => {
 }).listen(port, '127.0.0.1');
 await once(server, 'listening');
 
+/** Auto-lock, passkey unlock and the wallet password are under Account & Security, also without an account service. */
+async function checkSecuritySettings(engine, width) {
+  const browser = await engine.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width, height: 844 }, serviceWorkers: 'block' });
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(err.message));
+    await page.goto(`${origin}/`);
+    await page.getByLabel('Wallet password', { exact: true }).fill('Vase nav polish test pass');
+    await page.getByLabel('Confirm password', { exact: true }).fill('Vase nav polish test pass');
+    await page.getByRole('button', { name: 'Create wallet', exact: true }).click();
+    await page.getByRole('heading', { name: 'Spendable balance', exact: true }).waitFor();
+    const heading = (name) => page.getByRole('heading', { name, exact: true });
+    const backToMore = async () => {
+      await page.getByRole('button', { name: 'Back to More', exact: true }).click();
+      await heading('More').waitFor();
+    };
+    const open = async (name) => {
+      await page.locator('.more-row', { hasText: name }).click();
+      await heading(name).waitFor();
+    };
+
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    const row = page.locator('.more-row', { hasText: 'Account & Security' });
+    assert.match(await row.locator('.more-row-subtitle').innerText(), /^Auto-lock\b.*password$/);
+    await open('Account & Security');
+    assert.equal(await page.getByTestId('lotus-wallet-record').count(), 0);
+    if (process.env.VASE_NAV_SHOTS) await page.screenshot({ path: resolve(process.env.VASE_NAV_SHOTS, `security-${engine.name()}-${width}.png`), fullPage: true });
+    const minutes = (value) => page.getByTestId(`auto-lock-${value}m`);
+    const selected = async () => {
+      for (const value of [5, 15, 30]) if ((await minutes(value).getAttribute('aria-checked') ?? await minutes(value).getAttribute('aria-selected') ?? await minutes(value).getAttribute('aria-pressed')) === 'true') return value;
+      return null;
+    };
+    assert.equal(await selected(), 15);
+    await minutes(5).click();
+    assert.equal(await selected(), 5);
+    if (await page.evaluate(() => 'credentials' in navigator && 'PublicKeyCredential' in window)) await heading('Passkey unlock').waitFor();
+
+    // What was typed is gone once the screen is left, by its back button or by a tab.
+    const password = page.getByLabel('Current wallet password', { exact: true });
+    const openForm = () => page.getByText('Change local wallet password', { exact: true }).click();
+    for (const leave of [backToMore, async () => {
+      await page.getByRole('button', { name: 'History', exact: true }).click();
+      await page.getByRole('button', { name: 'More', exact: true }).click();
+    }]) {
+      await openForm();
+      await password.fill('not for later');
+      await page.getByLabel(/^New wallet password/).fill('neither is this one');
+      await page.getByLabel('Confirm new wallet password', { exact: true }).fill('nor this one here');
+      await leave();
+      await open('Account & Security');
+      await openForm();
+      assert.equal(await password.inputValue(), '');
+      assert.equal(await page.getByLabel(/^New wallet password/).inputValue(), '');
+      assert.equal(await page.getByLabel('Confirm new wallet password', { exact: true }).inputValue(), '');
+      await openForm();
+    }
+    assert.equal(await selected(), 5);
+
+    await openForm();
+    await password.fill('Vase nav polish test pass');
+    await page.getByLabel(/^New wallet password/).fill('Vase nav polish next pass');
+    await page.getByLabel('Confirm new wallet password', { exact: true }).fill('Vase nav polish next pass');
+    await page.getByTestId('local-pw-submit').click();
+    await page.getByTestId('local-pw-status').filter({ hasText: 'password updated' }).waitFor();
+
+    await backToMore();
+    await open('Recovery & Backup');
+    await heading('Back up this wallet').waitFor();
+    await heading('Restore a wallet').waitFor();
+    for (const name of ['Auto-lock', 'Passkey unlock', 'Wallet password']) assert.equal(await heading(name).count(), 0, `${name} moved to Account & Security`);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.deepEqual(errors, []);
+    console.log(`${engine.name()} ${width}: security settings verified.`);
+  } finally {
+    await browser.close();
+  }
+}
+
+try {
+  for (const engine of [chromium, webkit]) for (const width of [390, 1280]) await checkSecuritySettings(engine, width);
+} catch (error) {
+  server.closeAllConnections();
+  server.close();
+  throw error;
+}
+
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
@@ -149,6 +236,7 @@ try {
   const subChecks = [
     { row: /Browser extensions/, heading: 'Browser extensions' },
     { row: /Shipping & Contact/, heading: 'Shipping & Contact' },
+    { row: /Account & Security/, heading: 'Account & Security' },
     { row: /Recovery & Backup/, heading: 'Recovery & Backup' },
     { row: /Network & Server/, heading: 'Network & Server' },
   ];

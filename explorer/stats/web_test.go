@@ -330,8 +330,11 @@ func TestStaticAssetsSecurityHeadersAndSPAFallback(t *testing.T) {
 		if rec.Header().Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("GET %s: missing X-Content-Type-Options: nosniff", tc.path)
 		}
-		if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-			t.Errorf("GET %s: missing strict CSP header", tc.path)
+		csp := rec.Header().Get("Content-Security-Policy")
+		if !strings.Contains(csp, "frame-ancestors 'none'") ||
+			!strings.Contains(csp, "script-src 'self' https://static.cloudflareinsights.com;") ||
+			!strings.Contains(csp, "https://cloudflareinsights.com") {
+			t.Errorf("GET %s: unexpected CSP header %q", tc.path, csp)
 		}
 		if tc.wantType != "" && rec.Header().Get("Content-Type") != tc.wantType {
 			t.Errorf("GET %s: Content-Type=%q, want %q", tc.path, rec.Header().Get("Content-Type"), tc.wantType)
@@ -864,7 +867,8 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	}
 
 	// 7c. The supply names its own block, so /stats keeps it while the
-	// statistics follow a new one; the lifetime totals and history wait.
+	// statistics follow a new one; the lifetime totals wait. The history stays,
+	// complete through the block it names.
 	for _, late := range []bool{false, true} {
 		behind.Store(late)
 		var stats struct {
@@ -886,12 +890,11 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 			(d.Accounting["totals"] == nil) != late || (d.Accounting["history_unavailable"] == true) != late {
 			t.Fatalf("behind=%v: %s", late, rec.Body)
 		}
-		history := http.StatusOK
-		if late {
-			history = http.StatusServiceUnavailable
-		}
-		if w := doCanon(http.MethodGet, "/api/v1/explorer/stats/history?interval=1d&from=2025-11-24&to=2025-11-25", nil); w.Code != history {
-			t.Fatalf("behind=%v: history %d %s", late, w.Code, w.Body)
+		for _, route := range []string{"/stats/history", "/price/history"} {
+			w := doCanon(http.MethodGet, "/api/v1/explorer"+route+"?interval=1d&from=2025-11-24&to=2025-11-25", nil)
+			if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"through_height":"`+want+`"`) {
+				t.Fatalf("behind=%v: %s %d %s", late, route, w.Code, w.Body)
+			}
 		}
 	}
 	behind.Store(false)
@@ -900,6 +903,135 @@ func testPinnedProxyInProcessStatsAndOracleOrder(t *testing.T, order string) {
 	if w := doCanon(http.MethodGet, "/api/v1/explorer/price?window_blocks=1&strict=true", nil); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("expected strict=true to return 503, got %d", w.Code)
 	}
+}
+
+// A new block reaches the statistics seconds after the chain. Until then the
+// history stays readable, whole and through the block it names.
+func TestHistoryStaysWhileABlockArrives(t *testing.T) {
+	id, _, _ := testBindingAndHeader(t)
+	now := time.Unix(1764000300, 0).UTC()
+	chain := []oracleBlockMetric{
+		{blockID: id.Binding.Genesis, prevID: zeroHash, time: 1763999963, bits: fixtureBits},
+		{blockID: id.BlockOne, prevID: id.Binding.Genesis, height: 1, time: 1764000000, bits: fixtureBits},
+		{blockID: digest(2), prevID: id.BlockOne, height: 2, time: 1764000120, bits: fixtureBits},
+		{blockID: digest(3), prevID: digest(2), height: 3, time: 1764000240, bits: fixtureBits},
+	}
+	at := func(height int) anchor { return anchor{chain[height].blockID, strconv.Itoa(height)} }
+	tip := 1
+	status := func() sourceStatus {
+		st := sourceStatus{Version: "1", Ready: true, Reason: "ready", Indexed: at(tip), Authority: at(tip), Epoch: "e", Generation: "7",
+			Binding: id.Binding, Coverage: coverage{"0", strconv.Itoa(tip), true, "canonical_confirmed"}}
+		st.Caps.Blocks, st.Caps.Transactions, st.Caps.Outputs = true, true, true
+		return st
+	}
+	native := func(_ context.Context, path string) ([]byte, error) {
+		if path == "/status" {
+			return mustJSON(t, status()), nil
+		}
+		target, _ := url.Parse(path)
+		var data any
+		switch target.Path {
+		case "/blocks/by-height/1":
+			data = jsonObject{"block_id": id.BlockOne, "prev_id": id.Binding.Genesis, "height": "1"}
+		case "/blocks":
+			top, _ := strconv.Atoi(target.Query().Get("before_height"))
+			size, _ := strconv.Atoi(target.Query().Get("page_size"))
+			items := []jsonObject{}
+			for height := top - 1; height > top-1-size; height-- {
+				b := chain[height]
+				items = append(items, jsonObject{"block_id": b.blockID, "prev_id": b.prevID, "height": strconv.Itoa(height),
+					"time": strconv.FormatInt(b.time, 10), "size": "250", "tx_count": "1", "status": "confirmed"})
+			}
+			data = jsonObject{"items": items, "exhausted": false}
+		default:
+			t.Fatalf("unexpected native read %s", path)
+		}
+		st := status()
+		return mustJSON(t, jsonObject{"api_version": "1", "snapshot_token": "tok-" + st.Indexed.Height, "coverage": st.Coverage, "data": data,
+			"snapshot": snapshot{id.Binding, st.Indexed.Hash, st.Indexed.Height, "e", "7"}}), nil
+	}
+	published, freshness, validated := at(1), "current", now
+	during := func() {}
+	stats := func(_ context.Context, path string) ([]byte, error) {
+		target, _ := url.Parse(path)
+		q := target.Query()
+		through, _ := strconv.Atoi(published.Height)
+		series := economicSeries{Genesis: id.Binding.Genesis, SigningChain: id.Binding.ChainID, IndexProfile: id.Binding.IndexProfile, BlockOne: id.BlockOne,
+			AsOf: published, SourceTip: published, Revision: strconv.Itoa(through + 1), DifficultyScale: "1000000000000000000", EconomicVersion: "1", SourceRevision: "1",
+			Availability: freshness, Fresh: freshness == "current", ValidatedAt: validated, Coverage: coverage{"0", published.Height, true, "canonical_confirmed"},
+			From: q.Get("from"), To: q.Get("to"), Interval: q.Get("interval"), Points: blockPoints(chain[:through+1], 0, math.MaxInt64)}
+		series.Sources.Electricity.Revision, series.Sources.Efficiency.Revision = "1", "1"
+		during()
+		return mustJSON(t, series), nil
+	}
+	o := newOracleService(id, "", true, rewardShare, native, stats, func(_ context.Context, snap snapshot) bool { return snap.Tip == chain[tip].blockID })
+	o.now = func() time.Time { return now }
+	for _, b := range chain {
+		o.cachePut(b)
+	}
+	type answer struct {
+		Token    string   `json:"snapshot_token"`
+		Snapshot snapshot `json:"snapshot"`
+		Data     struct {
+			Items    []blockPoint `json:"items"`
+			Cursor   string       `json:"next_cursor"`
+			Coverage struct {
+				Height string `json:"through_height"`
+				Block  string `json:"through_block_id"`
+			} `json:"history_coverage"`
+		} `json:"data"`
+	}
+	const route = "interval=block&from=2025-11-24T00:00:00Z&to=2025-11-25T00:00:00Z"
+	read := func(query string) (int, answer) {
+		q, _ := url.ParseQuery(query)
+		got := o.read(t.Context(), "/stats/history", q, status())
+		var a answer
+		if err := json.Unmarshal(got.bytes, &a); err != nil {
+			t.Fatal(err)
+		}
+		return got.status, a
+	}
+	through := func(when string, tipHeight, height int) answer {
+		t.Helper()
+		code, a := read(route)
+		if code != http.StatusOK || a.Snapshot.Tip != chain[tipHeight].blockID || a.Data.Coverage.Height != strconv.Itoa(height) ||
+			a.Data.Coverage.Block != chain[height].blockID || len(a.Data.Items) != height+1 || a.Data.Items[height].ThroughHeight != strconv.Itoa(height) {
+			t.Fatalf("%s: %d %+v", when, code, a)
+		}
+		return a
+	}
+	unavailable := func(when string) {
+		t.Helper()
+		if code, a := read(route); code != http.StatusServiceUnavailable {
+			t.Fatalf("%s: %d %+v", when, code, a)
+		}
+	}
+
+	through("before the block", 1, 1)
+	// The block comes while the history is being read: that answer would name a
+	// tip that is gone, so the client asks again and gets the same history.
+	during = func() { tip = 2 }
+	unavailable("block during the read")
+	during = func() {}
+	through("just after the block", 2, 1)
+	freshness = "source_pin_changed"
+	through("the block came while the writer was reading", 2, 1)
+	validated = now.Add(-maxAge - time.Second)
+	unavailable("a writer that stopped")
+	freshness, validated = "current", now
+	tip = 3
+	through("two blocks", 3, 1)
+	code, first := read(route + "&page_size=1")
+	if code != http.StatusOK || first.Data.Cursor == "" {
+		t.Fatalf("first page: %d %+v", code, first)
+	}
+	published = at(3)
+	if code, _ := read(route + "&page_size=1&snapshot_token=" + first.Token + "&cursor=" + first.Data.Cursor); code != http.StatusConflict {
+		t.Fatalf("a page of the next history after one of the last: %d", code)
+	}
+	through("once the statistics have them", 3, 3)
+	published = anchor{digest(9), "2"}
+	unavailable("a block that is no longer in the chain")
 }
 
 func TestProxyRejectsPathTraversalAndSmuggling(t *testing.T) {

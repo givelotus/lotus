@@ -315,9 +315,16 @@ function refreshPendingGifts() {
   pendingGifts.value = listPendingGifts(props.checkpoint);
 }
 
+let discoveringGifts = false;
+let lastGiftDiscoveryKey = '';
+
 async function syncDiscoveredGifts() {
+  if (discoveringGifts) return;
   if (!props.wallet || !props.chain || !props.seed || !props.checkpoint) return;
   if (!supportsGiftClaim(props.chain)) return;
+  const discoveryKey = `${props.checkpoint}:${props.wallet.state?.changeIndex ?? 0}:${props.wallet.state?.sends?.length ?? 0}`;
+  if (discoveryKey === lastGiftDiscoveryKey) return;
+  discoveringGifts = true;
   try {
     await discoverPendingGifts({
       wallet: props.wallet,
@@ -325,10 +332,17 @@ async function syncDiscoveredGifts() {
       seed: props.seed,
       checkpoint: props.checkpoint,
       indexer: props.wallet.indexer,
+      // Vase only creates payment links with standard expiry presets; skip the
+      // 25,000-block brute-force scan on normal drawer open so large histories
+      // never freeze the UI thread.
+      maxExpiryScan: 0,
     });
+    lastGiftDiscoveryKey = discoveryKey;
     refreshPendingGifts();
   } catch {
     // Non-fatal: keep any already-known pending gifts visible.
+  } finally {
+    discoveringGifts = false;
   }
 }
 
@@ -377,6 +391,30 @@ async function inspectIncomingClaim() {
         blob: fetched.blob,
         urlSecretBytes: props.parsedClaim.urlSecretBytes,
       });
+      // For PIN-free short links, check on-chain UTXO status up front so already-claimed
+      // links show the claimed state immediately instead of an active Claim button.
+      if (!shortOuterPreview.value?.pinRequired && props.wallet?.indexer) {
+        const inner = await decryptTwoLayerClaimInner({
+          blob: fetched.blob,
+          urlSecretBytes: props.parsedClaim.urlSecretBytes,
+          pin: '',
+        });
+        assertGiftClaimNetwork(inner.network, activeNetwork.value);
+        const artifact = buildGiftClaimArtifact({
+          claimKeyHex: inner.claimPubkeyHex,
+          refundKeyHex: inner.refundPubkeyHex,
+          refundHeight: inner.refundHeight,
+        });
+        utxoStatus.value = await checkGiftUtxoStatus({
+          indexer: props.wallet.indexer,
+          artifact,
+          txid: inner.txid,
+          vout: inner.vout,
+        });
+        if (utxoStatus.value.status === 'already_claimed') {
+          error.value = 'This gift has already been claimed';
+        }
+      }
     } catch (failure) {
       error.value = redactGiftSecret(failure?.message || 'Could not load payment link.');
     } finally {
@@ -606,7 +644,11 @@ async function handleClaim() {
       envelopePhase.value = 'fading';
     }, 550);
   } catch (failure) {
-    error.value = redactGiftSecret(failure?.message || 'Could not claim payment.');
+    const msg = redactGiftSecret(failure?.message || 'Could not claim payment.');
+    if (msg === 'This gift has already been claimed') {
+      utxoStatus.value = { status: 'already_claimed', spent: true, message: msg };
+    }
+    error.value = msg;
   } finally {
     working.value = false;
   }
@@ -788,7 +830,7 @@ onBeforeUnmount(() => {
             >
           </div>
 
-          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet" class="gift-pair-toggle small">
+          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet && utxoStatus?.status !== 'already_claimed'" class="gift-pair-toggle small">
             <input v-model="pairContacts" type="checkbox">
             <span>
               Add {{ effectiveSenderName || 'sender' }} to Contacts &amp; share my Payment Code

@@ -163,7 +163,9 @@ Unfresh revisions and current unfinished time buckets are provisional.
 even for an empty requested time range, and distinguishes explicit native burn
 from cumulative protocol burn. A read-only consumer must independently compare
 identity, freshness and the anchor with the qualified live source before calling
-a stored revision current.
+a stored revision current. The Explorer's history routes also serve a revision
+that has yet to follow the newest block, usually for less than one poll (10 s),
+if that revision's block is still in the live chain; the answer names that block.
 
 ### Supply
 

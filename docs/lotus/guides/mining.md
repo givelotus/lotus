@@ -64,6 +64,20 @@ Use `--device cpu` for CPU mining. For the offline launch search see
 An Apple M5 Max (40-core GPU) does about **2.2 GH/s**. The CPU fallback on its 18
 cores does about 61 MH/s. The method and raw logs are in
 [`daemon/docs/evidence/miner-v2-hashrate.md`](../../../daemon/docs/evidence/miner-v2-hashrate.md).
+
+## Watch a miner with a script
+
+`GET /pool/stats?worker=<worker id>` gives one worker's counters and hash rate.
+The public pool's web server limits how often an address may ask for statistics.
+Past the limit it answers HTTP 429.
+
+- On HTTP 429 or 503, wait for the seconds in `Retry-After`, or 60 seconds
+  without that header, and ask again.
+- Never stop or restart a miner because a statistics request was refused. The
+  refusal says nothing about the miner, which asks for jobs and sends shares on
+  its own.
+- Once a minute is often enough: the pool measures the hash rate over ten minutes.
+
 ## Test the pool client
 
 From the miner directory, run the local job parsing and submission tests.

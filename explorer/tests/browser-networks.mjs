@@ -25,7 +25,8 @@ const mainnet = await json('/api/v1/explorer/status');
 const testnet = await json('/testnet/api/v1/explorer/status');
 assert.notEqual(mainnet.binding.genesis, testnet.binding.genesis, 'the two paths serve two chains');
 const testnetBlock = (await json('/testnet/api/v1/explorer/blocks/by-height/1')).data.block_id;
-const mainnetGenesis = (await json('/api/v1/explorer/blocks/by-height/0')).data.block_id;
+// The newest: it stays on the first page of the list for the next 24 blocks.
+const mainnetBlock = (await json('/api/v1/explorer/blocks?page_size=1')).data.items[0].block_id;
 
 const browser = await chromium.launch();
 try {
@@ -48,7 +49,7 @@ try {
     requests.length = 0;
   };
 
-  // Mainnet is the default and renders with only its genesis block.
+  // Mainnet is the default.
   await page.goto(new URL('/', origin).href);
   await selector.waitFor();
   assert.equal(await current(), 'Mainnet');
@@ -57,7 +58,7 @@ try {
   await settle();
   onlyNetwork('', 'mainnet home');
   await page.goto(new URL('/blocks', origin).href);
-  await page.locator(`a[href$="${mainnetGenesis}"]`).first().waitFor();
+  await page.locator(`a[href$="${mainnetBlock}"]`).first().waitFor();
   await settle();
   assert.equal(await page.getByTestId('explorer-notice').count(), 0, 'mainnet blocks show no error');
   onlyNetwork('', 'mainnet blocks');
@@ -69,7 +70,7 @@ try {
   assert.equal(await current(), 'Testnet');
   assert.match(await page.getByTestId('network-label').innerText(), /TESTNET · LOTUS$/);
   await page.locator('.explorer-main a[href*="/block/"], .explorer-main a[href*="#/blocks/"]').first().waitFor();
-  assert.equal(await page.locator(`a[href$="${mainnetGenesis}"]`).count(), 0, 'no mainnet block on testnet');
+  assert.equal(await page.locator(`a[href$="${mainnetBlock}"]`).count(), 0, 'no mainnet block on testnet');
   await settle();
   onlyNetwork('/testnet', 'testnet blocks');
 
@@ -89,7 +90,7 @@ try {
   await page.waitForURL(new URL('/blocks', origin).href);
   await selector.waitFor();
   assert.equal(await current(), 'Mainnet');
-  await page.locator(`a[href$="${mainnetGenesis}"]`).first().waitFor();
+  await page.locator(`a[href$="${mainnetBlock}"]`).first().waitFor();
   await settle();
   onlyNetwork('', 'back on mainnet');
 
@@ -112,7 +113,7 @@ try {
   assert.equal(await page.locator('.watch-list').getByText(watched).count(), 0, 'a mainnet watch is not listed on testnet');
   await page.getByLabel('Vase receiving address').fill(watched);
   await page.getByRole('button', {name: 'Watch address'}).click();
-  await page.getByText('Enter a native wallet receiving address for this network.').waitFor();
+  await page.getByText('Enter a Lotus address for this network.').waitFor();
   requests.length = 0;
 
   // An address names its network by its prefix, so the server redirects it.

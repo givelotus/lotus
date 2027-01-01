@@ -996,6 +996,32 @@ test('create gift -> wipe browser storage -> restore from recovery phrase -> dis
     assert.equal(recovery.unclaimed.length, 2);
     assert.equal(recovery.maxRefundIndex, 1);
 
+    // Preset-only discovery (maxExpiryScan: 0) recovers preset gifts without brute-force scanning
+    // and skips already-known gifts on subsequent runs.
+    const fastStorage = makeMemoryStorage();
+    const fastRecovery = await discoverPendingGifts({
+      wallet: restoredWallet,
+      chain: LOTUS_REGTEST,
+      seed: restoredSeed,
+      checkpoint: checkpoint.hash,
+      indexer,
+      storage: fastStorage,
+      maxExpiryScan: 0,
+    });
+    assert.equal(fastRecovery.unclaimed.length, 1);
+    assert.equal(fastRecovery.maxRefundIndex, 0);
+    const secondPass = await discoverPendingGifts({
+      wallet: restoredWallet,
+      chain: LOTUS_REGTEST,
+      seed: restoredSeed,
+      checkpoint: checkpoint.hash,
+      indexer,
+      storage: freshStorage,
+      maxExpiryScan: 0,
+    });
+    assert.equal(secondPass.unclaimed.length, 2);
+    assert.equal(secondPass.maxRefundIndex, 1);
+
     const byTxid = new Map(recovery.unclaimed.map((g) => [g.txid, g]));
     const recoveredFirst = byTxid.get(firstGift.gift.txid);
     const recoveredSecond = byTxid.get(secondGift.gift.txid);
@@ -1366,5 +1392,38 @@ test('reconstructGiftShareUrl reproduces a valid claim URL from seed + refundInd
 
     claimKey.secret.fill(0);
     refundKey.secret.fill(0);
+  });
+});
+
+test('checkGiftUtxoStatus uses listAvailable so unconfirmed 0-conf payment links are claimable', async () => {
+  await withViteModules(async ({ giftMod }) => {
+    const { buildGiftClaimArtifact, checkGiftUtxoStatus } = giftMod;
+    const artifact = buildGiftClaimArtifact({
+      claimKeyHex: 'f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',
+      refundKeyHex: 'e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13',
+      refundHeight: 5000n,
+    });
+    const txid = 'a'.repeat(64);
+    const pendingIndexer = {
+      async listUnspent() { return []; },
+      async listAvailable() {
+        return [{ txid, outIdx: 0, value: 1_000_000_000_000n, txStatus: 'mempool' }];
+      },
+      async transactionState() { return 'pending'; },
+    };
+    const unconfirmedStatus = await checkGiftUtxoStatus({ indexer: pendingIndexer, artifact, txid, vout: 0 });
+    assert.equal(unconfirmedStatus.status, 'unspent');
+    assert.equal(unconfirmedStatus.spent, false);
+    assert.equal(unconfirmedStatus.valueAtoms, 1_000_000_000_000n);
+    assert.equal(unconfirmedStatus.height, null);
+
+    const spentIndexer = {
+      async listUnspent() { return []; },
+      async listAvailable() { return []; },
+      async transactionState() { return 'pending'; },
+    };
+    const claimedStatus = await checkGiftUtxoStatus({ indexer: spentIndexer, artifact, txid, vout: 0 });
+    assert.equal(claimedStatus.status, 'already_claimed');
+    assert.equal(claimedStatus.spent, true);
   });
 });

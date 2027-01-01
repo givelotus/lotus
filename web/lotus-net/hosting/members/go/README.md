@@ -19,6 +19,25 @@ totals for the usage dashboard: accounts, sign-ups per day, sign-ins and how
 many accounts use each feature. It never reports a name, email, address or
 account id. Do not add this port to a Service or public route.
 
+Migrations 023 to 025 keep the UTC days on which each account signed in
+(`citizens.login_days`), because a new sign-in deletes the browser's previous
+session and the account's expired ones.
+A trigger on `citizens.sessions` fills it, so every way of signing in counts
+and a new one needs no code. Deleting an account deletes its days. The privacy
+page says that these days are recorded: keep the two in step.
+
+`citizens_retention_returned` over `citizens_retention_accounts` is the share
+of accounts that came back in each week after joining. Only whole weeks since
+recording began count. Days recovered from before then are marked `backfilled`
+and are incomplete. Only signing in counts, and a sign-in lasts 7 days: someone
+who visits about once a week may still be signed in and be missed, so the real
+share is higher. Deleted accounts are in neither number. To leave out the
+accounts of the team and of tests, add them as the schema owner:
+
+```sql
+INSERT INTO citizens.team_accounts SELECT id FROM citizens.accounts WHERE email IN ('...');
+```
+
 ## Private signup review
 
 Point `DATABASE_URL` to a **disposable** PostgreSQL database over an absolute
@@ -63,7 +82,9 @@ changes or sponsorship operations.
 Unset `LOTUS_CITIZENS_PRIVATE_SIGNUP` to disable signup, verification, and session routes.
 
 Set `LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL` to a disposable Unix socket
-database and run `go test -race ./...` for the PostgreSQL checks. The browser
+database and run `go test -race ./...` for the PostgreSQL checks. Set
+`LOTUS_CITIZENS_GENESIS_TEST_DATABASE_URL` to another empty one for the test that
+runs every migration in order, as a deploy does. The browser
 test is `node browser-signup-test.mjs`, with Chromium by default and WebKit
 available via `LOTUS_SITE_BROWSER=webkit`. Run it against a loopback Nuxt
 preview forwarding `/api/auth/` and `/api/member` to Go.

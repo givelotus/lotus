@@ -1832,9 +1832,21 @@ function clearRecoverySecrets() {
   backupError.value = '';
   recoveryVerifyCardRef.value?.clear?.();
 }
+/** The parts of the Account & Security screen, as its row under More names them. */
+const securitySummary = computed(() => {
+  const hasPanel = Boolean(sharedAccountWallet && accountChain.value);
+  const parts = [
+    hasPanel && 'Lotus account',
+    !isExtensionOrigin && 'auto-lock',
+    (hasPanel || (!accountRecord.value && canLocalPasskey)) && 'passkeys',
+    !accountRecord.value && 'password',
+  ].filter(Boolean).join(', ');
+  return parts && parts[0].toUpperCase() + parts.slice(1);
+});
 function clearSettings() {
   recoveryTab.value = 'code';
   clearRecoverySecrets();
+  clearLocalPasswordForm();
   localPasskeyLabel.value = '';
   localPasskeyError.value = '';
   localPasskeyStatus.value = '';
@@ -2271,6 +2283,7 @@ onBeforeUnmount(() => {
     <p v-if="accountNotice && accountNotice !== CLAIM_UNLOCK_NOTICE && accountNotice !== CLAIM_CREATE_NOTICE" class="wallet-setting" role="status" data-testid="lotus-wallet-recovery-notice">{{ accountNotice }}</p>
     <LiveWallet :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`" :seed="seed" :checkpoint="checkpoint" :payment-request="pendingPaymentRequest" :pair-entry="pendingPairEntry" :claim-entry="pendingClaimEntry" :initial-screen="pendingMineIntent ? 'mine' : ''" :external-busy="accountBusy || walletSwitching"
       :has-account-panel="Boolean(sharedAccountWallet && accountChain)"
+      :security-summary="securitySummary"
       :account-wallets="cloudWallets"
       :account-session="unlockedAccountSession"
       :account-chain="accountChain"
@@ -2305,46 +2318,6 @@ onBeforeUnmount(() => {
         </aside>
       </template>
       <template #settings-backup>
-        <section v-if="!isExtensionOrigin" class="wallet-setting" aria-labelledby="wallet-auto-lock">
-          <h2 id="wallet-auto-lock">Auto-lock</h2>
-          <p class="small muted">Lock this wallet automatically after inactivity. Switching tabs briefly will not lock your wallet.</p>
-          <SegmentedToggle
-            :model-value="String(autoLockMinutes)"
-            :options="autoLockOptions"
-            aria-label="Auto-lock timeout"
-            data-testid="auto-lock-timeout-toggle"
-            @update:model-value="updateAutoLockMinutes"
-          />
-        </section>
-
-        <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
-          <h2 id="wallet-local-passkey">Passkey unlock</h2>
-          <p>Unlock this wallet on this device with Touch ID, Face ID, or a security key. Your wallet password stays active as a fallback.</p>
-          <ul v-if="localPasskeys.length" class="local-passkey-list" data-testid="local-passkey-list">
-            <li v-for="item in localPasskeys" :key="item.credentialId" class="local-passkey-item">
-              <div class="local-passkey-meta">
-                <strong>{{ item.label }}</strong>
-                <span class="small muted">Added {{ new Date(item.createdAt).toLocaleDateString() }}</span>
-              </div>
-              <button type="button" class="secondary local-passkey-remove" data-testid="local-passkey-remove"
-                :disabled="walletBusy || accountBusy || localPasskeyBusy"
-                @click="deleteLocalPasskey(item.credentialId)">Remove</button>
-            </li>
-          </ul>
-          <div class="local-passkey-enroll">
-            <label for="vase-local-passkey-label">Passkey label (optional)</label>
-            <input id="vase-local-passkey-label" v-model="localPasskeyLabel" type="text" maxlength="60" data-lpignore="true" data-1p-ignore="true"
-              autocomplete="off" placeholder="e.g. MacBook Touch ID"
-              :disabled="walletBusy || accountBusy || localPasskeyBusy">
-            <button type="button" class="secondary" data-testid="local-passkey-enroll"
-              :disabled="walletBusy || accountBusy || localPasskeyBusy" @click="setupLocalPasskey">
-              {{ localPasskeyBusy ? 'Setting up passkey…' : 'Set up passkey unlock' }}
-            </button>
-          </div>
-          <p v-if="localPasskeyStatus" role="status" class="small muted" data-testid="local-passkey-status">{{ localPasskeyStatus }}</p>
-          <p v-if="localPasskeyError" role="alert" class="error" data-testid="local-passkey-error">{{ localPasskeyError }}</p>
-        </section>
-
         <section class="wallet-setting" aria-labelledby="wallet-backup">
           <h2 id="wallet-backup">Back up this wallet</h2>
           <template v-if="!accountRecord">
@@ -2468,6 +2441,62 @@ onBeforeUnmount(() => {
           :disabled="walletBusy || accountBusy"
         />
 
+        <section class="wallet-setting" aria-labelledby="wallet-restore">
+          <h2 id="wallet-restore">Restore a wallet</h2>
+          <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Recovery Code.</p>
+          <p v-else>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
+            <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
+          <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
+        </section>
+      </template>
+
+      <template #settings-account>
+        <section v-if="!isExtensionOrigin" class="wallet-setting" aria-labelledby="wallet-auto-lock">
+          <h2 id="wallet-auto-lock">Auto-lock</h2>
+          <p class="small muted">Lock this wallet automatically after inactivity. Switching tabs briefly will not lock your wallet.</p>
+          <SegmentedToggle
+            :model-value="String(autoLockMinutes)"
+            :options="autoLockOptions"
+            aria-label="Auto-lock timeout"
+            data-testid="auto-lock-timeout-toggle"
+            @update:model-value="updateAutoLockMinutes"
+          />
+        </section>
+
+        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
+          :session="unlockedAccountSession" :initial-backups="cloudWallets"
+          :busy="walletBusy || walletSwitching" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock"
+          @backups-updated="cloudWallets = $event"
+          @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)" />
+
+        <section v-if="!accountRecord && canLocalPasskey" class="wallet-setting local-passkey-section" aria-labelledby="wallet-local-passkey">
+          <h2 id="wallet-local-passkey">Passkey unlock</h2>
+          <p>Unlock this wallet on this device with Touch ID, Face ID, or a security key. Your wallet password stays active as a fallback.</p>
+          <ul v-if="localPasskeys.length" class="local-passkey-list" data-testid="local-passkey-list">
+            <li v-for="item in localPasskeys" :key="item.credentialId" class="local-passkey-item">
+              <div class="local-passkey-meta">
+                <strong>{{ item.label }}</strong>
+                <span class="small muted">Added {{ new Date(item.createdAt).toLocaleDateString() }}</span>
+              </div>
+              <button type="button" class="secondary local-passkey-remove" data-testid="local-passkey-remove"
+                :disabled="walletBusy || accountBusy || localPasskeyBusy"
+                @click="deleteLocalPasskey(item.credentialId)">Remove</button>
+            </li>
+          </ul>
+          <div class="local-passkey-enroll">
+            <label for="vase-local-passkey-label">Passkey label (optional)</label>
+            <input id="vase-local-passkey-label" v-model="localPasskeyLabel" type="text" maxlength="60" data-lpignore="true" data-1p-ignore="true"
+              autocomplete="off" placeholder="e.g. MacBook Touch ID"
+              :disabled="walletBusy || accountBusy || localPasskeyBusy">
+            <button type="button" class="secondary" data-testid="local-passkey-enroll"
+              :disabled="walletBusy || accountBusy || localPasskeyBusy" @click="setupLocalPasskey">
+              {{ localPasskeyBusy ? 'Setting up passkey…' : 'Set up passkey unlock' }}
+            </button>
+          </div>
+          <p v-if="localPasskeyStatus" role="status" class="small muted" data-testid="local-passkey-status">{{ localPasskeyStatus }}</p>
+          <p v-if="localPasskeyError" role="alert" class="error" data-testid="local-passkey-error">{{ localPasskeyError }}</p>
+        </section>
+
         <section v-if="!accountRecord" class="wallet-setting" aria-labelledby="wallet-change-password">
           <h2 id="wallet-change-password">Wallet password</h2>
           <p class="small muted">Changing your password re-encrypts this browser’s local wallet in place. If you forget your password later, your wallet can only be recovered with your Recovery Code.</p>
@@ -2536,22 +2565,6 @@ onBeforeUnmount(() => {
             </form>
           </details>
         </section>
-
-        <section class="wallet-setting" aria-labelledby="wallet-restore">
-          <h2 id="wallet-restore">Restore a wallet</h2>
-          <p v-if="accountRecord">On another device, open Vase and use your Lotus account to restore an encrypted server backup. You can also use your private Recovery Code.</p>
-          <p v-else>Open this Vase address in a separate browser profile or on another device. On the setup screen, choose
-            <strong>Use a backup</strong> or <strong>Use a recovery code</strong> before creating a wallet in that browser profile.</p>
-          <p>A backup restores the key. Confirmed payments load from the network. Keep the original wallet until pending payments settle.</p>
-        </section>
-      </template>
-
-      <template #settings-account>
-        <AccountWalletPanel v-if="sharedAccountWallet && accountChain" :record="accountRecord" :chain="accountChain" :checkpoint="checkpoint" :unlocked="true"
-          :session="unlockedAccountSession" :initial-backups="cloudWallets"
-          :busy="walletBusy || walletSwitching" :perform="performAccount" @busy-change="setAccountBusy" @signout="lock"
-          @backups-updated="cloudWallets = $event"
-          @authenticated="({ authority, auth }) => tryCompleteExtAuthHandoff(authority, auth)" />
       </template>
     </LiveWallet>
   </div>

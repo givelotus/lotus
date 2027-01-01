@@ -1,4 +1,4 @@
-import { ApiError, PinnedView, anySignal, object, type Client, type Envelope, type ObjectValue } from './client.js';
+import { ApiError, PinnedView, anySignal, movedOn, object, type Client, type Envelope, type ObjectValue } from './client.js';
 import { nativeTicker, networkBase } from './network-base.js';
 import { MAX_BLOCK_POINTS, TARGET_BLOCK_INTERVAL_SECS } from './oracle.js';
 import { link, mempoolOverviewCard, node, parseMempool, type MempoolSnapshot } from './records.js';
@@ -248,7 +248,8 @@ function statusText(text: string) {
 }
 // Loads one panel. A later call replaces an unfinished one. With `refresh`, the
 // previous result stays in place (dimmed) until the new one arrives, so the page
-// keeps its height and the reader keeps their place.
+// keeps its height and the reader keeps their place. A panel that a new block
+// interrupts is read once more.
 function independent(target: HTMLElement, signal: AbortSignal, task: (signal: AbortSignal) => Promise<HTMLElement[]>): (refresh?: boolean) => Promise<void> {
   let current: AbortController | undefined;
   const live = statusText('Loading…');
@@ -263,7 +264,10 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
     live.textContent = 'Loading…';
     content.setAttribute('aria-busy', 'true');
     if (!refresh) content.replaceChildren();
-    return task(run).then(elements => {
+    return task(run).catch(error => {
+      if (run.aborted || !movedOn(error)) throw error;
+      return task(run);
+    }).then(elements => {
       if (!run.aborted) {
         live.classList.add('visually-hidden');
         live.textContent = 'Observation loaded.';
@@ -272,7 +276,7 @@ function independent(target: HTMLElement, signal: AbortSignal, task: (signal: Ab
     }).catch(error => {
       if (run.aborted) return;
       live.classList.remove('visually-hidden');
-      live.textContent = error instanceof ApiError && error.status === 409
+      live.textContent = movedOn(error)
         ? 'The indexed snapshot or data revision changed. Reload this panel for a fresh observation.'
         : error instanceof ApiError && error.status === 503
           ? 'Temporarily unavailable.'
@@ -899,7 +903,7 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, {
     onLoad?.(series.anchor);
     const metaRow = node('div');
     metaRow.className = 'analytics-meta-row';
-    const rangeSummary = node('span', rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
+    const rangeSummary = node('span', rangeText(series) + ' · Through block ' + (amount(record(series.anchor.data.history_coverage)?.through_height) ?? series.anchor.snapshot.height) + '.');
     rangeSummary.className = 'analytics-observed';
     metaRow.append(rangeSummary);
     if (scrollChartIntoView) {
@@ -1044,7 +1048,7 @@ function blockChartPanel(id: BlockChartId, client: Client, signal: AbortSignal) 
   let count = BLOCK_PAGE;
   // Pages read so far, all in one snapshot. A failure drops them.
   let view = new PinnedView(client, signal), blocks: ObjectValue[] = [], cursor: string | null | undefined;
-  async function fill(run: AbortSignal, retry = true): Promise<void> {
+  async function fill(run: AbortSignal): Promise<void> {
     try {
       while (blocks.length < count && cursor !== null) {
         const env = await view.get('/blocks?page_size=' + BLOCK_PAGE + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''));
@@ -1062,8 +1066,6 @@ function blockChartPanel(id: BlockChartId, client: Client, signal: AbortSignal) 
       view = new PinnedView(client, signal);
       blocks = [];
       cursor = undefined;
-      // A new block replaced the snapshot: read again from the new tip.
-      if (retry && error instanceof ApiError && error.status === 409) return fill(run, false);
       throw error;
     }
   }
