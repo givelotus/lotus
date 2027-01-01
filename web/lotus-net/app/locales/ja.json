@@ -675,12 +675,13 @@
     "metaDescription": "検証済みの Lotus (XPI) ノードバイナリ、Lotus Compiler、Vase Web ウォレット、適合性テストベクターをダウンロード。",
     "heading": "ダウンロード",
     "lead": "検証済みの Lotus ノードバイナリを入手し、コントラクトコンパイラを導入し、ブラウザで Vase を開くか、公開テストベクターで自作クライアントを検証できます。",
+    "ctaPlatform": "{platform} 版をダウンロード",
+    "ctaBinaries": "バイナリをダウンロード",
     "node": {
       "tag": "ノード",
       "titlePrefix": "Lotus ノード（",
       "titleSuffix": "）",
-      "body": "メインネットと公開テストネットに対応したフルノード。Chronik インデクシングと WebSocket ピアリングを内蔵しています。ビルド済みアーカイブは Linux x86-64、Linux ARM64、Apple シリコン搭載 macOS 向けに公開しており、全ファイルはこのページの下部に一覧があります。その他の環境ではソースからビルドしてください。",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "メインネットと公開テストネットに対応したフルノード。Chronik インデクシングと WebSocket ピアリングを内蔵しています。",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "リリースノート",
       "linuxSetup": "Linux セットアップ",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU マイナー（",
       "titleSuffix": "）",
       "body": "OpenCL 対応の GPU マイナー（CLI および任意のデスクトップ GUI）。自身の lotusd ノードまたはプールで Lotus (XPI) をマイニングできます。",
-      "ctaDownloads": "バイナリをダウンロード",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "リリースノート",
       "sourceSetup": "ソースとセットアップ ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "ウォレット · Web",
       "title": "Vase Web Wallet",
-      "body": "インストール不要でブラウザから XPI を送受信できます。Vase はメインネットで開き、練習用に公開テストネットへ切り替えることもできます。ネイティブの iOS・Android ウォレットは現在開発中です。",
+      "body": "インストール不要でブラウザから XPI を送受信できます。Vase はメインネットで開き、練習用に公開テストネットへ切り替えることもできます。",
       "ctaOpen": "Vase Web を開く",
       "ctaStatus": "Vase Web の状態",
       "ctaInstall": "Vase アプリをインストール"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Lotus メインネットのライブ状況とプロトコル仕様",
+    "ariaLabel": "Lotus メインネットのライブ状況",
     "liveLabel": "ライブメインネット",
     "fallbackLabel": "検証済みプロトコル",
     "heightLabel": "ブロック高",
     "heightValue": "#{height}",
     "heightFallback": "PoW チェーン",
-    "finalityLabel": "ブロック時間",
-    "finalityValue": "120 s",
-    "headerLabel": "ブロックヘッダ",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "ハッシュレート",
+    "blockTimeLabel": "ブロック時間",
+    "transactionsLabel": "24 時間の取引数",
     "explorerLink": "Explorer を開く ↗"
   },
   "paymentWalkthrough": {

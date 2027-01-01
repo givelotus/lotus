@@ -675,12 +675,13 @@
     "metaDescription": "Téléchargez les binaires vérifiés du nœud Lotus (XPI), le Lotus Compiler, le portefeuille Vase Web et les vecteurs de test de conformité.",
     "heading": "Téléchargements",
     "lead": "Récupérez les binaires vérifiés du nœud Lotus, installez le compilateur de contrats, ouvrez Vase dans votre navigateur ou testez votre propre client avec nos vecteurs de test publiés.",
+    "ctaPlatform": "Télécharger pour {platform}",
+    "ctaBinaries": "Télécharger les binaires",
     "node": {
       "tag": "Nœud",
       "titlePrefix": "Nœud Lotus (",
       "titleSuffix": ")",
-      "body": "Nœud complet pour le mainnet et le testnet public, avec indexation Chronik intégrée et pairage WebSocket. Des archives précompilées sont publiées pour Linux x86-64, Linux ARM64 et macOS sur Apple Silicon ; tous les fichiers sont listés plus bas sur cette page. Sur les autres systèmes, compilez depuis les sources.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Nœud complet pour le mainnet et le testnet public, avec indexation Chronik intégrée et pairage WebSocket.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notes de version",
       "linuxSetup": "Installation Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "Mineur GPU Lotus (",
       "titleSuffix": ")",
       "body": "Mineur GPU OpenCL (CLI et interface graphique de bureau en option) pour miner Lotus (XPI) avec votre propre nœud lotusd ou sur un pool.",
-      "ctaDownloads": "Télécharger les binaires",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notes de version",
       "sourceSetup": "Code source et configuration ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Portefeuille · Web",
       "title": "Vase Web Wallet",
-      "body": "Envoyez et recevez des XPI dans votre navigateur sans rien installer. Vase s’ouvre sur le mainnet, et vous pouvez passer au testnet public pour vous exercer. Les portefeuilles natifs iOS et Android sont encore en cours de développement.",
+      "body": "Envoyez et recevez des XPI dans votre navigateur sans rien installer. Vase s’ouvre sur le mainnet, et vous pouvez passer au testnet public pour vous exercer.",
       "ctaOpen": "Ouvrir Vase Web",
       "ctaStatus": "État de Vase Web",
       "ctaInstall": "Installer les apps Vase"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "État en direct du mainnet Lotus et spécifications du protocole",
+    "ariaLabel": "État en direct du mainnet Lotus",
     "liveLabel": "Mainnet en direct",
     "fallbackLabel": "Protocole vérifié",
     "heightLabel": "Hauteur de bloc",
     "heightValue": "#{height}",
     "heightFallback": "Chaîne PoW",
-    "finalityLabel": "Temps de bloc",
-    "finalityValue": "120 s",
-    "headerLabel": "En-têtes de bloc",
-    "headerValue": "{bytes} o",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Temps de bloc",
+    "transactionsLabel": "Transactions en 24 h",
     "explorerLink": "Ouvrir Explorer ↗"
   },
   "paymentWalkthrough": {

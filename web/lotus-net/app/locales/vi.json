@@ -675,12 +675,13 @@
     "metaDescription": "Tải tệp nhị phân nút Lotus (XPI) đã xác minh, Lotus Compiler, Ví Vase Web và bộ vector kiểm thử tuân thủ.",
     "heading": "Tải xuống",
     "lead": "Tải tệp nhị phân đã xác minh cho nút Lotus, cài trình biên dịch hợp đồng, mở Vase trên trình duyệt, hoặc đối chiếu ứng dụng của bạn với bộ vector kiểm thử công khai của chúng tôi.",
+    "ctaPlatform": "Tải cho {platform}",
+    "ctaBinaries": "Tải tệp nhị phân",
     "node": {
       "tag": "Nút mạng",
       "titlePrefix": "Nút Lotus (",
       "titleSuffix": ")",
-      "body": "Nút đầy đủ cho mạng chính và mạng thử nghiệm công khai, với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket. Có sẵn gói biên dịch cho Linux x86-64, Linux ARM64 và macOS trên Apple Silicon; mọi tệp đều được liệt kê ở phần dưới trang này. Trên hệ thống khác, hãy biên dịch từ mã nguồn.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Nút đầy đủ cho mạng chính và mạng thử nghiệm công khai, với trình lập chỉ mục Chronik tích hợp và kết nối ngang hàng qua WebSocket.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
       "linuxSetup": "Cài đặt trên Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "Trình đào GPU Lotus (",
       "titleSuffix": ")",
       "body": "Trình đào GPU OpenCL (CLI và giao diện desktop tùy chọn) để đào Lotus (XPI) với nút lotusd của riêng bạn hoặc qua pool.",
-      "ctaDownloads": "Tải tệp nhị phân",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Ghi chú phát hành",
       "sourceSetup": "Mã nguồn & cài đặt ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Ví · Web",
       "title": "Vase Web Wallet",
-      "body": "Gửi và nhận XPI ngay trên trình duyệt mà không cần cài đặt gì. Vase mở sẵn ở mạng chính, và bạn có thể chuyển sang mạng thử nghiệm công khai để tập. Ứng dụng ví gốc cho iOS và Android vẫn đang được phát triển.",
+      "body": "Gửi và nhận XPI ngay trên trình duyệt mà không cần cài đặt gì. Vase mở sẵn ở mạng chính, và bạn có thể chuyển sang mạng thử nghiệm công khai để tập.",
       "ctaOpen": "Mở Vase Web",
       "ctaStatus": "Trạng thái Vase Web",
       "ctaInstall": "Cài ứng dụng Vase"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Trạng thái mainnet Lotus trực tiếp và thông số giao thức",
+    "ariaLabel": "Trạng thái mainnet Lotus trực tiếp",
     "liveLabel": "Mainnet trực tiếp",
     "fallbackLabel": "Giao thức đã xác minh",
     "heightLabel": "Chiều cao khối",
     "heightValue": "#{height}",
     "heightFallback": "Chuỗi PoW",
-    "finalityLabel": "Thời gian khối",
-    "finalityValue": "120 s",
-    "headerLabel": "Tiêu đề khối",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Thời gian khối",
+    "transactionsLabel": "Giao dịch trong 24 giờ",
     "explorerLink": "Mở Explorer ↗"
   },
   "paymentWalkthrough": {

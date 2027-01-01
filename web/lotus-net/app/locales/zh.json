@@ -675,12 +675,13 @@
     "metaDescription": "下载经校验的 Lotus (XPI) 节点二进制包、Lotus Compiler、Vase Web 钱包以及一致性测试向量。",
     "heading": "下载",
     "lead": "获取经校验的 Lotus 节点二进制包、安装合约编译器、在浏览器打开 Vase，或用我们发布的测试向量检验你的客户端实现。",
+    "ctaPlatform": "下载 {platform} 版",
+    "ctaBinaries": "下载二进制文件",
     "node": {
       "tag": "节点",
       "titlePrefix": "Lotus 节点（",
       "titleSuffix": "）",
-      "body": "适用于主网和公开测试网的完整节点，内置 Chronik 索引与 WebSocket 对等通信。预编译压缩包提供 Linux x86-64、Linux ARM64 和 Apple Silicon 版 macOS，全部文件列在本页下方。其他系统请从源码编译。",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "适用于主网和公开测试网的完整节点，内置 Chronik 索引与 WebSocket 对等通信。",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "发行说明",
       "linuxSetup": "Linux 部署指南",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU 矿机（",
       "titleSuffix": "）",
       "body": "OpenCL GPU 挖矿程序（含 CLI 及可选桌面 GUI），可通过自建 lotusd 节点或矿池挖掘 Lotus (XPI)。",
-      "ctaDownloads": "下载二进制文件",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "发布说明",
       "sourceSetup": "源码与配置 ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "钱包 · Web",
       "title": "Vase Web Wallet",
-      "body": "无需安装，在浏览器中即可收发 XPI。Vase 默认连接主网，也可切换到公开测试网练习。原生 iOS 与 Android 钱包仍在开发中。",
+      "body": "无需安装，在浏览器中即可收发 XPI。Vase 默认连接主网，也可切换到公开测试网练习。",
       "ctaOpen": "打开 Vase Web",
       "ctaStatus": "Vase Web 状态",
       "ctaInstall": "安装 Vase 应用"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Lotus 实时主网状态与协议参数",
+    "ariaLabel": "Lotus 实时主网状态",
     "liveLabel": "实时主网",
     "fallbackLabel": "已验证协议",
     "heightLabel": "区块高度",
     "heightValue": "#{height}",
     "heightFallback": "PoW 链",
-    "finalityLabel": "出块时间",
-    "finalityValue": "120 s",
-    "headerLabel": "区块头大小",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "算力",
+    "blockTimeLabel": "出块时间",
+    "transactionsLabel": "24 小时交易数",
     "explorerLink": "打开 Explorer ↗"
   },
   "paymentWalkthrough": {

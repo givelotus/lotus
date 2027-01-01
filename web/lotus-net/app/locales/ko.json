@@ -675,12 +675,13 @@
     "metaDescription": "검증된 Lotus (XPI) 노드 바이너리, Lotus Compiler, Vase Web 지갑, 적합성 테스트 벡터 다운로드.",
     "heading": "다운로드",
     "lead": "검증된 Lotus 노드 바이너리를 내려받고, 컨트랙트 컴파일러를 설치하고, 브라우저에서 Vase를 열거나, 공개 테스트 벡터로 직접 만든 클라이언트를 점검해 보세요.",
+    "ctaPlatform": "{platform}용 다운로드",
+    "ctaBinaries": "바이너리 다운로드",
     "node": {
       "tag": "노드",
       "titlePrefix": "Lotus 노드 (",
       "titleSuffix": ")",
-      "body": "메인넷과 공개 테스트넷을 모두 지원하는 풀 노드로, Chronik 인덱싱과 WebSocket 피어링이 내장되어 있습니다. 사전 빌드된 아카이브는 Linux x86-64, Linux ARM64, Apple Silicon macOS용으로 제공되며, 모든 파일은 이 페이지 아래쪽에 정리되어 있습니다. 그 밖의 시스템에서는 소스에서 빌드하세요.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "메인넷과 공개 테스트넷을 모두 지원하는 풀 노드로, Chronik 인덱싱과 WebSocket 피어링이 내장되어 있습니다.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "릴리스 노트",
       "linuxSetup": "Linux 설정 가이드",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU 채굴기 (",
       "titleSuffix": ")",
       "body": "자체 lotusd 노드 또는 풀에서 Lotus (XPI)를 채굴하기 위한 OpenCL GPU 채굴기(CLI 및 선택형 데스크톱 GUI)입니다.",
-      "ctaDownloads": "바이너리 다운로드",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "릴리스 노트",
       "sourceSetup": "소스 및 설정 ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "지갑 · Web",
       "title": "Vase Web 지갑",
-      "body": "아무것도 설치하지 않고 브라우저에서 XPI를 주고받으세요. Vase는 메인넷으로 열리며, 연습용으로 공개 테스트넷으로 전환할 수 있습니다. 네이티브 iOS·Android 지갑은 아직 개발 중입니다.",
+      "body": "아무것도 설치하지 않고 브라우저에서 XPI를 주고받으세요. Vase는 메인넷으로 열리며, 연습용으로 공개 테스트넷으로 전환할 수 있습니다.",
       "ctaOpen": "Vase Web 열기",
       "ctaStatus": "Vase Web 상태",
       "ctaInstall": "Vase 앱 설치"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "실시간 Lotus 메인넷 상태 및 프로토콜 사양",
+    "ariaLabel": "실시간 Lotus 메인넷 상태",
     "liveLabel": "실시간 메인넷",
     "fallbackLabel": "검증된 프로토콜",
     "heightLabel": "블록 높이",
     "heightValue": "#{height}",
     "heightFallback": "PoW 체인",
-    "finalityLabel": "블록 시간",
-    "finalityValue": "120 s",
-    "headerLabel": "블록 헤더",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "해시레이트",
+    "blockTimeLabel": "블록 시간",
+    "transactionsLabel": "24시간 거래 수",
     "explorerLink": "Explorer 열기 ↗"
   },
   "paymentWalkthrough": {

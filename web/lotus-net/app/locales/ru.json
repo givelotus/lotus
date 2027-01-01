@@ -675,12 +675,13 @@
     "metaDescription": "Скачайте проверенные бинарники ноды Lotus (XPI), Lotus Compiler, веб-кошелёк Vase и тестовые векторы соответствия.",
     "heading": "Загрузки",
     "lead": "Скачайте проверенные бинарники ноды Lotus, установите компилятор контрактов, откройте Vase в браузере или проверьте свой клиент на наших опубликованных тестовых векторах.",
+    "ctaPlatform": "Скачать для {platform}",
+    "ctaBinaries": "Скачать бинарные файлы",
     "node": {
       "tag": "Узел",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Полная нода для мейннета и публичного тестнета со встроенной индексацией Chronik и пирингом по WebSocket. Готовые архивы публикуются для Linux x86-64, Linux ARM64 и macOS на Apple Silicon; все файлы перечислены ниже на этой странице. На других системах собирайте из исходников.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Полная нода для мейннета и публичного тестнета со встроенной индексацией Chronik и пирингом по WebSocket.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Примечания к релизу",
       "linuxSetup": "Установка на Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "GPU-майнер Lotus (",
       "titleSuffix": ")",
       "body": "OpenCL GPU-майнер (CLI и опциональный десктопный GUI) для майнинга Lotus (XPI) через собственный узел lotusd или пул.",
-      "ctaDownloads": "Скачать бинарные файлы",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Примечания к выпуску",
       "sourceSetup": "Исходный код и настройка ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Кошелёк · Веб",
       "title": "Vase Web Wallet",
-      "body": "Отправляйте и принимайте XPI прямо в браузере без установки. Vase открывается в мейннете, а для тренировки можно переключиться на публичный тестнет. Нативные кошельки для iOS и Android ещё в разработке.",
+      "body": "Отправляйте и принимайте XPI прямо в браузере без установки. Vase открывается в мейннете, а для тренировки можно переключиться на публичный тестнет.",
       "ctaOpen": "Открыть Vase Web",
       "ctaStatus": "Статус Vase Web",
       "ctaInstall": "Установить приложения Vase"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Статус мейннета Lotus в реальном времени и параметры протокола",
+    "ariaLabel": "Статус мейннета Lotus в реальном времени",
     "liveLabel": "Мейннет онлайн",
     "fallbackLabel": "Проверенный протокол",
     "heightLabel": "Высота блока",
     "heightValue": "#{height}",
     "heightFallback": "Цепь PoW",
-    "finalityLabel": "Время блока",
-    "finalityValue": "120 s",
-    "headerLabel": "Заголовок блока",
-    "headerValue": "{bytes} Б",
+    "hashrateLabel": "Хешрейт",
+    "blockTimeLabel": "Время блока",
+    "transactionsLabel": "Транзакции за 24 ч",
     "explorerLink": "Открыть Explorer ↗"
   },
   "paymentWalkthrough": {

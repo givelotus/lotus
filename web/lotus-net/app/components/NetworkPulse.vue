@@ -4,8 +4,9 @@ import { useI18n } from 'vue-i18n'
 interface NetworkPulsePayload {
   live: boolean
   height: number | null
-  finalityLabel: string
-  headerBytes: number
+  hashrate: number | null
+  blockSeconds: number | null
+  transactions: number | null
   updatedAt: string | null
 }
 
@@ -22,10 +23,13 @@ const FETCH_TIMEOUT_MS = 3_000
 const DEFAULT_PULSE: NetworkPulsePayload = {
   live: false,
   height: null,
-  finalityLabel: '120 s',
-  headerBytes: 134,
+  hashrate: null,
+  blockSeconds: null,
+  transactions: null,
   updatedAt: null,
 }
+
+const positive = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null
 
 function normalizePulsePayload(data: unknown): NetworkPulsePayload | null {
   if (!data || typeof data !== 'object') return null
@@ -35,12 +39,11 @@ function normalizePulsePayload(data: unknown): NetworkPulsePayload | null {
     height: typeof raw.height === 'number' && Number.isSafeInteger(raw.height) && raw.height >= 0
       ? raw.height
       : null,
-    finalityLabel: typeof raw.finalityLabel === 'string' && raw.finalityLabel.trim()
-      ? raw.finalityLabel.trim()
-      : '120 s',
-    headerBytes: typeof raw.headerBytes === 'number' && Number.isSafeInteger(raw.headerBytes) && raw.headerBytes > 0
-      ? raw.headerBytes
-      : 134,
+    hashrate: positive(raw.hashrate),
+    blockSeconds: positive(raw.blockSeconds),
+    transactions: typeof raw.transactions === 'number' && Number.isSafeInteger(raw.transactions) && raw.transactions >= 0
+      ? raw.transactions
+      : null,
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : null,
   }
 }
@@ -59,14 +62,27 @@ const pulse = ref<NetworkPulsePayload>(seededPulse ?? { ...DEFAULT_PULSE })
 
 const heightTemplate = computed(() => t('pulse.heightValue', { height: '{height}' }))
 
-const formattedHeight = computed(() => {
-  if (!pulse.value.live || pulse.value.height === null) return ''
-  try {
-    return new Intl.NumberFormat(locale.value || 'en').format(pulse.value.height)
-  } catch {
-    return String(pulse.value.height)
-  }
+const number = (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat(locale.value || 'en', options).format(value)
+const formattedHeight = computed(() => pulse.value.height === null ? '' : number(pulse.value.height))
+
+// The figures read as they do in the Explorer: "68.45 GH/s" and "13m 39s".
+const hashrateText = computed(() => {
+  const value = pulse.value.hashrate
+  if (value === null) return ''
+  const step = Math.min(Math.max(Math.floor(Math.log10(value) / 3), 0), 7)
+  return number(value / 1000 ** step, { maximumSignificantDigits: 4 }) + ' ' + ['', 'k', 'M', 'G', 'T', 'P', 'E', 'Z'][step] + 'H/s'
 })
+const blockTimeText = computed(() => {
+  if (pulse.value.blockSeconds === null) return ''
+  const seconds = Math.round(pulse.value.blockSeconds)
+  if (seconds < 3600) return (seconds >= 60 ? Math.floor(seconds / 60) + 'm ' : '') + seconds % 60 + 's'
+  return Math.floor(seconds / 3600) + 'h ' + Math.floor(seconds / 60) % 60 + 'm'
+})
+const metrics = computed(() => [
+  { label: t('pulse.hashrateLabel'), value: hashrateText.value },
+  { label: t('pulse.blockTimeLabel'), value: blockTimeText.value },
+  { label: t('pulse.transactionsLabel'), value: pulse.value.transactions === null ? '' : number(pulse.value.transactions) },
+])
 
 let activeController: AbortController | null = null
 let activeTimer: ReturnType<typeof setTimeout> | null = null
@@ -99,7 +115,7 @@ async function fetchPulse() {
     pulse.value = normalized
     lastUpdatedAt = Date.now()
   } catch {
-    // Preserve verified protocol fallback silently on offline/static previews.
+    // Keep what is shown; an offline preview has no figures.
   } finally {
     inFlight = false
     if (activeTimer !== null) {
@@ -189,13 +205,9 @@ onBeforeUnmount(() => {
           {{ formattedHeight ? t('pulse.heightValue', { height: formattedHeight }) : t('pulse.heightFallback') }}
         </dd>
       </div>
-      <div class="pulse-metric">
-        <dt>{{ t('pulse.finalityLabel') }}</dt>
-        <dd class="lotus-tabular" data-pulse-finality>{{ pulse.finalityLabel || t('pulse.finalityValue') }}</dd>
-      </div>
-      <div class="pulse-metric">
-        <dt>{{ t('pulse.headerLabel') }}</dt>
-        <dd class="lotus-tabular">{{ t('pulse.headerValue', { bytes: pulse.headerBytes }) }}</dd>
+      <div v-for="metric in metrics" :key="metric.label" class="pulse-metric">
+        <dt>{{ metric.label }}</dt>
+        <dd class="lotus-tabular">{{ metric.value || '–' }}</dd>
       </div>
     </dl>
 
@@ -276,10 +288,6 @@ onBeforeUnmount(() => {
   margin: 0;
 }
 
-.pulse-metric--height {
-  min-inline-size: 11.5rem;
-}
-
 .pulse-metric dt {
   font-size: 0.84rem;
   font-weight: 600;
@@ -342,8 +350,8 @@ onBeforeUnmount(() => {
     gap: 0.1rem;
   }
 
-  .pulse-metric--height {
-    min-inline-size: 0;
+  .pulse-metric dt {
+    white-space: normal;
   }
 
   .pulse-link {

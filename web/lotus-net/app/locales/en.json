@@ -675,12 +675,13 @@
     "metaDescription": "Download verified Lotus (XPI) node binaries, the Lotus Compiler, Vase Web Wallet, and conformance test vectors.",
     "heading": "Downloads",
     "lead": "Grab verified binaries for the Lotus node, install the contract compiler, open Vase in your browser, or check your own client against our published test vectors.",
+    "ctaPlatform": "Download for {platform}",
+    "ctaBinaries": "Download binaries",
     "node": {
       "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Full node for mainnet and the public testnet, with embedded Chronik indexing and WebSocket peering. Prebuilt archives are published for Linux x86-64, Linux ARM64, and macOS on Apple Silicon; every file is listed further down this page. On other systems, build from source.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Full node for mainnet and the public testnet, with embedded Chronik indexing and WebSocket peering.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Release notes",
       "linuxSetup": "Linux setup",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU Miner (",
       "titleSuffix": ")",
       "body": "OpenCL GPU miner (CLI and optional desktop GUI) for mining Lotus (XPI) against your own lotusd node or a pool.",
-      "ctaDownloads": "Download binaries",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Release notes",
       "sourceSetup": "Source & setup ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Send and receive XPI in your browser without installing anything. Vase opens on mainnet, and you can switch to the public testnet to practice. Native iOS and Android wallets are still under construction.",
+      "body": "Send and receive XPI in your browser without installing anything. Vase opens on mainnet, and you can switch to the public testnet to practice.",
       "ctaOpen": "Open Vase Web",
       "ctaStatus": "Vase Web status",
       "ctaInstall": "Install Vase apps"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live Lotus mainnet status and protocol specs",
+    "ariaLabel": "Live Lotus mainnet status",
     "liveLabel": "Live mainnet",
     "fallbackLabel": "Verified protocol",
     "heightLabel": "Block height",
     "heightValue": "#{height}",
     "heightFallback": "PoW chain",
-    "finalityLabel": "Block time",
-    "finalityValue": "120 s",
-    "headerLabel": "Block headers",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Block time",
+    "transactionsLabel": "Transactions in 24 h",
     "explorerLink": "Open Explorer ↗"
   },
   "paymentWalkthrough": {

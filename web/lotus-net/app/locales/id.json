@@ -675,12 +675,13 @@
     "metaDescription": "Unduh biner node Lotus (XPI) terverifikasi, Lotus Compiler, Dompet Vase Web, dan vektor uji kesesuaian.",
     "heading": "Unduhan",
     "lead": "Ambil biner terverifikasi untuk node Lotus, pasang kompilator kontrak, buka Vase di peramban Anda, atau uji klien Anda sendiri terhadap vektor uji yang kami terbitkan.",
+    "ctaPlatform": "Unduh untuk {platform}",
+    "ctaBinaries": "Unduh biner",
     "node": {
       "tag": "Node",
       "titlePrefix": "Node Lotus (",
       "titleSuffix": ")",
-      "body": "Node penuh untuk mainnet dan testnet publik, dengan pengindeksan Chronik tertanam dan peering WebSocket. Arsip siap pakai tersedia untuk Linux x86-64, Linux ARM64, dan macOS di Apple Silicon; semua berkas tercantum di bagian bawah halaman ini. Di sistem lain, kompilasi dari kode sumber.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Node penuh untuk mainnet dan testnet publik, dengan pengindeksan Chronik tertanam dan peering WebSocket.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Catatan rilis",
       "linuxSetup": "Panduan Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "Penambang GPU Lotus (",
       "titleSuffix": ")",
       "body": "Penambang GPU OpenCL (CLI dan GUI desktop opsional) untuk menambang Lotus (XPI) dengan node lotusd Anda sendiri atau melalui pool.",
-      "ctaDownloads": "Unduh biner",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Catatan rilis",
       "sourceSetup": "Sumber & pengaturan ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Dompet · Web",
       "title": "Dompet Vase Web",
-      "body": "Kirim dan terima XPI di peramban Anda tanpa memasang apa pun. Vase terbuka di mainnet, dan Anda dapat beralih ke testnet publik untuk berlatih. Dompet native iOS dan Android masih dalam pengembangan.",
+      "body": "Kirim dan terima XPI di peramban Anda tanpa memasang apa pun. Vase terbuka di mainnet, dan Anda dapat beralih ke testnet publik untuk berlatih.",
       "ctaOpen": "Buka Vase Web",
       "ctaStatus": "Status Vase Web",
       "ctaInstall": "Pasang aplikasi Vase"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Status langsung mainnet Lotus dan spesifikasi protokol",
+    "ariaLabel": "Status langsung mainnet Lotus",
     "liveLabel": "Mainnet langsung",
     "fallbackLabel": "Protokol terverifikasi",
     "heightLabel": "Tinggi blok",
     "heightValue": "#{height}",
     "heightFallback": "Rantai PoW",
-    "finalityLabel": "Waktu blok",
-    "finalityValue": "120 s",
-    "headerLabel": "Header blok",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Waktu blok",
+    "transactionsLabel": "Transaksi dalam 24 jam",
     "explorerLink": "Buka Explorer ↗"
   },
   "paymentWalkthrough": {
