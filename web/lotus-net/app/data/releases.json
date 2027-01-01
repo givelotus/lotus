@@ -114,75 +114,75 @@
       ]
     },
     "vase": {
-      "tag": "vase-v2.8.5",
-      "name": "Vase vase-v2.8.5",
+      "tag": "vase-v2.8.9",
+      "name": "Vase vase-v2.8.9",
       "repository": "givelotus/lotus",
-      "url": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.5",
-      "published": "2026-12-24",
+      "url": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
+      "published": "2027-01-01",
       "prerelease": false,
-      "checksums": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/SHA256SUMS",
+      "checksums": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/SHA256SUMS",
       "files": [
         {
-          "name": "Vase_2.8.5_amd64.AppImage",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/Vase_2.8.5_amd64.AppImage",
-          "size": 82647544,
-          "sha256": "099499796ea5f56abeb89daa00088af458f0743f38282bdbcc00c8475c8cfe0f",
+          "name": "Vase_2.8.9_amd64.AppImage",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase_2.8.9_amd64.AppImage",
+          "size": 82668024,
+          "sha256": "d6dea2f79bce30f340ac4a2a0f51e87e908429bd33f0aee07aaa4164e2c30011",
           "platform": "Linux x86-64"
         },
         {
-          "name": "Vase_2.8.5_amd64.deb",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/Vase_2.8.5_amd64.deb",
-          "size": 4421324,
-          "sha256": "e5d580056a69bdd333a4745fc9a03e8866b62d5de6340d54db4482d1d92623ab",
+          "name": "Vase_2.8.9_amd64.deb",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase_2.8.9_amd64.deb",
+          "size": 4436346,
+          "sha256": "e87a67f0de8702fa719880c2cf9837f14aeb16e12edc5af6ddb63eb4750ec6eb",
           "platform": "Linux x86-64"
         },
         {
-          "name": "Vase_2.8.5_x64-setup.exe",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/Vase_2.8.5_x64-setup.exe",
-          "size": 3156574,
-          "sha256": "7c548cb4a06d51509ab3d3ba259e671370b5701843217d5c0d4cc1f186c0f9a4",
+          "name": "Vase_2.8.9_x64-setup.exe",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase_2.8.9_x64-setup.exe",
+          "size": 3175333,
+          "sha256": "6582ba526652555f39356273b19979453b8364b8bb8386697e1823307473d220",
           "platform": "Windows x86-64"
         },
         {
-          "name": "Vase-2.8.5-macos-universal.dmg",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/Vase-2.8.5-macos-universal.dmg",
-          "size": 8970692,
-          "sha256": "2990187a0111c7fb8e26e77b62ff148313f0d1e9daa7ac8a45f70df629c8f4c6",
+          "name": "Vase-2.8.9-macos-universal.dmg",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase-2.8.9-macos-universal.dmg",
+          "size": 9012778,
+          "sha256": "a73bbf3adcef308888a222fe107a58210f787096651af3e9b969879bab198483",
           "platform": "macOS Universal"
         },
         {
           "name": "vase-extension-chrome.zip",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/vase-extension-chrome.zip",
-          "size": 1121284,
-          "sha256": "0023a1df5b157540040835a8f2f408501c1283256691acb954a1a8e7f792eeae",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-extension-chrome.zip",
+          "size": 1143012,
+          "sha256": "e655346006f0ec8192b4c4f49bb5d9b907fbae4dbb4c9daad50eefb13779dec2",
           "platform": "Chrome extension"
         },
         {
           "name": "vase-extension-firefox.zip",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/vase-extension-firefox.zip",
-          "size": 1121357,
-          "sha256": "e6a206a2af39ec77e04316dea0dba12273dc61bf5794bb6d13c57f13e1d4df5a",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-extension-firefox.zip",
+          "size": 1143085,
+          "sha256": "cb5bf07febd2a76aa32308c157af827381254b2a29966af73f08ff00f4cabc73",
           "platform": "Firefox extension"
         },
         {
           "name": "vase-extension-safari.zip",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/vase-extension-safari.zip",
-          "size": 1121352,
-          "sha256": "2e9f1413549eee1a23c5afd71c3f910d0397cc5cba7d29c6bdd7992987744870",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-extension-safari.zip",
+          "size": 1143108,
+          "sha256": "032f5f14f22d9731bb7cd1ce3e13ecc32a75541c85f6da98f89e4c2f803cc062",
           "platform": "Safari extension"
         },
         {
           "name": "vase-firefox-source.tar.gz",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/vase-firefox-source.tar.gz",
-          "size": 3996421,
-          "sha256": "b0fadb607698a45497c2681d04ba44523db730afeea2ad8f1d0729f0b5ec8eab",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-firefox-source.tar.gz",
+          "size": 4084099,
+          "sha256": "c56076308c31bdcf4280d98a060a2a001df8582863b1af8898fe7a002947ca36",
           "platform": "Source"
         },
         {
-          "name": "vase-mobile-2.8.5-android.apk",
-          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.5/vase-mobile-2.8.5-android.apk",
-          "size": 84814589,
-          "sha256": "4f0d77d73577391c12c38ead80f3b34922997a8dbe6fec32d443da0ba587250f",
+          "name": "vase-mobile-2.8.9-android.apk",
+          "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-mobile-2.8.9-android.apk",
+          "size": 84847357,
+          "sha256": "6a6708536baa1dee764dbf76bcf0a79b87d14b6f2f10724ef9f17b9eeb526883",
           "platform": "Android"
         }
       ]
