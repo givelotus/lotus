@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "O Lotus é resistente à computação quântica?",
-        "lead": "Sim para moedas em repouso, e o design deixa espaço para adicionar assinaturas resistentes à computação quântica sem um hard fork.",
+        "lead": "Sim para moedas em repouso. Os contratos já podem usar assinaturas resistentes à computação quântica, mas os endereços comuns ainda não.",
         "hashedKeys": {
           "label": "Chaves em hash.",
           "body": "Um endereço padrão contém apenas um hash BLAKE3 da sua chave pública, por isso a chave fica fora da cadeia até você gastar. Gastar revela a chave, que fica exposta apenas enquanto esse pagamento não é confirmado; usar um endereço novo a cada pagamento limita a exposição a esse intervalo."
         },
         "signatures": {
           "label": "As assinaturas de hoje.",
-          "body": "Hoje o Lotus assina com Schnorr, que não é pós-quântico. Ainda não travamos um substituto porque nenhum candidato se consolidou como padrão definitivo."
+          "body": "Os endereços comuns assinam com Schnorr, que não é pós-quântico. Os contratos já podem exigir no lugar uma assinatura pós-quântica: todos os nós verificam assinaturas ML-DSA e SHRINCS. Os endereços comuns ainda não foram migrados."
         },
         "largeNumbers": {
           "label": "Números grandes no script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Opcodes reservados.",
-          "body": "Há 30 opcodes de um byte e 256 de dois bytes ainda não atribuídos, de modo que uma nova verificação de assinatura pode ser ativada por soft fork."
+          "body": "Há 10 opcodes de um byte e 256 de dois bytes ainda não atribuídos, de modo que uma nova verificação de assinatura pode ser ativada por soft fork."
         }
       },
       "monetaryPolicy": {

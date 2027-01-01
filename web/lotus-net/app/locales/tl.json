@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "Ligtas ba ang Lotus laban sa quantum computer?",
-        "lead": "Oo para sa mga coin na hindi ginagalaw, at may puwang ang disenyo para maidagdag ang mga quantum-resistant na lagda nang walang hard fork.",
+        "lead": "Oo para sa mga coin na hindi ginagalaw. Magagamit na ng mga kontrata ang mga quantum-resistant na lagda, pero hindi pa ng mga karaniwang address.",
         "hashedKeys": {
           "label": "Mga naka-hash na key.",
           "body": "BLAKE3 hash lang ng iyong public key ang laman ng karaniwang address, kaya hindi lumalabas sa chain ang key hangga’t hindi ka gumagastos. Nalalantad ito kapag gumastos ka, kaya nakalantad lang ito habang hindi pa kumpirmado ang bayad na iyon; kapag bagong address ang gamit mo sa bawat bayad, doon lang nalilimitahan ang panganib."
         },
         "signatures": {
           "label": "Ang mga lagda ngayon.",
-          "body": "Schnorr ang gamit na lagda ng Lotus sa ngayon, na hindi pa post-quantum. Hindi pa kami nagla-lock ng kapalit dahil wala pang kandidatong malinaw na nangingibabaw bilang matatag na pamantayan."
+          "body": "Schnorr ang gamit na lagda ng mga karaniwang address, na hindi post-quantum. Maaari nang humingi ang mga kontrata ng post-quantum na lagda bilang kapalit: bine-verify ng bawat node ang mga lagdang ML-DSA at SHRINCS. Hindi pa naililipat dito ang mga karaniwang address."
         },
         "largeNumbers": {
           "label": "Malalaking numero sa script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Mga nakareserbang opcode.",
-          "body": "May 30 one-byte na opcode at 256 two-byte na opcode na hindi pa nakatalaga, kaya maaaring i-activate ang bagong pag-verify ng lagda sa pamamagitan ng soft fork."
+          "body": "May 10 one-byte na opcode at 256 two-byte na opcode na hindi pa nakatalaga, kaya maaaring i-activate ang bagong pag-verify ng lagda sa pamamagitan ng soft fork."
         }
       },
       "monetaryPolicy": {

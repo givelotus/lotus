@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "Apakah Lotus tahan terhadap komputer kuantum?",
-        "lead": "Ya untuk koin yang tidak digerakkan, dan desainnya memberi ruang untuk menambahkan tanda tangan tahan kuantum tanpa hard fork.",
+        "lead": "Ya untuk koin yang tidak digerakkan. Kontrak sudah bisa memakai tanda tangan tahan kuantum, tetapi alamat biasa belum.",
         "hashedKeys": {
           "label": "Kunci yang di-hash.",
           "body": "Alamat standar hanya memuat hash BLAKE3 dari kunci publik Anda, sehingga kunci itu tidak muncul di rantai sampai Anda membelanjakan koin. Saat dibelanjakan, kunci terungkap dan hanya terekspos selama pembayaran itu belum terkonfirmasi; memakai alamat baru untuk setiap pembayaran membatasi risikonya pada rentang waktu itu."
         },
         "signatures": {
           "label": "Tanda tangan saat ini.",
-          "body": "Lotus saat ini menandatangani dengan Schnorr, yang belum pasca-kuantum. Kami belum mengunci penggantinya karena belum ada kandidat yang menonjol sebagai standar yang mapan."
+          "body": "Alamat biasa menandatangani dengan Schnorr, yang belum pasca-kuantum. Kontrak sudah bisa mensyaratkan tanda tangan pasca-kuantum sebagai gantinya: setiap node memeriksa tanda tangan ML-DSA dan SHRINCS. Alamat biasa belum dialihkan ke sana."
         },
         "largeNumbers": {
           "label": "Bilangan besar di script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Opcode cadangan.",
-          "body": "Ada 30 opcode satu byte dan 256 opcode dua byte yang belum dialokasikan, sehingga pemeriksaan tanda tangan baru dapat diaktifkan lewat soft fork."
+          "body": "Ada 10 opcode satu byte dan 256 opcode dua byte yang belum dialokasikan, sehingga pemeriksaan tanda tangan baru dapat diaktifkan lewat soft fork."
         }
       },
       "monetaryPolicy": {
