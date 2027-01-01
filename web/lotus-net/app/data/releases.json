@@ -11,6 +11,8 @@
       "files": [
         {
           "name": "lotus-v20.1.3-aarch64-linux-gnu-debug.tar.gz",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-aarch64-linux-gnu-debug.tar.gz",
           "size": 370672433,
           "sha256": "4036153babc1948054a97468b3a2decc6e6d3d388baf47fde0c5414eae152b3d",
@@ -18,6 +20,8 @@
         },
         {
           "name": "lotus-v20.1.3-aarch64-linux-gnu.tar.gz",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-aarch64-linux-gnu.tar.gz",
           "size": 42713681,
           "sha256": "664504658c42764425f9811e484ba1faa2529bcf61b219e4210ec528cb97d910",
@@ -25,6 +29,8 @@
         },
         {
           "name": "lotus-v20.1.3-arm64-apple-darwin.tar.gz",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-arm64-apple-darwin.tar.gz",
           "size": 33370736,
           "sha256": "713c6ab2d95a820b19d05601c8346cd2d45218591df9942f5e08578e32e642bd",
@@ -32,6 +38,8 @@
         },
         {
           "name": "lotus-v20.1.3-source.tar.gz",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-source.tar.gz",
           "size": 38960939,
           "sha256": "8b661320dff2f2ce7bc046b1775d09229c75cfb159bfd88fb9b88a12c4a63f07",
@@ -39,6 +47,8 @@
         },
         {
           "name": "lotus-v20.1.3-win64-setup-unsigned.exe",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-win64-setup-unsigned.exe",
           "size": 15479025,
           "sha256": "797fd350bcb262c30fab9fcd95cff4c90ea2386bb291a2c861d483ec13427cdc",
@@ -46,6 +56,8 @@
         },
         {
           "name": "lotus-v20.1.3-win64.zip",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-win64.zip",
           "size": 37642379,
           "sha256": "6bb8ffa5960d8eb0bba5329ec7c8cbea7f9ea702b57c78f714fa9a3612791367",
@@ -53,6 +65,8 @@
         },
         {
           "name": "lotus-v20.1.3-x86_64-linux-gnu-debug.tar.gz",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-x86_64-linux-gnu-debug.tar.gz",
           "size": 391722600,
           "sha256": "36b491f448f38afb66a3d67f885d4fde7c84b55d20a03c6fc22cdcf40a8c1328",
@@ -60,6 +74,8 @@
         },
         {
           "name": "lotus-v20.1.3-x86_64-linux-gnu.tar.gz",
+          "tag": "lotus-v20.1.3",
+          "release": "https://github.com/givelotus/lotusd/releases/tag/lotus-v20.1.3",
           "url": "https://github.com/givelotus/lotusd/releases/download/lotus-v20.1.3/lotus-v20.1.3-x86_64-linux-gnu.tar.gz",
           "size": 45751444,
           "sha256": "fd258460ec06c97105caa2cf8d1e55713c47d266221faef1c66fa22b86fbc148",
@@ -78,6 +94,8 @@
       "files": [
         {
           "name": "lotus-miner-0.4.4-aarch64-apple-darwin.dmg",
+          "tag": "miner-v0.4.4",
+          "release": "https://github.com/givelotus/lotus/releases/tag/miner-v0.4.4",
           "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.4.4/lotus-miner-0.4.4-aarch64-apple-darwin.dmg",
           "size": 59561025,
           "sha256": "a32dee5cfed1926fb63f8ba68260c5bc276ed9c51b3f82ce751c2293927da407",
@@ -85,6 +103,8 @@
         },
         {
           "name": "lotus-miner-0.4.4-aarch64-apple-darwin.tar.gz",
+          "tag": "miner-v0.4.4",
+          "release": "https://github.com/givelotus/lotus/releases/tag/miner-v0.4.4",
           "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.4.4/lotus-miner-0.4.4-aarch64-apple-darwin.tar.gz",
           "size": 20291799,
           "sha256": "d97e6807fa93fcecd8179d9b32f16efcbee08842469009a5b0a3ce6883bd3216",
@@ -92,6 +112,8 @@
         },
         {
           "name": "lotus-miner-0.4.4-aarch64-apple-darwin.zip",
+          "tag": "miner-v0.4.4",
+          "release": "https://github.com/givelotus/lotus/releases/tag/miner-v0.4.4",
           "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.4.4/lotus-miner-0.4.4-aarch64-apple-darwin.zip",
           "size": 26212038,
           "sha256": "7aeaa409a301e4da3345667a4b677486bde499940dbe845ba810a5f6d690555c",
@@ -99,6 +121,8 @@
         },
         {
           "name": "lotus-miner-0.4.4-x86_64-unknown-linux-gnu.tar.gz",
+          "tag": "miner-v0.4.4",
+          "release": "https://github.com/givelotus/lotus/releases/tag/miner-v0.4.4",
           "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.4.4/lotus-miner-0.4.4-x86_64-unknown-linux-gnu.tar.gz",
           "size": 18074396,
           "sha256": "8edb09749413600d83c36d1dc5ba54dc27bc96f169bbc75f2ac90d9ab293fd4b",
@@ -106,6 +130,8 @@
         },
         {
           "name": "lotus-miner-cli-0.4.4-x86_64-pc-windows-gnu.zip",
+          "tag": "miner-v0.4.4",
+          "release": "https://github.com/givelotus/lotus/releases/tag/miner-v0.4.4",
           "url": "https://github.com/givelotus/lotus/releases/download/miner-v0.4.4/lotus-miner-cli-0.4.4-x86_64-pc-windows-gnu.zip",
           "size": 13059591,
           "sha256": "d32c6543f535ac5bbe5eed09217838fe6e0a9e1f08591d41cb319a688df52639",
@@ -124,6 +150,8 @@
       "files": [
         {
           "name": "Vase_2.8.9_amd64.AppImage",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase_2.8.9_amd64.AppImage",
           "size": 82668024,
           "sha256": "d6dea2f79bce30f340ac4a2a0f51e87e908429bd33f0aee07aaa4164e2c30011",
@@ -131,6 +159,8 @@
         },
         {
           "name": "Vase_2.8.9_amd64.deb",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase_2.8.9_amd64.deb",
           "size": 4436346,
           "sha256": "e87a67f0de8702fa719880c2cf9837f14aeb16e12edc5af6ddb63eb4750ec6eb",
@@ -138,6 +168,8 @@
         },
         {
           "name": "Vase_2.8.9_x64-setup.exe",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase_2.8.9_x64-setup.exe",
           "size": 3175333,
           "sha256": "6582ba526652555f39356273b19979453b8364b8bb8386697e1823307473d220",
@@ -145,6 +177,8 @@
         },
         {
           "name": "Vase-2.8.9-macos-universal.dmg",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/Vase-2.8.9-macos-universal.dmg",
           "size": 9012778,
           "sha256": "a73bbf3adcef308888a222fe107a58210f787096651af3e9b969879bab198483",
@@ -152,6 +186,8 @@
         },
         {
           "name": "vase-extension-chrome.zip",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-extension-chrome.zip",
           "size": 1143012,
           "sha256": "e655346006f0ec8192b4c4f49bb5d9b907fbae4dbb4c9daad50eefb13779dec2",
@@ -159,6 +195,8 @@
         },
         {
           "name": "vase-extension-firefox.zip",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-extension-firefox.zip",
           "size": 1143085,
           "sha256": "cb5bf07febd2a76aa32308c157af827381254b2a29966af73f08ff00f4cabc73",
@@ -166,6 +204,8 @@
         },
         {
           "name": "vase-extension-safari.zip",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-extension-safari.zip",
           "size": 1143108,
           "sha256": "032f5f14f22d9731bb7cd1ce3e13ecc32a75541c85f6da98f89e4c2f803cc062",
@@ -173,6 +213,8 @@
         },
         {
           "name": "vase-firefox-source.tar.gz",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-firefox-source.tar.gz",
           "size": 4084099,
           "sha256": "c56076308c31bdcf4280d98a060a2a001df8582863b1af8898fe7a002947ca36",
@@ -180,6 +222,8 @@
         },
         {
           "name": "vase-mobile-2.8.9-android.apk",
+          "tag": "vase-v2.8.9",
+          "release": "https://github.com/givelotus/lotus/releases/tag/vase-v2.8.9",
           "url": "https://github.com/givelotus/lotus/releases/download/vase-v2.8.9/vase-mobile-2.8.9-android.apk",
           "size": 84847357,
           "sha256": "6a6708536baa1dee764dbf76bcf0a79b87d14b6f2f10724ef9f17b9eeb526883",
@@ -198,6 +242,8 @@
       "files": [
         {
           "name": "ecashd-v0.34.6.1-aarch64-linux-gnu-debug.tar.gz",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-aarch64-linux-gnu-debug.tar.gz",
           "size": 261580047,
           "sha256": "feb33dade78813ffb00e9f0753c2495ded5a7dd49ccf0b2b683668171544c3ff",
@@ -205,6 +251,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-aarch64-linux-gnu.tar.gz",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-aarch64-linux-gnu.tar.gz",
           "size": 31649055,
           "sha256": "95fc6c57a99fd397910be79a30a62c31106df011412778db493758633da3bc68",
@@ -212,6 +260,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-arm64-apple-darwin.tar.gz",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-arm64-apple-darwin.tar.gz",
           "size": 25253411,
           "sha256": "e08b3d1613bdb38ae6a2d229bba19dd75d623354349e51dee4cc1b8b05d5f43c",
@@ -219,6 +269,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-source.tar.gz",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-source.tar.gz",
           "size": 35734467,
           "sha256": "c20406533dc64916e30fa471e084033fb11cef3c9d1f241535a47393b5f5042d",
@@ -226,6 +278,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-win64-setup-unsigned.exe",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-win64-setup-unsigned.exe",
           "size": 12549613,
           "sha256": "ce31766668897792d1652b6fc67e5a74d4b361df3157c77c06f987d4075ddb80",
@@ -233,6 +287,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-win64.zip",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-win64.zip",
           "size": 28695810,
           "sha256": "65032cca6a97340052d8a5d10163151244e14f8a958a27797ace662a889cbf34",
@@ -240,6 +296,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-x86_64-linux-gnu-debug.tar.gz",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-x86_64-linux-gnu-debug.tar.gz",
           "size": 274971750,
           "sha256": "55e49e10b5b8ac9bdc01d1c5d31e4ccbcdbef401295f106c9bff87fc47c5fb31",
@@ -247,6 +305,8 @@
         },
         {
           "name": "ecashd-v0.34.6.1-x86_64-linux-gnu.tar.gz",
+          "tag": "ecashd-v0.34.6.1",
+          "release": "https://github.com/givelotus/ecashd/releases/tag/ecashd-v0.34.6.1",
           "url": "https://github.com/givelotus/ecashd/releases/download/ecashd-v0.34.6.1/ecashd-v0.34.6.1-x86_64-linux-gnu.tar.gz",
           "size": 33407380,
           "sha256": "6a3561d48a73563cff28507dd81a1844c7f1f47687cbea457c6f011f0446105c",

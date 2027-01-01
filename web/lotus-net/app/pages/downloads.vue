@@ -49,7 +49,7 @@ const nodeRelease = releaseData.products.node
 const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64' && !file.name.includes('-debug.')) || null : null
 const minerRelease = releaseData.products.miner
 // Each archive unpacks to lotus-<version>/ with the programs in bin/.
-const linuxDirectory = nodeRelease ? nodeRelease.tag.replace(/^lotus-v/, 'lotus-') : 'lotus-*'
+const linuxDirectory = nodeLinux ? nodeLinux.tag.replace(/^lotus-v/, 'lotus-') : 'lotus-*'
 
 const linuxStart = nodeLinux ? [
   'sudo apt-get update &&',
@@ -299,9 +299,9 @@ const compilerBuild = [
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="file in section.release.files" :key="file.name">
+                <tr v-for="file in section.release.files" :key="file.url">
                   <th scope="row">{{ file.platform }}</th>
-                  <td><a :href="file.url">{{ file.name }}</a></td>
+                  <td><a :href="file.url">{{ file.name }}</a><template v-if="file.tag !== section.release.tag"> · <a :href="file.release">{{ file.tag }}</a></template></td>
                   <td>{{ megabytes(file.size) }}</td>
                   <td><code v-if="file.sha256" class="dl-hash">{{ file.sha256 }}</code></td>
                 </tr>
