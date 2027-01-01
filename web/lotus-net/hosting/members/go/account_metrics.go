@@ -24,6 +24,12 @@ const accountMetricsEvery = time.Minute
 //go:embed migrations/023_login_days.sql
 var loginDaysMigration string
 
+//go:embed migrations/024_login_days_trigger.sql
+var loginDaysTriggerMigration string
+
+//go:embed migrations/025_login_days_backfill.sql
+var loginDaysBackfillMigration string
+
 // retentionCohort pairs each week after joining with the accounts it can be
 // judged for: verified, not the team's, with the whole week over and all of it
 // since sign-in days have been recorded. Week 1 is days 7 to 13 after joining.

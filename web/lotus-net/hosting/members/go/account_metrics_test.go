@@ -128,7 +128,7 @@ func TestLoginDaysAndRetentionPostgreSQL(t *testing.T) {
 	if dsn == "" {
 		t.Skip("Set LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL to a disposable PostgreSQL database")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	pool, err := pgxpool.New(ctx, dsn)
 	if err != nil {
@@ -138,7 +138,7 @@ func TestLoginDaysAndRetentionPostgreSQL(t *testing.T) {
 	if err := migrateSignup(ctx, pool); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pool.Exec(ctx, vaseAuthMigration+loginDaysMigration); err != nil {
+	if _, err := pool.Exec(ctx, vaseAuthMigration+loginDaysMigration+loginDaysTriggerMigration); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := pool.Begin(ctx) // rolled back: retention reads every account
@@ -199,12 +199,12 @@ func TestLoginDaysAndRetentionPostgreSQL(t *testing.T) {
 
 	// Sessions from before recording began give backfilled days, which do not
 	// make their weeks countable.
-	older := add(40, true)
+	older := add(42, true)
 	exec("ALTER TABLE citizens.sessions DISABLE TRIGGER sessions_record_login_day")
 	signIn(older, 30)
 	exec("ALTER TABLE citizens.sessions ENABLE TRIGGER sessions_record_login_day")
-	exec(loginDaysMigration)
-	exec(loginDaysMigration)
+	exec(loginDaysMigration + loginDaysTriggerMigration + loginDaysBackfillMigration)
+	exec(loginDaysMigration + loginDaysTriggerMigration + loginDaysBackfillMigration)
 	if total, backfilled := days(older); total != 1 || backfilled != 1 {
 		t.Errorf("backfill left %d days, %d marked", total, backfilled)
 	}
@@ -229,14 +229,77 @@ func TestLoginDaysAndRetentionPostgreSQL(t *testing.T) {
 	team := add(21, true)
 	signIn(team, 14)
 	exec("INSERT INTO citizens.team_accounts VALUES ($1)", team)
-	// The account of 40 days ago counts from week 3, days 19 to 13 ago.
-	if got, want := retention(), "accounts 01=2;accounts 02=2;accounts 03=1;accounts 04=1;"+
-		"returned 01=1;returned 02=1;returned 03=0;returned 04=0;"; got != want {
+	// The account of 42 days ago counts from week 3, which starts on the day
+	// recording did. It came back on the first day of week 4, not in week 3.
+	signIn(older, 14)
+	if got, want := retention(), "accounts 01=2;accounts 02=2;accounts 03=1;accounts 04=1;accounts 05=1;"+
+		"returned 01=1;returned 02=1;returned 03=0;returned 04=1;returned 05=0;"; got != want {
 		t.Errorf("retention\n got %s\nwant %s", got, want)
 	}
 	exec("DELETE FROM citizens.accounts WHERE id = $1", stayed)
 	if total, _ := days(stayed); total != 0 {
 		t.Error("deleting an account keeps its sign-in days")
+	}
+}
+
+// A sign-in locks the account, then writes its session. One that is under way
+// while a deploy migrates must go through, and so must the migration.
+func TestSignInDuringLoginDaysMigrationPostgreSQL(t *testing.T) {
+	dsn := os.Getenv("LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("Set LOTUS_CITIZENS_HOSTED_TEST_DATABASE_URL to a disposable PostgreSQL database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	t.Setenv("DATABASE_URL", dsn)
+	t.Setenv("LOTUS_CITIZENS_AUTH_RUNTIME_ROLE", "")
+	if err := runMigrations(ctx); err != nil {
+		t.Fatal(err)
+	}
+	id := uuid.New()
+	const session = `INSERT INTO citizens.sessions(token_digest, account_id, created_at, expires_at)
+		VALUES (decode(repeat($2, 32), 'hex'), $1, now(), now() + interval '1 day')`
+	if _, err := pool.Exec(ctx, `INSERT INTO citizens.accounts(id, email, name, password_hash, created_at)
+		VALUES ($1::uuid, $1::text || '@metrics.example.test', 'Metrics Person', 'x', now())`, id); err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Exec(context.Background(), "DELETE FROM citizens.accounts WHERE id = $1", id)
+	if _, err := pool.Exec(ctx, session, id, "c1"); err != nil {
+		t.Fatal(err)
+	}
+	// As before the first deploy: a session whose day is still to be recovered.
+	if _, err := pool.Exec(ctx, "DELETE FROM citizens.login_days WHERE account_id = $1", id); err != nil {
+		t.Fatal(err)
+	}
+	signIn, err := pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = signIn.Rollback(context.Background()) }()
+	if _, err := signIn.Exec(ctx, "SELECT FROM citizens.accounts WHERE id = $1 FOR UPDATE", id); err != nil {
+		t.Fatal(err)
+	}
+	migrated := make(chan error, 1)
+	go func() { migrated <- runMigrations(ctx) }()
+	for waiting := false; !waiting; time.Sleep(10 * time.Millisecond) {
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock')`).Scan(&waiting); err != nil {
+			t.Fatalf("the migration never met the sign-in: %v", err)
+		}
+	}
+	if _, err := signIn.Exec(ctx, session, id, "c2"); err != nil {
+		t.Errorf("sign-in during the migration: %v", err)
+	}
+	if err := signIn.Commit(ctx); err != nil {
+		t.Errorf("sign-in during the migration: %v", err)
+	}
+	if err := <-migrated; err != nil {
+		t.Errorf("migration during a sign-in: %v", err)
 	}
 }
 
@@ -317,6 +380,10 @@ func TestRuntimeRoleAfterMigrationPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := owner.Exec(ctx, "REVOKE ALL ON citizens.login_days FROM "+identifier); err != nil {
+		t.Fatal(err)
+	}
+	// A type of the caller's own must not reach the function that records the day.
+	if _, err := tx.Exec(ctx, "CREATE DOMAIN pg_temp.date AS pg_catalog.date CHECK (false)"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO citizens.sessions(token_digest, account_id, created_at, expires_at)

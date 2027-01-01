@@ -175,6 +175,8 @@ func runMigrations(ctx context.Context) error {
 		{"genesis stateless shares", genesisStatelessMigration},
 		{"handle binding", handleBindingMigration},
 		{"login days", loginDaysMigration},
+		{"login days trigger", loginDaysTriggerMigration},
+		{"login days backfill", loginDaysBackfillMigration},
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},

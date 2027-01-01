@@ -1,6 +1,9 @@
 -- The UTC days on which each account signed in. citizens.sessions cannot say:
 -- a new sign-in deletes the browser's previous session and every expired one.
--- Safe to run more than once.
+-- Migrations 024 and 025 start the recording and recover earlier days. Each of
+-- the three commits before the next, so that none holds a lock on sessions and
+-- on accounts together: a sign-in takes them in the other order, and could
+-- deadlock. Safe to run more than once.
 CREATE TABLE IF NOT EXISTS citizens.login_days (
     account_id uuid NOT NULL REFERENCES citizens.accounts(id) ON DELETE CASCADE,
     day date NOT NULL,
@@ -16,9 +19,11 @@ CREATE TABLE IF NOT EXISTS citizens.team_accounts (
 );
 
 -- A trigger covers every way of signing in. It runs as its owner, so signing in
--- never depends on what the server's role may do with this table.
+-- never depends on what the server's role may do with this table. pg_temp is
+-- named last because PostgreSQL otherwise looks there first, and a caller could
+-- put a type of its own in the function's way.
 CREATE OR REPLACE FUNCTION citizens.record_login_day() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
 BEGIN
     INSERT INTO citizens.login_days (account_id, day)
     VALUES (NEW.account_id, (NEW.created_at AT TIME ZONE 'UTC')::date)
@@ -26,11 +31,3 @@ BEGIN
     RETURN NULL;
 END
 $$;
-CREATE OR REPLACE TRIGGER sessions_record_login_day AFTER INSERT ON citizens.sessions
-    FOR EACH ROW EXECUTE FUNCTION citizens.record_login_day();
-
-INSERT INTO citizens.login_days (account_id, day, backfilled)
-SELECT account_id, (created_at AT TIME ZONE 'UTC')::date, true FROM citizens.sessions
-UNION
-SELECT account_id, (last_used_at AT TIME ZONE 'UTC')::date, true FROM citizens.vase_identities WHERE last_used_at IS NOT NULL
-ON CONFLICT DO NOTHING;
