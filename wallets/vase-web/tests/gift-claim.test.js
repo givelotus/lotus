@@ -996,6 +996,32 @@ test('create gift -> wipe browser storage -> restore from recovery phrase -> dis
     assert.equal(recovery.unclaimed.length, 2);
     assert.equal(recovery.maxRefundIndex, 1);
 
+    // Preset-only discovery (maxExpiryScan: 0) recovers preset gifts without brute-force scanning
+    // and skips already-known gifts on subsequent runs.
+    const fastStorage = makeMemoryStorage();
+    const fastRecovery = await discoverPendingGifts({
+      wallet: restoredWallet,
+      chain: LOTUS_REGTEST,
+      seed: restoredSeed,
+      checkpoint: checkpoint.hash,
+      indexer,
+      storage: fastStorage,
+      maxExpiryScan: 0,
+    });
+    assert.equal(fastRecovery.unclaimed.length, 1);
+    assert.equal(fastRecovery.maxRefundIndex, 0);
+    const secondPass = await discoverPendingGifts({
+      wallet: restoredWallet,
+      chain: LOTUS_REGTEST,
+      seed: restoredSeed,
+      checkpoint: checkpoint.hash,
+      indexer,
+      storage: freshStorage,
+      maxExpiryScan: 0,
+    });
+    assert.equal(secondPass.unclaimed.length, 2);
+    assert.equal(secondPass.maxRefundIndex, 1);
+
     const byTxid = new Map(recovery.unclaimed.map((g) => [g.txid, g]));
     const recoveredFirst = byTxid.get(firstGift.gift.txid);
     const recoveredSecond = byTxid.get(secondGift.gift.txid);
