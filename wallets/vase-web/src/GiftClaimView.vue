@@ -390,6 +390,30 @@ async function inspectIncomingClaim() {
         blob: fetched.blob,
         urlSecretBytes: props.parsedClaim.urlSecretBytes,
       });
+      // For PIN-free short links, check on-chain UTXO status up front so already-claimed
+      // links show the claimed state immediately instead of an active Claim button.
+      if (!shortOuterPreview.value?.pinRequired && props.wallet?.indexer) {
+        const inner = await decryptTwoLayerClaimInner({
+          blob: fetched.blob,
+          urlSecretBytes: props.parsedClaim.urlSecretBytes,
+          pin: '',
+        });
+        assertGiftClaimNetwork(inner.network, activeNetwork.value);
+        const artifact = buildGiftClaimArtifact({
+          claimKeyHex: inner.claimPubkeyHex,
+          refundKeyHex: inner.refundPubkeyHex,
+          refundHeight: inner.refundHeight,
+        });
+        utxoStatus.value = await checkGiftUtxoStatus({
+          indexer: props.wallet.indexer,
+          artifact,
+          txid: inner.txid,
+          vout: inner.vout,
+        });
+        if (utxoStatus.value.status === 'already_claimed') {
+          error.value = 'This gift has already been claimed';
+        }
+      }
     } catch (failure) {
       error.value = redactGiftSecret(failure?.message || 'Could not load payment link.');
     } finally {
@@ -619,7 +643,11 @@ async function handleClaim() {
       envelopePhase.value = 'fading';
     }, 550);
   } catch (failure) {
-    error.value = redactGiftSecret(failure?.message || 'Could not claim payment.');
+    const msg = redactGiftSecret(failure?.message || 'Could not claim payment.');
+    if (msg === 'This gift has already been claimed') {
+      utxoStatus.value = { status: 'already_claimed', spent: true, message: msg };
+    }
+    error.value = msg;
   } finally {
     working.value = false;
   }
@@ -801,7 +829,7 @@ onBeforeUnmount(() => {
             >
           </div>
 
-          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet" class="gift-pair-toggle small">
+          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet && utxoStatus?.status !== 'already_claimed'" class="gift-pair-toggle small">
             <input v-model="pairContacts" type="checkbox">
             <span>
               Add {{ effectiveSenderName || 'sender' }} to Contacts &amp; share my Payment Code
