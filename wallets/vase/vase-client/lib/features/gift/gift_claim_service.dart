@@ -40,6 +40,15 @@ class GiftAlreadyClaimedException implements Exception {
   String toString() => message;
 }
 
+/// Thrown when the coin that a payment link names is no plain XPI. Anyone can
+/// send coins to the address of a link: tokens, and copies with the value 0.
+class GiftHoldsNoXpiException extends StateError {
+  GiftHoldsNoXpiException() : super('This payment link holds no XPI.');
+
+  @override
+  String toString() => message;
+}
+
 /// Maps a [V2Network] to the canonical gift link network name (`mainnet`, `testnet`, `regtest`).
 String v2NetworkName(V2Network network) {
   if (network == V2Network.mainnet) return 'mainnet';
@@ -803,6 +812,46 @@ Future<CreatedGiftResult> createAndFundGift({
   }
 }
 
+/// Finds the coin that a payment link names, and checks that it is plain XPI.
+/// The amount in a link is only what its sender typed.
+Future<({V2ChronikUtxo coin, ContractArtifact artifact, int tipHeight})>
+findGiftCoin({
+  required Wallet wallet,
+  required String network,
+  required String claimPubkeyHex,
+  required String refundPubkeyHex,
+  required BigInt refundHeight,
+  required String txid,
+  required int vout,
+}) async {
+  assertGiftClaimNetwork(network, v2NetworkName(wallet.network));
+  final chronik = wallet.chronik;
+  if (chronik == null) {
+    throw StateError('Chronik client is unavailable.');
+  }
+  await chronik.verifyIdentity();
+  final artifact = buildGiftClaimArtifact(
+    claimKeyHex: claimPubkeyHex,
+    refundKeyHex: refundPubkeyHex,
+    refundHeight: refundHeight,
+  );
+  final page = await chronik.branchUtxos([
+    unhexLower(artifact.policy.root, 32),
+  ]);
+  final cleanTxid = txid.trim().toLowerCase();
+  for (final coin in page.utxos) {
+    if (HEX.encode(coin.txid).toLowerCase() != cleanTxid ||
+        coin.outIndex != vout) {
+      continue;
+    }
+    if (coin.output.flags != 0 || coin.output.value == BigInt.zero) {
+      throw GiftHoldsNoXpiException();
+    }
+    return (coin: coin, artifact: artifact, tipHeight: page.tipHeight);
+  }
+  throw const GiftAlreadyClaimedException();
+}
+
 /// Sweeps a `GiftClaim` UTXO via either `claim` (recipient) or `refund` (sender
 /// at `tipHeight >= refundHeight`) using `lotus_dart/contract_runtime.dart`.
 Future<GiftSweepResult> sweepGiftClaim({
@@ -830,42 +879,23 @@ Future<GiftSweepResult> sweepGiftClaim({
   if (!wallet.supportsGiftLinks) {
     throw StateError(giftLinksUnavailableMessage);
   }
-  assertGiftClaimNetwork(network, v2NetworkName(wallet.network));
-  final chronik = wallet.chronik;
-  if (chronik == null) {
-    throw StateError('Chronik client is unavailable.');
-  }
-  await chronik.verifyIdentity();
+  final (coin: matched, :artifact, :tipHeight) = await findGiftCoin(
+    wallet: wallet,
+    network: network,
+    claimPubkeyHex: claimPubkeyHex,
+    refundPubkeyHex: refundPubkeyHex,
+    refundHeight: refundHeight,
+    txid: txid,
+    vout: vout,
+  );
+  final cleanTxid = txid.trim().toLowerCase();
+  final chronik = wallet.chronik!;
   final rates = feeParameters ?? await chronik.feeParameters();
 
-  final artifact = buildGiftClaimArtifact(
-    claimKeyHex: claimPubkeyHex,
-    refundKeyHex: refundPubkeyHex,
-    refundHeight: refundHeight,
-  );
-  final policyRootBytes = unhexLower(artifact.policy.root, 32);
-  final page = await chronik.branchUtxos([policyRootBytes]);
-
-  V2ChronikUtxo? matched;
-  final cleanTxid = txid.trim().toLowerCase();
-  for (final u in page.utxos) {
-    if (HEX.encode(u.txid).toLowerCase() == cleanTxid && u.outIndex == vout) {
-      matched = u;
-      break;
-    }
-  }
-  if (matched == null) {
-    throw const GiftAlreadyClaimedException();
-  }
-  // Anyone can send coins to the address of a payment link: tokens, and copies with the value 0.
-  if (matched.output.flags != 0 || matched.output.value == BigInt.zero) {
-    throw StateError('This payment link holds no XPI.');
-  }
-
-  if (methodName == 'refund' && BigInt.from(page.tipHeight) < refundHeight) {
+  if (methodName == 'refund' && BigInt.from(tipHeight) < refundHeight) {
     throw StateError(
       'This payment link can be reclaimed at block $refundHeight '
-      '(current height: ${page.tipHeight}).',
+      '(current height: $tipHeight).',
     );
   }
 

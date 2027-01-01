@@ -791,4 +791,154 @@ void main() {
     );
     expect(find.text('Claim XPI'), findsNothing);
   });
+
+  testWidgets('the sheet shows what the coin of a short link holds, not what the sender typed', (
+    tester,
+  ) async {
+    final chronik = _FakeGiftChronik(
+      seedUtxo: V2ChronikUtxo(
+        Uint8List(32)..[0] = 0x77,
+        0,
+        V2Output.payment(BigInt.from(50000000), Uint8List(32)..[0] = 1),
+        500,
+        Uint8List(32),
+        false,
+      ),
+      tipHeight: 1000,
+      quote: FeeParameters(
+        relayAtomsPerKcu: BigInt.from(1000),
+        floorAtomsPerKcu: BigInt.from(1000),
+        dustLimitAtoms: BigInt.from(1000),
+      ),
+    );
+    final walletModel = WalletModel(
+      chronik,
+      network: V2Network.regtest,
+      initialize: false,
+    );
+    addTearDown(walletModel.dispose);
+    final keys = (await tester.runAsync(
+      () => Keys.constructForNetwork(_testMnemonic, null, V2Network.regtest),
+    ))!;
+    final wallet = Wallet(
+      keys,
+      chronik: chronik,
+      paymentStorage: _InMemorySecureStorage(),
+      paymentCodeHttpClient:
+          FakeChronik(network: V2Network.regtest).paymentCodeHttpClient,
+    );
+
+    final claimSecret = Uint8List(32)..[31] = 9;
+    final refundPubkey = xOnlyPubkeyFromSecret(Uint8List(32)..[31] = 8);
+    final refundHeight = BigInt.from(5000);
+    final branch = unhexLower(
+      buildGiftClaimArtifact(
+        claimKeyHex: HEX.encode(xOnlyPubkeyFromSecret(claimSecret)),
+        refundKeyHex: HEX.encode(refundPubkey),
+        refundHeight: refundHeight,
+      ).policy.root,
+      32,
+    );
+    V2Output coin(int value, {bool token = false}) => V2Output(
+      flags: token ? V2OutputFlags.hasToken : 0,
+      value: BigInt.from(value),
+      tokenId: token ? (Uint8List(32)..[0] = 1) : null,
+      branches: [branch],
+      paths: const [
+        [0],
+      ],
+    );
+
+    /// What the sheet says about a link to [output] that says 1,000,000 XPI.
+    Future<String> open(
+      V2Output output, {
+      String pin = '',
+      bool withWallet = true,
+    }) async {
+      final txid = Uint8List(32)..[0] = 0xab;
+      chronik.liveGiftUtxo = V2ChronikUtxo(
+        txid,
+        0,
+        output,
+        500,
+        Uint8List(32),
+        false,
+      );
+      walletModel.wallet = withWallet ? wallet : null;
+      final urlSecret = Uint8List(16)..[0] = 7;
+      final blob = encryptTwoLayerClaimBlob(
+        urlSecretBytes: urlSecret,
+        outerPayload: TwoLayerOuterPayload(
+          theme: 'lotus',
+          senderName: 'Mallory',
+          amountAtoms: BigInt.from(1000000000000),
+          messagePreview: '',
+          pinRequired: pin.isNotEmpty,
+        ),
+        network: 'regtest',
+        claimSecretBytes: claimSecret,
+        refundPubkeyBytes: refundPubkey,
+        refundHeight: refundHeight,
+        txid: HEX.encode(txid),
+        pin: pin,
+      );
+      await tester.pumpWidget(
+        ChangeNotifierProvider.value(
+          value: walletModel,
+          child: MaterialApp(
+            home: Scaffold(
+              body: GiftClaimSheet(
+                key: UniqueKey(),
+                rawLink: buildShortGiftClaimUrl(
+                  id: 'ShortId99',
+                  urlSecretBytes: urlSecret,
+                ),
+                claimBlobClient: ClaimBlobClient(
+                  httpClient: MockClient(
+                    (_) async => http.Response(jsonEncode({'blob': blob}), 200),
+                  ),
+                  endpoints: const UnifiedBackendEndpoints(
+                    walletOrigin: 'https://gift.invalid',
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester
+          .widgetList<Text>(find.byType(Text))
+          .map((text) => text.data)
+          .join(' | ');
+    }
+
+    const from = 'Mallory sent you Lotus!';
+    const unchecked =
+        '$from | 1000000 XPI | Mallory wrote this amount. '
+        'Vase has not checked it yet.';
+    expect(
+      await open(coin(1000000000000)),
+      '$from | 1000000 XPI | Claim 1000000 XPI | Close',
+    );
+    expect(await open(coin(1000000)), '$from | 1 XPI | Claim 1 XPI | Close');
+    for (final output in [
+      coin(1000000000000, token: true),
+      coin(0, token: true),
+    ]) {
+      expect(
+        await open(output),
+        '$from | This payment link holds no XPI. | Close',
+        reason: 'a token coin of ${output.value} atoms',
+      );
+    }
+    expect(
+      await open(coin(0, token: true), pin: '7391'),
+      '$unchecked | Enter 4-digit PIN | Claim XPI | Close',
+    );
+    expect(
+      await open(coin(0, token: true), withWallet: false),
+      '$unchecked | Claim XPI | Close',
+    );
+  });
 }

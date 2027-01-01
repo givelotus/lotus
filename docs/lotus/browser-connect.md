@@ -1177,6 +1177,9 @@ Two-layer E2E envelope stored as an opaque binary blob at `POST /api/v1/claims`
   Decrypted immediately on `/claim` using `#<url-secret>` to render the themed
   envelope (`lotus`, `red-envelope`, `gold-seal`, `celebration`) and preview
   before PIN entry.
+  `amountAtoms` is what the sender typed, not what `outpoint` holds. A wallet
+  MUST show the value of the coin once it can read it, and until then MUST say
+  that the amount is the sender's. A token coin and a coin of value 0 are no XPI.
 - **Inner layer** (PBKDF2/HKDF(`urlSecret || pin`, `"lotus/claim-inner/v1"`) +
   AES-256-GCM):
   `{ network, claimKey, refundPubKey, refundHeight, outpoint, senderPaymentCode, senderName, note }`.

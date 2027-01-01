@@ -1222,3 +1222,62 @@ test('A9 flood regtest: a block that comes while the copies at a payment link ar
     await mine();
     assert.equal(await taker.wallet.getBalance(), claimed.sweptAtoms);
   }));
+
+// Runs an action again and again, with one block before its first request, then before its second, and so on.
+async function withBlockAtEveryRequest({ vite, chronikUrl, mine }, run) {
+  const { ChronikClient } = await vite.ssrLoadModule('@givelotus/chronik-client');
+  const { binding } = await new ChronikClient({ baseUrl: chronikUrl }).status();
+  let requests = 0;
+  let blockBefore = 0;
+  const reader = {
+    nativeRead: { chainId: binding.chainId, genesis: binding.genesis, indexProfile: binding.profileId, rpcOrder: 'reverse-native' },
+    fetch: async (...request) => {
+      requests += 1;
+      if (requests === blockBefore) await mine();
+      return fetch(...request);
+    },
+  };
+  /** `prepare` gives a fresh action each time. Its result must be `right`, wherever the block comes. */
+  const check = async (prepare, right) => {
+    const during = async (at) => {
+      const action = await prepare();
+      [requests, blockBefore] = [0, at];
+      const result = await action().catch((error) => `stopped: ${error.message}`);
+      blockBefore = 0;
+      return result;
+    };
+    assert.deepEqual(await during(0), right);
+    const count = requests;
+    for (let at = 1; at <= count; at++) {
+      const found = await during(at);
+      assert.deepEqual(found, right, `a block before request ${at} of ${count}: [${found}] and not [${right}]`);
+    }
+  };
+  await run({ reader, check });
+}
+
+test('A9 regtest: one block at any moment of the search hides no payment link', () =>
+  withStrangerRegtest((regtest) => withBlockAtEveryRequest(regtest, async ({ reader, check }) => {
+    const { compileContract, out, send } = regtest;
+    const tokenId = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} }).policy.root;
+    const { made, changeRoot, search, listed, expected } = await withPaymentLinks(regtest, 101, [20_000_000n], reader);
+    await send([out(tokenId, 0n, [changeRoot]), ...Array.from({ length: 150 }, () => out(tokenId, 0n, [made[0].root]))]);
+    await check(async () => {
+      const find = await search();
+      return async () => listed(await find());
+    }, expected);
+  })));
+
+test('A9 regtest: one block at any moment stops no contract call whose coin lies behind copies', () =>
+  withStrangerRegtest((regtest) => withBlockAtEveryRequest(regtest, async ({ reader, check }) => {
+    const { compileContract, out, send, shop, newWallet } = regtest;
+    const tokenId = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} }).policy.root;
+    const copies = Array.from({ length: 150 }, () => out(tokenId, 0n, [shop.policy.root]));
+    const coin = await send([...copies, out(null, 7_000_000n, [shop.policy.root])]);
+    for (const read of ['resolveInputCoin', 'resolveReadCoin']) {
+      await check(async () => {
+        const { wallet } = await newWallet(102, undefined, reader);
+        return async () => (await wallet[read](coin.wireTxid, 150, [shop.policy.root])).value;
+      }, 7_000_000n);
+    }
+  })));

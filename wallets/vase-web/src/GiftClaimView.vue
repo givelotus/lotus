@@ -21,6 +21,7 @@ import {
   GIFT_CLAIM_DEFAULT_THEME,
   GIFT_CLAIM_NOTE_MAX_LENGTH,
   GIFT_CLAIM_UNAVAILABLE,
+  GIFT_HOLDS_NO_XPI,
   assertGiftClaimNetwork,
   buildGiftClaimArtifact,
   chainNetworkName,
@@ -122,13 +123,15 @@ const effectiveClaimNoteSegments = computed(() => parseSafeGiftNote(effectiveCla
 const effectiveSenderName = computed(() => shortOuterPreview.value?.senderName || props.parsedClaim?.senderName || '');
 const effectivePinRequired = computed(() => Boolean(shortOuterPreview.value?.pinRequired || props.parsedClaim?.pinProtected));
 
+// What the coin of the link holds. The sender typed the amount in a short link, so that number only
+// stands in, with a warning, until the coin itself is read.
+const claimAmountChecked = computed(() => utxoStatus.value?.status === 'unspent');
 const claimPreviewAtoms = computed(() => {
-  if (shortOuterPreview.value?.amountAtoms) return BigInt(shortOuterPreview.value.amountAtoms);
-  if (utxoStatus.value?.status === 'unspent' && utxoStatus.value?.valueAtoms) {
-    return BigInt(utxoStatus.value.valueAtoms);
-  }
-  return null;
+  if (claimAmountChecked.value) return BigInt(utxoStatus.value.valueAtoms);
+  if (utxoStatus.value?.status === 'no_xpi' || !shortOuterPreview.value?.amountAtoms) return null;
+  return BigInt(shortOuterPreview.value.amountAtoms);
 });
+const canClaim = computed(() => !['already_claimed', 'no_xpi'].includes(utxoStatus.value?.status));
 
 function estimateGiftFeeAtoms(amountAtoms, refundHeight, field) {
   if (!amountAtoms || currentFeeRate.value === null || !paymentLinksAvailable.value) return null;
@@ -326,7 +329,7 @@ async function syncDiscoveredGifts() {
   if (discoveryKey === lastGiftDiscoveryKey) return;
   discoveringGifts = true;
   try {
-    await discoverPendingGifts({
+    const { complete } = await discoverPendingGifts({
       wallet: props.wallet,
       chain: props.chain,
       seed: props.seed,
@@ -337,7 +340,7 @@ async function syncDiscoveredGifts() {
       // never freeze the UI thread.
       maxExpiryScan: 0,
     });
-    lastGiftDiscoveryKey = discoveryKey;
+    if (complete) lastGiftDiscoveryKey = discoveryKey;
     refreshPendingGifts();
   } catch {
     // Non-fatal: keep any already-known pending gifts visible.
@@ -651,6 +654,8 @@ async function handleClaim() {
     const msg = redactGiftSecret(failure?.message || 'Could not claim payment.');
     if (msg === 'This gift has already been claimed') {
       utxoStatus.value = { status: 'already_claimed', spent: true, message: msg };
+    } else if (msg === GIFT_HOLDS_NO_XPI) {
+      utxoStatus.value = { status: 'no_xpi', spent: false, message: msg };
     }
     error.value = msg;
   } finally {
@@ -794,11 +799,11 @@ onBeforeUnmount(() => {
 
       <div v-else class="gift-claim-body">
         <div v-if="parsedClaim && paymentLinksAvailable" class="gift-claim-summary">
-          <p v-if="shortOuterPreview?.amountAtoms" class="gift-amount-display">
-            {{ formatGroupedExactXpi(shortOuterPreview.amountAtoms) }}
+          <p v-if="claimPreviewAtoms" class="gift-amount-display">
+            {{ formatGroupedExactXpi(claimPreviewAtoms) }}
           </p>
-          <p v-else-if="utxoStatus?.status === 'unspent'" class="gift-amount-display">
-            {{ formatGroupedExactXpi(utxoStatus.valueAtoms) }}
+          <p v-if="claimPreviewAtoms && !claimAmountChecked" class="small envelope-subtitle">
+            {{ effectiveSenderName || 'The sender' }} wrote this amount. Vase has not checked it{{ canClaim ? ' yet' : '' }}.
           </p>
           <p v-if="effectiveClaimNoteSegments.length" class="gift-note-box" data-testid="gift-claim-note">“<template v-for="(seg, idx) in effectiveClaimNoteSegments" :key="idx"><a
             v-if="seg.type === 'link'"
@@ -812,8 +817,9 @@ onBeforeUnmount(() => {
           </p>
 
           <BalanceDiffCard
-            v-if="claimPreviewAtoms && utxoStatus?.status !== 'already_claimed'"
+            v-if="claimPreviewAtoms && canClaim"
             kind="gift-claim"
+            :heading="claimAmountChecked ? '' : 'If the amount is right'"
             :amount-atoms="claimPreviewAtoms"
             :fee-atoms="claimPreviewFeeAtoms"
           />
@@ -834,7 +840,7 @@ onBeforeUnmount(() => {
             >
           </div>
 
-          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet && utxoStatus?.status !== 'already_claimed'" class="gift-pair-toggle small">
+          <label v-if="(parsedClaim.senderPaymentCode || parsedClaim.isShortBlob) && wallet && canClaim" class="gift-pair-toggle small">
             <input v-model="pairContacts" type="checkbox">
             <span>
               Add {{ effectiveSenderName || 'sender' }} to Contacts &amp; share my Payment Code
@@ -849,7 +855,7 @@ onBeforeUnmount(() => {
         <div class="gift-sheet-actions">
           <button type="button" class="secondary" @click="closeSheet">Close</button>
           <button
-            v-if="paymentLinksAvailable && parsedClaim && utxoStatus?.status !== 'already_claimed'"
+            v-if="paymentLinksAvailable && parsedClaim && canClaim"
             type="button"
             :disabled="working || (effectivePinRequired && wallet && !/^\d{4}$/.test(claimPinInput.trim()))"
             data-testid="gift-claim-btn"

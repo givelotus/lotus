@@ -91,6 +91,7 @@ const tests = [
   ['missing-file in Chromium', () => withOwnPort(4188, 'missing-file-browser.mjs', 'chromium')],
   ['more-nav-polish', () => withOwnPort(4185, 'more-nav-polish-browser.mjs')],
   ['connect', () => run('node', ['tests/connect-browser.mjs', '--fixture-gateway'])],
+  ['gift-claim', () => run('node', ['tests/gift-claim-browser.mjs'])],
 ];
 async function worker() {
   for (let test; !stopping && (test = tests.shift());) report(test[0], await test[1]());

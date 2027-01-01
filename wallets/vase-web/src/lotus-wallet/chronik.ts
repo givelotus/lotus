@@ -805,25 +805,25 @@ export function chronikLotusIndexer(params: {
   });
 
   /**
-   * The same readings for a caller without a snapshot, as the payment links are. Nobody starts them again
-   * when a block ends their view, so they do it themselves. With a snapshot its owner has to: all readings
-   * of one snapshot belong together.
+   * A reading for a caller without a snapshot, as the payment links are. Nobody starts it again when a
+   * block ends its view, so it does that itself. With a snapshot its owner has to: all readings of one
+   * snapshot belong together.
    */
-  const nativeCoinsAcrossBlocks = () => {
-    const acrossViews = <A, T>(read: (arg: A) => Promise<T>) => async (arg: A): Promise<T> => {
-      const mayReadAgain = readAgain(4);
-      for (;;) {
-        try {
-          return await read(arg);
-        } catch (error) {
-          if (!(error instanceof LotusSnapshotExpired) || !mayReadAgain(lastObservedTip?.tip)) throw error;
-        }
+  const acrossViews = <A, T>(read: (arg: A) => Promise<T>) => async (arg: A): Promise<T> => {
+    const mayReadAgain = readAgain(4);
+    for (;;) {
+      try {
+        return await read(arg);
+      } catch (error) {
+        if (!(error instanceof LotusSnapshotExpired) && !retryableSnapshot(error)) throw error;
+        if (!mayReadAgain(lastObservedTip?.tip)) throw error;
       }
-    };
-    return Object.fromEntries(
-      Object.entries(nativeCoins()).map(([name, read]) => [name, acrossViews(read as (arg: unknown) => Promise<unknown>)])
-    ) as ReturnType<typeof nativeCoins>;
+    }
   };
+  const nativeCoinsAcrossBlocks = () =>
+    Object.fromEntries(
+      Object.entries(nativeCoins()).map(([name, read]) => [name, acrossViews(read as (arg: unknown) => Promise<unknown>)])
+    ) as unknown as ReturnType<typeof nativeCoins>;
 
   type NativeBlockResult = {
     view: LotusSnapshot;
@@ -1245,7 +1245,7 @@ export function chronikLotusIndexer(params: {
       }
       for (const [txid] of [...later].sort((a, b) => Number(a[1] - b[1]))) yield await rawTransaction(txid);
     },
-    async listTransactionOutputs(txid) {
+    listTransactionOutputs: acrossViews(async (txid: string) => {
       if (!hash.test(txid)) return [];
       const toSummary = (record: LotusOutputRecord): LotusTxOutputSummary => ({
         outIdx: record.outIdx,
@@ -1299,7 +1299,7 @@ export function chronikLotusIndexer(params: {
         }
         throw error;
       }
-    },
+    }),
     async findUnconfirmedOutput(branchRoot, txid, outIdx) {
       if (!hash.test(branchRoot) || !hash.test(txid) || !Number.isSafeInteger(outIdx) || outIdx < 0) {
         return undefined;

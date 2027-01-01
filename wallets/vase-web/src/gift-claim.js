@@ -51,6 +51,7 @@ export const GIFT_CLAIM_NOTE_MAX_LENGTH = 600;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
 export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
+export const GIFT_HOLDS_NO_XPI = 'This payment link holds no XPI.';
 export const GIFT_CLAIM_SHORT_TTL_SECONDS = 14 * 24 * 60 * 60;
 export const GIFT_CLAIM_UNAVAILABLE = 'Payment links are unavailable on this network.';
 const GIFT_QUOTE_DESTINATION_ROOT = '11'.repeat(32);
@@ -1473,6 +1474,8 @@ function findMatchingGiftRefundHeight({
  * Recovers every gift funded by this wallet from the recovery seed alone,
  * without relying on browser localStorage. Scans wallet spending transactions
  * and matches contract outputs against deterministically derived gift keys.
+ * `complete` is false when a transaction could not be read, or waits for its block. Then a link can be
+ * missing, and the search has to be done again.
  */
 export async function discoverPendingGifts({
   wallet,
@@ -1492,6 +1495,7 @@ export async function discoverPendingGifts({
   if (!indexer || typeof indexer.listTransactionOutputs !== 'function') {
     const existing = checkpoint ? listPendingGifts(checkpoint, storage) : [];
     return {
+      complete: true,
       discovered: existing,
       unclaimed: existing.filter((g) => g.status === 'pending'),
       maxRefundIndex: existing.reduce((m, g) => Math.max(m, g.refundIndex ?? -1), -1),
@@ -1538,13 +1542,16 @@ export async function discoverPendingGifts({
 
   // Collect candidate contract outputs (single-branch native XPI outputs not owned by standard receive/change).
   const candidateOutputs = [];
+  let complete = true;
   for (const [txid, txHeight] of candidateTxHeights.entries()) {
     let txOutputs;
     try {
       txOutputs = await indexer.listTransactionOutputs(txid);
     } catch {
+      complete = false;
       continue;
     }
+    if (!txOutputs?.length) complete = false;
     for (const out of txOutputs ?? []) {
       if (!out || !Array.isArray(out.branches) || out.branches.length !== 1 || !holdsPlainXpi(out)) continue;
       const rootHex = String(out.branches[0] || '').toLowerCase();
@@ -1647,6 +1654,7 @@ export async function discoverPendingGifts({
 
   const all = checkpoint ? listPendingGifts(checkpoint, storage) : discovered;
   return {
+    complete,
     discovered: all,
     unclaimed: all.filter((g) => g.status === 'pending'),
     maxRefundIndex,
@@ -1662,7 +1670,7 @@ export async function checkGiftUtxoStatus({ indexer, artifact, txid, vout = 0, c
     (coin) => coin.txid.toLowerCase() === txid.toLowerCase() && coin.outIdx === vout,
   );
   if (match && !holdsPlainXpi(match)) {
-    return { status: 'no_xpi', spent: false, message: 'This payment link holds no XPI.' };
+    return { status: 'no_xpi', spent: false, message: GIFT_HOLDS_NO_XPI };
   }
   if (match) {
     return {

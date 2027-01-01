@@ -1485,3 +1485,25 @@ test('a stranger\'s coins at the address of a payment link never hide it and are
     }
   });
 });
+
+test('the search for payment links says when it could not read a transaction, so that it is done again', async () => {
+  await withViteModules(async ({ giftMod, sdkMod }) => {
+    const rootAt = (chainIdx, index) => (0xc0 + chainIdx * 8 + index).toString(16).repeat(32);
+    const search = (listTransactionOutputs) => giftMod.discoverPendingGifts({
+      wallet: { sync: async () => {}, state: { receiveIndex: 0, changeIndex: 0 }, rootAt },
+      chain: sdkMod.LOTUS_REGTEST,
+      seed: bytes(89),
+      indexer: {
+        tipHeight: async () => 505,
+        listOutputs: async (root) => (root === rootAt(1, 0) ? [{ txid: '03'.repeat(32), outIdx: 1, height: 500, value: 5n }] : []),
+        listTransactionOutputs,
+      },
+      maxExpiryScan: 0,
+    });
+    const change = { outIdx: 1, value: 5n, branches: [rootAt(1, 0)], paths: [[0]] };
+    assert.equal((await search(async () => { throw new Error('offline'); })).complete, false, 'a failed reading counts as read');
+    // The node shows the outputs of a transaction only once it is in a block.
+    assert.equal((await search(async () => [])).complete, false, 'a waiting transaction counts as read');
+    assert.equal((await search(async () => [change])).complete, true);
+  });
+});
