@@ -3199,6 +3199,11 @@ test('D3 beside: the approval screen names tokens that leave beside a mint, and 
       honest.hides('honest cancel', GOES);
     }
 
+    const burnt = await cancel([token(3, strangerRoot)]);
+    burnt.shows('cancel with a mint that destroys more than it makes', `${GOES} | 3 GOLD (${goldId})`);
+    burnt.shows('cancel with a mint that destroys more than it makes', `Destroyed for ever | 37 GOLD (${goldId})`);
+    burnt.hides('cancel with a mint that destroys more than it makes', NEW);
+
     // 2. A purchase of 40 GOLD with 40 new GOLD for a stranger: the two amounts cancelled each other out.
     const theirs = orderOf(strangerPub, strangerRoot);
     const args = { fill_amount: '30', payout_idx: '0', remainder_idx: '1' };
@@ -3263,6 +3268,201 @@ contract Savings<owner: Bytes(32)> {
     const within = await ask([xpi(100_000_000, firstRoot)]);
     assert.deepEqual(within, { asked: false, code: undefined }, 'a call inside the budget needs no question');
 
+    assert.equal(misses.length, 0, misses.join('\n'));
+  });
+});
+
+test('D3 others: a cancel and a draw that pay someone else name the amount, and it counts against a session budget', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const ZERO = '00'.repeat(32);
+    const strangerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const strangerRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(strangerPub))));
+    const txid = 'e7'.repeat(32);
+    const coins = new Map([[txid, []]]);
+    const { wallet, originSigner, originPubHex, originHolderRoot, firstRoot } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n], txOutputsByTxid: coins,
+    });
+    const order = compileRealLimitOrder(compileContract, {
+      maker: originPubHex, makerPayout: originHolderRoot, quoteToken: 'ab'.repeat(32), quoteRules: ZERO, priceNum: 2n, priceDen: 1n, minFill: 1n,
+    });
+    const game = compileContract(`pragma edition "2026.2";
+contract Game<player: PublicKey> {
+  function agree(mine: Int, s: Signature) {
+    require(mine == 50000000);
+    require(checksig(s, player));
+  }
+}`, { contract: 'Game', bindings: { Game: { player: originPubHex } } });
+    const call = (artifact, method, args, mine, theirs) => {
+      coins.set(txid, [{ outIdx: 0, value: 100_000_000n, branches: [artifact.policy.root], paths: [[0]], spent: false }]);
+      const out = (value, root) => ({ value: String(value), branches: [root], paths: [[0]] });
+      return {
+        kind: 'contractCall', artifact, method, args, maxFeeAtoms: '900000',
+        contractInputs: [{ prevTxid: wireTxidToRpcHex(txid), prevIndex: 0, spend: { path: [0], witnesses: [{ artifact, method, args }] } }],
+        outputs: [out(mine, firstRoot), out(theirs, strangerRoot)],
+      };
+    };
+    const textOf = (html) => html.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+    const draw = () => call(game, 'agree', { mine: '50000000', s: null }, 50_000_000, 50_000_000);
+    for (const [makeIntent, heading, line] of [
+      [() => call(order, 'cancel', { maker_sig: null }, 5_000_000, 95_000_000), 'Cancel order and reclaim 5 XPI', '95 XPI'],
+      [draw, 'Receive 50 XPI from contract', '50 XPI'],
+    ]) {
+      const { heading: shownHeading, mainHtml } = await captureAndRenderApproval({ ...mods, wallet, originSigner, intent: makeIntent() });
+      assert.equal(shownHeading, heading);
+      assert.ok(textOf(mainHtml).includes(`Goes to someone else or to another contract | ${line}`), textOf(mainHtml));
+      const at = mainHtml.indexOf('Goes to someone else');
+      assert.doesNotMatch(mainHtml.slice(mainHtml.lastIndexOf('contract-term', at), at), /warning/, 'an ordinary payment is no alarm');
+    }
+
+    // The user's balance goes up by 50 XPI. The 50 XPI of the other player still count.
+    const origin = 'https://xpi.example';
+    const underBudget = async (maxTotalAtoms) => {
+      const allowanceStore = createSessionAllowanceStore({ storage: null });
+      allowanceStore.grantAllowance(origin, {
+        caip2: LOTUS_REGTEST_CAIP2, maxPerTxAtoms: maxTotalAtoms, maxTotalAtoms, allowedKinds: ['contractCall'],
+        allowedBranchRoots: [game.policy.root], allowedMethods: ['agree'], expiresAt: Date.now() + 3_600_000,
+      }, Date.now());
+      let asked = 0;
+      const res = await mods.intentMod.handleFulfillIntentRequest(
+        { protocol: BROWSER_CONNECT_PROTOCOL, id: 'd3-draw', method: 'wallet_fulfillIntent', caip2: LOTUS_REGTEST_CAIP2, broadcast: false, intent: draw() },
+        { verifiedOrigin: origin },
+        { expectedCaip2: LOTUS_REGTEST_CAIP2, allowanceStore, getWallet: async () => wallet, getOriginSigner: async () => originSigner, approve: async () => { asked += 1; return { approved: false }; } },
+      );
+      return { asked, code: res.error?.code };
+    };
+    assert.deepEqual(await underBudget('49999999'), { asked: 1, code: 'user_rejected' });
+    // The fee may count too, so the budget has room for it.
+    assert.deepEqual(await underBudget('51000000'), { asked: 0, code: undefined });
+  });
+});
+
+test('D3 whole: every atom that leaves the user or a contract the user signs for is named on the approval screen', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const transferArtifact = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
+      contract: 'StandardTransferRules', bindings: { StandardTransferRules: {} },
+    });
+    const R = transferArtifact.policy.root;
+    const X = '5a'.repeat(32); // in no artifact: rules or a contract that the page never shows
+    const ZERO = '00'.repeat(32);
+    const S = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(schnorr.getPublicKey(new Uint8Array(32).fill(9)))));
+    const txid = 'e9'.repeat(32);
+    const coins = new Map([[txid, []]]);
+    const { wallet, originSigner, originPubHex, firstRoot: O } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n], txOutputsByTxid: coins,
+    });
+    const gold = buildLotusTokenMetadataBundle(compileContract, {
+      issuer: originPubHex, transferRulesRoot: R, metadata: { standard: 'LRC-20', name: 'Gold', symbol: 'GOLD', decimals: 0 },
+    });
+    const order = compileRealLimitOrder(compileContract, {
+      maker: originPubHex, makerPayout: O, quoteToken: 'ab'.repeat(32), quoteRules: ZERO, priceNum: 2n, priceDen: 1n, minFill: 1n,
+    });
+    const savings = compileContract(`pragma edition "2026.5";
+contract Savings<owner: Bytes(32)> {
+  function withdraw(signers: Bytes(1), owner_sig: Bytes(64)) {
+    require(checkdatamultisig(signers, owner_sig, bytes32(sighash(0)), owner, 1, 0));
+  }
+}`, { contract: 'Savings', bindings: { Savings: { owner: originPubHex } } });
+    const transfer = { artifact: transferArtifact, method: 'transfer', args: {} };
+    const mint = [{ artifact: gold.mintArtifact, method: gold.mintArtifact.methods[0].name, args: { commitment: gold.metadataHash, signature: null } }];
+    const NAMES = ['Goes to ', 'Not cancelled, ', 'Stays in ', 'New tokens ', 'Destroyed '];
+
+    // [name, branches, paths], with C for the contract of the coin.
+    const shapes = (C) => [
+      ['contract', [C], [[0]]],
+      ['own', [O], [[0]]],
+      ['stranger', [S], [[0]]],
+      ['contract, stranger unused', [C, S], [[0]]],
+      ['stranger, contract unused', [C, S], [[1]]],
+      ['own, stranger unused', [O, S], [[0]]],
+      ['contract, own unused', [C, O], [[0]]],
+      ['contract and own', [C, O], [[0, 1]]],
+      ['contract, or contract and own', [C, O], [[0], [0, 1]]],
+      ['contract or own', [C, O], [[0], [1]]],
+      ['contract or stranger', [C, S], [[0], [1]]],
+      ['contract and stranger', [C, S], [[0, 1]]],
+      ['contract, or contract and stranger', [C, S], [[0], [0, 1]]],
+      ['own and stranger', [O, S], [[0, 1]]],
+    ];
+    const ruled = (list) => list.map(([name, branches, paths]) => [`rules, ${name}`, [R, ...branches], paths.map((p) => [0, ...p.map((i) => i + 1)])]);
+
+    const misses = [];
+    const calls = [[order, 'cancel', { maker_sig: null }], [savings, 'withdraw', { signers: '01', owner_sig: null }]];
+    for (const [at, [artifact, method, args]] of calls.entries()) {
+      const C = artifact.policy.root;
+      const call = { artifact, method, args };
+      const [otherArtifact, otherMethod, otherArgs] = calls[1 - at];
+      const other = { artifact: otherArtifact, method: otherMethod, args: otherArgs };
+      const V = otherArtifact.policy.root;
+      const plain = shapes(C);
+      const withRules = ruled(plain);
+      const custom = [['custom rules, contract', [X, C], [[0, 1]]], ['custom rules, stranger', [X, S], [[0, 1]]]];
+      const kinds = [
+        { kind: 'XPI', all: 100_000_000n, rest: 95_000_000n, coin: [[C], [[0]]], list: [...plain, ...withRules] },
+        { kind: 'XPI, and the user pays more', all: 100_000_000n, rest: 120_000_000n, coin: [[C], [[0]]], list: plain },
+        {
+          kind: 'XPI of two contracts', all: 100_000_000n, rest: 95_000_000n, beside: 1_000_000n, coin: [[C], [[0]]],
+          list: [
+            ['first', [C], [[0]]], ['second', [V], [[0]]], ['first or second', [C, V], [[0], [1]]],
+            ['first and second', [C, V], [[0, 1]]], ['first, or first and second', [C, V], [[0], [0, 1]]],
+          ],
+        },
+        { kind: 'token without rules', tokenId: 'ef'.repeat(32), all: 100n, rest: 95n, coin: [[C], [[0]]], list: [...plain, ...withRules, ...custom] },
+        { kind: 'token under rules', tokenId: gold.tokenId, all: 100n, rest: 95n, coin: [[R, C], [[0, 1]]], list: withRules },
+        { kind: 'token with a mint', tokenId: gold.tokenId, all: 100n, rest: 95n, minted: 30n, coin: [[R, C], [[0, 1]]], list: withRules },
+      ];
+      for (const { kind, tokenId, all, rest, minted = 0n, beside = 0n, coin: [branches, paths], list } of kinds) {
+        const hasRules = branches.length === 2;
+        const asset = tokenId ? { asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, tokenId) } : {};
+        const own = { value: String(all - rest), ...asset, ...(hasRules ? { branches: [R, O], paths: [[0, 1]] } : { branches: [O], paths: [[0]] }) };
+        const outputsOf = [
+          ...list.map(([name, b, p]) => [name, [{ value: String(rest + minted + beside), ...asset, branches: b, paths: p }]]),
+          ...(hasRules ? [] : [['burned', [{ value: String(rest + beside), ...asset, branches: [S], paths: [], burn: true }]]]),
+          ...(tokenId ? [['in no output', []]] : []),
+          ['in two parts', [C, S].map((root, i) => ({
+            value: String(i === 0 ? 1n : rest + minted + beside - 1n), ...asset,
+            ...(hasRules ? { branches: [R, root], paths: [[0, 1]] } : { branches: [root], paths: [[0]] }),
+          }))],
+        ];
+        for (const [shape, rests] of outputsOf) {
+          const label = `${artifact.contract}, ${kind}, ${shape}`;
+          coins.set(txid, [
+            { outIdx: 0, value: all, branches, paths, spent: false, ...(tokenId ? { tokenId } : {}) },
+            { outIdx: 1, value: beside, branches: [V], paths: [[0]], spent: false },
+          ]);
+          const { captured } = await captureAndRenderApproval({
+            ...mods, wallet, originSigner,
+            intent: {
+              kind: 'contractCall', ...call, maxFeeAtoms: '9000000', tokenMetadata: [gold],
+              ...(minted > 0n ? { mintInputs: mint } : {}),
+              contractInputs: [
+                { prevTxid: wireTxidToRpcHex(txid), prevIndex: 0, spend: { path: paths[0], witnesses: hasRules ? [transfer, call] : [call] } },
+                ...(beside > 0n ? [{ prevTxid: wireTxidToRpcHex(txid), prevIndex: 1, spend: { path: [0], witnesses: [other] } }] : []),
+              ],
+              outputs: [...(all > rest ? [own] : []), ...rests],
+            },
+          });
+          const shown = captured.contractCall;
+          const lines = shown.terms.filter((t) => NAMES.some((n) => t.label.startsWith(n)));
+          const named = lines
+            .filter((t) => t.value.endsWith(' XPI') === !tokenId)
+            .reduce((sum, t) => sum + BigInt(Math.round(Number(t.value.split(' ')[0].replaceAll(',', '')) * (tokenId ? 1 : 1e6))), 0n);
+          const mine = tokenId
+            ? (shown.tokenDeltas.find((d) => d.tokenId === tokenId)?.deltaAtoms ?? 0n)
+            : shown.xpiDeltaAtoms + shown.feeAtoms;
+          const total = all + beside + (shape === 'in no output' ? 0n : minted);
+          // Left in a contract and also new, new to a contract, or newly under rules: both lines are true.
+          const two = minted > 0n || beside > 0n || (shape.startsWith('rules, contract') && !hasRules);
+          if (mine + named > total && (!two || shape === 'burned')) {
+            misses.push(`${label}: named twice: ${lines.map((t) => `${t.label}: ${t.value}`).join('; ')}`);
+          }
+          if (mine + named < total) {
+            misses.push(`${label}: ${total - mine - named} of ${total} atoms have no line (${shown.actionTitle}; ${lines.map((t) => `${t.label}: ${t.value}`).join('; ')})`);
+          }
+        }
+      }
+    }
     assert.equal(misses.length, 0, misses.join('\n'));
   });
 });

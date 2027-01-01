@@ -546,6 +546,8 @@ void main() {
                     ? null
                     : BigInt.parse(w['coinValue'] as String),
                 coinStateRoot: w['coinStateRoot'] as String?,
+                coinBranches: (w['coinBranches'] as List<dynamic>? ?? const [])
+                    .cast<String>(),
                 hasWalletFilledSig: w['hasWalletFilledSig'] as bool? ?? false,
               ),
           ];
@@ -626,6 +628,8 @@ void main() {
             artifact: artifact,
             executedWitnesses: executed,
             tokenDeltas: deltas,
+            xpiDeltaAtoms: BigInt.parse(inp['xpiDeltaAtoms'] as String),
+            feeAtoms: BigInt.parse(inp['feeAtoms'] as String),
             lockedInContractXpiAtoms: BigInt.parse(
               inp['lockedInContractXpiAtoms'] as String? ?? '0',
             ),

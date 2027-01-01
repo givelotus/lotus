@@ -472,6 +472,9 @@ export type WalletRequestSessionAllowanceRequest = {
   allowed method.
 - An intent outside the allowance (another kind, a larger amount, another branch
   root, another contract method, after expiry) gets the ordinary approval prompt.
+- What a `contractCall` pays to others counts toward `maxPerTxAtoms` and
+  `maxTotalAtoms`, also when the user's own balance goes up. The limits are in
+  XPI, so a call that sends tokens to others gets the ordinary approval prompt.
 
 ## Cross-chain HTLC methods
 
