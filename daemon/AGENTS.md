@@ -5,13 +5,18 @@ and `daemon/patches/` is not used to build or set up anything. Each submodule's 
 lives in `sources.json` and its ancestry in `stack-review.json`; `daemon_sources.py`
 writes both, so don't hand-edit them.
 
+`ecashd` and `lotusd` are pinned to the full releases people run, now `ecashd-v0.34.6.1` and
+`lotus-v20.1.4`. `source-verify` accepts a pin in two cases only: it is the tip of its branch
+on origin, or a full release's tag on origin names exactly that commit and the commit is on
+the branch. Release candidates and previews don't count.
+
 ## Where things live
 
 | Tier | Checkout | Repository | Branch | Builds on |
 |---|---|---|---|---|
-| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/ecashd` | `main` | Bitcoin ABC (`upstream` remote); `shared_base` sits below the eCash-only binary rename and `~/.ecashd` datadir commits |
+| Shared engine (`ecashd`) | `daemon/ecashd` | `givelotus/ecashd` | `main` | Bitcoin ABC (`upstream` remote); `shared_base` is the last commit `ecashd` and `lotusd` have in common, `ecashd-v0.34.6` |
 | Lotus (`lotusd`) | `daemon/lotusd` | `givelotus/lotusd` | `main` | `ecashd` `shared_base` |
-| Lotus Legacy (`lotusv1`) | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | `ecashd` `shared_base` |
+| Lotus Legacy (`lotusv1`) | `daemon/lotusv1` | `givelotus/lotusd` | `lotusv1` | An earlier state of `ecashd`, recorded as its `own_base`, because the later rewrite of `ecashd` left it out |
 | Doged, Core, BCHN | `daemon/doged`, `bitcoind`, `bitcoincashd` | `givelotus/<name>` | `master` | Upstream pins |
 
 Snowstorm is a separate project on `snowstorm/*` branches of `lotusd`. It doesn't go
@@ -34,7 +39,7 @@ Run from the repository root.
 
 | Task | Command |
 |---|---|
-| Check everything, including that pins are branch tips | `make -C daemon source-verify` |
+| Check everything, including that pins are branch tips or releases | `make -C daemon source-verify` |
 | See stack order | `make -C daemon source-plan SERIES=v2 PLAN_ARGS=--commits` |
 | Fold `fixup!` commits, restack V2 | `make -C daemon autosquash SERIES=v2` |
 | Record new stack tips as pins, restacking V2 | `make -C daemon sync SERIES=v2` |
@@ -48,6 +53,11 @@ Pushing `lotusd` `main` or a tag is gated by a pre-push hook
 refuses unless `test_bitcoin` and `test_chronik_native` have passed on exactly the tree
 being pushed, building and running them itself when no pass is recorded. Never push
 with `--no-verify`, and never tag a release CI has not yet built green.
+
+To pin a release, check out its tag in `daemon/ecashd` or `daemon/lotusd` in a worktree of this
+repository, then run `make -C daemon sync SERIES=v2` without `PUSH`. If the release starts from
+another Bitcoin ABC commit, or the two nodes share a later commit, first update `upstream_base`
+in `stack-review.json` and `shared_base` in `sources.json`.
 
 After publishing, commit `daemon/sources.json`, `daemon/stack-review.json` and the changed
 gitlinks in this repository. Publish source commits before the parent gitlinks.

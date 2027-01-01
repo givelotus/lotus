@@ -23,6 +23,8 @@ DEFAULT_BRANCHES = {
     'bchn': 'master',
     'bitcoin': 'master',
 }
+# The tags of full releases. Release candidates and previews have a suffix and do not count.
+RELEASE_TAGS = {'ecash': r'ecashd-v\d+(\.\d+)+', 'v2': r'lotus-v\d+(\.\d+)+'}
 
 def git(repo, *args):
     p = subprocess.run(['git', '-C', str(repo), *args], text=True, capture_output=True)
@@ -144,6 +146,10 @@ class Project:
                 parent_src = self.sources[parent]
                 parent_stage = self.review['stages'][parent]
                 shared_base = parent_src.get('shared_base')
+                if source.get('own_base'):
+                    if stage['input_commit'] != source['own_base']:
+                        raise RuntimeError(f'{name} must start at its own_base ({source["own_base"][:12]})')
+                    continue
                 if shared_base:
                     parent_commits = {row['commit'] for row in parent_stage.get('commits', [])}
                     if shared_base != parent_stage['reviewed_reference_tip'] and shared_base not in parent_commits:
@@ -188,10 +194,11 @@ class Project:
         return source['pin']
 
     def input_sha(self, name):
+        """Where the stack starts: `own_base` for a series that stays on an earlier base of its parent."""
         name, source, _ = self.source(name)
         if source['parent_series']:
             parent_src = self.sources[source['parent_series']]
-            return parent_src.get('shared_base') or parent_src['pin']
+            return source.get('own_base') or parent_src.get('shared_base') or parent_src['pin']
         return self.base_sha(name)
 
     def branch(self, name):
@@ -205,11 +212,31 @@ class Project:
         output = git(path, 'ls-remote', 'origin', ref)
         return output.split()[0] if output else None
 
+    def verify_base(self, name):
+        """The pin must contain the commit its stack is recorded to start at."""
+        name, source, path = self.source(name)
+        base = self.input_sha(name)
+        if not is_ancestor(path, base, source['pin']):
+            raise RuntimeError(f'{name} pin {source["pin"][:12]} is not based on {base[:12]}')
+
+    def release_tag(self, name):
+        """The full release whose tag on origin names exactly this source's pin, or None."""
+        name, source, path = self.source(name)
+        tags = {}
+        for line in git(path, 'ls-remote', '--tags', 'origin').splitlines():
+            sha, ref = line.split()
+            # An annotated tag is listed twice, the second time with ^{} and the commit it names.
+            tag = ref.removeprefix('refs/tags/').removesuffix('^{}')
+            if re.fullmatch(RELEASE_TAGS.get(name, ''), tag):
+                tags[tag] = sha
+        return next((tag for tag, sha in tags.items() if sha == source['pin']), None)
+
     def verify_published(self, name):
-        """A stacked pin must be exactly its named branch's tip, or branches and pins have drifted."""
+        """A stacked pin must be its named branch's tip, or the commit of a full release on that branch."""
         name, source, path = self.source(name)
         if source['state'] != 'stacked':
             return
+        self.verify_base(name)
         branch = self.branch(name)
         tip = self.remote_tip(name)
         if tip is None:
@@ -218,7 +245,10 @@ class Project:
             if not ref_exists(path, tip):
                 raise RuntimeError(f'{name}: origin branch {branch} is at {tip[:12]}, not the pin {source["pin"][:12]}; fetch it')
             if is_ancestor(path, source['pin'], tip):
-                raise RuntimeError(f'{name}: origin branch {branch} is at {tip[:12]}, ahead of the pin {source["pin"][:12]}')
+                if self.release_tag(name):
+                    return
+                raise RuntimeError(f'{name}: origin branch {branch} is at {tip[:12]}, ahead of the pin {source["pin"][:12]}, '
+                                   f'which no release tag on origin names')
             raise RuntimeError(f'{name} is not published: pin {source["pin"][:12]} is not on origin branch {branch} ({tip[:12]})')
 
     def verify(self, name, published=False):
@@ -278,11 +308,10 @@ class Project:
         if source['state'] not in ('stacked', 'upstream'):
             raise RuntimeError(f'{name}: base-only scaffold. Review make -C daemon source-plan SERIES={name}; stack application/build/release is deferred.')
         if source['parent_series']:
-            _, engine, engine_path = self.verify(source['parent_series'])
+            _, engine, _ = self.verify(source['parent_series'])
             if engine['state'] != 'stacked':
                 raise RuntimeError('Shared engine has not been promoted')
-            engine_base = engine.get('shared_base') or engine['pin']
-            git(path, 'merge-base', '--is-ancestor', engine_base, source['pin'])
+            self.verify_base(name)
         return name, source, path
 
     def plan(self, name):
@@ -365,7 +394,7 @@ class Project:
         if old_parent_tip == new_parent_tip:
             return
         for child_name, child_src in self.sources.items():
-            if child_src['parent_series'] != parent_name:
+            if child_src['parent_series'] != parent_name or child_src.get('own_base'):
                 continue
             _, _, child_path = self.source(child_name)
             _, _, parent_path = self.source(parent_name)
@@ -421,8 +450,8 @@ class Project:
             old_pin = source['pin']
             if source['parent_series']:
                 parent_key = source['parent_series']
-                _, parent_src, parent_path = self.source(parent_key)
-                start_sha = parent_src.get('shared_base') or parent_src['pin']
+                _, _, parent_path = self.source(parent_key)
+                start_sha = self.input_sha(key)
                 if not ref_exists(path, start_sha):
                     git(path, 'fetch', str(parent_path), start_sha)
                 if not is_ancestor(path, start_sha, 'HEAD'):
@@ -500,7 +529,7 @@ class Project:
             if source['parent_series']:
                 parent_key = source['parent_series']
                 _, parent_src, parent_path = self.source(parent_key)
-                start_sha = git(parent_path, 'rev-parse', 'HEAD')
+                start_sha = source.get('own_base') or git(parent_path, 'rev-parse', 'HEAD')
                 if not ref_exists(path, start_sha):
                     git(path, 'fetch', str(parent_path), start_sha)
             else:
@@ -590,7 +619,8 @@ class Project:
             git(target_path, 'update-ref', f'refs/backups/pre-rebase-{target_key}-{ts}', old_head)
             new_head = rebase_stack(target_path, new_base, old_base, keep_conflicts=True)
             for key, stage in self.review['stages'].items():
-                if key == target_key or self.sources[key]['parent_series'] == target_key:
+                child = self.sources[key]
+                if key == target_key or (child['parent_series'] == target_key and not child.get('own_base')):
                     stage['upstream_base'] = new_base
             pin_file = target_src.get('base_pin_file')
             if pin_file and (self.root / pin_file).is_file():
@@ -637,7 +667,7 @@ def main(argv=None):
         p = sub.add_parser(cmd)
         p.add_argument('series', nargs='?', default='all')
         if cmd == 'verify':
-            p.add_argument('--published', action='store_true', help='Also require each stacked pin to be its origin branch tip')
+            p.add_argument('--published', action='store_true', help='Also require each stacked pin to be its origin branch tip or a full release on that branch')
         if cmd == 'plan':
             p.add_argument('--json', action='store_true')
             p.add_argument('--commits', action='store_true')
