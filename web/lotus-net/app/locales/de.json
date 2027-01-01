@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "Ist Lotus quantenresistent?",
-        "lead": "Ja, für ruhende Coins – und das Design lässt Raum, quantenresistente Signaturen ohne Hard Fork nachzurüsten.",
+        "lead": "Ja, für ruhende Coins. Contracts können schon heute quantenresistente Signaturen nutzen, gewöhnliche Adressen noch nicht.",
         "hashedKeys": {
           "label": "Gehashte Schlüssel.",
           "body": "Eine Standardadresse enthält nur einen BLAKE3-Hash deines öffentlichen Schlüssels; der Schlüssel erscheint also erst beim Ausgeben auf der Chain. Dabei wird er offengelegt und ist nur so lange angreifbar, wie diese Zahlung unbestätigt ist. Wer für jede Zahlung eine neue Adresse nutzt, begrenzt das Risiko auf dieses Zeitfenster."
         },
         "signatures": {
           "label": "Heutige Signaturen.",
-          "body": "Lotus signiert heute mit Schnorr, was nicht post-quantensicher ist. Wir haben noch keinen Nachfolger festgelegt, weil sich noch kein Kandidat als ausgereifter Standard durchgesetzt hat."
+          "body": "Gewöhnliche Adressen signieren mit Schnorr, was nicht post-quantensicher ist. Contracts können stattdessen schon heute eine Post-Quanten-Signatur verlangen: Jeder Node prüft ML-DSA- und SHRINCS-Signaturen. Gewöhnliche Adressen sind noch nicht umgestellt."
         },
         "largeNumbers": {
           "label": "Große Zahlen im Script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Reservierte Opcodes.",
-          "body": "30 Ein-Byte-Opcodes und 256 Zwei-Byte-Opcodes sind nicht vergeben, sodass eine neue Signaturprüfung per Soft Fork aktiviert werden kann."
+          "body": "10 Ein-Byte-Opcodes und 256 Zwei-Byte-Opcodes sind nicht vergeben, sodass eine neue Signaturprüfung per Soft Fork aktiviert werden kann."
         }
       },
       "monetaryPolicy": {
