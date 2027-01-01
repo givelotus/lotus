@@ -51,6 +51,18 @@ function testChain() {
     }
     chain.pool.clear();
   };
+  /** The mined payments leave the chain and the mempool, and their coins are unspent again. */
+  chain.reorg = () => {
+    chain.tip += 1;
+    chain.epoch += 1;
+    chain.outputs = chain.outputs.filter(output => !chain.mined.has(output.txid));
+    for (const output of chain.outputs) {
+      if (!chain.mined.has(output.spender)) continue;
+      delete output.spender;
+      delete output.spentHeight;
+    }
+    chain.mined.clear();
+  };
   const state = txid => (chain.mined.has(txid) ? 'confirmed' : chain.pool.has(txid) ? 'pending' : 'unknown');
   const coin = ({ txid, outIdx, value, height, coinbase, spender, spentHeight }) => ({
     txid, outIdx, value,
@@ -248,6 +260,37 @@ test('a payment the network turns down is forgotten by every wallet and never se
   }
   assert.equal(chain.broadcasts.length, 0);
   assert.equal(await spendable(rig) + await spendable(main), 110n * XPI);
+});
+
+test('a mined payment that a reorg takes back is sent again once, by any of the wallets that paid it', async () => {
+  const { chain, rig, main, shop, recipient } = await twoWallets();
+  const { txid } = await pay([rig, main], main, recipient, 60n * XPI);
+  chain.mine();
+  await spendable(rig);
+  await spendable(main);
+  chain.reorg();
+  for (const wallet of [rig, main]) await spendable(wallet);
+  await chain.open(1);
+  await chain.open(2);
+  assert.deepEqual(chain.broadcasts.map(sent => sent.txid), [txid, txid]);
+  chain.mine();
+  assert.equal(await spendable(shop), 60n * XPI);
+});
+
+test('a payment that a reorg takes back and the network then turns down is forgotten by every wallet', async () => {
+  const { chain, rig, main, recipient } = await twoWallets();
+  await pay([rig, main], main, recipient, 60n * XPI);
+  chain.mine();
+  for (const fill of [1, 2]) await spendable(await chain.open(fill));
+  chain.reorg();
+  // Only this wallet looks while the network turns the payment down. The other still has it as mined.
+  chain.intercept = () => { throw new chronik.LotusBroadcastRefused(feeRefusal(999_999n)); };
+  await spendable(rig);
+  await chain.open(1);
+  chain.intercept = undefined;
+  for (const fill of [2, 1, 2]) await spendable(await chain.open(fill));
+  assert.equal(chain.broadcasts.length, 1, 'the payment was sent again after it was off');
+  assert.equal(await spendable(await chain.open(1)) + await spendable(await chain.open(2)), 110n * XPI);
 });
 
 test('when one wallet cannot store the payment, no wallet keeps it and nothing is sent', async () => {

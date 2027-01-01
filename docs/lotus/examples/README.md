@@ -204,6 +204,9 @@ contract LimitOrder<pay_to: Root, price: Amount> {
             value    >= this.coin.value * price;
             // Spendable by the maker's tree alone, and never without it.
             exclusive_branch == pay_to;
+            // One branch and one path, so the maker's wallet shows the coin.
+            branch_count == 1;
+            path_count   == 1;
         }
     }
 }
@@ -218,7 +221,7 @@ policy = {
 
 The order coin holds the tokens for sale, so `this.coin.value` is the number of units. The order lasts until it is filled or the maker spends it through the second path. Both spend the coin, so nothing has to expire. If the token has a rules contract, its branch is added to both paths.
 
-`exclusive_branch` compiles to `INPUTINDEX <pay_to> OUTPUTEXCLUSIVEBRANCH`. It is true when the payment output has a path that is `pay_to` alone and every other path includes `pay_to`. A presence check would not do here: a taker could add a branch of their own to the payment and leave the maker unable to spend it without them.
+`exclusive_branch` compiles to `INPUTINDEX <pay_to> OUTPUTEXCLUSIVEBRANCH`. It is true when the payment output has a path that is `pay_to` alone and every other path includes `pay_to`. A presence check would not do here: a taker could add a branch of their own to the payment and leave the maker unable to spend it without them. The two counts are needed as well: `[pay_to, X]` with the paths `[[0], [0, 1]]` passes `exclusive_branch`, but standard wallets do not show such a coin.
 
 The terms are template parameters, so each order has its own root and an order coin is not recognizable by scanning the chain. The maker announces the coin and its terms; anyone can rebuild the script from them and confirm its root is a branch of that coin.
 

@@ -1,8 +1,11 @@
 <script setup>
 import { computed, defineAsyncComponent, h, onMounted, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { WALLET_STATE_DIRTY_EVENT } from './state-sync-bus.js';
+import { SWAP_LEDGER_STORAGE_KEY, listAllSwaps, listPendingSwaps } from './cross-chain-swap.js';
+import { openSwapNotice, swapNeedsVaseNow } from './open-swaps.js';
 import { hostedPayments, isExtensionOrigin, networkLabel, network, networkChoices, networkChoiceVisible, chooseNetwork, refuseSignInForAnotherNetwork, walletCheckpoint, walletCheckpointWithRetry, walletOrigin, sharedAccountWallet, qualifiedAccountWalletChain, extensionAccountWalletChain, lastVerifiedCheckpoint, regtestCapture, verifiedChainProfile, resolveTargetNetworkForRequest } from './wallet-profile.js';
 import { networkLabel as formatNetworkLabel } from './networks.js';
+import OpenSwaps from './OpenSwaps.vue';
 import { WalletConnectError } from '@givelotus/browser-connect/wallet';
 import { buildAppSecretApprovalPrompt } from './app-secret-derivation.js';
 import { createPendingApprovalController } from './pending-approvals.js';
@@ -79,6 +82,7 @@ import lotusIconUrl from '../public/lotus-icon.png';
 // pop-open parses only the lightweight unlock/create shell.
 const AuthApproval = defineAsyncComponent(() => import('./AuthApproval.vue'));
 const MessageSignApproval = defineAsyncComponent(() => import('./MessageSignApproval.vue'));
+const CrossChainApproval = defineAsyncComponent(() => import('./CrossChainApproval.vue'));
 const CheckoutApproval = defineAsyncComponent(() => import('./CheckoutApproval.vue'));
 const SessionAllowanceBanner = defineAsyncComponent(() => import('./SessionAllowanceBanner.vue'));
 const RelaySessionBanner = defineAsyncComponent(() => import('./RelaySessionBanner.vue'));
@@ -96,6 +100,9 @@ const loadDevicePairing = () => import('./device-pairing.js');
 // A locked wallet holds no keys and cannot refresh funds that are about to expire; it can
 // only say so. The dates were left by the last unlocked session.
 const lockedFundsPrompt = lockedExpiryPrompt();
+// Vase claims nothing while it is locked, and it locks itself. Read again at each lock.
+const swapLedgerVersion = ref(0);
+const openSwapPrompt = computed(() => (swapLedgerVersion.value >= 0 && !seed.value ? openSwapNotice(listAllSwaps(), { locked: true }) : ''));
 const loadWallet = () => import('./LiveWallet.vue');
 const LiveWallet = defineAsyncComponent({
   loader: loadWallet,
@@ -143,6 +150,7 @@ const connectOriginInfo = ref(null);
 const connectApproval = ref(null);
 const connectIntentApproval = ref(null);
 const connectSignMessageApproval = ref(null);
+const connectCrossChainApproval = ref(null);
 const connectCompleted = ref(null);
 const relayPairingApproval = ref(null);
 const relayHandoffComplete = ref(false);
@@ -169,6 +177,9 @@ const pendingApprovals = createPendingApprovalController({
       if (payload) connectBusy.value = false;
     } else if (slot === 'signMessage') {
       connectSignMessageApproval.value = payload;
+      if (payload) connectBusy.value = false;
+    } else if (slot === 'crossChain') {
+      connectCrossChainApproval.value = payload;
       if (payload) connectBusy.value = false;
     } else if (slot === 'relayPairing') {
       relayPairingApproval.value = payload;
@@ -712,6 +723,15 @@ function decideSignMessage(approved) {
   connectBusy.value = true;
   pendingApprovals.decide('signMessage', { approved });
 }
+function requestCrossChainApproval(approval, signal) {
+  return pendingApprovals.request('crossChain', approval, signal);
+}
+function decideCrossChain(approved) {
+  if (!pendingApprovals.hasPending('crossChain')) return;
+  lastConnectDecision = approved ? 'approved' : 'rejected';
+  connectBusy.value = true;
+  pendingApprovals.decide('crossChain', { approved });
+}
 function requestRelayPairingApproval(proposal) {
   return pendingApprovals.request('relayPairing', proposal);
 }
@@ -831,6 +851,9 @@ function startAuthBridge() {
           const current = activeSeed();
           return current ? (await loadLiveWallet()).openVaseWallet(current) : null;
         },
+        getNetwork: () => network?.id,
+        getWalletName: () => activeWalletName.value,
+        approve: requestCrossChainApproval,
       },
       couponDrops: {
         getSeed: () => activeSeed(),
@@ -887,9 +910,12 @@ function startAuthBridge() {
     onAccountUnsupported: (err) => {
       accountUnsupportedMessage.value = err?.message || 'This Vase account does not support browser sign-in yet.';
     },
+    beforeClose: sendPendingAccountState,
     onClose: (info) => {
       connectSession = null;
       if (!props.extSilent && !info?.keepWindowOpen && !accountUnsupportedMessage.value && isAuthFlow.value) {
+        // A window that closes itself would take a claim or refund with it that is not in a block yet.
+        const staysOpen = swapNeedsVaseNow(listAllSwaps());
         if (isOpenerConnectFlow.value) {
           const origin = connectOriginInfo.value?.origin || '';
           const domain = connectOriginInfo.value?.domain || '';
@@ -900,10 +926,10 @@ function startAuthBridge() {
             domain,
             returnUrl: safeReturnOrigin(origin, { allowLoopback }),
           };
-          attemptReturnToOpener(window, { origin, navigateFallback: false, allowLoopback });
+          if (!staysOpen) attemptReturnToOpener(window, { origin, navigateFallback: false, allowLoopback });
           return;
         }
-        if (typeof window !== 'undefined' && typeof window.close === 'function') {
+        if (!staysOpen && typeof window !== 'undefined' && typeof window.close === 'function') {
           window.close();
         }
       }
@@ -1136,6 +1162,7 @@ async function quickSwitchWallet(targetBackup) {
   }
   walletSwitching.value = true;
   walletSwitchError.value = '';
+  await sendPendingAccountState(); // after the switch it would go to the other wallet's copy
   cancelPendingApprovals('wallet_switched');
   const opening = generation;
   const check = () => {
@@ -1187,6 +1214,7 @@ async function quickSwitchWallet(targetBackup) {
       switched.dek?.fill(0);
       switched = undefined;
       resetTimer();
+      sendOpenSwaps();
       void refreshCloudWallets();
     } finally {
       clearUnlocked(switched);
@@ -1225,6 +1253,30 @@ function scheduleAccountStateSync() {
   }, 1500);
 }
 
+/** The window of an approval closes at once: what it changed goes to the account first. */
+async function sendPendingAccountState() {
+  const until = Date.now() + 10_000;
+  while ((stateSyncTimer !== null || stateSyncInFlight) && Date.now() < until) {
+    if (stateSyncTimer !== null && !stateSyncInFlight) {
+      clearTimeout(stateSyncTimer);
+      stateSyncTimer = null;
+      void flushAccountStateSync();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+// A swap that another window of this browser locked, or whose copy never left it, is not in the
+// account yet. Without it no other device can claim.
+function sendOpenSwaps() {
+  if (listPendingSwaps().some((swap) => swap.state !== 'created')) scheduleAccountStateSync();
+}
+function onLedgerChanged(event) {
+  if (event.key !== SWAP_LEDGER_STORAGE_KEY) return;
+  swapLedgerVersion.value += 1;
+  sendOpenSwaps();
+}
+
 let lastCloudReconcileAt = 0;
 let cloudReconcileInFlight = false;
 
@@ -1235,7 +1287,7 @@ async function reconcileCloudAccountState({ force = false } = {}) {
   const rec = accountRecord.value;
   if (!snap || !sess?.credential || !activeSeed || !rec || rec.deleted) return null;
   const now = Date.now();
-  if (!force && (cloudReconcileInFlight || now - lastCloudReconcileAt < 30_000)) return null;
+  if (!force && (cloudReconcileInFlight || Math.abs(now - lastCloudReconcileAt) < 30_000)) return null;
   cloudReconcileInFlight = true;
   lastCloudReconcileAt = now;
   try {
@@ -1399,7 +1451,7 @@ function resetTimer() {
     const currentMs = Date.now();
     const currentTimeout = activeAutoLockTimeoutMs();
     deadline = currentMs + currentTimeout;
-    if (isExtensionOrigin && currentMs - lastExtensionSessionTouchMs >= EXTENSION_SESSION_TOUCH_THROTTLE_MS) {
+    if (isExtensionOrigin && Math.abs(currentMs - lastExtensionSessionTouchMs) >= EXTENSION_SESSION_TOUCH_THROTTLE_MS) {
       lastExtensionSessionTouchMs = currentMs;
       void touchExtensionVaultSession({
         checkpoint: checkpoint.value,
@@ -1580,6 +1632,8 @@ async function performAccount(action,args) {
         }
       }
       if(action==='switch-wallet' || action==='create-named') {
+        await sendPendingAccountState();
+        check();
         cancelPendingApprovals('wallet_switched');
         let switched;
         try {
@@ -1617,6 +1671,7 @@ async function performAccount(action,args) {
           switched.dek?.fill(0);
           switched=undefined;
           resetTimer();
+          sendOpenSwaps();
           void refreshCloudWallets();
           return action === 'create-named'
             ? 'Created and opened your new wallet.'
@@ -1741,7 +1796,8 @@ async function performAccount(action,args) {
               if (res.synced) void refreshCloudWallets();
             }
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(sendOpenSwaps);
       }
     }
     walletNameVersion.value += 1;
@@ -1929,6 +1985,21 @@ function onPageHide() {
   }
   lock({ clearExtensionSession: !isExtensionOrigin });
 }
+// The wallet under the notices is sized to the viewport. It is told how much of the viewport they
+// take, so that they all still fit.
+const notices = ref(null);
+let noticeSizes;
+onMounted(() => {
+  if (!notices.value || typeof ResizeObserver !== 'function') return;
+  noticeSizes = new ResizeObserver(() => {
+    document.documentElement.style.setProperty('--vase-notice-block', `${notices.value?.offsetHeight ?? 0}px`);
+  });
+  noticeSizes.observe(notices.value);
+});
+onBeforeUnmount(() => {
+  noticeSizes?.disconnect();
+  document.documentElement.style.removeProperty('--vase-notice-block');
+});
 onMounted(() => {
   if (paymentLinkError.value) {
     restoringSession.value = false;
@@ -1956,6 +2027,7 @@ onMounted(() => {
   }
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
+  window.addEventListener('storage', onLedgerChanged);
   document.addEventListener('visibilitychange', onVisible);
   void init();
 });
@@ -1966,6 +2038,7 @@ onBeforeUnmount(() => {
   unsubscribeExtAccountSession = null;
   window.removeEventListener('pagehide', onPageHide);
   window.removeEventListener(WALLET_STATE_DIRTY_EVENT, scheduleAccountStateSync);
+  window.removeEventListener('storage', onLedgerChanged);
   document.removeEventListener('visibilitychange', onVisible);
   connectSession?.close({ keepWindowOpen: true, reason: 'closed' });
   connectSession = null;
@@ -1981,10 +2054,15 @@ onBeforeUnmount(() => {
     <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
       @click="updateWhenLocked">Update Vase</button>
   </aside>
+  <div ref="notices">
+    <OpenSwaps v-if="seed && checkpoint" :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`"
+      :seed="seed" :checkpoint="checkpoint" :lock-minutes="isExtensionOrigin ? 0 : autoLockMinutes" />
+  </div>
   <p v-if="networkChoiceError" class="error" role="alert" data-testid="network-choice-error">{{ networkChoiceError }}</p>
   <main v-if="networkUnreachable" class="wallet panel wallet-access" data-testid="network-unreachable">
     <h1>Lotus mainnet can't be reached right now.</h1>
     <p role="status">Nothing in your wallet has changed. Try again in a moment.</p>
+    <p v-if="openSwapPrompt" role="alert" class="locked-funds-expiry" data-testid="unreachable-open-swap">{{ openSwapPrompt }}</p>
     <button type="button" data-testid="network-retry" :disabled="busy" @click="init">Retry</button>
     <button v-if="otherNetwork" type="button" class="secondary" data-testid="network-use-other" :disabled="busy"
       @click="pickNetwork(otherNetwork.id)">Use {{ otherNetwork.name.replace(/^Lotus /, '') }}</button>
@@ -2041,6 +2119,7 @@ onBeforeUnmount(() => {
       :fee-atoms="connectIntentApproval.feeAtoms"
       :asset="connectIntentApproval.asset || ''"
       :token-id="connectIntentApproval.tokenId || ''"
+      :token-metadata="connectIntentApproval.tokenMetadata || null"
       :commitment-hex="connectIntentApproval.commitmentHex || ''"
       :contract-call="connectIntentApproval.contractCall || null"
       :session-allowance="connectIntentApproval.sessionAllowancePreview || connectIntentApproval.sessionAllowance || null"
@@ -2104,6 +2183,39 @@ onBeforeUnmount(() => {
       @cancel="decideSignMessage(false)"
     />
   </main>
+  <main v-else-if="seed && connectCrossChainApproval" class="wallet panel wallet-access" :class="{ 'approval-sheet-host': extApproval }">
+    <CrossChainApproval
+      :origin="connectCrossChainApproval.origin"
+      :network="connectCrossChainApproval.network || ''"
+      :network-badge="connectCrossChainApproval.networkBadge || null"
+      :kind="connectCrossChainApproval.kind"
+      :role="connectCrossChainApproval.role || 'initiator'"
+      :swap-id="connectCrossChainApproval.swapId || ''"
+      :chain="connectCrossChainApproval.chain"
+      :asset="connectCrossChainApproval.asset"
+      :amount-atoms="connectCrossChainApproval.amountAtoms"
+      :amount-formatted="connectCrossChainApproval.amountFormatted"
+      :fee-atoms="connectCrossChainApproval.feeAtoms ?? null"
+      :fee-formatted="connectCrossChainApproval.feeFormatted || ''"
+      :hash-lock-hex="connectCrossChainApproval.hashLockHex || ''"
+      :refund-time-unix="connectCrossChainApproval.refundTimeUnix ?? null"
+      :coin-safe-until-unix="connectCrossChainApproval.coinSafeUntilUnix ?? null"
+      :refund-cost="connectCrossChainApproval.refundCost ?? null"
+      :already-locked="connectCrossChainApproval.alreadyLocked || ''"
+      :clock-lag-seconds="connectCrossChainApproval.clockLagSeconds ?? null"
+      :initiator-refund-time-unix="connectCrossChainApproval.initiatorRefundTimeUnix ?? null"
+      :responder-refund-time-unix="connectCrossChainApproval.responderRefundTimeUnix ?? null"
+      :destination-address="connectCrossChainApproval.destinationAddress || ''"
+      :lock-destination="connectCrossChainApproval.lockDestination || ''"
+      :recipient-pubkey-hex="connectCrossChainApproval.recipientPubkeyHex || ''"
+      :counterparty="connectCrossChainApproval.counterparty || null"
+      :broadcast="connectCrossChainApproval.broadcast !== false"
+      :response-mode="extApproval ? 'message-channel' : 'fragment'"
+      :busy="connectBusy"
+      @approve="decideCrossChain(true)"
+      @cancel="decideCrossChain(false)"
+    />
+  </main>
   <main v-else-if="connectCompleted" class="wallet panel wallet-access" data-testid="connect-complete-panel">
     <h1>
       {{ connectCompleted.status === 'rejected'
@@ -2157,7 +2269,7 @@ onBeforeUnmount(() => {
       <a href="/" data-testid="connect-open-wallet-link">Open Vase wallet</a>
     </div>
   </main>
-  <main v-else-if="seed && isOpenerConnectFlow && !connectApproval && !connectIntentApproval && !connectSignMessageApproval" class="wallet panel wallet-access" data-testid="connect-waiting-panel">
+  <main v-else-if="seed && isOpenerConnectFlow && !connectApproval && !connectIntentApproval && !connectSignMessageApproval && !connectCrossChainApproval" class="wallet panel wallet-access" data-testid="connect-waiting-panel">
     <h1>{{ connectStatus === 'processing' ? 'Completing request…' : 'Connecting…' }}</h1>
     <p role="status" class="muted">
       {{ connectOriginInfo?.domain
@@ -2562,6 +2674,7 @@ onBeforeUnmount(() => {
     <p v-else-if="pendingMineIntent && mode === 'create'" class="muted" data-testid="mine-intent-notice">Create your wallet first—the browser miner opens automatically on the next screen so every XPI you mine goes straight to your own keys.</p>
     <p v-else-if="pendingMineIntent && mode === 'unlock'" class="muted" data-testid="mine-intent-notice">Unlock your wallet to jump straight into the browser miner.</p>
     <p v-if="(mode === 'unlock' || mode === 'account-unlock') && lockedFundsPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-funds-expiry">{{ lockedFundsPrompt }}</p>
+    <p v-if="(mode === 'unlock' || mode === 'account-unlock') && openSwapPrompt" role="alert" class="locked-funds-expiry" data-testid="locked-open-swap">{{ openSwapPrompt }}</p>
     <div v-if="mode === 'unlock' && canLocalPasskey && localPasskeys.length" class="local-passkey-unlock">
       <button type="button" class="passkey-unlock-btn" data-testid="local-passkey-unlock"
         :disabled="busy || applying || accountBusy" @click="unlockWithPasskey">

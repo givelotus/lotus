@@ -8,7 +8,7 @@ name="browser-connect-regtest-$$"
 port="${BITCOIND_RPC_PORT:-18543}"
 password="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 
-cleanup() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+cleanup() { docker rm -f -v "$name" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 docker run -d --name "$name" -p "127.0.0.1:${port}:18443" "$image" \

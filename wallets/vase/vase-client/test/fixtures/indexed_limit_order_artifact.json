@@ -1,0 +1,1264 @@
+{
+ "schema": "lotus/contract-artifact/2",
+ "target": "P01-P02-P03-candidate-2026-10-14",
+ "commitmentProfile": "reset",
+ "contract": "IndexedLimitOrder",
+ "kind": "contract",
+ "constructor": [
+  {
+   "name": "maker",
+   "type": "PublicKey"
+  },
+  {
+   "name": "maker_payout",
+   "type": "ContractRootHash"
+  },
+  {
+   "name": "quote_token",
+   "type": "TokenId"
+  },
+  {
+   "name": "price_num",
+   "type": "Int"
+  },
+  {
+   "name": "price_den",
+   "type": "Int"
+  },
+  {
+   "name": "min_fill",
+   "type": "Amount"
+  }
+ ],
+ "bindings": [
+  {
+   "name": "maker",
+   "type": "PublicKey",
+   "value": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+  },
+  {
+   "name": "maker_payout",
+   "type": "ContractRootHash",
+   "value": "1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  {
+   "name": "quote_token",
+   "type": "TokenId",
+   "value": "0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  {
+   "name": "price_num",
+   "type": "Int",
+   "value": "10"
+  },
+  {
+   "name": "price_den",
+   "type": "Int",
+   "value": "1"
+  },
+  {
+   "name": "min_fill",
+   "type": "Amount",
+   "value": "1000"
+  }
+ ],
+ "methods": [
+  {
+   "name": "fill",
+   "invocation": "spend",
+   "args": [
+    {
+     "name": "fill_amount",
+     "type": "Amount"
+    },
+    {
+     "name": "payout_idx",
+     "type": "Int"
+    },
+    {
+     "name": "remainder_idx",
+     "type": "Int"
+    }
+   ],
+   "scriptHex": "100a00000000000000000000000000000000aa65100100000000000000000000000000000000aa654f7d00aa654f7d10e8030000000000000000000000000000ac654f7dd0d6ab65d0d6507d9f7a00ab9c617a10e8030000000000000000000000000000ac634e64654f7d4fd0a0924e7d4fd0a04e9e924f7de2200000000000000000000000000000000000000000000000000000000000000000924f7d201111111111111111111111111111111111111111111111111111111111111111e9654f7de11001000000000000000000000000000000a0517d100a000000000000000000000000000000a0ac657a00aa614e7de2d0d7924e7de14e7d924e7df2ea656364797979794e",
+   "leaf": "a49b11826102a90095e0f73eac3ae099695fdc6f45a850f68b565df90db9a088",
+   "proof": [
+    "16b298a7599162a9234bce2ffb442f70a12f549288a06593160bec193fcd41b5"
+   ],
+   "root": "b997a6628f72a3d0c67cf6e0b93004cf19b72a14adc4d4c6833fe5701fa67a42",
+   "sourceMap": [
+    {
+     "source": {
+      "start": 620,
+      "end": 629
+     },
+     "byteStart": 0,
+     "byteEnd": 17,
+     "op": "PUSH_16"
+    },
+    {
+     "source": {
+      "start": 632,
+      "end": 633
+     },
+     "byteStart": 17,
+     "byteEnd": 18,
+     "op": "ZERO"
+    },
+    {
+     "source": {
+      "start": 620,
+      "end": 633
+     },
+     "byteStart": 18,
+     "byteEnd": 19,
+     "op": "GREATERTHAN"
+    },
+    {
+     "source": {
+      "start": 612,
+      "end": 652
+     },
+     "byteStart": 19,
+     "byteEnd": 20,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 637,
+      "end": 646
+     },
+     "byteStart": 20,
+     "byteEnd": 37,
+     "op": "PUSH_16"
+    },
+    {
+     "source": {
+      "start": 649,
+      "end": 650
+     },
+     "byteStart": 37,
+     "byteEnd": 38,
+     "op": "ZERO"
+    },
+    {
+     "source": {
+      "start": 637,
+      "end": 650
+     },
+     "byteStart": 38,
+     "byteEnd": 39,
+     "op": "GREATERTHAN"
+    },
+    {
+     "source": {
+      "start": 612,
+      "end": 652
+     },
+     "byteStart": 39,
+     "byteEnd": 40,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 665,
+      "end": 676
+     },
+     "byteStart": 40,
+     "byteEnd": 41,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 665,
+      "end": 676
+     },
+     "byteStart": 41,
+     "byteEnd": 42,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 679,
+      "end": 680
+     },
+     "byteStart": 42,
+     "byteEnd": 43,
+     "op": "ZERO"
+    },
+    {
+     "source": {
+      "start": 665,
+      "end": 680
+     },
+     "byteStart": 43,
+     "byteEnd": 44,
+     "op": "GREATERTHAN"
+    },
+    {
+     "source": {
+      "start": 657,
+      "end": 709
+     },
+     "byteStart": 44,
+     "byteEnd": 45,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 684,
+      "end": 695
+     },
+     "byteStart": 45,
+     "byteEnd": 46,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 684,
+      "end": 695
+     },
+     "byteStart": 46,
+     "byteEnd": 47,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 699,
+      "end": 707
+     },
+     "byteStart": 47,
+     "byteEnd": 64,
+     "op": "PUSH_16"
+    },
+    {
+     "source": {
+      "start": 684,
+      "end": 707
+     },
+     "byteStart": 64,
+     "byteEnd": 65,
+     "op": "GREATERTHANOREQUAL"
+    },
+    {
+     "source": {
+      "start": 657,
+      "end": 709
+     },
+     "byteStart": 65,
+     "byteEnd": 66,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 722,
+      "end": 733
+     },
+     "byteStart": 66,
+     "byteEnd": 67,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 722,
+      "end": 733
+     },
+     "byteStart": 67,
+     "byteEnd": 68,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 737,
+      "end": 752
+     },
+     "byteStart": 68,
+     "byteEnd": 69,
+     "op": "INPUTINDEX"
+    },
+    {
+     "source": {
+      "start": 737,
+      "end": 752
+     },
+     "byteStart": 69,
+     "byteEnd": 70,
+     "op": "UTXOVALUE"
+    },
+    {
+     "source": {
+      "start": 722,
+      "end": 752
+     },
+     "byteStart": 70,
+     "byteEnd": 71,
+     "op": "LESSTHANOREQUAL"
+    },
+    {
+     "source": {
+      "start": 714,
+      "end": 754
+     },
+     "byteStart": 71,
+     "byteEnd": 72,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 765,
+      "end": 780
+     },
+     "byteStart": 72,
+     "byteEnd": 73,
+     "op": "INPUTINDEX"
+    },
+    {
+     "source": {
+      "start": 765,
+      "end": 780
+     },
+     "byteStart": 73,
+     "byteEnd": 74,
+     "op": "UTXOVALUE"
+    },
+    {
+     "source": {
+      "start": 783,
+      "end": 794
+     },
+     "byteStart": 74,
+     "byteEnd": 75,
+     "op": "N(3)"
+    },
+    {
+     "source": {
+      "start": 783,
+      "end": 794
+     },
+     "byteStart": 75,
+     "byteEnd": 76,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 765,
+      "end": 794
+     },
+     "byteStart": 76,
+     "byteEnd": 77,
+     "op": "SUB"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 811
+     },
+     "byteStart": 77,
+     "byteEnd": 78,
+     "op": "DUP",
+     "optimizedFrom": [
+      {
+       "op": "ZERO",
+       "source": {
+        "start": 808,
+        "end": 811
+       }
+      },
+      {
+       "op": "PICK",
+       "source": {
+        "start": 808,
+        "end": 811
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 815,
+      "end": 816
+     },
+     "byteStart": 78,
+     "byteEnd": 79,
+     "op": "ZERO"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 816
+     },
+     "byteStart": 79,
+     "byteEnd": 80,
+     "op": "LESSTHANOREQUAL"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 835
+     },
+     "byteStart": 80,
+     "byteEnd": 81,
+     "op": "NOT"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 835
+     },
+     "byteStart": 81,
+     "byteEnd": 82,
+     "op": "IF"
+    },
+    {
+     "source": {
+      "start": 820,
+      "end": 823
+     },
+     "byteStart": 82,
+     "byteEnd": 83,
+     "op": "DUP",
+     "optimizedFrom": [
+      {
+       "op": "ZERO",
+       "source": {
+        "start": 820,
+        "end": 823
+       }
+      },
+      {
+       "op": "PICK",
+       "source": {
+        "start": 820,
+        "end": 823
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 827,
+      "end": 835
+     },
+     "byteStart": 83,
+     "byteEnd": 100,
+     "op": "PUSH_16"
+    },
+    {
+     "source": {
+      "start": 820,
+      "end": 835
+     },
+     "byteStart": 100,
+     "byteEnd": 101,
+     "op": "GREATERTHANOREQUAL"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 835
+     },
+     "byteStart": 101,
+     "byteEnd": 102,
+     "op": "ELSE"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 835
+     },
+     "byteStart": 102,
+     "byteEnd": 103,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 808,
+      "end": 835
+     },
+     "byteStart": 103,
+     "byteEnd": 104,
+     "op": "ENDIF"
+    },
+    {
+     "source": {
+      "start": 800,
+      "end": 837
+     },
+     "byteStart": 104,
+     "byteEnd": 105,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 850,
+      "end": 860
+     },
+     "byteStart": 105,
+     "byteEnd": 106,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 850,
+      "end": 860
+     },
+     "byteStart": 106,
+     "byteEnd": 107,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 864,
+      "end": 865
+     },
+     "byteStart": 107,
+     "byteEnd": 108,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 868,
+      "end": 884
+     },
+     "byteStart": 108,
+     "byteEnd": 109,
+     "op": "INPUTINDEX"
+    },
+    {
+     "source": {
+      "start": 864,
+      "end": 884
+     },
+     "byteStart": 109,
+     "byteEnd": 110,
+     "op": "MUL"
+    },
+    {
+     "source": {
+      "start": 842,
+      "end": 886
+     },
+     "byteStart": 110,
+     "byteEnd": 111,
+     "op": "EQUALVERIFY",
+     "optimizedFrom": [
+      {
+       "op": "EQUAL",
+       "source": {
+        "start": 850,
+        "end": 884
+       }
+      },
+      {
+       "op": "VERIFY",
+       "source": {
+        "start": 842,
+        "end": 886
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 899,
+      "end": 912
+     },
+     "byteStart": 111,
+     "byteEnd": 112,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 899,
+      "end": 912
+     },
+     "byteStart": 112,
+     "byteEnd": 113,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 916,
+      "end": 917
+     },
+     "byteStart": 113,
+     "byteEnd": 114,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 920,
+      "end": 936
+     },
+     "byteStart": 114,
+     "byteEnd": 115,
+     "op": "INPUTINDEX"
+    },
+    {
+     "source": {
+      "start": 916,
+      "end": 936
+     },
+     "byteStart": 115,
+     "byteEnd": 116,
+     "op": "MUL"
+    },
+    {
+     "source": {
+      "start": 939,
+      "end": 940
+     },
+     "byteStart": 116,
+     "byteEnd": 117,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 916,
+      "end": 940
+     },
+     "byteStart": 117,
+     "byteEnd": 118,
+     "op": "ADD"
+    },
+    {
+     "source": {
+      "start": 891,
+      "end": 942
+     },
+     "byteStart": 118,
+     "byteEnd": 119,
+     "op": "EQUALVERIFY",
+     "optimizedFrom": [
+      {
+       "op": "EQUAL",
+       "source": {
+        "start": 899,
+        "end": 940
+       }
+      },
+      {
+       "op": "VERIFY",
+       "source": {
+        "start": 891,
+        "end": 942
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 966,
+      "end": 976
+     },
+     "byteStart": 119,
+     "byteEnd": 120,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 966,
+      "end": 976
+     },
+     "byteStart": 120,
+     "byteEnd": 121,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 955,
+      "end": 986
+     },
+     "byteStart": 121,
+     "byteEnd": 122,
+     "op": "OUTPUTTOKENID"
+    },
+    {
+     "source": {
+      "start": 990,
+      "end": 1001
+     },
+     "byteStart": 122,
+     "byteEnd": 155,
+     "op": "PUSH_32"
+    },
+    {
+     "source": {
+      "start": 947,
+      "end": 1003
+     },
+     "byteStart": 155,
+     "byteEnd": 156,
+     "op": "EQUALVERIFY",
+     "optimizedFrom": [
+      {
+       "op": "EQUAL",
+       "source": {
+        "start": 955,
+        "end": 1001
+       }
+      },
+      {
+       "op": "VERIFY",
+       "source": {
+        "start": 947,
+        "end": 1003
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 1027,
+      "end": 1037
+     },
+     "byteStart": 156,
+     "byteEnd": 157,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 1027,
+      "end": 1037
+     },
+     "byteStart": 157,
+     "byteEnd": 158,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1056,
+      "end": 1068
+     },
+     "byteStart": 158,
+     "byteEnd": 191,
+     "op": "PUSH_32"
+    },
+    {
+     "source": {
+      "start": 1016,
+      "end": 1069
+     },
+     "byteStart": 191,
+     "byteEnd": 192,
+     "op": "OUTPUTEXCLUSIVEBRANCH"
+    },
+    {
+     "source": {
+      "start": 1008,
+      "end": 1071
+     },
+     "byteStart": 192,
+     "byteEnd": 193,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 1095,
+      "end": 1105
+     },
+     "byteStart": 193,
+     "byteEnd": 194,
+     "op": "N(2)"
+    },
+    {
+     "source": {
+      "start": 1095,
+      "end": 1105
+     },
+     "byteStart": 194,
+     "byteEnd": 195,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1084,
+      "end": 1112
+     },
+     "byteStart": 195,
+     "byteEnd": 196,
+     "op": "OUTPUTVALUE"
+    },
+    {
+     "source": {
+      "start": 1115,
+      "end": 1124
+     },
+     "byteStart": 196,
+     "byteEnd": 213,
+     "op": "PUSH_16"
+    },
+    {
+     "source": {
+      "start": 1084,
+      "end": 1124
+     },
+     "byteStart": 213,
+     "byteEnd": 214,
+     "op": "MUL"
+    },
+    {
+     "source": {
+      "start": 1128,
+      "end": 1139
+     },
+     "byteStart": 214,
+     "byteEnd": 215,
+     "op": "N(4)"
+    },
+    {
+     "source": {
+      "start": 1128,
+      "end": 1139
+     },
+     "byteStart": 215,
+     "byteEnd": 216,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1142,
+      "end": 1151
+     },
+     "byteStart": 216,
+     "byteEnd": 233,
+     "op": "PUSH_16"
+    },
+    {
+     "source": {
+      "start": 1128,
+      "end": 1151
+     },
+     "byteStart": 233,
+     "byteEnd": 234,
+     "op": "MUL"
+    },
+    {
+     "source": {
+      "start": 1084,
+      "end": 1151
+     },
+     "byteStart": 234,
+     "byteEnd": 235,
+     "op": "GREATERTHANOREQUAL"
+    },
+    {
+     "source": {
+      "start": 1076,
+      "end": 1153
+     },
+     "byteStart": 235,
+     "byteEnd": 236,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 1161,
+      "end": 1164
+     },
+     "byteStart": 236,
+     "byteEnd": 237,
+     "op": "DUP",
+     "optimizedFrom": [
+      {
+       "op": "ZERO",
+       "source": {
+        "start": 1161,
+        "end": 1164
+       }
+      },
+      {
+       "op": "PICK",
+       "source": {
+        "start": 1161,
+        "end": 1164
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 1167,
+      "end": 1168
+     },
+     "byteStart": 237,
+     "byteEnd": 238,
+     "op": "ZERO"
+    },
+    {
+     "source": {
+      "start": 1161,
+      "end": 1168
+     },
+     "byteStart": 238,
+     "byteEnd": 239,
+     "op": "GREATERTHAN"
+    },
+    {
+     "source": {
+      "start": 1158,
+      "end": 1374
+     },
+     "byteStart": 239,
+     "byteEnd": 240,
+     "op": "IF"
+    },
+    {
+     "source": {
+      "start": 1196,
+      "end": 1209
+     },
+     "byteStart": 240,
+     "byteEnd": 241,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 1196,
+      "end": 1209
+     },
+     "byteStart": 241,
+     "byteEnd": 242,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1185,
+      "end": 1219
+     },
+     "byteStart": 242,
+     "byteEnd": 243,
+     "op": "OUTPUTTOKENID"
+    },
+    {
+     "source": {
+      "start": 1223,
+      "end": 1241
+     },
+     "byteStart": 243,
+     "byteEnd": 244,
+     "op": "INPUTINDEX"
+    },
+    {
+     "source": {
+      "start": 1223,
+      "end": 1241
+     },
+     "byteStart": 244,
+     "byteEnd": 245,
+     "op": "UTXOTOKENID"
+    },
+    {
+     "source": {
+      "start": 1177,
+      "end": 1243
+     },
+     "byteStart": 245,
+     "byteEnd": 246,
+     "op": "EQUALVERIFY",
+     "optimizedFrom": [
+      {
+       "op": "EQUAL",
+       "source": {
+        "start": 1185,
+        "end": 1241
+       }
+      },
+      {
+       "op": "VERIFY",
+       "source": {
+        "start": 1177,
+        "end": 1243
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 1269,
+      "end": 1282
+     },
+     "byteStart": 246,
+     "byteEnd": 247,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 1269,
+      "end": 1282
+     },
+     "byteStart": 247,
+     "byteEnd": 248,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1258,
+      "end": 1289
+     },
+     "byteStart": 248,
+     "byteEnd": 249,
+     "op": "OUTPUTVALUE"
+    },
+    {
+     "source": {
+      "start": 1293,
+      "end": 1296
+     },
+     "byteStart": 249,
+     "byteEnd": 250,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 1293,
+      "end": 1296
+     },
+     "byteStart": 250,
+     "byteEnd": 251,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1250,
+      "end": 1298
+     },
+     "byteStart": 251,
+     "byteEnd": 252,
+     "op": "EQUALVERIFY",
+     "optimizedFrom": [
+      {
+       "op": "EQUAL",
+       "source": {
+        "start": 1258,
+        "end": 1296
+       }
+      },
+      {
+       "op": "VERIFY",
+       "source": {
+        "start": 1250,
+        "end": 1298
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 1324,
+      "end": 1337
+     },
+     "byteStart": 252,
+     "byteEnd": 253,
+     "op": "N(1)"
+    },
+    {
+     "source": {
+      "start": 1324,
+      "end": 1337
+     },
+     "byteStart": 253,
+     "byteEnd": 254,
+     "op": "PICK"
+    },
+    {
+     "source": {
+      "start": 1356,
+      "end": 1365
+     },
+     "byteStart": 254,
+     "byteEnd": 255,
+     "op": "BRANCHROOT"
+    },
+    {
+     "source": {
+      "start": 1313,
+      "end": 1366
+     },
+     "byteStart": 255,
+     "byteEnd": 256,
+     "op": "OUTPUTCONTINUESBRANCH"
+    },
+    {
+     "source": {
+      "start": 1305,
+      "end": 1368
+     },
+     "byteStart": 256,
+     "byteEnd": 257,
+     "op": "VERIFY"
+    },
+    {
+     "source": {
+      "start": 1158,
+      "end": 1374
+     },
+     "byteStart": 257,
+     "byteEnd": 258,
+     "op": "ELSE"
+    },
+    {
+     "source": {
+      "start": 1158,
+      "end": 1374
+     },
+     "byteStart": 258,
+     "byteEnd": 259,
+     "op": "ENDIF"
+    },
+    {
+     "source": {
+      "start": 543,
+      "end": 1378
+     },
+     "byteStart": 259,
+     "byteEnd": 260,
+     "op": "DROP"
+    },
+    {
+     "source": {
+      "start": 543,
+      "end": 1378
+     },
+     "byteStart": 260,
+     "byteEnd": 261,
+     "op": "DROP"
+    },
+    {
+     "source": {
+      "start": 543,
+      "end": 1378
+     },
+     "byteStart": 261,
+     "byteEnd": 262,
+     "op": "DROP"
+    },
+    {
+     "source": {
+      "start": 543,
+      "end": 1378
+     },
+     "byteStart": 262,
+     "byteEnd": 263,
+     "op": "DROP"
+    },
+    {
+     "source": {
+      "start": 543,
+      "end": 1378
+     },
+     "byteStart": 263,
+     "byteEnd": 264,
+     "op": "N(1)"
+    }
+   ],
+   "staticResources": {
+    "scriptBytes": 264,
+    "opcodes": 104,
+    "maxStackItems": 7,
+    "helperExpansions": 0,
+    "dynamicSignatureChecks": 0
+   }
+  },
+  {
+   "name": "cancel",
+   "invocation": "spend",
+   "args": [
+    {
+     "name": "maker_sig",
+     "type": "Signature"
+    }
+   ],
+   "scriptHex": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e",
+   "leaf": "16b298a7599162a9234bce2ffb442f70a12f549288a06593160bec193fcd41b5",
+   "proof": [
+    "a49b11826102a90095e0f73eac3ae099695fdc6f45a850f68b565df90db9a088"
+   ],
+   "root": "b997a6628f72a3d0c67cf6e0b93004cf19b72a14adc4d4c6833fe5701fa67a42",
+   "sourceMap": [
+    {
+     "source": {
+      "start": 1454,
+      "end": 1459
+     },
+     "byteStart": 0,
+     "byteEnd": 33,
+     "op": "PUSH_32"
+    },
+    {
+     "source": {
+      "start": 1426,
+      "end": 1462
+     },
+     "byteStart": 33,
+     "byteEnd": 34,
+     "op": "CHECKSIGVERIFY",
+     "optimizedFrom": [
+      {
+       "op": "CHECKSIG",
+       "source": {
+        "start": 1434,
+        "end": 1460
+       }
+      },
+      {
+       "op": "VERIFY",
+       "source": {
+        "start": 1426,
+        "end": 1462
+       }
+      }
+     ]
+    },
+    {
+     "source": {
+      "start": 1391,
+      "end": 1466
+     },
+     "byteStart": 34,
+     "byteEnd": 35,
+     "op": "N(1)"
+    }
+   ],
+   "staticResources": {
+    "scriptBytes": 35,
+    "opcodes": 3,
+    "maxStackItems": 2,
+    "helperExpansions": 0,
+    "dynamicSignatureChecks": 1
+   }
+  }
+ ],
+ "policy": {
+  "branches": [
+   "b997a6628f72a3d0c67cf6e0b93004cf19b72a14adc4d4c6833fe5701fa67a42"
+  ],
+  "paths": [
+   [
+    0
+   ]
+  ],
+  "root": "b997a6628f72a3d0c67cf6e0b93004cf19b72a14adc4d4c6833fe5701fa67a42",
+  "treeRecipe": "sorted-leaves-largest-power-split-v1"
+ },
+ "compiler": {
+  "name": "@givelotus/compiler",
+  "version": "0.5.0",
+  "edition": "2026.2",
+  "optimizerVersion": "v2"
+ },
+ "source": {
+  "text": "pragma edition \"2026.2\";\npragma optimizer \"v2\";\n\n// 0x-Style Partial-Fill Limit Order with Pratt-indexed injective payouts:\n// For order input at index i: outputs[2*i] = maker payout (exclusive_branch),\n// outputs[2*i+1] = order remainder (continues_branch).\n// Enforces anti-dust atomic remainder rule: fill > 0 && fill >= min_fill && (rem == 0 || rem >= min_fill).\ncontract IndexedLimitOrder<\n  maker: PublicKey,\n  maker_payout: ContractRootHash,\n  quote_token: TokenId,\n  price_num: Int,\n  price_den: Int,\n  min_fill: Amount\n> {\n  function fill(fill_amount: Amount, payout_idx: Int, remainder_idx: Int) {\n    require(price_num > 0 && price_den > 0);\n    require(fill_amount > 0 && fill_amount >= min_fill);\n    require(fill_amount <= this.coin.value);\n    rem = this.coin.value - fill_amount;\n    require(rem <= 0 || rem >= min_fill);\n    require(payout_idx == 2 * this.input_index);\n    require(remainder_idx == 2 * this.input_index + 1);\n    require(tx.outputs[payout_idx].token_id == quote_token);\n    require(tx.outputs[payout_idx].exclusive_branch(maker_payout));\n    require(tx.outputs[payout_idx].value * price_den >= fill_amount * price_num);\n    if rem > 0 {\n      require(tx.outputs[remainder_idx].token_id == this.coin.token_id);\n      require(tx.outputs[remainder_idx].value == rem);\n      require(tx.outputs[remainder_idx].continues_branch(this.root));\n    }\n  }\n\n  function cancel(maker_sig: Signature) {\n    require(checksig(maker_sig, maker));\n  }\n}\n",
+  "file": "<source>",
+  "bindings": {
+   "IndexedLimitOrder": {
+    "maker": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+    "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+    "quote_token": "0000000000000000000000000000000000000000000000000000000000000000",
+    "price_num": "10",
+    "price_den": "1",
+    "min_fill": "1000"
+   }
+  }
+ }
+}

@@ -505,6 +505,180 @@ test('other refusals keep their path, and a stored payment refused for its fee i
   });
 });
 
+test('a refused contract call gives its coins back, and a sent one keeps them', async () => {
+  await withViteModules(async (mods) => {
+    const { NativeTransactionSubmissionError } = mods.chainTypesMod;
+    const { wallet, node, recipient, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    const free = () => wallet.coins().filter((c) => c.state === 'unspent').length;
+    await wallet.estimateFee({ recipient, value: 1_000_000n });
+    let n = 0;
+    const call = () => {
+      const txid = (0x60 + (n += 1)).toString(16).repeat(32);
+      return wallet.signAndBroadcastCoFundedTransaction({
+        selectedCoins: wallet.coins(),
+        changeAtoms: 0n,
+        nativeOutflowAtoms: 3_000_000n,
+        feeAtoms: 1_000n,
+        buildAndSign: () => ({ txid, txHash: txid, rawHex: '00', rawTx: Uint8Array.of(0) }),
+      });
+    };
+
+    // Somebody else was first, for example with a higher bid. Nothing was sent.
+    for (let lost = 1; lost <= 2; lost += 1) {
+      node.refuse = 'txn-mempool-conflict';
+      await assert.rejects(call, /txn-mempool-conflict/);
+      assert.deepEqual(
+        [free(), wallet.pendingSends().length],
+        [1, 0],
+        'the wallet keeps the coins of a refused contract call',
+      );
+    }
+    // The money can go elsewhere at once.
+    assert.ok(await wallet.estimateFee({ recipient, value: 3_000_000n }));
+
+    // No answer: the node may have it, so the coins stay with the call until the node says no.
+    const { broadcast } = indexer;
+    indexer.broadcast = async () => { throw new Error('offline'); };
+    await assert.rejects(call, (err) => err instanceof NativeTransactionSubmissionError);
+    assert.deepEqual([free(), wallet.pendingSends().length], [0, 1]);
+    indexer.broadcast = broadcast;
+    node.refuse = 'txn-mempool-conflict';
+    assert.equal((await call()).broadcast, true);
+    assert.deepEqual([free(), wallet.pendingSends().length], [0, 1], 'only the last call was sent');
+  });
+});
+
+test('a contract call whose answer is lost is sent when the node has it', async () => {
+  await withViteModules(async (mods) => {
+    const { NativeTransactionSubmissionError } = mods.chainTypesMod;
+    const { wallet, node, recipient, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    await wallet.estimateFee({ recipient, value: 1_000_000n });
+    indexer.broadcast = async () => { throw new Error('offline'); };
+    const call = (txid) => wallet.signAndBroadcastCoFundedTransaction({
+      selectedCoins: wallet.coins(),
+      changeAtoms: 0n,
+      nativeOutflowAtoms: 3_000_000n,
+      feeAtoms: 1_000n,
+      buildAndSign: () => ({ txid, txHash: txid, rawHex: '00', rawTx: Uint8Array.of(0) }),
+    });
+    node.stateOf = async () => 'pending';
+    const sent = await call('71'.repeat(32)).catch((err) => err);
+    assert.equal(sent.broadcast, true, 'the wallet does not say that the node has the call');
+    assert.equal(wallet.pendingSends().length, 1);
+    // Nobody can say: the user hears exactly that.
+    node.stateOf = async () => { throw new Error('offline'); };
+    await assert.rejects(() => call('72'.repeat(32)), (err) => err instanceof NativeTransactionSubmissionError);
+  });
+});
+
+test('a mined call that a reorg takes back gives its coins back', async () => {
+  await withViteModules(async (mods) => {
+    const { wallet, node, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    const states = new Map();
+    node.stateOf = async (txid) => states.get(txid) ?? 'unknown';
+    const free = () => wallet.coins().filter((c) => c.state === 'unspent').length;
+    let n = 0;
+    const call = async () => {
+      const txid = (0x70 + (n += 1)).toString(16).repeat(32);
+      await wallet.signAndBroadcastCoFundedTransaction({
+        selectedCoins: wallet.coins(),
+        changeAtoms: 0n,
+        nativeOutflowAtoms: 3_000_000n,
+        feeAtoms: 1_000n,
+        buildAndSign: () => ({ txid, txHash: txid, rawHex: `0${n}`, rawTx: Uint8Array.of(n) }),
+      });
+      return txid;
+    };
+    const mine = async (txid) => {
+      states.set(txid, 'confirmed');
+      await wallet.getNativeTransfers();
+      assert.equal(wallet.pendingSends().length, 0);
+    };
+    const sent = () => JSON.parse(node.stored).sends.map((send) => send.txid);
+    await wallet.balance();
+
+    // The index is behind and still lists the coin. The call is in the chain, so the coin is spent.
+    const bid = await call();
+    await mine(bid);
+    await wallet.balance();
+    assert.deepEqual([free(), node.broadcasts.length], [0, 1], 'a coin that the chain spent is free');
+
+    // The block is gone and a call of somebody else is in its place: the node refuses this one.
+    states.delete(bid);
+    node.refuse = 'bad-txns-inputs-missingorspent';
+    await wallet.balance();
+    assert.deepEqual([free(), sent()], [1, []], 'the wallet keeps the coins of a call that a reorg took back');
+
+    // The block is gone and nobody else was first: the same call is sent again, not a new one.
+    const again = await call();
+    await mine(again);
+    states.delete(again);
+    await wallet.balance();
+    assert.deepEqual([free(), sent(), node.broadcasts.at(-1)], [0, [again], '02']);
+    assert.deepEqual(wallet.pendingSends().map((send) => send.txid), [again]);
+    await mine(again);
+
+    // The wallet was closed while the block was replaced.
+    states.delete(again);
+    node.refuse = 'bad-txns-inputs-missingorspent';
+    const reopened = await mods.walletMod.LotusWallet.create({
+      chainIdentifier: 'lotus-regtest',
+      seed: bytes(17),
+      indexer,
+      checkpoint: { height: 0, hash: '11'.repeat(32) },
+      storeFor: () => ({ load: () => node.stored, save: (text) => { node.stored = text; } }),
+    });
+    await reopened.balance();
+    assert.deepEqual(reopened.coins().map((c) => c.state), ['unspent'], 'a restart keeps the coins held back');
+  });
+});
+
+test('coins that an older version wrote off are free when the chain never spent them', async () => {
+  await withViteModules(async (mods) => {
+    const { wallet, node } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    await wallet.balance();
+    // Before the bytes of mined sends were kept, only the coins stayed on record.
+    const record = JSON.parse(node.stored || JSON.stringify(wallet.state));
+    const [{ txid, outIdx }] = wallet.coins();
+    node.stored = JSON.stringify({ ...record, consumedInputs: [{ txid, outIdx }] });
+    await wallet.balance();
+    assert.deepEqual(
+      wallet.coins().map((c) => c.state),
+      ['unspent'],
+      'the money of a trade that was lost before the update stays held back'
+    );
+    assert.deepEqual(JSON.parse(node.stored).consumedInputs, []);
+  });
+});
+
+test('an index that is behind takes no mined call out of the record', async () => {
+  await withViteModules(async (mods) => {
+    const { wallet, node, indexer } = await openWallet(mods, [chainCoin(0x22, 10_000_000n)]);
+    const txid = '71'.repeat(32);
+    let state = 'confirmed';
+    node.stateOf = async () => state;
+    await wallet.balance();
+    await wallet.signAndBroadcastCoFundedTransaction({
+      selectedCoins: wallet.coins(),
+      changeAtoms: 0n,
+      nativeOutflowAtoms: 3_000_000n,
+      feeAtoms: 1_000n,
+      buildAndSign: () => ({ txid, txHash: txid, rawHex: '01', rawTx: Uint8Array.of(1) }),
+    });
+    await wallet.getNativeTransfers();
+    // Another copy of the index answers. It has not read the block yet; the node has.
+    state = 'unknown';
+    node.refuse = 'bad-txns-inputs-missingorspent';
+    indexer.tipHeight = async () => 199;
+    await wallet.balance();
+    assert.deepEqual(
+      [wallet.coins().map((c) => c.state), JSON.parse(node.stored).sends.map((send) => send.txid)],
+      [['pending'], [txid]],
+      'an index that is behind makes the wallet forget a mined call'
+    );
+  });
+});
+
 test('the Chronik adapter reads the rate from /status and maps a fee refusal', async () => {
   await withViteModules(async ({ chronikMod }) => {
     const pb = (bytes, status = 200) =>
@@ -942,6 +1116,25 @@ test('a pinned local regtest opens and recovers the wallet in its own commitment
       assert.equal(verifyLotusSignature(retired, tx, coins, target, signature, lead.xOnlyPubkey), false);
     }
     assert.equal(...recoveredRoots);
+  });
+});
+
+test('A3a: a testnet or mainnet wallet asks its server only through the fetch that it was given', async t => {
+  await withViteModules(async ({ walletMod: { LotusWallet, memoryLotusWalletStore } }) => {
+    const pin = byte => byte.repeat(32);
+    let asked = 0;
+    let elsewhere = 0;
+    t.mock.method(globalThis, 'fetch', async () => { elsewhere += 1; return new Response(null, { status: 404 }); });
+    for (const [factory, checkpoint] of [['createForTestnet', 'blockOne'], ['createForMainnet', 'genesisRpc']]) {
+      asked = 0;
+      await assert.rejects(LotusWallet[factory]({
+        profileId: 'lotus-fixture', chainId: pin('07'), genesis: pin('01'), indexProfile: pin('08'), [checkpoint]: pin('80'),
+        chronikUrl: 'https://chronik.example', seed: bytes(99), storeFor: () => memoryLotusWalletStore(),
+        fetch: async () => { asked += 1; return new Response(null, { status: 404 }); },
+      }));
+      assert.ok(asked > 0, `${factory} dropped the fetch, so a request that never ends stops the check of the swaps for ever`);
+      assert.equal(elsewhere, 0);
+    }
   });
 });
 

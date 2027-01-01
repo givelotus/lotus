@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { startVite } from './vite-server.mjs';
 import { keyhashPaymentFee } from '@givelotus/lotus-wallet';
+import { withoutAnySignal } from './older-browser.mjs';
 
 const bytes = (fill) => new Uint8Array(32).fill(fill);
 const rates = (relayAtomsPerKcu) => ({ relayAtomsPerKcu, floorAtomsPerKcu: relayAtomsPerKcu / 4n, dustLimitAtoms: 546n });
@@ -143,6 +144,42 @@ test('ageing coins are spent back to the wallet as one coin, once', async () => 
   });
 });
 
+test('a balance that can be cancelled is read again after a new block, in a browser without AbortSignal.any', () => withViteModules((mods) => withoutAnySignal(async () => {
+  const { wallet } = await openWallet(mods, [chainCoin(1, 40n * XPI, TIP + 200_000)], { pinned: true });
+  const { readSnapshot } = wallet.indexer;
+  let reads = 0;
+  wallet.indexer.readSnapshot = async (...args) => {
+    reads += 1;
+    if (reads === 1) throw new mods.chronikMod.LotusSnapshotExpired();
+    return readSnapshot(...args);
+  };
+  assert.equal(await wallet.getBalance({ signal: new AbortController().signal }), 40n * XPI);
+  assert.ok(reads > 1);
+})));
+
+// A9 / L6. Strangers can add coins until reading them takes longer than the time to the next block.
+test('however many blocks come while the coins are read, the balance is read to its end', () => withViteModules(async (mods) => {
+  const { wallet } = await openWallet(mods, [chainCoin(1, 40n * XPI, TIP + 200_000)], { pinned: true });
+  const { readSnapshot } = wallet.indexer;
+  const expiring = (viewOf) => {
+    let reads = 0;
+    wallet.indexer.readSnapshot = async (...args) => {
+      const view = viewOf(++reads);
+      const reader = await readSnapshot(...args);
+      return { ...reader, snapshotIdentity: view ?? 'last', ...(view ? { listUnspent: async () => { throw new mods.chronikMod.LotusSnapshotExpired(); } } : {}) };
+    };
+    return () => reads;
+  };
+  expiring((read) => (read <= 7 ? `block ${read}` : undefined));
+  const stopped = (error) => assert.fail(`new blocks stop the wallet: ${error.message}`);
+  assert.equal(await wallet.getBalance().catch(stopped), 40n * XPI);
+
+  // A node that shows no new block is asked four times, no more.
+  const reads = expiring(() => 'one block');
+  await assert.rejects(wallet.getBalance(), mods.chronikMod.LotusSnapshotExpired);
+  assert.equal(reads(), 4);
+}));
+
 test('a renewal refused for its fee is planned again at the rate the node refused it with', async () => {
   await withViteModules(async (mods) => {
     const { wallet, node } = await openWallet(mods, [chainCoin(1, 2n * XPI, TIP + 9_000)]);
@@ -280,6 +317,46 @@ test('unspent coins with an unknown expiry stay in the balance and are skipped b
     assert.equal(node.broadcasts.length, 0);
     assert.deepEqual(mods.copy.expiryNotices(outcome), []);
     assert.equal(await wallet.getBalance(), 107n * XPI);
+  });
+});
+
+test('a 0-value copy of a token never says that funds of the user expire', async () => {
+  await withViteModules(async (mods) => {
+    const { expiryNotices, rememberExpiry, lockedExpiryPrompt } = mods.copy;
+    const memory = new Map();
+    globalThis.localStorage = {
+      getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k),
+    };
+    const now = Date.UTC(2027, 0, 1);
+    const tokenId = 'ab'.repeat(32);
+    const fresh = chainCoin(9, 100n * XPI, TIP + 250_000);
+    const says = async (coins) => {
+      memory.clear();
+      const { wallet, node } = await openWallet(mods, coins);
+      await wallet.getBalance();
+      const outcome = await wallet.renewCoins();
+      assert.equal(node.broadcasts.length, 0);
+      rememberExpiry(outcome, now);
+      return {
+        notices: expiryNotices(outcome, now).map((notice) => notice.id),
+        lockedToday: lockedExpiryPrompt(now),
+        dates: memory.values().next().value,
+      };
+    };
+    const without = await says([fresh]);
+    assert.deepEqual(without.notices, []);
+    const rules = { transferRulesRoot: 'cd'.repeat(32) };
+    for (const [label, copies] of [
+      ['about to expire', [chainCoin(1, 0n, TIP + 100, { tokenId })]],
+      ['expired', [chainCoin(1, 0n, TIP - 5, { tokenId })]],
+      ['still young', [chainCoin(1, 0n, TIP + 200_000, { tokenId })]],
+      ['two, one under transfer rules', [chainCoin(1, 0n, TIP + 100, { tokenId }), chainCoin(2, 0n, TIP - 5, { tokenId, ...rules })]],
+    ]) {
+      assert.deepEqual(await says([...copies, fresh]), without, `a 0-value copy, ${label}: the wallet says that funds expire`);
+      assert.equal((await says(copies)).dates, undefined, `only a 0-value copy, ${label}: the locked screen has a date for funds that do not exist`);
+    }
+    // One real atom is a token of the user, and the warning is right.
+    assert.deepEqual((await says([chainCoin(1, 1n, TIP + 100, { tokenId }), fresh])).notices, ['tokens']);
   });
 });
 

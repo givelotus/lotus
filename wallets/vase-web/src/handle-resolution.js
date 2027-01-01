@@ -9,6 +9,7 @@ import {
   verifyOpenHandleSignature,
 } from '@givelotus/open-handle';
 import registry from '../../../docs/lotus/network-profiles/v1.json' with { type: 'json' };
+import { anySignal } from './any-signal.js';
 import { parseLiveRecipient } from './live-payment.js';
 
 export const DEFAULT_VASE_HANDLE_DOMAIN = 'lotus.net';
@@ -225,7 +226,7 @@ function createAbortAwareFetch(fetchImpl, outerSignal) {
     outerSignal?.throwIfAborted?.();
     const combinedSignal =
       outerSignal && init?.signal
-        ? AbortSignal.any([outerSignal, init.signal])
+        ? anySignal([outerSignal, init.signal])
         : outerSignal ?? init?.signal;
     return fetchImpl(input, {
       ...init,

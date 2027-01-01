@@ -9,7 +9,8 @@ const resetChain = regtestCapture && capturedRegtestPaymentChain(regtestCapture)
 export const paymentChain = !hostedPayments ? resetChain ?? admittedRegtestPaymentChain
   : currentNetwork()?.rpcNetwork === 'main' ? mainnetPaymentChain() : hostedPaymentChain(profileId);
 
-export async function openVaseWallet(seed, onIdentity) {
+/** `doFetch`: how the wallet asks its server, when that is not the plain `fetch` of the page. */
+export async function openVaseWallet(seed, onIdentity, { fetch: doFetch } = {}) {
   const targetNetwork = currentNetwork();
   const checkpoint = await walletCheckpoint({ targetNetwork });
   const chronikUrl = walletOrigin + networkEndpoint('chronik', targetNetwork);
@@ -35,7 +36,7 @@ export async function openVaseWallet(seed, onIdentity) {
       profileId: chainIdentifier, chainId: activeChain.chainId, genesis: verified.genesis_chronik_hex,
       indexProfile: verified.chronik_index_profile_id,
       rpcOrder: verified.rpc_genesis_byte_order,
-      chronikUrl, seed, storeFor,
+      chronikUrl, seed, storeFor, fetch: doFetch,
     };
     // Mainnet is pinned to its genesis block, testnet to its block 1.
     return isMainnet ? LotusWallet.createForMainnet({ ...pins, genesisRpc: checkpoint.hash })
@@ -74,6 +75,6 @@ export async function openVaseWallet(seed, onIdentity) {
   return LotusWallet.createForPinnedRegtest({
     profile: { ...activePaymentChain, indexProfile: activeRegtestProfile.chronik_index_profile_id,
       rpcOrder: activeRegtestProfile.rpc_genesis_byte_order },
-    chronikUrl, checkpoint, seed, storeFor,
+    chronikUrl, checkpoint, seed, storeFor, fetch: doFetch,
   });
 }

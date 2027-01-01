@@ -2,7 +2,7 @@
 const maxPaymentAtoms = 1n << 62n;
 
 export function parseLiveAmount(raw) {
-  const match = /^(\d{1,13})(?:\.(\d{1,6}))?$/.exec(raw.trim());
+  const match = /^(\d{1,13})(?:\.(\d{0,6}))?$/.exec(raw.trim());
   if (!match) throw new Error('Enter an amount in XPI with up to six decimal places.');
   const [, whole, fraction = ''] = match;
   const amount = BigInt(whole) * 1_000_000n + BigInt(fraction.padEnd(6, '0'));

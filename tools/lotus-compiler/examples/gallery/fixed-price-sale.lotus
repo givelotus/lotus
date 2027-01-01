@@ -1,6 +1,11 @@
 // A coin of tokens offered at a fixed price of price_num / price_den atoms
 // per token. A buyer takes any amount; the payment goes to the seller's
-// policy and the unsold tokens stay under this contract.
+// policy and the unsold tokens stay under this contract. The payment has one
+// branch and one path: with an extra path, `exclusive_branch` still holds but
+// the seller's wallet does not show the coin.
+//
+// The sale at input i is paid at output 2 * i and leaves its unsold tokens at
+// output 2 * i + 1, so one payment cannot settle two sales of one seller.
 //
 // The views and the buy method share `cost`, so a quote has the script's
 // rounding (up, in the seller's favour).
@@ -25,13 +30,15 @@ contract FixedPriceSale<owner: PublicKey, seller: BranchRoot, price_num: Int, pr
             }
         }
         require(sales == 1);
-        require(tx.outputs[0].exclusive_branch(seller));
-        require(tx.outputs[0].flags == 0);
-        require(tx.outputs[0].value >= cost(tokens, price_num, price_den));
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(seller));
+        require(tx.outputs[pay].flags == 0);
+        require(tx.outputs[pay].value >= cost(tokens, price_num, price_den));
         if tokens < this.coin.value {
-            require(tx.outputs[1].continues_branch(this.root));
-            require(tx.outputs[1].token_id == this.coin.token_id);
-            require(tx.outputs[1].value == this.coin.value - tokens);
+            require(tx.outputs[pay + 1].continues_branch(this.root));
+            require(tx.outputs[pay + 1].token_id == this.coin.token_id);
+            require(tx.outputs[pay + 1].value == this.coin.value - tokens);
         }
     }
 

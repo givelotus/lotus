@@ -56,6 +56,7 @@ import {
 } from './notes.js';
 import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
 import { listAllSwaps, mergeSwapRecords } from './cross-chain-swap.js';
+import { isOwnLockOpen } from './swap-locks.js';
 import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
@@ -71,7 +72,6 @@ const TXID_HEX_REGEX = /^[0-9a-f]{64}$/i;
 const MAX_PAIRED_CONTACTS = 500;
 const MAX_PAIRED_TX_NOTES = 1000;
 const MAX_PAIRED_PENDING_GIFTS = 200;
-const MAX_PAIRED_PENDING_SWAPS = 100;
 const MAX_PAIRED_BLOCKED_SENDERS = 500;
 // Proto3 optional extension field 12 (wire type 2: length-delimited UTF-8 JSON)
 // and field 13 (wire type 2: length-delimited UTF-8 wallet name) appended after
@@ -82,6 +82,8 @@ const WALLET_NAME_PROTO_FIELD = 13;
 const WALLET_NAME_PROTO_TAG = (WALLET_NAME_PROTO_FIELD << 3) | 2;
 const MAX_WALLET_NAME_LENGTH = 64;
 const MAX_STATE_BUNDLE_BYTES = 256 * 1024;
+// Tags, lengths and brackets of both fields, and a wallet name of 64 characters of 4 bytes.
+const SWAPS_AND_NAME_OVERHEAD_BYTES = 32 + 4 * MAX_WALLET_NAME_LENGTH;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const FORBIDDEN_SWAP_SYNC_KEYS = new Set([
   'preimage',
@@ -654,35 +656,85 @@ function encodeProtoVarint(value) {
   return Uint8Array.from(out);
 }
 
+function copySwapFields(raw, depth) {
+  const item = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
+    if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
+      item[k] = v;
+    } else if (depth > 0 && typeof v === 'object' && !Array.isArray(v)) {
+      // The locks of the other side (`counterparty`, `moreLocks`): without them no device can claim them.
+      item[k] = copySwapFields(v, depth - 1);
+    }
+  }
+  return item;
+}
+
 function sanitizePendingSwapRecords(records) {
   if (!Array.isArray(records) || records.length === 0) return [];
   const clean = [];
   for (const raw of records) {
-    if (clean.length >= MAX_PAIRED_PENDING_SWAPS) break;
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
     if (typeof raw.swapId !== 'string' || !raw.swapId.trim()) continue;
     if (typeof raw.foreignChain !== 'string' || !raw.foreignChain.trim()) continue;
-    const item = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
-      if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
-        item[k] = v;
-      }
-    }
-    clean.push(item);
+    clean.push(copySwapFields(raw, 2));
   }
   return clean;
 }
 
-function appendPendingSwapsProtoField(baseBytes, pendingSwaps) {
-  const clean = sanitizePendingSwapRecords(pendingSwaps);
-  if (clean.length === 0) return baseBytes;
-  const payload = textEncoder.encode(JSON.stringify(clean));
+const swapHasMoney = (swap) => isOwnLockOpen(swap) || /_locked$|^counterparty_claimed$/.test(swap.state);
+const jsonSize = (records) => textEncoder.encode(JSON.stringify(records)).byteLength;
+
+/**
+ * The bundle that `encode` makes with these notes, and the swaps and the name of the wallet behind it.
+ * Swaps with locked money come before everything: a device that does not know one cannot claim it. When space
+ * runs out the oldest notes stay on this device, and then the coins of the locks, which only a lock that never
+ * came needs.
+ */
+function encodeWithSwaps(encode, txNotes, pendingSwaps, walletName) {
+  const swaps = sanitizePendingSwapRecords(pendingSwaps);
+  const locked = swaps.filter(swapHasMoney);
+  const slim = locked.map(({ lockInputs: _inputs, lockParents: _parents, ...swap }) => swap);
+  const fits = (notes, money) => {
+    try {
+      return encode(notes).byteLength + jsonSize(money) + SWAPS_AND_NAME_OVERHEAD_BYTES <= MAX_STATE_BUNDLE_BYTES;
+    } catch {
+      return false; // the notes alone are too long
+    }
+  };
+  const money = fits([], locked) ? locked : slim;
+  let notes = txNotes;
+  if (!fits(notes, money)) {
+    const newest = [...txNotes].sort((a, b) => b.updatedAtUnixMs - a.updatedAtUnixMs);
+    let count = 0;
+    let end = newest.length;
+    while (count < end) {
+      const middle = Math.ceil((count + end) / 2);
+      if (fits(newest.slice(0, middle), money)) count = middle;
+      else end = middle - 1;
+    }
+    notes = newest.slice(0, count);
+  }
+  const others = swaps.filter((swap) => !swapHasMoney(swap));
+  return appendWalletNameProtoField(appendPendingSwapsProtoField(encode(notes), money, others), walletName);
+}
+
+function appendPendingSwapsProtoField(baseBytes, money, others) {
+  // Swaps with locked money first, then the newest, as many as fit next to the wallet name.
+  const newestFirst = (a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0);
+  let room = MAX_STATE_BUNDLE_BYTES - baseBytes.byteLength - SWAPS_AND_NAME_OVERHEAD_BYTES;
+  const fitting = [];
+  for (const swap of [...money.sort(newestFirst), ...others.sort(newestFirst)]) {
+    const json = JSON.stringify(swap);
+    const size = textEncoder.encode(json).byteLength + 1;
+    if (size > room) continue; // a shorter one can still fit
+    room -= size;
+    fitting.push(json);
+  }
+  if (fitting.length === 0) return baseBytes;
+  const payload = textEncoder.encode(`[${fitting.join(',')}]`);
   const lenBytes = encodeProtoVarint(payload.byteLength);
   const totalLen = baseBytes.byteLength + 1 + lenBytes.byteLength + payload.byteLength;
-  if (totalLen > MAX_STATE_BUNDLE_BYTES) {
-    throw new Error(`WalletStateBundle with pending swaps exceeds ${MAX_STATE_BUNDLE_BYTES} bytes.`);
-  }
   const combined = new Uint8Array(totalLen);
   combined.set(baseBytes, 0);
   combined[baseBytes.byteLength] = PENDING_SWAPS_PROTO_TAG;
@@ -825,12 +877,12 @@ export function buildVaseStateBundleBytes({
       : undefined;
   const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
 
-  const encoded = encodeWalletStateBundle({
+  const encode = (notes) => encodeWalletStateBundle({
     schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
     minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
     seed,
     contacts: cleanContacts,
-    txNotes: cleanTxNotes,
+    txNotes: notes,
     customerProfile: cleanProfile,
     pendingGifts: cleanPendingGifts,
     blockedSenders: cleanBlocked,
@@ -838,10 +890,7 @@ export function buildVaseStateBundleBytes({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
-  return appendWalletNameProtoField(
-    appendPendingSwapsProtoField(encoded, pendingSwaps),
-    walletName,
-  );
+  return encodeWithSwaps(encode, cleanTxNotes, pendingSwaps, walletName);
 }
 
 /**
@@ -893,12 +942,12 @@ export function buildVasePairingBundle({
   };
   const recipeVaultBytes = serializeRecipeVaultBytes(passwordRecipesVault);
 
-  const encoded = encodeWalletStateBundleFramed({
+  const encode = (notes) => encodeWalletStateBundleFramed({
     schemaVersion: WALLET_STATE_BUNDLE_SCHEMA_VERSION,
     minReaderVersion: WALLET_STATE_BUNDLE_MIN_READER_VERSION,
     seed,
     contacts: cleanContacts,
-    txNotes: cleanTxNotes,
+    txNotes: notes,
     customerProfile: cleanProfile,
     pendingGifts: cleanPendingGifts,
     blockedSenders: cleanBlocked,
@@ -906,10 +955,7 @@ export function buildVasePairingBundle({
     encryptedRecipeVault: recipeVaultBytes,
     exportedAtUnixMs: exportedAtMs,
   });
-  return appendWalletNameProtoField(
-    appendPendingSwapsProtoField(encoded, pendingSwaps),
-    walletName,
-  );
+  return encodeWithSwaps(encode, cleanTxNotes, pendingSwaps, walletName);
 }
 
 function parsedFromProtoBundle(decoded, expectedCheckpoint, { requireSeed = true } = {}) {
@@ -1084,6 +1130,9 @@ export async function applyVasePairingBundleData(
   } = {},
   storage,
 ) {
+  // First, so that nothing else in the copy can keep an open swap from this device.
+  const pendingSwapsImported = mergeSwapRecords(pendingSwaps, { storage });
+
   let contactsImported = 0;
   const contactTsKey = contactTimestampsStorageKey(checkpoint);
   const contactTsMap = readTimestampMap(contactTsKey, storage);
@@ -1206,10 +1255,13 @@ export async function applyVasePairingBundleData(
 
   let passwordRecipesImported = false;
   if (isValidEncryptedRecipeVault(passwordRecipesVault)) {
-    // Verify the encrypted recipe vault decrypts cleanly under the paired seed before storing.
-    await decryptRecipeVault(seed, passwordRecipesVault);
-    saveEncryptedRecipeVault(checkpoint, passwordRecipesVault, storage);
-    passwordRecipesImported = true;
+    // A browser with two wallets can put the vault of the other wallet in the copy. This wallet
+    // cannot open it, so it is left out; the rest of the copy still counts.
+    const opens = await decryptRecipeVault(seed, passwordRecipesVault).then(() => true, () => false);
+    if (opens) {
+      saveEncryptedRecipeVault(checkpoint, passwordRecipesVault, storage);
+      passwordRecipesImported = true;
+    }
   }
 
   if (preferences?.customServerUrl) {
@@ -1227,8 +1279,6 @@ export async function applyVasePairingBundleData(
   if (cleanWalletName || replaceWallet) {
     setStoredWalletName(checkpoint, cleanWalletName, storage);
   }
-
-  const pendingSwapsImported = mergeSwapRecords(pendingSwaps, { storage, replaceWallet });
 
   return {
     ...(cleanWalletName ? { walletName: cleanWalletName } : {}),

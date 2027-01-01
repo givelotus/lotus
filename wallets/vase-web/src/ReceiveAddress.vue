@@ -5,6 +5,7 @@ import CompactAddress from './CompactAddress.vue';
 import SegmentedToggle from './SegmentedToggle.vue';
 import { createUniversalPaymentLink, splitBillAmount } from './request-link.js';
 import { formatAtomsInput, parseLiveAmount } from './live-amount.js';
+import { normalizeClearAmount } from './send-amount.js';
 
 const props = defineProps({
   address: { type: String, default: '' },
@@ -108,7 +109,7 @@ function selectMode(nextMode) {
 function updateRequestedAmount({ requireAmount = false } = {}) {
   requestError.value = '';
   shareStatus.value = '';
-  const clean = requestedAmount.value.trim();
+  const clean = normalizeClearAmount(requestedAmount.value);
   if (!clean) {
     appliedAmount.value = '';
     if (requireAmount) requestError.value = 'Enter the amount you want to request.';
@@ -147,9 +148,10 @@ function clearAmount() {
 
 function divideBill() {
   try {
-    const totalAtoms = parseLiveAmount(requestedAmount.value);
+    const total = normalizeClearAmount(requestedAmount.value);
+    const totalAtoms = parseLiveAmount(total);
     const people = Number(splitPeople.value);
-    const share = splitBillAmount(requestedAmount.value, people);
+    const share = splitBillAmount(total, people);
     const remainder = totalAtoms % BigInt(people);
     requestedAmount.value = formatAtomsInput(share);
     splitStatus.value = remainder

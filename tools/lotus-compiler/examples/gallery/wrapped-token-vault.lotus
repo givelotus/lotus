@@ -60,6 +60,8 @@ contract WrappedVault<
                 wrapped_out += output.value;
             }
             if output.token_id == underlying_token && output.requires_branch(this.root) {
+                // No third branch: whoever added one could hold the vault to ransom.
+                require(output.branch_count() == 2);
                 require(output.requires_branch(underlying_rules));
                 require(!output.exclusive_branch(this.root));
                 require(VaultState.matches(output, wrapped_token));
@@ -97,6 +99,8 @@ token WrappedToken<
         vault_out = 0;
         for output in tx.outputs {
             if output.token_id == underlying_token && output.requires_branch(vault_branch) {
+                // No third branch: whoever added one could hold the vault to ransom.
+                require(output.branch_count() == 2);
                 require(output.requires_branch(underlying_rules));
                 require(!output.exclusive_branch(vault_branch));
                 require(VaultState.matches(output, this.root));

@@ -13,6 +13,7 @@ library;
 
 import 'dart:typed_data';
 
+import 'package:fixnum/fixnum.dart' show Int64;
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
 import 'package:meta/meta.dart';
@@ -29,6 +30,7 @@ import 'src/v2/public_testnet.dart';
 import 'src/v2/regtest.g.dart';
 import 'src/v2/signing_profiles.g.dart';
 import 'src/v2/transaction.dart';
+import 'src/v2/transfer_rules.dart';
 
 export 'src/chronik/chronik.pb.dart';
 export 'src/chronik/lotus_index.pb.dart';
@@ -44,10 +46,26 @@ class ChronikV2Exception implements Exception {
   final String? code;
   final String message;
   ChronikV2Exception(this.statusCode, this.code, this.message);
+
+  /// The node read a broadcast and did not take it. Any other error, or
+  /// "already known", does not say what became of the transaction.
+  bool get isRefusal =>
+      statusCode == 400 &&
+      message != 'Invalid error response' &&
+      !message.toLowerCase().contains('already');
+
   @override
   String toString() =>
       'ChronikV2Exception($statusCode${code == null ? '' : ' $code'}): $message';
 }
+
+/// The roots that a mint names and that all its coins carry, and those of them
+/// that stand beside an owner. A mint that [burned] all its coins says nothing.
+typedef _NamedByMint = ({
+  Set<String> all,
+  Set<String> besideOwner,
+  bool burned,
+});
 
 /// The broadcast reply did not confirm the locally signed transaction.
 class BroadcastConfirmationException implements Exception {
@@ -581,7 +599,7 @@ class ChronikV2Client {
           !_snapshotHex.hasMatch(resp.snapshotToken)) {
         throw StateError('The Chronik snapshot does not match $_publicName');
       }
-      final nextView = _UtxoView.fromSnapshot(resp.snapshot, requireTip: true);
+      final nextView = _viewOf(resp.snapshot);
       final summary = resp.block.summary;
       if (!resp.hasBlock() ||
           !resp.block.hasSummary() ||
@@ -666,6 +684,266 @@ class ChronikV2Client {
   /// `GET /status`.
   Future<li.LotusStatusResponse> status() async =>
       li.LotusStatusResponse.fromBuffer(await _protobuf('status'));
+
+  /// `GET /explorer/assets/:token_id` — returns verified on-chain asset
+  /// metadata when published by the connected Chronik node, or `null` when
+  /// unavailable or marked `unknown`.
+  Future<li.LotusAssetMetadata?> fetchAssetMetadata(String tokenIdHex) async {
+    final lower = tokenIdHex.trim().toLowerCase();
+    if (!_hexHash.hasMatch(lower)) return null;
+    try {
+      final urlHash = formatRpcHash(HEX.decode(lower));
+      final resp = li.LotusAssetResponse.fromBuffer(
+        await _protobuf('explorer/assets/$urlHash'),
+      );
+      if (!resp.hasAsset() || !resp.asset.hasMetadata()) return null;
+      final meta = resp.asset.metadata;
+      if (meta.availability.isEmpty || meta.availability == 'unknown') {
+        return null;
+      }
+      return meta;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The roots that the mint scripts of [tokenIdHex] name and that every minted
+  /// coin carries. A script can also name a branch for some coins only, as for
+  /// the team's vesting. One mint without it shows that. So every mint counts,
+  /// not only the first. Some mints let anybody put a coin under the rules
+  /// alone. Such a coin is under them too, but the rules must stand beside an
+  /// owner somewhere.
+  Future<Set<String>> tokenMintRules(String tokenIdHex) async {
+    final id = tokenIdHex.toLowerCase();
+    if (!_hexHash.hasMatch(id)) return const {};
+    try {
+      // The mints read before a new block are kept.
+      return await acrossBlocks(() => _readMintRules(id));
+    } on ChronikV2Exception catch (error) {
+      if (error.statusCode == 404) return const {};
+      rethrow;
+    }
+  }
+
+  /// The view that the last answer belonged to. A new one means a new block.
+  _UtxoView? _lastView;
+
+  _UtxoView _viewOf(li.LotusSnapshot snapshot, {bool requireTip = true}) =>
+      _lastView = _UtxoView.fromSnapshot(snapshot, requireTip: requireTip);
+
+  /// Runs [read] to its end. A new block ends the view that the pages of an
+  /// answer belong to. Strangers can add coins to an address and to a token, so
+  /// reading them can take longer than the time to the next block. So [read]
+  /// starts again after a block. Only a node that shows no new block uses up
+  /// [restarts]. With 0 it never starts again.
+  Future<T> acrossBlocks<T>(Future<T> Function() read, {int restarts = 3}) =>
+      _acrossBlocks(() => read().asStream(), restarts: restarts).first;
+
+  Stream<T> _acrossBlocks<T>(
+    Stream<T> Function() read, {
+    int restarts = 3,
+  }) async* {
+    var left = restarts;
+    for (var blocks = 0; ;) {
+      final before = _lastView;
+      try {
+        await for (final item in read()) {
+          yield item;
+        }
+        return;
+      } on ChronikV2Exception catch (error) {
+        final now = _lastView;
+        if (now != null && !(before?.matches(now) ?? false)) {
+          left = restarts;
+          blocks++;
+        }
+        if (left == 0 ||
+            blocks > 100 ||
+            !const {
+              'stale_cursor',
+              'stale_snapshot',
+              'index_unavailable',
+            }.contains(error.code)) {
+          rethrow;
+        }
+        left--;
+        await Future<void>.delayed(
+          Duration(milliseconds: 75 * (restarts - left)),
+        );
+      }
+    }
+  }
+
+  Future<Set<String>> _readMintRules(String id) async {
+    final path = 'explorer/assets/${formatRpcHash(HEX.decode(id))}/events';
+    Set<String>? rules;
+    final besideOwner = <String>{};
+    li.LotusAssetEventsResponse? page;
+    do {
+      final query = Uri(
+        queryParameters: {
+          'page_size': '100',
+          if (page != null) 'snapshot_token': page.snapshotToken,
+          if (page != null) 'cursor': page.nextCursor,
+        },
+      ).query;
+      page = li.LotusAssetEventsResponse.fromBuffer(
+        await _protobuf('$path?$query'),
+      );
+      if (page.hasSnapshot()) _viewOf(page.snapshot, requireTip: false);
+      final mints = [
+        for (final event in page.items)
+          if (event.hasMintInput && event.mintedUnits != '0')
+            event.location.txid,
+      ];
+      for (var i = 0; i < mints.length; i += 10) {
+        for (final named in await Future.wait(
+          mints.skip(i).take(10).map((txid) async {
+            final key = '$id:${HEX.encode(txid)}';
+            final named =
+                _namedByMint[key] ?? await _rulesNamedByMint(id, txid);
+            // An empty answer can be a failed read. It ends the reading anyway.
+            if (named.burned || named.all.isNotEmpty) _namedByMint[key] = named;
+            return named;
+          }),
+        )) {
+          if (named.burned) continue;
+          besideOwner.addAll(named.besideOwner);
+          rules = rules?.intersection(named.all) ?? named.all;
+        }
+        if (rules?.isEmpty ?? false) return const {};
+      }
+    } while (page.nextCursor.isNotEmpty);
+    return rules?.intersection(besideOwner) ?? const {};
+  }
+
+  /// By token and transaction. A transaction never changes, so it is read once.
+  final _namedByMint = <String, _NamedByMint>{};
+
+  Future<_NamedByMint> _rulesNamedByMint(String id, List<int> txid) async {
+    final minted = await tx(txid);
+    final script = minted.inputs
+        .where((input) => input.isMint && HEX.encode(input.prevOut.txid) == id)
+        .map((input) => HEX.encode(input.inputScript))
+        .firstOrNull;
+    final coins = [
+      for (final output in minted.outputs)
+        if (output != null &&
+            output.hasToken &&
+            !output.isBurn &&
+            output.value > BigInt.zero &&
+            HEX.encode(output.tokenId!) == id)
+          output,
+    ];
+    if (coins.isEmpty) {
+      final unread = minted.outputs.isEmpty || minted.outputs.contains(null);
+      return (all: <String>{}, besideOwner: <String>{}, burned: !unread);
+    }
+    // The minter may put any branch on the coins. Only one that the mint script
+    // names can be a rule.
+    final all = {
+      for (final root in coins.first.branches.map(HEX.encode))
+        if ((script?.contains(root) ?? false) &&
+            coins.every((coin) => _carries(coin.branches, coin.paths, root)))
+          root,
+    };
+    final shared = coins.any((coin) => coin.paths.any((p) => p.length > 1));
+    return (all: all, besideOwner: shared ? all : <String>{}, burned: false);
+  }
+
+  /// Whether every way to spend a coin needs [root].
+  static bool _carries(
+    List<List<int>> branches,
+    Iterable<List<int>> paths,
+    String root,
+  ) => paths.every((path) => path.any((i) => HEX.encode(branches[i]) == root));
+
+  /// Whether all coins of [tokenIdHex] are under the transfer rules
+  /// [rulesRoot]. The mints prove it ([tokenMintRules]), and after them a chain
+  /// of upgrades that the old rules' own key signed ([rulesReplacedBy]). Rules
+  /// of the token that merely let the coins go, as a launch lock does, prove
+  /// nothing about the next ones.
+  Future<bool> tokenHasTransferRules(
+    String tokenIdHex,
+    String rulesRoot,
+  ) async {
+    final id = tokenIdHex.toLowerCase();
+    final minted = await tokenMintRules(id);
+    if (minted.isEmpty) return false;
+    final seen = <String>{};
+    Future<bool> prove(String root) async {
+      if (minted.contains(root)) return true;
+      if (!seen.add(root)) return false;
+      await for (final wire in _transactionsUnderRules(id, root)) {
+        final before = rulesReplacedBy(wire, id, root);
+        if (before != null && await prove(before)) return true;
+      }
+      return false;
+    }
+
+    return prove(rulesRoot.toLowerCase());
+  }
+
+  /// The mined transactions that made coins of the token under these rules.
+  /// The pages are not in the order of the chain. The oldest transaction so far
+  /// goes first: rules start with the oldest one, and later there can be many
+  /// thousands.
+  Stream<Uint8List> _transactionsUnderRules(String id, String root) async* {
+    Future<Uint8List> raw(List<int> txid) async => Uint8List.fromList(
+      pb.RawTx.fromBuffer(
+        await _protobuf('raw-tx/${formatRpcHash(txid)}'),
+      ).rawTx,
+    );
+    final later = <({List<int> txid, Int64 height})>[];
+    final seen = <String>{};
+    Int64? oldest;
+    Stream<li.BranchQueryResponse> pages() async* {
+      li.BranchQueryResponse? page;
+      do {
+        final query = li.BranchQueryRequest(
+          anyBranch: [HEX.decode(root)],
+          pageSize: 100,
+          cursor: page?.nextCursor ?? '',
+        );
+        page = li.BranchQueryResponse.fromBuffer(
+          await _protobuf(
+            page == null
+                ? 'branches/outputs'
+                : 'branches/outputs?snapshot_token=${page.snapshotToken}',
+            body: query.writeToBuffer(),
+          ),
+        );
+        if (page.hasSnapshot()) _viewOf(page.snapshot, requireTip: false);
+        yield page;
+      } while (page.nextCursor.isNotEmpty);
+    }
+
+    await for (final page in _acrossBlocks(pages)) {
+      final made = [
+        for (final li.BranchMatch(record: coin) in page.items)
+          if (coin.hasCreation() &&
+              coin.hasToken &&
+              HEX.encode(coin.tokenId) == id &&
+              !coin.value.isZero &&
+              !coin.isBurn &&
+              _carries(coin.branches, coin.paths.map((p) => p.indices), root))
+            (txid: coin.txid, height: coin.creation.height),
+      ]..sort((a, b) => a.height.compareTo(b.height));
+      for (final tx in made) {
+        if (!seen.add(HEX.encode(tx.txid))) continue;
+        if (oldest != null && tx.height > oldest) {
+          later.add(tx);
+          continue;
+        }
+        oldest = tx.height;
+        yield await raw(tx.txid);
+      }
+    }
+    later.sort((a, b) => a.height.compareTo(b.height));
+    for (final tx in later) {
+      yield await raw(tx.txid);
+    }
+  }
 
   /// Read a [ChronikFeeQuote] from one status response.
   /// The quote must match the reported authoritative tip, including its block
@@ -774,25 +1052,30 @@ class ChronikV2Client {
   /// Resolved unspent outputs with any of [branchRoots] at any position.
   /// The confirmed portion pins one view across every page and root batch.
   /// The first page of each batch separately supplies pending creations.
-  /// A stale view restarts the entire scan, up to [maxRestarts] times.
+  /// A new block restarts the entire scan. Without one, a stale view restarts it
+  /// up to [maxRestarts] times.
   ///
   /// [pageSize] is the number of records per request (1–100).
   /// [maxPagesPerBatch] bounds each query, independently of page size.
   /// Exceeding the limit fails rather than returning a partial balance.
+  /// By default there is no limit: anyone can add coins under a branch, so a
+  /// wallet that gives up after some number of them can be stopped by a stranger.
   Future<V2UtxoPage> branchUtxos(
     List<List<int>> branchRoots, {
     int maxRestarts = 3,
     int pageSize = 100,
-    int maxPagesPerBatch = 1000,
+    int? maxPagesPerBatch,
   }) async {
     RangeError.checkValueInInterval(pageSize, 1, 100, 'pageSize');
     RangeError.checkNotNegative(maxRestarts, 'maxRestarts');
-    RangeError.checkValueInInterval(
-      maxPagesPerBatch,
-      1,
-      100000,
-      'maxPagesPerBatch',
-    );
+    if (maxPagesPerBatch != null) {
+      RangeError.checkValueInInterval(
+        maxPagesPerBatch,
+        1,
+        100000,
+        'maxPagesPerBatch',
+      );
+    }
     final roots = <String, List<int>>{};
     for (final r in branchRoots) {
       if (r.length != 32 || r.any((byte) => byte < 0 || byte > 255)) {
@@ -803,26 +1086,10 @@ class ChronikV2Client {
     if (roots.isEmpty) return V2UtxoPage(0, null, [], 0);
     final uniqueHex = roots.keys.toList();
     final uniqueBytes = [for (final h in uniqueHex) roots[h]!];
-    for (var attempt = 0; ; attempt++) {
-      try {
-        return await _scanUtxos(
-          uniqueHex,
-          uniqueBytes,
-          pageSize,
-          maxPagesPerBatch,
-        );
-      } on ChronikV2Exception catch (error) {
-        if (attempt >= maxRestarts ||
-            !const {
-              'stale_cursor',
-              'stale_snapshot',
-              'index_unavailable',
-            }.contains(error.code)) {
-          rethrow;
-        }
-        await Future<void>.delayed(Duration(milliseconds: 75 * (attempt + 1)));
-      }
-    }
+    return acrossBlocks(
+      () => _scanUtxos(uniqueHex, uniqueBytes, pageSize, maxPagesPerBatch),
+      restarts: maxRestarts,
+    );
   }
 
   /// Reads branch history through a pinned Chronik transport.
@@ -857,6 +1124,7 @@ class ChronikV2Client {
         (snapshotToken != null && page.snapshotToken != snapshotToken)) {
       throw StateError('Chronik branch history belongs to another view');
     }
+    _viewOf(page.snapshot);
     requireCompleteConfirmedCoverage(page);
     return page;
   }
@@ -892,7 +1160,7 @@ class ChronikV2Client {
       final batchBytes = [for (final h in batchHex) uniqueMap[h]!];
       String? cursor;
       final seenCursors = <String>{};
-      for (var pageNumber = 0; pageNumber < 10000; pageNumber++) {
+      while (true) {
         final req = li.BranchQueryRequest(
           anyBranch: batchBytes,
           pageSize: 100,
@@ -916,10 +1184,7 @@ class ChronikV2Client {
         if (isPublic || regtestProfile != null) {
           requireCompleteConfirmedCoverage(page);
         }
-        final observed = _UtxoView.fromSnapshot(
-          page.snapshot,
-          requireTip: true,
-        );
+        final observed = _viewOf(page.snapshot);
         if (view != null && !view.matches(observed)) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
@@ -938,9 +1203,6 @@ class ChronikV2Client {
           throw const FormatException('Invalid Chronik UTXO page cursor');
         }
         cursor = next;
-        if (pageNumber == 9999) {
-          throw StateError('Chronik returned too many payment-code UTXO pages');
-        }
       }
     }
     final tip = view?.tip;
@@ -954,7 +1216,7 @@ class ChronikV2Client {
     List<String> rootsHex,
     List<List<int>> rootsBytes,
     int pageSize,
-    int maxPagesPerBatch,
+    int? maxPagesPerBatch,
   ) async {
     if (regtestProfile != null) await verifyIdentity();
     final snapshot = isPublic ? await _publicSnapshot() : null;
@@ -998,7 +1260,7 @@ class ChronikV2Client {
         } else if (!page.hasSnapshot()) {
           throw StateError('Chronik returned an invalid output view');
         }
-        final nextView = _UtxoView.fromSnapshot(
+        final nextView = _viewOf(
           page.snapshot,
           requireTip: isPublic || regtestCheckpointRpc != null,
         );
@@ -1125,12 +1387,18 @@ class ChronikV2Client {
     pb.TxStatus status,
     int tipHeight,
   ) {
-    if (record.flags != 0 ||
+    final hasState = record.flags & V2OutputFlags.hasState != 0;
+    if ((record.flags != 0 && record.flags != V2OutputFlags.hasState) ||
         record.hasToken ||
-        record.hasState ||
+        record.hasState != hasState ||
         record.isBurn ||
         record.isLegacy ||
         record.hasSpend()) {
+      return null;
+    }
+    if (hasState &&
+        (record.stateRoot.length != 32 ||
+            record.stateRoot.every((byte) => byte == 0))) {
       return null;
     }
     if (record.paths.length != 1 ||
@@ -1142,9 +1410,14 @@ class ChronikV2Client {
             record.tokenId.any((byte) => byte != 0))) {
       return null;
     }
-    final output = V2Output.payment(
-      _confirmedOutputValue(record),
-      HEX.decode(root),
+    final output = V2Output(
+      flags: record.flags,
+      value: _confirmedOutputValue(record),
+      stateRoot: hasState ? Uint8List.fromList(record.stateRoot) : null,
+      branches: [HEX.decode(root)],
+      paths: const [
+        [0],
+      ],
     );
     if (status == pb.TxStatus.TX_STATUS_CONFIRMED &&
         (record.creation.height.toInt() > tipHeight ||
@@ -1157,9 +1430,12 @@ class ChronikV2Client {
   static V2ChronikUtxo? _utxo(li.LotusOutputRecord record, pb.TxStatus status) {
     final flags = record.flags;
     final hasToken = flags & V2OutputFlags.hasToken != 0;
+    final hasState = flags & V2OutputFlags.hasState != 0;
     if (record.isLegacy ||
-        record.hasState ||
-        (flags & V2OutputFlags.hasState != 0) ||
+        record.hasState != hasState ||
+        (hasState &&
+            (record.stateRoot.length != 32 ||
+                record.stateRoot.every((byte) => byte == 0))) ||
         (!hasToken &&
             (record.hasToken || record.tokenId.any((byte) => byte != 0)))) {
       return null;
@@ -1168,6 +1444,7 @@ class ChronikV2Client {
       flags: flags,
       value: _confirmedOutputValue(record),
       tokenId: hasToken ? Uint8List.fromList(record.tokenId) : null,
+      stateRoot: hasState ? Uint8List.fromList(record.stateRoot) : null,
       branches: [for (final b in record.branches) Uint8List.fromList(b)],
       paths: [for (final p in record.paths) p.indices.toList()],
     );
@@ -1206,7 +1483,12 @@ class ChronikV2Client {
       ? BigInt.parse(record.expiryHeight.toStringUnsigned())
       : null;
 
-  /// `GET /tx/:txid` for a digest-order [txid].
+  /// `GET /tx/:txid` for an internal wire/digest-order 32-byte [txid].
+  ///
+  /// The HTTP URL path uses [nodeHashOrder] (node JSON-RPC / display byte order)
+  /// while the protobuf response `tx.txid` is verified against the raw digest bytes.
+  /// Callers holding a canonical node JSON-RPC / `browser-connect/1` hex txid
+  /// should use [txByRpcId].
   Future<V2ChronikTx> tx(List<int> txid) async {
     final requested = List<int>.of(txid, growable: false);
     final t = pb.Tx.fromBuffer(
@@ -1250,6 +1532,11 @@ class ChronikV2Client {
     );
   }
 
+  /// `GET /tx/:txid` for a canonical node JSON-RPC / `browser-connect/1`
+  /// hex [rpcTxid] (converted to internal wire/digest bytes via [nodeHashOrder]).
+  Future<V2ChronikTx> txByRpcId(String rpcTxid) =>
+      tx(nodeHashOrder.parseDigest(rpcTxid));
+
   /// `POST /broadcast-tx`. Returns the node's unverified digest-order TxID.
   /// Use [VerifiedChronikBroadcast.broadcastVerified] when signing a payment.
   /// Never retried here: a timeout does not prove the transaction was rejected.
@@ -1285,6 +1572,40 @@ extension VerifiedChronikBroadcast on ChronikV2Client {
       throw const BroadcastConfirmationException();
     }
     return reported;
+  }
+
+  /// Hands [wire] to the node and finds out what became of it. The answer can
+  /// be lost on the way, so it asks for the transaction, and sends the same
+  /// bytes again if the node does not have it. That never pays twice.
+  ///
+  /// Throws a [ChronikV2Exception] only if the node refused the transaction and
+  /// does not have it. Throws [BroadcastConfirmationException] if there was no
+  /// clear answer: the node may have it.
+  Future<Uint8List> broadcastUntilKnown(
+    Uint8List wire,
+    Uint8List expectedTxid, {
+    int attempts = 3,
+  }) async {
+    for (var attempt = 1; ; attempt++) {
+      ChronikV2Exception? refusal;
+      try {
+        return await broadcastVerified(wire, expectedTxid);
+      } on ChronikV2Exception catch (error) {
+        if (error.isRefusal) refusal = error;
+      } catch (_) {
+        // No answer, or one that names another transaction.
+      }
+      try {
+        await tx(expectedTxid);
+        return expectedTxid;
+      } on ChronikV2Exception catch (error) {
+        if (error.statusCode == 404 && refusal != null) throw refusal;
+      } catch (_) {
+        // Still no answer.
+      }
+      if (attempt >= attempts) throw const BroadcastConfirmationException();
+      await Future<void>.delayed(Duration(seconds: attempt));
+    }
   }
 }
 

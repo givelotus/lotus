@@ -16,7 +16,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -39,6 +39,18 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
+
+// Vase Web's modules import these, and an import of a package without a build stops the suite.
+// `nakamoto` is first: others read its build. A package that is built already is left as it is.
+for (const name of ['nakamoto', 'browser-connect', 'passkey-envelope', 'passwords', 'recovery-code', 'sync-pairing']) {
+  const cwd = resolve(REPO_ROOT, 'sdk/typescript', name);
+  if (existsSync(resolve(cwd, 'dist'))) continue;
+  console.log(`Building sdk/typescript/${name}`);
+  for (const args of [['ci', '--ignore-scripts', '--no-audit', '--no-fund'], ['run', 'build']]) {
+    const { status } = spawnSync('npm', args, { cwd, stdio: 'inherit' });
+    assert.equal(status, 0, `npm ${args[0]} failed in sdk/typescript/${name}`);
+  }
+}
 
 const {
   VASE_PAIRING_APP_DOMAIN,

@@ -558,3 +558,155 @@ test('LotusWallet.discover batches hasHistory via hasHistoryMany and finishPendi
     assert.equal(block1Calls, 1, 'finishPending with 5 pending sends must acquire only 1 snapshot');
   });
 });
+
+test('A3a: confirmed tx cache invalidates on a deep reorg deeper than 10 blocks to a higher tip', async () => {
+  await withViteModules(async ({ chronikMod }) => {
+    const { chronikLotusIndexer } = chronikMod;
+    const tipA = hex(bytes(0xa5));
+    const tipB = hex(bytes(0xa6));
+    const block30HashA = hex(bytes(0xb5));
+    const txidReorged = hex(bytes(0xc5));
+
+    let reorged = false;
+    let txCalls = 0;
+
+    const mockFetch = async (input) => {
+      const url = new URL(String(input));
+      const curTip = reorged ? tipB : tipA;
+      const curHeight = reorged ? 55 : 50;
+      const curGen = reorged ? 2n : 1n;
+      const curToken = reorged ? 'snap-deep-reorg' : 'snap-before';
+      if (url.pathname === '/explorer/blocks/by-height/1') {
+        return encodeBlockResponse({
+          height: 1,
+          blockIdHex: BLOCK_1_HASH,
+          time: 1700000100,
+          tipHex: curTip,
+          tipHeight: curHeight,
+          token: curToken,
+          generation: curGen,
+        });
+      }
+      if (url.pathname === `/explorer/transactions/by-id/${txidReorged}`) {
+        txCalls++;
+        if (reorged) {
+          return protoResponse(
+            LotusProto.LotusError.encode({
+              code: 'not_in_covered_chain',
+              message: 'Deeply reorged out',
+              snapshot: makeSnapshotProto(curTip, curHeight, SERVICE_EPOCH_1, curGen),
+              coverage: makeCoverageProto(curHeight),
+            }).finish(),
+            404,
+          );
+        }
+        return protoResponse(
+          LotusProto.LotusTxResponse.encode({
+            snapshotToken: curToken,
+            snapshot: makeSnapshotProto(curTip, curHeight, SERVICE_EPOCH_1, curGen),
+            coverage: makeCoverageProto(curHeight),
+            tx: {
+              ...LotusProto.LotusTxDetail.decode(new Uint8Array()),
+              summary: {
+                ...LotusProto.LotusTxSummary.decode(new Uint8Array()),
+                txid: fromHex(txidReorged),
+                txhash: fromHex(txidReorged),
+                status: 'confirmed',
+                location: {
+                  blockId: fromHex(block30HashA),
+                  height: 30n,
+                  txIndex: 1,
+                  txid: fromHex(txidReorged),
+                  txhash: fromHex(txidReorged),
+                },
+              },
+            },
+          }).finish(),
+        );
+      }
+      if (url.pathname === `/tx/${txidReorged}`) {
+        return protoResponse(
+          CoreProto.Tx.encode({
+            ...CoreProto.Tx.decode(new Uint8Array()),
+            txid: fromHex(txidReorged),
+            txStatus: reorged ? 0 : 2,
+            ...(!reorged ? { block: { hash: fromHex(block30HashA), height: 30, timestamp: 1700000300n } } : {}),
+          }).finish(),
+        );
+      }
+      throw new Error(`Unexpected fetch: ${url.pathname}`);
+    };
+
+    const indexer = chronikLotusIndexer({
+      url: 'https://chronik.example',
+      fetch: mockFetch,
+      nativeRead: {
+        chainId: CHAIN_ID,
+        genesis: GENESIS,
+        indexProfile: PROFILE_ID,
+        rpcOrder: 'native',
+      },
+    });
+
+    // Tx confirmed at height 30 when tip is 50 (20 confirmations, deeper than 10 blocks)
+    const rBefore = await indexer.readSnapshot(CHECKPOINT);
+    assert.equal(await rBefore.transactionStatus(txidReorged), 'confirmed');
+    assert.equal(await indexer.transactionStatus(txidReorged), 'confirmed');
+    assert.equal(txCalls, 1);
+
+    // 25-block reorg replaces block 30 with a longer chain at height 55 (same serviceEpoch, higher generation)
+    reorged = true;
+    const rAfter = await indexer.readSnapshot(CHECKPOINT);
+    assert.equal(
+      await rAfter.transactionStatus(txidReorged),
+      'unconfirmed',
+      'A3a deep reorg cache: confirmedNativeTxs kept stale confirmation past 10 blocks on a longer fork',
+    );
+    assert.equal(
+      await indexer.transactionStatus(txidReorged),
+      'unconfirmed',
+      'A3a deep reorg cache: confirmedTxStatuses kept stale confirmation past 10 blocks on a longer fork',
+    );
+    assert.ok(txCalls >= 2, 'deeply reorged tx must be re-fetched');
+  });
+});
+
+test('a block that comes while the coins of one address are read starts the reading again, without a snapshot too', async () => {
+  await withViteModules(async ({ chronikMod }) => {
+    const root = hex(bytes(0xe1));
+    let tip = 50;
+    let newBlocks = 0;
+    const indexer = chronikMod.chronikLotusIndexer({
+      url: 'https://chronik.example',
+      nativeRead: { chainId: CHAIN_ID, genesis: GENESIS, indexProfile: PROFILE_ID, rpcOrder: 'native' },
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        assert.match(url.pathname, /^\/branches\/(utxos|outputs)$/);
+        const { cursor } = LotusProto.BranchQueryRequest.decode(new Uint8Array(init.body));
+        if (cursor && newBlocks > 0) {
+          newBlocks -= 1;
+          tip += 1;
+          return protoResponse(LotusProto.LotusError.encode({ code: 'stale_snapshot', message: 'The tip changed' }).finish(), 409);
+        }
+        return protoResponse(LotusProto.BranchQueryResponse.encode({
+          items: [],
+          unconfirmedItems: [],
+          nextCursor: cursor ? '' : 'page-2',
+          exhausted: Boolean(cursor),
+          postingReads: 0n,
+          work: 0n,
+          snapshotToken: `view-${tip}`,
+          snapshot: makeSnapshotProto(hex(bytes(tip)), tip),
+          coverage: makeCoverageProto(tip),
+        }).finish());
+      },
+    });
+    // More blocks than attempts: only a node that shows no new view uses those up.
+    for (const read of ['listAvailable', 'listUnspent', 'listObservedOutputs', 'listOutputs']) {
+      newBlocks = 6;
+      const coins = await indexer[read](root).catch((error) => assert.fail(`${read}: new blocks stop it: ${error.message}`));
+      assert.deepEqual(coins, []);
+      assert.equal(newBlocks, 0);
+    }
+  });
+});

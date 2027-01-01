@@ -23,6 +23,16 @@ export const decimal = (value:unknown, max:bigint=340282366920938463463374607431
 };
 export const hash = (value:unknown):string => { if(typeof value!=='string'|| !/^[0-9a-f]{64}$/.test(value)) throw new Error('Invalid 64-character hex identity'); return value; };
 export const object = (value:unknown):ObjectValue => { if(!value || typeof value!=='object'||Array.isArray(value)) throw new Error('Invalid object'); return value as ObjectValue; };
+/** One signal that ends as soon as one of `signals` does. `AbortSignal.any` needs Safari 17.4, Chrome 116 or Firefox 124; `wallets/vase-web/src/any-signal.js` is the same for Vase. */
+export function anySignal(signals:readonly AbortSignal[]):AbortSignal {
+ const controller=new AbortController(),listening={once:true,signal:controller.signal};
+ for(const signal of signals){
+  if(signal.aborted)controller.abort(signal.reason);
+  if(controller.signal.aborted)break;
+  signal.addEventListener('abort',()=>controller.abort(signal.reason),listening);
+ }
+ return controller.signal;
+}
 const u64=(v:unknown)=>decimal(v,18446744073709551615n);
 const strings = new Set(['height','time','size','tx_count','confirmations','tx_index','input_count','output_count','wire_size','lock','input_index','flags','prev_index','sequence','path_index','witness_count','witness_index','count','offset','length','total_bytes','next_offset','out_idx','value','creation_height','spent_units','output_units','explicit_burn_units','minted_units','implicit_burn_units','event_count','posting_reads','work','position','generation','from_height','through_height','bits','nonce','version','atoms_per_kcu','floor_atoms_per_kcu','time_first_seen']);
 const hashes=new Set(['block_id','prev_id','txid','txhash','prev_txid','token_id','tx_root','state_root','chain_id','genesis','profile_id','tip']);

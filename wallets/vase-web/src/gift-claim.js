@@ -51,6 +51,7 @@ export const GIFT_CLAIM_NOTE_MAX_LENGTH = 600;
 export const GIFT_CLAIM_VALID_NETWORKS = Object.freeze(['mainnet', 'testnet', 'regtest']);
 export const GIFT_CLAIM_THEMES = Object.freeze(['lotus', 'red-envelope', 'gold-seal', 'celebration']);
 export const GIFT_CLAIM_DEFAULT_THEME = 'lotus';
+export const GIFT_HOLDS_NO_XPI = 'This payment link holds no XPI.';
 export const GIFT_CLAIM_SHORT_TTL_SECONDS = 14 * 24 * 60 * 60;
 export const GIFT_CLAIM_UNAVAILABLE = 'Payment links are unavailable on this network.';
 const GIFT_QUOTE_DESTINATION_ROOT = '11'.repeat(32);
@@ -1385,6 +1386,21 @@ function writeRefundHeightIntoScript(script, height) {
   }
 }
 
+// Prefer listAvailable (confirmed + unconfirmed spendable UTXOs) over listUnspent
+// (confirmed-only) so freshly-funded 0-conf payment links can be claimed immediately
+// instead of being misclassified as already_claimed.
+const unspentCoinsAt = (indexer, root) => (
+  typeof indexer.listAvailable === 'function' ? indexer.listAvailable(root) : indexer.listUnspent(root)
+);
+
+/**
+ * Anyone can send coins to the address of a payment link once it is in a block: tokens, and copies with
+ * the value 0. Only plain XPI is what a payment link holds.
+ */
+function holdsPlainXpi(coin) {
+  return !coin.tokenId && !coin.stateRoot && !coin.burn && BigInt(coin.value) > 0n;
+}
+
 /**
  * Matches a candidate single-branch GiftClaim output root against a derived
  * `(claimKeyHex, refundKeyHex)` pair by testing preset expiry heights first,
@@ -1458,6 +1474,8 @@ function findMatchingGiftRefundHeight({
  * Recovers every gift funded by this wallet from the recovery seed alone,
  * without relying on browser localStorage. Scans wallet spending transactions
  * and matches contract outputs against deterministically derived gift keys.
+ * `complete` is false when a transaction could not be read, or waits for its block. Then a link can be
+ * missing, and the search has to be done again.
  */
 export async function discoverPendingGifts({
   wallet,
@@ -1477,6 +1495,7 @@ export async function discoverPendingGifts({
   if (!indexer || typeof indexer.listTransactionOutputs !== 'function') {
     const existing = checkpoint ? listPendingGifts(checkpoint, storage) : [];
     return {
+      complete: true,
       discovered: existing,
       unclaimed: existing.filter((g) => g.status === 'pending'),
       maxRefundIndex: existing.reduce((m, g) => Math.max(m, g.refundIndex ?? -1), -1),
@@ -1523,15 +1542,18 @@ export async function discoverPendingGifts({
 
   // Collect candidate contract outputs (single-branch native XPI outputs not owned by standard receive/change).
   const candidateOutputs = [];
+  let complete = true;
   for (const [txid, txHeight] of candidateTxHeights.entries()) {
     let txOutputs;
     try {
       txOutputs = await indexer.listTransactionOutputs(txid);
     } catch {
+      complete = false;
       continue;
     }
+    if (!txOutputs?.length) complete = false;
     for (const out of txOutputs ?? []) {
-      if (!out || !Array.isArray(out.branches) || out.branches.length !== 1) continue;
+      if (!out || !Array.isArray(out.branches) || out.branches.length !== 1 || !holdsPlainXpi(out)) continue;
       const rootHex = String(out.branches[0] || '').toLowerCase();
       if (!/^[0-9a-f]{64}$/.test(rootHex) || walletRoots.has(rootHex)) continue;
       const normTxid = txid.toLowerCase();
@@ -1549,7 +1571,7 @@ export async function discoverPendingGifts({
     }
   }
 
-  const remainingCandidates = [...candidateOutputs];
+  let remainingCandidates = candidateOutputs;
   const discovered = [];
   let maxRefundIndex = existing.reduce((m, g) => Math.max(m, g.refundIndex ?? -1), -1);
   let consecutiveMisses = 0;
@@ -1566,9 +1588,9 @@ export async function discoverPendingGifts({
     claimKey.secret.fill(0);
     refundKey.secret.fill(0);
 
-    let matchedAtThisIndex = false;
-    for (let cIdx = 0; cIdx < remainingCandidates.length; cIdx += 1) {
-      const candidate = remainingCandidates[cIdx];
+    // One address can hold several coins of XPI. All of them count, or a stranger's coin hides the user's.
+    const matches = [];
+    remainingCandidates = remainingCandidates.filter((candidate) => {
       const refundHeight = findMatchingGiftRefundHeight({
         chain,
         claimKeyHex: claimPubkeyHex,
@@ -1578,10 +1600,12 @@ export async function discoverPendingGifts({
         expiryPresets,
         maxExpiryScan,
       });
-      if (refundHeight === null) continue;
+      if (refundHeight !== null) matches.push({ candidate, refundHeight });
+      return refundHeight === null;
+    });
 
-      remainingCandidates.splice(cIdx, 1);
-      matchedAtThisIndex = true;
+    const coinsByRoot = new Map();
+    for (const { candidate, refundHeight } of matches) {
       maxRefundIndex = Math.max(maxRefundIndex, index);
 
       const artifact = buildGiftClaimArtifact({
@@ -1589,11 +1613,15 @@ export async function discoverPendingGifts({
         refundKeyHex: refundPubkeyHex,
         refundHeight,
       });
+      if (!coinsByRoot.has(candidate.rootHex)) {
+        coinsByRoot.set(candidate.rootHex, await unspentCoinsAt(indexer, candidate.rootHex));
+      }
       const utxo = await checkGiftUtxoStatus({
         indexer,
         artifact,
         txid: candidate.txid,
         vout: candidate.vout,
+        coins: coinsByRoot.get(candidate.rootHex),
       });
       const status = utxo.status === 'unspent' ? 'pending' : 'claimed';
       const giftRecord = {
@@ -1615,10 +1643,9 @@ export async function discoverPendingGifts({
         savePendingGift(checkpoint, giftRecord, storage);
       }
       discovered.push(giftRecord);
-      break;
     }
 
-    if (matchedAtThisIndex) {
+    if (matches.length > 0) {
       consecutiveMisses = 0;
     } else {
       consecutiveMisses += 1;
@@ -1627,6 +1654,7 @@ export async function discoverPendingGifts({
 
   const all = checkpoint ? listPendingGifts(checkpoint, storage) : discovered;
   return {
+    complete,
     discovered: all,
     unclaimed: all.filter((g) => g.status === 'pending'),
     maxRefundIndex,
@@ -1636,17 +1664,14 @@ export async function discoverPendingGifts({
 /**
  * Checks whether a GiftClaim outpoint `(txid, vout)` is still unspent on-chain.
  */
-export async function checkGiftUtxoStatus({ indexer, artifact, txid, vout = 0 }) {
-  const contractRoot = artifact.policy.root;
-  // Prefer listAvailable (confirmed + unconfirmed spendable UTXOs) over listUnspent
-  // (confirmed-only) so freshly-funded 0-conf payment links can be claimed immediately
-  // instead of being misclassified as already_claimed.
-  const unspent = typeof indexer.listAvailable === 'function'
-    ? await indexer.listAvailable(contractRoot)
-    : await indexer.listUnspent(contractRoot);
+export async function checkGiftUtxoStatus({ indexer, artifact, txid, vout = 0, coins }) {
+  const unspent = coins ?? await unspentCoinsAt(indexer, artifact.policy.root);
   const match = unspent.find(
     (coin) => coin.txid.toLowerCase() === txid.toLowerCase() && coin.outIdx === vout,
   );
+  if (match && !holdsPlainXpi(match)) {
+    return { status: 'no_xpi', spent: false, message: GIFT_HOLDS_NO_XPI };
+  }
   if (match) {
     return {
       status: 'unspent',

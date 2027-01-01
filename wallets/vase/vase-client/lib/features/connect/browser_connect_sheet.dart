@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hex/hex.dart';
 import 'package:http/http.dart' as http;
+import 'package:lotus_dart/v2.dart' show quoteForeignName;
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
 import 'package:vase/features/connect/browser_connect.dart';
+import 'package:vase/features/connect/relay_session_manager.dart'
+    show singleLineSiteText;
 import 'package:vase/features/wallet/wallet_model.dart';
 
 /// Prompts the user to review and approve a verified `browser-connect/1`
@@ -35,8 +38,8 @@ Future<bool> showBrowserConnectSheet(
   final wantsPayout = request.action.requestsPayout;
   final shareValue =
       (wantsPayout && request.preferPaymentCode && paymentCode != null)
-          ? paymentCode
-          : address;
+      ? paymentCode
+      : address;
 
   final String title;
   final String tierLabel;
@@ -177,7 +180,7 @@ Future<bool> showBrowserConnectSheet(
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
-                          request.appName ?? request.displayHost,
+                          request.displayHost,
                           style: const TextStyle(
                             color: LotusTokens.darkInkPrimary,
                             fontSize: LotusTokens.fontSizeBase,
@@ -195,6 +198,14 @@ Future<bool> showBrowserConnectSheet(
                       fontSize: LotusTokens.fontSizeXs,
                     ),
                   ),
+                  if (request.appName != null)
+                    Text(
+                      'The site calls itself ${quoteForeignName(singleLineSiteText(request.appName!))}',
+                      style: const TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeXs,
+                      ),
+                    ),
                   const SizedBox(height: LotusTokens.space3),
                   Text(
                     subtitle,
@@ -217,7 +228,7 @@ Future<bool> showBrowserConnectSheet(
                         border: Border.all(color: LotusTokens.darkBorderSubtle),
                       ),
                       child: Text(
-                        request.statement!,
+                        'Note from the site: ${singleLineSiteText(request.statement!)}',
                         style: const TextStyle(
                           color: LotusTokens.darkInkPrimary,
                           fontSize: LotusTokens.fontSizeSm,
@@ -369,10 +380,12 @@ Future<bool> showBrowserConnectSheet(
             expiresAt: resolvedExpiresAt,
             action: request.action,
             destinationKind: wantsPayout ? request.destinationKind : null,
-            receiveAddress:
-                wantsPayout && !request.preferPaymentCode ? address : null,
-            paymentCode:
-                wantsPayout && request.preferPaymentCode ? paymentCode : null,
+            receiveAddress: wantsPayout && !request.preferPaymentCode
+                ? address
+                : null,
+            paymentCode: wantsPayout && request.preferPaymentCode
+                ? paymentCode
+                : null,
           )
         : buildBrowserConnectPayoutResult(
             origin: request.origin,

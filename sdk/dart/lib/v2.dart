@@ -33,3 +33,4 @@ export 'contract_runtime.dart';
 export 'src/v2/block.dart';
 export 'src/v2/signature_schemes.dart';
 export 'src/v2/contract_abi.dart';
+export 'src/v2/contract_templates.dart';

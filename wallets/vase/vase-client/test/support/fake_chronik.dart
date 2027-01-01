@@ -34,6 +34,14 @@ class FakeCoin {
   final LotusUnconfirmedSpend? unconfirmedSpend;
 }
 
+/// The transaction that minted a token: the mint script and the coins it made.
+class FakeAssetMint {
+  final Uint8List txid;
+  final Uint8List script;
+  final List<V2Output> outputs;
+  FakeAssetMint(this.txid, this.script, this.outputs);
+}
+
 /// An in-memory Chronik with the bare-root `/status`, `/branches/outputs`,
 /// `/branches/utxos`, `/tx/:txid`, and `/broadcast-tx` binary Protobuf routes
 /// the wallet uses. Broadcast decodes the wire with the SDK, so a malformed
@@ -46,6 +54,17 @@ class FakeChronik {
   final requestedRoots = <Set<String>>[];
   final requestedPaths = <String>[];
   final explorerHistory = <String, List<Map<String, Object?>>>{};
+
+  /// Coins that `/branches/outputs` lists, and transactions by transaction ID.
+  final outputHistory = <FakeCoin>[];
+  final rawTransactions = <String, Uint8List>{};
+
+  /// The mints of a token in their order, by token ID.
+  final assetMints = <String, List<FakeAssetMint>>{};
+
+  /// How many blocks arrive while the mints of a token are read. Each one ends
+  /// the view that the pages belong to.
+  int blocksWhileReadingMints = 0;
   FakeChronik({V2Network? network})
     : network = network ?? constants.activeNetwork;
   final V2Network network;
@@ -59,6 +78,9 @@ class FakeChronik {
   bool omitFeeQuote = false;
   String? rejectBroadcast;
   bool loseBroadcastResponse = false;
+
+  /// How many of the next broadcasts never arrive.
+  int loseBroadcastRequests = 0;
   bool reverseBroadcastTxid = false;
 
   late final client = ChronikV2Client(
@@ -107,6 +129,9 @@ class FakeChronik {
         for (final root in roots)
           for (final entry in explorerHistory[root] ?? const [])
             _historyMapToMatch(entry),
+        for (final coin in outputHistory)
+          if (coin.output.branches.any((b) => roots.contains(HEX.encode(b))))
+            BranchMatch(record: _record(coin)),
       ];
       final resp = BranchQueryResponse(
         snapshotToken: 'aabb',
@@ -193,6 +218,62 @@ class FakeChronik {
       return http.Response.bytes(resp.writeToBuffer(), 200);
     }
 
+    for (final MapEntry(key: id, value: mints) in assetMints.entries) {
+      if (path == '/explorer/assets/${formatRpcHash(HEX.decode(id))}/events') {
+        LotusAssetEvent event(List<int> txid, String units) => LotusAssetEvent(
+          tokenId: HEX.decode(id),
+          location: LotusTxLocation(txid: txid),
+          mintedUnits: units,
+          hasMintInput: units != '0',
+        );
+        // The first page holds a copy with value 0, made before the first mint.
+        // Every mint has a page of its own.
+        final page = int.parse(req.url.queryParameters['cursor'] ?? '0');
+        final last = page == mints.length;
+        if (page > 0 && blocksWhileReadingMints > 0) {
+          blocksWhileReadingMints -= 1;
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'The requested observation is no longer current',
+            ).writeToBuffer(),
+            409,
+          );
+        }
+        return http.Response.bytes(
+          LotusAssetEventsResponse(
+            snapshotToken: 'aabb',
+            items: [
+              page == 0
+                  ? event(List.filled(32, 1), '0')
+                  : event(mints[page - 1].txid, '8000'),
+            ],
+            nextCursor: last ? '' : '${page + 1}',
+            exhausted: last,
+          ).writeToBuffer(),
+          200,
+        );
+      }
+      for (final mint in mints) {
+        if (path != '/tx/${formatRpcHash(mint.txid)}') continue;
+        final tx = pbTx(mint.txid, mint.outputs, const [], height: 10);
+        tx.inputs.add(
+          TxInput(
+            prevOut: OutPoint(txid: HEX.decode(id)),
+            inputScript: mint.script,
+            isMint: true,
+          ),
+        );
+        return http.Response.bytes(tx.writeToBuffer(), 200);
+      }
+    }
+
+    for (final MapEntry(key: txid, value: wire) in rawTransactions.entries) {
+      if (path == '/raw-tx/${formatRpcHash(HEX.decode(txid))}') {
+        return http.Response.bytes(RawTx(rawTx: wire).writeToBuffer(), 200);
+      }
+    }
+
     if (path.startsWith('/tx/')) {
       final tx = mempool[path.substring(4)];
       if (tx == null) {
@@ -205,6 +286,10 @@ class FakeChronik {
     }
 
     if (path == '/broadcast-tx') {
+      if (loseBroadcastRequests > 0) {
+        loseBroadcastRequests--;
+        throw http.ClientException('Connection reset by peer', req.url);
+      }
       final wire = Uint8List.fromList(
         BroadcastTxRequest.fromBuffer(req.bodyBytes).rawTx,
       );
@@ -267,12 +352,13 @@ class FakeChronik {
   static LotusOutputRecord _record(FakeCoin c) => LotusOutputRecord(
     txid: c.txid,
     outIdx: c.outIndex,
-    flags: 0,
-    hasToken: false,
-    hasState: false,
-    isBurn: false,
+    flags: c.output.flags,
+    hasToken: c.output.hasToken,
+    hasState: c.output.hasState,
+    stateRoot: c.output.stateRoot,
+    isBurn: c.output.isBurn,
     value: Int64.parseInt('${c.output.value}'),
-    tokenId: List.filled(32, 0),
+    tokenId: c.output.tokenId ?? List.filled(32, 0),
     branches: [for (final branch in c.output.branches) branch],
     paths: [for (final path in c.output.paths) LotusBranchPath(indices: path)],
     expiryHeight: c.expiryHeight == null ? null : Int64(c.expiryHeight!),

@@ -680,6 +680,52 @@ void main() {
       );
     });
 
+    test('a backup from the phone keeps the state that another device saved in the account', () async {
+      final fixture = _BackupBackendFixture(
+        accountId: accountId,
+        credentialId: credentialId,
+        sessionId: sessionId,
+        chain: fixtureTestnetBackupChain,
+      );
+      final service = CloudBackupService(
+        chain: fixtureTestnetBackupChain,
+        opaqueBridge: _FakeOpaqueBridge(),
+        httpClient: fixture.buildClient(),
+      );
+      // Field 12 holds the open swaps of Vase Web; this app does not know it.
+      final webState = Uint8List.fromList([
+        ...WalletStateBundle(
+          contacts: [ContactRecord(id: 'web', name: 'Web')],
+        ).toBuffer(),
+        (12 << 3) | 2,
+        3,
+        ...utf8.encode('[1]'),
+      ]);
+      await service.createOrUpdateBackup(
+        email: 'alice@example.test',
+        password: 'correct-password',
+        seed: seed32,
+        stateBytes: webState,
+      );
+
+      final fromPhone = await service.createOrUpdateBackup(
+        email: 'alice@example.test',
+        password: 'correct-password',
+        seed: seed32,
+      );
+      expect(fromPhone.revision, 2);
+
+      final restored = await service.unlockAndRestoreBackup(
+        email: 'alice@example.test',
+        password: 'correct-password',
+      );
+      expect(
+        restored.stateBytes,
+        equals(webState),
+        reason: 'the phone erased the swaps that another device saved',
+      );
+    });
+
     test('wrong password fails closed and never overwrites local wallet or state', () async {
       final fixture = _BackupBackendFixture(
         accountId: accountId,

@@ -32,11 +32,15 @@ import {
   type LotusIndexedCoin as BaseLotusIndexedCoin,
   type LotusWalletSnapshot,
 } from "@givelotus/lotus-wallet";
+import { bytesToHex } from "@noble/hashes/utils";
 import {
+  decodeLotusTransaction,
   LOTUS_MAX_MONEY,
   spendableLotusBranchItems,
+  type LotusChainDescriptor,
   type LotusCoinStatus,
 } from "@givelotus/nakamoto/lotus";
+import { readAgain } from "../read-again.js";
 
 export type { LotusCoinStatus };
 export type LotusPendingStatus = Exclude<LotusCoinStatus, "confirmed">;
@@ -47,8 +51,12 @@ interface LotusUnconfirmedSpend {
 }
 
 export interface LotusIndexedCoin extends BaseLotusIndexedCoin {
-  /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags === 1`). */
+  /** Present (64 lowercase hex) for spendable native LRC-20 token UTXOs (`flags & 1 != 0`). */
   readonly tokenId?: string;
+  /** Present (64 lowercase hex) when a token UTXO follows the token-output rule `[R, owner]` / `[[0, 1]]`. */
+  readonly transferRulesRoot?: string;
+  /** Present (64 lowercase hex) when an ordinary wallet coin carries a state root (`flags & 4 != 0`). */
+  readonly stateRoot?: string;
   readonly txStatus?: "confirmed";
   readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
@@ -58,6 +66,8 @@ export interface LotusPendingCoin {
   readonly outIdx: number;
   readonly value: bigint;
   readonly tokenId?: string;
+  readonly transferRulesRoot?: string;
+  readonly stateRoot?: string;
   readonly txStatus: LotusPendingStatus;
   readonly unconfirmedSpend?: LotusUnconfirmedSpend;
 }
@@ -101,9 +111,30 @@ export interface LotusTxOutputSummary {
   readonly spent: boolean;
 }
 
+export interface LotusAssetMetadataRecord {
+  readonly name?: string;
+  readonly symbol?: string;
+  readonly decimals?: number;
+}
+
 export interface LotusIndexer extends LotusCoinReader {
+  /** Return verified on-chain asset metadata when the node publishes it. */
+  getAssetMetadata?(tokenId: string): Promise<LotusAssetMetadataRecord | undefined>;
+  /**
+   * The roots that the mint scripts of the token name and that every minted coin carries. `undefined`
+   * when nobody has minted a coin yet.
+   */
+  tokenMintRules?(tokenId: string, chain: LotusChainDescriptor): Promise<readonly string[] | undefined>;
+  /** The mined transactions that made coins of the token under these transfer rules, the oldest first when it can. */
+  transactionsUnderRules?(tokenId: string, rulesRoot: string): AsyncIterable<Uint8Array>;
   /** Return outputs of a confirmed transaction for deterministic contract recovery. */
   listTransactionOutputs?(txid: string): Promise<readonly LotusTxOutputSummary[]>;
+  /** Look up an output (confirmed or mempool) by branch root + outpoint. */
+  findUnconfirmedOutput?(
+    branchRoot: string,
+    txid: string,
+    outIdx: number
+  ): Promise<LotusTxOutputSummary | undefined>;
   /** Bind independent confirmed-coin queries to the same native index view. */
   readSnapshot?(
     checkpoint: { readonly height: number; readonly hash: string },
@@ -218,21 +249,15 @@ export function chronikLotusIndexer(params: {
       if (epochChanged || rolledBack || sameHeightFork) {
         invalidateOnReorg();
       } else if (tipChanged) {
-        // Tip advanced: clear block-by-height hash cache and invalidate shallow-reorg window
-        // so neither shallow reorgs across advancing heights nor tip changes leave stale entries.
+        // Tip advanced: clear block-by-height hash cache and confirmed-tx caches so a deep
+        // reorg onto a longer fork can never leave a transaction falsely cached as confirmed.
         blockHashCache.clear();
+        confirmedNativeTxs.clear();
+        confirmedTxStatuses.clear();
         const safeFloor = lastObservedTip.height > 10n ? lastObservedTip.height - 10n : 0n;
         const safeFloorNum = Number(safeFloor);
         for (const height of blockTimestamps.keys()) {
           if (height >= safeFloorNum) blockTimestamps.delete(height);
-        }
-        for (const [txid, entry] of confirmedNativeTxs) {
-          if (entry.height >= safeFloor) confirmedNativeTxs.delete(txid);
-        }
-        for (const [txid, entry] of confirmedTxStatuses) {
-          if (entry.height === undefined || BigInt(entry.height) >= safeFloor) {
-            confirmedTxStatuses.delete(txid);
-          }
         }
       }
     }
@@ -338,8 +363,34 @@ export function chronikLotusIndexer(params: {
     throw error;
   };
 
+  // Reading a token with thousands of coins takes longer than the time to the next block, and strangers
+  // can make those coins. So a new block starts such a reading again instead of failing it.
+  const MAX_BLOCKS_WHILE_READING = 100;
+  async function* pagesAcrossBlocks<T>(read: () => AsyncIterable<T>): AsyncGenerator<T> {
+    for (let blocks = 0; ; blocks++) {
+      try {
+        yield* read();
+        return;
+      } catch (error) {
+        if (!retryableSnapshot(error) && !(error instanceof LotusSnapshotExpired)) throw error;
+        if (blocks >= MAX_BLOCKS_WHILE_READING) throw error;
+      }
+    }
+  }
+  const acrossBlocks = async <T>(read: () => Promise<T>): Promise<T> => {
+    for await (const result of pagesAcrossBlocks(async function* () { yield await read(); })) return result;
+    throw new LotusSnapshotExpired();
+  };
+
+  const rawTransaction = async (txid: string) =>
+    fromHex((await chronik.rawTx(chronik.coreHashFromDigest(txid))).rawTx);
+  // By token and transaction. A transaction never changes, so it is read once.
+  const rulesNamedByMint = new Map<string, readonly { root: string; besideOwner: boolean }[] | "burned">();
+
   type Snapshot = { view: LotusSnapshot; token: string; signal?: AbortSignal };
 
+  // Every page, however many: anyone can send coins to an address, also of value 0, so a limit here
+  // would let a stranger stop its owner. A server that repeats a cursor is refused.
   const nativePages = async function* (
     kind: "utxos" | "outputs",
     roots: readonly string[],
@@ -349,8 +400,7 @@ export function chronikLotusIndexer(params: {
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let { view, token } = snapshot ?? {};
-    const maxPages = 100 * Math.max(1, roots.length);
-    for (let page = 0; page < maxPages; page++) {
+    for (;;) {
       const query = { anyBranch: [...roots], pageSize, ...(cursor ? { cursor } : {}) };
       const opts = { snapshotToken: token, signal: snapshot?.signal };
       const response = await (kind === "utxos"
@@ -390,7 +440,6 @@ export function chronikLotusIndexer(params: {
       cursors.add(next);
       cursor = next;
     }
-    throw new Error("Lotus Chronik returned too many pages of outputs for one address");
   };
 
   const parseCoin = (
@@ -401,27 +450,49 @@ export function chronikLotusIndexer(params: {
     outpoints: Set<string>,
     pending: boolean
   ): { readonly root: string; readonly coin: LotusBranchCoin } | null => {
+    const hasState = (record.flags & 4) !== 0;
+    const stateValid = hasState
+      ? record.hasState === true &&
+        typeof record.stateRoot === "string" &&
+        hash.test(record.stateRoot) &&
+        record.stateRoot !== ZERO_TOKEN
+      : record.hasState === false;
     const isNativeXpi =
-      record.flags === 0 && record.tokenId === ZERO_TOKEN && record.hasToken === false;
+      (record.flags === 0 || record.flags === 4) &&
+      record.tokenId === ZERO_TOKEN &&
+      record.hasToken === false;
     const isNativeToken =
-      record.flags === 1 &&
+      (record.flags === 1 || record.flags === 5) &&
       record.hasToken === true &&
       record.tokenId !== ZERO_TOKEN &&
       hash.test(record.tokenId);
+    // The owner's branch comes last: `[owner]`, or `[rules, owner]` for a ruled token.
+    const matchedRoot = record.branches[record.branches.length - 1];
+    const isSingleKeyhash =
+      record.branches.length === 1 &&
+      rootSet.has(matchedRoot) &&
+      record.paths.length === 1 &&
+      record.paths[0].length === 1 &&
+      record.paths[0][0] === 0;
+    const isRuledToken =
+      isNativeToken &&
+      record.branches.length === 2 &&
+      hash.test(record.branches[0]) &&
+      record.branches[0] !== matchedRoot &&
+      rootSet.has(matchedRoot) &&
+      record.paths.length === 1 &&
+      record.paths[0].length === 2 &&
+      record.paths[0][0] === 0 &&
+      record.paths[0][1] === 1;
     if (
       (unspentOnly && record.spend !== undefined) ||
       (!isNativeXpi && !isNativeToken) ||
-      record.hasState !== false ||
+      !stateValid ||
       record.isBurn !== false ||
-      record.branches.length !== 1 ||
-      !rootSet.has(record.branches[0]) ||
-      record.paths.length !== 1 ||
-      record.paths[0].length !== 1 ||
-      record.paths[0][0] !== 0
+      (!isSingleKeyhash && !isRuledToken)
     ) {
       return null;
     }
-    const matchedRoot = record.branches[0];
     const key = `${record.txid}:${record.outIdx}`;
     if (
       !hash.test(record.txid) ||
@@ -449,6 +520,8 @@ export function chronikLotusIndexer(params: {
       outIdx: record.outIdx,
       value: record.value,
       ...(isNativeToken ? { tokenId: record.tokenId } : {}),
+      ...(isRuledToken ? { transferRulesRoot: record.branches[0] } : {}),
+      ...(hasState && record.stateRoot ? { stateRoot: record.stateRoot } : {}),
       ...(unconfirmedSpend && { unconfirmedSpend }),
     };
     const creation = record.creation;
@@ -731,6 +804,27 @@ export function chronikLotusIndexer(params: {
     blockTimestamp: (height) => readBlockTimestamp(height, snapshot),
   });
 
+  /**
+   * A reading for a caller without a snapshot, as the payment links are. Nobody starts it again when a
+   * block ends its view, so it does that itself. With a snapshot its owner has to: all readings of one
+   * snapshot belong together.
+   */
+  const acrossViews = <A, T>(read: (arg: A) => Promise<T>) => async (arg: A): Promise<T> => {
+    const mayReadAgain = readAgain(4);
+    for (;;) {
+      try {
+        return await read(arg);
+      } catch (error) {
+        if (!(error instanceof LotusSnapshotExpired) && !retryableSnapshot(error)) throw error;
+        if (!mayReadAgain(lastObservedTip?.tip)) throw error;
+      }
+    }
+  };
+  const nativeCoinsAcrossBlocks = () =>
+    Object.fromEntries(
+      Object.entries(nativeCoins()).map(([name, read]) => [name, acrossViews(read as (arg: unknown) => Promise<unknown>)])
+    ) as unknown as ReturnType<typeof nativeCoins>;
+
   type NativeBlockResult = {
     view: LotusSnapshot;
     token: string;
@@ -865,6 +959,7 @@ export function chronikLotusIndexer(params: {
             | { snapshot?: LotusSnapshot; coverage?: LotusCoverage }
             | undefined;
           assertSameView(validateObservation(details?.snapshot, details?.coverage), snapshot.view);
+          confirmedTxStatuses.delete(txid);
           return false;
         }
         throw error;
@@ -984,7 +1079,7 @@ export function chronikLotusIndexer(params: {
 
   return {
     paymentCodeApi: { base, fetcher: paymentCodeFetcher(), rpcGenesisByteOrder: "native" },
-    ...nativeCoins(),
+    ...nativeCoinsAcrossBlocks(),
     ...(profile && {
       async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot & LotusCoinReader> {
         const block = await nativeBlock(checkpoint.height, signal);
@@ -1040,8 +1135,133 @@ export function chronikLotusIndexer(params: {
     }),
     transactionState,
     transactionStatus,
-    async listTransactionOutputs(txid) {
+    async getAssetMetadata(tokenId) {
+      if (!hash.test(tokenId)) return undefined;
+      try {
+        const response = await chronik.explorerAsset(tokenId);
+        const meta = response.asset?.metadata;
+        if (!meta || !meta.availability || meta.availability === "unknown") {
+          return undefined;
+        }
+        return {
+          ...(typeof meta.name === "string" && meta.name.trim() ? { name: meta.name.trim() } : {}),
+          ...(typeof meta.symbol === "string" && meta.symbol.trim()
+            ? { symbol: meta.symbol.trim() }
+            : {}),
+          ...(typeof meta.decimals === "number" &&
+          Number.isInteger(meta.decimals) &&
+          meta.decimals >= 0 &&
+          meta.decimals <= 18
+            ? { decimals: meta.decimals }
+            : {}),
+        };
+      } catch {
+        return undefined;
+      }
+    },
+    async tokenMintRules(tokenId, chain) {
+      if (!hash.test(tokenId)) return [];
+      // The minter may put any branch on the coins. Only one that the mint script names can be a rule.
+      const namedByMint = async (txid: string) => {
+        const known = rulesNamedByMint.get(`${tokenId}:${txid}`);
+        if (known) return known;
+        const { inputs, outputs } = decodeLotusTransaction(chain, await rawTransaction(txid));
+        const scripts = inputs.flatMap((input) =>
+          input.kind === "mint" && bytesToHex(input.tokenId) === tokenId ? [bytesToHex(input.witness.script)] : []
+        );
+        const coins = outputs.filter((o) => o.tokenId && bytesToHex(o.tokenId) === tokenId && o.value > 0n && !o.burn);
+        const paths = coins.flatMap((o) => o.paths.map((path) => path.map((i) => bytesToHex(o.branches[i]))));
+        // A mint that burned all its coins says nothing.
+        const named = coins.length === 0 ? "burned" : coins[0].branches
+          .map((root) => bytesToHex(root))
+          .filter((root) => scripts.some((script) => script.includes(root)) && paths.every((path) => path.includes(root)))
+          .map((root) => ({ root, besideOwner: paths.some((path) => path.length > 1 && path.includes(root)) }));
+        rulesNamedByMint.set(`${tokenId}:${txid}`, named);
+        return named;
+      };
+      // A script can also name a branch for some coins only, as for the team's vesting. One mint without it
+      // shows that. So every mint counts, not only the first. Some mints let anybody put a coin under the
+      // rules alone. Such a coin is under them too, but the rules must stand beside an owner somewhere.
+      const readMints = async () => {
+        let rules: string[] | undefined;
+        const besideOwner = new Set<string>();
+        let page: Awaited<ReturnType<typeof chronik.explorerAssetEvents>> | undefined;
+        do {
+          page = await chronik.explorerAssetEvents(tokenId, {
+            pageSize: 100,
+            ...(page?.nextCursor ? { snapshotToken: page.snapshotToken, cursor: page.nextCursor } : {}),
+          });
+          const mints = page.items.flatMap(({ hasMintInput, mintedUnits, location }) =>
+            hasMintInput && mintedUnits !== "0" && location ? [location.txid] : []
+          );
+          for (let i = 0; i < mints.length; i += 10) {
+            for (const named of await Promise.all(mints.slice(i, i + 10).map(namedByMint))) {
+              if (named === "burned") continue;
+              for (const rule of named) if (rule.besideOwner) besideOwner.add(rule.root);
+              const roots = named.map(({ root }) => root);
+              rules = rules?.filter((root) => roots.includes(root)) ?? roots;
+            }
+            if (rules?.length === 0) return [];
+          }
+        } while (page.nextCursor);
+        return rules?.filter((root) => besideOwner.has(root));
+      };
+      try {
+        // A block ends the view that the pages belong to. The mints read so far are kept.
+        return await acrossBlocks(readMints);
+      } catch (error) {
+        if (error instanceof ChronikHttpError && error.status === 404) {
+          return error.code === "not_in_covered_chain" ? undefined : [];
+        }
+        throw error;
+      }
+    },
+    async *transactionsUnderRules(tokenId, rulesRoot) {
+      if (!hash.test(tokenId) || !hash.test(rulesRoot)) return;
+      // The pages are not in the order of the chain. The oldest transaction so far goes first: rules
+      // start with the oldest one, and later there can be many thousands.
+      const later = new Map<string, bigint>();
+      const seen = new Set<string>();
+      let oldest: bigint | undefined;
+      for await (const page of pagesAcrossBlocks(() => nativePages("outputs", [rulesRoot], 100))) {
+        const made = page.items
+          .map(({ record }): LotusOutputRecord => record)
+          .filter(
+            (o) =>
+              o.creation && o.hasToken && o.tokenId === tokenId && o.value > 0n && !o.isBurn &&
+              o.paths.every((path) => path.some((i) => o.branches[i] === rulesRoot))
+          )
+          .sort((a, b) => Number(a.creation!.height - b.creation!.height));
+        for (const { txid, creation } of made) {
+          if (seen.has(txid)) continue;
+          seen.add(txid);
+          if (oldest !== undefined && creation!.height > oldest) {
+            later.set(txid, creation!.height);
+            continue;
+          }
+          oldest = creation!.height;
+          yield await rawTransaction(txid);
+        }
+      }
+      for (const [txid] of [...later].sort((a, b) => Number(a[1] - b[1]))) yield await rawTransaction(txid);
+    },
+    listTransactionOutputs: acrossViews(async (txid: string) => {
       if (!hash.test(txid)) return [];
+      const toSummary = (record: LotusOutputRecord): LotusTxOutputSummary => ({
+        outIdx: record.outIdx,
+        value: record.value,
+        branches: record.branches,
+        paths: record.paths,
+        ...(record.hasToken && record.tokenId && record.tokenId !== ZERO_TOKEN
+          ? { tokenId: record.tokenId }
+          : {}),
+        ...(record.hasState && record.stateRoot && record.stateRoot !== ZERO_TOKEN
+          ? { stateRoot: record.stateRoot }
+          : {}),
+        ...(record.isBurn ? { burn: true } : {}),
+        height: record.creation?.height !== undefined ? Number(record.creation.height) : undefined,
+        spent: record.spend !== undefined || record.unconfirmedSpend !== undefined,
+      });
       const fetchWithToken = async (snapshotToken: string) => {
         const items: LotusTxOutputSummary[] = [];
         let cursor: string | undefined;
@@ -1052,21 +1272,7 @@ export function chronikLotusIndexer(params: {
             ...(cursor ? { cursor } : {}),
           });
           for (const record of response.items ?? []) {
-            items.push({
-              outIdx: record.outIdx,
-              value: record.value,
-              branches: record.branches,
-              paths: record.paths,
-              ...(record.hasToken && record.tokenId && record.tokenId !== ZERO_TOKEN
-                ? { tokenId: record.tokenId }
-                : {}),
-              ...(record.hasState && record.stateRoot && record.stateRoot !== ZERO_TOKEN
-                ? { stateRoot: record.stateRoot }
-                : {}),
-              ...(record.isBurn ? { burn: true } : {}),
-              height: record.creation?.height !== undefined ? Number(record.creation.height) : undefined,
-              spent: record.spend !== undefined,
-            });
+            items.push(toSummary(record));
           }
           if (response.exhausted !== false || !response.nextCursor) break;
           cursor = response.nextCursor;
@@ -1076,14 +1282,50 @@ export function chronikLotusIndexer(params: {
       const now = Date.now();
       if (txOutputsSnapshot && now - txOutputsSnapshot.at < 10_000) {
         try {
-          return await fetchWithToken(txOutputsSnapshot.token);
+          const cached = await fetchWithToken(txOutputsSnapshot.token);
+          if (cached.length > 0) return cached;
         } catch {
-          txOutputsSnapshot = null;
+          // Fall through and refresh snapshot token (e.g., tx confirmed after cached snapshot).
         }
+        txOutputsSnapshot = null;
       }
       const { token } = await nativeBlock(1);
       txOutputsSnapshot = { token, at: Date.now() };
-      return fetchWithToken(token);
+      try {
+        return await fetchWithToken(token);
+      } catch (error) {
+        if (error instanceof ChronikHttpError && error.status === 404) {
+          return [];
+        }
+        throw error;
+      }
+    }),
+    async findUnconfirmedOutput(branchRoot, txid, outIdx) {
+      if (!hash.test(branchRoot) || !hash.test(txid) || !Number.isSafeInteger(outIdx) || outIdx < 0) {
+        return undefined;
+      }
+      const response = await chronik.branchUtxos({ anyBranch: [branchRoot], pageSize: 100 });
+      const candidates = [
+        ...(response.unconfirmedItems ?? []).map((entry) => entry.record),
+        ...(response.items ?? []).map((entry) => entry.record),
+      ];
+      const match = candidates.find((record) => record.txid === txid && record.outIdx === outIdx);
+      if (!match) return undefined;
+      return {
+        outIdx: match.outIdx,
+        value: match.value,
+        branches: match.branches,
+        paths: match.paths,
+        ...(match.hasToken && match.tokenId && match.tokenId !== ZERO_TOKEN
+          ? { tokenId: match.tokenId }
+          : {}),
+        ...(match.hasState && match.stateRoot && match.stateRoot !== ZERO_TOKEN
+          ? { stateRoot: match.stateRoot }
+          : {}),
+        ...(match.isBurn ? { burn: true } : {}),
+        height: match.creation?.height !== undefined ? Number(match.creation.height) : undefined,
+        spent: match.spend !== undefined || match.unconfirmedSpend !== undefined,
+      };
     },
     async broadcast(rawHex, expectedTxid) {
       try {

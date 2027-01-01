@@ -2,6 +2,14 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { UiSelect } from '@givelotus/ui';
 import {
+  disambiguateTokenLabel,
+  formatSignedTokenDeltaPlain,
+  formatTokenAmountPlain,
+  resolveContractCallApprovalDisplay,
+  sanitizeVerifiedTokenMetadata,
+  shortTokenIdLabel,
+} from '@givelotus/browser-connect/wallet';
+import {
   CUSTOMER_INFO_FIELDS,
   normalizeCustomerInfo,
   pickRequestedCustomerInfo,
@@ -26,6 +34,7 @@ const props = defineProps({
   feeAtoms: { type: BigInt, default: 0n },
   asset: { type: String, default: '' },
   tokenId: { type: String, default: '' },
+  tokenMetadata: { type: Object, default: null },
   commitmentHex: { type: String, default: '' },
   contractCall: { type: Object, default: null },
   sessionAllowance: { type: Object, default: null },
@@ -66,10 +75,14 @@ const hasCompoundAllowance = computed(
 const isToken = computed(() => Boolean(props.tokenId || props.asset));
 const totalAtoms = computed(() => (isToken.value ? props.feeAtoms : props.amountAtoms + props.feeAtoms));
 const displayTokenLabel = computed(() => {
-  if (props.tokenId && props.tokenId.length >= 20) {
-    return `${props.tokenId.slice(0, 10)}…${props.tokenId.slice(-8)}`;
+  const verified = sanitizeVerifiedTokenMetadata(props.tokenMetadata);
+  const rawId = props.tokenId || props.asset;
+  const shortId = rawId && rawId.length >= 20 ? shortTokenIdLabel(rawId) : rawId;
+  if (verified?.name || verified?.symbol) {
+    const label = disambiguateTokenLabel(verified.name || verified.symbol, rawId);
+    return shortId && !label.includes(shortId) ? `${label} (${shortId})` : label;
   }
-  return props.tokenId || props.asset;
+  return shortId;
 });
 const displayCommitment = computed(() => {
   if (!props.commitmentHex) return '';
@@ -81,6 +94,20 @@ const displayContractRoot = computed(() => {
   const root = props.contractCall?.contractRoot ?? '';
   return root.length >= 24 ? `${root.slice(0, 12)}…${root.slice(-8)}` : root;
 });
+const contractActionDisplay = computed(() => {
+  if (!isContractCall.value) {
+    return { actionTitle: '', contractDetailLabel: '', nftTokenIds: [] };
+  }
+  return resolveContractCallApprovalDisplay(props.contractCall);
+});
+const isContractFunding = computed(() => {
+  if (!isContractCall.value) return false;
+  return (
+    props.contractCall.mode === 'fund' ||
+    ((props.contractCall.contractInputCount ?? 0) === 0 &&
+      (props.contractCall.mintInputCount ?? 0) === 0)
+  );
+});
 const contractXpiDeltaText = computed(() => {
   if (!isContractCall.value) return '';
   const delta = props.contractCall.xpiDeltaAtoms ?? 0n;
@@ -91,18 +118,29 @@ const contractXpiDeltaText = computed(() => {
 });
 const contractTokenDeltas = computed(() => {
   if (!isContractCall.value || !Array.isArray(props.contractCall.tokenDeltas)) return [];
+  const metaMap = props.contractCall.tokenMetadataById ?? {};
+  const nftIds = new Set(
+    (contractActionDisplay.value.nftTokenIds ?? []).map((id) => String(id).toLowerCase()),
+  );
   return props.contractCall.tokenDeltas.map((entry) => {
     const delta = entry.deltaAtoms ?? 0n;
-    const sign = delta > 0n ? '+' : '-';
-    const abs = delta > 0n ? delta : -delta;
-    const label =
-      entry.tokenId && entry.tokenId.length >= 20
-        ? `${entry.tokenId.slice(0, 10)}…${entry.tokenId.slice(-8)}`
-        : entry.tokenId;
+    const tidLower = typeof entry.tokenId === 'string' ? entry.tokenId.toLowerCase() : '';
+    const meta = sanitizeVerifiedTokenMetadata(metaMap[tidLower]);
+    const isNftContext = nftIds.has(tidLower);
+    const shortId = shortTokenIdLabel(entry.tokenId ?? '');
+    const rawRowLabel = meta
+      ? (meta.isNft || meta.standard === 'LRC-721'
+          ? meta.name || meta.symbol || `Token ${shortId}`
+          : meta.symbol || meta.name || `Token ${shortId}`)
+      : `Token ${shortId}`;
+    const rowLabel = meta ? disambiguateTokenLabel(rawRowLabel, entry.tokenId ?? '') : rawRowLabel;
     return {
       tokenId: entry.tokenId,
-      label,
-      deltaText: `${sign}${abs.toLocaleString('en-US')} token atoms`,
+      shortId,
+      rowLabel,
+      showShortIdSubtitle: Boolean(meta) && Boolean(shortId) && !rowLabel.includes(shortId),
+      hasVerifiedMeta: Boolean(meta),
+      deltaText: formatSignedTokenDeltaPlain(delta, entry.tokenId ?? '', meta, { isNftContext }),
       positive: delta > 0n,
     };
   });
@@ -155,18 +193,20 @@ const allowanceExpiryText = computed(() => {
 });
 const formattedAmount = computed(() => {
   if (isToken.value) {
-    return `${props.amountAtoms.toLocaleString('en-US')} token atoms`;
+    const verified = sanitizeVerifiedTokenMetadata(props.tokenMetadata);
+    if (verified) {
+      return formatTokenAmountPlain(props.amountAtoms, props.tokenId || props.asset, verified);
+    }
+    return `${props.amountAtoms.toLocaleString('en-US')} units`;
   }
   return formatGroupedExactXpi(props.amountAtoms);
 });
 const approvalHeading = computed(() => {
   if (isSessionAllowance.value) {
-    return props.sessionAllowance.label
-      ? `Approve session budget · ${props.sessionAllowance.label}`
-      : 'Approve scoped session budget';
+    return 'Approve scoped session budget';
   }
   if (isContractCall.value) {
-    return `Approve ${props.contractCall.contractName}.${props.contractCall.methodName}()`;
+    return contractActionDisplay.value.actionTitle;
   }
   if (isBurn.value) {
     return isToken.value ? 'Approve Lotus token burn' : 'Approve Lotus burn';
@@ -396,7 +436,7 @@ function submitApproval() {
     <div class="checkout-approval-body">
     <div v-if="isSessionAllowance" class="checkout-summary-card">
       <div v-if="sessionAllowance.label" class="checkout-row">
-        <span class="muted">Session</span>
+        <span class="muted">Name from the site</span>
         <strong>{{ sessionAllowance.label }}</strong>
       </div>
       <div class="checkout-row">
@@ -538,13 +578,14 @@ function submitApproval() {
           <span>{{ tradePreview.refundDate }}</span>
         </div>
       </div>
-      <div class="checkout-row">
-        <span class="muted">Contract</span>
-        <strong class="mono">{{ contractCall.contractName }}.{{ contractCall.methodName }}()</strong>
-      </div>
-      <div class="checkout-row">
-        <span class="muted">Branch root</span>
-        <span class="mono checkout-recipient" :title="contractCall.contractRoot">{{ displayContractRoot }}</span>
+      <div
+        v-for="term in contractCall.terms ?? []"
+        :key="`${term.label}:${term.value}`"
+        class="checkout-row"
+        data-testid="contract-term"
+      >
+        <span :class="term.warning ? 'checkout-term-warning' : 'muted'">{{ term.label }}</span>
+        <strong :class="term.warning ? 'checkout-term-warning' : ''">{{ term.value }}</strong>
       </div>
       <div class="checkout-row">
         <span class="muted">Your XPI change</span>
@@ -553,15 +594,18 @@ function submitApproval() {
         </strong>
       </div>
       <div v-for="td in contractTokenDeltas" :key="td.tokenId" class="checkout-row">
-        <span class="muted mono" :title="td.tokenId">Token {{ td.label }}</span>
+        <span class="checkout-token-label" :title="td.tokenId">
+          <span :class="td.hasVerifiedMeta ? 'muted' : 'muted mono'">{{ td.rowLabel }}</span>
+          <span v-if="td.showShortIdSubtitle" class="checkout-token-id mono muted">{{ td.shortId }}</span>
+        </span>
         <strong :class="td.positive ? 'checkout-delta-pos' : ''">{{ td.deltaText }}</strong>
       </div>
       <div v-if="contractCall.contractSpendAtoms > 0n" class="checkout-row">
-        <span class="muted">Contract UTXO input</span>
+        <span class="muted">From contract</span>
         <span>{{ formatGroupedExactXpi(contractCall.contractSpendAtoms) }}</span>
       </div>
       <div v-if="contractCall.contractContinuationAtoms > 0n" class="checkout-row">
-        <span class="muted">Kept in contract</span>
+        <span class="muted">{{ isContractFunding ? 'Locked in contract' : 'Kept in contract' }}</span>
         <span>{{ formatGroupedExactXpi(contractCall.contractContinuationAtoms) }}</span>
       </div>
       <div v-if="contractCall.readCount > 0" class="checkout-row" data-testid="contract-read-count">
@@ -587,10 +631,22 @@ function submitApproval() {
         </strong>
       </div>
       <details
-        v-if="contractWalletChecks.total > 0 || contractProvenance"
         class="checkout-contract-details"
+        data-testid="contract-details"
       >
-        <summary class="small muted">Inspect verified checks &amp; contract intent</summary>
+        <summary class="small muted">Details</summary>
+        <div class="checkout-row small">
+          <span class="muted">Contract</span>
+          <strong class="mono">{{ contractActionDisplay.contractDetailLabel }}</strong>
+        </div>
+        <div v-if="displayContractRoot" class="checkout-row small">
+          <span class="muted">Branch root</span>
+          <span class="mono checkout-recipient" :title="contractCall.contractRoot">{{ displayContractRoot }}</span>
+        </div>
+        <div v-for="td in contractTokenDeltas" :key="`detail-${td.tokenId}`" class="checkout-row small">
+          <span class="muted">Token ID</span>
+          <span class="mono checkout-recipient" :title="td.tokenId">{{ td.shortId }}</span>
+        </div>
         <ul v-if="contractWalletChecks.checks.length > 0" class="checkout-check-list small">
           <li v-for="chk in contractWalletChecks.checks" :key="chk.id">
             <span>✓</span>
@@ -598,6 +654,9 @@ function submitApproval() {
             <span class="muted">({{ chk.kind }})</span>
           </li>
         </ul>
+        <p v-if="contractProvenance" class="small muted">
+          Written by the author of the contract, not checked by Vase:
+        </p>
         <p v-if="contractProvenance?.intent" class="small">
           <strong>Intent:</strong> {{ contractProvenance.intent }}
         </p>
@@ -612,11 +671,11 @@ function submitApproval() {
         </ul>
       </details>
       <div v-if="memo" class="checkout-row">
-        <span class="muted">Memo</span>
+        <span class="muted">Note from the site</span>
         <span>{{ memo }}</span>
       </div>
       <div v-if="orderId" class="checkout-row">
-        <span class="muted">Order</span>
+        <span class="muted">Order number from the site</span>
         <span class="mono">{{ orderId }}</span>
       </div>
       <p class="small muted checkout-broadcast-note">
@@ -653,11 +712,11 @@ function submitApproval() {
         <strong>{{ formatGroupedExactXpi(totalAtoms) }}</strong>
       </div>
       <div v-if="memo" class="checkout-row">
-        <span class="muted">Memo</span>
+        <span class="muted">Note from the site</span>
         <span>{{ memo }}</span>
       </div>
       <div v-if="orderId" class="checkout-row">
-        <span class="muted">Order</span>
+        <span class="muted">Order number from the site</span>
         <span class="mono">{{ orderId }}</span>
       </div>
       <div v-if="!isBurn && recipient" class="checkout-row">
@@ -722,14 +781,14 @@ function submitApproval() {
           data-testid="compound-allowance-checkbox"
         >
         <span>
-          {{
-            sessionAllowance.label
-              ? `Also enable zero-popup calls · ${sessionAllowance.label}`
-              : 'Also enable zero-popup calls for this contract'
-          }}
+          Also enable zero-popup calls for this contract
         </span>
       </label>
       <template v-if="grantCompoundAllowance">
+        <div v-if="sessionAllowance.label" class="checkout-row">
+          <span class="muted">Name from the site</span>
+          <strong>{{ sessionAllowance.label }}</strong>
+        </div>
         <div v-if="allowanceAllowedMethodsText" class="checkout-row">
           <span class="muted">Allowed methods</span>
           <strong class="mono">{{ allowanceAllowedMethodsText }}</strong>
@@ -1037,6 +1096,19 @@ input.checkout-cap-input:not([type="checkbox"]):not([type="radio"]) {
 }
 .checkout-delta-pos {
   color: var(--status-success, #15803d);
+}
+.checkout-term-warning {
+  color: var(--ui-danger, #b91c1c);
+}
+.checkout-token-label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 0.08rem;
+  min-width: 0;
+}
+.checkout-token-id {
+  font-size: 0.72rem;
+  opacity: 0.78;
 }
 .checkout-checks-badge {
   color: var(--status-success, #15803d);

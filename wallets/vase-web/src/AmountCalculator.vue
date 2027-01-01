@@ -195,7 +195,7 @@ function onWindowKeydown(event) {
     onDigit(key);
     return;
   }
-  if (key === '.') {
+  if (key === '.' || key === ',') {
     event.preventDefault();
     onDigit('.');
     return;

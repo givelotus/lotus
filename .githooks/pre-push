@@ -119,9 +119,10 @@ fi
 # 4. Dart / Flutter
 if pkg_touched "sdk/dart"; then
   RAN_ANY=1
-  echo "[pre-push] sdk/dart: dart analyze --fatal-infos"
+  echo "[pre-push] sdk/dart: dart format --set-exit-if-changed + dart analyze --fatal-infos"
   (
     cd sdk/dart
+    env -u GIT_DIR -u GIT_WORK_TREE dart format --output=none --set-exit-if-changed .
     env -u GIT_DIR -u GIT_WORK_TREE dart analyze --fatal-infos
   )
 fi

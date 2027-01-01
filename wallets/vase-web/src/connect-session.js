@@ -60,6 +60,7 @@ export function startOpenerAuthSession({
   onOrigin,
   onState,
   onAccountUnsupported,
+  beforeClose,
   onClose,
 }) {
   const controller = new AbortController();
@@ -218,7 +219,12 @@ export function startOpenerAuthSession({
                 ? await handleCrossChainRpcRequest(
                     request,
                     { verifiedOrigin: pendingOrigin, signal: controller.signal },
-                    { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
+                    {
+                      walletName: 'Vase',
+                      assertLive: options.assertLive,
+                      ...options.crossChain,
+                      getWallet: options.crossChain.getWallet ?? options.fulfillIntent?.getWallet,
+                    },
                   )
                 : isCouponDropRpcMethod(request?.method)
                   ? await handleCouponDropRpcRequest(
@@ -246,6 +252,7 @@ export function startOpenerAuthSession({
         // until the user explicitly closes it.
         setTimeout(() => close({ keepWindowOpen: true, reason: 'account_unsupported' }), 0);
       } else {
+        await beforeClose?.();
         closeSoon();
       }
     }
@@ -405,7 +412,12 @@ export function startExtensionApprovalSession({
                   ? await handleCrossChainRpcRequest(
                       item.request,
                       { verifiedOrigin: item.origin, signal: controller.signal },
-                      { walletName: 'Vase', assertLive: options.assertLive, ...options.crossChain },
+                      {
+                        walletName: 'Vase',
+                        assertLive: options.assertLive,
+                        ...options.crossChain,
+                        getWallet: options.crossChain.getWallet ?? options.fulfillIntent?.getWallet,
+                      },
                     )
                   : await handleAuthRequest(
                       item.request,

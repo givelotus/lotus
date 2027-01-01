@@ -1,6 +1,7 @@
 <script setup>
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { coreHashHex, fromHex } from '@givelotus/chronik-client';
+import { wireTxidToRpcHex } from '@givelotus/browser-connect/wallet';
 import { LotusSnapshotExpired } from '#frank-lotus-wallet/chronik.ts';
 import { NativeTransactionRefusedError } from '#frank-lotus-wallet/chain-types.ts';
 import { LotusFeeChangedError, LotusInsufficientFundsError, LotusWallet } from '#frank-lotus-wallet/wallet.ts';
@@ -64,8 +65,8 @@ import { enrichGiftClaimedInboxItem, hasInboxAmount } from './gift-claimed-inbox
 import {
   amountExceedsBalance as exceedsBalance,
   describeRecipientValidationError,
-  formatGroupedAmount,
-  normalizeTypedAmount,
+  editTypedAmount,
+  shownTypedAmount,
   parsePastedAmount,
 } from './send-amount.js';
 import { handleWebPairingNavigationMessage } from './device-pairing.js';
@@ -729,7 +730,9 @@ function activeRpcHashOrder() {
 }
 function displayTxid(txid) {
   if (typeof txid !== 'string' || !/^[0-9a-f]{64}$/i.test(txid)) return txid ?? '';
-  return coreHashHex(fromHex(txid.toLowerCase()), activeRpcHashOrder());
+  return activeRpcHashOrder() === 'reverse-native'
+    ? wireTxidToRpcHex(txid)
+    : coreHashHex(fromHex(txid.toLowerCase()), activeRpcHashOrder());
 }
 const receiptDisplayTxid = computed(() => displayTxid(receipt.value?.txid));
 const receiptUrl = computed(() => {
@@ -1001,10 +1004,14 @@ const insufficientDetail = ref('');
 const amountExceedsBalance = computed(() => exceedsBalance(amount.value, sendableBalance.value, parseLiveAmount));
 // A payment link is paid from the open wallet alone, also in the merged view.
 const linkExceedsBalance = computed(() => exceedsBalance(amount.value, balance.value, parseLiveAmount));
+/** What the user types while its comma or dot can be read in two ways. The field groups it when left. */
+const typedAmount = ref(null);
 const formattedAmount = computed({
-  get: () => formatGroupedAmount(amount.value),
+  get: () => shownTypedAmount({ typed: typedAmount.value, amount: amount.value }),
   set: (val) => {
-    amount.value = normalizeTypedAmount(val);
+    const edited = editTypedAmount({ typed: typedAmount.value, amount: amount.value }, val);
+    typedAmount.value = edited.typed;
+    amount.value = edited.amount;
   },
 });
 watch(insufficientBalanceHint, (shown) => {
@@ -3359,7 +3366,7 @@ onBeforeUnmount(() => {
                 'send-composer-amount-input--over': amountExceedsBalance,
               }"
               :style="{ width: `${Math.max(3, (formattedAmount || '0').length + 1)}ch` }"
-              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false" @paste="pasteAmountInput">
+              autocomplete="off" placeholder="0" :disabled="busy" required @input="insufficientBalanceHint = false" @blur="typedAmount = null" @paste="pasteAmountInput">
             <span class="send-composer-amount-unit" :class="{ 'send-composer-amount-unit--over': amountExceedsBalance }" aria-hidden="true">XPI</span>
           </div>
           <p v-if="sendableBalance !== undefined" class="send-composer-spendable-pill send-balance" :title="effectiveMergedView ? `Most one payment can send after its fee: ${formatGroupedExactXpi(sendableBalance)}` : `Exact on-chain balance: ${formatGroupedExactXpi(sendableBalance)}`">
@@ -3367,6 +3374,7 @@ onBeforeUnmount(() => {
           </p>
           <p v-if="uncountedWalletsNote" role="status" class="small muted">{{ uncountedWalletsNote }}</p>
         </div>
+        <p v-if="typedAmount && /^[\d.]+$/.test(amount)" role="status" class="text-center text-sm" data-testid="typed-amount-reading">Read as {{ amount.replace(/\.$/, '') }} XPI</p>
         <p v-if="insufficientBalanceHint" role="status" class="insufficient-callout">
           Insufficient balance. <span v-if="insufficientDetail" data-testid="insufficient-detail">{{ insufficientDetail }}</span>
           <a v-if="testFunds" :href="citizensTestXpiUrl" target="_blank" rel="noopener noreferrer">Get free test XPI in Citizens ↗</a>
@@ -4514,7 +4522,7 @@ onBeforeUnmount(() => {
   max-width: none;
   margin: 0;
   padding: 0;
-  min-block-size: 100dvh;
+  min-block-size: calc(100dvh - var(--vase-notice-block, 0px));
   background: #0c1018;
   display: flex;
   flex-direction: column;
@@ -4740,7 +4748,7 @@ onBeforeUnmount(() => {
 :global(html[data-ext-mode="sidebar"]) .vase-shell,
 :global(html[data-ext-mode="sidepanel"]) .vase-shell,
 :global(html[data-ext-mode="popup"]) .vase-shell {
-  block-size: 100dvh;
+  block-size: calc(100dvh - var(--vase-notice-block, 0px));
   overflow: hidden;
 }
 :global(html[data-ext-mode="sidebar"]) .vase-workspace,
@@ -5292,7 +5300,7 @@ onBeforeUnmount(() => {
   .vase-shell {
     display: grid;
     grid-template-columns: 76px minmax(0, 1fr);
-    block-size: 100dvh;
+    block-size: calc(100dvh - var(--vase-notice-block, 0px));
     overflow: hidden;
   }
   .vase-rail {
@@ -5387,7 +5395,7 @@ onBeforeUnmount(() => {
     font-size: .72rem;
   }
   .vase-workspace {
-    block-size: 100dvh;
+    block-size: calc(100dvh - var(--vase-notice-block, 0px));
     overflow: hidden;
   }
   .desktop-wallet-header {

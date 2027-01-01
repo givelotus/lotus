@@ -25,20 +25,41 @@ The JavaScript named policy builder verifies the named witnesses and the
 resolved coin's complete branch and path layout before preparing signatures.
 The Python runtime applies the same checks to named spends.
 
-With a current V2 daemon, run the isolated node test from this directory:
+With a current Lotus daemon built with Chronik, run the isolated node suites from this directory.
+They are skipped when `LOTUS_REGTEST_BIN` is unset, so CI does not run them; run them
+locally when you change a std contract they cover. `hidden-payment.test.mjs` checks the
+payment shapes and the royalty count on the compiler's own VM, needs no node, and runs in CI:
 
 ```sh
 npm run build
-LOTUS_V2_REGTEST_BIN=/absolute/path/to/daemon/.build/v2-current/lotusd \
-  LOTUS_V2_REGTEST_SCRATCH=/absolute/path/to/existing/private/scratch \
-  node --test test/lotusd-regtest.test.mjs
+npm --prefix ../../sdk/typescript/nakamoto ci && npm --prefix ../../sdk/typescript/nakamoto run build
+npm --prefix ../../sdk/typescript/chronik-client ci && npm --prefix ../../sdk/typescript/chronik-client run build
+LOTUS_REGTEST_BIN=/absolute/path/to/lotusd \
+  LOTUS_REGTEST_SCRATCH=/absolute/path/to/existing/private/scratch \
+  node --test test/lotusd-regtest.test.mjs test/std-regtest-orders-htlc.test.mjs
 ```
 
-Use a build that includes the token-mint undo correction. The test checks the
-node's genesis and signing identity against Chronik before using its RPC hash
-order. It funds a compiled payment from a matured coinbase, checks the script
-with the node's VM RPC and the fee with `testmempoolaccept`, then mines the
-payment and a token mint. It retains the node log on failure.
+Both suites start their node through `test/lotusd-regtest-harness.mjs`, which checks
+the node's genesis and signing identity against Chronik before using its RPC hash
+order, prices each transaction with the node's fee quote, checks scripts with the
+node's VM RPC and policy with `testmempoolaccept`, and retains the node log on failure.
+New regtest suites use the same harness.
+
+- `lotusd-regtest.test.mjs` funds a compiled payment from a matured coinbase, then
+  mines the payment, a token mint and the wallet's gift template.
+- `std-regtest-orders-htlc.test.mjs` proves the std `IndexedLimitOrder`,
+  `RoyaltyTransferRules`, and `HTLC` with real bindings: both order directions
+  (standard-rules and rule-less tokens), a partial fill and its refill, a
+  two-order sweep with a fee input and change, royalty and creator-exempt NFT
+  transfers, and an HTLC claim and refund after the time lock are mined, with
+  Chronik UTXO shapes verified for wallet visibility. The node refuses burn-flagged
+  outputs, index/remainder reuse, `HAS_STATE` stamps, hidden extra-path payouts
+  (`[maker, extra]` with `[[0], [0, 1]]` or `[extra, maker]` with `[[0, 1], [1]]`),
+  the same shapes in the example sale and vesting contracts, one royalty for two tokens
+  or two collections, one payment for two sales, a loan repaid in a worthless token,
+  a standard token sent to a covenant-only output, a fill below the price, payouts
+  to `[R, maker, extra]`, 31- and 33-byte preimages, and an early refund, and the
+  suite checks which script refused each one.
 
 ## Historical schema-1 payment slice
 

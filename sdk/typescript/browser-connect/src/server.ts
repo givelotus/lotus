@@ -188,8 +188,8 @@ export interface VerifiedAuth {
   readonly issuedAt: string
   readonly expiresAt: string
   /**
-   * Optional UNAUTHENTICATED, wallet-supplied chain addresses (`caip2 -> address`).
-   * Not covered by the 5-field BIP-340 challenge signature.
+   * Optional wallet-supplied chain addresses (`caip2 -> address`),
+   * covered canonically by the BIP-340 challenge signature.
    */
   readonly chainAddresses?: Readonly<Record<string, string>>
   /**

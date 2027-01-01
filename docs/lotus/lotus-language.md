@@ -440,7 +440,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `tx.inputs[k]` | `k: Int` | `InputIndex` | *(pushes index `k`)* | Pratt-indexed input handle; `k` checked against bounds by downstream opcodes. |
 | `tx.outputs[k]` | `k: Int` | `OutputIndex` | *(pushes index `k`)* | Pratt-indexed output handle; ideal for injective O(1) payout layouts (`tx.outputs[2 * this.input_index]`). |
 | `tx.read_count` | — | `Int` | `TXREADCOUNT` (`0x85`) | Edition `2026.5` and later, like every `tx.reads` member. Number of read inputs ([Transactions](transactions.md#read-inputs)). `tx.inputs` and `for inp in tx.inputs` never see reads. |
-| `tx.reads[j].value` / `.token_id` / `.flags` / `.state_root` | `j: Int` | `Amount` / `TokenId` / `Int` / `StateRoot` | `j N(field) READCOIN` (`0x86`), fields 1, 2, 0, 3 | Fields of the coin read by read input `j`. **Check `token_id` before trusting any other field**: anyone can make a coin with the same value, branches and state, but not with another issuer's token. |
+| `tx.reads[j].value` / `.token_id` / `.flags` / `.state_root` | `j: Int` | `Amount` / `TokenId` / `Int` / `StateRoot` | `j N(field) READCOIN` (`0x86`), fields 1, 2, 0, 3 | Fields of the coin read by read input `j`. **Check `token_id` and `value > 0` before trusting any other field**: anyone can make a coin with the same value, branches and state, or a 0-value coin with any token id, but not a coin that holds another issuer's token. |
 | `tx.reads[j].branch(k)` / `branch_count()` / `path_count()` | `j: Int`, `k` a constant 0–3 | `Bytes32` / `Int` / `Int` | `READCOIN` fields 5 + `k`, 4, 9 | A computed `k` is refused, because `READCOIN` takes the field as one number. |
 | `tx.reads[j].output_bytes` / `.txid` / `.vout` | `j: Int` | `Bytes(8192)` / `TxId` / `Int` | `READCOIN` fields 10, 11, 12 | The read coin's serialized output and outpoint. |
 | `tx_token_balance(asset)` | `asset: TokenId` | `(Amount, Amount)` | `TXTOKENBALANCE` (`0xec`) | Multi-return `let (total_in, total_out) = tx_token_balance(asset);`. Net minted delta is `total_out - total_in`. |
@@ -466,7 +466,7 @@ Pure helpers inline completely at call sites (parameters use hygienic call-by-na
 | `out.value` / `out.token_id` / `out.flags` / `out.state_root` | `out: OutputIndex` | `Amount` / `TokenId` / `Int` / `StateRoot` | `OUTPUTVALUE` (`0xe1`) / `OUTPUTTOKENID` (`0xe2`) / `OUTPUTFLAGS` (`0xe0`) / `OUTPUTSTATEROOT` (`0xef`) | Inspects transaction output `out`. |
 | `out.branch(k)` / `branch_count()` / `path(k)` / `path_count()` | `out: OutputIndex` | `Bytes32` / `Int` / `Bytes(8192)` / `Int` | `OUTPUTBRANCH` (`0xe4`) / `OUTPUTBRANCHCOUNT` (`0xe3`) / `OUTPUTPATH` (`0xe6`) / `OUTPUTPATHCOUNT` (`0xe5`) | Inspects output MAST policy structure. |
 | `out.requires_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTREQUIRESBRANCH` (`0xe8`) | True iff every spending path of `out` requires `root` (covenant propagation). |
-| `out.exclusive_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTEXCLUSIVEBRANCH` (`0xe9`) | True iff `out` has `root` as its **sole** branch (`branches == [root], paths == [[0]]`). Prevents ransom-locking payouts with extra unspendable branches. |
+| `out.exclusive_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTEXCLUSIVEBRANCH` (`0xe9`) | True iff every spending path of `out` requires `root` **and** at least one path consists of `root` alone (`[i]`). Pair with `out.branch_count() == 1 && out.path_count() == 1` to force `branches == [root], paths == [[0]]` so extra paths like `[[0], [0, 1]]` cannot hide a payout from standard wallets. |
 | `out.continues_branch(root)` | `out: OutputIndex`, `root: BranchRoot` | `Bool` | `OUTPUTCONTINUESBRANCH` (`0xea`) | True iff `out` preserves the policy structure of `this.coin` with the active branch replaced by `root` (and all other paths/branches intact). |
 
 > **Lowered transaction opcodes:** `TXINPUTCOUNT` (`0xc9`) and `TXOUTPUTCOUNT` (`0xca`) are emitted automatically by `for inp in tx.inputs` and `for out in tx.outputs`. Lock-time bounds are enforced via `check_lock` (`CHECKLOCKTIMEVERIFY`) and `check_sequence` (`CHECKSEQUENCEVERIFY`).
@@ -997,6 +997,7 @@ contract TokenRules implements InlineStatefulTransferRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 in_count += 1;
             }
         }
@@ -1033,8 +1034,11 @@ function cost(tokens: Amount, num: Int, den: Int): Amount {
 
 contract Sale<seller: BranchRoot, price_num: Int, price_den: Int> {
     function buy(tokens: Amount) {
-        require(tx.outputs[0].exclusive_branch(seller));
-        require(tx.outputs[0].value >= cost(tokens, price_num, price_den));
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].flags == 0);
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(seller));
+        require(tx.outputs[pay].value >= cost(tokens, price_num, price_den));
     }
 
     view quote(tokens: Amount): Amount {
@@ -1043,6 +1047,7 @@ contract Sale<seller: BranchRoot, price_num: Int, price_den: Int> {
 }
 ```
 
+- **A payment check names four things.** The asset (`flags == 0` is plain XPI; otherwise anyone can pay in a worthless token), the payee, the exact shape (one branch, one path), and the output's place: `2 * this.input_index` gives every input its own output, so one payment cannot settle two contracts of one payee.
 - **One formula.** `buy` and `quote` call the same helper, so both scripts contain the same lowered opcodes and the quote has the script's rounding. Put any formula a view shares with a method in a top-level `function`.
 - **Nothing calls a view.** A method, a helper or another view that calls one is rejected (`E0426`).
 - **Inputs are parameters.** A view reads its parameters and the constructor values, nothing else. Pass what the wallet knows (the coin's value, its decoded state, the height or time the spend will lock to, a signed oracle message) as parameters. A view whose script would read the transaction, a coin, a signature, a lock or the clock is rejected (`E0427`); there is no network access.
@@ -1246,24 +1251,26 @@ contract VaultWithRecovery<owner: PublicKey, guardian: PublicKey, recovery_heigh
 ```
 
 #### 4. `HTLC` (Hash Time-Locked Contract)
-Canonical atomic swap primitive: `recipient` claims with a SHA-256 preimage, or `refund_key` reclaims after `refund_height`.
+Canonical atomic swap primitive: `recipient` claims with the 32-byte SHA-256 preimage, or `refund_key` reclaims once the median time past reaches `refund_time` (Unix seconds). The other chain of a swap checks the same thing (`OP_SIZE 32 OP_EQUALVERIFY` and SHA-256 on Bitcoin-family chains), so a preimage that opens one side always opens the other, and one time-lock rule fits every chain. Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: a 32-byte claim and a refund after `refund_time` are mined; a 31-byte or 33-byte preimage whose hash is the bound `secret_hash`, and a refund before `refund_time`, are refused.
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Hash Time-Locked Contract (HTLC) for non-custodial cross-chain atomic swaps.
-contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_height: Int> {
-    function claim(sig: Signature, preimage: Bytes(64)) {
-        // Bound preimage width (<= 64 bytes) prevents oversized witness griefing.
+contract HTLC<recipient: PublicKey, refund_key: PublicKey, secret_hash: Bytes32, refund_time: Int> {
+    function claim(sig: Signature, preimage: Bytes32) {
+        // Exactly 32 bytes, checked in script: without it a taker could lock the other chain
+        // to the hash of a secret this side accepts but that side refuses, and keep both coins.
+        require(size(preimage) == 32);
         require(sha256(preimage) == secret_hash);
         // Signature binds the claim to the intended recipient (prevents front-running in mempool).
         require(checksig(sig, recipient));
     }
 
     function refund(sig: Signature) {
-        // Absolute block-height lock ensures refund cannot race before swap timeout.
-        require(check_lock(1, refund_height));
+        // Absolute lock by median time past (kind 2), so refund cannot race before the swap timeout.
+        require(check_lock(2, refund_time));
         require(checksig(sig, refund_key));
     }
 }
@@ -1394,103 +1401,10 @@ token FixedSupplyToken<
 }
 ```
 
-#### 9. `SupplyController` + `CappedSupplyToken`
-Two-contract pattern for capped, multi-tranche issuance with an irreversible `lock_mint` kill switch. State `(issued, locked)` lives in **branch 1** via declarative `state separate SupplyState`, and `tx_token_balance(token_id)` binds the exact consensus mint delta so the issuer cannot mint more than `delta` or mint during `lock_mint`.
+#### 9. `AuthorityToken` + `SupplyController` + `CappedSupplyToken`
+Acyclic three-contract pattern (`SupplyController -> AuthorityToken -> CappedSupplyToken`) for capped, multi-tranche issuance with an irreversible `lock_mint` kill switch. For any genuine `AuthorityToken<seed_txid, seed_vout, controller_root>`, genesis enforces on-chain that the singleton authority coin (`value == 1`) is placed exclusively under `[controller_root]` / `[[0]]` with `flags == 1` and zero initial state (so no bypass path can ever be minted). `SupplyController<issuer, max_supply>` carries that singleton authority coin and advances `HAS_STATE` via the shared `continue_stateful_coin` helper (`ENFORCEOUTPUT` state_mode 1, `value EXACT`, `token EXACT`, `paths INHERIT`). `CappedSupplyToken<authority_token, transfer_rules>.issue(amount, prev_issued)` verifies on-chain that `tout - tin == amount` and that the singleton `authority_token` coin (`value == 1`) transitions from `(prev_issued, 0)` to `(prev_issued + amount, 0)` (rejecting any mint during `lock_mint`, any mint over `max_supply`, or any controller bypass). Wallets, indexers, and counterparties verify off-chain via `verifyAuthorityGenesis` and `verifyCanonicalControllerRoot` that `authority_token` compiles to `AuthorityToken<seed_txid, seed_vout, controller_root>` (not a re-mintable custom token) and that `controller_root` matches the canonical `SupplyController<issuer, max_supply>`.
 
-```lotus
-pragma edition "2026.2";
-pragma optimizer "v2";
-
-// Separate-branch STATEHASH schema (branch 1) tracking cumulative issued supply and lock flag.
-state separate SupplyState {
-    issued: Amount,
-    locked: Int,
-}
-
-// Capped-Supply Fungible Token controller with irreversible lock_mint.
-contract SupplyController<issuer: PublicKey, token_id: TokenId, max_supply: Amount> {
-    function mint(sig: Signature, prev_issued: Amount, delta: Amount) {
-        require(checksig(sig, issuer));
-        require(delta > 0);
-        require(prev_issued >= 0);
-        next_issued = prev_issued + delta;
-        require(next_issued <= max_supply);
-
-        // Verify current state committed in branch 1: (prev_issued, locked = 0).
-        require(SupplyState.verify(prev_issued, 0));
-
-        // Bind consensus net token mint delta (tout - tin) to the authorized `delta`.
-        let (tin, tout) = tx_token_balance(token_id);
-        require(tout - tin == delta);
-
-        // Singleton input guard: prevent two controller coins from being merged or double-counted.
-        seen_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-        }
-        require(seen_in == 1);
-
-        // Continue the exact controller coin with updated state (next_issued, locked = 0).
-        continued = 0;
-        for out in tx.outputs {
-            if out.flags == this.coin.flags &&
-               out.value == this.coin.value &&
-               out.continues_branch(this.root) &&
-               SupplyState.matches(out, next_issued, 0) {
-                continued += 1;
-            }
-        }
-        require(continued == 1);
-    }
-
-    function lock_mint(sig: Signature, prev_issued: Amount) {
-        require(checksig(sig, issuer));
-        require(SupplyState.verify(prev_issued, 0));
-
-        // Disallow any net new minting in the lock transaction itself.
-        let (tin, tout) = tx_token_balance(token_id);
-        require(tout <= tin);
-
-        seen_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-        }
-        require(seen_in == 1);
-
-        // Transition locked flag 0 -> 1; no method accepts locked == 1, so minting is permanently sealed.
-        continued = 0;
-        for out in tx.outputs {
-            if out.flags == this.coin.flags &&
-               out.value == this.coin.value &&
-               out.continues_branch(this.root) &&
-               SupplyState.matches(out, prev_issued, 1) {
-                continued += 1;
-            }
-        }
-        require(continued == 1);
-    }
-}
-
-token CappedSupplyToken<controller: BranchRoot, transfer_rules: BranchRoot> {
-    function issue(amount: Amount) {
-        require(amount > 0);
-        // Minting is authorized iff exactly one spend input carries the SupplyController branch.
-        auth = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(controller) { auth += 1; }
-        }
-        require(auth == 1);
-
-        // Propagate transfer rules to all minted outputs.
-        for out in tx.outputs {
-            if out.token_id == this.root {
-                require(out.requires_branch(transfer_rules));
-                require(!out.exclusive_branch(transfer_rules));
-            }
-        }
-    }
-}
-```
+See `tools/lotus-compiler/std/tokens/authority-token.lotus`, `tools/lotus-compiler/std/tokens/state-continuation.lotus`, and `tools/lotus-compiler/std/tokens/capped-supply-token.lotus`.
 
 #### 10. `VoucherMintToken`
 Stateless, zero-contention voucher minting: the issuer signs `(tx.chain_id, token_id, bound_txid, bound_vout, amount)` off-chain, and users redeem vouchers in parallel without contending on a single global controller UTXO. Replay is impossible because `(bound_txid, bound_vout)` can only be spent once, and `tx.chain_id` blocks cross-network replay.
@@ -1586,120 +1500,68 @@ token UniqueNFT<
 ```
 
 #### 12. `NFTCollectionAuthority` + `NFTCollectionMint`
-Bounded NFT collection (e.g., 1,000 items) tracking the minted counter in separate-branch state (branch 1) via `state separate CollectionState` and enforcing 1-item-per-mint via `tx_token_balance`.
+Acyclic bounded NFT collection (`seed -> AuthorityToken -> NFTCollectionMint -> NFTCollectionAuthority`). The authority coin carries the singleton `AuthorityToken` (`value == 1`), starts with zero state (`prev_count = 0`), enforces 1-item-per-mint via `tx_token_balance`, and advances state via `continue_stateful_coin` (`ENFORCEOUTPUT` state_mode 1). `NFTCollectionMint` authorizes minting on `authority_token` being an input and enforces `value == 1` plus `transfer_rules` on minted outputs.
 
-```lotus
-pragma edition "2026.2";
-pragma optimizer "v2";
-
-// Separate-branch STATEHASH schema (branch 1) tracking the number of minted collection items.
-state separate CollectionState {
-    minted: Int,
-}
-
-// NFT Collection: bounded collection authority paired with a collection token mint enforcing value == 1.
-contract NFTCollectionAuthority<creator: PublicKey, collection_token: TokenId, max_items: Int> {
-    function mint_next(sig: Signature, prev_count: Int) {
-        require(checksig(sig, creator));
-        require(prev_count >= 0);
-        next_count = prev_count + 1;
-        require(next_count <= max_items);
-
-        // Verify current minted count in branch 1.
-        require(CollectionState.verify(prev_count));
-
-        // Exactly 1 collection item may be minted in this transaction.
-        let (tin, tout) = tx_token_balance(collection_token);
-        require(tout - tin >= 1 && tout - tin <= 1);
-
-        seen_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-        }
-        require(seen_in == 1);
-
-        // Advance the authority coin to next_count = prev_count + 1.
-        continued = 0;
-        for out in tx.outputs {
-            if out.flags == this.coin.flags &&
-               out.value == this.coin.value &&
-               out.continues_branch(this.root) &&
-               CollectionState.matches(out, next_count) {
-                continued += 1;
-            }
-        }
-        require(continued == 1);
-    }
-}
-
-token NFTCollectionMint<authority: BranchRoot, transfer_rules: BranchRoot> {
-    function mint_item(amount: Amount) {
-        require(amount >= 1 && amount <= 1);
-        auth = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(authority) { auth += 1; }
-        }
-        require(auth == 1);
-
-        for out in tx.outputs {
-            if out.token_id == this.root {
-                require(out.value >= 1 && out.value <= 1);
-                require(out.requires_branch(transfer_rules));
-                require(!out.exclusive_branch(transfer_rules));
-            }
-        }
-    }
-}
-```
+See `tools/lotus-compiler/std/nft/nft-collection.lotus`.
 
 #### 13. `RoyaltyTransferRules`
-Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of royalty-bearing inputs in the transaction) to prevent multi-input batching bypasses, and requires `out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked with an extra branch.
+Creator-royalty transfer covenant (distinct `BranchRoot` from `StandardTransferRules` so wallets display the royalty obligation transparently). Scales the required native XPI royalty by `same_in` (the number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of one creator share the rules root) to prevent multi-input batching bypasses, and requires `out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet)` so the royalty output cannot be ransom-locked or hidden from wallets with an extra branch/path. A royalty counts only at an output that belongs to an input under these rules: in a transaction with `n` inputs, outputs `2*i`, `2*i+1` (the `IndexedLimitOrder` layout) and `2*n+i` belong to input `i`. So one output is never also the royalty of another collection of the same creator, or the price of an order. When the creator sells such an NFT through an order that pays `creator_wallet`, the price includes the royalty.
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";
 
 // Royalty-Bearing Transfer Rules (distinct from StandardTransferRules so wallets badge it accurately).
-contract RoyaltyTransferRules<
-    creator: PublicKey,
-    creator_wallet: BranchRoot,
-    min_royalty_xpi: Amount
-> {
-    function transfer_with_royalty() {
-        // Count every spend input carrying this token & royalty branch so batching N items
-        // cannot bypass paying N * min_royalty_xpi (also satisfies lint W0701).
-        same_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.coin.token_id == this.coin.token_id && inp.requires_branch(this.root) {
-                same_in += 1;
-            }
-        }
-        require(same_in >= 1);
-
-        royalty_paid = 0;
-        for out in tx.outputs {
-            if out.token_id == this.coin.token_id {
-                require(out.requires_branch(this.root));
-                require(!out.exclusive_branch(this.root));
-            }
-            // Native XPI (flags == 0) paid exclusively to creator_wallet (no ransom-lock branches).
-            if out.flags == 0 && out.exclusive_branch(creator_wallet) {
-                royalty_paid += out.value;
-            }
-        }
-        require(royalty_paid >= same_in * min_royalty_xpi);
+// Requires a plain single-branch, single-path native XPI royalty to `creator_wallet` scaled by the
+// number of inputs under these rules in the transaction, whatever their token id: one-of-one NFTs of
+// one creator have different token ids and the same rules root, and each owes its own royalty.
+// A royalty counts only at an output that belongs to an input under these rules (see below), so one
+// output is never also the royalty of another collection or the price of someone's order. When the
+// creator sells such an NFT through an order paid to `creator_wallet`, the price includes the royalty.
+contract RoyaltyTransferRules<creator: PublicKey, creator_wallet: ContractRootHash, min_royalty_xpi: Amount> {
+  function transfer_with_royalty() {
+    inputs = 0;
+    same_in = 0;
+    for inp in tx.inputs {
+      inputs += 1;
+      if inp.is_spend && inp.requires_branch(this.root) {
+        same_in += 1;
+      }
     }
-
-    function creator_exempt_transfer(creator_sig: Signature) {
-        // Optional creator-signed exemption (e.g., primary distribution or migration).
-        require(checksig(creator_sig, creator));
-        for out in tx.outputs {
-            if out.token_id == this.coin.token_id {
-                require(out.requires_branch(this.root));
-                require(!out.exclusive_branch(this.root));
-            }
+    require(same_in >= 1);
+    // Which input an output belongs to: outputs 2*i and 2*i+1 to input i (the layout of the std limit
+    // order), and output 2*inputs+i again to input i.
+    k = 0;
+    owner = 0;
+    royalty_paid = 0;
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+      if out.flags == 0 && out.branch_count() == 1 && out.path_count() == 1 && out.exclusive_branch(creator_wallet) {
+        owner = k / 2;
+        if k >= 2 * inputs { owner = k - 2 * inputs; }
+        if owner < inputs {
+          if tx.inputs[owner].is_spend && tx.inputs[owner].requires_branch(this.root) {
+            royalty_paid += out.value;
+          }
         }
+      }
+      k += 1;
     }
+    require(royalty_paid >= same_in * min_royalty_xpi);
+  }
+
+  function creator_exempt_transfer(creator_sig: Signature) {
+    require(checksig(creator_sig, creator));
+    for out in tx.outputs {
+      if out.token_id == this.coin.token_id {
+        require(out.requires_branch(this.root));
+        require(!out.exclusive_branch(this.root));
+      }
+    }
+  }
 }
 ```
 
@@ -1708,19 +1570,29 @@ contract RoyaltyTransferRules<
 ### 8.4 DeFi Primitives
 
 #### 14. `IndexedLimitOrder`
-0x-style partial-fill limit order using **Pratt-indexed injective payouts**: input `i = this.input_index` reads `tx.outputs[2 * i]` (maker payout) and `tx.outputs[2 * i + 1]` (order remainder). Because the mapping $i \mapsto (2i, 2i+1)$ is strictly injective, **multiple orders can be filled atomically in a single transaction** with $O(1)$ per-order script cost and zero payout-merge vulnerability.
+0x-style partial-fill limit order using **Pratt-indexed injective payouts**: input `i = this.input_index` reads `tx.outputs[2 * i]` (maker payout) and `tx.outputs[2 * i + 1]` (order remainder). Because the mapping $i \mapsto (2i, 2i+1)$ is strictly injective, **multiple orders can be filled atomically in a single transaction** with $O(1)$ per-order script cost and zero payout-merge vulnerability. Every other input and output is free, so a taker adds fee inputs, receives the asset and takes change in the same transaction.
+
+The maker is paid by the **token-output rule** (`std/tokens/token-output.lotus`), the one std helper for every contract that pays or holds an asset. `quote_rules` is the transfer-rules root `R` the quote asset's mint demands. A token under rules is paid to exactly the branches `[R, maker_payout]` with the single path `[0, 1]`, because its transfer rules refuse any output that `R` does not guard. Native XPI and rule-less tokens pass 32 zero bytes as `quote_rules` and require `branch_count() == 1 && path_count() == 1 && exclusive_branch(maker_payout)` so the output has exact shape `[maker_payout]` / `[[0]]` (preventing extra-path outputs like `[maker_payout, X]` / `[[0], [0, 1]]` that standard wallets ignore). Both directions refuse `HAS_STATE` (flag bit 2) and use the one contract:
+
+- **Sell a token for XPI:** the order coin holds the token as `[R, order]` with path `[0, 1]` (so `StandardTransferRules` runs beside `fill`), `quote_token` and `quote_rules` are zero, and the maker is paid XPI.
+- **Buy a token with XPI:** the order coin holds XPI under the order alone, `quote_token` is the token and `quote_rules` is `R`, and the maker is paid `[R, maker_payout]`.
+
+Proven on a real node by `test/std-regtest-orders-htlc.test.mjs`: both directions (including rule-less tokens), a partial fill and its refill, a two-order sweep with a fee input and change, and royalty transfers are mined; burn-flagged outputs, index/remainder collisions, `HAS_STATE` stamps, extra-path payouts (`[maker, X]` with `[[0], [0, 1]]` or `[X, maker]` with `[[0, 1], [1]]`), a token sent to a covenant-only output, a fill below the price, and payouts to `[R, maker, extra]` (with a second path, or on the single path `[0, 1, 2]`) are refused. For the ruled branch, no separate path-count check is needed: consensus decodes only distinct, ordered paths, so two branches required on every path leave `[[0, 1]]` as the only layout.
+
+The std library appends the helper to the contract's source when it compiles it (`readStandardContractSource`), so the listing below is the complete compiled source:
 
 ```lotus
 pragma edition "2026.2";
 pragma optimizer "v2";
 
 // 0x-Style Partial-Fill Limit Order with Pratt-indexed injective payouts:
-// For order input at index i: outputs[2*i] = maker payout (exclusive_branch),
+// For order input at index i: outputs[2*i] = maker payout (token-output rule),
 // outputs[2*i+1] = order remainder (continues_branch).
 contract IndexedLimitOrder<
     maker: PublicKey,
     maker_payout: BranchRoot,
     quote_token: TokenId,
+    quote_rules: BranchRoot,
     price_num: Int,
     price_den: Int,
     min_fill: Amount
@@ -1738,158 +1610,54 @@ contract IndexedLimitOrder<
         require(payout_idx == 2 * this.input_index);
         require(remainder_idx == 2 * this.input_index + 1);
 
-        // Verify maker receives at least fill_amount * (price_num / price_den) in quote_token,
-        // locked exclusively to maker_payout so takers cannot attach hostile branches.
-        require(tx.outputs[payout_idx].token_id == quote_token);
-        require(tx.outputs[payout_idx].exclusive_branch(maker_payout));
+        // The maker receives at least fill_amount * (price_num / price_den) in quote_token,
+        // in the one output shape the quote asset's transfer rules accept.
+        require(token_output_pays(payout_idx, quote_token, quote_rules, maker_payout));
         require(tx.outputs[payout_idx].value * price_den >= fill_amount * price_num);
 
-        // If partially filled, recreate the exact order covenant for the remaining base tokens.
+        // If partially filled, recreate the exact order covenant for the remaining asset.
         if rem > 0 {
             require(tx.outputs[remainder_idx].token_id == this.coin.token_id);
             require(tx.outputs[remainder_idx].value == rem);
+            require((tx.outputs[remainder_idx].flags / 4) % 2 == 0);
             require(tx.outputs[remainder_idx].continues_branch(this.root));
         }
     }
 
     function cancel(maker_sig: Signature) {
-        // Maker can cancel and reclaim remaining tokens at any time.
+        // Maker can cancel and reclaim remaining funds at any time.
         require(checksig(maker_sig, maker));
     }
 }
-```
 
-#### 15. `AmmPoolV2`
-Constant-product AMM controller (3-coin Profile B architecture: 1 controller coin + 2 reserve coins) with zero admin keys. Uses declarative `state separate PoolState` (branch 1) for `(reserve0, reserve1, total_lp)`, `sqrt` for geometric-mean LP share minting, and `mul128_wide` + `less_swap` for **exact 256-bit constant-product invariant verification**—removing any `< 2^50` reserve overflow ceiling.
-
-```lotus
-pragma edition "2026.2";
-pragma optimizer "v2";
-
-// Separate-branch STATEHASH schema (branch 1) for AMM pool reserves and total LP supply.
-state separate PoolState {
-    reserve0: Amount,
-    reserve1: Amount,
-    total_lp: Amount,
-}
-
-// Constant-Product AMM Controller using declarative separate-branch state,
-// MUL128_WIDE (full 256-bit constant-product invariant), and SQRT for LP share minting.
-contract AmmPoolV2<
-    token0: TokenId,
-    token1: TokenId,
-    reserve_branch: BranchRoot,
-    fee_bps: Int,
-    min_liquidity: Amount
-> {
-    function first_deposit(x: Amount, y: Amount) {
-        require(fee_bps >= 0 && fee_bps < 10000);
-        require(x > 0 && y > 0);
-
-        // Pool must start in the uninitialized (0, 0, 0) state committed in branch 1.
-        require(PoolState.verify(0, 0, 0));
-
-        // Uniswap V2 geometric-mean initial LP shares minus permanently locked min_liquidity.
-        lp = sqrt(x * y) - min_liquidity;
-        require(lp > 0);
-
-        // Singleton controller input guard.
-        seen_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-        }
-        require(seen_in == 1);
-
-        // Recreate controller with (x, y, lp + min_liquidity) and lock both initial reserves
-        // exclusively under `reserve_branch`.
-        continued = 0;
-        r0_out = 0;
-        r1_out = 0;
-        for out in tx.outputs {
-            if out.flags == this.coin.flags &&
-               out.value == this.coin.value &&
-               out.continues_branch(this.root) &&
-               PoolState.matches(out, x, y, lp + min_liquidity) {
-                continued += 1;
-            }
-            if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == x {
-                r0_out += 1;
-            }
-            if out.token_id == token1 && out.exclusive_branch(reserve_branch) && out.value == y {
-                r1_out += 1;
-            }
-        }
-        require(continued == 1 && r0_out == 1 && r1_out == 1);
+// Token-output rule (std/tokens/token-output.lotus). `rules` is 32 zero bytes when the
+// asset's mint demands no rules (native XPI, or a rule-less token).
+function token_output_pays(k: Int, token: TokenId, rules: BranchRoot, payee: BranchRoot): Bool {
+    require(tx.outputs[k].token_id == token);
+    // Refuse HAS_STATE (flag bit 2, value 4): a counterparty must not stamp a state commitment
+    // onto a payment or refund output.
+    require((tx.outputs[k].flags / 4) % 2 == 0);
+    // No byte literals: the empty cat widens Bytes32 to Bytes to compare with num2bin's zeros.
+    if cat(bytes32(rules), num2bin(0, 0)) == num2bin(0, 32) {
+        require(tx.outputs[k].branch_count() == 1 && tx.outputs[k].path_count() == 1);
+        require(tx.outputs[k].exclusive_branch(payee));
+    } else {
+        // Exactly [R, payee], R at slot 0. Both branches on every path, and consensus allows only
+        // distinct, ordered paths, so the single path [0, 1] follows.
+        require(tx.outputs[k].branch_count() == 2);
+        require(tx.outputs[k].branch(0) == bytes32(rules));
+        require(tx.outputs[k].branch(1) == bytes32(payee));
+        require(tx.outputs[k].requires_branch(rules));
+        require(tx.outputs[k].requires_branch(payee));
     }
-
-    function swap_0_for_1(
-        old_x: Amount,
-        old_y: Amount,
-        total_lp: Amount,
-        dx: Amount,
-        dy: Amount,
-        min_out: Amount
-    ) {
-        require(fee_bps >= 0 && fee_bps < 10000);
-        require(old_x > 0 && old_y > 0 && total_lp > 0);
-        require(dx > 0 && dy > 0 && dy >= min_out && dy < old_y);
-
-        // Authenticate pre-swap reserves and LP supply against branch 1 STATEHASH.
-        require(PoolState.verify(old_x, old_y, total_lp));
-
-        next_x = old_x + dx;
-        next_y = old_y - dy;
-
-        // Exact 256-bit constant-product invariant with fee:
-        //   (next_x * 10000 - dx * fee_bps) * (next_y * 10000) >= (old_x * 10000) * (old_y * 10000)
-        // Computed via MUL128_WIDE (128x128 -> 256-bit) and compared limb-by-limb via LESSSWAP.
-        let (lhs_hi, lhs_lo) = mul128_wide(next_x * 10000 - dx * fee_bps, next_y * 10000);
-        let (rhs_hi, rhs_lo) = mul128_wide(old_x * 10000, old_y * 10000);
-        let (min_hi, max_hi) = less_swap(lhs_hi, rhs_hi);
-        let (min_lo, max_lo) = less_swap(lhs_lo, rhs_lo);
-        require(
-            (lhs_hi != rhs_hi && max_hi == lhs_hi) ||
-            (lhs_hi == rhs_hi && (lhs_lo == rhs_lo || max_lo == lhs_lo))
-        );
-        require(size(min_hi) == 16 && size(min_lo) == 16);
-
-        // Verify all 3 pool coins (controller + token0 reserve + token1 reserve) are consumed once.
-        seen_in = 0;
-        r0_in = 0;
-        r1_in = 0;
-        for inp in tx.inputs {
-            if inp.is_spend && inp.requires_branch(this.root) { seen_in += 1; }
-            if inp.is_spend && inp.coin.token_id == token0 && inp.requires_branch(reserve_branch) && inp.coin.value == old_x {
-                r0_in += 1;
-            }
-            if inp.is_spend && inp.coin.token_id == token1 && inp.requires_branch(reserve_branch) && inp.coin.value == old_y {
-                r1_in += 1;
-            }
-        }
-        require(seen_in == 1 && r0_in == 1 && r1_in == 1);
-
-        // Verify all 3 pool coins are recreated with updated reserves and state commitment.
-        continued = 0;
-        r0_out = 0;
-        r1_out = 0;
-        for out in tx.outputs {
-            if out.flags == this.coin.flags &&
-               out.value == this.coin.value &&
-               out.continues_branch(this.root) &&
-               PoolState.matches(out, next_x, next_y, total_lp) {
-                continued += 1;
-            }
-            if out.token_id == token0 && out.exclusive_branch(reserve_branch) && out.value == next_x {
-                r0_out += 1;
-            }
-            if out.token_id == token1 && out.exclusive_branch(reserve_branch) && out.value == next_y {
-                r1_out += 1;
-            }
-        }
-        require(continued == 1 && r0_out == 1 && r1_out == 1);
-    }
+    return true;
 }
 ```
+
+#### 15. `AmmReserve` + `AmmLpToken` + `AmmPoolV2`
+Acyclic constant-product AMM (`AmmReserve/AmmLpToken templates -> AmmPoolV2 -> AuthorityToken`) with zero admin keys. On chain: for a genuine `AuthorityToken<seed_txid, seed_vout, controller_root>`, genesis enforces that `controller_root` is non-zero and that the singleton authority coin (`value == 1`) is placed exclusively under `[controller_root]` / `[[0]]` with `flags == 1` and zero initial state (so no bypass path can ever be minted); `AmmPoolV2<token0, token0_rules, token1, token1_rules, fee_bps, min_liquidity, reserve_hash_prefix, reserve_suffix, lp_hash_prefix, lp_suffix>` commits to the canonical `AmmReserve` and `AmmLpToken` leaf-hash template slices (via `ammPoolTemplateBindings(lpTransferRules)`) as compile-time constructor parameters and derives both `reserve_branch` and `lp_token` on chain via `blake3` from `this.coin.token_id` on every transition (no free `reserve_branch` or `lp_token` call arguments); `AmmPoolV2` carries `this.coin.token_id` via `continue_stateful_coin` (`ENFORCEOUTPUT` state_mode 1, `value EXACT`, `token EXACT`, `paths INHERIT`) committing `(reserve0, reserve1, total_lp)` in `state_root` and forbids emitting any extra (0-value decoy) output carrying `this.coin.token_id` in the same transaction; and both `AmmReserve<authority_token>.authorize()` and `AmmLpToken<authority_token, transfer_rules>.issue(amount)` require the spent `authority_token` coin to have `value == 1`. Both reserves are held under `token_output_pays` (`std/tokens/token-output.lotus`) so standard-rules tokens and native XPI work seamlessly and cannot be state-stamped (`HAS_STATE == 0`). Methods: `first_deposit`, `swap_0_for_1`, `swap_1_for_0`, `add_liquidity`, and `remove_liquidity`, with exact 256-bit constant-product verification (`mul128_wide` + `sub_carry`), exact two-reserve-input checks, and strict LP token delta bounds on every transition. Off chain (required before depositing into, reading, or listing a pool): because `AmmPoolV2` does not verify on chain that `this.coin.token_id` is a one-shot `AuthorityToken` rather than a re-mintable custom token—and because any unrelated transaction can emit a 0-value output carrying any `token_id` without invoking `AmmPoolV2`—wallets, indexers, and counterparties must call `verifyAuthorityGenesis` (which recomputes `AuthorityToken<seed_txid, seed_vout, controller_root>`), `verifyCanonicalControllerRoot` / `deriveCanonicalControllerRoot` (which recomputes the canonical `AmmPoolV2` root from `ammPoolTemplateBindings`), and `verifyAuthorityControllerCoin` / `findAuthorityControllerOutput` / `readAmmPoolOutputs` (which require `value == 1` and reject 0-value copies).
+
+See `tools/lotus-compiler/std/defi/amm-reserve.lotus`, `tools/lotus-compiler/std/defi/amm-lp-token.lotus`, `tools/lotus-compiler/std/defi/amm-pool-v2.lotus`, and `tools/lotus-compiler/vectors/amm-formulas.json`.
 
 
 ### 8.5 Stateful Token Merges & In-Place Contract Upgrades
@@ -1925,6 +1693,7 @@ contract StatefulTokenRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 in_count += 1;
             }
         }
@@ -1954,6 +1723,7 @@ contract StatefulTokenRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 in_count += 1;
             }
         }
@@ -1963,6 +1733,7 @@ contract StatefulTokenRules {
         out_value = 0;
         for output in tx.outputs {
             if output.token_id == this.coin.token_id {
+                require(output.value > 0);
                 require(output.requires_branch(this.root));
                 require(!output.exclusive_branch(this.root));
                 out_value += output.value;
@@ -1989,6 +1760,7 @@ contract StatefulTokenRules {
         for input in tx.inputs {
             if input.is_spend && input.coin.token_id == this.coin.token_id {
                 require(input.coin.requires_branch(this.root));
+                require(input.coin.value > 0);
                 if in_count == 0 {
                     require(input.coin.state_root == TokenState.hash(weight_a, lock_a));
                 } else {
@@ -2022,6 +1794,7 @@ contract StatefulTokenRules {
 token StatefulToken<issuer: PublicKey> {
     function issue(amount: Amount, init_weight: Int, init_lock: Int, signature: Signature) {
         require(checksig(signature, issuer));
+        require(amount > 0);
         require(init_weight >= 0);
         require(init_lock >= 0);
 
@@ -2043,6 +1816,8 @@ token StatefulToken<issuer: PublicKey> {
 #### 17. `UpgradableRules` — In-Place Token Contract Upgrade (Same `token_id`)
 
 Instead of burning an old token ID to mint a replacement asset, a token can keep its exact `token_id` and upgrade its governing rules covenant in place. Governance signs **one** reusable off-chain `checkdatasig` attestation over `blake3(token_id || new_rules || upgrade_version)`, and any holder can asynchronously migrate their UTXOs to `new_rules` alongside their wallet signature while conserving supply and wallet ownership.
+
+A wallet keeps the new rules on the tokens a user buys only after it finds this attestation in a mined transaction, signed by a key in the old rules' script. Rules that upgrade in another way still work on chain, but a wallet cannot tell their upgrade from a coin that somebody moved under rules of their own, so it leaves the new rules off and the contract refuses the purchase.
 
 *(Compile-verified source: `tools/lotus-compiler/examples/gallery/upgradable-token-rules.lotus`.)*
 

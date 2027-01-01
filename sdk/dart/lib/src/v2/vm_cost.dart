@@ -275,6 +275,20 @@ List<_Node>? _decode(Uint8List script) {
   return sequence(const {}, 0, 0).nodes;
 }
 
+/// Whether the script looks at the branches of any output. One that does not
+/// cannot demand a branch there.
+bool readsOutputBranches(Uint8List script) {
+  bool reads(_Node node) => switch (node) {
+    // OUTPUTBRANCH, OUTPUTRECORD, OUTPUTREQUIRESBRANCH, OUTPUTEXCLUSIVEBRANCH,
+    // OUTPUTCONTINUESBRANCH, ENFORCEOUTPUT
+    _Ins(:final op) => op == 0xe4 || (op >= 0xe7 && op <= 0xeb),
+    _CondNode(:final thenNodes, :final otherwiseNodes) =>
+      thenNodes.any(reads) || otherwiseNodes.any(reads),
+    _LoopNode(:final body) => body.any(reads),
+  };
+  return _decode(script)?.any(reads) ?? false;
+}
+
 final BigInt _signBit127 = BigInt.one << 127;
 final BigInt _two128 = BigInt.one << 128;
 final BigInt _maxSafeInt = BigInt.one << 52;

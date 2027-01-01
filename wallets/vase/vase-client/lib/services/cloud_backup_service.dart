@@ -145,6 +145,21 @@ class CloudBackupService {
     return bridge;
   }
 
+  /// The saved state inside [record], or null when [credential] cannot open it.
+  Uint8List? _stateOf(BackupRecord record, WalletWrapCredential credential) {
+    final envelope = record.envelope;
+    if (envelope == null) return null;
+    try {
+      final unlocked = unlockWalletEnvelope(record.scope, envelope, credential);
+      final state = unlocked.stateBytes;
+      final copy = state == null ? null : Uint8List.fromList(state);
+      unlocked.clearSecrets();
+      return copy;
+    } on WalletEnvelopeUnlockException {
+      return null;
+    }
+  }
+
   /// Authenticates via OPAQUE, encrypts [seed] (+ optional serialized
   /// `WalletStateBundle` [stateBytes]) locally, uploads to `/api/v1/backups`,
   /// and verifies readback digest before returning.
@@ -191,20 +206,25 @@ class CloudBackupService {
       await backupClient.qualify();
 
       final existingList = await backupClient.list();
-      var expectedRevision = 0;
-      for (final item in existingList) {
-        if (item.scope == scope) {
-          expectedRevision = item.revision;
-          break;
-        }
-      }
-
       final credential = WalletWrapCredential(
         kind: wrapKindOpaque,
         credentialId: auth.credentialId,
         keyEpoch: auth.keyEpoch,
         secret: auth.exportKey,
       );
+      var expectedRevision = 0;
+      for (final item in existingList) {
+        if (item.scope == scope) {
+          expectedRevision = item.revision;
+          // Without a state of our own, keep the one in the account: it holds the
+          // contacts and the open swaps of the user's other devices.
+          if (stateBytes == null && !item.deleted) {
+            stateBytes = _stateOf(await backupClient.get(scope), credential);
+          }
+          break;
+        }
+      }
+
       final envelope = createWalletEnvelope(
         scope,
         seed,

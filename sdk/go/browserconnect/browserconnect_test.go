@@ -104,9 +104,6 @@ func TestCanonical64ByteBIP39Vector(t *testing.T) {
 		"issuedAt":  issuedAt,
 		"expiresAt": expiresAt,
 		"action":    action,
-		"chainAddresses": map[string]string{
-			"eip155:1": "0x0000000000000000000000000000000000000001",
-		},
 		"customerInfo": map[string]any{
 			"name":  "Ada Lovelace",
 			"email": "ada@example.org",
@@ -122,9 +119,6 @@ func TestCanonical64ByteBIP39Vector(t *testing.T) {
 	}
 	if verified.Pubkey != wantPubHex || verified.DigestHex != wantDigestHex {
 		t.Fatalf("unexpected verified result: %+v", verified)
-	}
-	if verified.ChainAddresses["eip155:1"] == "" {
-		t.Fatal("expected unauthenticated chainAddresses to be preserved")
 	}
 	if verified.CustomerInfo == nil || verified.CustomerInfo.Email != "ada@example.org" {
 		t.Fatal("expected unauthenticated customerInfo to be preserved")

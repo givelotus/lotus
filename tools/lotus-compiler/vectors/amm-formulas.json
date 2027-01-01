@@ -1,0 +1,97 @@
+{
+  "description": "Canonical boundary test vectors for AmmPoolV2 (fee_bps=30, min_liquidity=1000) proven on regtest lotusd.",
+  "feeBps": 30,
+  "minLiquidity": "1000",
+  "firstDeposit": [
+    {
+      "name": "initial_1000000_x_400000",
+      "x": "1000000",
+      "y": "400000",
+      "lpTotal": "632455",
+      "lpMinted": "631455",
+      "expectAccepted": true
+    },
+    {
+      "name": "initial_lp_over_by_1_rejected",
+      "x": "1000000",
+      "y": "400000",
+      "lpTotal": "632455",
+      "lpMinted": "631456",
+      "expectAccepted": false
+    }
+  ],
+  "swap0For1": [
+    {
+      "name": "swap_100000_exact_max_out",
+      "oldX": "1000000",
+      "oldY": "400000",
+      "totalLp": "632455",
+      "dx": "100000",
+      "dy": "36264",
+      "expectAccepted": true
+    },
+    {
+      "name": "swap_100000_over_by_1_rejected",
+      "oldX": "1000000",
+      "oldY": "400000",
+      "totalLp": "632455",
+      "dx": "100000",
+      "dy": "36265",
+      "expectAccepted": false
+    }
+  ],
+  "swap1For0": [
+    {
+      "name": "swap_back_50000_exact_max_out",
+      "oldX": "1100000",
+      "oldY": "363736",
+      "totalLp": "632455",
+      "dy": "50000",
+      "dx": "132584",
+      "expectAccepted": true
+    },
+    {
+      "name": "swap_back_50000_over_by_1_rejected",
+      "oldX": "1100000",
+      "oldY": "363736",
+      "totalLp": "632455",
+      "dy": "50000",
+      "dx": "132585",
+      "expectAccepted": false
+    }
+  ],
+  "addLiquidity": [
+    {
+      "name": "proportional_add_exact_lp",
+      "oldX": "967416",
+      "oldY": "413736",
+      "totalLp": "632455",
+      "addX": "250000",
+      "addY": "120000",
+      "mintLp": "163439",
+      "expectAccepted": true
+    },
+    {
+      "name": "proportional_add_lp_over_by_1_rejected",
+      "oldX": "967416",
+      "oldY": "413736",
+      "totalLp": "632455",
+      "addX": "250000",
+      "addY": "120000",
+      "mintLp": "163440",
+      "expectAccepted": false
+    }
+  ],
+  "removeLiquidity": [
+    {
+      "name": "remove_100000_lp_exact_out",
+      "oldX": "1217416",
+      "oldY": "533736",
+      "totalLp": "795894",
+      "burnLp": "100000",
+      "outX": "152962",
+      "outY": "67061",
+      "expectAccepted": true
+    }
+  ]
+}

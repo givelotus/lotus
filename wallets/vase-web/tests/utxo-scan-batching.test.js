@@ -241,7 +241,30 @@ test('chronikLotusIndexer batches multi-root branchUtxos/branchOutputs (<= 64 ro
       matchingPositions: [0],
     });
 
+    // A ruled token `[rules, owner]` and a stateful token must survive batching under the owner's root.
+    const TOKEN_ID = 'cc'.repeat(32);
+    const RULES_ROOT = 'dd'.repeat(32);
+    const STATE_ROOT = 'ee'.repeat(32);
+    const tokenOutput = (txidHex, value, rootHex, overrides) => {
+      const output = protoOutput(txidHex, 0, value, rootHex, 310n, 1);
+      Object.assign(output.record, { flags: 1, hasToken: true, tokenId: hexToBytes(TOKEN_ID) }, overrides);
+      return output;
+    };
+
     const outputsByRoot = new Map([
+      [changeRoots[20], [
+        tokenOutput(txidFor(304), 5_000n, changeRoots[20], {
+          branches: [hexToBytes(RULES_ROOT), hexToBytes(changeRoots[20])],
+          paths: [{ indices: [0, 1] }],
+        }),
+      ]],
+      [changeRoots[90], [
+        tokenOutput(txidFor(305), 7_000n, changeRoots[90], {
+          flags: 5,
+          hasState: true,
+          stateRoot: hexToBytes(STATE_ROOT),
+        }),
+      ]],
       [receive0, [
         protoOutput(txidFor(301), 0, 260_000_000n, receive0, 480n, 0), // immature coinbase at tip 500
       ]],
@@ -399,6 +422,16 @@ test('chronikLotusIndexer batches multi-root branchUtxos/branchOutputs (<= 64 ro
       total: 1_000_000n,
       unit: 'atoms',
     });
+    assert.deepEqual(
+      wallet.coins().filter((c) => c.tokenId).map((c) => ({
+        txid: c.txid, value: c.value, tokenId: c.tokenId,
+        transferRulesRoot: c.transferRulesRoot, stateRoot: c.stateRoot,
+      })),
+      [
+        { txid: txidFor(304), value: 5_000n, tokenId: TOKEN_ID, transferRulesRoot: RULES_ROOT, stateRoot: undefined },
+        { txid: txidFor(305), value: 7_000n, tokenId: TOKEN_ID, transferRulesRoot: undefined, stateRoot: STATE_ROOT },
+      ]
+    );
     // Immature coinbase tracker still observed the batched UTXO response!
     assert.equal(immatureTracker.getImmatureBalance(), 260_000_000n);
     // 143+ roots batched into <= 4 HTTP POST /branches/utxos requests (instead of 143+ sequential POSTs!)

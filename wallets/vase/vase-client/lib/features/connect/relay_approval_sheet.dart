@@ -1,9 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lotus_dart/relay_connect.dart';
+import 'package:lotus_dart/v2.dart'
+    show
+        VerifiedTokenMetadata,
+        atomsToXpi,
+        disambiguateTokenLabel,
+        formatSignedTokenDeltaPlain,
+        quoteForeignName,
+        shortTokenIdLabel;
 import 'package:provider/provider.dart';
 import 'package:vase/config/constants.dart' as constants;
 import 'package:vase/config/lotus_tokens.dart';
+import 'package:vase/features/connect/relay_contract_executor.dart';
 import 'package:vase/features/connect/relay_session_manager.dart';
 import 'package:vase/features/wallet/wallet_model.dart';
 
@@ -12,10 +21,7 @@ class RelayApprovalDecision {
   final bool approved;
   final RelayAllowanceConfig? allowanceConfig;
 
-  const RelayApprovalDecision({
-    required this.approved,
-    this.allowanceConfig,
-  });
+  const RelayApprovalDecision({required this.approved, this.allowanceConfig});
 }
 
 /// Cap presets in atoms (1 XPI = 1,000,000 atoms).
@@ -52,6 +58,9 @@ class RelayApprovalSheet extends StatefulWidget {
   State<RelayApprovalSheet> createState() => _RelayApprovalSheetState();
 }
 
+/// What a site says about itself, on one line and in quotes that it cannot end.
+String _siteWords(String text) => quoteForeignName(singleLineSiteText(text));
+
 class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
   bool _enableAllowance = false;
   int _selectedCapIndex = 0;
@@ -63,10 +72,11 @@ class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
   @override
   Widget build(BuildContext context) {
     final attestation = widget.proposal.originAttestation;
-    final metaName = widget.proposal.proposal.metadata?.name?.trim();
-    final appLabel = (metaName != null && metaName.isNotEmpty)
-        ? metaName
-        : widget.proposal.proposal.claimedOrigin;
+    final metaName = singleLineSiteText(
+      widget.proposal.proposal.metadata?.name ?? '',
+    );
+    final appLabel =
+        'Calls itself ${_siteWords(metaName.isNotEmpty ? metaName : widget.proposal.proposal.claimedOrigin)}';
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -372,7 +382,7 @@ class _RelayApprovalSheetState extends State<RelayApprovalSheet> {
             const SizedBox(height: LotusTokens.space2),
             Text(
               claimedOrigin != null && claimedOrigin.isNotEmpty
-                  ? 'Claims to be: $claimedOrigin'
+                  ? 'Claims to be: ${_siteWords(claimedOrigin)}'
                   : 'Unknown remote origin',
               style: const TextStyle(
                 color: LotusTokens.darkInkPrimary,
@@ -666,4 +676,645 @@ Future<bool> handleRelayPairingUri(
     allowanceConfig: decision.allowanceConfig,
   );
   return true;
+}
+
+String _formatSignedXpi(BigInt atoms) {
+  if (atoms == BigInt.zero) return '0 XPI';
+  final sign = atoms.isNegative ? '-' : '+';
+  return '$sign${atomsToXpi(atoms.abs())} XPI';
+}
+
+/// Interactive net-change approval sheet for a relayed `contractCall` request.
+///
+/// Displays the origin verification status, 6-digit security code, contract
+/// action details, exact net XPI and token balance changes, network fee, and
+/// local script validation status before signing.
+class RelayContractCallApprovalSheet extends StatelessWidget {
+  const RelayContractCallApprovalSheet({
+    super.key,
+    required this.session,
+    required this.summary,
+    required this.onDecision,
+  });
+
+  final ActiveRelaySession session;
+  final RelayContractCallSummary summary;
+  final ValueChanged<bool> onDecision;
+
+  bool get _isUnverified =>
+      summary.originAttestation is UnverifiedRelayedOrigin;
+
+  Widget _buildOriginAttestationBadge(OriginAttestation attestation) {
+    return switch (attestation) {
+      DomainAttestedOrigin(:final origin) => Container(
+        key: const ValueKey('relay-contract-verified-origin-badge'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticSuccessBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+          border: Border.all(color: LotusTokens.darkSemanticSuccessBorder),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.verified_rounded,
+              size: 16,
+              color: LotusTokens.darkSemanticSuccess,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Verified domain: $origin',
+                style: const TextStyle(
+                  color: LotusTokens.darkSemanticSuccessText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      BrowserAttestedOrigin(:final origin) => Container(
+        key: const ValueKey('relay-contract-verified-origin-badge'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticSuccessBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+          border: Border.all(color: LotusTokens.darkSemanticSuccessBorder),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.verified_rounded,
+              size: 16,
+              color: LotusTokens.darkSemanticSuccess,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                'Verified origin: $origin',
+                style: const TextStyle(
+                  color: LotusTokens.darkSemanticSuccessText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      UnverifiedRelayedOrigin(:final claimedOrigin) => Container(
+        key: const ValueKey('relay-contract-unverified-origin-badge'),
+        padding: const EdgeInsets.symmetric(
+          horizontal: LotusTokens.space3,
+          vertical: LotusTokens.space2,
+        ),
+        decoration: BoxDecoration(
+          color: LotusTokens.darkSemanticWarningBg,
+          borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+          border: Border.all(color: LotusTokens.darkSemanticWarningBorder),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.warning_amber_rounded,
+              size: 16,
+              color: LotusTokens.darkSemanticWarning,
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                claimedOrigin != null && claimedOrigin.isNotEmpty
+                    ? 'Unverified remote site (claims ${_siteWords(claimedOrigin)})'
+                    : 'Unverified remote site',
+                style: const TextStyle(
+                  color: LotusTokens.darkSemanticWarningText,
+                  fontSize: LotusTokens.fontSizeXs,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final netXpiColor = summary.xpiDeltaAtoms.isNegative
+        ? LotusTokens.darkSemanticWarningText
+        : summary.xpiDeltaAtoms > BigInt.zero
+        ? LotusTokens.darkSemanticSuccessText
+        : LotusTokens.darkInkPrimary;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          LotusTokens.space5,
+          LotusTokens.space3,
+          LotusTokens.space5,
+          LotusTokens.space5,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: LotusTokens.space4),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkBorderStrong,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusPill),
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _isUnverified
+                        ? LotusTokens.darkSemanticWarningBg
+                        : LotusTokens.darkSemanticSuccessBg,
+                    borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                    border: Border.all(
+                      color: _isUnverified
+                          ? LotusTokens.darkSemanticWarningBorder
+                          : LotusTokens.darkSemanticSuccessBorder,
+                    ),
+                  ),
+                  child: Icon(
+                    _isUnverified
+                        ? Icons.warning_amber_rounded
+                        : Icons.verified_user_rounded,
+                    color: _isUnverified
+                        ? LotusTokens.darkSemanticWarning
+                        : LotusTokens.darkSemanticSuccess,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: LotusTokens.space3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        summary.resolvedActionTitle,
+                        key: const ValueKey('relay-contract-title'),
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkPrimary,
+                          fontSize: LotusTokens.fontSizeLg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'The site calls itself ${_siteWords(summary.displayName)} · Code ${summary.sasDisplay}',
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: LotusTokens.space4),
+            _buildOriginAttestationBadge(summary.originAttestation),
+            if (summary.vmValidated) ...[
+              const SizedBox(height: LotusTokens.space2),
+              Container(
+                key: const ValueKey('relay-contract-validated-badge'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: LotusTokens.space3,
+                  vertical: LotusTokens.space2,
+                ),
+                decoration: BoxDecoration(
+                  color: LotusTokens.darkSemanticSuccessBg,
+                  borderRadius: BorderRadius.circular(LotusTokens.radiusMd),
+                  border: Border.all(
+                    color: LotusTokens.darkSemanticSuccessBorder,
+                  ),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: LotusTokens.darkSemanticSuccess,
+                    ),
+                    SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Transaction rules and balance changes verified on device',
+                        style: TextStyle(
+                          color: LotusTokens.darkSemanticSuccessText,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: LotusTokens.space3),
+            Container(
+              padding: const EdgeInsets.all(LotusTokens.space4),
+              decoration: BoxDecoration(
+                color: LotusTokens.darkSurfacePaper,
+                borderRadius: BorderRadius.circular(LotusTokens.radiusLg),
+                border: Border.all(color: LotusTokens.darkBorderDefault),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Net Balance Changes',
+                    style: TextStyle(
+                      color: LotusTokens.darkInkMuted,
+                      fontSize: LotusTokens.fontSizeXs,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: LotusTokens.space2),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'XPI',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeBase,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        _formatSignedXpi(summary.xpiDeltaAtoms),
+                        key: const ValueKey('relay-contract-net-xpi'),
+                        style: TextStyle(
+                          color: netXpiColor,
+                          fontSize: LotusTokens.fontSizeBase,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  for (final delta in summary.tokenDeltas) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Builder(
+                      builder: (_) {
+                        final tidLower = delta.tokenId.toLowerCase();
+                        final VerifiedTokenMetadata? meta =
+                            summary.tokenMetadataById[tidLower];
+                        final isNftContext = summary.nftTokenIds.any(
+                          (id) => id.toLowerCase() == tidLower,
+                        );
+                        final rawRowLabel = meta != null
+                            ? ((meta.isNft || meta.standard == 'LRC-721')
+                                  ? (meta.name ??
+                                        meta.symbol ??
+                                        'Token ${shortTokenIdLabel(delta.tokenId)}')
+                                  : (meta.symbol ??
+                                        meta.name ??
+                                        'Token ${shortTokenIdLabel(delta.tokenId)}'))
+                            : 'Token ${shortTokenIdLabel(delta.tokenId)}';
+                        final shortId = shortTokenIdLabel(delta.tokenId);
+                        final rowLabel = meta != null
+                            ? disambiguateTokenLabel(rawRowLabel, delta.tokenId)
+                            : rawRowLabel;
+                        final showShortIdSubtitle =
+                            meta != null && !rowLabel.contains(shortId);
+                        final deltaText = formatSignedTokenDeltaPlain(
+                          delta.deltaAtoms,
+                          delta.tokenId,
+                          metadata: meta,
+                          isNftContext: isNftContext,
+                        );
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Flexible(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    rowLabel,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: LotusTokens.darkInkSecondary,
+                                      fontSize: LotusTokens.fontSizeSm,
+                                    ),
+                                  ),
+                                  if (showShortIdSubtitle)
+                                    Text(
+                                      shortId,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: LotusTokens.darkInkMuted,
+                                        fontSize: LotusTokens.fontSizeXs,
+                                        fontFamily: 'monospace',
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: LotusTokens.space2),
+                            Flexible(
+                              child: Text(
+                                deltaText,
+                                textAlign: TextAlign.end,
+                                style: TextStyle(
+                                  color: delta.deltaAtoms.isNegative
+                                      ? LotusTokens.darkSemanticWarningText
+                                      : LotusTokens.darkSemanticSuccessText,
+                                  fontSize: LotusTokens.fontSizeSm,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
+                  for (final term in summary.terms) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            term.label,
+                            style: TextStyle(
+                              color: term.warning
+                                  ? LotusTokens.darkSemanticWarningText
+                                  : LotusTokens.darkInkSecondary,
+                              fontSize: LotusTokens.fontSizeSm,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: LotusTokens.space2),
+                        Flexible(
+                          child: Text(
+                            term.value,
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              color: term.warning
+                                  ? LotusTokens.darkSemanticWarningText
+                                  : LotusTokens.darkInkPrimary,
+                              fontSize: LotusTokens.fontSizeSm,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (summary.contractContinuationAtoms > BigInt.zero) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          summary.mode == 'fund' ||
+                                  summary.contractInputCount == 0
+                              ? 'Locked in contract'
+                              : 'Kept in contract',
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkMuted,
+                            fontSize: LotusTokens.fontSizeXs,
+                          ),
+                        ),
+                        Text(
+                          '${atomsToXpi(summary.contractContinuationAtoms)} XPI',
+                          style: const TextStyle(
+                            color: LotusTokens.darkInkSecondary,
+                            fontSize: LotusTokens.fontSizeXs,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const Divider(
+                    height: LotusTokens.space4,
+                    color: LotusTokens.darkBorderDefault,
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Network fee',
+                        style: TextStyle(
+                          color: LotusTokens.darkInkMuted,
+                          fontSize: LotusTokens.fontSizeXs,
+                        ),
+                      ),
+                      Text(
+                        '${atomsToXpi(summary.feeAtoms)} XPI',
+                        key: const ValueKey('relay-contract-fee'),
+                        style: const TextStyle(
+                          color: LotusTokens.darkInkSecondary,
+                          fontSize: LotusTokens.fontSizeXs,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (summary.memo != null) ...[
+                    const SizedBox(height: LotusTokens.space2),
+                    Text(
+                      'Note from the site: ${summary.memo!}',
+                      style: const TextStyle(
+                        color: LotusTokens.darkInkMuted,
+                        fontSize: LotusTokens.fontSizeXs,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: LotusTokens.space2),
+                  Material(
+                    type: MaterialType.transparency,
+                    child: Theme(
+                      data: Theme.of(
+                        context,
+                      ).copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        key: const ValueKey('relay-contract-details'),
+                        tilePadding: EdgeInsets.zero,
+                        childrenPadding: const EdgeInsets.only(
+                          top: LotusTokens.space1,
+                        ),
+                        dense: true,
+                        title: const Text(
+                          'Details',
+                          style: TextStyle(
+                            color: LotusTokens.darkInkMuted,
+                            fontSize: LotusTokens.fontSizeXs,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text(
+                                'Contract',
+                                style: TextStyle(
+                                  color: LotusTokens.darkInkMuted,
+                                  fontSize: LotusTokens.fontSizeXs,
+                                ),
+                              ),
+                              Flexible(
+                                child: Text(
+                                  summary.resolvedContractDetailLabel,
+                                  key: const ValueKey('relay-contract-action'),
+                                  textAlign: TextAlign.end,
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkInkSecondary,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (summary.contractRoot.isNotEmpty) ...[
+                            const SizedBox(height: LotusTokens.space1),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Branch root',
+                                  style: TextStyle(
+                                    color: LotusTokens.darkInkMuted,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                  ),
+                                ),
+                                Text(
+                                  shortTokenIdLabel(summary.contractRoot),
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkInkSecondary,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          for (final delta in summary.tokenDeltas) ...[
+                            const SizedBox(height: LotusTokens.space1),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Token ID',
+                                  style: TextStyle(
+                                    color: LotusTokens.darkInkMuted,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                  ),
+                                ),
+                                Text(
+                                  shortTokenIdLabel(delta.tokenId),
+                                  style: const TextStyle(
+                                    color: LotusTokens.darkInkSecondary,
+                                    fontSize: LotusTokens.fontSizeXs,
+                                    fontFamily: 'monospace',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: LotusTokens.space5),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    key: const ValueKey('relay-contract-deny'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: LotusTokens.darkInkSecondary,
+                      side: const BorderSide(
+                        color: LotusTokens.darkBorderStrong,
+                      ),
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onDecision(false);
+                    },
+                    child: const Text('Deny'),
+                  ),
+                ),
+                const SizedBox(width: LotusTokens.space3),
+                Expanded(
+                  child: ElevatedButton(
+                    key: const ValueKey('relay-contract-approve'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: LotusTokens.darkAccentPrimary,
+                      foregroundColor: LotusTokens.darkInkOnAccent,
+                      shape: const StadiumBorder(),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      onDecision(true);
+                    },
+                    child: const Text(
+                      'Approve',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Presents [RelayContractCallApprovalSheet] in a modal bottom sheet and
+/// returns `true` only if the user explicitly approves.
+Future<bool> showRelayContractCallApprovalSheet(
+  BuildContext context,
+  ActiveRelaySession session,
+  RelayContractCallSummary summary,
+) async {
+  final decision = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: LotusTokens.darkSurfaceElevated,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(LotusTokens.radiusXl),
+      ),
+    ),
+    builder: (sheetContext) => RelayContractCallApprovalSheet(
+      session: session,
+      summary: summary,
+      onDecision: (approved) => Navigator.of(sheetContext).pop(approved),
+    ),
+  );
+  return decision == true;
 }

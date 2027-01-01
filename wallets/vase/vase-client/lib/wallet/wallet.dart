@@ -22,6 +22,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'keys.dart';
 import 'pinned_chronik_socket.dart';
+import 'recovery_material.dart';
 
 class WalletBalance {
   BigInt? balance;
@@ -146,11 +147,29 @@ class _Pending {
 }
 
 class _PaymentReservation {
-  const _PaymentReservation(this.inputs, {required this.accepted});
+  const _PaymentReservation(this.inputs, {required this.accepted, this.wire});
 
   // A TxID-only entry from the earlier journal has no stored inputs.
   final Set<String>? inputs;
   final bool accepted;
+
+  /// The signed bytes, to ask the node again. Entries from before have none.
+  final String? wire;
+}
+
+/// The two keys that a site pays: the sign-in key of the user for that site as
+/// `HolderWallet`, and its keyhash. Slow (seed stretching), so in an isolate.
+List<Uint8List> _siteSecrets((String, String, List<String>) wallet) {
+  final (seed, password, origins) = wallet;
+  final seedBytes = walletSeedBytes(seed, password);
+  try {
+    return [
+      for (final origin in origins)
+        deriveSlip13AuthKey(seedBytes, origin).secret,
+    ];
+  } finally {
+    seedBytes.fillRange(0, seedBytes.length, 0);
+  }
 }
 
 Uint8List _secureAux() {
@@ -242,6 +261,11 @@ class Wallet {
   Map<String, _PaymentReservation> _reservations = {};
   final Map<String, _Pending> _locatedPayments = {};
   bool _reservationsLoaded = false;
+
+  /// The sites the user signed in to. They pay refunds and proceeds to the
+  /// sign-in key, so its coins belong to the balance.
+  List<String>? _sites;
+  final Map<String, V2KeyPair> _siteKeys = {};
   Future<void>? _stateQueue;
   bool _sending = false;
 
@@ -263,6 +287,54 @@ class Wallet {
   String get _paymentCodeNotificationKey =>
       'vase_lotus_payment_code_notifications_1:$_storageScope:'
       '${keys.receiveKey.address.encode()}';
+
+  String get _sitesKey =>
+      'vase_lotus_sites_1:$_storageScope:${keys.receiveKey.address.encode()}';
+
+  Future<void> _loadSites() async {
+    if (_sites != null) return;
+    final stored = await _paymentStorage?.read(key: _sitesKey);
+    await _useSites(
+      stored == null ? const [] : (jsonDecode(stored) as List).cast<String>(),
+    );
+  }
+
+  Future<void> _useSites(List<String> origins) async {
+    final seed = keys.seed;
+    final added = origins.skip(_sites?.length ?? 0).toList();
+    if (added.isNotEmpty && seed != null) {
+      for (final secret in await compute(_siteSecrets, (
+        seed,
+        keys.password ?? '',
+        added,
+      ))) {
+        final key = V2KeyPair.fromSecret(secret);
+        secret.fillRange(0, secret.length, 0);
+        for (final spendKey in [key, key.holder()]) {
+          final root = spendKey.branchRootFor(keys.commitments);
+          _siteKeys[HEX.encode(root)] = spendKey;
+          if (_socket case final socket?) {
+            socket.send(_requireChronik().branchSubscription(root));
+          }
+        }
+      }
+    }
+    _sites = origins;
+  }
+
+  /// Counts the coins that [origin] pays to the user's sign-in key from now on,
+  /// also after a restart. [origin] must be verified.
+  Future<void> watchSite(String origin) async {
+    if (keys.seed == null) return;
+    await _withWalletState(() async {
+      await _loadSites();
+      final sites = _sites!;
+      if (sites.contains(origin)) return;
+      final next = [...sites, origin];
+      await _paymentStorage?.write(key: _sitesKey, value: jsonEncode(next));
+      await _useSites(next);
+    });
+  }
 
   Future<List<String>> _loadPaymentCodeNotifications() async {
     final stored = await _paymentStorage?.read(
@@ -350,6 +422,7 @@ class Wallet {
           parsed[entry.key] = _PaymentReservation(
             parts == null ? null : (parts as List).cast<String>().toSet(),
             accepted: accepted,
+            wire: data['wire'] as String?,
           );
         }
         _reservations = parsed;
@@ -367,6 +440,7 @@ class Wallet {
           (txid, reservation) => MapEntry(txid, {
             'accepted': reservation.accepted,
             'inputs': reservation.inputs?.toList(),
+            'wire': ?reservation.wire,
           }),
         ),
       }),
@@ -495,6 +569,9 @@ class Wallet {
       key.destroy();
     }
     _paymentCodeSpendKeys.clear();
+    for (final key in _siteKeys.values) {
+      key.destroy();
+    }
     keys.paymentCodeKeys?.destroy();
     if (!_txStatusController.isClosed) {
       await _txStatusController.close();
@@ -548,7 +625,11 @@ class Wallet {
         await client.verifyIdentity();
         if (_closed) return;
       }
-      for (final root in keys.branchRoots) {
+      await _withWalletState(_loadSites);
+      for (final root in [
+        ...keys.branchRoots,
+        for (final root in _siteKeys.keys) HEX.decode(root),
+      ]) {
         socket.send(client.branchSubscription(root));
       }
       if (keys.paymentCodeKeys != null) {
@@ -721,10 +802,16 @@ class Wallet {
 
   Future<void> _updateUtxosChronik() async {
     final chronik = _requireChronik();
+    // All of it belongs to one view, so a new block starts all of it again.
+    await chronik.acrossBlocks(() => _readUtxosChronik(chronik));
+  }
+
+  Future<void> _readUtxosChronik(ChronikV2Client chronik) async {
     if (!chronik.isPublic && chronik.regtestProfile == null) {
       await chronik.verifyIdentity();
     }
     await _loadReservations();
+    await _loadSites();
     final paymentKeys = keys.paymentCodeKeys;
     LotusPaymentCodeRecovery? paymentRecovery;
     final recoveredSpendKeys = <String, V2KeyPair>{};
@@ -776,10 +863,11 @@ class Wallet {
       }
       final roots = [
         ...keys.branchRoots,
+        for (final root in _siteKeys.keys) HEX.decode(root),
         for (final root in recoveredSpendKeys.keys) HEX.decode(root),
       ];
       final page = paymentRecovery == null
-          ? await chronik.branchUtxos(roots)
+          ? await chronik.branchUtxos(roots, maxRestarts: 0)
           : await chronik.branchUtxosAtSnapshot(
               roots,
               snapshotToken: paymentRecovery.snapshotToken,
@@ -805,7 +893,15 @@ class Wallet {
         } on ChronikV2Exception catch (error) {
           if (error.statusCode != 404 || entry.value.inputs == null) rethrow;
           // Missing is ambiguous. Keep durable inputs reserved without exposing
-          // change until the node positively reports the transaction again.
+          // change until the node positively reports the transaction again, or
+          // until it can never be mined.
+          if (await _isLost(chronik, entry.key, entry.value, {
+            ...next.keys,
+            ...nextIndexedPending.keys,
+          })) {
+            nextReservations.remove(entry.key);
+            _txHistory.remove(entry.key);
+          }
           continue;
         }
         final pending = _pendingFromIndex(
@@ -908,6 +1004,34 @@ class Wallet {
     }
   }
 
+  /// A payment that the index does not know: sends its bytes again. It is lost
+  /// if the node refuses them, for example because it spends the change of a bid
+  /// and a higher bid was mined instead. A payment without stored bytes is lost
+  /// when one of its coins is no longer [unspent].
+  Future<bool> _isLost(
+    ChronikV2Client chronik,
+    String txid,
+    _PaymentReservation payment,
+    Set<String> unspent,
+  ) async {
+    final wire = payment.wire;
+    if (wire == null) {
+      return payment.accepted && !unspent.containsAll(payment.inputs!);
+    }
+    try {
+      await chronik.broadcastUntilKnown(
+        Uint8List.fromList(HEX.decode(wire)),
+        Uint8List.fromList(HEX.decode(txid)),
+        attempts: 1,
+      );
+      return false;
+    } on ChronikV2Exception {
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   V2SpendableCoin? _ownedOutput(
     V2ChronikUtxo output,
     Map<String, V2KeyPair> paymentCodeSpendKeys,
@@ -934,7 +1058,8 @@ class Wallet {
     Map<String, V2KeyPair> paymentCodeSpendKeys,
   ) {
     final regular = keys.byBranchRoot(root);
-    return regular?.key ?? paymentCodeSpendKeys[HEX.encode(root)];
+    final hex = HEX.encode(root);
+    return regular?.key ?? _siteKeys[hex] ?? paymentCodeSpendKeys[hex];
   }
 
   /// Coins to consider for a payment. Selection checks coinbase maturity.
@@ -1267,7 +1392,19 @@ class Wallet {
     if (uncertain == null) return null;
     try {
       final txid = HEX.decode(uncertain.key);
-      final transaction = await client.tx(txid);
+      V2ChronikTx transaction;
+      try {
+        transaction = await client.tx(txid);
+      } on ChronikV2Exception catch (error) {
+        if (error.statusCode != 404) rethrow;
+        // The payment may never have arrived. This sends it again.
+        if (await _isLost(client, uncertain.key, uncertain.value, const {})) {
+          await _saveReservations({..._reservations}..remove(uncertain.key));
+          refreshBalanceLocal();
+          return null;
+        }
+        transaction = await client.tx(txid);
+      }
       final pending = _pendingFromIndex(transaction);
       final inputs = uncertain.value.inputs;
       if (inputs != null && !setEquals(inputs, pending.spent)) {
@@ -1282,7 +1419,11 @@ class Wallet {
       // even when Chronik has only indexed it in the mempool.
       await _saveReservations({
         ..._reservations,
-        uncertain.key: _PaymentReservation(pending.spent, accepted: true),
+        uncertain.key: _PaymentReservation(
+          pending.spent,
+          accepted: true,
+          wire: uncertain.value.wire,
+        ),
       });
       refreshBalanceLocal();
       return receiptTransactionId(txid);
@@ -1291,7 +1432,8 @@ class Wallet {
     }
   }
 
-  /// Looks up an earlier payment without constructing or broadcasting one.
+  /// Looks up an earlier payment, and sends its bytes again if the node does not
+  /// have it. Never makes another payment.
   Future<String?> checkPendingPayment() async {
     if (_sending || _closed) throw const PendingPaymentException();
     _sending = true;
@@ -1469,9 +1611,10 @@ class Wallet {
         final spent = {
           for (final coin in built.spent) _key(coin.txid, coin.outIndex),
         };
+        final wire = HEX.encode(built.wire);
         await _saveReservations({
           ..._reservations,
-          txidHex: _PaymentReservation(spent, accepted: false),
+          txidHex: _PaymentReservation(spent, accepted: false, wire: wire),
         });
         try {
           await client.broadcastVerified(built.wire, built.txid);
@@ -1479,9 +1622,7 @@ class Wallet {
           // The node's explicit pre-acceptance rejection is the only response
           // that permits a new attempt. Ambiguous or already-known responses
           // must reconcile before an unrelated send can proceed.
-          if (error.statusCode == 400 &&
-              error.message != 'Invalid error response' &&
-              !error.message.toLowerCase().contains('already')) {
+          if (error.isRefusal) {
             await _saveReservations({..._reservations}..remove(txidHex));
             refreshBalanceLocal();
             rethrow;
@@ -1534,7 +1675,7 @@ class Wallet {
         try {
           await _saveReservations({
             ..._reservations,
-            txidHex: _PaymentReservation(spent, accepted: true),
+            txidHex: _PaymentReservation(spent, accepted: true, wire: wire),
           });
         } catch (_) {
           // The prepared reservation has not been removed. Reconcile the

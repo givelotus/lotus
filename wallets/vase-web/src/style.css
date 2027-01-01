@@ -41,7 +41,9 @@ html, body {
 .missing-file { position: sticky; top: 0; z-index: 100; padding: 0.75rem 1.25rem; background: var(--bg-canvas); border-bottom: 1px solid var(--accent-soft); }
 .wallet-startup a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent-soft); }
 
-.scan-home, .panel { min-height: 100vh; min-height: 100svh; }
+/* The notices above the wallet (`notices` in WalletAccess.vue) report their height here,
+   so the wallet under it fills what is left of the viewport and no more. */
+.scan-home, .panel { min-height: 100vh; min-height: calc(100svh - var(--vase-notice-block, 0px)); }
 .scan-home {
   background: var(--bg-canvas);
   display: grid;

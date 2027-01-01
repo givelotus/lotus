@@ -791,3 +791,36 @@ test('WalletStateBundle round-trips encrypted walletName extension field and loc
   await applyVasePairingBundleData(checkpoint, seed, { ...parsedUnnamed, replaceWallet: true }, storage);
   assert.equal(getStoredWalletName(checkpoint, storage), '');
 });
+
+test('A3a: the copy of the wallet always has a claimed swap whose own lock nobody took', () => {
+  const checkpoint = 'ab'.repeat(32);
+  const txNotes = Array.from({ length: 1_000 }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 }));
+  const swap = { swapId: 'swap_1', foreignChain: 'bitcoin', state: 'claimed', ownLockLeft: true, createdAtMs: 1, lockTxid: 'cd'.repeat(32) };
+  const copy = parseVaseStateBundleBytes(buildVaseStateBundleBytes({ checkpoint, pendingSwaps: [swap], txNotes }), checkpoint);
+  assert.deepEqual(copy.pendingSwaps, [swap], 'A3a copy: another device of the user does not know the lock, and cannot take the coins back');
+});
+
+test('the copy of the wallet always has the swaps with locked money, and then the newest notes', () => {
+  const checkpoint = 'ab'.repeat(32);
+  const coins = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${i.toString(16).padStart(64, '0')}:0`, '5000']));
+  const swap = (i, n) => ({ swapId: `swap_${i}`, foreignChain: 'bitcoin', state: 'responder_locked', createdAtMs: i, lockInputs: coins(n) });
+  const note = (i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 });
+  const copyOf = (pendingSwaps, notes) => parseVaseStateBundleBytes(
+    buildVaseStateBundleBytes({ checkpoint, pendingSwaps, txNotes: Array.from({ length: notes }, (_, i) => note(i)) }), checkpoint);
+  const ids = (copy) => copy.pendingSwaps.map((row) => row.swapId).sort();
+
+  for (const notes of [700, 760, 786, 800, 1_000]) {
+    const copy = copyOf([swap(1, 1), swap(2, 300)], notes);
+    assert.deepEqual(ids(copy), ['swap_1', 'swap_2'], `${notes} notes: a swap with locked money is missing in the copy`);
+    assert.equal(Object.keys(copy.pendingSwaps.find((row) => row.swapId === 'swap_2').lockInputs).length, 300);
+    assert.ok(copy.txNotes.length > 600, `${copy.txNotes.length} notes are in the copy`);
+    assert.ok(copy.txNotes.some((row) => row.txid === note(notes - 1).txid), 'the newest note is in the copy');
+  }
+  // The coins of the locks alone are too long: then the swaps go without them.
+  const many = copyOf(Array.from({ length: 20 }, (_, i) => swap(i, 256)), 100);
+  assert.equal(many.pendingSwaps.length, 20, 'every swap with locked money is in the copy');
+  assert.equal(many.txNotes.length, 100);
+  // A long finished swap never takes the place of a shorter one.
+  const done = copyOf([{ ...swap(3, 4_000), state: 'claimed' }, { ...swap(1, 1), state: 'claimed' }], 0);
+  assert.deepEqual(ids(done), ['swap_1']);
+});

@@ -1,5 +1,5 @@
 import { DEFAULT_NODE_HASH_ORDER, nativeAddress, rootAddress, type NodeHashOrder } from './address-codec.js';
-import { decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
+import { anySignal, decimal, hash, object, pendingStatus, PinnedView, type Client, type Json, type ObjectValue } from './client.js';
 import { copyableWrap, link, node } from './records.js';
 import { nativeTickerForHrp } from './network-base.js';
 import type { WatchEvents, WatchStatus } from './watch-events.js';
@@ -188,7 +188,7 @@ function recordPending(transactions: Map<string, WatchStatus>, record: ObjectVal
 }
 
 export async function observeAddress(client: Client, scope: string, root: string, signal: AbortSignal): Promise<Check> {
-  const view = new PinnedView(client, AbortSignal.any([signal, AbortSignal.timeout(12_000)]));
+  const view = new PinnedView(client, anySignal([signal, AbortSignal.timeout(12_000)]));
   const result: AddressActivity = {
     received: null, spent: null, pendingReceives: new Map(), pendingSpends: new Map(),
   };

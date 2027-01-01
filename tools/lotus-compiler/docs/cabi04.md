@@ -121,7 +121,9 @@ and a positive fixed quote-per-unit price. Offered and quote assets must differ;
 buyer/seller policy roots must differ from the order code root. Exactly three
 output roles exist: unchanged-policy remainder with inventory minus sold, an
 exclusive buyer output containing exactly sold units, and an exclusive seller
-output containing exactly sold × price quote units. Additional outputs reject in
+output containing exactly sold × price quote units. For an order at input `i` the seller output
+is output `2i` or `2i + 1`: elsewhere it could be the seller's own money, paid out by another
+contract in the transaction. Additional outputs reject in
 this narrow example; a more general wallet transaction needs explicit change roles.
 A full fill is intentionally a separate termination method not implemented here.
 

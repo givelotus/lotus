@@ -1,0 +1,983 @@
+{
+  "schema": "lotus-browser-connect-contract-approval-templates/1",
+  "description": "Audited parameterized P03 bytecode templates for verified plain-English contract approval headlines across TypeScript (@givelotus/browser-connect) and Dart (lotus_dart).",
+  "templates": [
+    {
+      "id": "indexed-limit-order-v1",
+      "kind": "indexed_limit_order",
+      "contract": "IndexedLimitOrder",
+      "source": "std/defi/indexed-limit-order",
+      "sourceSha256": "d46accdf39221c4ba168d26803b3c0a8526334d72d0ac5c2b100e0cfa17f9948",
+      "constructor": [
+        {
+          "name": "maker",
+          "type": "PublicKey"
+        },
+        {
+          "name": "maker_payout",
+          "type": "ContractRootHash"
+        },
+        {
+          "name": "quote_token",
+          "type": "TokenId"
+        },
+        {
+          "name": "quote_rules",
+          "type": "BranchRoot"
+        },
+        {
+          "name": "price_num",
+          "type": "Int"
+        },
+        {
+          "name": "price_den",
+          "type": "Int"
+        },
+        {
+          "name": "min_fill",
+          "type": "Amount"
+        }
+      ],
+      "methods": [
+        {
+          "name": "fill",
+          "scriptHex": "100500000000000000000000000000000000aa65100600000000000000000000000000000000aa654f7d00aa654f7d1007000000000000000000000000000000ac654f7dd0d6ab65d0d6507d9f7a00ab9c617a1007000000000000000000000000000000ac634e64654f7d4fd0a0924e7d4fd0a04e9e924f7de2200303030303030303030303030303030303030303030303030303030303030303924f7de051a14fa2009220040404040404040404040404040404040404040404040404040404040404040400008a880010200000000000000000000000000000008a91614f7de34e924f7de54e924f7d200202020202020202020202020202020202020202020202020202020202020202e965634f7de34f924f7d00e4200404040404040404040404040404040404040404040404040404040404040404924f7d4ee4200202020202020202020202020202020202020202020202020202020202020202924f7d200404040404040404040404040404040404040404040404040404040404040404e8654f7d200202020202020202020202020202020202020202020202020202020202020202e865644f7de11006000000000000000000000000000000a0517d1005000000000000000000000000000000a0ac657a00aa614e7de2d0d7924e7de14e7d924e7de051a14fa200924e7df2ea656364797979794e",
+          "templateSlots": [
+            {
+              "name": "price_num",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "price_den",
+              "type": "Int",
+              "byteStart": 20,
+              "byteEnd": 37
+            },
+            {
+              "name": "min_fill",
+              "type": "Amount",
+              "byteStart": 47,
+              "byteEnd": 64
+            },
+            {
+              "name": "min_fill",
+              "type": "Amount",
+              "byteStart": 83,
+              "byteEnd": 100
+            },
+            {
+              "name": "quote_token",
+              "type": "TokenId",
+              "byteStart": 122,
+              "byteEnd": 155
+            },
+            {
+              "name": "quote_rules",
+              "type": "BranchRoot",
+              "byteStart": 165,
+              "byteEnd": 198
+            },
+            {
+              "name": "maker_payout",
+              "type": "ContractRootHash",
+              "byteStart": 235,
+              "byteEnd": 268
+            },
+            {
+              "name": "quote_rules",
+              "type": "BranchRoot",
+              "byteStart": 280,
+              "byteEnd": 313
+            },
+            {
+              "name": "maker_payout",
+              "type": "ContractRootHash",
+              "byteStart": 318,
+              "byteEnd": 351
+            },
+            {
+              "name": "quote_rules",
+              "type": "BranchRoot",
+              "byteStart": 354,
+              "byteEnd": 387
+            },
+            {
+              "name": "maker_payout",
+              "type": "ContractRootHash",
+              "byteStart": 391,
+              "byteEnd": 424
+            },
+            {
+              "name": "price_den",
+              "type": "Int",
+              "byteStart": 430,
+              "byteEnd": 447
+            },
+            {
+              "name": "price_num",
+              "type": "Int",
+              "byteStart": 450,
+              "byteEnd": 467
+            }
+          ]
+        },
+        {
+          "name": "cancel",
+          "scriptHex": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e",
+          "templateSlots": [
+            {
+              "name": "maker",
+              "type": "PublicKey",
+              "byteStart": 0,
+              "byteEnd": 33
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nft-auction-lc2-v1",
+      "kind": "nft_auction_lc2",
+      "contract": "NftAuctionLc2",
+      "source": "covenants/profile-b/nft-auction-lc2.lotus",
+      "sourceSha256": "ddbe40dd2796c1669777f69680a62d7515c140bdbe536f21028ab9d4e26c57fb",
+      "constructor": [
+        {
+          "name": "seller_pubkey",
+          "type": "PublicKey"
+        },
+        {
+          "name": "seller_payout",
+          "type": "ContractRootHash"
+        },
+        {
+          "name": "nft_token",
+          "type": "TokenId"
+        },
+        {
+          "name": "nft_rules",
+          "type": "BranchRoot"
+        },
+        {
+          "name": "auction_kind",
+          "type": "Int"
+        },
+        {
+          "name": "start_price",
+          "type": "Amount"
+        },
+        {
+          "name": "reserve_price",
+          "type": "Amount"
+        },
+        {
+          "name": "min_increment",
+          "type": "Amount"
+        },
+        {
+          "name": "start_time",
+          "type": "Int"
+        },
+        {
+          "name": "end_time",
+          "type": "Int"
+        },
+        {
+          "name": "settle_delay",
+          "type": "Int"
+        }
+      ],
+      "methods": [
+        {
+          "name": "bid",
+          "scriptHex": "10050000000000000000000000000000000092d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab65100700000000000000000000000000000000aa65100800000000000000000000000000000000aa65100a0000000000000000000000000000001009000000000000000000000000000000aa65100b0000000000000000000000000000004eac65100b00000000000000000000000000000010ffff0000000000000000000000000000ab654f1009000000000000000000000000000000f37a8c7b1020000000000000000000000000000000927a00008a880010200000000000000000000000000000008a919c657af2919c657a200404040404040404040404040404040404040404040404040404040404040404919c65507d00ac6500c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a517d00ab61d0ee00008a880010200000000000000000000000000000008a927a4e924f7d1007000000000000000000000000000000ac6563d0ee527d5d8a527d4fc3927a4f924f7d1007000000000000000000000000000000ac654f7d527d10080000000000000000000000000000009eac654ed14ea74ed700008a880010200000000000000000000000000000008a924ed6527d924ef2dd654fe200008a880010200000000000000000000000000000008a924fe1527d924fe051a14fa200924f517de965644f7d5d8a4f7d4fc300e22003030303030303030303030303030303030303030303030303030303030303039200e14eac6500e14eab6500f2ea6500ef4e7d9210290000000000000000000000000000004e8a4e558a8800528a4e4f8a884e7d200303030303030303030303030303030303030303030303030303030303030303884e7d517d88887a4eeb4e4e7e794e7e794e7e79654ee200008a880010200000000000000000000000000000008a924ee1517d924ee051a14fa200924ef2e9654eef00008a880010200000000000000000000000000000008a927979797979794e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 22,
+              "byteEnd": 55
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 83,
+              "byteEnd": 116
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 127,
+              "byteEnd": 144
+            },
+            {
+              "name": "min_increment",
+              "type": "Amount",
+              "byteStart": 147,
+              "byteEnd": 164
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 167,
+              "byteEnd": 184
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 184,
+              "byteEnd": 201
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 203,
+              "byteEnd": 220
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 223,
+              "byteEnd": 240
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 260,
+              "byteEnd": 277
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 332,
+              "byteEnd": 365
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 437,
+              "byteEnd": 454
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 473,
+              "byteEnd": 490
+            },
+            {
+              "name": "min_increment",
+              "type": "Amount",
+              "byteStart": 496,
+              "byteEnd": 513
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 610,
+              "byteEnd": 643
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 695,
+              "byteEnd": 728
+            }
+          ]
+        },
+        {
+          "name": "dutch_buy",
+          "scriptHex": "10050000000000000000000000000000004e92d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab65100700000000000000000000000000000000aa6510060000000000000000000000000000001007000000000000000000000000000000ac65100a0000000000000000000000000000001009000000000000000000000000000000aa657a00008a880010200000000000000000000000000000008a919c657af2919c657a200404040404040404040404040404040404040404040404040404040404040404919c65d0ee00008a880010200000000000000000000000000000008a9200c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4e924f507df34f7d1009000000000000000000000000000000ac65100a00000000000000000000000000000010090000000000000000000000000000009f507d10090000000000000000000000000000009f4e7dad100600000000000000000000000000000010070000000000000000000000000000009f00e22003030303030303030303030303030303030303030303030303030303030303039200e051a14fa2009220040404040404040404040404040404040404040404040404040404040404040400008a880010200000000000000000000000000000008a916100527de9656300e34f920000e420040404040404040404040404040404040404040404040404040404040404040492004ee4527d9200200404040404040404040404040404040404040404040404040404040404040404e86500527de8656400e14eac6500e14eab654ee200008a880010200000000000000000000000000000008a924ee051a14fa200924e200202020202020202020202020202020202020202020202020202020202020202e9654ee17a1007000000000000000000000000000000ac657a1006000000000000000000000000000000a96110060000000000000000000000000000004e7d9f517da04f7d517da0ab656364797979797979794e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 22,
+              "byteEnd": 55
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 83,
+              "byteEnd": 116
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 127,
+              "byteEnd": 144
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 147,
+              "byteEnd": 164
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 164,
+              "byteEnd": 181
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 183,
+              "byteEnd": 200
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 200,
+              "byteEnd": 217
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 252,
+              "byteEnd": 285
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 351,
+              "byteEnd": 368
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 370,
+              "byteEnd": 387
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 387,
+              "byteEnd": 404
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 407,
+              "byteEnd": 424
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 428,
+              "byteEnd": 445
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 445,
+              "byteEnd": 462
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 465,
+              "byteEnd": 498
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 507,
+              "byteEnd": 540
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 578,
+              "byteEnd": 611
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 619,
+              "byteEnd": 652
+            },
+            {
+              "name": "seller_payout",
+              "type": "ContractRootHash",
+              "byteStart": 705,
+              "byteEnd": 738
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 743,
+              "byteEnd": 760
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 763,
+              "byteEnd": 780
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 782,
+              "byteEnd": 799
+            }
+          ]
+        },
+        {
+          "name": "settle",
+          "scriptHex": "10050000000000000000000000000000000092100b0000000000000000000000000000004eac65100b00000000000000000000000000000010ffff0000000000000000000000000000ab65d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab654e7d00aa65d0ee4f7d5d8a4f7d4fc3924f100a000000000000000000000000000000f34f100b000000000000000000000000000000f400c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4f924ed14ea74ed700008a880010200000000000000000000000000000008a924ed6507d924ef2dd6500e22003030303030303030303030303030303030303030303030303030303030303039200e051a14fa2009220040404040404040404040404040404040404040404040404040404040404040400008a880010200000000000000000000000000000008a9161004f7de9656300e34f920000e420040404040404040404040404040404040404040404040404040404040404040492004ee44f7d9200200404040404040404040404040404040404040404040404040404040404040404e865004f7de8656400e14eac6500e14eab654ee200008a880010200000000000000000000000000000008a924ee1507d924ee051a14fa200924e200202020202020202020202020202020202020202020202020202020202020202e9657979794e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 19,
+              "byteEnd": 36
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 39,
+              "byteEnd": 56
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 78,
+              "byteEnd": 111
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 139,
+              "byteEnd": 172
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 200,
+              "byteEnd": 217
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 219,
+              "byteEnd": 236
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 309,
+              "byteEnd": 342
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 351,
+              "byteEnd": 384
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 422,
+              "byteEnd": 455
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 463,
+              "byteEnd": 496
+            },
+            {
+              "name": "seller_payout",
+              "type": "ContractRootHash",
+              "byteStart": 554,
+              "byteEnd": 587
+            }
+          ]
+        },
+        {
+          "name": "cancel",
+          "scriptHex": "d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab65d0ee00008a880010200000000000000000000000000000008a9200c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4e924e7d2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc79794e",
+          "templateSlots": [
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 3,
+              "byteEnd": 36
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 64,
+              "byteEnd": 97
+            },
+            {
+              "name": "seller_pubkey",
+              "type": "PublicKey",
+              "byteStart": 167,
+              "byteEnd": 200
+            }
+          ]
+        },
+        {
+          "name": "release_bid",
+          "scriptHex": "10050000000000000000000000000000000092d000919c65d0d700008a880010200000000000000000000000000000008a9200d14ea700d72003030303030303030303030303030303030303030303030303030303030303039200f2dd6500d2d0d29200d300924e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 56,
+              "byteEnd": 89
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "nft-auction-lc2-v2-a2",
+      "kind": "nft_auction_lc2",
+      "contract": "NftAuctionLc2",
+      "source": "covenants/profile-b/nft-auction-lc2.lotus#a2-strict-payout",
+      "sourceSha256": "d5ee8b179e79995c2b66b48e2e4efad52aeaa74834a015dd91d744f6520d9390",
+      "constructor": [
+        {
+          "name": "seller_pubkey",
+          "type": "PublicKey"
+        },
+        {
+          "name": "seller_payout",
+          "type": "ContractRootHash"
+        },
+        {
+          "name": "nft_token",
+          "type": "TokenId"
+        },
+        {
+          "name": "nft_rules",
+          "type": "BranchRoot"
+        },
+        {
+          "name": "auction_kind",
+          "type": "Int"
+        },
+        {
+          "name": "start_price",
+          "type": "Amount"
+        },
+        {
+          "name": "reserve_price",
+          "type": "Amount"
+        },
+        {
+          "name": "min_increment",
+          "type": "Amount"
+        },
+        {
+          "name": "start_time",
+          "type": "Int"
+        },
+        {
+          "name": "end_time",
+          "type": "Int"
+        },
+        {
+          "name": "settle_delay",
+          "type": "Int"
+        }
+      ],
+      "methods": [
+        {
+          "name": "bid",
+          "scriptHex": "10050000000000000000000000000000000092d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab65100700000000000000000000000000000000aa65100800000000000000000000000000000000aa65100a0000000000000000000000000000001009000000000000000000000000000000aa65100b0000000000000000000000000000004eac65100b00000000000000000000000000000010ffff0000000000000000000000000000ab654f1009000000000000000000000000000000f37a8c7b1020000000000000000000000000000000927a00008a880010200000000000000000000000000000008a919c657af2919c657a200404040404040404040404040404040404040404040404040404040404040404919c65507d00ac6500c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a517d00ab61d0ee00008a880010200000000000000000000000000000008a927a4e924f7d1007000000000000000000000000000000ac6563d0ee527d5d8a527d4fc3927a4f924f7d1007000000000000000000000000000000ac654f7d527d10080000000000000000000000000000009eac654ed14ea74ed700008a880010200000000000000000000000000000008a924ed6527d924ef2dd654fe200008a880010200000000000000000000000000000008a924fe1527d924fe051a14fa200924fe34e924fe54e924f517de965644f7d5d8a4f7d4fc300e22003030303030303030303030303030303030303030303030303030303030303039200e14eac6500e14eab6500f2ea6500ef4e7d9210290000000000000000000000000000004e8a4e558a8800528a4e4f8a884e7d200303030303030303030303030303030303030303030303030303030303030303884e7d517d88887a4eeb4e4e7e794e7e794e7e79654ee200008a880010200000000000000000000000000000008a924ee1517d924ee051a14fa200924ef2e9654eef00008a880010200000000000000000000000000000008a927979797979794e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 22,
+              "byteEnd": 55
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 83,
+              "byteEnd": 116
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 127,
+              "byteEnd": 144
+            },
+            {
+              "name": "min_increment",
+              "type": "Amount",
+              "byteStart": 147,
+              "byteEnd": 164
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 167,
+              "byteEnd": 184
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 184,
+              "byteEnd": 201
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 203,
+              "byteEnd": 220
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 223,
+              "byteEnd": 240
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 260,
+              "byteEnd": 277
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 332,
+              "byteEnd": 365
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 437,
+              "byteEnd": 454
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 473,
+              "byteEnd": 490
+            },
+            {
+              "name": "min_increment",
+              "type": "Amount",
+              "byteStart": 496,
+              "byteEnd": 513
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 618,
+              "byteEnd": 651
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 703,
+              "byteEnd": 736
+            }
+          ]
+        },
+        {
+          "name": "dutch_buy",
+          "scriptHex": "10050000000000000000000000000000004e92d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab65100700000000000000000000000000000000aa6510060000000000000000000000000000001007000000000000000000000000000000ac65100a0000000000000000000000000000001009000000000000000000000000000000aa657a00008a880010200000000000000000000000000000008a919c657af2919c657a200404040404040404040404040404040404040404040404040404040404040404919c65d0ee00008a880010200000000000000000000000000000008a9200c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4e924f507df34f7d1009000000000000000000000000000000ac65100a00000000000000000000000000000010090000000000000000000000000000009f507d10090000000000000000000000000000009f4e7dad100600000000000000000000000000000010070000000000000000000000000000009f00e22003030303030303030303030303030303030303030303030303030303030303039200e051a14fa2009220040404040404040404040404040404040404040404040404040404040404040400008a880010200000000000000000000000000000008a916100e34e9200e54e9200527de9656300e34f920000e420040404040404040404040404040404040404040404040404040404040404040492004ee4527d9200200404040404040404040404040404040404040404040404040404040404040404e86500527de8656400e14eac6500e14eab654ee200008a880010200000000000000000000000000000008a924ee051a14fa200924ee34e924ee54e924e200202020202020202020202020202020202020202020202020202020202020202e9654ee17a1007000000000000000000000000000000ac657a1006000000000000000000000000000000a96110060000000000000000000000000000004e7d9f517da04f7d517da0ab656364797979797979794e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 22,
+              "byteEnd": 55
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 83,
+              "byteEnd": 116
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 127,
+              "byteEnd": 144
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 147,
+              "byteEnd": 164
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 164,
+              "byteEnd": 181
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 183,
+              "byteEnd": 200
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 200,
+              "byteEnd": 217
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 252,
+              "byteEnd": 285
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 351,
+              "byteEnd": 368
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 370,
+              "byteEnd": 387
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 387,
+              "byteEnd": 404
+            },
+            {
+              "name": "start_time",
+              "type": "Int",
+              "byteStart": 407,
+              "byteEnd": 424
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 428,
+              "byteEnd": 445
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 445,
+              "byteEnd": 462
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 465,
+              "byteEnd": 498
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 507,
+              "byteEnd": 540
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 586,
+              "byteEnd": 619
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 627,
+              "byteEnd": 660
+            },
+            {
+              "name": "seller_payout",
+              "type": "ContractRootHash",
+              "byteStart": 721,
+              "byteEnd": 754
+            },
+            {
+              "name": "reserve_price",
+              "type": "Amount",
+              "byteStart": 759,
+              "byteEnd": 776
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 779,
+              "byteEnd": 796
+            },
+            {
+              "name": "start_price",
+              "type": "Amount",
+              "byteStart": 798,
+              "byteEnd": 815
+            }
+          ]
+        },
+        {
+          "name": "settle",
+          "scriptHex": "10050000000000000000000000000000000092100b0000000000000000000000000000004eac65100b00000000000000000000000000000010ffff0000000000000000000000000000ab65d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab654e7d00aa65d0ee4f7d5d8a4f7d4fc3924f100a000000000000000000000000000000f34f100b000000000000000000000000000000f400c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4f924ed14ea74ed700008a880010200000000000000000000000000000008a924ed6507d924ef2dd6500e22003030303030303030303030303030303030303030303030303030303030303039200e051a14fa2009220040404040404040404040404040404040404040404040404040404040404040400008a880010200000000000000000000000000000008a916100e34e9200e54e92004f7de9656300e34f920000e420040404040404040404040404040404040404040404040404040404040404040492004ee44f7d9200200404040404040404040404040404040404040404040404040404040404040404e865004f7de8656400e14eac6500e14eab654ee200008a880010200000000000000000000000000000008a924ee1507d924ee051a14fa200924ee34e924ee54e924e200202020202020202020202020202020202020202020202020202020202020202e9657979794e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 19,
+              "byteEnd": 36
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 39,
+              "byteEnd": 56
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 78,
+              "byteEnd": 111
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 139,
+              "byteEnd": 172
+            },
+            {
+              "name": "end_time",
+              "type": "Int",
+              "byteStart": 200,
+              "byteEnd": 217
+            },
+            {
+              "name": "settle_delay",
+              "type": "Int",
+              "byteStart": 219,
+              "byteEnd": 236
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 309,
+              "byteEnd": 342
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 351,
+              "byteEnd": 384
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 430,
+              "byteEnd": 463
+            },
+            {
+              "name": "nft_rules",
+              "type": "BranchRoot",
+              "byteStart": 471,
+              "byteEnd": 504
+            },
+            {
+              "name": "seller_payout",
+              "type": "ContractRootHash",
+              "byteStart": 570,
+              "byteEnd": 603
+            }
+          ]
+        },
+        {
+          "name": "cancel",
+          "scriptHex": "d0009220030303030303030303030303030303030303030303030303030303030303030300008a880010200000000000000000000000000000008a919c65d0d720030303030303030303030303030303030303030303030303030303030303030392d0d64eac65d0d64eab65d0ee00008a880010200000000000000000000000000000008a9200c9697ad14ea6617af2dd630064614e7d4e9e4f7e794e7e6364796a7a4e924e7d2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc79794e",
+          "templateSlots": [
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 3,
+              "byteEnd": 36
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 64,
+              "byteEnd": 97
+            },
+            {
+              "name": "seller_pubkey",
+              "type": "PublicKey",
+              "byteStart": 167,
+              "byteEnd": 200
+            }
+          ]
+        },
+        {
+          "name": "release_bid",
+          "scriptHex": "10050000000000000000000000000000000092d000919c65d0d700008a880010200000000000000000000000000000008a9200d14ea700d72003030303030303030303030303030303030303030303030303030303030303039200f2dd6500d2d0d29200d300924e",
+          "templateSlots": [
+            {
+              "name": "auction_kind",
+              "type": "Int",
+              "byteStart": 0,
+              "byteEnd": 17
+            },
+            {
+              "name": "nft_token",
+              "type": "TokenId",
+              "byteStart": 56,
+              "byteEnd": 89
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

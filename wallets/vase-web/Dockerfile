@@ -6,7 +6,7 @@ COPY --chmod=0644 wallets/vase-web/package.json wallets/vase-web/package-lock.js
 RUN npm --prefix /app/sdk/typescript/chronik-client ci --omit=dev --ignore-scripts && npm ci --include=dev --ignore-scripts
 
 COPY --chmod=0644 wallets/vase-web/scripts/live-server.mjs wallets/vase-web/scripts/lab-node.mjs wallets/vase-web/scripts/chronik-node.mjs wallets/vase-web/scripts/loopback-node-fetch.mjs wallets/vase-web/scripts/private-node-relay.mjs wallets/vase-web/scripts/shared-account-proxy.mjs wallets/vase-web/scripts/branch-query.mjs wallets/vase-web/scripts/chronik-ws-proxy.mjs ./scripts/
-COPY --chmod=0644 wallets/vase-web/src/connect-check.js wallets/vase-web/src/testnet-review-profile.js wallets/vase-web/src/payment-intent.js wallets/vase-web/src/live-amount.js wallets/vase-web/src/networks.js ./src/
+COPY --chmod=0644 wallets/vase-web/src/connect-check.js wallets/vase-web/src/testnet-review-profile.js wallets/vase-web/src/payment-intent.js wallets/vase-web/src/live-amount.js wallets/vase-web/src/networks.js wallets/vase-web/src/foreign-endpoints.js ./src/
 COPY --chmod=0644 wallets/vase-web/vite.live.config.js ./
 COPY --chmod=0644 wallets/node-pwa/src/lib/xpiaddr.js /app/wallets/node-pwa/src/lib/xpiaddr.js
 COPY --chmod=0644 docs/lotus/network-profiles/v1.json /app/docs/lotus/network-profiles/v1.json

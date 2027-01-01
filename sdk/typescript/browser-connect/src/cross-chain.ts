@@ -195,8 +195,28 @@ export interface HtlcTerms {
   recipientPubkeyHex?: string
   /** Absolute Unix timestamp in seconds (`T_A` or `T_B`, `>= 500_000_000` for CLTV). */
   refundTimeUnix: number
+  /**
+   * For the lock of the initiator: the chain and the refund time (`T_B`) of the lock that the other
+   * side will make. Without them the wallet cannot tell its user until when to claim.
+   */
+  responderChain?: CrossChainNetwork
+  responderRefundTimeUnix?: number
+  /** For the lock of the initiator: the amount of that other lock. Without it the wallet cannot warn that a claim costs more than it brings. */
+  counterpartyAmountAtoms?: string
   /** Optional EVM HTLC contract address or Solana escrow program ID. */
   contractOrProgramAddress?: string
+}
+
+/** The lock of the other side. The wallet derives its address from these terms and looks it up itself. */
+export interface HtlcCounterpartyTerms {
+  chain: CrossChainNetwork
+  hashLockHex: string
+  amountAtoms: string
+  senderPubkeyHex: string
+  recipientPubkeyHex: string
+  refundTimeUnix: number
+  /** `txid:vout` of the lock, if the page knows it. */
+  lockId?: string
 }
 
 /**
@@ -255,6 +275,8 @@ export interface HtlcStatusResult {
   lockId: string
   state: HtlcLockState
   confirmations: number
+  /** For `claimed` and `refunded`: true once the spend is in a block. Until then nobody has the coins. */
+  spendConfirmed: boolean
   txid?: string
   claimTxid?: string
   refundTxid?: string
@@ -291,6 +313,8 @@ export interface HtlcClaimParams {
    * passes the 32-byte preimage it read from the initiator's claim on chain.
    */
   preimageHex?: string
+  /** The lock to claim. The wallet refuses the claim of an initiator without it. */
+  counterparty?: HtlcCounterpartyTerms
   recipientAddress?: string
   broadcast?: boolean
 }
@@ -300,6 +324,15 @@ export interface HtlcRefundParams {
   chain: CrossChainNetwork
   caip2: string
   lockId: string
+  /** The user's own lock, for a wallet that lost its record of the swap. */
+  terms?: {
+    hashLockHex: string
+    amountAtoms: string
+    recipientPubkeyHex: string
+    refundTimeUnix: number
+    /** Omitted for the wallet's own account key. */
+    senderPubkeyHex?: string
+  }
   refundAddress?: string
   broadcast?: boolean
 }
@@ -1553,6 +1586,7 @@ export async function htlcGetStatus(
       typeof result.confirmations === 'number' && Number.isFinite(result.confirmations)
         ? result.confirmations
         : 0,
+    spendConfirmed: result.spendConfirmed === true,
     ...(typeof result.txid === 'string' ? { txid: result.txid } : {}),
     ...(typeof result.claimTxid === 'string' ? { claimTxid: result.claimTxid } : {}),
     ...(typeof result.refundTxid === 'string' ? { refundTxid: result.refundTxid } : {}),

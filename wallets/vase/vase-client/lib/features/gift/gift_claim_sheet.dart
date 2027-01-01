@@ -69,6 +69,11 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
   TwoLayerOuterPayload? _outer;
   GiftSweepResult? _result;
 
+  /// What the coin of the link holds, once it is read. The amount in [_outer]
+  /// is only what the sender typed.
+  BigInt? _checkedAtoms;
+  bool _holdsNoXpi = false;
+
   @override
   void initState() {
     super.initState();
@@ -105,6 +110,7 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
             _outer = outer;
             _loading = false;
           });
+          if (!outer.pinRequired) await _checkCoin(blob, parsed);
         } finally {
           if (ownsClient) client.close();
         }
@@ -119,6 +125,43 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
         _error = redactGiftSecret('$e');
       });
     }
+  }
+
+  /// Reads the coin of a link without a PIN, so that the sheet shows its value.
+  Future<void> _checkCoin(String blob, ParsedShortGiftClaimLink link) async {
+    final wallet = context.read<WalletModel>().wallet;
+    if (wallet == null) return;
+    try {
+      final inner = decryptTwoLayerClaimInner(
+        blob: blob,
+        urlSecretBytes: link.urlSecretBytes,
+      );
+      inner.claimSecretBytes.fillRange(0, inner.claimSecretBytes.length, 0);
+      final (:coin, artifact: _, tipHeight: _) = await findGiftCoin(
+        wallet: wallet,
+        network: inner.network,
+        claimPubkeyHex: inner.claimPubkeyHex,
+        refundPubkeyHex: inner.refundPubkeyHex,
+        refundHeight: inner.refundHeight,
+        txid: inner.txid,
+        vout: inner.vout,
+      );
+      if (mounted) setState(() => _checkedAtoms = coin.output.value);
+    } on GiftHoldsNoXpiException catch (e) {
+      _showNoXpi(e);
+    } catch (_) {
+      // The sheet goes on saying that the amount is not checked, and the claim
+      // reads the coin again.
+    }
+  }
+
+  void _showNoXpi(GiftHoldsNoXpiException e) {
+    if (!mounted) return;
+    setState(() {
+      _claiming = false;
+      _holdsNoXpi = true;
+      _error = e.message;
+    });
   }
 
   Future<void> _claim() async {
@@ -215,6 +258,8 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
           _claiming = false;
         });
       }
+    } on GiftHoldsNoXpiException catch (e) {
+      _showNoXpi(e);
     } on GiftAlreadyClaimedException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -291,6 +336,7 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
         (parsed is ParsedServerlessGiftClaimLink && parsed.pinProtected);
     final senderName = _outer?.senderName ??
         (parsed is ParsedServerlessGiftClaimLink ? parsed.senderName : '');
+    final amountAtoms = _holdsNoXpi ? null : _checkedAtoms ?? _outer?.amountAtoms;
     final messagePreview = _outer?.messagePreview ??
         (parsed is ParsedServerlessGiftClaimLink ? parsed.note : '');
 
@@ -315,16 +361,23 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
               style: Theme.of(context).textTheme.titleLarge,
               textAlign: TextAlign.center,
             ),
-            if (_outer != null) ...[
+            if (amountAtoms != null) ...[
               const SizedBox(height: 8),
               Text(
-                '${atomsToXpi(_outer!.amountAtoms)} XPI',
+                '${atomsToXpi(amountAtoms)} XPI',
                 style: Theme.of(context)
                     .textTheme
                     .headlineMedium
                     ?.copyWith(color: accent, fontWeight: FontWeight.bold),
                 textAlign: TextAlign.center,
               ),
+              if (_checkedAtoms == null)
+                Text(
+                  '${senderName.isNotEmpty ? senderName : 'The sender'} wrote '
+                  'this amount. Vase has not checked it yet.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white70),
+                ),
             ],
             if (messagePreview.isNotEmpty) ...[
               const SizedBox(height: 8),
@@ -357,7 +410,7 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
               ),
             ],
             const SizedBox(height: 16),
-            if (parsed != null)
+            if (parsed != null && !_holdsNoXpi)
               FilledButton(
                 style: FilledButton.styleFrom(backgroundColor: accent),
                 onPressed: _claiming ? null : _claim,
@@ -368,8 +421,8 @@ class _GiftClaimSheetState extends State<GiftClaimSheet> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : Text(
-                        _outer != null
-                            ? 'Claim ${atomsToXpi(_outer!.amountAtoms)} XPI'
+                        _checkedAtoms != null
+                            ? 'Claim ${atomsToXpi(_checkedAtoms!)} XPI'
                             : 'Claim XPI',
                       ),
               ),

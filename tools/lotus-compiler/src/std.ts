@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { concat, cs, hex, unhex } from './compiler.js';
 import { compileContract, lintContract, type BoundValue, type ContractArtifact } from './generic.js';
 import type { Diagnostic } from './diagnostics.js';
 
@@ -26,14 +27,50 @@ export type StandardContractSpec = {
   readonly actions: Readonly<Record<string, string>>;
   /** For zero-parameter universal templates, the fixed well-known MAST BranchRoot. */
   readonly universalRoot?: string;
+  /**
+   * Shared std helper files (pure `function`s) appended to this contract's source. Std contracts
+   * compile and verify as one source text (`compileContract`, `createSpendBundle`); a package
+   * import would need a `lotus.toml`, a lock and `compilePackage`, and would change every std
+   * artifact's source record.
+   */
+  readonly helpers?: readonly string[];
 };
 
 /** Universal BranchRoot of StandardTransferRules (zero-parameter, zero-freeze, zero-tax). */
 export const UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT =
   '97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32';
 
+export {
+  deriveCanonicalControllerRoot,
+  findAuthorityControllerOutput,
+  readAmmPoolOutputs,
+  verifyAuthorityControllerCoin,
+  verifyAuthorityGenesis,
+  verifyCanonicalControllerRoot,
+  type AuthorityControllerCoinCheckParams,
+  type AuthorityGenesisCheckParams,
+  type AuthorityGenesisCheckResult,
+  type AuthorityGenesisInput,
+  type AuthorityGenesisOutput,
+  type CanonicalControllerSpec,
+  type FindAuthorityControllerParams,
+  type FindAuthorityControllerResult,
+  type ReadAmmPoolOutputsParams,
+  type ReadAmmPoolOutputsResult,
+} from './genesis-check.js';
+
 export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze<StandardContractSpec[]>([
   // Fungible Tokens
+  {
+    id: 'std/tokens/authority-token',
+    contract: 'AuthorityToken',
+    kind: 'token',
+    category: 'tokens',
+    file: 'tokens/authority-token.lotus',
+    summary: 'One-shot singleton authority token (value == 1) bound to a creator seed outpoint.',
+    walletBadge: 'Singleton Authority Token',
+    actions: { genesis: 'Mint the singleton authority coin (value = 1) once from the seed outpoint' },
+  },
   {
     id: 'std/tokens/standard-transfer-rules',
     contract: 'StandardTransferRules',
@@ -61,7 +98,8 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'tokens',
     file: 'tokens/capped-supply-token.lotus',
-    summary: 'HAS_STATE capped-supply mint controller with irreversible lock_mint.',
+    helpers: ['tokens/state-continuation.lotus'],
+    summary: 'HAS_STATE capped-supply mint controller carrying the singleton authority token.',
     walletBadge: 'Capped Supply Controller',
     actions: {
       mint: 'Authorize minting up to max_supply and advance stateful issued counter',
@@ -74,9 +112,9 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'token',
     category: 'tokens',
     file: 'tokens/capped-supply-token.lotus',
-    summary: 'Capped-supply fungible token gated by a SupplyController authority coin.',
+    summary: 'Capped-supply fungible token gated by spending its singleton authority token.',
     walletBadge: 'Capped Supply Token',
-    actions: { issue: 'Mint new tokens authorized by the SupplyController' },
+    actions: { issue: 'Mint new tokens authorized by the singleton authority coin' },
   },
   {
     id: 'std/tokens/voucher-mint-token',
@@ -162,7 +200,8 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'nft',
     file: 'nft/nft-collection.lotus',
-    summary: 'HAS_STATE bounded NFT collection authority tracking minted item count.',
+    helpers: ['tokens/state-continuation.lotus'],
+    summary: 'HAS_STATE bounded NFT collection authority carrying the singleton authority token.',
     walletBadge: 'NFT Collection Authority',
     actions: { mint_next: 'Authorize minting the next NFT in the collection' },
   },
@@ -172,7 +211,7 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'token',
     category: 'nft',
     file: 'nft/nft-collection.lotus',
-    summary: 'NFT collection token mint enforcing value == 1 per item.',
+    summary: 'NFT collection token mint enforcing value == 1 per item and singleton authority.',
     walletBadge: 'NFT Collection Item',
     actions: { mint_item: 'Mint a single collection NFT (value = 1)' },
   },
@@ -232,8 +271,8 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     summary: 'Hash Time-Locked Contract for trustless cross-chain atomic swaps.',
     walletBadge: 'Atomic Swap HTLC',
     actions: {
-      claim: 'Claim HTLC coins by revealing SHA-256 preimage with recipient signature',
-      refund: 'Refund HTLC coins after timeout height with refund signature',
+      claim: 'Claim HTLC coins by revealing the 32-byte SHA-256 preimage with recipient signature',
+      refund: 'Refund HTLC coins after the refund time with refund signature',
     },
   },
   {
@@ -257,6 +296,7 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     kind: 'contract',
     category: 'defi',
     file: 'defi/indexed-limit-order.lotus',
+    helpers: ['tokens/token-output.lotus'],
     summary: '0x-style partial-fill limit order with indexed injective payouts.',
     walletBadge: 'Partial-Fill Limit Order',
     actions: {
@@ -265,16 +305,40 @@ export const STANDARD_CONTRACTS: readonly StandardContractSpec[] = Object.freeze
     },
   },
   {
+    id: 'std/defi/amm-reserve',
+    contract: 'AmmReserve',
+    kind: 'contract',
+    category: 'defi',
+    file: 'defi/amm-reserve.lotus',
+    summary: 'AMM reserve custody branch authorizing spends only alongside the pool authority coin.',
+    walletBadge: 'AMM Pool Reserve',
+    actions: { authorize: 'Authorize spending AMM reserve coin alongside the pool authority coin' },
+  },
+  {
+    id: 'std/defi/amm-lp-token',
+    contract: 'AmmLpToken',
+    kind: 'token',
+    category: 'defi',
+    file: 'defi/amm-lp-token.lotus',
+    summary: 'AMM LP share token minting only alongside the pool authority coin.',
+    walletBadge: 'AMM LP Token',
+    actions: { issue: 'Mint AMM liquidity provider shares authorized by the pool authority coin' },
+  },
+  {
     id: 'std/defi/amm-pool-v2',
     contract: 'AmmPoolV2',
     kind: 'contract',
     category: 'defi',
     file: 'defi/amm-pool-v2.lotus',
-    summary: 'Profile B constant-product AMM using HAS_STATE, MUL128_WIDE, and SQRT.',
+    helpers: ['tokens/token-output.lotus', 'tokens/state-continuation.lotus'],
+    summary: 'Acyclic constant-product AMM using ENFORCEOUTPUT state continuation, MUL128_WIDE, and SQRT.',
     walletBadge: 'Constant-Product AMM (Zero Admin Keys)',
     actions: {
       first_deposit: 'Initialize AMM pool reserves and mint initial LP shares',
       swap_0_for_1: 'Swap asset 0 for asset 1 preserving 256-bit constant-product invariant',
+      swap_1_for_0: 'Swap asset 1 for asset 0 preserving 256-bit constant-product invariant',
+      add_liquidity: 'Deposit both assets proportionally to mint AMM LP shares',
+      remove_liquidity: 'Burn AMM LP shares to withdraw proportional pool reserves',
     },
   },
 ]);
@@ -286,7 +350,7 @@ export function getStandardContract(id: string): StandardContractSpec | undefine
 export function readStandardContractSource(id: string): string {
   const spec = getStandardContract(id);
   if (!spec) throw new Error(`unknown standard contract ${id}`);
-  return readFileSync(join(STD_ROOT, spec.file), 'utf8');
+  return [spec.file, ...(spec.helpers ?? [])].map(file => readFileSync(join(STD_ROOT, file), 'utf8')).join('');
 }
 
 export type StandardInterfaceSpec = {
@@ -333,4 +397,67 @@ export function compileStandardContract(
 export function identifyStandardTemplate(rootHex: string): StandardContractSpec | undefined {
   const normalized = rootHex.toLowerCase();
   return STANDARD_CONTRACTS.find(spec => spec.universalRoot === normalized);
+}
+
+export type AmmPoolTemplateBindings = {
+  readonly reserve_hash_prefix: string;
+  readonly reserve_suffix: string;
+  readonly lp_hash_prefix: string;
+  readonly lp_suffix: string;
+};
+
+const BRANCH_LEAF_DOMAIN = concat(new TextEncoder().encode('Lotus/branch\0'), Uint8Array.of(0));
+const PLACEHOLDER_TOKEN_ID = '00'.repeat(32);
+
+function extractSingleTokenIdLeafSlices(id: string, bindings: Record<string, BoundValue>): {
+  hashPrefix: string;
+  suffix: string;
+} {
+  const spec = getStandardContract(id);
+  if (!spec) throw new Error(`unknown standard contract ${id}`);
+  const source = readStandardContractSource(id);
+  const artifact = compileContract(
+    source,
+    { contract: spec.contract, bindings: { [spec.contract]: bindings }, includeTemplateSlots: true },
+    `std/${spec.file}`,
+  );
+  if (artifact.methods.length !== 1) {
+    throw new Error(`${id} must have exactly 1 method for single-leaf on-chain derivation`);
+  }
+  const method = artifact.methods[0]!;
+  const slots = (method.templateSlots ?? []).filter(s => s.name === 'authority_token');
+  if (slots.length !== 1) {
+    throw new Error(`${id} must have exactly 1 authority_token template slot (found ${slots.length})`);
+  }
+  const slot = slots[0]!;
+  const script = unhex(method.scriptHex);
+  if (slot.byteEnd - slot.byteStart !== 33 || script[slot.byteStart] !== 0x20) {
+    throw new Error(`${id} authority_token slot must be a 32-byte PUSH_32 instruction`);
+  }
+  const hashPrefix = concat(BRANCH_LEAF_DOMAIN, cs(script.length), script.subarray(0, slot.byteStart + 1));
+  const suffix = script.subarray(slot.byteEnd);
+  return { hashPrefix: hex(hashPrefix), suffix: hex(suffix) };
+}
+
+/**
+ * Derive the canonical `AmmReserve` and `AmmLpToken` leaf-hash template slices bound into
+ * `AmmPoolV2` so the pool derives `reserve_branch` and `lp_token` on chain from
+ * `this.coin.token_id` with zero cyclic contract bindings and zero free call arguments.
+ */
+export function ammPoolTemplateBindings(
+  lpTransferRules: string = UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+): AmmPoolTemplateBindings {
+  const reserve = extractSingleTokenIdLeafSlices('std/defi/amm-reserve', {
+    authority_token: PLACEHOLDER_TOKEN_ID,
+  });
+  const lp = extractSingleTokenIdLeafSlices('std/defi/amm-lp-token', {
+    authority_token: PLACEHOLDER_TOKEN_ID,
+    transfer_rules: lpTransferRules,
+  });
+  return {
+    reserve_hash_prefix: reserve.hashPrefix,
+    reserve_suffix: reserve.suffix,
+    lp_hash_prefix: lp.hashPrefix,
+    lp_suffix: lp.suffix,
+  };
 }

@@ -11,8 +11,11 @@ pragma optimizer "v2";
 // publishes, and a replaced coin is spent and can no longer be read, so the
 // only price a liquidation can use is the current one.
 //
-// The token id authenticates the price coin: anyone can copy its other fields,
-// but only the oracle can mint the feed token.
+// The token id and a value above 0 authenticate the price coin: anyone can copy
+// its other fields, but only the oracle can mint the feed token.
+//
+// The loan at input i pays the lender at output 2 * i: the collateral itself on
+// liquidation, plain XPI on repayment. One payment cannot settle two loans.
 
 function price_commitment(price: Int): Bytes32 {
     return bytes32(state_hash(num2bin(price, 16)));
@@ -20,17 +23,27 @@ function price_commitment(price: Int): Bytes32 {
 
 contract Loan<feed: TokenId, debt: Int, lender: BranchRoot, borrower_key: PublicKey> {
     function liquidate(price: Int) {
-        require(tx.reads[0].token_id == feed);
+        require(tx.reads[0].token_id == feed && tx.reads[0].value > 0);
         require(tx.reads[0].branch(1) == price_commitment(price));
         // The collateral's worth (atoms * price / 1e6) is below 1.5 * debt.
         require(this.coin.value * price * 2 < debt * 3 * 1000000);
-        require(tx.outputs[0].exclusive_branch(lender));
-        require(tx.outputs[0].value >= this.coin.value - 10000);
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].token_id == this.coin.token_id);
+        require((tx.outputs[pay].flags / 4) % 2 == 0);
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(lender));
+        // Up to 10,000 atoms of XPI may go to the fee. A token pays no fee, so nothing of it may be missing.
+        owed = this.coin.value;
+        if this.coin.flags % 2 == 0 { owed = owed - 10000; }
+        require(tx.outputs[pay].value >= owed);
     }
 
     function repay(signature: Signature) {
         require(checksig(signature, borrower_key));
-        require(tx.outputs[0].exclusive_branch(lender));
-        require(tx.outputs[0].value >= debt);
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].flags == 0);
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
+        require(tx.outputs[pay].exclusive_branch(lender));
+        require(tx.outputs[pay].value >= debt);
     }
 }

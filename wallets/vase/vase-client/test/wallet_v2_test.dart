@@ -1199,6 +1199,7 @@ void main() {
       final requests = <String>[];
       String? partialRoute;
       String? staleRoute;
+      var blocksWhileReading = 0;
       var wrongCheckpoint = false;
       var removeNotification = false;
       var failPendingLookup = false;
@@ -1311,6 +1312,16 @@ void main() {
         expect(request.headers['origin'], ChronikV2Client.publicTestnetGateway);
         expect(request.followRedirects, isFalse);
         expect(request.url.queryParameters['snapshot_token'], token);
+        if (path == 'utxos' && blocksWhileReading > 0) {
+          snapshot.tip = _txid(100 + blocksWhileReading--);
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'The tip changed',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         if (path == staleRoute) {
           return http.Response.bytes(
             LotusError(
@@ -1420,6 +1431,11 @@ void main() {
         expectInstalledView();
       }
       staleRoute = null;
+      // Coins of strangers can make a reading longer than the time to a block (A9).
+      blocksWhileReading = 6;
+      await publicWallet.updateUtxosChronik();
+      expect(blocksWhileReading, 0);
+      expectInstalledView();
       token = 'bbcc';
       snapshot.tip = _txid(98);
       removeNotification = true;
@@ -1750,13 +1766,109 @@ void main() {
         reopened.sendTransaction(payee, xpi),
         throwsA(isA<V2PaymentException>()),
       );
-      expect(chronik.broadcasts, hasLength(1));
+      // The node gets the same bytes again, never another payment.
+      expect(chronik.broadcasts, everyElement(first.wire));
 
       chronik.mempool[ref] = indexed;
       await reopened.updateUtxosChronik();
       expect(reopened.spendableCoins.single.txid, first.txid);
     },
   );
+
+  for (final olderVersion in [false, true]) {
+    test('a payment that can never be mined gives its other coins back '
+        '(${olderVersion ? 'journal of an older version' : 'refused by the node'})', () async {
+      final storage = _MemoryPaymentStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      // The change of a bid that waits, and a coin that has nothing to do with it.
+      final change = coinTo(keys.changeKey(0), xpi * BigInt.two);
+      final other = coinTo(keys.receiveKey, xpi * BigInt.two, n: 2);
+      chronik.confirmed.addAll([change, other]);
+      final sender = open();
+      addTearDown(sender.close);
+      await sender.updateUtxosChronik();
+      final paid = await sender.sendTransaction(payee, xpi * BigInt.from(3));
+      expect(paid.spent, hasLength(2));
+      await sender.close();
+      if (olderVersion) {
+        storage.values.updateAll((key, value) {
+          final journal = jsonDecode(value) as Map;
+          if (journal['payments'] case final Map payments) {
+            for (final payment in payments.values) {
+              (payment as Map).remove('wire');
+            }
+          }
+          return jsonEncode(journal);
+        });
+      }
+
+      // The block has a higher bid of somebody else: bid and payment are gone.
+      chronik.confirmed.remove(change);
+      chronik.mempool.clear();
+      chronik.rejectBroadcast = 'bad-txns-inputs-missingorspent';
+      final reopened = open();
+      addTearDown(reopened.close);
+      await reopened.updateUtxosChronik();
+      reopened.refreshBalanceLocal();
+      expect(
+        reopened.balanceSatoshis(),
+        xpi * BigInt.two,
+        reason: 'the phone holds back a coin that nobody spent',
+      );
+      expect(reopened.recentTransactions.where((t) => t.amountAtoms < BigInt.zero), isEmpty);
+      chronik.rejectBroadcast = null;
+      await reopened.sendTransaction(payee, xpi);
+    });
+  }
+
+  for (final refused in [false, true]) {
+    test('a payment that never arrived does not stop the wallet '
+        '(${refused ? 'refused later' : 'sent again'})', () async {
+      final storage = _MemoryPaymentStorage();
+      Wallet open() =>
+          Wallet(keys, chronik: chronik.client, paymentStorage: storage);
+      final refund = coinTo(keys.changeKey(0), xpi * BigInt.from(3));
+      final other = coinTo(keys.receiveKey, xpi * BigInt.two, n: 2);
+      chronik.confirmed.addAll([refund, other]);
+      final sender = open();
+      addTearDown(sender.close);
+      await sender.updateUtxosChronik();
+      chronik.loseBroadcastRequests = 1;
+      await expectLater(
+        sender.sendTransaction(payee, xpi * BigInt.two),
+        throwsA(isA<PendingPaymentException>()),
+      );
+      expect(chronik.mempool, isEmpty);
+      await sender.close();
+      if (refused) {
+        // A reorg took back the coin that it spends.
+        chronik.confirmed.remove(refund);
+        chronik.rejectBroadcast = 'bad-txns-inputs-missingorspent';
+      }
+
+      // The network is good again, also after a restart.
+      final reopened = open();
+      addTearDown(reopened.close);
+      String? found;
+      try {
+        found = await reopened.checkPendingPayment();
+      } on PendingPaymentException {
+        fail('the phone can never pay again');
+      }
+      expect(
+        found,
+        refused
+            ? isNull
+            : reopened.receiptTransactionId(chronik.mempool.values.single.txid),
+      );
+      expect(chronik.broadcasts, hasLength(1));
+      chronik.rejectBroadcast = null;
+      await reopened.updateUtxosChronik();
+      await reopened.sendTransaction(payee, xpi);
+      expect(chronik.mempool, hasLength(refused ? 1 : 2));
+    });
+  }
 
   test(
     'wallet can retry an unreadable journal without losing reservations',

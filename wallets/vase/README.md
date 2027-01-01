@@ -60,6 +60,16 @@ The keypad preserves all six fractional digits, trailing decimal/zero editing st
 
 Validation: the initial unchanged-code regression run failed 10 of 11 tests. The corrected wallet passes 59 Flutter tests, including 15 amount/keypad regressions; 12 amount/model tests also pass in headless Chrome to cover JavaScript precision. The production web build passes. Tests use mock wallet/haptics and do not access a real wallet, camera, storage, or broadcast a transaction.
 
+## Money in connected sites
+
+A site such as a token exchange locks coins in a contract and pays refunds and proceeds to the sign-in key of the user for that site (`HolderWallet`, or its keyhash). `Wallet.watchSite` remembers each site that the user signed in to, so these coins are in the balance, can be spent, and are still there after a restart. In a call of a site, only the keys of the wallet and of that site can pay.
+
+- A call pays the fee rate that the node asks for now. There is no built-in rate: a call with a lower fee is refused, and the user cannot bid or trade.
+- The payment journal keeps the signed bytes. If the index no longer knows a payment, the wallet sends the same bytes again. If the node refuses them, for example because the payment used the change of a bid and somebody else's higher bid was mined instead, the payment is lost and its other coins are free again.
+- The answer of the node can be lost on a phone network. That is not a failure: a user who is told that a bid failed may lock the money twice. `broadcastUntilKnown` in `sdk/dart/lib/chronik_v2.dart` asks the node for the transaction and sends the same bytes again if it is not there. If nobody answers, the site hears that the call may still go through (`SUBMISSION_UNKNOWN`). A payment that never arrived is sent again by the next check or payment, so it cannot stop the wallet for ever. A payment without stored bytes (from an older version) still waits for the node to know it.
+
+The tests are in `vase-client/test/site_money_test.dart` and `vase-client/test/wallet_v2_test.dart`.
+
 ## Server development
 
 From `wallets/vase/vase-server`:

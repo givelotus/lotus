@@ -11,9 +11,9 @@ pragma optimizer "v2";
 // then spent, and a spent coin cannot be read: a stale price is refused.
 //
 // Anyone can make a coin whose branches carry any price they like. What they
-// cannot make is a PriceFeed token, because only the oracle can mint it. So a
-// reader checks the read coin's token id first, and trusts the price only
-// after that.
+// cannot make is a coin that holds a PriceFeed token: only the oracle mints it.
+// A 0-value coin can carry any token id, so a reader first checks the read
+// coin's token id and that its value is above 0, and only then its price.
 //
 // A read coin must stand in the coin set of the block's parent. A transaction
 // in the same block as the oracle's update may still read the price it
@@ -32,16 +32,25 @@ token PriceFeed<oracle: PublicKey> {
 
 // A binary option settled at the oracle's current price: at or above the
 // strike the coin pays `above`, below it `below`. Anyone may settle it; the
-// read coin, not the settler, decides the price.
+// read coin, not the settler, decides the price. The option at input i pays at
+// output 2 * i, in its own asset, so one payment cannot settle two options.
 contract PriceOption<feed: TokenId, strike: Int, above: BranchRoot, below: BranchRoot> {
     function settle(price: Int) {
-        require(tx.reads[0].token_id == feed);
+        require(tx.reads[0].token_id == feed && tx.reads[0].value > 0);
         require(tx.reads[0].branch(1) == price_commitment(price));
+        pay = 2 * this.input_index;
+        require(tx.outputs[pay].token_id == this.coin.token_id);
+        require((tx.outputs[pay].flags / 4) % 2 == 0);
+        // One branch, one path: an extra path would hide the payout from the winner's wallet.
+        require(tx.outputs[pay].branch_count() == 1 && tx.outputs[pay].path_count() == 1);
         if price >= strike {
-            require(tx.outputs[0].exclusive_branch(above));
+            require(tx.outputs[pay].exclusive_branch(above));
         } else {
-            require(tx.outputs[0].exclusive_branch(below));
+            require(tx.outputs[pay].exclusive_branch(below));
         }
-        require(tx.outputs[0].value >= this.coin.value - 10000);
+        // Up to 10,000 atoms of XPI may go to the fee. A token pays no fee, so nothing of it may be missing.
+        owed = this.coin.value;
+        if this.coin.flags % 2 == 0 { owed = owed - 10000; }
+        require(tx.outputs[pay].value >= owed);
     }
 }

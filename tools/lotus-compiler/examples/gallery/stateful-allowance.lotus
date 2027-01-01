@@ -1,10 +1,13 @@
 // Application example, not a consensus allowance/reset/expiry rule.
 // Fixed spender, recipient and per-call cap; branch 1 commits remaining budget.
+// The allowance at input i pays at output 2 * i or 2 * i + 1. A payment anywhere else
+// may be the recipient's own money: another contract in the transaction that pays them.
 contract StatefulAllowance<spender: PublicKey, recipient: ContractRootHash, per_call: Int, expected_path: Bytes(2)> {
     function spend(budget: Int, amount: Int, signature: Signature) {
         states = 0;
         successors = 0;
         payments = 0;
+        k = 0;
         require(checksig(signature, spender));
         require(budget >= 0);
         require(amount > 0);
@@ -131,10 +134,14 @@ contract StatefulAllowance<spender: PublicKey, recipient: ContractRootHash, per_
                 require(output.branch(1) == sha256(num_bytes(budget - amount)));
             } else {
                 payments += 1;
+                require(k / 2 == this.input_index);
+                require(output.branch_count() == 1 && output.path_count() == 1);
                 require(output.exclusive_branch(recipient));
+                require((output.flags / 4) % 2 == 0);
                 require(output.value >= amount);
                 require(amount >= output.value);
             }
+            k += 1;
         }
         require(successors == 1);
         require(payments == 1);

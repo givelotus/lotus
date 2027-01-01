@@ -315,7 +315,6 @@ test('#754 amounts group with the locale thousands separator and decimal mark', 
 
   const live = read('../src/LiveWallet.vue');
   assert.match(live, /v-model="formattedAmount" type="text" inputmode="decimal" maxlength="26"/);
-  assert.match(live, /get: \(\) => formatGroupedAmount\(amount\.value\),\s*set: \(val\) => \{\s*amount\.value = normalizeTypedAmount\(val\);/);
 });
 
 test('#754 opening Payment Link with an amount always syncs XPI and the latest amount', () => {
@@ -493,7 +492,8 @@ test('approval sheets pin Approve/Cancel footer in a 100dvh flex column with scr
     assert.match(checkoutHtml, /class="checkout-approval-header"/);
     assert.match(checkoutHtml, /class="checkout-approval-body"/);
     assert.match(checkoutHtml, /class="checkout-approval-footer"/);
-    assert.match(checkoutHtml, /Approve FlappyPot\.start\(\)/);
+    assert.match(checkoutHtml, /Lock funds in a contract/);
+    assert.match(checkoutHtml, /<details[\s\S]*FlappyPot \(funding\)[\s\S]*<\/details>/);
 
     const { default: AuthApproval } = await server.ssrLoadModule('/src/AuthApproval.vue');
     const authHtml = await renderToString(createSSRApp(AuthApproval, {

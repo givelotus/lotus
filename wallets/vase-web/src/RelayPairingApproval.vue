@@ -67,7 +67,7 @@ const formattedSas = computed(() => formatSasCode(props.proposal?.sasCode || '')
 
     <dl class="payment-details">
       <div class="recipient">
-        <dt>App</dt>
+        <dt>{{ proposal?.metadata?.name ? 'Name from the site' : 'App' }}</dt>
         <dd class="mono">{{ proposal?.metadata?.name || displayOrigin }}</dd>
       </div>
       <div v-if="proposal?.claimedOrigin" class="recipient">

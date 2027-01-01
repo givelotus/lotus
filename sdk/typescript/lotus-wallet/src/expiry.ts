@@ -215,8 +215,8 @@ export interface CoinRenewalPlan<C extends RenewableCoin> {
 /**
  * Which coins need renewing and by when, and the transactions that renew them.
  *
- * `coins` are the wallet's spendable confirmed coins; coins without an expiry height are
- * ignored. `rates` holds the node's fee parameters from the same tip. Each
+ * `coins` are the wallet's spendable confirmed coins; coins without an expiry height or of
+ * value 0 are ignored. `rates` holds the node's fee parameters from the same tip. Each
  * transaction spends up to `policy.maxInputs` due coins into one new coin, within the
  * transaction amount limit. The coins are assumed to be ordinary keyhash coins, which is what
  * every wallet address receives.
@@ -238,7 +238,8 @@ export function planCoinRenewal<C extends RenewableCoin>(params: {
   const tokens: { coin: C; expiry: CoinExpiry }[] = [];
   let nextRenewalHeight: number | undefined;
   for (const coin of coins) {
-    if (coin.expiryHeight === undefined) continue;
+    // A coin of value 0 is a copy of a token that anyone can send: nothing in it can be lost or renewed.
+    if (coin.expiryHeight === undefined || coin.value === 0n) continue;
     const expiry = coinExpiry(coin.expiryHeight, lifespan, policy);
     if (expiry.state === 'safe') {
       if (nextRenewalHeight === undefined || expiry.renewFromHeight < nextRenewalHeight)

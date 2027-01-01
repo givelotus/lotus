@@ -60,15 +60,31 @@ final _keyHashSpendCu = staticInvocationCu(
   2,
 );
 
-/// A BIP340 key and its keyhash template. Treat instances as secret.
+/// A BIP340 key and its keyhash template, or with [isHolder] its
+/// `HolderWallet` template. Treat instances as secret.
 class V2KeyPair {
   final Uint8List _secret;
   final Uint8List xOnlyPublicKey;
   final Uint8List compressedPublicKey;
   final Uint8List keyHash;
 
-  V2KeyPair._(this._secret, this.xOnlyPublicKey, this.compressedPublicKey)
-    : keyHash = nativeKeyHash(xOnlyPublicKey);
+  /// The key spends coins of `HolderWallet<key>`, not of its keyhash.
+  final bool isHolder;
+
+  V2KeyPair._(
+    this._secret,
+    this.xOnlyPublicKey,
+    this.compressedPublicKey, {
+    this.isHolder = false,
+  }) : keyHash = nativeKeyHash(xOnlyPublicKey);
+
+  /// A copy of this key that spends the coins of `HolderWallet<key>`.
+  V2KeyPair holder() => V2KeyPair._(
+    Uint8List.fromList(_secret),
+    xOnlyPublicKey,
+    compressedPublicKey,
+    isHolder: true,
+  );
 
   /// From a 32-byte secret scalar in [1, n). The parity of the public point
   /// does not matter: BIP340 signs for the x-only key either way.
@@ -96,8 +112,10 @@ class V2KeyPair {
     return V2KeyPair._(Uint8List.fromList(secret), xOnly, compressed);
   }
 
-  /// `7a ba 20 <keyhash> 92 bb`.
-  Uint8List get program => keyHashProgram(keyHash);
+  /// `7a ba 20 <keyhash> 92 bb`, or `20 <key> bc 4e` for a holder.
+  Uint8List get program => isHolder
+      ? lotusHolderWalletProgram(xOnlyPublicKey)
+      : keyHashProgram(keyHash);
 
   /// The branch root outputs paying this key commit to.
   Uint8List get branchRoot => branchRootFor(LotusCommitmentDomain.reset);
@@ -111,9 +129,12 @@ class V2KeyPair {
 
   /// A spend witness revealing the program, with an empty (zero-length)
   /// signature slot, as in the compiler runtime and native PSBT, and
-  /// the public key: `[signature, xonly]`, public key on top.
-  V2Witness unsignedWitness() =>
-      V2Witness(script: program, arguments: [Uint8List(0), xOnlyPublicKey]);
+  /// the public key: `[signature, xonly]`, public key on top. The holder
+  /// program has the key in it and takes the signature alone.
+  V2Witness unsignedWitness() => V2Witness(
+    script: program,
+    arguments: [Uint8List(0), if (!isHolder) xOnlyPublicKey],
+  );
 
   /// Signs a 32-byte Lotus signature message with BIP340 Schnorr.
   Uint8List sign(
@@ -561,7 +582,7 @@ _PaymentPlan _planPayment({
       final n = selected.length;
       final withChange = policy.requiredFee(
         _estimatePaymentOutputSize(
-          n,
+          selected,
           recipients.length + extraOutputs.length + 1,
           extraOutputs,
         ),
@@ -576,7 +597,7 @@ _PaymentPlan _planPayment({
       }
       final without = policy.requiredFee(
         _estimatePaymentOutputSize(
-          n,
+          selected,
           recipients.length + extraOutputs.length,
           extraOutputs,
         ),
@@ -665,11 +686,7 @@ V2BuiltTransaction _buildV2Payment({
   }
   final wire = tx.encode();
   if (wire.length !=
-      _estimatePaymentOutputSize(
-        selected.length,
-        outputs.length,
-        extraOutputs,
-      )) {
+      _estimatePaymentOutputSize(selected, outputs.length, extraOutputs)) {
     throw const V2PaymentException('size estimate mismatch');
   }
   final ids = tx.identities(chainId, commitments: commitments);
@@ -684,11 +701,13 @@ V2BuiltTransaction _buildV2Payment({
 }
 
 int _estimatePaymentOutputSize(
-  int inputs,
+  List<V2SpendableCoin> inputs,
   int outputCount,
   List<V2Output> extraOutputs,
 ) =>
-    v2EstimateKeyHashPaymentSize(inputs, outputCount) +
+    v2EstimateKeyHashPaymentSize(inputs.length, outputCount) -
+    // A holder input has a program of 35 bytes, not 37, and no key argument.
+    inputs.where((coin) => coin.key.isHolder).length * (2 + 33) +
     extraOutputs.fold<int>(
       0,
       (size, output) => size + output.encode().length - v2PaymentOutputSize,
