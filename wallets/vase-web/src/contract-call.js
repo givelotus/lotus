@@ -805,11 +805,22 @@ function isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) {
   return false;
 }
 
+/**
+ * An output that only the user can spend. Under the standard rules beside the user's own branch it
+ * stays the user's, also when the coins that pay it carried no rules.
+ */
+function isOwnOutput(out, ownsRoot, tokenRulesByTokenId) {
+  return (
+    isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId) ||
+    (Boolean(out.tokenId) &&
+      isWalletOwnedCoin(out, ownsRoot, new Map([[out.tokenId.toLowerCase(), UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]])))
+  );
+}
+
 function computeTransactionAccounting({
   preparedInputs,
   walletCoins,
   allOutputs,
-  walletTokenChange,
   spentContractRoots,
   tokenRulesByTokenId,
   listedTokenRules,
@@ -826,6 +837,8 @@ function computeTransactionAccounting({
   // For the approval screen: no burns, and no coins that go into a contract of this call.
   let toOthersNative = 0n;
   const toOthersTokens = new Map();
+  let burnedNative = 0n;
+  const burnedTokens = new Map();
   let signedContractInputCount = 0;
   const remainingNativeBudget = [];
   const remainingTokenBudget = new Map();
@@ -957,13 +970,7 @@ function computeTransactionAccounting({
   }
 
   for (const out of allOutputs) {
-    // The page does not write the wallet's own token change. Under the standard rules it stays the
-    // user's, also when a coin without rules paid part of it.
-    const ownChangeRules =
-      walletTokenChange.includes(out) && out.branches[0] === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT
-        ? new Map([[out.tokenId.toLowerCase(), UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]])
-        : undefined;
-    const toWallet = isWalletOwnedCoin(out, ownsRoot, ownChangeRules ?? verifiedOutputTokenRules);
+    const toWallet = isOwnOutput(out, ownsRoot, verifiedOutputTokenRules);
     const excludedContractRoots = [];
     const tokenRules = out.tokenId
       ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
@@ -1004,6 +1011,10 @@ function computeTransactionAccounting({
         ? (remainingTokenBudget.get(out.tokenId) ?? [])
         : remainingNativeBudget;
       unbackedContinuation = drawContinuationBudget(budgetBackingRoots, out.value, budgetEntries);
+    }
+    if (out.burn) {
+      if (out.tokenId) burnedTokens.set(out.tokenId, (burnedTokens.get(out.tokenId) ?? 0n) + out.value);
+      else burnedNative += out.value;
     }
     if (!toWallet && !toContract && !out.burn) {
       if (out.tokenId) toOthersTokens.set(out.tokenId, (toOthersTokens.get(out.tokenId) ?? 0n) + out.value);
@@ -1066,6 +1077,8 @@ function computeTransactionAccounting({
     thirdPartyTokenOut,
     toOthersNative,
     toOthersTokens,
+    burnedNative,
+    burnedTokens,
     signedContractInputCount,
     unsignedContractNativeIn,
     unsignedContractTokenIn,
@@ -1190,33 +1203,18 @@ function effectiveThirdPartyOutputs({ accounting, feeAtoms }) {
     }
   }
 
-  return { shownXpiNonFeeOutflow, effectiveNativeOut, effectiveTokenOut };
-}
+  // For the approval screen. Coins that go into a contract of this call are normally the user's price
+  // or that contract's own coins. When others get more than the user pays, they count too.
+  // Burned coins have a line of their own.
+  const nativeOut = accounting.thirdPartyNativeOut - accounting.burnedNative;
+  const shownNativeOut = nativeOut > shownXpiNonFeeOutflow ? nativeOut : accounting.toOthersNative;
+  const shownTokenOut = new Map(accounting.toOthersTokens);
+  for (const [tokenId, allAtoms] of accounting.thirdPartyTokenOut.entries()) {
+    const atoms = allAtoms - (accounting.burnedTokens.get(tokenId) ?? 0n);
+    if (atoms > 0n && atoms > -(accounting.tokenDeltaMap.get(tokenId) ?? 0n)) shownTokenOut.set(tokenId, atoms);
+  }
 
-function assertThirdPartyOutputsWithinShownChange({
-  accounting,
-  feeAtoms,
-  enforceStrict,
-  mintedTokenIds,
-}) {
-  if (!enforceStrict) return;
-  const { shownXpiNonFeeOutflow, effectiveNativeOut, effectiveTokenOut } =
-    effectiveThirdPartyOutputs({ accounting, feeAtoms });
-  if (effectiveNativeOut > shownXpiNonFeeOutflow) {
-    throw new Error(
-      `Refusing contract call: outputs pay a third party ${effectiveNativeOut} XPI atoms, which exceeds the shown net XPI outflow (${shownXpiNonFeeOutflow} atoms).`,
-    );
-  }
-  for (const [tokenId, thirdPartyAtoms] of effectiveTokenOut.entries()) {
-    if (mintedTokenIds?.has(tokenId)) continue;
-    const delta = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
-    const shownTokenOutflow = delta < 0n ? -delta : 0n;
-    if (thirdPartyAtoms > shownTokenOutflow) {
-      throw new Error(
-        `Refusing contract call: outputs pay a third party ${thirdPartyAtoms} token atoms (${tokenId}), which exceeds the shown net token outflow (${shownTokenOutflow} atoms).`,
-      );
-    }
-  }
+  return { effectiveNativeOut, effectiveTokenOut, shownNativeOut, shownTokenOut };
 }
 
 function prepareWitnessEntry(rawWitness, supportedSchemes, label) {
@@ -1447,7 +1445,7 @@ function collectContractFundingFlow({
   for (let index = 0; index < outputs.length; index++) {
     const out = outputs[index];
     if (out.burn) continue;
-    if (isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) continue;
+    if (isOwnOutput(out, ownsRoot, tokenRulesByTokenId)) continue;
     const excluded = [];
     const rules = out.tokenId
       ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
@@ -1545,8 +1543,8 @@ function collectReferencedTokenIds({
  * 4. Runs every compiled `walletCheck` AND executes EVERY spent branch (plus any spent
  *    token transfer-rules branch) in the P03 compiler VM + C12a deferred checks; fails closed
  *    before approval if any check or VM run fails.
- * 5. Computes exact net XPI and token deltas from the built transaction and refuses any
- *    request whose outputs would pay a third party more than the shown net change.
+ * 5. Computes exact net XPI and token deltas from the built transaction, and what others get,
+ *    for the approval screen and the session allowance.
  *
  * A token without rules can also be held under the standard rules, and anybody can send the user
  * such coins. Which of the two forms a payment takes is this wallet's choice, but a contract may accept
@@ -1766,7 +1764,7 @@ async function prepareContractCall({
     let xpiOutAtoms = 0n;
     const tokenDeltaMap = new Map();
     for (const o of resolvedOutputs) {
-      const toWallet = isWalletOwnedCoin(o, ownsRoot);
+      const toWallet = isOwnOutput(o, ownsRoot);
       if (o.tokenId) {
         if (!toWallet) {
           tokenDeltaMap.set(o.tokenId, (tokenDeltaMap.get(o.tokenId) ?? 0n) - o.value);
@@ -2865,8 +2863,8 @@ async function prepareContractCall({
     estimatedCu = undefined;
   }
 
-  // Step 11: Compute exact net XPI & token changes from the built transaction and enforce
-  // third-party output & tradePreview bounds BEFORE showing the approval sheet!
+  // Step 11: Compute exact net XPI & token changes from the built transaction and check them
+  // against the page's tradePreview BEFORE showing the approval sheet!
   // The page writes the outputs of a mint and names the constructor parameters, and names are not part of
   // the token id. So a page can call the team's vesting `transfer_rules`. A coin under these rules counts
   // as the user's only when this mint refuses every coin without them and all earlier mints carried them.
@@ -2889,25 +2887,11 @@ async function prepareContractCall({
     preparedInputs,
     walletCoins: selectedCoins,
     allOutputs: allResolvedOutputs,
-    walletTokenChange: tokenChangeOutputs,
     spentContractRoots: allSpentContractRoots,
     tokenRulesByTokenId,
     listedTokenRules,
     mintedTokenRulesByTokenId,
     ownsRoot,
-  });
-
-  const enforceThirdPartyBound =
-    mustResolveFromChain ||
-    preparedInputs.length > 1 ||
-    hasPerInputSpend ||
-    Boolean(intent.tradePreview);
-
-  assertThirdPartyOutputsWithinShownChange({
-    accounting,
-    feeAtoms,
-    enforceStrict: enforceThirdPartyBound,
-    mintedTokenIds,
   });
 
   assertTradePreviewMatchesBuiltTx({
@@ -2918,10 +2902,8 @@ async function prepareContractCall({
     tokenDeltaMap: accounting.tokenDeltaMap,
   });
 
-  const { effectiveNativeOut, effectiveTokenOut } = effectiveThirdPartyOutputs({
-    accounting,
-    feeAtoms,
-  });
+  const { effectiveNativeOut, effectiveTokenOut, shownNativeOut, shownTokenOut } =
+    effectiveThirdPartyOutputs({ accounting, feeAtoms });
 
   const verifiedSpentTokenRules = new Set([
     UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
@@ -2948,6 +2930,7 @@ async function prepareContractCall({
         prevIndex: pi.prevIndex,
         ...(pi.coin.tokenId ? { coinTokenId: pi.coin.tokenId.toLowerCase() } : {}),
         coinValue: pi.coin.value,
+        coinBranches: pi.coin.branches,
         ...(pi.coin.stateRoot ? { coinStateRoot: pi.coin.stateRoot.toLowerCase() } : {}),
         hasWalletFilledSig: Boolean(w.hasWalletFilledSig),
       });
@@ -2961,19 +2944,17 @@ async function prepareContractCall({
   const mintArtifactsByTokenId = new Map(
     resolvedMintInputs.map((m) => [m.tokenId.toLowerCase(), m.artifact]),
   );
-  // `assertThirdPartyOutputsWithinShownChange` lets a minted token pass, so the screen has to say what
-  // others get of it beyond what the user pays: first the new tokens, then those of the contracts.
+  // What others get of a minted token beyond what the user pays: first the new tokens.
   const mintedNotToUser = [];
-  const takenBesideMint = [];
   for (const tokenId of mintArtifactsByTokenId.keys()) {
     const atoms = (list) =>
       list.reduce((sum, o) => (o.tokenId?.toLowerCase() === tokenId && !o.burn ? sum + o.value : sum), 0n);
     const minted = atoms(allResolvedOutputs) - atoms(preparedInputs.map((pi) => pi.coin)) - atoms(selectedCoins);
     const delta = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
     const beyondShown = (effectiveTokenOut.get(tokenId) ?? 0n) + (delta < 0n ? delta : 0n);
-    const fresh = beyondShown < minted ? beyondShown : minted;
-    mintedNotToUser.push({ tokenId, value: fresh });
-    takenBesideMint.push({ tokenId, value: beyondShown - fresh });
+    const value = beyondShown < minted ? beyondShown : minted;
+    // Negative when the call destroys more of the token than it mints: then others get no new tokens.
+    if (value > 0n) mintedNotToUser.push({ tokenId, value });
   }
   // Mode 02 covers one coin and the output at the same place, nothing else. A contract can demand it.
   const notFixedBySignature = preparedInputs.flatMap(({ coin, witnesses }, i) => {
@@ -3013,9 +2994,9 @@ async function prepareContractCall({
           thirdPartyTokensOut: fundFlow.thirdPartyTokensOut,
         }
       : {
-          thirdPartyNativeOutAtoms: accounting.toOthersNative,
-          thirdPartyTokenOutCount: accounting.toOthersTokens.size,
-          thirdPartyTokensOut: [...accounting.toOthersTokens].map(([tokenId, value]) => ({ tokenId, value })),
+          thirdPartyNativeOutAtoms: shownNativeOut,
+          thirdPartyTokenOutCount: shownTokenOut.size,
+          thirdPartyTokensOut: [...shownTokenOut].map(([tokenId, value]) => ({ tokenId, value })),
         };
   const summaryContractContinuationAtoms =
     executedWitnesses.length === 0
@@ -3058,7 +3039,6 @@ async function prepareContractCall({
     ownsPubKey,
     ...toOthers,
     mintedNotToUser,
-    takenBesideMint,
     notFixedBySignature,
     tokenMetadataById,
   };

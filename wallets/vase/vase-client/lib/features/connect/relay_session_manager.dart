@@ -350,10 +350,14 @@ class RelayRpcExecutionResult {
   final BigInt? actualSpendAtoms;
   final Map<String, BigInt>? actualTokenSpendAtoms;
 
+  /// The user approved this request on the screen, so it does not use up the allowance.
+  final bool userApproved;
+
   const RelayRpcExecutionResult.ok(
     this.result, {
     this.actualSpendAtoms,
     this.actualTokenSpendAtoms,
+    this.userApproved = false,
   }) : errorCode = null,
        errorMessage = null,
        errorDataCode = null;
@@ -364,7 +368,8 @@ class RelayRpcExecutionResult {
     this.errorDataCode,
   }) : result = null,
        actualSpendAtoms = null,
-       actualTokenSpendAtoms = null;
+       actualTokenSpendAtoms = null,
+       userApproved = false;
 
   bool get isOk => errorCode == null;
 }
@@ -752,7 +757,8 @@ class RelaySessionManager extends ChangeNotifier {
             amountAtoms: spendAtoms,
             now: now,
           );
-          if (!check.allowed) {
+          // The executor asks the user about a contract call that the allowance does not cover.
+          if (!check.allowed && intentKind != 'contractCall') {
             final deniedResult = RelayRpcExecutionResult.error(
               errorCode: -32005,
               errorMessage: check.message ?? 'Session allowance check failed.',
@@ -761,7 +767,7 @@ class RelaySessionManager extends ChangeNotifier {
             await _sendRpcReply(session, id, deniedResult);
             return deniedResult;
           }
-          autoApproved = true;
+          autoApproved = check.allowed;
         } else if (requestExecutor == null) {
           final deniedResult = const RelayRpcExecutionResult.error(
             errorCode: -32601,
@@ -796,7 +802,10 @@ class RelaySessionManager extends ChangeNotifier {
 
       // 5. Commit spend atomically under the mutex on success.
       final committedSpend = outcome.actualSpendAtoms ?? spendAtoms;
-      if (outcome.isOk && autoApproved && committedSpend != null) {
+      if (outcome.isOk &&
+          autoApproved &&
+          !outcome.userApproved &&
+          committedSpend != null) {
         session.allowance?.recordSpend(
           committedSpend,
           _clock().toUtc(),

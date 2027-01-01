@@ -184,6 +184,11 @@ describe('wallet transport hardening (C5, C6)', () => {
     let closeInfo
     let unsupportedEvent
 
+    // Waits for what the port does, not for a fixed time: a busy computer is slower.
+    const until = async check => {
+      for (let i = 0; i < 1000 && !check(); i++) await new Promise(r => setTimeout(r, 5))
+    }
+
     ch.port1.start()
     ch.port1.onmessage = ({ data }) => received.push(data)
 
@@ -212,23 +217,22 @@ describe('wallet transport hardening (C5, C6)', () => {
       },
     })
 
-    // Wait for handshake-ack
-    await new Promise(r => setTimeout(r, 20))
+    await until(() => received.length > 0)
     assert.equal(received[0].type, 'handshake-ack')
 
     // Send first request (will pause in approve)
     ch.port1.postMessage(makeReq(origin, { id: 'first' }))
-    await new Promise(r => setTimeout(r, 20))
+    await until(() => releaseApproval)
 
     // Send concurrent second request while first is pending -> MUST receive explicit 'busy' error
     ch.port1.postMessage(makeReq(origin, { id: 'second' }))
-    await new Promise(r => setTimeout(r, 20))
+    await until(() => received.some(m => m.id === 'second'))
     const busyResp = received.find(m => m.id === 'second')
     assert.ok(busyResp && busyResp.error?.code === 'busy')
 
     // Release first request -> triggers 'account_unsupported'
     releaseApproval()
-    await new Promise(r => setTimeout(r, 40))
+    await until(() => closeInfo && received.some(m => m.id === 'first'))
     const firstResp = received.find(m => m.id === 'first')
     assert.ok(firstResp && firstResp.error?.code === 'account_unsupported')
     assert.equal(unsupportedEvent?.code, 'account_unsupported')

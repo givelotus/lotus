@@ -429,6 +429,7 @@ void main() {
       final relay = _InMemoryRelay();
       final now = DateTime.utc(2026, 12, 17, 20, 0, 0);
       var executedCount = 0;
+      var askedCount = 0;
 
       final manager = RelaySessionManager(
         clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
@@ -442,6 +443,14 @@ void main() {
           // Artificial async signing delay that would cause a TOCTOU overspend
           // without the single-writer mutex.
           await Future<void>.delayed(const Duration(milliseconds: 10));
+          if (!autoApproved) {
+            askedCount++;
+            return const RelayRpcExecutionResult.error(
+              errorCode: -32006,
+              errorMessage: 'User rejected the contract call.',
+              errorDataCode: 'USER_REJECTED',
+            );
+          }
           executedCount++;
           return RelayRpcExecutionResult.ok({'txid': 'tx-$executedCount'});
         },
@@ -457,7 +466,7 @@ void main() {
       );
 
       // Fire 10 concurrent requests of 300 atoms each (total attempted = 3000).
-      // Only 3 (900 atoms) may succeed; 7 must fail with ALLOWANCE_EXCEEDED.
+      // Only 3 (900 atoms) may go without a question; the user is asked about the other 7.
       final futures = List.generate(
         10,
         (i) => manager.handleIncomingRequest(established.session, {
@@ -473,12 +482,9 @@ void main() {
 
       final results = await Future.wait(futures);
       final okCount = results.where((r) => r.isOk).length;
-      final deniedCount = results
-          .where((r) => r.errorDataCode == 'ALLOWANCE_EXCEEDED')
-          .length;
 
       expect(okCount, 3);
-      expect(deniedCount, 7);
+      expect(askedCount, 7);
       expect(executedCount, 3);
       expect(established.session.allowance!.spentAtoms, BigInt.from(900));
       expect(established.session.allowance!.remainingAtoms, BigInt.from(100));

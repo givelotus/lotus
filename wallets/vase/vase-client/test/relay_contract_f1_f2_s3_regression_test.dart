@@ -367,7 +367,8 @@ void main() {
         approveContractCall: (s, summary) async {
           approverCalls++;
           shown = summary;
-          return true;
+          // Asked in spite of an allowance: the user declines.
+          return !allowance;
         },
       );
 
@@ -431,126 +432,84 @@ void main() {
       );
     }
 
-    test(
-      'refuses XPI buy-order cancel paying [attacker, orderRoot] with paths [[0]] under allowance and interactively',
-      () async {
-        final allowanceRun = await runOrderCancel(
-          allowance: true,
-          token: false,
-          outputsFor: (attacker, _, order, _) => [
-            {
-              'value': '950000',
-              'branches': [attacker, order],
-              'paths': [
-                [0],
+    const token = '500,000 units of ababababab…abababab';
+    for (final (name, isToken, paths, toOthers) in [
+      (
+        'XPI buy-order cancel paying [attacker, orderRoot] with paths [[0]]',
+        false,
+        [
+          [0],
+        ],
+        ['0.95 XPI'],
+      ),
+      (
+        'disjunctive escape path [attacker, orderRoot] with paths [[0], [1]]',
+        false,
+        [
+          [0],
+          [1],
+        ],
+        ['0.95 XPI'],
+      ),
+      (
+        'token sell-order cancel paying [attacker, orderRoot] with paths [[0]]',
+        true,
+        [
+          [0],
+        ],
+        ['0.05 XPI', token],
+      ),
+    ]) {
+      test(
+        'asks, names what others get, and sends nothing when declined: $name',
+        () async {
+          for (final allowance in [true, false]) {
+            final run = await runOrderCancel(
+              allowance: allowance,
+              token: isToken,
+              outputsFor: (attacker, _, order, tokenId) => [
+                if (isToken)
+                  {
+                    'value': '500000',
+                    'tokenId': tokenId,
+                    'branches': [attacker, order],
+                    'paths': paths,
+                  },
+                {
+                  'value': isToken ? '50000' : '950000',
+                  'branches': [attacker, order],
+                  'paths': paths,
+                },
               ],
-            },
-          ],
-        );
-        expect(allowanceRun.outcome.isOk, isFalse);
-        expect(allowanceRun.outcome.errorMessage, contains('third party'));
-        expect(allowanceRun.approverCalls, equals(0));
-        expect(allowanceRun.wire, isNull);
-
-        final interactiveRun = await runOrderCancel(
-          allowance: false,
-          token: false,
-          outputsFor: (attacker, _, order, _) => [
-            {
-              'value': '950000',
-              'branches': [attacker, order],
-              'paths': [
-                [0],
+            );
+            expect(run.approverCalls, equals(1));
+            expect(
+              [
+                for (final t in run.shown!.terms)
+                  if (t.label == 'Goes to someone else or to another contract')
+                    t.value,
               ],
-            },
-          ],
-        );
-        expect(interactiveRun.outcome.isOk, isFalse);
-        expect(interactiveRun.outcome.errorMessage, contains('third party'));
-        expect(interactiveRun.approverCalls, equals(0));
-        expect(interactiveRun.wire, isNull);
-      },
-    );
-
-    test(
-      'refuses disjunctive escape path [attacker, orderRoot] with paths [[0], [1]]',
-      () async {
-        final run = await runOrderCancel(
-          allowance: true,
-          token: false,
-          outputsFor: (attacker, _, order, _) => [
-            {
-              'value': '950000',
-              'branches': [attacker, order],
-              'paths': [
-                [0],
-                [1],
-              ],
-            },
-          ],
-        );
-        expect(run.outcome.isOk, isFalse);
-        expect(run.outcome.errorMessage, contains('third party'));
-        expect(run.wire, isNull);
-      },
-    );
-
-    test(
-      'refuses token sell-order cancel paying [attacker, orderRoot] with paths [[0]] under allowance and interactively',
-      () async {
-        final allowanceRun = await runOrderCancel(
-          allowance: true,
-          token: true,
-          outputsFor: (attacker, _, order, tokenId) => [
-            {
-              'value': '500000',
-              'tokenId': tokenId,
-              'branches': [attacker, order],
-              'paths': [
-                [0],
-              ],
-            },
-            {
-              'value': '50000',
-              'branches': [attacker, order],
-              'paths': [
-                [0],
-              ],
-            },
-          ],
-        );
-        expect(allowanceRun.outcome.isOk, isFalse);
-        expect(allowanceRun.outcome.errorMessage, contains('third party'));
-        expect(allowanceRun.approverCalls, equals(0));
-        expect(allowanceRun.wire, isNull);
-
-        final interactiveRun = await runOrderCancel(
-          allowance: false,
-          token: true,
-          outputsFor: (attacker, _, order, tokenId) => [
-            {
-              'value': '500000',
-              'tokenId': tokenId,
-              'branches': [attacker, order],
-              'paths': [
-                [0],
-              ],
-            },
-            {
-              'value': '50000',
-              'branches': [attacker, order],
-              'paths': [
-                [0],
-              ],
-            },
-          ],
-        );
-        expect(interactiveRun.outcome.isOk, isFalse);
-        expect(interactiveRun.outcome.errorMessage, contains('third party'));
-        expect(interactiveRun.approverCalls, equals(0));
-        expect(interactiveRun.wire, isNull);
-      },
-    );
+              equals(toOthers),
+            );
+            if (allowance) {
+              expect(run.outcome.errorDataCode, equals('USER_REJECTED'));
+              expect(run.wire, isNull);
+            } else {
+              expect(
+                run.outcome.isOk,
+                isTrue,
+                reason: run.outcome.errorMessage,
+              );
+              expect(run.wire, isNotNull);
+              expect(
+                run.outcome.actualSpendAtoms,
+                equals(BigInt.from(isToken ? 50000 : 950000)),
+              );
+            }
+          }
+        },
+      );
+    }
 
     test(
       'allows honest cancel back to maker HolderWallet and honest continuation back to orderRoot',
@@ -697,7 +656,8 @@ void main() {
         approveContractCall: (s, summary) async {
           approverCalls++;
           shown = summary;
-          return true;
+          // Asked in spite of an allowance: the user declines.
+          return !allowance;
         },
       );
       final relay = _InMemoryRelay();
@@ -795,7 +755,7 @@ void main() {
     }
 
     test(
-      'counts [user, attacker] and [attacker, user] conjunction outputs as token outflow (refused under XPI-only allowance, shown interactively)',
+      'counts [user, attacker] and [attacker, user] conjunction outputs as token outflow (shown to the user, also under an XPI-only allowance)',
       () async {
         final userFirst = await runTokenCall(
           allowance: true,
@@ -812,11 +772,8 @@ void main() {
             {'value': '150000', 'recipient': me},
           ],
         );
-        expect(userFirst.outcome.isOk, isFalse);
-        expect(
-          userFirst.outcome.errorDataCode,
-          equals('TOKEN_ALLOWANCE_NOT_ALLOWED'),
-        );
+        expect(userFirst.approverCalls, equals(1));
+        expect(userFirst.outcome.errorDataCode, equals('USER_REJECTED'));
         expect(userFirst.wire, isNull);
 
         final attackerFirst = await runTokenCall(
@@ -834,11 +791,8 @@ void main() {
             {'value': '150000', 'recipient': me},
           ],
         );
-        expect(attackerFirst.outcome.isOk, isFalse);
-        expect(
-          attackerFirst.outcome.errorDataCode,
-          equals('TOKEN_ALLOWANCE_NOT_ALLOWED'),
-        );
+        expect(attackerFirst.approverCalls, equals(1));
+        expect(attackerFirst.outcome.errorDataCode, equals('USER_REJECTED'));
         expect(attackerFirst.wire, isNull);
 
         final interactive = await runTokenCall(
