@@ -1840,7 +1840,6 @@ contract PasskeyGuard&lt;p256_pk: Bytes(33)&gt; {
 <td>Relative lock (<strong>spend methods only</strong>, <code>E0418</code> in mints): <code>kind</code> must be constant <code>1</code> (blocks) or <code>2</code> (512-second units), constant <code>bound</code> in <code>0 .. 65535</code> (<code>E0415</code>–<code>E0417</code>).</td>
 </tr>
 </tbody></table></div>
-<p>A lock does not stop a coin from expiring. From the coin's expiry height, one year after creation unless its fee bought longer, anyone may spend it without running its script. Fund a coin locked for longer than that with a fee that buys a life past the end of the lock (<a href="monetary.html#coin-expiry">coin expiry</a>).</p>
 <h3 id="5-6-state-amp-output-enforcement">5.6 State &amp; output enforcement</h3>
 <div class="table-wrap"><table><thead><tr>
 <th>Builtin / Sugar</th>

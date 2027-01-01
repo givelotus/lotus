@@ -568,7 +568,7 @@
 <td>2026-12-11</td>
 <td>D08</td>
 <td>The static script charge is made a true bound, and a block's scripts get a budget. An audit ran scripts whose metered work exceeded their charge. <code>MUL</code> of two operands of 16 bytes or less was bounded at 16 bytes although the product can be 32, so repeated squaring grew a number to 1,024 bytes that the size pass still took for 16: a 74-byte script charged 853,874 <code>cu</code> did 678,168,600 <code>cu</code> of work and ran for 168 seconds. The bound of a product is now always the sum of its operands' bounds, capped at 2,048 bytes. The depth operand of <code>BREAK</code> and <code>COND_BREAK</code> is charged at the bound of its stack slot, not a fixed 16 bytes. <code>INPUTWITNESSARG</code> is charged at the element limit wherever the charge is computed, so the charge a transaction pays and the charge its scripts are held to are the same number. The meter charges <code>CHECKDATASIG</code> at the price of the algorithm it ran. A test now generates scripts over every assigned opcode and fails if metered work ever exceeds the static charge. Separately, the scripts of one block may be charged at most 2 <code>cu</code> per byte of the maximum block size (64,000,000 <code>cu</code> at 32 MB), a consensus rule checked before any script runs; before it, the only bound on a block's script work was the block's size. Both changes alter validity and come before genesis.</td>
-<td><a href="../costs-and-fees.html">P05</a>, <a href="../README.html">C25</a></td>
+<td><a href="../costs-and-fees.html">P05</a>, <a href="../index.html">C25</a></td>
 </tr>
 <tr>
 <td>2026-12-11</td>
@@ -639,7 +639,7 @@
 <td>2026-12-13</td>
 <td>D01, D03</td>
 <td>The output bounds are 4 branches, 6 paths and 227 bytes (owner decision), superseding 16 branches, 16 paths and 812 bytes (844 with a state root). The node was tightened to these bounds on 2026-12-10, and the owner confirmed them as the launch rule.</td>
-<td><a href="../README.html">consensus</a> C09, <a href="../serialization.html">P01</a></td>
+<td><a href="../index.html">consensus</a> C09, <a href="../serialization.html">P01</a></td>
 </tr>
 <tr>
 <td>2026-12-15</td>
@@ -663,13 +663,13 @@
 <td>2026-12-15</td>
 <td>All</td>
 <td>The specification is reorganised by topic: each rule is stated once, on its topic page, and checked against the node at <code>staging/testnet-reset</code>. The consensus rules, the VM description, the deferred checks, the header history tree, mempool reconciliation, peering and the six decision packets are folded into those pages, and features the node does not have are listed on one page. The decision register becomes a record of what was decided, when, and where it is specified.</td>
-<td><a href="../README.html">Overview</a>, <a href="../decisions.html">decision record</a></td>
+<td><a href="../index.html">Overview</a>, <a href="../decisions.html">decision record</a></td>
 </tr>
 <tr>
 <td>2026-12-15</td>
 <td>All</td>
 <td>The page that listed features from earlier design documents as absent from the node is removed (owner decision). The specification states what Lotus is: intentional rules are stated on their topic pages, and ideas that were never part of Lotus are not listed.</td>
-<td><a href="../README.html">Overview</a></td>
+<td><a href="../index.html">Overview</a></td>
 </tr>
 <tr>
 <td>2026-12-16</td>
