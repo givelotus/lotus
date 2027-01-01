@@ -664,7 +664,7 @@ test('Token-funded limit-order fill uses wallet ruled token coin, builds token c
   });
 });
 
-test('Refuses VM failures, tampered/missing chain coins, third-party overpayments, and tradePreview lies BEFORE prompting', async () => {
+test('Refuses VM failures, tampered/missing chain coins and tradePreview lies BEFORE prompting, and names what others get', async () => {
   await withViteModules(async ({ walletMod, networkMod, intentMod, compilerGenericMod }) => {
     const { handleFulfillIntentRequest } = intentMod;
     const { compileContract } = compilerGenericMod;
@@ -818,75 +818,72 @@ test('Refuses VM failures, tampered/missing chain coins, third-party overpayment
     assert.equal(missingCoinResp.error?.code, 'invalid_request');
     assert.match(missingCoinResp.error?.message ?? '', /not found on chain/i);
 
-    // 4. Third-party XPI skim: attacker redirects 40_000n XPI from the filled order coin to third party,
-    //    while taker still sees positive net XPI (+60_000 - fee) -> refused BEFORE approval!
-    const thirdPartySkimResp = await handleFulfillIntentRequest(
-      {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        id: 'reject-third-party-skim',
-        method: 'wallet_fulfillIntent',
-        caip2: LOTUS_REGTEST_CAIP2,
-        intent: {
-          kind: 'contractCall',
-          artifact: orderArt,
-          method: 'fill',
-          contractInputs: [
-            {
-              prevTxid: orderTxid,
-              prevIndex: 0,
-              spend: {
-                path: [0],
-                witnesses: [{ artifact: orderArt, method: 'fill', args: { fill_amount: 100_000n, payout_idx: 0n, remainder_idx: 1n } }],
-              },
+    // 4. and 5. The user gets less than the order pays out and someone else gets the rest, in an output
+    // of their own or in one that both can spend. The user is asked and sees what the other one gets.
+    for (const [label, outputs, othersAtoms] of [
+      [
+        'part of the coin for someone else',
+        [{ value: 60_000n, recipient: ctx.firstAddr }, { value: 40_000n, recipient: ctx.thirdPartyAddr }],
+        40_000n,
+      ],
+      [
+        'an output that someone else can spend too',
+        [{ value: 100_000n, branches: [ctx.thirdPartyRoot, ctx.firstRoot], paths: [[0], [1]] }],
+        100_000n,
+      ],
+    ]) {
+      for (const approved of [false, true]) {
+        const shown = [];
+        const resp = await handleFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'pays-others',
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            broadcast: false,
+            intent: {
+              kind: 'contractCall',
+              artifact: orderArt,
+              method: 'fill',
+              contractInputs: [
+                {
+                  prevTxid: orderTxid,
+                  prevIndex: 0,
+                  spend: {
+                    path: [0],
+                    witnesses: [{ artifact: orderArt, method: 'fill', args: { fill_amount: 100_000n, payout_idx: 0n, remainder_idx: 1n } }],
+                  },
+                },
+              ],
+              outputs: [
+                { value: 400n, asset: quoteTokenCaip19, recipient: ctx.thirdPartyAddr },
+                { value: 100_000n, branches: [orderArt.policy.root], paths: [[0]] },
+                ...outputs,
+              ],
             },
-          ],
-          outputs: [
-            { value: 400n, asset: quoteTokenCaip19, recipient: ctx.thirdPartyAddr },
-            { value: 100_000n, branches: [orderArt.policy.root], paths: [[0]] },
-            { value: 60_000n, recipient: ctx.firstAddr },
-            { value: 40_000n, recipient: ctx.thirdPartyAddr },
-          ],
-        },
-      },
-      { verifiedOrigin: 'https://evil.example' },
-      { expectedCaip2: LOTUS_REGTEST_CAIP2, getWallet: async () => ctx.wallet, approve: neverApprove },
-    );
-    assert.equal(thirdPartySkimResp.error?.code, 'invalid_request');
-    assert.match(thirdPartySkimResp.error?.message ?? '', /pay a third party.*exceeds the shown net/i);
-
-    // 5. Shared escape-path hijack output (`[attacker, wallet]` with `paths: [[0], [1]]`) -> NOT wallet-owned -> refused!
-    const hijackPathResp = await handleFulfillIntentRequest(
-      {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        id: 'reject-hijack-path',
-        method: 'wallet_fulfillIntent',
-        caip2: LOTUS_REGTEST_CAIP2,
-        intent: {
-          kind: 'contractCall',
-          artifact: orderArt,
-          method: 'fill',
-          contractInputs: [
-            {
-              prevTxid: orderTxid,
-              prevIndex: 0,
-              spend: {
-                path: [0],
-                witnesses: [{ artifact: orderArt, method: 'fill', args: { fill_amount: 100_000n, payout_idx: 0n, remainder_idx: 1n } }],
-              },
+          },
+          { verifiedOrigin: 'https://evil.example' },
+          {
+            expectedCaip2: LOTUS_REGTEST_CAIP2,
+            getWallet: async () => ctx.wallet,
+            approve: async (request) => {
+              shown.push(request.contractCall);
+              return { approved };
             },
-          ],
-          outputs: [
-            { value: 400n, asset: quoteTokenCaip19, recipient: ctx.thirdPartyAddr },
-            { value: 100_000n, branches: [orderArt.policy.root], paths: [[0]] },
-            { value: 100_000n, branches: [ctx.thirdPartyRoot, ctx.firstRoot], paths: [[0], [1]] },
-          ],
-        },
-      },
-      { verifiedOrigin: 'https://evil.example' },
-      { expectedCaip2: LOTUS_REGTEST_CAIP2, getWallet: async () => ctx.wallet, approve: neverApprove },
-    );
-    assert.equal(hijackPathResp.error?.code, 'invalid_request');
-    assert.match(hijackPathResp.error?.message ?? '', /pay a third party.*exceeds the shown net/i);
+          },
+        );
+        assert.equal(shown.length, 1, `${label}: ${JSON.stringify(resp.error)}`);
+        assert.equal(shown[0].thirdPartyNativeOutAtoms, othersAtoms, label);
+        assert.ok(
+          shown[0].terms.some(
+            (t) => t.label === 'Goes to someone else or to another contract' && t.value === `${Number(othersAtoms) / 1e6} XPI`,
+          ),
+          `${label}: ${JSON.stringify(shown[0].terms)}`,
+        );
+        if (approved) assert.ok(resp.result?.txid, label);
+        else assert.equal(resp.error?.code, 'user_rejected', label);
+      }
+    }
 
     // 6. tradePreview lie: preview claims payAmountAtoms 200 tokens, actual tx pays 400 tokens -> refused!
     const previewLieResp = await handleFulfillIntentRequest(

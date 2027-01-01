@@ -102,8 +102,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Address</h2>
+  <ExplorerPage title="Address">
     <template v-if="decoded && history">
       <UiCard class="explorer-panel address-hero" bordered flat data-testid="address-hero">
         <div class="address-hero__main">
@@ -148,5 +147,5 @@ await load.settled;
         </ul>
       </UiCard>
     </template>
-  </div>
+  </ExplorerPage>
 </template>

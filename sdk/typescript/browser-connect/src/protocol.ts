@@ -3511,6 +3511,8 @@ export interface ExecutedContractWitnessDescriptor {
   readonly coinTokenId?: string
   readonly coinValue?: bigint
   readonly coinStateRoot?: string
+  /** Every branch of the spent coin, its transfer rules included. */
+  readonly coinBranches?: readonly string[]
   readonly hasWalletFilledSig?: boolean
 }
 
@@ -3555,12 +3557,10 @@ export interface ContractCallActionDerivationInput {
   readonly ownsPubKey?: (pubkeyHex: string) => boolean
   readonly thirdPartyNativeOutAtoms?: bigint
   readonly thirdPartyTokenOutCount?: number
-  /** Tokens that go neither to the user nor into the contract of this call. */
+  /** Tokens that go to others. Those that go into a contract of this call count when others get more than the user pays. */
   readonly thirdPartyTokensOut?: readonly { readonly tokenId: string; readonly value: bigint }[]
   /** What this call mints and the user does not get, wherever it goes. */
   readonly mintedNotToUser?: readonly { readonly tokenId: string; readonly value: bigint }[]
-  /** Tokens of a kind that this call mints too, which leave a contract and are neither new nor paid by the user. */
-  readonly takenBesideMint?: readonly { readonly tokenId: string; readonly value: bigint }[]
   /** Coins of inputs whose signature covers one output only: whoever has the transaction can send them elsewhere. */
   readonly notFixedBySignature?: readonly { readonly tokenId?: string; readonly value: bigint }[]
   readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
@@ -4138,13 +4138,30 @@ function isExplicitlyFungibleMetadata(meta: VerifiedTokenMetadata | undefined): 
   return meta.standard === 'LRC-20' || (meta.decimals !== undefined && meta.decimals > 0)
 }
 
-/** Coins that the call puts back under the contracts it opened. */
+/**
+ * Coins that the call puts back under the contracts it opened, by the rule of the accounting
+ * (`collectContinuationBackingContractRoots`): every way to spend them runs such a contract, and a
+ * branch beside it is the user's, transfer rules, or was on the spent coin. Anything else goes to
+ * someone else. If the branches of a spent coin are not given, no branch beside the contract is
+ * called new: a line too many is better than coins without a line.
+ */
 function outputsLeftIn(
-  executed: readonly { readonly root: string }[],
+  executed: readonly Pick<ExecutedContractWitnessDescriptor, 'root' | 'coinBranches'>[],
   outputs: readonly ContractCallOutputSummary[],
+  ownsRoot: (root: string) => boolean,
 ): readonly ContractCallOutputSummary[] {
   const roots = new Set(executed.map((w) => w.root.toLowerCase()))
-  return outputs.filter((o) => !o.burn && o.branches.some((b) => roots.has(b.toLowerCase())))
+  const beside = new Set([
+    UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    ...executed.flatMap((w) => (w.coinBranches ?? []).map((b) => b.toLowerCase())),
+  ])
+  const unknownCoin = executed.some((w) => !w.coinBranches?.length)
+  return outputs.filter((o) => {
+    const allowed = o.branches
+      .map((b) => b.toLowerCase())
+      .filter((b) => !roots.has(b) && (unknownCoin || beside.has(b) || ownsRoot(b)))
+    return collectContinuationBackingContractRoots(o, roots, allowed).size > 0
+  })
 }
 
 function isLimitOrderOffer(
@@ -4801,7 +4818,7 @@ export function deriveContractCallActionSummary(
     ) {
       const noun = isOfferContract ? 'offer' : 'order'
       const reclaim = (amount: string): string =>
-        outputsLeftIn(executed, txOutputs).length > 0
+        outputsLeftIn(executed, txOutputs, isOwnedRoot).length > 0
           ? `Take ${amount} out of an ${noun}`
           : `Cancel ${noun} and reclaim ${amount}`
       if (
@@ -4953,9 +4970,10 @@ export function deriveContractCallTerms(
   ): boolean =>
     hex !== undefined &&
     ((list ?? []).some((h) => h.toLowerCase() === hex) || Boolean(check?.(hex)))
-  const ownsBoth = (pubkey: string | undefined, root: string | undefined): boolean =>
-    owns(pubkey, input.walletOwnedPubKeys, input.ownsPubKey) &&
+  const ownsRoot = (root: string | undefined): boolean =>
     owns(root, input.walletOwnedRoots, input.ownsRoot)
+  const ownsBoth = (pubkey: string | undefined, root: string | undefined): boolean =>
+    owns(pubkey, input.walletOwnedPubKeys, input.ownsPubKey) && ownsRoot(root)
   const auctionEnd = (b: Readonly<Record<string, string | boolean>> | undefined): void => {
     const endTime = parseBindingBigInt(b, 'end_time')
     const settleDelay = parseBindingBigInt(b, 'settle_delay')
@@ -5071,17 +5089,17 @@ export function deriveContractCallTerms(
     label: string,
     xpiAtoms: bigint,
     tokens: ReadonlyMap<string, bigint>,
+    warning = true,
   ): void => {
-    if (xpiAtoms > 0n) terms.push({ label, value: formatExactXpiCompact(xpiAtoms), warning: true })
+    const add = (value: string): void => {
+      terms.push({ label, value, ...(warning ? { warning } : {}) })
+    }
+    if (xpiAtoms > 0n) add(formatExactXpiCompact(xpiAtoms))
     for (const [id, atoms] of tokens) {
       if (atoms <= 0n) continue
       const amount = formatTokenAmountPlain(atoms, id, metaFor(id), { isNftContext: id === nft })
       const shortId = shortTokenIdLabel(id)
-      terms.push({
-        label,
-        value: amount.includes(shortId) ? amount : `${amount} (${shortId})`,
-        warning: true,
-      })
+      add(amount.includes(shortId) ? amount : `${amount} (${shortId})`)
     }
   }
   const sumTokens = (
@@ -5111,12 +5129,14 @@ export function deriveContractCallTerms(
       .filter(({ w, kind }) => kind === 'indexed_limit_order' && w.methodName === 'cancel')
       .map(({ w }) => w),
     outputs,
+    ownsRoot,
   )
   addAmounts('Not cancelled, can still be bought', sumXpi(left), sumTokens(left))
   // An unknown contract may now obey somebody else: its new state is the page's choice.
   const kept = outputsLeftIn(
     known.filter(({ w, kind }) => !kind && (w.hasWalletFilledSig || !isNamedTrade)).map(({ w }) => w),
     outputs,
+    ownsRoot,
   )
   addAmounts(
     'Stays in the contract. Vase cannot tell who can take it',
@@ -5137,19 +5157,23 @@ export function deriveContractCallTerms(
     addAmounts('New tokens that do not go to you', 0n, sumTokens(input.mintedNotToUser ?? []))
   }
 
-  // Nothing else says who gets the rest.
-  const goesLabel = 'Goes to someone else or to another contract'
-  if (executed.length === 0 || !isNamedTrade) {
-    addAmounts(
-      goesLabel,
-      input.thirdPartyNativeOutAtoms ?? 0n,
-      sumTokens(input.thirdPartyTokensOut ?? []),
-    )
-  } else {
-    // The wallet refuses a trade or a cancel that pays more to others than the user gives, but it
-    // cannot refuse this for a token that the call mints too.
-    addAmounts(goesLabel, 0n, sumTokens(input.takenBesideMint ?? []))
+  // To pay someone else is ordinary, so this line is no warning. The title of a named trade says
+  // what the user pays, so there it stands only when others get more than that.
+  let xpiToOthers = input.thirdPartyNativeOutAtoms ?? 0n
+  const tokensToOthers = sumTokens(input.thirdPartyTokensOut ?? [])
+  if (executed.length > 0) {
+    for (const [id, atoms] of sumTokens(input.mintedNotToUser ?? [])) {
+      tokensToOthers.set(id, (tokensToOthers.get(id) ?? 0n) - atoms)
+    }
   }
+  if (executed.length > 0 && isNamedTrade) {
+    if (xpiToOthers <= -input.xpiDeltaAtoms - input.feeAtoms) xpiToOthers = 0n
+    for (const { tokenId, deltaAtoms } of deltas) {
+      const id = tokenId.toLowerCase()
+      if ((tokensToOthers.get(id) ?? 0n) <= -deltaAtoms) tokensToOthers.delete(id)
+    }
+  }
+  addAmounts('Goes to someone else or to another contract', xpiToOthers, tokensToOthers, false)
 
   // What is burned, or goes in and does not come out, is gone for ever.
   if (outputs.length > 0) {

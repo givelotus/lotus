@@ -16,16 +16,15 @@ await chart?.settled;
 </script>
 
 <template>
-  <div class="explorer-page chart-page">
-    <template v-if="nodes">
-      <NuxtLink v-if="info" :to="info.back" class="chart-page__back">← {{ info.backLabel }}</NuxtLink>
-      <h2 class="explorer-page__title">{{ title }}</h2>
-      <RecordMount :nodes="nodes" />
+  <ExplorerPage class="chart-page" :title="nodes ? title : undefined">
+    <template v-if="info" #back>
+      <NuxtLink :to="info.back" class="chart-page__back">← {{ info.backLabel }}</NuxtLink>
     </template>
+    <RecordMount v-if="nodes" :nodes="nodes" />
     <LotusEmptyState v-else title="Unknown chart" :description="'There is no chart at ' + route.path + '.'">
       <template #action>
         <UiButton to="/stats" color="primary" unelevated rounded no-caps label="Go to Network statistics" />
       </template>
     </LotusEmptyState>
-  </div>
+  </ExplorerPage>
 </template>

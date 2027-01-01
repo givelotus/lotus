@@ -73,9 +73,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title" data-testid="pool-title">{{ pool ? 'Pool · ' + pool.host : 'Pool' }}</h2>
-    <NetworkTabs />
+  <ExplorerPage :title="pool ? 'Pool · ' + pool.host : 'Pool'" tabs>
     <p v-if="state === 'loading'" class="explorer-muted">Loading…</p>
     <p v-else-if="state === 'unavailable'" class="explorer-muted" data-testid="pool-state">Unavailable</p>
     <p v-else-if="pool && !pool.enabled" class="explorer-muted" data-testid="pool-state">Pool disabled</p>
@@ -85,11 +83,10 @@ onBeforeUnmount(() => {
         <NuxtLink :to="'/address/' + pool.pool_address">{{ pool.pool_address }}</NuxtLink>
       </StatTile>
     </div>
-  </div>
+  </ExplorerPage>
 </template>
 
 <style scoped>
-.explorer-page__title { overflow-wrap: anywhere; }
 .pool-grid { grid-template-columns: repeat(auto-fill, minmax(min(10.5rem, calc(50% - .375rem)), 1fr)); }
 .pool-grid > * { min-inline-size: 0; }
 .pool-grid :deep(.stat-tile__label) { overflow-wrap: anywhere; }

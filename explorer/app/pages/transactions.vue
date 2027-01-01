@@ -25,12 +25,11 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title">Recent transactions</h2>
+  <ExplorerPage title="Recent transactions">
     <LotusEmptyState v-if="load.ready.value && !pages.items.value.length" title="No indexed blocks are available." />
     <UiCard v-else class="explorer-panel tx-grid-section" bordered flat>
       <TransactionTable v-if="view && pages.items.value.length" :items="pages.items.value" :client="view.client" :signal="view.signal" show-block-column />
       <MoreButton :pages="pages" />
     </UiCard>
-  </div>
+  </ExplorerPage>
 </template>

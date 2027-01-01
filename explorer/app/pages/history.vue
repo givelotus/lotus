@@ -4,7 +4,7 @@ import { historyView } from '~~/src/history';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
 
-useHead({ title: 'Chain history · Lotus Explorer' });
+useHead({ title: 'Daily history · Lotus Explorer' });
 const explorer = useExplorer();
 const nodes = shallowRef<Node[]>([]);
 
@@ -16,8 +16,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page">
-    <NetworkTabs />
+  <ExplorerPage title="Daily history" tabs>
     <RecordMount :nodes="nodes" />
-  </div>
+  </ExplorerPage>
 </template>

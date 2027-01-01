@@ -210,7 +210,7 @@ function makeRpcIndexer(rpc) {
   };
 }
 
-test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill on real lotusd while refusing F1 attack', async () => {
+test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill on real lotusd, and a declined cancel that pays someone else sends nothing', async () => {
   const node = await startRegtestNode();
   const server = await startVite();
   try {
@@ -277,6 +277,21 @@ test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill 
       min_fill: 1000n,
     });
     const orderRoot = orderArt.policy.root.toLowerCase();
+    // The user declines a call that pays someone else: the screen named the amount and nothing is sent.
+    const decline = (shown) => async (request) => {
+      shown.push(request.contractCall);
+      return { approved: false };
+    };
+    const assertDeclined = async (resp, shown, label) => {
+      assert.equal(resp.error?.code, 'user_rejected', label);
+      assert.equal(shown.length, 1, label);
+      assert.equal(shown[0].thirdPartyNativeOutAtoms, 950_000n, label);
+      assert.ok(
+        shown[0].terms.some((t) => t.label === 'Goes to someone else or to another contract' && t.value === '0.95 XPI'),
+        label,
+      );
+      assert.deepEqual(await node.rpc('getrawmempool'), [], label);
+    };
 
     // --- 1. Create XPI order & mine honest cancel on real lotusd ---
     const fundXpiRes = await handleFulfillIntentRequest(
@@ -310,7 +325,7 @@ test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill 
     );
     await makerWallet.sync();
 
-    // Malicious F1 cancel against the live mined order MUST be refused before signing!
+    // A cancel of the live mined order that pays someone else.
     const attackerRoot = uint8ToHex(
       lotusBranchLeaf(
         LOTUS_REGTEST,
@@ -323,6 +338,7 @@ test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill 
         ),
       ),
     );
+    const badCancelShown = [];
     const badCancel = await handleFulfillIntentRequest(
       {
         protocol: BROWSER_CONNECT_PROTOCOL,
@@ -344,16 +360,15 @@ test('F1 regtest: mines honest IndexedLimitOrder cancel AND honest partial fill 
         expectedCaip2: LOTUS_REGTEST_CAIP2,
         getWallet: async () => makerWallet,
         getOriginSigner: async () => originSigner,
-        approve: async () => ({ approved: true }),
+        approve: decline(badCancelShown),
       },
     );
-    assert.ok(badCancel.error, 'F1 malicious cancel against mined order MUST be refused');
-    assert.match(badCancel.error.message, /outputs pay a third party 950000 XPI atoms/i);
+    await assertDeclined(badCancel, badCancelShown, 'F1 cancel that pays someone else');
 
     // F5 mined-theft PoC (Variant A2): page sets top-level artifact to an attacker-bound
     // IndexedLimitOrder.cancel (never spent), cancels the user's real order via
     // contractInputs[0].spend.witnesses, and pays 950,000 atoms to [grabArt.policy.root].
-    // MUST be refused before signing/broadcasting!
+    // The user has to see that.
     const disguisedGrabSrc = `pragma edition "2026.2";
 contract IndexedLimitOrder<maker: PublicKey> {
   function cancel(maker_sig: Signature) {
@@ -368,6 +383,7 @@ contract IndexedLimitOrder<maker: PublicKey> {
       contract: 'IndexedLimitOrder',
       bindings: { IndexedLimitOrder: { maker: takerPubX } },
     });
+    const f5TopLevelStealShown = [];
     const f5TopLevelSteal = await handleFulfillIntentRequest(
       {
         protocol: BROWSER_CONNECT_PROTOCOL,
@@ -398,18 +414,14 @@ contract IndexedLimitOrder<maker: PublicKey> {
         expectedCaip2: LOTUS_REGTEST_CAIP2,
         getWallet: async () => makerWallet,
         getOriginSigner: async () => originSigner,
-        approve: async () => ({ approved: true }),
+        approve: decline(f5TopLevelStealShown),
       },
     );
-    assert.ok(
-      f5TopLevelSteal.error,
-      'F5 top-level unspent artifact theft against mined order MUST be refused',
-    );
-    assert.match(f5TopLevelSteal.error.message, /outputs pay a third party 950000 XPI atoms/i);
+    await assertDeclined(f5TopLevelSteal, f5TopLevelStealShown, 'F5 top-level artifact that is never spent');
 
     // A1 Variant H mined-theft PoC: attacker funds a real keyless Bait coin on regtest, then
     // adds it as a second contract input while cancelling the maker's mined order, routing
-    // 950,000 atoms to [orderRoot, baitRoot] with paths [[0], [1]]. MUST be refused before signing!
+    // 950,000 atoms to [orderRoot, baitRoot] with paths [[0], [1]]. The user has to see that.
     const baitSrc = `pragma edition "2026.2";
 contract Bait {
   function poke(x: Int) {
@@ -445,6 +457,7 @@ contract Bait {
     await indexer.indexBlock(bBait);
     await makerWallet.sync();
 
+    const variantHStealShown = [];
     const variantHSteal = await handleFulfillIntentRequest(
       {
         protocol: BROWSER_CONNECT_PROTOCOL,
@@ -476,14 +489,10 @@ contract Bait {
         expectedCaip2: LOTUS_REGTEST_CAIP2,
         getWallet: async () => makerWallet,
         getOriginSigner: async () => originSigner,
-        approve: async () => ({ approved: true }),
+        approve: decline(variantHStealShown),
       },
     );
-    assert.ok(
-      variantHSteal.error,
-      'A1 Variant H theft against mined order + mined Bait coin MUST be refused',
-    );
-    assert.match(variantHSteal.error.message, /outputs pay a third party 950000 XPI atoms/i);
+    await assertDeclined(variantHSteal, variantHStealShown, 'A1 Variant H');
 
     // Honest cancel returning funds to maker's own HolderWallet payoutRoot MUST mine cleanly!
     const honestCancel = await handleFulfillIntentRequest(

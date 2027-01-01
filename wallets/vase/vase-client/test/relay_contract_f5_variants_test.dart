@@ -338,7 +338,13 @@ void main() {
         Uint8List? wire,
       })
     >
-    runVariant({required String variant, required bool allowance}) async {
+    runVariant({
+      required String variant,
+      required bool allowance,
+      // Replaces the first coin, how it is spent, and the outputs.
+      ({V2Output coin, Map<String, Object?> spend, List<Object?> outputs})?
+      whole,
+    }) async {
       final userHolderArtifact = LotusContractArtifact.fromJson(
         _buildHolderWalletArtifactJson(
           HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
@@ -460,7 +466,7 @@ void main() {
       );
 
       final chain = <String, V2Output>{
-        '${HEX.encode(txid)}:0': coin,
+        '${HEX.encode(txid)}:0': whole?.coin ?? coin,
         '${HEX.encode(feeTxid)}:0': feeCoin,
         '${HEX.encode(baitTxid)}:0': baitCoin,
         '${HEX.encode(vaultTxid)}:0': vaultCoin,
@@ -486,7 +492,8 @@ void main() {
         approveContractCall: (s, summary) async {
           approverCalls++;
           shown = summary;
-          return true;
+          // Asked in spite of an allowance: the user declines.
+          return !allowance;
         },
       );
 
@@ -1458,6 +1465,27 @@ void main() {
               },
             ],
           };
+        case 'whole':
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': whole!.spend,
+              },
+              if (whole.coin.hasToken)
+                {
+                  'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                  'prevIndex': 0,
+                  'spend': cancelSpend,
+                },
+            ],
+            'outputs': whole.outputs,
+          };
         default:
           throw ArgumentError('Unknown variant: $variant');
       }
@@ -1483,67 +1511,405 @@ void main() {
       );
     }
 
-    for (final variant in const [
-      'R5',
-      'A',
-      'A-token',
-      'B',
-      'B2',
-      'C',
-      'D',
-      'H',
-      'H2',
-      'H-token',
-      'H5',
-      'IX1',
-      'IX2',
-      'H-Ransom-XPI',
-      'H-Ransom-token',
-      'H-Ransom-Disjunction-XPI',
-      'H-Ransom-Disjunction-token',
-      'V5b-native-xpi-rules-taint',
-      'V5b-unruled-token-rules-taint',
-      'V5b-unruled-poison-continuation',
+    const xpi95 = ['0.95 XPI'];
+    final tokens = '500,000 units of ${'ab' * 5}…${'ab' * 4}';
+    for (final MapEntry(key: variant, value: toOthers) in {
+      'R5': xpi95,
+      'A': xpi95,
+      'A-token': ['0.05 XPI', tokens],
+      'B': xpi95,
+      'B2': ['0.949 XPI'],
+      'C': xpi95,
+      'D': xpi95,
+      'H': xpi95,
+      'H2': xpi95,
+      'H-token': [tokens],
+      'H5': ['0.949 XPI'],
+      'IX1': xpi95,
+      'IX2': xpi95,
+      'H-Ransom-XPI': xpi95,
+      'H-Ransom-token': [tokens],
+      'H-Ransom-Disjunction-XPI': xpi95,
+      'H-Ransom-Disjunction-token': [tokens],
+      'V5b-native-xpi-rules-taint': ['0.99 XPI'],
+      'V5b-unruled-token-rules-taint': [tokens],
+      'V5b-unruled-poison-continuation': [tokens],
+    }.entries) {
+      test(
+        'variant $variant asks, names what others get, and sends nothing when declined',
+        () async {
+          final declined = await runVariant(variant: variant, allowance: true);
+          expect(declined.approverCalls, equals(1));
+          expect(declined.outcome.errorDataCode, equals('USER_REJECTED'));
+          expect(declined.wire, isNull);
+
+          final approved = await runVariant(variant: variant, allowance: false);
+          expect(approved.approverCalls, equals(1));
+          expect(
+            approved.outcome.isOk,
+            isTrue,
+            reason: approved.outcome.errorMessage,
+          );
+          expect(approved.wire, isNotNull);
+
+          for (final run in [declined, approved]) {
+            expect([
+              for (final t in run.shown!.terms)
+                if (t.label == 'Goes to someone else or to another contract')
+                  t.value,
+            ], equals(toOthers));
+          }
+        },
+      );
+    }
+
+    test(
+      'every atom that leaves the contracts of a call is named on the approval screen',
+      () async {
+        final own = HEX.encode(
+          branchLeaf(
+            lotus_addr.lotusHolderWalletProgram(
+              wallet.keys.receiveKey.key.xOnlyPublicKey,
+            ),
+          ),
+        );
+        final stranger = HEX.encode(
+          branchLeaf(
+            lotus_addr.lotusHolderWalletProgram(fixtureKey(99).xOnlyPublicKey),
+          ),
+        );
+        const std = universalStandardTransferRulesRootHex;
+        final custom = '5a' * 32;
+        final tokenId = 'ab' * 32;
+        final rulesWitness = <String, Object?>{
+          'artifact': <String, Object?>{
+            'schema': 'lotus/contract-artifact/2',
+            'target': 'P01-P02-P03-candidate-2026-10-14',
+            'contract': 'StandardTransferRules',
+            'kind': 'contract',
+            'constructor': const <Object?>[],
+            'bindings': const <Object?>[],
+            'policy': {
+              'treeRecipe': 'sorted-leaves-largest-power-split-v1',
+              'root': universalStandardTransferRulesRootHex,
+              'branches': [universalStandardTransferRulesRootHex],
+              'paths': [
+                [0],
+              ],
+            },
+            'methods': [
+              {
+                'name': 'transfer',
+                'invocation': 'spend',
+                'args': const <Object?>[],
+                'scriptHex': 'ca697ae2d0d791617af2e8657af2e99c656364796a4e',
+                'leaf': universalStandardTransferRulesRootHex,
+                'proof': const <String>[],
+                'root': universalStandardTransferRulesRootHex,
+              },
+            ],
+          },
+          'method': 'transfer',
+          'args': const <String, Object?>{},
+        };
+        const names = [
+          'Goes to ',
+          'Not cancelled, ',
+          'Stays in ',
+          'Destroyed ',
+        ];
+        final misses = <String>[];
+
+        for (final (contract, root, witness) in [
+          (
+            'order',
+            order.rootHex,
+            <String, Object?>{
+              'artifact': orderJson,
+              'method': 'cancel',
+              'args': {'maker_sig': null},
+            },
+          ),
+          (
+            'vault',
+            vault.rootHex,
+            <String, Object?>{
+              'artifact': vaultJson,
+              'method': 'poke',
+              'args': {'x': '7'},
+            },
+          ),
+        ]) {
+          final plain = <(String, List<String>, List<List<int>>)>[
+            (
+              'contract',
+              [root],
+              [
+                [0],
+              ],
+            ),
+            (
+              'own',
+              [own],
+              [
+                [0],
+              ],
+            ),
+            (
+              'stranger',
+              [stranger],
+              [
+                [0],
+              ],
+            ),
+            (
+              'contract, stranger unused',
+              [root, stranger],
+              [
+                [0],
+              ],
+            ),
+            (
+              'stranger, contract unused',
+              [root, stranger],
+              [
+                [1],
+              ],
+            ),
+            (
+              'own, stranger unused',
+              [own, stranger],
+              [
+                [0],
+              ],
+            ),
+            (
+              'contract, own unused',
+              [root, own],
+              [
+                [0],
+              ],
+            ),
+            (
+              'contract and own',
+              [root, own],
+              [
+                [0, 1],
+              ],
+            ),
+            (
+              'contract, or contract and own',
+              [root, own],
+              [
+                [0],
+                [0, 1],
+              ],
+            ),
+            (
+              'contract or own',
+              [root, own],
+              [
+                [0],
+                [1],
+              ],
+            ),
+            (
+              'contract or stranger',
+              [root, stranger],
+              [
+                [0],
+                [1],
+              ],
+            ),
+            (
+              'contract and stranger',
+              [root, stranger],
+              [
+                [0, 1],
+              ],
+            ),
+            (
+              'contract, or contract and stranger',
+              [root, stranger],
+              [
+                [0],
+                [0, 1],
+              ],
+            ),
+            (
+              'own and stranger',
+              [own, stranger],
+              [
+                [0, 1],
+              ],
+            ),
+          ];
+          final ruled = [
+            for (final (name, branches, paths) in plain)
+              (
+                'rules, $name',
+                [std, ...branches],
+                [
+                  for (final p in paths) [0, for (final i in p) i + 1],
+                ],
+              ),
+          ];
+          final customRules = [
+            (
+              'custom rules, contract',
+              [custom, root],
+              [
+                [0, 1],
+              ],
+            ),
+            (
+              'custom rules, stranger',
+              [custom, stranger],
+              [
+                [0, 1],
+              ],
+            ),
+          ];
+          for (final (kind, isToken, hasRules, list) in [
+            ('XPI', false, false, [...plain, ...ruled]),
+            (
+              'token without rules',
+              true,
+              false,
+              [...plain, ...ruled, ...customRules],
+            ),
+            ('token under rules', true, true, ruled),
+          ]) {
+            final all = isToken ? 500000 : 1000000;
+            const ownPart = 50000;
+            final rest = all - ownPart - (isToken ? 0 : 20000);
+            Map<String, Object?> out(
+              int value,
+              List<String> branches,
+              List<List<int>> paths, {
+              bool token = true,
+              bool burn = false,
+            }) => {
+              'value': '$value',
+              if (isToken && token) 'tokenId': tokenId,
+              'branches': branches,
+              'paths': paths,
+              if (burn) 'burn': true,
+            };
+            for (final (shape, rests) in [
+              for (final (name, branches, paths) in list)
+                (name, [out(rest, branches, paths)]),
+              if (!hasRules)
+                (
+                  'burned',
+                  [
+                    out(rest, [stranger], [], burn: true),
+                  ],
+                ),
+              if (isToken) ('in no output', <Map<String, Object?>>[]),
+            ]) {
+              final label = '$contract, $kind, $shape';
+              final run = await runVariant(
+                variant: 'whole',
+                allowance: false,
+                whole: (
+                  coin: V2Output(
+                    flags: isToken ? 1 : 0,
+                    value: BigInt.from(all),
+                    tokenId: isToken ? _hex(tokenId) : null,
+                    branches: [if (hasRules) _hex(std), _hex(root)],
+                    paths: [
+                      hasRules ? [0, 1] : [0],
+                    ],
+                  ),
+                  spend: {
+                    'path': hasRules ? [0, 1] : [0],
+                    'witnesses': [if (hasRules) rulesWitness, witness],
+                  },
+                  outputs: [
+                    hasRules
+                        ? out(
+                            ownPart,
+                            [std, own],
+                            [
+                              [0, 1],
+                            ],
+                          )
+                        : out(
+                            ownPart,
+                            [own],
+                            [
+                              [0],
+                            ],
+                          ),
+                    ...rests,
+                    if (isToken)
+                      out(
+                        50000,
+                        [own],
+                        [
+                          [0],
+                        ],
+                        token: false,
+                      ),
+                  ],
+                ),
+              );
+              final shown = run.shown;
+              if (shown == null) {
+                misses.add('$label: not shown (${run.outcome.errorMessage})');
+                continue;
+              }
+              final lines = [
+                for (final t in shown.terms)
+                  if (names.any(t.label.startsWith)) '${t.label}: ${t.value}',
+              ];
+              var named = BigInt.zero;
+              for (final t in shown.terms) {
+                if (!names.any(t.label.startsWith)) continue;
+                if (t.value.endsWith(' XPI') == isToken) continue;
+                final n = double.parse(
+                  t.value.split(' ').first.replaceAll(',', ''),
+                );
+                named += BigInt.from((n * (isToken ? 1 : 1e6)).round());
+              }
+              final mine = isToken
+                  ? shown.tokenDeltas
+                        .where((d) => d.tokenId == tokenId)
+                        .fold(BigInt.zero, (sum, d) => sum + d.deltaAtoms)
+                  : shown.xpiDeltaAtoms + shown.feeAtoms;
+              final missing = BigInt.from(all) - mine - named;
+              // Coins without rules that come under rules are both new to another contract and
+              // left in this one: both lines are true.
+              final twice = shape.startsWith('rules, contract') && !hasRules;
+              if (missing > BigInt.zero || (missing < BigInt.zero && !twice)) {
+                misses.add(
+                  '$label: $missing of $all atoms have no line (${shown.actionTitle}; $lines)',
+                );
+              }
+            }
+          }
+        }
+        expect(misses, isEmpty, reason: misses.join('\n'));
+      },
+    );
+
+    for (final variant in [
       'V5b-unruled-wallet-payout-taint',
       'V5b-unruled-poison-wallet-payout-taint',
     ]) {
       test(
-        'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',
+        'variant $variant pays the user alone, so it is the gain of the user',
         () async {
-          final allowanceRun = await runVariant(
-            variant: variant,
-            allowance: true,
-          );
+          final run = await runVariant(variant: variant, allowance: false);
+          expect(run.approverCalls, equals(1));
           expect(
-            allowanceRun.outcome.isOk,
-            isFalse,
-            reason: '$variant allowance must refuse',
+            run.shown!.terms.where((t) => t.label.startsWith('Goes to')),
+            isEmpty,
           );
-          expect(
-            allowanceRun.outcome.errorMessage,
-            contains('third party'),
-            reason: '$variant allowance must cite third-party outflow',
-          );
-          expect(allowanceRun.approverCalls, equals(0));
-          expect(allowanceRun.wire, isNull);
-
-          final interactiveRun = await runVariant(
-            variant: variant,
-            allowance: false,
-          );
-          expect(
-            interactiveRun.outcome.isOk,
-            isFalse,
-            reason:
-                '$variant interactive must refuse hidden third-party outflow',
-          );
-          expect(
-            interactiveRun.outcome.errorMessage,
-            contains('third party'),
-            reason: '$variant interactive must cite third-party outflow',
-          );
-          expect(interactiveRun.approverCalls, equals(0));
-          expect(interactiveRun.wire, isNull);
+          expect([
+            for (final d in run.shown!.tokenDeltas) (d.tokenId, d.deltaAtoms),
+          ], equals([('ab' * 32, BigInt.from(500000))]));
         },
       );
     }
@@ -1604,7 +1970,7 @@ void main() {
     );
 
     test(
-      'A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party; mixed signed+unsigned attack is refused',
+      'A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party',
       () async {
         final settleJson = _buildPokeContractArtifactJson(
           contractName: 'NftAuctionSettleMock',
@@ -2073,7 +2439,7 @@ void main() {
     );
 
     test(
-      'A1 regtest: real lotusd v20.0.0 refuses Variant H under 1-atom allowance and mines honest cancel',
+      'A1 regtest: real lotusd v20.0.0: Variant H asks in spite of a 1-atom allowance, and the honest cancel is mined without a question',
       () async {
         final lotusdPath = await regtestLotusd();
         final datadir = Directory.systemTemp.createTempSync('lotus-a1-mobile-');
@@ -2216,6 +2582,7 @@ void main() {
 
           // Wire RelayContractCallExecutor directly to real regtest lotusd.
           String? lastBroadcastRpcTxid;
+          final shown = <RelayContractCallSummary>[];
           final executor = RelayContractCallExecutor(
             getWallet: () => regWallet,
             feePolicy: FeePolicy(
@@ -2241,7 +2608,10 @@ void main() {
               lastBroadcastRpcTxid = rpcTxid;
               return rpcTxidToWireBytes(rpcTxid);
             },
-            approveContractCall: (s, summary) async => true,
+            approveContractCall: (s, summary) async {
+              shown.add(summary);
+              return false;
+            },
           );
 
           final relay = _InMemoryRelay();
@@ -2260,7 +2630,8 @@ void main() {
             allowanceConfig: RelayAllowanceConfig(maxTotalAtoms: BigInt.one),
           );
 
-          // 1. Variant H against the real mined order + real mined Bait MUST be refused!
+          // 1. Variant H against the real mined order + real mined Bait: the allowance does not
+          // cover it, the user sees the amount and declines.
           final variantHRes = await manager.handleIncomingRequest(
             established.session,
             {
@@ -2306,13 +2677,11 @@ void main() {
               },
             },
           );
+          expect(variantHRes.errorDataCode, 'USER_REJECTED');
           expect(
-            variantHRes.isOk,
-            isFalse,
-            reason:
-                'A1 Variant H MUST be refused on regtest (got broadcast txid=$lastBroadcastRpcTxid)',
+            shown.single.terms.map((t) => '${t.label}: ${t.value}'),
+            contains('Goes to someone else or to another contract: 0.95 XPI'),
           );
-          expect(variantHRes.errorMessage, contains('third party'));
           expect(lastBroadcastRpcTxid, isNull);
 
           // 2. Honest cancel returning 950,000 atoms to maker's own HolderWallet MUST mine!

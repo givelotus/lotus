@@ -1112,6 +1112,9 @@ class ExecutedContractWitnessDescriptor {
   final String? coinTokenId;
   final BigInt? coinValue;
   final String? coinStateRoot;
+
+  /// Every branch of the spent coin, its transfer rules included.
+  final List<String> coinBranches;
   final bool hasWalletFilledSig;
 
   const ExecutedContractWitnessDescriptor({
@@ -1128,6 +1131,7 @@ class ExecutedContractWitnessDescriptor {
     this.coinTokenId,
     this.coinValue,
     this.coinStateRoot,
+    this.coinBranches = const <String>[],
     this.hasWalletFilledSig = false,
   });
 }
@@ -2497,7 +2501,11 @@ ContractCallActionSummary deriveContractCallActionSummary({
           isOwnedPubKey(_bindingHex32(w.bindings, 'maker')),
     )) {
       final noun = isOfferContract ? 'offer' : 'order';
-      final partly = _outputsLeftIn(executedWitnesses, txOutputs).isNotEmpty;
+      final partly = _outputsLeftIn(
+        executedWitnesses,
+        txOutputs,
+        isOwnedRoot,
+      ).isNotEmpty;
       String reclaim(String amount) => partly
           ? 'Take $amount out of an $noun'
           : 'Cancel $noun and reclaim $amount';
@@ -2627,15 +2635,38 @@ const Set<String> _unnamedActionTitles = <String>{
   'Mint tokens',
 };
 
-/// Coins that the call puts back under the contracts it opened.
+/// Coins that the call puts back under the contracts it opened, by the rule of the accounting
+/// ([collectContinuationBackingContractRoots]): every way to spend them runs such a contract, and a
+/// branch beside it is the user's, transfer rules, or was on the spent coin. Anything else goes to
+/// someone else. If the branches of a spent coin are not given, no branch beside the contract is
+/// called new: a line too many is better than coins without a line.
 List<ContractCallOutputSummary> _outputsLeftIn(
   Iterable<ExecutedContractWitnessDescriptor> executed,
   List<ContractCallOutputSummary> outputs,
+  bool Function(String root) ownsRoot,
 ) {
   final roots = <String>{for (final w in executed) w.root.toLowerCase()};
+  final beside = <String>{
+    universalStandardTransferRulesRootHexConst,
+    for (final w in executed)
+      for (final b in w.coinBranches) b.toLowerCase(),
+  };
+  final unknownCoin = executed.any((w) => w.coinBranches.isEmpty);
   return [
     for (final o in outputs)
-      if (!o.burn && o.branches.any((b) => roots.contains(b.toLowerCase()))) o,
+      if (collectContinuationBackingContractRoots(
+        burn: o.burn,
+        branches: o.branches,
+        paths: o.paths,
+        spentContractRoots: roots,
+        excludedRoots: [
+          for (final b in o.branches.map((b) => b.toLowerCase()))
+            if (!roots.contains(b) &&
+                (unknownCoin || beside.contains(b) || ownsRoot(b)))
+              b,
+        ],
+      ).isNotEmpty)
+        o,
   ];
 }
 
@@ -2678,6 +2709,9 @@ List<ContractCallTerm> deriveContractCallTerms({
   required bool Function(String pubkeyHex) ownsPubKey,
   BigInt? thirdPartyNativeOutAtoms,
   List<({String tokenId, BigInt value})> thirdPartyTokensOut = const [],
+  // What the user's own balance changes by, to compare with what others get.
+  required BigInt xpiDeltaAtoms,
+  required BigInt feeAtoms,
   Map<String, VerifiedTokenMetadata> tokenMetadataById = const {},
   String? actionTitle,
 }) {
@@ -2846,10 +2880,19 @@ List<ContractCallTerm> deriveContractCallTerms({
     if (auction.methodName == 'bid') auctionEnd(auction.bindings);
   }
 
-  void addAmounts(String label, BigInt xpiAtoms, Map<String, BigInt> tokens) {
+  void addAmounts(
+    String label,
+    BigInt xpiAtoms,
+    Map<String, BigInt> tokens, {
+    bool warning = true,
+  }) {
     if (xpiAtoms > BigInt.zero) {
       terms.add(
-        ContractCallTerm(label, formatExactXpiCompact(xpiAtoms), warning: true),
+        ContractCallTerm(
+          label,
+          formatExactXpiCompact(xpiAtoms),
+          warning: warning,
+        ),
       );
     }
     for (final MapEntry(key: id, value: atoms) in tokens.entries) {
@@ -2865,7 +2908,7 @@ List<ContractCallTerm> deriveContractCallTerms({
         ContractCallTerm(
           label,
           amount.contains(shortId) ? amount : '$amount ($shortId)',
-          warning: true,
+          warning: warning,
         ),
       );
     }
@@ -2912,6 +2955,7 @@ List<ContractCallTerm> deriveContractCallTerms({
           kindOf(w) == KnownContractTemplateKind.indexedLimitOrder,
     ),
     txOutputs,
+    ownsRoot,
   );
   addAmounts('Not cancelled, can still be bought', xpiOf(left), tokensOf(left));
   // An unknown contract may now obey somebody else: its new state is the page's choice.
@@ -2920,6 +2964,7 @@ List<ContractCallTerm> deriveContractCallTerms({
       (w) => (w.hasWalletFilledSig || !isNamedTrade) && kindOf(w) == null,
     ),
     txOutputs,
+    ownsRoot,
   );
   addAmounts(
     'Stays in the contract. Vase cannot tell who can take it',
@@ -2929,7 +2974,7 @@ List<ContractCallTerm> deriveContractCallTerms({
 
   // New tokens that are locked at once never show up in the user's balance. The phone takes no
   // mints beside a contract call and signs only the whole transaction, so it has no
-  // `mintedNotToUser`, `takenBesideMint` and `notFixedBySignature` of the TypeScript SDK.
+  // `mintedNotToUser` and `notFixedBySignature` of the TypeScript SDK.
   if (executedWitnesses.isEmpty) {
     final minted = sumTokens(lockedInContractTokens);
     for (final d in tokenDeltas) {
@@ -2945,14 +2990,25 @@ List<ContractCallTerm> deriveContractCallTerms({
     );
   }
 
-  // Nothing else says who gets the rest.
-  if (executedWitnesses.isEmpty || !isNamedTrade) {
-    addAmounts(
-      'Goes to someone else or to another contract',
-      thirdPartyNativeOutAtoms ?? BigInt.zero,
-      sumTokens(thirdPartyTokensOut),
-    );
+  // To pay someone else is ordinary, so this line is no warning. The title of a named trade says
+  // what the user pays, so there it stands only when others get more than that.
+  var xpiToOthers = thirdPartyNativeOutAtoms ?? BigInt.zero;
+  final tokensToOthers = sumTokens(thirdPartyTokensOut);
+  if (executedWitnesses.isNotEmpty && isNamedTrade) {
+    if (xpiToOthers <= -xpiDeltaAtoms - feeAtoms) xpiToOthers = BigInt.zero;
+    for (final d in tokenDeltas) {
+      final id = d.tokenId.toLowerCase();
+      if ((tokensToOthers[id] ?? BigInt.zero) <= -d.deltaAtoms) {
+        tokensToOthers.remove(id);
+      }
+    }
   }
+  addAmounts(
+    'Goes to someone else or to another contract',
+    xpiToOthers,
+    tokensToOthers,
+    warning: false,
+  );
 
   // What is burned, or goes in and does not come out, is gone for ever.
   if (txOutputs.isNotEmpty) {

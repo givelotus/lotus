@@ -184,7 +184,7 @@ test('history navigation renders exact source and counts and distinguishes provi
   const navigation = new AbortController();
   query('#results').append(...historyView(win.document.body.dataset.dailyStats === 'true', navigation.signal));
   assert.equal(win.document.body.dataset.dailyStats, 'true');
-  await waitFor(() => query('#results h2')?.textContent === 'Chain history', 'history screen opened');
+  await waitFor(() => query('#history-from') !== null, 'history screen opened');
   const status = () => query('#results [role="status"]').textContent;
   const text = () => query('#results').textContent;
   await waitFor(() => status().includes('No blocks were recorded'), 'default range loaded');

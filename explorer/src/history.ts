@@ -134,8 +134,7 @@ function renderSeries(series: ReturnType<typeof readSeries>): HTMLElement {
 }
 
 export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElement[] {
-  const title = node('h2', 'Chain history');
-  if (!enabled) return [title, node('p', 'Chain history is unavailable on this Explorer.')];
+  if (!enabled) return [node('p', 'Daily history is unavailable on this Explorer.')];
 
   const form = document.createElement('form');
   const dates = node('div');
@@ -169,8 +168,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
   const data = node('div');
   const panel = node('section');
   panel.className = 'history-panel';
-  panel.setAttribute('aria-labelledby', 'history-title');
-  title.id = 'history-title';
+  panel.setAttribute('aria-label', 'Daily history');
   let active: AbortController | undefined;
   let lastVerified: { start: string; end: string; series: ReturnType<typeof readSeries> } | undefined;
 
@@ -190,7 +188,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
       return;
     }
     const range = start === lastDay ? start : start + ' through ' + lastDay;
-    status.textContent = 'Loading chain history…';
+    status.textContent = 'Loading daily history…';
     const request = new URL(networkBase() + historyPath, location.origin);
     request.search = new URLSearchParams({from: start, to: end}).toString();
     try {
@@ -202,7 +200,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
         const error = object(envelope.error);
         if (error.code === 'stats_identity_mismatch') {
           lastVerified = undefined;
-          status.textContent = 'Chain history is unavailable because the data source does not match this Explorer’s network.';
+          status.textContent = 'Daily history is unavailable because the data source does not match this Explorer’s network.';
           return;
         }
         if (lastVerified && response.status === 503 && envelope.api_version === '1' &&
@@ -224,7 +222,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
     } catch {
       if (!navigation.aborted && active === requestController) {
         lastVerified = undefined;
-        status.textContent = 'Chain history is temporarily unavailable. Try again.';
+        status.textContent = 'Daily history is temporarily unavailable. Try again.';
       }
     }
   }
@@ -234,5 +232,5 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
   });
   void load();
   panel.append(form, status, data);
-  return [title, panel];
+  return [panel];
 }

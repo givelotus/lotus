@@ -490,7 +490,7 @@ try {
 
   async function sendRequestViaPopup(
     request,
-    { expectApproval = true, approveLabel = 'Approve', inspectApproval } = {},
+    { expectApproval = true, approveLabel = 'Approve', inspectApproval, decline = false } = {},
   ) {
     await dappPage.evaluate((req) => {
       window.__callRequest = req;
@@ -535,7 +535,7 @@ try {
       if (inspectApproval) {
         await inspectApproval(popup);
       }
-      await approveBtn.click();
+      await (decline ? popup.getByRole('button', { name: 'Cancel', exact: true }) : approveBtn).click();
     }
 
     const response = typeof race === 'object' && race.kind === 'done' ? race.result : await waitResult;
@@ -803,13 +803,13 @@ try {
   assert.equal(spoofedResp.error?.code, 'invalid_request', `Expected refusal for spoofed coin, got ${JSON.stringify(spoofedResp)}`);
 
   // -------------------------------------------------------------------------
-  // TEST 3b: Third-party overpayment (redirects 100_000 XPI from remainder coin
-  // to operatorAddr while showing positive net XPI) -> MUST BE REFUSED!
+  // TEST 3b: 100_000 atoms of the order coin go to operatorAddr while the user's
+  // balance goes up. The screen names the amount; declined, nothing is sent.
   // -------------------------------------------------------------------------
   const thirdPartyResp = await sendContractCallViaPopup(
     {
       protocol: BROWSER_CONNECT_PROTOCOL,
-      id: 'regtest-reject-third-party',
+      id: 'regtest-decline-pays-others',
       method: 'wallet_fulfillIntent',
       caip2: LOTUS_REGTEST_CAIP2,
       broadcast: true,
@@ -842,12 +842,17 @@ try {
         maxFeeAtoms: '1000000',
       },
     },
-    { expectApproval: false },
+    {
+      decline: true,
+      inspectApproval: async (popup) => {
+        const line = popup.getByTestId('contract-term').filter({ hasText: 'Goes to someone else or to another contract' });
+        assert.match(await line.innerText(), /0\.1 XPI/);
+      },
+    },
   );
-  assert.equal(thirdPartyResp.error?.code, 'invalid_request', `Expected refusal for third-party overpay, got ${JSON.stringify(thirdPartyResp)}`);
-  assert.match(thirdPartyResp.error?.message ?? '', /pay a third party.*exceeds the shown net/i);
+  assert.equal(thirdPartyResp.error?.code, 'user_rejected', `Expected the user to decline, got ${JSON.stringify(thirdPartyResp)}`);
 
-  assert.deepEqual(await rpc('getrawmempool'), mempoolBeforeRejects, 'Refused calls must never broadcast');
+  assert.deepEqual(await rpc('getrawmempool'), mempoolBeforeRejects, 'Refused and declined calls must never broadcast');
 
   // -------------------------------------------------------------------------
   // TEST 4: Sign in to dappOrigin -> fund LimitOrder bound to SLIP-13 identity

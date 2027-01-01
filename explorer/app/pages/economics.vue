@@ -14,8 +14,7 @@ await settled;
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title">Energy-spend {{ ticker }} price oracle</h2>
+  <ExplorerPage :title="`Energy-spend ${ticker} price oracle`">
     <RecordMount :nodes="nodes" />
-  </div>
+  </ExplorerPage>
 </template>

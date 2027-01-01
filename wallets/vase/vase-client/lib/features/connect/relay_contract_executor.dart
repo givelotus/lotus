@@ -171,8 +171,9 @@ typedef RelayRawBroadcaster =
 /// - Fetches EVERY contract input coin from Vase's own node/Chronik connection
 ///   and ignores any `coin` object supplied by the remote dapp.
 /// - Validates every spent branch with `staticInvocationCu` + fee policy checks
-///   and verifies net asset changes, third-party output bounds, and optional
-///   `tradePreview` BEFORE showing the approval sheet or signing.
+///   and computes net asset changes and what others get, and checks the optional
+///   `tradePreview`, BEFORE showing the approval sheet or signing. A call that the
+///   session allowance does not cover goes to the approval sheet.
 /// - Enforces strict per-origin SLIP-13 identity-key signing isolation: only
 ///   a verified (`DomainAttestedOrigin` / `BrowserAttestedOrigin`) session may
 ///   sign with its own `deriveSlip13AuthKey(seed, origin, 0)` key, never with
@@ -881,11 +882,7 @@ class RelayContractCallExecutor {
       ownsRoot: ownsRoot,
     );
 
-    // 9. Enforce third-party output bound & optional tradePreview BEFORE approval.
-    _assertThirdPartyOutputsWithinShownChange(
-      accounting: accounting,
-      feeAtoms: feeAtoms,
-    );
+    // 9. Check the optional tradePreview BEFORE approval.
     _assertTradePreviewMatchesBuiltTx(
       rawTradePreview: intent['tradePreview'],
       caip2: caip2,
@@ -932,6 +929,7 @@ class RelayContractCallExecutor {
             coinStateRoot: pi.coin.hasState && pi.coin.stateRoot != null
                 ? HEX.encode(pi.coin.stateRoot!).toLowerCase()
                 : null,
+            coinBranches: [for (final b in pi.coin.branches) HEX.encode(b)],
             hasWalletFilledSig: w.args.values.any(
               (v) => v is LotusSignatureSlot,
             ),
@@ -947,13 +945,17 @@ class RelayContractCallExecutor {
       tokenRulesByTokenId: tokenRulesByTokenId,
     );
     final txOutputSummaries = _toOutputSummaries(allOutputs);
+    final effectiveThirdParty = _effectiveThirdPartyOutputs(
+      accounting: accounting,
+      feeAtoms: feeAtoms,
+    );
     final toOthersXpi = executedWitnesses.isEmpty
         ? fundFlow.thirdPartyNative
-        : accounting.toOthersNative;
+        : effectiveThirdParty.shownNativeOut;
     final toOthersTokens = executedWitnesses.isEmpty
         ? fundFlow.thirdPartyTokens
         : [
-            for (final e in accounting.toOthersTokens.entries)
+            for (final e in effectiveThirdParty.shownTokenOut.entries)
               (tokenId: e.key.toLowerCase(), value: e.value),
           ];
     final summaryContractContinuationAtoms = executedWitnesses.isEmpty
@@ -1055,6 +1057,8 @@ class RelayContractCallExecutor {
         ownsPubKey: ownsPubKey,
         thirdPartyNativeOutAtoms: toOthersXpi,
         thirdPartyTokensOut: toOthersTokens,
+        xpiDeltaAtoms: accounting.xpiDeltaAtoms,
+        feeAtoms: feeAtoms,
         tokenMetadataById: tokenMetadataById,
         actionTitle: actionSummary.actionTitle,
       ),
@@ -1067,11 +1071,7 @@ class RelayContractCallExecutor {
       memo: (memo != null && memo.isNotEmpty) ? memo : null,
     );
 
-    // 10. Verify allowance (when autoApproved) or request interactive user approval.
-    final effectiveThirdParty = _effectiveThirdPartyOutputs(
-      accounting: accounting,
-      feeAtoms: feeAtoms,
-    );
+    // 10. Ask the user, unless the session allowance covers what leaves and what others get.
     final actualOutflow =
         effectiveThirdParty.effectiveNativeOut > summary.netXpiOutflowAtoms
         ? effectiveThirdParty.effectiveNativeOut
@@ -1084,26 +1084,20 @@ class RelayContractCallExecutor {
         actualTokenOutflows[tid] = entry.value;
       }
     }
-    if (autoApproved) {
-      final allowance = session.allowance;
-      if (allowance != null) {
-        final recheck = allowance.check(
-          requestSessionId: session.sessionTopic,
-          requestDappPubHex: session.proposal.dappPubHex,
-          intentKind: 'contractCall',
-          amountAtoms: actualOutflow,
-          tokenOutflowAtoms: actualTokenOutflows,
-          now: DateTime.now().toUtc(),
-        );
-        if (!recheck.allowed) {
-          throw _ContractCallRejection(
-            recheck.message ?? 'Session allowance exceeded.',
-            errorCode: -32005,
-            dataCode: recheck.code ?? 'ALLOWANCE_EXCEEDED',
-          );
-        }
-      }
-    } else {
+    final coveredByAllowance =
+        autoApproved &&
+        (session.allowance
+                ?.check(
+                  requestSessionId: session.sessionTopic,
+                  requestDappPubHex: session.proposal.dappPubHex,
+                  intentKind: 'contractCall',
+                  amountAtoms: actualOutflow,
+                  tokenOutflowAtoms: actualTokenOutflows,
+                  now: DateTime.now().toUtc(),
+                )
+                .allowed ??
+            true);
+    if (!coveredByAllowance) {
       final approver = approveContractCall;
       if (approver == null) {
         throw const _ContractCallRejection(
@@ -1168,6 +1162,7 @@ class RelayContractCallExecutor {
       },
       actualSpendAtoms: actualOutflow,
       actualTokenSpendAtoms: actualTokenOutflows,
+      userApproved: !coveredByAllowance,
     );
   }
 
@@ -1233,7 +1228,7 @@ class RelayContractCallExecutor {
     for (var i = 0; i < allOutputs.length; i++) {
       final out = allOutputs[i];
       if (out.isBurn) continue;
-      if (_isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) {
+      if (_isOwnOutput(out, ownsRoot, tokenRulesByTokenId)) {
         continue;
       }
       final excluded = <String>[];
@@ -1937,12 +1932,26 @@ class RelayContractCallExecutor {
       // (aside from the token's own verified transfer-rules root). A conjunction
       // with any third-party branch (e.g. [attacker, user] with paths [[0, 1]])
       // or an unverified transfer-rules root on an unruled token MUST NOT count
-      // as the user's.
+      // as the user's. The standard rules are known: see _isOwnOutput.
       return (ownsRoot(b0) && b1 == knownRules) ||
           (ownsRoot(b1) && b0 == knownRules);
     }
     return false;
   }
+
+  /// An output that only the user can spend. Under the standard rules beside the user's own branch
+  /// it stays the user's, also when the coins that pay it carried no rules.
+  bool _isOwnOutput(
+    V2Output out,
+    bool Function(String rootHex) ownsRoot,
+    Map<String, String> tokenRulesByTokenId,
+  ) =>
+      _isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId) ||
+      (out.hasToken &&
+          _isWalletOwnedCoin(out, ownsRoot, {
+            HEX.encode(out.tokenId!).toLowerCase():
+                universalStandardTransferRulesRootHex,
+          }));
 
   _ContractAccounting _computeAccounting({
     required List<ContractSpendInput> preparedSpendInputs,
@@ -1964,6 +1973,8 @@ class RelayContractCallExecutor {
     // For the approval screen: no burns, and no coins that go into a contract of this call.
     var toOthersNative = BigInt.zero;
     final toOthersTokens = <String, BigInt>{};
+    var burnedNative = BigInt.zero;
+    final burnedTokens = <String, BigInt>{};
     var signedContractInputCount = 0;
     final remainingNativeBudget = <ContinuationBudgetEntry>[];
     final remainingTokenBudget = <String, List<ContinuationBudgetEntry>>{};
@@ -2105,11 +2116,7 @@ class RelayContractCallExecutor {
     };
 
     for (final out in allOutputs) {
-      final toWallet = _isWalletOwnedCoin(
-        out,
-        ownsRoot,
-        verifiedOutputTokenRules,
-      );
+      final toWallet = _isOwnOutput(out, ownsRoot, verifiedOutputTokenRules);
       final tokenRules = out.hasToken
           ? tokenRulesByTokenId[HEX.encode(out.tokenId!).toLowerCase()]
                 ?.toLowerCase()
@@ -2150,6 +2157,14 @@ class RelayContractCallExecutor {
           outputValue: out.value,
           budgetEntries: budgetEntries,
         );
+      }
+      if (out.isBurn) {
+        if (out.hasToken) {
+          final tid = HEX.encode(out.tokenId!);
+          burnedTokens[tid] = (burnedTokens[tid] ?? BigInt.zero) + out.value;
+        } else {
+          burnedNative += out.value;
+        }
       }
       if (!toWallet && !toContract && !out.isBurn) {
         if (out.hasToken) {
@@ -2227,6 +2242,8 @@ class RelayContractCallExecutor {
       thirdPartyTokenOut: thirdPartyTokenOut,
       toOthersNative: toOthersNative,
       toOthersTokens: toOthersTokens,
+      burnedNative: burnedNative,
+      burnedTokens: burnedTokens,
       signedContractInputCount: signedContractInputCount,
       unsignedContractNativeIn: unsignedContractNativeIn,
       unsignedContractTokenIn: unsignedContractTokenIn,
@@ -2234,9 +2251,10 @@ class RelayContractCallExecutor {
   }
 
   ({
-    BigInt shownXpiNonFeeOutflow,
     BigInt effectiveNativeOut,
     Map<String, BigInt> effectiveTokenOut,
+    BigInt shownNativeOut,
+    Map<String, BigInt> shownTokenOut,
   })
   _effectiveThirdPartyOutputs({
     required _ContractAccounting accounting,
@@ -2278,39 +2296,30 @@ class RelayContractCallExecutor {
       }
     }
 
-    return (
-      shownXpiNonFeeOutflow: shownXpiNonFeeOutflow,
-      effectiveNativeOut: effectiveNativeOut,
-      effectiveTokenOut: effectiveTokenOut,
-    );
-  }
-
-  void _assertThirdPartyOutputsWithinShownChange({
-    required _ContractAccounting accounting,
-    required BigInt feeAtoms,
-  }) {
-    final effective = _effectiveThirdPartyOutputs(
-      accounting: accounting,
-      feeAtoms: feeAtoms,
-    );
-    if (effective.effectiveNativeOut > effective.shownXpiNonFeeOutflow) {
-      throw _ContractCallRejection(
-        'Refusing contract call: outputs pay a third party '
-        '${effective.effectiveNativeOut} XPI atoms, which exceeds the '
-        'shown net XPI outflow (${effective.shownXpiNonFeeOutflow} atoms).',
-      );
-    }
-    for (final entry in effective.effectiveTokenOut.entries) {
+    // For the approval screen. Coins that go into a contract of this call are normally the
+    // user's price or that contract's own coins. When others get more than the user pays, they
+    // count too.
+    // Burned coins have a line of their own.
+    final nativeOut = accounting.thirdPartyNativeOut - accounting.burnedNative;
+    final shownNativeOut = nativeOut > shownXpiNonFeeOutflow
+        ? nativeOut
+        : accounting.toOthersNative;
+    final shownTokenOut = <String, BigInt>{...accounting.toOthersTokens};
+    for (final entry in accounting.thirdPartyTokenOut.entries) {
       final delta = accounting.tokenDeltaMap[entry.key] ?? BigInt.zero;
-      final shownTokenOutflow = delta.isNegative ? -delta : BigInt.zero;
-      if (entry.value > shownTokenOutflow) {
-        throw _ContractCallRejection(
-          'Refusing contract call: outputs pay a third party ${entry.value} '
-          'token atoms (${entry.key}), which exceeds the shown net token '
-          'outflow ($shownTokenOutflow atoms).',
-        );
+      final atoms =
+          entry.value - (accounting.burnedTokens[entry.key] ?? BigInt.zero);
+      if (atoms > BigInt.zero && atoms > -delta) {
+        shownTokenOut[entry.key] = atoms;
       }
     }
+
+    return (
+      effectiveNativeOut: effectiveNativeOut,
+      effectiveTokenOut: effectiveTokenOut,
+      shownNativeOut: shownNativeOut,
+      shownTokenOut: shownTokenOut,
+    );
   }
 
   void _assertTradePreviewMatchesBuiltTx({
@@ -2419,6 +2428,8 @@ class _ContractAccounting {
   final Map<String, BigInt> thirdPartyTokenOut;
   final BigInt toOthersNative;
   final Map<String, BigInt> toOthersTokens;
+  final BigInt burnedNative;
+  final Map<String, BigInt> burnedTokens;
   final int signedContractInputCount;
   final BigInt unsignedContractNativeIn;
   final Map<String, BigInt> unsignedContractTokenIn;
@@ -2433,6 +2444,8 @@ class _ContractAccounting {
     required this.thirdPartyTokenOut,
     required this.toOthersNative,
     required this.toOthersTokens,
+    required this.burnedNative,
+    required this.burnedTokens,
     required this.signedContractInputCount,
     required this.unsignedContractNativeIn,
     required this.unsignedContractTokenIn,

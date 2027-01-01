@@ -28,6 +28,7 @@ import TransactionTable from '~/components/TransactionTable.vue';
 import WitnessList from '~/components/WitnessList.vue';
 import StatTile from '~/components/StatTile.vue';
 import FactList from '~/components/FactList.vue';
+import ExplorerPage from '~/components/ExplorerPage.vue';
 import NetworkTabs from '~/components/NetworkTabs.vue';
 import LiveSnowstormCanvas from '~/components/LiveSnowstormCanvas.vue';
 
@@ -49,6 +50,6 @@ const NuxtLink = defineComponent({
 config.global.components = {
   NuxtLink, UiBadge, UiBanner, UiButton, UiCard, UiCheckbox, UiInput, UiSelect, UiTooltip,
   LotusAddressPill, LotusAmount, LotusCopyField, LotusDialog, LotusEmptyState, LotusPaymentQr, LotusTable,
-  CoinbaseMessage, RecordMount, CoinCard, HashValue, MoreButton, RawData, TransactionTable, WitnessList, StatTile, FactList, NetworkTabs, LiveSnowstormCanvas,
+  CoinbaseMessage, RecordMount, CoinCard, HashValue, MoreButton, RawData, TransactionTable, WitnessList, StatTile, FactList, ExplorerPage, NetworkTabs, LiveSnowstormCanvas,
 };
 config.global.stubs = { RouterLink: RouterLinkStub };
