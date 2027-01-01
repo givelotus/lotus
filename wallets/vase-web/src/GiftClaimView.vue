@@ -314,9 +314,16 @@ function refreshPendingGifts() {
   pendingGifts.value = listPendingGifts(props.checkpoint);
 }
 
+let discoveringGifts = false;
+let lastGiftDiscoveryKey = '';
+
 async function syncDiscoveredGifts() {
+  if (discoveringGifts) return;
   if (!props.wallet || !props.chain || !props.seed || !props.checkpoint) return;
   if (!supportsGiftClaim(props.chain)) return;
+  const discoveryKey = `${props.checkpoint}:${props.wallet.state?.changeIndex ?? 0}:${props.wallet.state?.sends?.length ?? 0}`;
+  if (discoveryKey === lastGiftDiscoveryKey) return;
+  discoveringGifts = true;
   try {
     await discoverPendingGifts({
       wallet: props.wallet,
@@ -324,10 +331,17 @@ async function syncDiscoveredGifts() {
       seed: props.seed,
       checkpoint: props.checkpoint,
       indexer: props.wallet.indexer,
+      // Vase only creates payment links with standard expiry presets; skip the
+      // 25,000-block brute-force scan on normal drawer open so large histories
+      // never freeze the UI thread.
+      maxExpiryScan: 0,
     });
+    lastGiftDiscoveryKey = discoveryKey;
     refreshPendingGifts();
   } catch {
     // Non-fatal: keep any already-known pending gifts visible.
+  } finally {
+    discoveringGifts = false;
   }
 }
 

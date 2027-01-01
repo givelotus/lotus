@@ -1,4 +1,4 @@
-import { decimal, hash, object, type Envelope, type Json, type PinnedView } from '~~/src/client';
+import { decimal, hash, object, type Json, type ObjectValue, type PinnedView } from '~~/src/client';
 import { coinbaseMessages } from '~~/src/miner-message';
 import { readWire } from './coinbase-data-loader';
 
@@ -7,8 +7,8 @@ import { readWire } from './coinbase-data-loader';
  * shows them (untrusted: render with CoinbaseMessage). None when there is no
  * readable text.
  */
-export async function loadMinerMessage(transactions: Envelope, pinned: PinnedView): Promise<string[]> {
-  const coinbase = (transactions.data.items as Json[]).map(object).find(tx => object(tx.location).tx_index === '0');
+export async function loadMinerMessage(transactions: ObjectValue[], pinned: PinnedView): Promise<string[]> {
+  const coinbase = transactions.find(tx => object(tx.location).tx_index === '0');
   if (!coinbase) return [];
   const route = '/transactions/by-id/' + hash(coinbase.txid);
   const inputPage = await pinned.get(route + '/inputs?page_size=1');

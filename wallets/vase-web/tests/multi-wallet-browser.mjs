@@ -490,8 +490,36 @@ async function signInAccountForm(page) {
   await page.getByTestId('lotus-account-sign-in').click();
 }
 
+/** With VASE_SECURITY_SHOTS set to a folder, saves the open screen at phone and desktop width. */
+async function securityShot(page, name) {
+  if (!process.env.VASE_SECURITY_SHOTS) return;
+  const before = page.viewportSize();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.screenshot({ path: join(process.env.VASE_SECURITY_SHOTS, `${name}-${browser.browserType().name()}-${width}.png`), fullPage: true });
+  }
+  await page.setViewportSize(before);
+}
+
 let lastPage;
 try {
+  console.log('QA Step 0: A wallet without an account finds sign-in, auto-lock, passkey and password under Account & Security');
+  const ctxLocal = await openContext();
+  const pageLocal = await ctxLocal.newPage();
+  lastPage = pageLocal;
+  await pageLocal.goto(`${origin}/live.html`, { waitUntil: 'domcontentloaded' });
+  await pageLocal.getByTestId('onboarding-new-local').click();
+  await pageLocal.getByLabel('Wallet password', { exact: true }).fill(PASSWORD);
+  await pageLocal.getByLabel('Confirm password', { exact: true }).fill(PASSWORD);
+  await pageLocal.getByRole('button', { name: 'Create local wallet', exact: true }).click();
+  await pageLocal.getByRole('button', { name: 'More', exact: true }).click();
+  await pageLocal.getByRole('button', { name: /Account & Security/ }).filter({ hasText: 'Lotus account, auto-lock, passkeys, password' }).click();
+  await pageLocal.locator('#lotus-wallet-email').or(pageLocal.getByTestId('lotus-account-open')).first().waitFor({ timeout: 15000 });
+  await pageLocal.getByTestId('auto-lock-timeout-toggle').waitFor();
+  await pageLocal.getByText('Change local wallet password', { exact: true }).waitFor();
+  await securityShot(pageLocal, 'signed-out');
+  await ctxLocal.close();
+
   // === SESSION A: Legacy unnamed wallet backwards-compat + rename + create second named wallet ===
   console.log('QA Step 1: Session A signs in and verifies legacy unnamed wallet surfaces as "Default"');
   const ctxA = await openContext();
@@ -520,6 +548,12 @@ try {
   await pageA.getByTestId('lotus-cloud-wallets').filter({ hasText: 'Pay code' }).waitFor({ timeout: 10000 });
   const recordTextA = await pageA.getByTestId('lotus-wallet-record').textContent();
   assert.match(recordTextA || '', shortAddrRe, `Expected default address in status line, got: ${recordTextA}`);
+
+  // The lock setting is under the account. The local password and passkey belong to a wallet without one.
+  await pageA.getByTestId('auto-lock-timeout-toggle').waitFor();
+  assert.equal(await pageA.getByTestId('local-pw-submit').count(), 0);
+  assert.equal(await pageA.getByTestId('local-passkey-enroll').count(), 0);
+  await securityShot(pageA, 'signed-in');
 
   // Must ALREADY be signed in without re-entering the Lotus account password!
   const nameInputA = pageA.getByTestId('lotus-wallet-name-input');

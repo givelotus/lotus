@@ -38,6 +38,23 @@ const ignoredHeaders = new Set(['accept-ranges', 'age', 'alt-svc', 'cache-contro
 // files come from one build. Any other cookie, form or second one sets off the
 // alarm.
 const podCookie = /^GCLB="[0-9a-f]{16}"; Max-Age=600; Path=\/; HttpOnly$/;
+// What Cloudflare adds since 2026-12-31, and the owner keeps. A header that lets
+// browsers fetch a page early. On about one page visit in thirty, two headers
+// that have the browser report the page's scripts to Cloudflare and block
+// nothing; the CSP that does block is compared with the build's like before.
+const cloudflareHeaders = [
+  /^speculation-rules: "\/cdn-cgi\/speculation"$/,
+  /^content-security-policy-report-only: script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; report-uri https:\/\/csp-reporting\.cloudflare\.com\/cdn-cgi\/script_monitor\/report\?m=[\w.-]+; report-to cf-csp-endpoint$/,
+  /^reporting-endpoints: cf-csp-endpoint="https:\/\/csp-reporting\.cloudflare\.com\/cdn-cgi\/script_monitor\/report\?m=[\w.-]+"$/,
+];
+// On page visits also one analytics script just before </body>, which the page's
+// CSP blocks. A new release of it changes only its path, hash and version.
+const analyticsScript = new RegExp([
+  /<script type="module" src="https:\/\/static\.cloudflareinsights\.com\/beacon\.min\.js\/v[0-9a-f]{32}\d{13}"/,
+  / integrity="sha512-[A-Za-z0-9+/]{86}=="/,
+  / data-cf-beacon='{"version":"\d{4}\.\d{1,2}\.\d{1,2}","token":"7d4e2b951f1a4208bbfe76bd30d3e1f8","spa":2}'/,
+  / crossorigin="anonymous"><\/script>\n(?=<\/body>\n<\/html>\n$)/,
+].map(({ source }) => source).join(''));
 const decoders = { gzip: zlib.createGunzip, deflate: zlib.createInflate, br: zlib.createBrotliDecompress, zstd: zlib.createZstdDecompress };
 // Longest time a merged build may take to go live. 44 deploys took 10 to 101
 // minutes, half of them under 15: the rest is the queue in TeamCity.
@@ -83,10 +100,10 @@ function get(origin, [path, headers, copy]) {
     const request = (origin.startsWith('https:') ? https : http).get(origin + path, {
       headers: ['host', host, ...headers.flat()], timeout: 20_000,
     }, response => {
-      const hash = createHash('sha256');
+      const chunks = [];
       const decoder = decoders[response.headers['content-encoding']]?.();
       const body = decoder ? response.on('error', fail).pipe(decoder) : response;
-      body.on('data', chunk => hash.update(chunk));
+      body.on('data', chunk => chunks.push(chunk));
       body.on('error', fail);
       body.on('end', () => {
         const { statusCode } = response;
@@ -94,11 +111,16 @@ function get(origin, [path, headers, copy]) {
           fail(new Error(`answered ${statusCode}`));
           return;
         }
+        let content = Buffer.concat(chunks);
+        if (response.headers['content-type']?.startsWith('text/html')) {
+          content = Buffer.from(content.toString('latin1').replace(analyticsScript, ''), 'latin1');
+        }
+        const sha256 = createHash('sha256').update(content).digest('hex');
         const [setCookie, ...others] = response.headers['set-cookie'] ?? [];
         const fromBalancer = !others.length && podCookie.test(setCookie);
         const answered = Object.entries(response.headers)
           .filter(([name]) => !ignoredHeaders.has(name) && !(name === 'set-cookie' && fromBalancer))
-          .map(([name, value]) => `${name}: ${value}`).sort();
+          .map(([name, value]) => `${name}: ${value}`).filter(line => !cloudflareHeaders.some(form => form.test(line))).sort();
         const cookie = fromBalancer ? setCookie.split(';')[0] : headers.find(([name]) => name === 'cookie')?.[1];
         if (statusCode === 304 && copy) {
           // The browser shows its copy, with any header that this answer adds.
@@ -107,7 +129,7 @@ function get(origin, [path, headers, copy]) {
         }
         const { etag, 'last-modified': modified } = response.headers;
         const validators = [['if-none-match', etag], ['if-modified-since', modified]].filter(([, value]) => value);
-        done({ status: statusCode, sha256: hash.digest('hex'), headers: answered, validators, cookie });
+        done({ status: statusCode, sha256, headers: answered, validators, cookie });
       });
     });
     request.on('timeout', () => request.destroy(new Error('timed out')));

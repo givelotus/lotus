@@ -49,7 +49,7 @@ The node matches the path exactly and passes a query string to the handler. `/po
 - A disabled or unavailable pool returns HTTP 503 with a JSON body `error` of `mining-pool-disabled` or `mining-pool-unavailable` and a `code` of `disabled` or `unavailable`. The named RPCs return an RPC error in those cases.
 - While the node is in initial block download, `/pool/jobs` returns HTTP 503 with `Retry-After: 10` and a `code` of `initial_sync`; `getminingjob` returns `RPC_CLIENT_IN_INITIAL_DOWNLOAD`.
 - When the chain moves while a job is being built, the request is to be retried: `getminingjob` returns error code -28 (`RPC_IN_WARMUP`), and `/pool/jobs` returns HTTP 503 with `Retry-After: 1` and a `code` of `retry`. Ask again.
-- Each peer address may make 240 requests to the pool routes in a sliding 60-second window. Beyond that the node returns HTTP 429 with `Retry-After`, an `error` of `rate-limited` and a `code` of `retry`.
+- The node does not limit how many requests an address makes to the pool routes. A web server in front of a pool may: the public seed limits `/pool/stats` and answers HTTP 429 past its limit.
 - `POST /pool/submit` refuses a body larger than 4,096 bytes (`POOL_MAX_SUBMIT_BODY`) with HTTP 413 and a `reason` of `body-too-large`.
 - Invalid submit JSON, job ID or nonce return HTTP 400 with `accepted: false` and a `reason` of `invalid-json`, `invalid-job-id` or `invalid-nonce`.
 - Other exceptions return HTTP 500. RPC parse failures return an RPC error. A share rejection is a normal result object.
@@ -66,12 +66,13 @@ The node matches the path exactly and passes a query string to the handler. `/po
 - Job creation and share submission accept only a well-formed native address for the active network when resolving the worker payout.
 - The reserved `default`, `sub:<label>`, and simple symbolic labels pay the operator's configured pool address. A symbolic label has fewer than 40 characters, has no dot or colon, uses letters, digits, underscores or hyphens, and is not hex according to the daemon's `IsHex` check.
 - Pool jobs and worker IDs are local to one daemon. The worker ID is a payout selector and accounting label. The submit handler uses the submitted worker's record and prefix.
+- Any number of rigs may use one worker ID, each on a job of its own. No two jobs have the same header, so rigs that share a nonce prefix never search the same work. They also share one set of statistics; give each rig a label of its own to see them apart. When the memory for jobs is full, rigs with a label each also keep their jobs better than rigs that share one.
 - A job slot holds the frozen block template and coinbase.
 
 | Job fields | Representation and meaning |
 | --- | --- |
 | `protocol`, `worker_id`, `height` | The integer `1`, resolved worker string, candidate block height as an integer. |
-| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes and can be evicted earlier. |
+| `job_id`, `job_id_num` | Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of whoever has the most: a worker ID with an accepted share, or the address that workers without one pay. Workers without an accepted share displace only each other when they take more than an eighth of that memory. That eighth is safe from one worker ID with a share, however much it asks for. |
 | `header_hex`, `header` | Identical lowercase hex encodings of the serialized 134-byte header. |
 | `prev_block_hash`, `body_hash`, `chain_id` | Parent in RPC display order, raw body commitment bytes, and raw chain-ID bytes, respectively, all as hex. Use header bytes 0-31 as the raw parent input to proof of work. |
 | `bits`, `time` | Eight hex digits for the compact target scalar and an integer Unix timestamp in seconds. The corresponding header bytes are little-endian. |
@@ -225,8 +226,9 @@ The share is accepted and counted whether or not its block is held. The reply sa
 
 Pool status (`getpoolinfo`, `GET /pool/stats`) includes `enabled`, `payout_ready`, `payout_error`, `pool_address`, `operator_fee_bps`, `operator_address`, `active_operations`, `active_workers`, `pool_hashrate`, `blocks_found`, `block_held`, `total_accepted_shares`, `total_rejected_shares`, `total_work`, `unpaid_recipients`, `unpaid_weight`, `payout_round` and `target_spacing_sec`. `unpaid_recipients` is how many addresses have unpaid work; `unpaid_weight` is its total weight, a decimal string because it can be too large for a client that reads JSON numbers as doubles; `payout_round` is how many of the pool's blocks have paid. `active_workers` counts worker records, and hashrates estimate work from targets and observed share intervals.
 
-- Worker status (`getpoolworker`, `GET /pool/stats?worker=`) includes `worker_id`, `nonce_prefix`, `share_target`, `accepted_shares`, `rejected_shares`, `worker_blocks_found`, `cumulative_work`, `estimated_hashrate`, `is_newsletter_subscriber`, `newsletter_credits_usd_cents`, `subscription_unlocked`, plus the pool-wide observations `active_workers`, `pool_hashrate`, `blocks_found` and `unpaid_recipients`.
+- Worker status (`getpoolworker`, `GET /pool/stats?worker=`) includes `worker_id`, `nonce_prefix`, `share_target`, `accepted_shares`, `rejected_shares`, `last_share_time` (see below), `worker_blocks_found`, `cumulative_work`, `estimated_hashrate`, `is_newsletter_subscriber`, `newsletter_credits_usd_cents`, `subscription_unlocked`, plus the pool-wide observations `active_workers`, `pool_hashrate`, `blocks_found` and `unpaid_recipients`.
 - Known workers also return `nonce_prefix_hex`.
+- `last_share_time` is when the worker's last accepted share arrived, in seconds since the epoch. It is left out for a worker without an accepted share, and for one the pool has forgotten, two minutes after it last asked for a job.
 - It also returns `unpaid_weight`, a decimal string, the unpaid weight of the worker's address; and, once the pool has built a job, `paid_next_block`, whether a block found now would pay that address, and `expected_payment_sats`, how much, on the terms of the last job. When a job on the same tip pays fewer workers to make room for a message, `paid_next_block` is true only if that job would pay the address too, and `expected_payment_sats` is the smaller of the two payments.
 - These change with every share the pool accepts.
 - An unseen worker returns zero work and counters, a nonce prefix of 0 and the initial share target.

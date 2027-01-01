@@ -13,7 +13,7 @@ const workflow = readFileSync(new URL('../../../.github/workflows/wallet-watch.y
 const csp = "default-src 'none'; script-src 'self'";
 
 function site(version) {
-  const page = `<script src="/assets/${version}.js"></script>`;
+  const page = `<html>\n  <head><script src="/assets/${version}.js"></script></head>\n  <body>\n    Vase\n  </body>\n</html>\n`;
   return { '/': page, '/index.html': page, '/sw.js': `shell ${version}`, [`/assets/${version}.js`]: `wallet ${version}` };
 }
 
@@ -22,14 +22,16 @@ async function serve(t, current) {
   const server = http.createServer((request, response) => {
     const files = typeof current.files === 'function' ? current.files() : current.files;
     const path = request.url.split('?')[0];
-    const body = current.answer?.(request) ?? files[path === '/live.html' || !/[.]/.test(path) ? '/' : path];
+    const page = path === '/live.html' || !/[.]/.test(path);
+    const body = current.answer?.(request) ?? files[page ? '/' : path];
     if (current.etag && request.headers['if-none-match'] === current.etag && !current.answer?.(request)) {
       response.writeHead(304, { 'content-security-policy': csp, etag: current.etag, ...current.headers304 });
       response.end();
       return;
     }
     const refused = /-site$/.test(request.headers['sec-fetch-site']) && path !== '/live.html' && /[.]/.test(path);
-    response.writeHead(current.status ?? (refused ? 403 : path === current.failing ? 500 : body === undefined ? 404 : 200), { 'content-security-policy': current.csp ?? csp, ...(current.etag && { etag: current.etag }), ...current.headers });
+    response.writeHead(current.status ?? (refused ? 403 : path === current.failing ? 500 : body === undefined ? 404 : 200), { 'content-type': page || path.endsWith('.html') ? 'text/html; charset=utf-8' : 'text/plain',
+      'content-security-policy': current.csp ?? csp, ...(current.etag && { etag: current.etag }), ...current.headers });
     response.end(body ?? '');
   });
   await new Promise(done => { server.listen(0, '127.0.0.1', done); });
@@ -90,6 +92,54 @@ test('the load balancer may set its cookie once and in its own form, nobody else
     [`${pod}; Domain=lotus.net`], [pod.replace('600', '6000')], [pod.replace('; HttpOnly', '')], [pod.replace('4fd2', 'user')],
   ]) assert.equal((await watched(cookies)).ok, false, cookies.join());
 });
+
+// As served on 2026-12-31. The second is a later release of the same script.
+const analytics = `<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"7d4e2b951f1a4208bbfe76bd30d3e1f8","spa":2}' crossorigin="anonymous"></script>\n`;
+const laterAnalytics = analytics.replace('vce70', 'v0123').replace('sha512-UKNk', 'sha512-AAAA').replace('2024.11.0', '2027.1.0');
+const speculation = { 'speculation-rules': '"/cdn-cgi/speculation"' };
+const monitor = 'https://csp-reporting.cloudflare.com/cdn-cgi/script_monitor/report?m=3HYs5FfHlA.DOk9Jecwv3-1798754267.2765646-1.0.1.1-Yefdwfy1w7_VIJow0';
+const reportOnly = `script-src 'unsafe-inline' 'unsafe-eval'; connect-src 'none'; report-uri ${monitor}; report-to cf-csp-endpoint`;
+const monitored = { 'content-security-policy-report-only': reportOnly, 'reporting-endpoints': `cf-csp-endpoint="${monitor}"` };
+const beforeBodyEnd = added => ({ ...versions.b, '/': versions.b['/'].replace('</body>', `${added}</body>`) });
+
+test("Cloudflare's analytics script and headers pass, for all visitors or some", async t => {
+  for (const added of [analytics, laterAnalytics]) {
+    assert.equal((await run(t, { current: { files: beforeBodyEnd(added), versions, headers: speculation }, history: onlyB })).ok, true);
+  }
+  assert.equal((await run(t, { current: { files: beforeBodyEnd(analytics), versions, headers: { ...speculation, ...monitored } }, history: onlyB })).ok, true);
+  const answer = ({ url, headers }) => url === '/' && headers['sec-fetch-dest'] === 'document' ? beforeBodyEnd(analytics)['/'] : undefined;
+  assert.equal((await run(t, { current: { files: versions.b, versions, answer }, history: onlyB, minutes: 30 })).ok, true);
+});
+
+for (const [what, change] of [
+  ['a second analytics script', { files: beforeBodyEnd(analytics + analytics) }],
+  ['another script next to it', { files: beforeBodyEnd(`${analytics}<script src="/x.js"></script>\n`) }],
+  ['the script from another host', { files: beforeBodyEnd(analytics.replace('static.cloudflareinsights.com', 'static.cloudflareinsights.com.x.example')) }],
+  ['another file of that host', { files: beforeBodyEnd(analytics.replace('beacon.min.js/', 'x.js/')) }],
+  ['an inline body in it', { files: beforeBodyEnd(analytics.replace('></script>', '>alert(1)</script>')) }],
+  ['another attribute in it', { files: beforeBodyEnd(analytics.replace(' crossorigin', ' onload="alert(1)" crossorigin')) }],
+  ['no hash in it', { files: beforeBodyEnd(analytics.replace(/ integrity="[^"]+"/, '')) }],
+  ['another account in it', { files: beforeBodyEnd(analytics.replace('7d4e', '7d4f')) }],
+  ['another setting in it', { files: beforeBodyEnd(analytics.replace('"spa":2', '"spa":2,"x":1')) }],
+  ['the script in another place', { files: { ...versions.b, '/': versions.b['/'].replace('</head>', `${analytics}</head>`) } }],
+  ['the script in a file that is no page', { files: { ...versions.b, '/sw.js': `${versions.b['/sw.js']}${analytics}</body>\n</html>\n` } }],
+  ['a changed page beside it', { files: { ...versions.b, '/': beforeBodyEnd(analytics)['/'].replace('Vase', 'Vose') } }],
+  ['a Content-Security-Policy that lets the script run', { files: beforeBodyEnd(analytics), csp: `${csp} https://static.cloudflareinsights.com` }],
+  ['a report-only policy with another address', { files: versions.b, headers: { ...monitored, 'content-security-policy-report-only': reportOnly.replace('csp-reporting.cloudflare.com', 'x.example') } }],
+  ['a report-only policy with another rule', { files: versions.b, headers: { ...monitored, 'content-security-policy-report-only': `img-src *; ${reportOnly}` } }],
+  ['a second report-only policy', { files: versions.b, headers: { ...monitored, 'content-security-policy-report-only': [reportOnly, reportOnly] } }],
+  ['another address for reports', { files: versions.b, headers: { ...monitored, 'reporting-endpoints': `${monitored['reporting-endpoints']}, x="https://x.example"` } }],
+  ["Cloudflare's report-only policy as the real one", { files: versions.b, headers: monitored, csp: reportOnly }],
+  ['a missing Content-Security-Policy beside the report-only one', { files: versions.b, headers: monitored, csp: '' }],
+  ['other speculation rules', { files: versions.b, headers: { 'speculation-rules': '"/x"' } }],
+  ['added speculation rules', { files: versions.b, headers: { 'speculation-rules': '"/cdn-cgi/speculation", "/x"' } }],
+]) {
+  test(`${what} raises the alarm`, async t => {
+    const result = await run(t, { current: { versions, headers: speculation, ...change }, history: onlyB });
+    assert.equal(result.ok, false);
+    assert.match(result.message, /does not serve/);
+  });
+}
 
 // A change that only some requests get, from the third minute on.
 const pod = 'GCLB="0123456789ab4fd2"; Max-Age=600; Path=/; HttpOnly';

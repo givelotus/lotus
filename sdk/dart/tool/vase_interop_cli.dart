@@ -620,6 +620,10 @@ Map<String, dynamic> _bundleToJson(WalletStateBundle b) => <String, dynamic>{
 // Live HTTP Pairing Bouncer Client (`/api/v1/pair/{sessionId}`)
 // ---------------------------------------------------------------------------
 
+// As often as the apps ask. The server refuses an address that asks much more
+// often than once a second, and here both devices have the same one.
+const _pollInterval = Duration(seconds: 1);
+
 class _BouncerClient {
   _BouncerClient(this.baseUrl) : _client = http.Client();
   final String baseUrl;
@@ -796,7 +800,7 @@ Future<Map<String, dynamic>> _cmdPairSend(Map<String, dynamic> req) async {
           return {'ok': true, 'outcome': 'sent'};
         }
       }
-      await Future<void>.delayed(const Duration(milliseconds: 40));
+      await Future<void>.delayed(_pollInterval);
     }
     return {'ok': false, 'reason': 'expired'};
   } finally {
@@ -827,7 +831,7 @@ Future<Map<String, dynamic>> _cmdPairReceive(Map<String, dynamic> req) async {
           return msg['envelope'] as Map<String, dynamic>?;
         }
       }
-      await Future<void>.delayed(const Duration(milliseconds: 40));
+      await Future<void>.delayed(_pollInterval);
     }
     return null;
   }
