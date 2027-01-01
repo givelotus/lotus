@@ -906,7 +906,7 @@ func (s *explorerServer) handleEconomicReadyz(w http.ResponseWriter, r *http.Req
 		Generation: live.state.Generation,
 	}
 	if json.Unmarshal(raw, &series) != nil ||
-		!validateDurableSeries(series, expectedID, snap, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
+		!series.atSnapshot(snap) || !validateSeries(series, expectedID, snap, now, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
 		len(series.Sources.Electricity.Observations) == 0 ||
 		len(series.Sources.Efficiency.Observations) == 0 ||
 		series.Sources.Electricity.Health.Status != "current" ||

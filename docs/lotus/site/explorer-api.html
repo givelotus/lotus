@@ -814,6 +814,7 @@
 <li>Every successful response keeps the v1 envelope: <code>api_version</code>, <code>snapshot_token</code>, <code>snapshot</code>, <code>coverage</code>, <code>data</code>.</li>
 <li><code>coverage</code> is canonical height coverage, not date coverage or monetary-state accounting.</li>
 <li>History adds <code>history_coverage</code>, <code>dataset_revision</code>, <code>history_revision</code>, <code>mode</code> and <code>as_known_at</code>.</li>
+<li><code>history_coverage.through_height</code> is the last block the items count, and with durable stats <code>through_block_id</code> is its hash. After a new block it can be behind <code>snapshot.height</code> for a few seconds: the last complete history is served until the next one is ready, never a mix of the two.</li>
 <li>A continuation binds the normalized query, interval or range, methodology, dataset and history revisions and the snapshot. Repeat the same query and snapshot token with <code>next_cursor</code>.</li>
 <li>A client restarts a stale pagination sequence; it never blends pages.</li>
 </ul>

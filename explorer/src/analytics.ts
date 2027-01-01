@@ -903,7 +903,7 @@ function historyPanel(initial: Selection, client: Client, signal: AbortSignal, {
     onLoad?.(series.anchor);
     const metaRow = node('div');
     metaRow.className = 'analytics-meta-row';
-    const rangeSummary = node('span', rangeText(series) + ' · Through block ' + series.anchor.snapshot.height + '.');
+    const rangeSummary = node('span', rangeText(series) + ' · Through block ' + (amount(record(series.anchor.data.history_coverage)?.through_height) ?? series.anchor.snapshot.height) + '.');
     rangeSummary.className = 'analytics-observed';
     metaRow.append(rangeSummary);
     if (scrollChartIntoView) {

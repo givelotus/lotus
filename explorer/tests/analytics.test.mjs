@@ -379,12 +379,12 @@ test('chart pages carry custom dates back and refuse unknown charts',()=>{
 });
 
 // A chart page over the given per-block rows of one day.
-async function blockPage(metric,rows,check){
+async function blockPage(metric,rows,check,coverage={}){
   const win=mount();const controller=new AbortController();
   try{
     const from=Date.parse('2026-12-28T00:00:00Z');
     const client=new Client('http://127.0.0.1:9090',async()=>Response.json(envelope({items:rows,next_cursor:null,exhausted:true,dataset_revision:'d',history_revision:'h',
-      history_coverage:{scope:'canonical_timestamp_buckets',from:'2026-12-28T00:00:00Z',to:'2026-12-29T00:00:00Z',complete:true,timestamp_from:String(from/1000)}})),{backoffMs:[]});
+      history_coverage:{scope:'canonical_timestamp_buckets',from:'2026-12-28T00:00:00Z',to:'2026-12-29T00:00:00Z',complete:true,timestamp_from:String(from/1000),...coverage}})),{backoffMs:[]});
     const view=chartDetail('/charts/'+metric+'?range=custom&from=2026-12-28&to=2026-12-29',client,controller.signal);
     const main=win.document.querySelector('main');main.append(...view.elements);await view.start();
     await check(main,win);
@@ -392,6 +392,10 @@ async function blockPage(metric,rows,check){
 }
 const blockRow=(height,seconds,more={})=>({time:String(Date.parse('2026-12-28T00:00:00Z')/1000+seconds),from_height:String(height),through_height:String(height),block_count:'1',
   avg_difficulty:'1',hashrate_hs:'1000',avg_block_interval_secs:'60',...more});
+
+test('a chart names the block its values end at, not a newer one the history has yet to reach',async()=>{
+  await blockPage('hashrate',[blockRow(1,60),blockRow(2,180)],main=>assert.match(main.querySelector('.analytics-observed').textContent,/Through block 998\.$/),{through_height:'998'});
+});
 
 test('a per-block chart draws each block at its own time, in time order',async()=>{
   // Two blocks 37 seconds apart, one alone, and a timestamp that goes backwards.
