@@ -9,14 +9,12 @@ import {
   lotusKeyhashProgram,
   lotusKeyhashTemplate,
   lotusSignatureMessage,
-  lotusSignatureOperand,
   lotusTransactionIdentities,
 } from '@givelotus/nakamoto/lotus';
 import {
   assertContractArtifact,
   encodeCallValue,
 } from '@givelotus/compiler/call-runtime';
-import { compileContract, verifyArtifactSource } from '@givelotus/compiler/browser';
 import { ARG_ENCODING_LENGTHS, checkArgEncoding } from '@givelotus/compiler/client';
 import { feeRequirement, staticInvocationCu } from '@givelotus/compiler/fees';
 import {
@@ -25,6 +23,7 @@ import {
   branchLeafHash,
   branchRootHash,
   checkDeferred,
+  decodeScriptAst,
   evaluateScript,
 } from '@givelotus/compiler/vm';
 import {
@@ -53,46 +52,12 @@ const HEX_RE = /^(?:0x)?([0-9a-fA-F]*)$/;
 const U32_MAX = 0xffffffff;
 const MAX_CONTRACT_INPUTS = 16;
 
-const STANDARD_TRANSFER_RULES_SOURCE = `pragma edition "2026.2";
-pragma optimizer "v1";
-contract StandardTransferRules {
-  function transfer() {
-    for output in tx.outputs {
-      if output.token_id == this.coin.token_id {
-        require(output.requires_branch(this.root));
-        require(!output.exclusive_branch(this.root));
-      }
-    }
-  }
-}`;
-
-let cachedStandardTransferRulesWitness = null;
-
-function getStandardTransferRulesWitness() {
-  if (cachedStandardTransferRulesWitness) return cachedStandardTransferRulesWitness;
-  const artifact = compileContract(STANDARD_TRANSFER_RULES_SOURCE, {
-    contract: 'StandardTransferRules',
-    bindings: { StandardTransferRules: {} },
-  });
-  const root = artifact.policy.root.toLowerCase();
-  if (root !== UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT) {
-    throw new Error(
-      `Compiled StandardTransferRules root mismatch (${root} !== ${UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT}).`,
-    );
-  }
-  const methodSpec = artifact.methods.find((m) => m.name === 'transfer');
-  if (!methodSpec) {
-    throw new Error('Compiled StandardTransferRules artifact is missing transfer().');
-  }
-  cachedStandardTransferRulesWitness = Object.freeze({
-    root,
-    artifact,
-    methodSpec,
-    scriptBytes: fromHex(methodSpec.scriptHex),
-    proofBytes: methodSpec.proof.map((p) => fromHex(p, 32)),
-  });
-  return cachedStandardTransferRulesWitness;
-}
+/** `transfer()` of std `StandardTransferRules`, its only method: its leaf is the root. */
+export const STANDARD_TRANSFER_RULES = Object.freeze({
+  root: UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+  scriptBytes: fromHex('ca697ae2d0d791617af2e8657af2e99c656364796a4e'),
+  proofBytes: [],
+});
 
 /**
  * Known fixed wire byte lengths for artifact signature encodings.
@@ -147,8 +112,13 @@ function fromHex(value, expectedLength) {
   return out;
 }
 
+/**
+ * The part of the transaction that the file says a signature argument covers: 0 is all of it. This is
+ * only a request. `decideSignatureModes` grants a partial mode when the script needs it. CHECKSIG
+ * takes a `Signature` in any mode, so one is never needed there.
+ */
 function parseSighashMode(param) {
-  if (param?.signs === undefined) return 0;
+  if (param?.type === 'Signature' || param?.signs === undefined) return 0;
   const mode = param.signs.sighash;
   if (mode !== 0 && mode !== 1 && mode !== 2) {
     throw new Error(
@@ -156,6 +126,75 @@ function parseSighashMode(param) {
     );
   }
   return mode;
+}
+
+const SIGHASH_OPCODE = 0xc2;
+/** The opcodes that push the numbers 1 and 2. */
+const MODE_BY_PUSH_OPCODE = new Map([
+  [0x4e, 1],
+  [0x4f, 2],
+]);
+
+/**
+ * Which partial signature modes the script itself asks for: `sighash(1)` and `sighash(2)` compile to
+ * the number directly before SIGHASH.
+ */
+function partialModesIn(scriptBytes) {
+  const modes = new Set();
+  const visit = (nodes) => {
+    nodes.forEach((node, k) => {
+      if (node.kind === 'cond') {
+        visit(node.thenArm);
+        visit(node.elseArm);
+      } else if (node.kind === 'loop') {
+        visit(node.body);
+      } else if (node.opcode === SIGHASH_OPCODE && nodes[k - 1]?.kind === 'ins') {
+        modes.add(MODE_BY_PUSH_OPCODE.get(nodes[k - 1].opcode));
+      }
+    });
+  };
+  visit(decodeScriptAst(scriptBytes));
+  return modes;
+}
+
+/** The ML-DSA verifier is not in the browser, so our VM stops there and cannot say how the script ends. */
+const stoppedAtMlDsa = (err) =>
+  err instanceof UnsupportedFeature && /CHECKDATASIG ML-DSA.*verifier/i.test(err.message);
+
+/**
+ * Decide which wallet-signed arguments of one contract call cover only a part of the transaction.
+ * Returns a map from argument name to mode 1 or 2; every other argument covers all of it.
+ *
+ * The file only asks. An argument gets the mode it asks for when the script names that mode and the
+ * call passes with it and fails without it, tried for one argument at a time: at most two runs more
+ * than there are arguments. `run(modes)` runs the script and throws when it refuses.
+ */
+function decideSignatureModes({ methodSpec, coercedArgs, scriptBytes }, run) {
+  const everything = new Map();
+  const wanted = methodSpec.args.filter(
+    (param) => coercedArgs[param.name] === null && parseSighashMode(param) !== 0,
+  );
+  if (wanted.length === 0) return everything;
+
+  const passes = (modes) => {
+    try {
+      run(modes);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const modesOf = (params) => new Map(params.map((param) => [param.name, parseSighashMode(param)]));
+  if (passes(everything)) return everything;
+  const named = partialModesIn(scriptBytes);
+  const asked = wanted.filter((param) => named.has(parseSighashMode(param)));
+  if (!passes(modesOf(asked))) return everything;
+  let needed = asked;
+  for (const param of asked) {
+    const fewer = needed.filter((other) => other !== param);
+    if (passes(modesOf(fewer))) needed = fewer;
+  }
+  return modesOf(needed);
 }
 
 function resolveSignatureScheme(param) {
@@ -185,18 +224,14 @@ function resolveSignatureScheme(param) {
 
 /**
  * Exact wire byte length of a wallet-filled signature placeholder for `param`:
- * - Native `CHECKSIG` / `CHECKMULTISIG` (`param.type === 'Signature'`): 64 bytes
- *   for mode 00 (`FULL`), 65 bytes (`sig || mode`) for modes 01 / 02.
+ * - Native `CHECKSIG` / `CHECKMULTISIG` (`param.type === 'Signature'`): 64 bytes,
+ *   always mode 00 (`FULL`).
  * - `CHECKDATASIG` / `CHECKDATAMULTISIG` (`Bytes(N)` with `encoding`): exact
  *   raw scheme length (64 B for BIP340/P-256/Ed25519/secp256k1-ecdsa;
  *   2420 / 3309 / 4627 B for ML-DSA-44/65/87), with NO trailing mode byte.
  */
 export function signaturePlaceholderLength(param) {
-  if (param.type === 'Signature') {
-    return parseSighashMode(param) === 0 ? 64 : 65;
-  }
-  const scheme = resolveSignatureScheme(param);
-  return SIGNATURE_SCHEME_LENGTHS[scheme];
+  return SIGNATURE_SCHEME_LENGTHS[resolveSignatureScheme(param)];
 }
 
 /** Zero-filled placeholder bytes of the exact wire length for a wallet-filled signature slot. */
@@ -509,29 +544,21 @@ function extractProvenance(artifact, methodName) {
   };
 }
 
+/** Each id says where the check stands, as the compiler numbers them; the file's own `id` is free text. */
 function extractWalletChecks(artifact, methodName) {
-  const checks = [];
-  if (artifact?.semantics) {
-    for (const inv of artifact.semantics.invariants ?? []) {
-      if (inv.enforcement === 'wallet' && inv.scriptHex) {
-        checks.push({ id: inv.id, kind: 'invariant', scriptHex: inv.scriptHex });
-      }
-    }
-    const ms = artifact.semantics.methods?.[methodName];
-    if (ms) {
-      for (const cl of ms.in ?? []) {
-        if (cl.enforcement === 'wallet' && cl.scriptHex) {
-          checks.push({ id: cl.id, kind: 'in', scriptHex: cl.scriptHex });
-        }
-      }
-      for (const cl of ms.out ?? []) {
-        if (cl.enforcement === 'wallet' && cl.scriptHex) {
-          checks.push({ id: cl.id, kind: 'out', scriptHex: cl.scriptHex });
-        }
-      }
-    }
-  }
-  return checks;
+  const semantics = artifact?.semantics;
+  const method = semantics?.methods?.[methodName];
+  const checksOf = (clauses, kind, place) =>
+    (clauses ?? []).flatMap((clause, i) =>
+      clause.enforcement === 'wallet' && clause.scriptHex
+        ? [{ id: `${place}[${i}]`, kind, scriptHex: clause.scriptHex }]
+        : [],
+    );
+  return [
+    ...checksOf(semantics?.invariants, 'invariant', 'invariant'),
+    ...checksOf(method?.in, 'in', `${methodName}.in`),
+    ...checksOf(method?.out, 'out', `${methodName}.out`),
+  ];
 }
 
 function decodeLotusLock(lockBigInt = 0n) {
@@ -672,7 +699,6 @@ export function signWalletFilledArg({
   requestingOrigin,
 }) {
   const scheme = resolveSignatureScheme(param);
-  const mode = parseSighashMode(param);
   const targetPubKey = resolveTargetPublicKeyForParam(artifact, param, coercedArgs, wallet, scheme);
   const digestHex = toHex(digestBytes);
 
@@ -707,14 +733,8 @@ export function signWalletFilledArg({
     );
   }
 
-  // Wire semantics (docs/lotus/scripts.md):
-  // - Native CHECKSIG / CHECKMULTISIG (`param.type === 'Signature'`): 64 bytes for mode 00,
-  //   65 bytes (`sig || mode`) for modes 01 / 02.
-  // - CHECKDATASIG / CHECKDATAMULTISIG (`Bytes(N)` with `encoding`): raw scheme signature
-  //   over the 32-byte sighash message directly, NEVER with a trailing mode suffix byte.
-  if (param.type === 'Signature') {
-    return lotusSignatureOperand(rawSig, mode);
-  }
+  // Wire semantics (docs/lotus/scripts.md): the raw signature. Only CHECKSIG in modes 01 / 02 takes
+  // a trailing mode byte, and the wallet signs for CHECKSIG in mode 00.
   return Uint8Array.from(rawSig);
 }
 
@@ -1405,12 +1425,6 @@ async function resolveVerifiedTokenMetadataMap({
 
   // 2. Fall back to cryptographically verified page-supplied token metadata bundles
   //    only for referenced tokens not already resolved from the wallet's own node.
-  const verifyMintArtifact = (a) => {
-    assertContractArtifact(a);
-    if (a.source) {
-      verifyArtifactSource(a);
-    }
-  };
   if (Array.isArray(intent.tokenMetadata)) {
     for (const rawBundle of intent.tokenMetadata) {
       const bundleTid =
@@ -1419,7 +1433,7 @@ async function resolveVerifiedTokenMetadataMap({
       if (referencedIds.size > 0 && !referencedIds.has(bundleTid)) continue;
       const verified = verifyCryptographicTokenMetadataBundle(rawBundle, {
         fallbackMintArtifact: mintArtifactsByTokenId.get(bundleTid),
-        verifyArtifact: verifyMintArtifact,
+        verifyArtifact: assertContractArtifact,
       });
       if (verified) {
         result[verified.tokenId] = verified.metadata;
@@ -1659,7 +1673,7 @@ async function prepareContractCall({
 }) {
   const { artifact, method: methodName } = intent;
 
-  // Always authenticate the top-level artifact against its embedded source & policy root.
+  // Always authenticate the top-level artifact against its scripts & policy root.
   assertContractArtifact(artifact);
 
   const methodSpec = artifact.methods.find((m) => m.name === methodName);
@@ -1897,7 +1911,7 @@ async function prepareContractCall({
 
   // Build known transfer rules witnesses (StandardTransferRules + any zero-arg witness artifact in this call).
   const transferRulesByRoot = new Map();
-  const stdRules = getStandardTransferRulesWitness();
+  const stdRules = STANDARD_TRANSFER_RULES;
   transferRulesByRoot.set(stdRules.root, stdRules);
 
   // Step 1: Validate & authenticate every contract input's witnesses, and fetch every coin from chain.
@@ -2531,20 +2545,12 @@ async function prepareContractCall({
   const signMintInputs = (signingTx, resolvedCoinsForSigning, signChain, offset) =>
     resolvedMintInputs.map((m, mIdx) => {
       const inputIndex = offset + mIdx;
-      const digestByMode = new Map();
-      const digestForMode = (modeVal) => {
-        if (!digestByMode.has(modeVal)) {
-          digestByMode.set(
-            modeVal,
-            lotusSignatureMessage(signChain, signingTx, resolvedCoinsForSigning, {
-              inputIndex,
-              witnessIndex: 0,
-              mode: modeVal,
-            }),
-          );
-        }
-        return digestByMode.get(modeVal);
-      };
+      // A mint is always signed in mode 00.
+      const digestBytes = lotusSignatureMessage(signChain, signingTx, resolvedCoinsForSigning, {
+        inputIndex,
+        witnessIndex: 0,
+        mode: 0,
+      });
       const signedArgs = m.methodSpec.args.map((param) => {
         if (m.coercedArgs[param.name] === null) {
           return signWalletFilledArg({
@@ -2552,7 +2558,7 @@ async function prepareContractCall({
             methodSpec: m.methodSpec,
             param,
             coercedArgs: m.coercedArgs,
-            digestBytes: digestForMode(parseSighashMode(param)),
+            digestBytes,
             wallet,
             originSigner,
             requestingOrigin,
@@ -2622,51 +2628,63 @@ async function prepareContractCall({
     const { invocation, signing } = authenticatedContext(tx, chainIdBytes, vmResolvedCoins, inputIndex, witnessIndex);
     return { invocation: vmReadCoins ? { ...invocation, reads: vmReadCoins } : invocation, signing };
   };
-  const runContractWitness = (i, j) => {
+  /** The arguments of one contract call, with the wallet's signatures in `modes`. */
+  const signContractArgs = (i, j, modes, signingTx, resolvedCoinsForSigning, signChain) => {
     const w = preparedInputs[i].witnesses[j];
-    const ephemeralSigs = [];
-    try {
-      let evalArgs;
-      if (w.hasWalletFilledSig) {
-        const digestByMode = new Map();
-        const digestForMode = (modeVal) => {
-          if (!digestByMode.has(modeVal)) {
-            digestByMode.set(
-              modeVal,
-              lotusSignatureMessage(activeChain, unsignedTx, allLotusResolvedCoins, {
-                inputIndex: i,
-                witnessIndex: j,
-                mode: modeVal,
-              }),
-            );
-          }
-          return digestByMode.get(modeVal);
-        };
-        evalArgs = w.methodSpec.args.map((param) => {
-          if (w.coercedArgs[param.name] === null) {
-            const sigBytes = signWalletFilledArg({
-              artifact: w.artifact,
-              methodSpec: w.methodSpec,
-              param,
-              coercedArgs: w.coercedArgs,
-              digestBytes: digestForMode(parseSighashMode(param)),
-              wallet,
-              originSigner,
-              requestingOrigin,
-            });
-            ephemeralSigs.push(sigBytes);
-            return sigBytes;
-          }
-          return encodeCallValue(param.type, w.coercedArgs[param.name], w.artifact.types);
-        });
-      } else {
-        evalArgs = w.argStack;
+    const digestByMode = new Map();
+    const digestForMode = (mode) => {
+      if (!digestByMode.has(mode)) {
+        digestByMode.set(
+          mode,
+          lotusSignatureMessage(signChain, signingTx, resolvedCoinsForSigning, { inputIndex: i, witnessIndex: j, mode }),
+        );
       }
-      return evaluateScript(w.scriptBytes, evalArgs, vmContext(vmTx, i, j));
+      return digestByMode.get(mode);
+    };
+    return w.methodSpec.args.map((param) =>
+      w.coercedArgs[param.name] === null
+        ? signWalletFilledArg({
+            artifact: w.artifact,
+            methodSpec: w.methodSpec,
+            param,
+            coercedArgs: w.coercedArgs,
+            digestBytes: digestForMode(modes.get(param.name) ?? 0),
+            wallet,
+            originSigner,
+            requestingOrigin,
+          })
+        : encodeCallValue(param.type, w.coercedArgs[param.name], w.artifact.types),
+    );
+  };
+  /** Run one contract call. Signatures made for it are wiped. */
+  const runWithModes = (i, j, modes, options) => {
+    const { methodSpec: spec, coercedArgs, scriptBytes } = preparedInputs[i].witnesses[j];
+    const args = signContractArgs(i, j, modes, unsignedTx, allLotusResolvedCoins, activeChain);
+    try {
+      return evaluateScript(scriptBytes, args, { ...vmContext(vmTx, i, j), ...options });
     } finally {
-      for (const sig of ephemeralSigs) sig.fill(0);
+      spec.args.forEach((param, k) => {
+        if (coercedArgs[param.name] === null) args[k].fill(0);
+      });
     }
   };
+  // Decided once, on the transaction that gets signed: the VM, the approval screen and the final
+  // signatures all use these. We cannot check ML-DSA here, so only these runs take such a signature as
+  // valid. If it is not, the chain refuses the transaction or the screen warns without need.
+  const decidedModes = new Map();
+  const signatureModes = (i, j) => {
+    const key = `${i}:${j}`;
+    if (!decidedModes.has(key)) {
+      decidedModes.set(
+        key,
+        decideSignatureModes(preparedInputs[i].witnesses[j], (modes) =>
+          runWithModes(i, j, modes, { mlDsaVerifier: () => true }),
+        ),
+      );
+    }
+    return decidedModes.get(key);
+  };
+  const runContractWitness = (i, j) => runWithModes(i, j, signatureModes(i, j));
   const runFundingRules = (idx) =>
     evaluateScript(
       transferRulesByRoot.get(selectedCoins[idx].transferRulesRoot).scriptBytes,
@@ -2786,10 +2804,7 @@ async function prepareContractCall({
         allDeferredRecords.push(...runContractWitness(i, j).records);
       } catch (err) {
         // ML-DSA verification requires an optional post-quantum verifier not bundled in browser.
-        if (
-          err instanceof UnsupportedFeature &&
-          /CHECKDATASIG ML-DSA.*verifier/i.test(err.message)
-        ) {
+        if (stoppedAtMlDsa(err)) {
           continue;
         }
         const detail = err instanceof Error ? err.message : String(err);
@@ -2957,11 +2972,9 @@ async function prepareContractCall({
     if (value > 0n) mintedNotToUser.push({ tokenId, value });
   }
   // Mode 02 covers one coin and the output at the same place, nothing else. A contract can demand it.
+  // Another signature may fix the outputs as well. We do not look for one, so the screen says "may".
   const notFixedBySignature = preparedInputs.flatMap(({ coin, witnesses }, i) => {
-    const modes = witnesses.flatMap(({ methodSpec: spec, coercedArgs }) =>
-      spec.args.filter((param) => coercedArgs[param.name] === null).map(parseSighashMode),
-    );
-    if (modes.length === 0 || modes.some((signedMode) => signedMode !== 2)) return [];
+    if (!witnesses.some((w, j) => [...signatureModes(i, j).values()].includes(2))) return [];
     const out = allResolvedOutputs[i];
     const value = out && out.tokenId === coin.tokenId ? coin.value - out.value : coin.value;
     return value > 0n ? [{ ...(coin.tokenId ? { tokenId: coin.tokenId.toLowerCase() } : {}), value }] : [];
@@ -3082,42 +3095,11 @@ async function prepareContractCall({
   const signContractInputs = (signingTx, resolvedCoinsForSigning, signChain) =>
     preparedInputs.map((pi, i) => ({
       ...signingTx.inputs[i],
-      witnesses: pi.witnesses.map((w, j) => {
-        const digestByMode = new Map();
-        const digestForMode = (modeVal) => {
-          if (!digestByMode.has(modeVal)) {
-            digestByMode.set(
-              modeVal,
-              lotusSignatureMessage(signChain, signingTx, resolvedCoinsForSigning, {
-                inputIndex: i,
-                witnessIndex: j,
-                mode: modeVal,
-              }),
-            );
-          }
-          return digestByMode.get(modeVal);
-        };
-        const signedArgs = w.methodSpec.args.map((param) => {
-          if (w.coercedArgs[param.name] === null) {
-            return signWalletFilledArg({
-              artifact: w.artifact,
-              methodSpec: w.methodSpec,
-              param,
-              coercedArgs: w.coercedArgs,
-              digestBytes: digestForMode(parseSighashMode(param)),
-              wallet,
-              originSigner,
-              requestingOrigin,
-            });
-          }
-          return encodeCallValue(param.type, w.coercedArgs[param.name], w.artifact.types);
-        });
-        return {
-          script: w.scriptBytes,
-          siblings: w.proofBytes,
-          arguments: signedArgs,
-        };
-      }),
+      witnesses: pi.witnesses.map((w, j) => ({
+        script: w.scriptBytes,
+        siblings: w.proofBytes,
+        arguments: signContractArgs(i, j, signatureModes(i, j), signingTx, resolvedCoinsForSigning, signChain),
+      })),
     }));
 
   return {

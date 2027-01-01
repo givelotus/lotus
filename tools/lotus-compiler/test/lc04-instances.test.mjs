@@ -8,8 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { blake3 } from '@noble/hashes/blake3';
 import { compilePackage, createSpendBundle, updateLock } from '../dist/packages.js';
-import { compileContract } from '../dist/generic.js';
-import { assertContractArtifact } from '../dist/call-runtime.js';
+import { compileContract, verifyArtifactSource } from '../dist/generic.js';
 import { instantiateContractArtifact } from '../dist/template.js';
 
 const A = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
@@ -77,7 +76,7 @@ test('package instances compile and verify root and leaf bindings, including unu
   const { artifact } = await compilePackage(dir, configured);
   assert.deepEqual((await compilePackage(dir, { ...configured, ...profile })).artifact, artifact);
   assert.equal(artifact.commitmentProfile, 'reset');
-  assertContractArtifact(artifact);
+  verifyArtifactSource(artifact);
 
   // Small-script form of P02 BranchLeaf and BranchNode, independently checked against the node's commitment vectors.
   const tagged = (name, data) => Buffer.from(blake3(Buffer.concat([Buffer.from(`Lotus/${name}\0`), data])));
@@ -128,9 +127,9 @@ test('package instances compile and verify root and leaf bindings, including unu
     mutate(invalid);
     const { digest: _digest, ...graph } = invalid.build;
     invalid.build.digest = tagged('build-graph', Buffer.from(JSON.stringify(graph))).toString('hex');
-    assert.throws(() => assertContractArtifact(invalid), message);
+    assert.throws(() => verifyArtifactSource(invalid), message);
   }
-  assert.throws(() => assertContractArtifact({ ...artifact, commitmentProfile: undefined }), /does not match its source: commitmentProfile/);
+  assert.throws(() => verifyArtifactSource({ ...artifact, commitmentProfile: undefined }), /does not match its source: commitmentProfile/);
   await assert.rejects(compilePackage(dir, { ...configured, includeTemplateSlots: true }), /linked templates are not supported/);
   assert.throws(() => instantiateContractArtifact(artifact, {}), /templates must be single-file/);
   assert.equal(createSpendBundle(artifact, '').expectedRoot, artifact.policy.root);

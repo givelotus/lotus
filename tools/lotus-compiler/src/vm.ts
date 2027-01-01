@@ -258,6 +258,8 @@ export type EvaluateOptions = {
   maxArguments?: number;
   skipStaticCost?: boolean;
   fieldSizes?: FieldSizes;
+  /** Used for this run instead of the installed ML-DSA verifier. */
+  mlDsaVerifier?: MlDsaVerifier;
 };
 
 // ---------------------------------------------------------------------------
@@ -824,6 +826,7 @@ function verifyDatasig(
   message: Uint8Array,
   publicKey: Uint8Array,
   algorithm: bigint,
+  verifyMlDsa = mlDsaVerifier,
 ): boolean {
   if (algorithm < 0n || algorithm > 9n) {
     throw new VMError('CHECKDATASIG algorithm');
@@ -840,10 +843,10 @@ function verifyDatasig(
     // Every key of the set's size decodes, so the key check is its size.
     if (publicKey.length !== mldsa.keyBytes) throw new VMError('CHECKDATASIG ML-DSA key encoding');
     if (signature.length !== mldsa.signatureBytes) return false;
-    if (!mlDsaVerifier) {
+    if (!verifyMlDsa) {
       throw new UnsupportedFeature(`CHECKDATASIG ${mldsa.name} verification needs an installed verifier (setMlDsaVerifier)`);
     }
-    return mlDsaVerifier(mldsa.name, publicKey, message, signature);
+    return verifyMlDsa(mldsa.name, publicKey, message, signature);
   }
   if (algorithm === 0n) {
     assertValidBip340Key(publicKey, 'CHECKDATASIG x-only key encoding');
@@ -2586,7 +2589,7 @@ export function evaluateScript(
           const pubkey = pop();
           const message = pop();
           const sig = pop();
-          const ok = verifyDatasig(sig, message, pubkey, algorithm);
+          const ok = verifyDatasig(sig, message, pubkey, algorithm, options.mlDsaVerifier);
           if (op === 0xc6) {
             if (!ok) fail('CHECKDATASIGVERIFY false');
           } else {
@@ -2765,7 +2768,7 @@ export function evaluateScript(
           // malformed selected key fails even after a false signature.
           let outcome = true;
           for (let i = 0; i < m; i++) {
-            if (!verifyDatasig(sigs[i]!, message, keys[selected[i]!]!, algorithm)) outcome = false;
+            if (!verifyDatasig(sigs[i]!, message, keys[selected[i]!]!, algorithm, options.mlDsaVerifier)) outcome = false;
           }
           if (op === 0xfe) {
             if (!outcome) fail('CHECKDATAMULTISIGVERIFY false');

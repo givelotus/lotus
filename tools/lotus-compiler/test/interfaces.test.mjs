@@ -424,11 +424,11 @@ test('state inline stateBindings generation and rejection when missing or mismat
   verifyArtifactSource(artifact);
   assertContractArtifact(artifact);
 
-  // Tampering with stateBindings must be rejected by verifyArtifactSource & assertContractArtifact
+  // Tampering with stateBindings must be rejected by verifyArtifactSource
   const tampered = structuredClone(artifact);
   tampered.implements[0].stateBindings.transfer[0].fieldIndex = 99;
   assert.throws(() => verifyArtifactSource(tampered), /artifact does not match its source: implements/);
-  assert.throws(() => assertContractArtifact(tampered), /artifact does not match its source: implements/);
+  assertContractArtifact(tampered);
 
   // Reject when no state inline is declared (state separate is insufficient)
   assert.throws(

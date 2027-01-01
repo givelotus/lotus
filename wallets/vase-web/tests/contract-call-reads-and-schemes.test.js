@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { test } from 'node:test';
 import { startVite } from './vite-server.mjs';
 import { createSSRApp } from 'vue';
@@ -761,7 +762,7 @@ contract ForeignP256<k: Bytes(33)> {
   });
 });
 
-test('native CHECKSIG (`param.type === Signature`) appends mode byte 01/02 when param.signs.sighash != 0', async () => {
+test('native CHECKSIG (`param.type === Signature`) is signed in mode 00, whatever mode the file names', async () => {
   await withViteModules(async ({ walletMod, networkMod, contractCallMod, compilerGenericMod, compilerVmMod }) => {
     const { signWalletFilledArg, signaturePlaceholderLength } = contractCallMod;
     const { compileContract } = compilerGenericMod;
@@ -782,8 +783,8 @@ contract NativeMode<owner: PublicKey> {
 
     assert.equal(signaturePlaceholderLength({ name: 'sig', type: 'Signature' }), 64);
     assert.equal(signaturePlaceholderLength({ name: 'sig', type: 'Signature', signs: { sighash: 0 } }), 64);
-    assert.equal(signaturePlaceholderLength({ name: 'sig', type: 'Signature', signs: { sighash: 1 } }), 65);
-    assert.equal(signaturePlaceholderLength({ name: 'sig', type: 'Signature', signs: { sighash: 2 } }), 65);
+    assert.equal(signaturePlaceholderLength({ name: 'sig', type: 'Signature', signs: { sighash: 1 } }), 64);
+    assert.equal(signaturePlaceholderLength({ name: 'sig', type: 'Signature', signs: { sighash: 2 } }), 64);
 
     const method = baseArt.methods[0];
     const coin = { value: 150_000n, branches: [baseArt.policy.root], paths: [[0]] };
@@ -816,7 +817,7 @@ contract NativeMode<owner: PublicKey> {
       const digest = lotusSignatureMessage(LOTUS_REGTEST, baseTx, [lotusCoin], {
         inputIndex: 0,
         witnessIndex: 0,
-        mode,
+        mode: 0,
       });
       const operand = signWalletFilledArg({
         artifact: baseArt,
@@ -827,12 +828,7 @@ contract NativeMode<owner: PublicKey> {
         wallet: ctx.wallet,
       });
 
-      if (mode === 0) {
-        assert.equal(operand.length, 64, 'Native CHECKSIG mode 0 must be 64 bytes');
-      } else {
-        assert.equal(operand.length, 65, `Native CHECKSIG mode ${mode} must be 65 bytes`);
-        assert.equal(operand[64], mode, `Native CHECKSIG mode ${mode} must append mode byte 0${mode}`);
-      }
+      assert.equal(operand.length, 64, `file mode ${mode}: no mode byte`);
 
       const signedTx = {
         ...baseTx,
@@ -855,7 +851,7 @@ contract NativeMode<owner: PublicKey> {
           hexToUint8(ownerPubHex),
         ),
         true,
-        `verifyLotusSignature must accept native CHECKSIG mode ${mode} with reads`,
+        `verifyLotusSignature must accept native CHECKSIG with reads (file mode ${mode})`,
       );
       const vmRes = evaluateContractInputInVm({
         compilerVmMod,
@@ -865,8 +861,177 @@ contract NativeMode<owner: PublicKey> {
         inputCoins: [coin],
         chainId: ctx.wallet.chainId,
       });
-      assert.equal(vmRes.success, true, `P03 VM must accept native CHECKSIG mode ${mode} with reads`);
+      assert.equal(vmRes.success, true, `P03 VM must accept native CHECKSIG with reads (file mode ${mode})`);
     }
+  });
+});
+
+test('a signature covers only a part of the transaction when the script needs that, never because the file says so', async () => {
+  await withViteModules(async ({ walletMod, networkMod, contractCallMod, compilerGenericMod, CheckoutApproval }) => {
+    const { prepareVerifiedContractCall } = contractCallMod;
+    const { compileContract } = compilerGenericMod;
+    const { lotusSignatureMessage } = await import('@givelotus/nakamoto/lotus');
+    const { schnorr } = await import('@noble/curves/secp256k1');
+    const ctx = await createFundedTestWallet({ walletMod, networkMod });
+    const key = (index) => ctx.wallet.publicKeyForScheme('bip340-signature', index);
+    const compile = (name, bindings, body) =>
+      compileContract(`pragma edition "2026.5";\ncontract ${name}<${Object.keys(bindings).map((k) => `${k}: ${bindings[k].length === 64 ? 'PublicKey' : `Bytes(${bindings[k].length / 2})`}`).join(', ')}> { ${body} }`, {
+        contract: name,
+        bindings: { [name]: bindings },
+      });
+    /** The artifact, with other words about some arguments. */
+    const relabel = (artifact, changes) => {
+      const file = structuredClone(artifact);
+      for (const param of file.methods[0].args) Object.assign(param, changes[param.name]);
+      return file;
+    };
+    const asks = (sighash, keyName = 'owner') => ({
+      type: 'Bytes(64)',
+      encoding: 'bip340-signature',
+      signs: { sighash, key: keyName },
+    });
+    const coinOf = (artifact) => ({ value: 150_000n, branches: [artifact.policy.root], paths: [[0]] });
+    const prepare = (artifact, args) => {
+      const coin = coinOf(artifact);
+      ctx.indexer.txOutputsByTxid.set('31'.repeat(32), [{ outIdx: 0, ...coin, spent: false }]);
+      return prepareVerifiedContractCall({
+        intent: {
+          kind: 'contractCall',
+          artifact,
+          method: 'spend',
+          args,
+          contractInputs: [{ prevTxid: '31'.repeat(32), prevIndex: 0 }],
+          outputs: [{ value: 40_000n, recipient: ctx.firstAddr }, { value: 100_000n, recipient: ctx.firstAddr }],
+        },
+        caip2: LOTUS_REGTEST_CAIP2,
+        wallet: ctx.wallet,
+      });
+    };
+    const digest = (artifact, tx, mode) => {
+      const coin = coinOf(artifact);
+      const resolved = [{ ...coin, branches: coin.branches.map(hexToUint8) }];
+      return lotusSignatureMessage(LOTUS_REGTEST, tx, resolved, { inputIndex: 0, witnessIndex: 0, mode });
+    };
+    /** The mode in which the wallet signed each argument, by name. */
+    const signedModes = async (artifact, args) => {
+      const prepared = await prepare(artifact, args);
+      const tx = decodeLotusTransaction(LOTUS_REGTEST, (await prepared.execute({ broadcast: false })).rawTx);
+      const modes = {};
+      artifact.methods[0].args.forEach((param, k) => {
+        if (args[param.name] !== null) return;
+        const signature = tx.inputs[0].witnesses[0].arguments[k];
+        assert.equal(signature.length, 64, param.name);
+        modes[param.name] = [0, 1, 2].filter((mode) =>
+          [0, 1].some((index) => schnorr.verify(signature, digest(artifact, tx, mode), key(index))),
+        );
+      });
+      return { modes, open: prepared.summary.notFixedBySignature.map((o) => o.value), tx, prepared };
+    };
+
+    // Arguments that the call passes without.
+    const spare = compile('Spare', { owner: key(0) },
+      'function spend(sig: Signature, memo: Bytes(64)) { require(checksig(sig, owner)); }');
+    const either = compile('Either', { alice: key(0), bob: 'c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5' },
+      'function spend(a: Signature, b: Signature) { require(checksig(a, alice) || checksig(b, bob)); }');
+    const twoOfThree = compileContract(
+      fs.readFileSync(new URL('../../../tools/lotus-compiler/std/custody/multisig-2of3.lotus', import.meta.url), 'utf8'),
+      { contract: 'Multisig2of3', bindings: { Multisig2of3: { pk1: key(0), pk2: key(1), pk3: key(0) } } },
+    );
+    for (const mode of [1, 2]) {
+      const memo = await signedModes(relabel(spare, { memo: asks(mode) }), { sig: null, memo: null });
+      assert.deepEqual([memo.modes, memo.open], [{ sig: [0], memo: [0] }, []], `unused argument, mode ${mode}`);
+      const one = await signedModes(relabel(either, { b: asks(mode, 'alice') }), { a: null, b: null });
+      assert.deepEqual([one.modes, one.open], [{ a: [0], b: [0] }, []], `one of two, mode ${mode}`);
+      const two = await signedModes(
+        relabel(twoOfThree, { sig2: asks(0, 'pk2'), sig3: asks(mode, 'pk1') }),
+        { sig1: null, sig2: null, sig3: null },
+      );
+      assert.deepEqual([two.modes, two.open], [{ sig1: [0], sig2: [0], sig3: [0] }, []], `two of three, mode ${mode}`);
+    }
+
+    // Contracts that ask for a partial signature get one, and nothing beside it does.
+    const partial = (mode, more = '', checks = '') => compile('Partial', { owner: key(0) },
+      `function spend(signers: Bytes(1), part: Bytes(64)${more}) { require(checkdatamultisig(signers, part, bytes32(sighash(${mode})), owner, 1, 0)); ${checks} }`);
+    const honest1 = await signedModes(partial(1), { signers: '01', part: null });
+    assert.deepEqual([honest1.modes, honest1.open], [{ part: [1] }, []]);
+    const honest2 = await signedModes(partial(2), { signers: '01', part: null });
+    assert.deepEqual([honest2.modes, honest2.open], [{ part: [2] }, [110_000n]]);
+    const withSpare = partial(2, ', memo: Bytes(64)');
+    const mixed = await signedModes(relabel(withSpare, { memo: asks(2) }), { signers: '01', part: null, memo: null });
+    assert.deepEqual([mixed.modes, mixed.open], [{ part: [2], memo: [0] }, [110_000n]]);
+    // The screen names what a partial signature leaves open, whatever else is signed.
+    const unneeded = await signedModes(relabel(withSpare, { memo: { type: 'Signature' } }), { signers: '01', part: null, memo: null });
+    assert.deepEqual([unneeded.modes, unneeded.open], [{ part: [2], memo: [0] }, [110_000n]]);
+    const dataFull = partial(2, ', full: Bytes(64)', 'require(checkdatamultisig(signers, full, bytes32(sighash(0)), owner, 1, 0));');
+    const both = await signedModes(dataFull, { signers: '01', part: null, full: null });
+    assert.deepEqual([both.modes, both.open], [{ part: [2], full: [0] }, [110_000n]]);
+    const checksigFull = await signedModes(
+      partial(2, ', full: Signature', 'require(checksig(full, owner));'), { signers: '01', part: null, full: null });
+    assert.deepEqual([checksigFull.modes, checksigFull.open], [{ part: [2], full: [0] }, [110_000n]]);
+
+    const twoKeys = compile('TwoKeys', { a: key(0), b: key(1) },
+      `function spend(signers: Bytes(1), partA: Bytes(64), partB: Bytes(64), fullA: Signature, fullB: Signature) {
+        require(checkdatamultisig(signers, partA, bytes32(sighash(2)), a, 1, 0)); require(checkdatamultisig(signers, partB, bytes32(sighash(2)), b, 1, 0));
+        require(checksig(fullA, a)); require(checksig(fullB, b)); }`);
+    const bothKeys = await signedModes(
+      relabel(twoKeys, { fullA: { signs: { sighash: 0, key: 'a' } }, fullB: { signs: { sighash: 0, key: 'b' } } }),
+      { signers: '01', partA: null, partB: null, fullA: null, fullB: null },
+    );
+    assert.deepEqual([bothKeys.modes, bothKeys.open], [{ partA: [2], partB: [2], fullA: [0], fullB: [0] }, [110_000n]]);
+
+    // A message that the site passes in is not the script asking for a mode.
+    const message = compile('Message', { owner: key(0) },
+      'function spend(sig: Signature, note: Bytes(64), message: Bytes32) { require(checksig(sig, owner)); require(checkdatasig(note, message, owner, 0)); }');
+    const messageFile = relabel(message, { note: asks(2) });
+    const { tx } = honest2;
+    const sameTx = structuredClone({ lock: tx.lock, inputs: tx.inputs, outputs: tx.outputs });
+    sameTx.inputs[0].witnesses = [{ script: hexToUint8(message.methods[0].scriptHex), siblings: [], arguments: [] }];
+    for (const mode of [0, 2]) {
+      const args = { sig: null, note: null, message: uint8ToHex(digest(message, sameTx, mode)) };
+      if (mode === 0) {
+        assert.deepEqual((await signedModes(messageFile, args)).modes, { sig: [0], note: [0] });
+      } else {
+        await assert.rejects(prepare(messageFile, args), (err) => {
+          assert.match(err.message, /Contract VM execution failed/);
+          assert.doesNotMatch(err.message, /[0-9a-f]{64}/i);
+          return true;
+        });
+      }
+    }
+
+    // We cannot check an ML-DSA signature here. The wallet still finds out what the rest of the script needs.
+    const mlDsa = (rest) => compile('Hybrid', { owner: key(0), pq: 'ab'.repeat(1312) },
+      `function spend(signers: Bytes(1), part: Bytes(64), pqSig: Bytes(2420), memo: Bytes(64)${rest ? ', sig: Signature' : ''}) { require(checkdatasig(pqSig, bytes32(sighash(0)), pq, 4)); require(checkdatamultisig(signers, part, bytes32(sighash(2)), owner, 1, 0)); ${rest} }`);
+    const pqArgs = { signers: '01', part: null, pqSig: new Uint8Array(2420).fill(0x55), memo: '00'.repeat(64) };
+    const hybrid = await signedModes(mlDsa(''), pqArgs);
+    assert.deepEqual([hybrid.modes, hybrid.open], [{ part: [2] }, [110_000n]]);
+    const hybridChecksig = await signedModes(mlDsa('require(checksig(sig, owner));'), { ...pqArgs, sig: null });
+    assert.deepEqual([hybridChecksig.modes, hybridChecksig.open], [{ part: [2], sig: [0] }, [110_000n]]);
+    const hybridMemo = await signedModes(relabel(mlDsa(''), { memo: asks(2) }), { ...pqArgs, memo: null });
+    assert.deepEqual([hybridMemo.modes, hybridMemo.open], [{ part: [2], memo: [0] }, [110_000n]]);
+
+    // The screen says that the code matches the address only for a contract that is spent.
+    const render = (contractCall) => renderToString(createSSRApp(CheckoutApproval, {
+      kind: 'contractCall', origin: 'https://site.example', amountAtoms: 1n, feeAtoms: 1n, contractCall,
+    }));
+    const { summary } = honest2.prepared;
+    assert.match(await render(summary), /Contract code matches its address/);
+    assert.doesNotMatch(await render({ ...summary, branchRoots: ['ab'.repeat(32)] }), /Contract guarantees|matches its address/);
+    assert.doesNotMatch(await render({ ...summary, branchRoots: undefined }), /Contract guarantees|matches its address/);
+  });
+});
+
+test('the built-in StandardTransferRules script is what the compiler makes, and its leaf is the root', async () => {
+  await withViteModules(async ({ contractCallMod, compilerGenericMod, compilerVmMod }) => {
+    const { STANDARD_TRANSFER_RULES } = contractCallMod;
+    const source = fs.readFileSync(new URL('../../../tools/lotus-compiler/std/tokens/standard-transfer-rules.lotus', import.meta.url), 'utf8');
+    const built = compilerGenericMod.compileContract(source, {
+      contract: 'StandardTransferRules',
+      bindings: { StandardTransferRules: {} },
+    });
+    assert.deepEqual(built.methods.map((m) => [m.scriptHex, m.proof]), [[uint8ToHex(STANDARD_TRANSFER_RULES.scriptBytes), []]]);
+    assert.equal(built.policy.root, STANDARD_TRANSFER_RULES.root);
+    assert.equal(uint8ToHex(compilerVmMod.branchLeafHash(STANDARD_TRANSFER_RULES.scriptBytes)), STANDARD_TRANSFER_RULES.root);
   });
 });
 
