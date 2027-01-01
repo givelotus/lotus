@@ -429,7 +429,7 @@
 <td><code>output_count</code></td>
 <td><code>u16</code></td>
 <td>2</td>
-<td>1 to 256</td>
+<td>0 to 256 for ordinary transactions at decode. Validation requires at least one output</td>
 </tr>
 </tbody></table></div>
 <p>The <code>u16</code> fields can encode 65,535, but a transaction has at most 256 inputs (<code>MAX_TX_INPUTS</code>) and 256 outputs (<code>MAX_TX_OUTPUTS</code>).</p>

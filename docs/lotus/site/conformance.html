@@ -304,7 +304,7 @@
 
     <article>
       <h1 id="conformance-cases">Conformance cases</h1>
-<p>This page lists the cases an implementation of the <a href="index.html">consensus rules</a> must pass, the properties those cases establish, and where the shared vectors live. The <a href="../../tools/lotus-v2-reference/README.html">reference package</a> is the executable model of the rules; its vectors and the node's unit tests check the same files row by row.</p>
+<p>This page lists the cases an implementation of the <a href="README.html">consensus rules</a> must pass, the properties those cases establish, and where the shared vectors live. The <a href="../../tools/lotus-v2-reference/README.html">reference package</a> is the executable model of the rules; its vectors and the node's unit tests check the same files row by row.</p>
 <h2 id="vector-files">Vector files</h2>
 <div class="table-wrap"><table><thead><tr>
 <th>File</th>
@@ -480,7 +480,7 @@
 </ul>
 <p>Outputs:</p>
 <ul>
-<li>A transaction with zero outputs, ordinary or coinbase, rejects at decode. The same transaction with one zero-valued <code>IS_BURN</code> output is valid.</li>
+<li>An ordinary transaction with zero outputs decodes but fails validation with <code>bad-txns-vout-empty</code>. One zero-valued <code>IS_BURN</code> output satisfies the output count rule. A coinbase with zero outputs fails the coinbase shape check at decode.</li>
 </ul>
 <p>Coin expiry (<a href="monetary.html#coin-expiry">coin expiry</a>):</p>
 <ul>

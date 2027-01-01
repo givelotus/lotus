@@ -389,7 +389,7 @@
 <li>Consensus amounts (<code>value:u64</code>, <code>bootstrap_reserve:u128</code>, <code>tail_subsidy:u64</code>) are integer atoms. 1 XPI = 1,000,000 atoms (6 decimal places).</li>
 <li>Standard wallet interfaces display 2 decimal places (<code>1.00 XPI</code>) and hide the lower 4 sub-cent places (<code>0.00_0000</code>) by default.</li>
 <li>Consensus has 10,000 integer ticks per 0.01 XPI for fees and micro-stamps.</li>
-<li>The standard payment's fee at launch is 12,284 atoms (0.012284 XPI, <a href="costs-and-fees.html#the-fee">relay fee</a>), about one displayed unit.</li>
+<li>The standard payment's fee at launch is 13,912 atoms (0.013912 XPI, <a href="costs-and-fees.html#the-fee">relay fee</a>), about one displayed unit.</li>
 </ul>
 <p>The values derive from the owner's goals of about 100 billion XPI after 4 years and a miner breaking even at about 2 cents per XPI, using the paper's reference-equilibrium method. The calibration's inputs (discrete-GPU hash rate, power, hardware cost, electricity, launch fleet) are estimates; its one measured input is a hash rate of 2.24 GH/s on an Apple M5 Max GPU.</p>
 <h2 id="block-subsidy">Block subsidy</h2>
@@ -728,7 +728,32 @@ U  = S + floor(G/2) - C                the underclaim, burned</code></pre>
 </ul>
 <p>The launch dust limit is 10,000 atoms, 0.01 XPI: <code>dust_limit</code> in <code>LaunchMonetaryProfile</code> (<code>src/lotus_v2/monetary.cpp</code>). The relay fee is not set by it: it is anchored by the reference subsidy, so that a payment costs about 0.014 XPI at launch.</p>
 <h2 id="coin-expiry">Coin expiry</h2>
-<p>Coins expire, and anyone may spend an expired coin. Every coin's record carries a fixed <code>expiration_height</code> (<a href="serialization.html#coin-record">serialization</a>), set when the coin is created and never changed afterwards.</p>
+<p>Every coin has an expiry height, fixed in its record when it is created (<a href="serialization.html#coin-record">serialization</a>) and never changed. Before that height only the coin's own script can spend it. From that height on anyone may spend it and keep its value, and the owner still can too, until someone does.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Question</th>
+<th>Answer</th>
+</tr></thead><tbody>
+<tr>
+<td>Why do coins expire?</td>
+<td>Every node stores every unspent coin. Without expiry, coins whose keys are lost would stay in that set forever and it would only grow. Letting anyone take an expired coin gives people a reason to clear it out.</td>
+</tr>
+<tr>
+<td>When?</td>
+<td>262,980 blocks after the coin is created, one year at two minutes a block. More if its transaction paid for more.</td>
+</tr>
+<tr>
+<td>How is a longer life bought?</td>
+<td>With a larger fee on the transaction that creates the coin: 0.26298 XPI per coin for each extra year at the launch rate, up to about 80 years in all.</td>
+</tr>
+<tr>
+<td>Who gets an expired coin?</td>
+<td>Whoever's spend of it is first in a block. It need not be a miner.</td>
+</tr>
+<tr>
+<td>What should a holder do?</td>
+<td>Send each coin to yourself before its expiry height, or use a wallet that does it for you.</td>
+</tr>
+</tbody></table></div>
 <div class="table-wrap"><table><thead><tr>
 <th>Network</th>
 <th><code>min_blocks</code></th>
@@ -745,25 +770,116 @@ U  = S + floor(G/2) - C                the underclaim, burned</code></pre>
 <td>21,024,000</td>
 </tr>
 </tbody></table></div>
+<p>Expiry is counted in blocks, not dates. If blocks come more slowly than one every two minutes, a coin expires later by the calendar; if faster, sooner.</p>
 <h3 id="lifetime">Lifetime</h3>
 <ul>
 <li>A transaction with fee <span class="math-inline">$F$</span> that creates <span class="math-inline">$k$</span> coins (its outputs that are not burns) gives each of them the fee share <span class="math-inline">$\lfloor F / k \rfloor$</span>.</li>
 <li>A coin created at height <span class="math-inline">$h$</span> expires at <span class="math-inline">$h + \min(\texttt{max\_blocks},\ \texttt{min\_blocks} + \lfloor \text{share} \cdot 2^{32} / \text{rent} \rfloor)$</span>.</li>
 <li><code>rent</code> is the rent of the block that creates the coin: the atoms one coin pays for one block of lifetime, times <span class="math-inline">$2^{32}$</span>, read through <a href="#the-subsidy-index">the subsidy index</a> from the parent's committed state. It is 1 atom per block under launch conditions.</li>
 <li>The lifetime is rounded down, and later rent rates do not move it.</li>
+<li>The whole fee counts, including the half that is burned and any <a href="costs-and-fees.html#token-output-burn">token burn</a>. There is no separate rent payment.</li>
+<li><span class="math-inline">$F$</span> excludes burned value, so a burn output buys no lifetime.</li>
 <li>A coinbase pays no fee and its coins live <code>max_blocks</code>.</li>
-<li><span class="math-inline">$F$</span> excludes burned value, so a burn buys no lifetime.</li>
+<li>Spending a coin ends it. The coins that transaction creates, change included, start new lives from their own block; time left on the old coin does not carry over. Receiving more coins at the same address does nothing for the coins already there.</li>
+</ul>
+<h3 id="what-a-longer-life-costs">What a longer life costs</h3>
+<p>The second column is at the launch rent of 1 atom per block. The third is at the rent of mainnet block 98 (December 2026), 3.152 atoms per block: the rent follows the subsidy index, which rises when mining work falls.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Life of the coin</th>
+<th>Fee share at launch rent</th>
+<th>Fee share at block 98</th>
+</tr></thead><tbody>
+<tr>
+<td>1 year (262,980 blocks)</td>
+<td>0 XPI</td>
+<td>0 XPI</td>
+</tr>
+<tr>
+<td>2 years</td>
+<td>0.262980 XPI</td>
+<td>0.828991 XPI</td>
+</tr>
+<tr>
+<td>5 years</td>
+<td>1.051920 XPI</td>
+<td>3.315962 XPI</td>
+</tr>
+<tr>
+<td>10 years</td>
+<td>2.366820 XPI</td>
+<td>7.460913 XPI</td>
+</tr>
+<tr>
+<td>The maximum, about 80 years</td>
+<td>20.761020 XPI</td>
+<td>65.444839 XPI</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>An ordinary payment.</strong> At launch the standard payment pays 13,912 atoms and creates two coins, the payment and the change. Each has a fee share of 6,956 atoms, so each lives 262,980 + 6,956 = 269,936 blocks: one year and about 9.7 days.</li>
+<li><strong>Two coins for five years each.</strong> The fee is divided between the coins, so the transaction pays 2 × 1.05192 = 2.10384 XPI at launch rent.</li>
+<li>The price is per coin, whatever the coin holds. One large coin costs no more to keep than one small one.</li>
+<li>Rent for the next block is in RPC <code>getfeerateinfo</code> (<code>rent_atoms_per_block_q32</code>) and Chronik <code>GET /status</code>.</li>
+<li>A node refuses to broadcast a fee over 100 times what it requires unless the caller names a higher maximum (<a href="costs-and-fees.html#the-cap-on-a-broadcast">the cap on a broadcast</a>). For one coin sent to oneself that allows about five years.</li>
 </ul>
 <h3 id="who-may-spend">Who may spend</h3>
 <ul>
 <li><strong>The owner.</strong> A spend that satisfies the coin's own paths (input kind <code>01</code>) is valid at any height for as long as the coin is unspent, before and after its expiry.</li>
 <li><strong>Anyone, after expiry.</strong> In a block of height <span class="math-inline">$h \ge$</span> <code>expiration_height</code> the coin may also be spent by an <strong>expired spend</strong>, input kind <code>04</code> (<a href="serialization.html#expired-spend">serialization</a>): 41 bytes, with nothing after the flags byte, no path index, no witness, and no script runs.</li>
 <li>An expired spend of a coin that has not expired is invalid (<code>bad-txns-input-not-expired</code>).</li>
-<li>The coin's native value and token amount enter the transaction as any spent coin's do, so whoever spends it receives its full value.</li>
+<li>The coin's native value and token amount enter the transaction as any spent coin's do, so whoever spends it receives its full value, less the ordinary fee of the transaction.</li>
 <li>The <code>TxID</code> commits to every input's kind, so a signed input cannot be turned into an expired spend or back.</li>
 </ul>
+<h3 id="when-two-people-claim-the-same-coin">When two people claim the same coin</h3>
+<p>Two claims to one expired coin, or a claim and the owner's own spend, are an ordinary conflict: at most one can be in the chain, and the one in a block wins.</p>
+<ul>
+<li>A node keeps the first of them it receives and refuses the other (<code>txn-mempool-conflict</code>).</li>
+<li>Where <a href="snowstorm.html">Snowstorm</a> is running, nodes vote on which one the next block should hold, as they do for any conflict. That vote decides between transactions people have sent. It does not assign expired coins to anyone, and it is not a validity rule.</li>
+<li>A miner may put its own claim in a block it finds, and that block is valid. A miner has no other privilege: the claim is an ordinary transaction that pays the ordinary fee, not part of the coinbase.</li>
+<li>The node does not look for expired coins or claim them by itself.</li>
+</ul>
+<h3 id="which-coins-expire">Which coins expire</h3>
+<div class="table-wrap"><table><thead><tr>
+<th>Coin</th>
+<th>Life</th>
+</tr></thead><tbody>
+<tr>
+<td>Coinbase coins: the miner's, the staker's and the treasury's shares, and <a href="mining-pool.html">pool payouts</a> made in the coinbase</td>
+<td><code>max_blocks</code>, about 80 years. Once spent, the new coins follow the ordinary rule</td>
+</tr>
+<tr>
+<td>Token coins</td>
+<td>The ordinary rule. After expiry anyone may take the tokens</td>
+</tr>
+<tr>
+<td>Contract, multisig and time-locked coins</td>
+<td>The ordinary rule. An expired spend runs no script, so no condition in the script protects the coin after its expiry</td>
+</tr>
+<tr>
+<td>Staked coins</td>
+<td>The ordinary rule. A stake proof does not extend a coin's life, and the proof ends when anyone spends the coin</td>
+</tr>
+<tr>
+<td>Small coins</td>
+<td>The ordinary rule. The <a href="#dust-limit">dust limit</a> applies when a coin is created, not when it expires</td>
+</tr>
+<tr>
+<td>Burn outputs</td>
+<td>None. They never enter the coin set</td>
+</tr>
+</tbody></table></div>
+<p>A time lock that ends after the coin's expiry height gives everyone else a chance to take the coin before its owner can spend it. Fund such a coin with a fee that buys a life longer than the lock.</p>
+<h3 id="what-a-holder-should-do">What a holder should do</h3>
+<ul>
+<li>Spend each coin to an address of your own before its expiry height. The new coin starts a new life. The coin's expiry height is <code>expiryheight</code> in RPC <code>gettxout</code> and <code>listunspent</code>, and <code>expiry_height</code> in Chronik.</li>
+<li>Vase Web does this by itself while it is open and unlocked. It renews a coin once about six months or less remain, aims for five years, and spends at most 2% of the amount on the fee. It only warns about tokens, and about amounts too small to renew within that limit. Open it at least once every six months.</li>
+<li>The node's own wallet reports expiry heights but neither renews coins nor warns. The same care is needed for keys kept offline.</li>
+<li>A recovery code restores keys, not coins: a backup left untouched does not stop its coins from expiring.</li>
+<li>If a coin has expired and is still unspent, spend it at once. It is yours until someone else's claim is in a block.</li>
+</ul>
 <h3 id="nothing-else-happens-at-expiry">Nothing else happens at expiry</h3>
-<p>No block removes coins on its own, nothing is burned, and no payment is made for removing a coin. An expired coin stays in <code>UtxoRoot</code> until a transaction spends it.</p>
+<p>No block removes coins on its own, nothing is burned, and no payment is made for removing a coin. The coinbase does not change. An expired coin stays in <code>UtxoRoot</code> until a transaction spends it, and then leaves it as any spent coin does.</p>
+<p>Node: <code>ComputeCoinTerms</code>, <code>MAIN_UTXO_LIFESPAN</code> (<code>src/lotus_v2/sparse_state.h</code>); <code>CheckExpiredSpend</code> (<code>src/consensus/tx_verify.cpp</code>); <code>test/functional/feature_expired_spend.py</code>.</p>
 <h2 id="coinbase-payouts">Coinbase payouts</h2>
 <p>A coinbase is divided three ways: 50% to the miner, 25% to the staking reward winner and 25% to the treasury. Before the node has an Avalanche quorum and a staking winner, the staking share goes to the miner, so the split is 25% treasury and 75% miner.</p>
 <p>The split is enforced by Avalanche and by block construction, not by consensus validation. A node with a quorum parks a block whose coinbase does not follow it; a node without one enforces nothing. Consensus checks only the coinbase's total against the <a href="#coinbase-claim">entitlement</a>.</p>
