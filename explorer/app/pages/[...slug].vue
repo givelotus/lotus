@@ -7,11 +7,11 @@ useHead({ title: 'Not found · Lotus Explorer' });
 </script>
 
 <template>
-  <div class="explorer-page">
+  <ExplorerPage>
     <LotusEmptyState title="Unknown route" :description="'Unknown route: ' + path + '.'">
       <template #action>
         <UiButton to="/blocks" color="primary" unelevated rounded no-caps label="Go to Blocks" />
       </template>
     </LotusEmptyState>
-  </div>
+  </ExplorerPage>
 </template>

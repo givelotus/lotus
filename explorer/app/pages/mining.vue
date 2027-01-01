@@ -63,10 +63,9 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title">Mining cost</h2>
+  <ExplorerPage title="Mining cost">
     <UiCard class="explorer-panel" bordered flat>
       <MiningCostForm :network="network" :connected="connected" />
     </UiCard>
-  </div>
+  </ExplorerPage>
 </template>

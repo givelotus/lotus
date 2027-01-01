@@ -57,8 +57,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Native token</h2>
+  <ExplorerPage title="Native token">
     <template v-if="token">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="token-hero">
         <FactList :facts="facts" layout="tiles" />
@@ -88,5 +87,5 @@ await load.settled;
       </UiCard>
       <RawData :links="rawLinks" />
     </template>
-  </div>
+  </ExplorerPage>
 </template>

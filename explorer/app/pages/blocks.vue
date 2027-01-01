@@ -21,8 +21,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title">Blocks</h2>
+  <ExplorerPage title="Blocks">
     <UiCard class="explorer-panel block-page" bordered flat>
       <p v-if="load.loading.value && !pages.items.value.length" class="explorer-muted explorer-table-loading" role="status">Loading blocks…</p>
       <LotusTable v-else :columns="columns" :rows="pages.items.value" row-key="block_id" empty-text="No indexed blocks are available.">
@@ -38,5 +37,5 @@ await load.settled;
       </LotusTable>
       <MoreButton :pages="pages" />
     </UiCard>
-  </div>
+  </ExplorerPage>
 </template>

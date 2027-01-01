@@ -38,7 +38,7 @@ describe('pool page', () => {
   it('shows the attached pool by host, with its totals', async () => {
     const { wrapper, fetch } = await mountPool(json(200, { api_version: '1', data: live }));
     expect(fetch.mock.calls[0]![0]).toBe('/api/v1/explorer/pool');
-    expect(wrapper.get('[data-testid="pool-title"]').text()).toBe('Pool · mainnet.lotus.net');
+    expect(wrapper.get('.explorer-page__title').text()).toBe('Pool · mainnet.lotus.net');
     expect(tiles(wrapper)).toEqual({
       'Active workers': '110', 'Pool hashrate': '550 GH/s', 'Blocks found': '9',
       'Accepted shares': '1,265,034', 'Rejected shares': '3,485', 'Fee': '5%',
@@ -58,7 +58,7 @@ describe('pool page', () => {
     const unreachable = await mountPool(json(503, { api_version: '1', error: { code: 'pool_unavailable', meaning: 'Mining pool is unreachable' } }));
     expect(unreachable.wrapper.get('[data-testid="pool-state"]').text()).toBe('Unavailable');
     expect(unreachable.wrapper.findAll('.stat-tile')).toHaveLength(0);
-    expect(unreachable.wrapper.get('[data-testid="pool-title"]').text()).toBe('Pool');
+    expect(unreachable.wrapper.get('.explorer-page__title').text()).toBe('Pool');
     const offline = await mountPool(async () => { throw new TypeError('network down'); });
     expect(offline.wrapper.get('[data-testid="pool-state"]').text()).toBe('Unavailable');
   });
@@ -66,7 +66,7 @@ describe('pool page', () => {
   it('says Pool disabled when the node has its pool switched off', async () => {
     const { wrapper } = await mountPool(json(200, { api_version: '1', data: { host: 'mainnet.lotus.net', enabled: false } }));
     expect(wrapper.get('[data-testid="pool-state"]').text()).toBe('Pool disabled');
-    expect(wrapper.get('[data-testid="pool-title"]').text()).toBe('Pool · mainnet.lotus.net');
+    expect(wrapper.get('.explorer-page__title').text()).toBe('Pool · mainnet.lotus.net');
   });
 
   it('refreshes in place', async () => {

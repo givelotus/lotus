@@ -123,8 +123,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Branch search</h2>
+  <ExplorerPage title="Branch search">
     <p class="explorer-muted">A branch is one way to spend a coin. An ordinary address has one branch, a contract can have several. Search lists every coin that has a branch.</p>
     <UiCard class="explorer-panel" bordered flat>
       <form class="branch-form" data-testid="branch-form" @submit.prevent="submit">
@@ -170,5 +169,5 @@ await load.settled;
         <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" :only-button="waiting.length > 0" />
       </UiCard>
     </template>
-  </div>
+  </ExplorerPage>
 </template>

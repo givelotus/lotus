@@ -158,10 +158,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="explorer-page live-page">
-    <div class="live-page__header">
-      <h2 class="explorer-page__title">Live Snowstorm</h2>
-      <div v-if="enabled" class="live-page__controls">
+  <ExplorerPage class="live-page" title="Live Snowstorm">
+    <template v-if="enabled" #controls>
+      <div class="live-page__controls">
         <UiBadge :label="statusLabel" outline rounded data-testid="live-status-badge" />
         <UiButton
           outline
@@ -191,8 +190,7 @@ onBeforeUnmount(() => {
           @click="showLegend = !showLegend"
         />
       </div>
-    </div>
-
+    </template>
     <LotusEmptyState
       v-if="!enabled"
       title="Live traffic visualizer is disabled"
@@ -323,18 +321,10 @@ onBeforeUnmount(() => {
         </div>
       </LotusDialog>
     </template>
-  </div>
+  </ExplorerPage>
 </template>
 
 <style scoped>
-.live-page__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .live-page__controls {
   display: flex;
   flex-wrap: wrap;

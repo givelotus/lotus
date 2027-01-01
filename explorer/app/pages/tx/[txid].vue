@@ -318,8 +318,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Transaction</h2>
+  <ExplorerPage title="Transaction">
     <template v-if="tx">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="tx-hero">
         <div class="explorer-hero__top">
@@ -393,5 +392,5 @@ await load.settled;
         </div>
       </template>
     </template>
-  </div>
+  </ExplorerPage>
 </template>
