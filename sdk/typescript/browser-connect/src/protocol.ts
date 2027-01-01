@@ -3511,6 +3511,8 @@ export interface ExecutedContractWitnessDescriptor {
   readonly coinTokenId?: string
   readonly coinValue?: bigint
   readonly coinStateRoot?: string
+  /** Every branch of the spent coin, its transfer rules included. */
+  readonly coinBranches?: readonly string[]
   readonly hasWalletFilledSig?: boolean
 }
 
@@ -4136,13 +4138,27 @@ function isExplicitlyFungibleMetadata(meta: VerifiedTokenMetadata | undefined): 
   return meta.standard === 'LRC-20' || (meta.decimals !== undefined && meta.decimals > 0)
 }
 
-/** Coins that the call puts back under the contracts it opened. */
+/**
+ * Coins that the call puts back under the contracts it opened: every way to spend them runs one of
+ * those contracts, and no branch is new beside it. Anything else goes to someone else.
+ */
 function outputsLeftIn(
-  executed: readonly { readonly root: string }[],
+  executed: readonly Pick<ExecutedContractWitnessDescriptor, 'root' | 'coinBranches'>[],
   outputs: readonly ContractCallOutputSummary[],
 ): readonly ContractCallOutputSummary[] {
   const roots = new Set(executed.map((w) => w.root.toLowerCase()))
-  return outputs.filter((o) => !o.burn && o.branches.some((b) => roots.has(b.toLowerCase())))
+  const known = new Set([
+    ...roots,
+    UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
+    ...executed.flatMap((w) => (w.coinBranches ?? []).map((b) => b.toLowerCase())),
+  ])
+  return outputs.filter(
+    (o) =>
+      !o.burn &&
+      o.branches.every((b) => known.has(b.toLowerCase())) &&
+      o.paths.length > 0 &&
+      o.paths.every((path) => path.some((i) => roots.has(o.branches[i]?.toLowerCase() ?? ''))),
+  )
 }
 
 function isLimitOrderOffer(

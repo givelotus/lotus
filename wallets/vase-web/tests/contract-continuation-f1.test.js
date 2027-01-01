@@ -887,25 +887,37 @@ contract Grab<k: PublicKey> {
     const assertVariantAsks = async (label, build, toOthers) =>
       assertAsksAndNamesOthers(mods, { label, ...(await prepareVariant(build)), ...toOthers });
     const assertVariantRefused = async (label, build, expectedErrorPattern) => {
-      const { ctx, originSigner, intent } = await prepareVariant(build);
-      const resp = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'f5-refused',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent,
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => assert.fail(`[${label}] must be refused before the approval screen`),
-        },
-      );
-      assert.match(resp.error?.message ?? '', expectedErrorPattern, `[${label}] error message`);
+      const { ctx, originSigner, intent, allowedBranchRoots } = await prepareVariant(build);
+      const allowanceStore = mods.allowanceMod.createSessionAllowanceStore();
+      allowanceStore.grantAllowance(origin, {
+        caip2: LOTUS_REGTEST_CAIP2,
+        maxPerTxAtoms: 1n,
+        maxTotalAtoms: 1n,
+        ttlMs: 60_000,
+        allowedKinds: ['contractCall'],
+        allowedBranchRoots,
+      });
+      for (const store of [undefined, allowanceStore]) {
+        const resp = await handleFulfillIntentRequest(
+          {
+            protocol: BROWSER_CONNECT_PROTOCOL,
+            id: 'f5-refused',
+            method: 'wallet_fulfillIntent',
+            caip2: LOTUS_REGTEST_CAIP2,
+            broadcast: false,
+            intent,
+          },
+          { verifiedOrigin: origin },
+          {
+            expectedCaip2: LOTUS_REGTEST_CAIP2,
+            getWallet: async () => ctx.wallet,
+            getOriginSigner: async () => originSigner,
+            ...(store ? { allowanceStore: store } : {}),
+            approve: async () => assert.fail(`[${label}] must be refused before the approval screen`),
+          },
+        );
+        assert.match(resp.error?.message ?? '', expectedErrorPattern, `[${label}] error message`);
+      }
     };
 
     const cancelSpend = (orderArt) => ({
@@ -1912,8 +1924,8 @@ test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER
     }
 
     // --- 1c. Bypass 1: 1-atom ruled poison input + 500k unruled order -> [R, orderRoot] asks the user ---
-    // --- 1d. Bypass 2: 500k unruled order -> [R, payoutRoot] asks the user ---
-    // --- 1e. Bypass 2b: 1-atom ruled poison input + 500k unruled order -> [R, payoutRoot] asks the user ---
+    // --- 1d. 500k unruled order -> [R, payoutRoot]: only the user can spend it, so it is the user's gain ---
+    // --- 1e. The same beside a 1-atom ruled poison input ---
     {
       const stdRulesSource = `pragma edition "2026.2";
 pragma optimizer "v1";
@@ -1962,7 +1974,8 @@ contract PoisonVault {
         },
         {
           id: 'v5b-bypass2-unruled-payout',
-          label: 'Bypass 2 (500k unruled order -> [R, payoutRoot])',
+          label: '500k unruled order -> [R, payoutRoot]',
+          toUser: true,
           withPoisonInput: false,
           makeOutputs: ({ unruledTokenCaip19, payoutRoot }) => [
             {
@@ -1975,7 +1988,8 @@ contract PoisonVault {
         },
         {
           id: 'v5b-bypass2b-poison-payout',
-          label: 'Bypass 2b (1-atom ruled poison + 500k unruled order -> [R, payoutRoot])',
+          label: '1-atom ruled poison + 500k unruled order -> [R, payoutRoot]',
+          toUser: true,
           withPoisonInput: true,
           makeOutputs: ({ unruledTokenCaip19, payoutRoot }) => [
             {
@@ -2080,6 +2094,36 @@ contract PoisonVault {
           contractInputs,
           outputs: tc.makeOutputs({ unruledTokenCaip19, orderRoot, payoutRoot }),
         };
+
+        if (tc.toUser) {
+          const shown = [];
+          await handleFulfillIntentRequest(
+            {
+              protocol: BROWSER_CONNECT_PROTOCOL,
+              id: tc.id,
+              method: 'wallet_fulfillIntent',
+              caip2: LOTUS_REGTEST_CAIP2,
+              broadcast: false,
+              intent,
+            },
+            { verifiedOrigin: origin },
+            {
+              expectedCaip2: LOTUS_REGTEST_CAIP2,
+              getWallet: async () => ctx.wallet,
+              getOriginSigner: async () => originSigner,
+              approve: async (request) => {
+                shown.push(request.contractCall);
+                return { approved: false };
+              },
+            },
+          );
+          assert.equal(shown.length, 1, tc.label);
+          assert.deepEqual(shown[0].tokenDeltas, [{ tokenId: unruledTokenId, deltaAtoms: 500_000n }], tc.label);
+          assert.deepEqual(shown[0].thirdPartyTokenOut, {}, tc.label);
+          assert.ok(shown[0].terms.every((t) => !t.label.startsWith('Goes to')), tc.label);
+          idSecret.fill(0);
+          continue;
+        }
 
         await assertAsksAndNamesOthers(mods, {
           label: tc.label, ctx, originSigner, intent, token: unruledTokenId, atoms: 500_000n,

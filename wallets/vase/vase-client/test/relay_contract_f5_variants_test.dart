@@ -1507,8 +1507,6 @@ void main() {
       'V5b-native-xpi-rules-taint': ['0.99 XPI'],
       'V5b-unruled-token-rules-taint': [tokens],
       'V5b-unruled-poison-continuation': [tokens],
-      'V5b-unruled-wallet-payout-taint': [tokens],
-      'V5b-unruled-poison-wallet-payout-taint': [tokens],
     }.entries) {
       test(
         'variant $variant asks, names what others get, and sends nothing when declined',
@@ -1528,15 +1526,32 @@ void main() {
           expect(approved.wire, isNotNull);
 
           for (final run in [declined, approved]) {
-            expect(
-              [
-                for (final t in run.shown!.terms)
-                  if (t.label == 'Goes to someone else or to another contract')
-                    t.value,
-              ],
-              equals(toOthers),
-            );
+            expect([
+              for (final t in run.shown!.terms)
+                if (t.label == 'Goes to someone else or to another contract')
+                  t.value,
+            ], equals(toOthers));
           }
+        },
+      );
+    }
+
+    for (final variant in [
+      'V5b-unruled-wallet-payout-taint',
+      'V5b-unruled-poison-wallet-payout-taint',
+    ]) {
+      test(
+        'variant $variant pays the user alone, so it is the gain of the user',
+        () async {
+          final run = await runVariant(variant: variant, allowance: false);
+          expect(run.approverCalls, equals(1));
+          expect(
+            run.shown!.terms.where((t) => t.label.startsWith('Goes to')),
+            isEmpty,
+          );
+          expect([
+            for (final d in run.shown!.tokenDeltas) (d.tokenId, d.deltaAtoms),
+          ], equals([('ab' * 32, BigInt.from(500000))]));
         },
       );
     }

@@ -3199,6 +3199,11 @@ test('D3 beside: the approval screen names tokens that leave beside a mint, and 
       honest.hides('honest cancel', GOES);
     }
 
+    const burnt = await cancel([token(3, strangerRoot)]);
+    burnt.shows('cancel with a mint that destroys more than it makes', `${GOES} | 3 GOLD (${goldId})`);
+    burnt.shows('cancel with a mint that destroys more than it makes', `Destroyed for ever | 37 GOLD (${goldId})`);
+    burnt.hides('cancel with a mint that destroys more than it makes', NEW);
+
     // 2. A purchase of 40 GOLD with 40 new GOLD for a stranger: the two amounts cancelled each other out.
     const theirs = orderOf(strangerPub, strangerRoot);
     const args = { fill_amount: '30', payout_idx: '0', remainder_idx: '1' };

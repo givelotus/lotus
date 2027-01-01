@@ -1112,6 +1112,9 @@ class ExecutedContractWitnessDescriptor {
   final String? coinTokenId;
   final BigInt? coinValue;
   final String? coinStateRoot;
+
+  /// Every branch of the spent coin, its transfer rules included.
+  final List<String> coinBranches;
   final bool hasWalletFilledSig;
 
   const ExecutedContractWitnessDescriptor({
@@ -1128,6 +1131,7 @@ class ExecutedContractWitnessDescriptor {
     this.coinTokenId,
     this.coinValue,
     this.coinStateRoot,
+    this.coinBranches = const <String>[],
     this.hasWalletFilledSig = false,
   });
 }
@@ -2627,15 +2631,33 @@ const Set<String> _unnamedActionTitles = <String>{
   'Mint tokens',
 };
 
-/// Coins that the call puts back under the contracts it opened.
+/// Coins that the call puts back under the contracts it opened: every way to spend them runs one of
+/// those contracts, and no branch is new beside it. Anything else goes to someone else.
 List<ContractCallOutputSummary> _outputsLeftIn(
   Iterable<ExecutedContractWitnessDescriptor> executed,
   List<ContractCallOutputSummary> outputs,
 ) {
   final roots = <String>{for (final w in executed) w.root.toLowerCase()};
+  final known = <String>{
+    ...roots,
+    universalStandardTransferRulesRootHexConst,
+    for (final w in executed)
+      for (final b in w.coinBranches) b.toLowerCase(),
+  };
   return [
     for (final o in outputs)
-      if (!o.burn && o.branches.any((b) => roots.contains(b.toLowerCase()))) o,
+      if (!o.burn &&
+          o.branches.every((b) => known.contains(b.toLowerCase())) &&
+          o.paths.isNotEmpty &&
+          o.paths.every(
+            (path) => path.any(
+              (i) =>
+                  i >= 0 &&
+                  i < o.branches.length &&
+                  roots.contains(o.branches[i].toLowerCase()),
+            ),
+          ))
+        o,
   ];
 }
 

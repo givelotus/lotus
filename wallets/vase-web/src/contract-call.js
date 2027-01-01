@@ -805,11 +805,22 @@ function isWalletOwnedCoin(coin, ownsRoot, tokenRulesByTokenId) {
   return false;
 }
 
+/**
+ * An output that only the user can spend. Under the standard rules beside the user's own branch it
+ * stays the user's, also when the coins that pay it carried no rules.
+ */
+function isOwnOutput(out, ownsRoot, tokenRulesByTokenId) {
+  return (
+    isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId) ||
+    (Boolean(out.tokenId) &&
+      isWalletOwnedCoin(out, ownsRoot, new Map([[out.tokenId.toLowerCase(), UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]])))
+  );
+}
+
 function computeTransactionAccounting({
   preparedInputs,
   walletCoins,
   allOutputs,
-  walletTokenChange,
   spentContractRoots,
   tokenRulesByTokenId,
   listedTokenRules,
@@ -957,13 +968,7 @@ function computeTransactionAccounting({
   }
 
   for (const out of allOutputs) {
-    // The page does not write the wallet's own token change. Under the standard rules it stays the
-    // user's, also when a coin without rules paid part of it.
-    const ownChangeRules =
-      walletTokenChange.includes(out) && out.branches[0] === UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT
-        ? new Map([[out.tokenId.toLowerCase(), UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT]])
-        : undefined;
-    const toWallet = isWalletOwnedCoin(out, ownsRoot, ownChangeRules ?? verifiedOutputTokenRules);
+    const toWallet = isOwnOutput(out, ownsRoot, verifiedOutputTokenRules);
     const excludedContractRoots = [];
     const tokenRules = out.tokenId
       ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
@@ -1432,7 +1437,7 @@ function collectContractFundingFlow({
   for (let index = 0; index < outputs.length; index++) {
     const out = outputs[index];
     if (out.burn) continue;
-    if (isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) continue;
+    if (isOwnOutput(out, ownsRoot, tokenRulesByTokenId)) continue;
     const excluded = [];
     const rules = out.tokenId
       ? tokenRulesByTokenId?.get(out.tokenId.toLowerCase())?.toLowerCase()
@@ -1751,7 +1756,7 @@ async function prepareContractCall({
     let xpiOutAtoms = 0n;
     const tokenDeltaMap = new Map();
     for (const o of resolvedOutputs) {
-      const toWallet = isWalletOwnedCoin(o, ownsRoot);
+      const toWallet = isOwnOutput(o, ownsRoot);
       if (o.tokenId) {
         if (!toWallet) {
           tokenDeltaMap.set(o.tokenId, (tokenDeltaMap.get(o.tokenId) ?? 0n) - o.value);
@@ -2874,7 +2879,6 @@ async function prepareContractCall({
     preparedInputs,
     walletCoins: selectedCoins,
     allOutputs: allResolvedOutputs,
-    walletTokenChange: tokenChangeOutputs,
     spentContractRoots: allSpentContractRoots,
     tokenRulesByTokenId,
     listedTokenRules,
@@ -2918,6 +2922,7 @@ async function prepareContractCall({
         prevIndex: pi.prevIndex,
         ...(pi.coin.tokenId ? { coinTokenId: pi.coin.tokenId.toLowerCase() } : {}),
         coinValue: pi.coin.value,
+        coinBranches: pi.coin.branches,
         ...(pi.coin.stateRoot ? { coinStateRoot: pi.coin.stateRoot.toLowerCase() } : {}),
         hasWalletFilledSig: Boolean(w.hasWalletFilledSig),
       });
@@ -2939,7 +2944,9 @@ async function prepareContractCall({
     const minted = atoms(allResolvedOutputs) - atoms(preparedInputs.map((pi) => pi.coin)) - atoms(selectedCoins);
     const delta = accounting.tokenDeltaMap.get(tokenId) ?? 0n;
     const beyondShown = (effectiveTokenOut.get(tokenId) ?? 0n) + (delta < 0n ? delta : 0n);
-    mintedNotToUser.push({ tokenId, value: beyondShown < minted ? beyondShown : minted });
+    const value = beyondShown < minted ? beyondShown : minted;
+    // Negative when the call destroys more of the token than it mints: then others get no new tokens.
+    if (value > 0n) mintedNotToUser.push({ tokenId, value });
   }
   // Mode 02 covers one coin and the output at the same place, nothing else. A contract can demand it.
   const notFixedBySignature = preparedInputs.flatMap(({ coin, witnesses }, i) => {

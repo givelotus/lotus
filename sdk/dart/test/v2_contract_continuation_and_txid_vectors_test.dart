@@ -546,6 +546,8 @@ void main() {
                     ? null
                     : BigInt.parse(w['coinValue'] as String),
                 coinStateRoot: w['coinStateRoot'] as String?,
+                coinBranches: (w['coinBranches'] as List<dynamic>? ?? const [])
+                    .cast<String>(),
                 hasWalletFilledSig: w['hasWalletFilledSig'] as bool? ?? false,
               ),
           ];

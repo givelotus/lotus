@@ -929,6 +929,7 @@ class RelayContractCallExecutor {
             coinStateRoot: pi.coin.hasState && pi.coin.stateRoot != null
                 ? HEX.encode(pi.coin.stateRoot!).toLowerCase()
                 : null,
+            coinBranches: [for (final b in pi.coin.branches) HEX.encode(b)],
             hasWalletFilledSig: w.args.values.any(
               (v) => v is LotusSignatureSlot,
             ),
@@ -1227,7 +1228,7 @@ class RelayContractCallExecutor {
     for (var i = 0; i < allOutputs.length; i++) {
       final out = allOutputs[i];
       if (out.isBurn) continue;
-      if (_isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId)) {
+      if (_isOwnOutput(out, ownsRoot, tokenRulesByTokenId)) {
         continue;
       }
       final excluded = <String>[];
@@ -1931,12 +1932,26 @@ class RelayContractCallExecutor {
       // (aside from the token's own verified transfer-rules root). A conjunction
       // with any third-party branch (e.g. [attacker, user] with paths [[0, 1]])
       // or an unverified transfer-rules root on an unruled token MUST NOT count
-      // as the user's.
+      // as the user's. The standard rules are known: see _isOwnOutput.
       return (ownsRoot(b0) && b1 == knownRules) ||
           (ownsRoot(b1) && b0 == knownRules);
     }
     return false;
   }
+
+  /// An output that only the user can spend. Under the standard rules beside the user's own branch
+  /// it stays the user's, also when the coins that pay it carried no rules.
+  bool _isOwnOutput(
+    V2Output out,
+    bool Function(String rootHex) ownsRoot,
+    Map<String, String> tokenRulesByTokenId,
+  ) =>
+      _isWalletOwnedCoin(out, ownsRoot, tokenRulesByTokenId) ||
+      (out.hasToken &&
+          _isWalletOwnedCoin(out, ownsRoot, {
+            HEX.encode(out.tokenId!).toLowerCase():
+                universalStandardTransferRulesRootHex,
+          }));
 
   _ContractAccounting _computeAccounting({
     required List<ContractSpendInput> preparedSpendInputs,
@@ -2099,11 +2114,7 @@ class RelayContractCallExecutor {
     };
 
     for (final out in allOutputs) {
-      final toWallet = _isWalletOwnedCoin(
-        out,
-        ownsRoot,
-        verifiedOutputTokenRules,
-      );
+      final toWallet = _isOwnOutput(out, ownsRoot, verifiedOutputTokenRules);
       final tokenRules = out.hasToken
           ? tokenRulesByTokenId[HEX.encode(out.tokenId!).toLowerCase()]
                 ?.toLowerCase()
