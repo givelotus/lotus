@@ -4,6 +4,10 @@ Vase is a Flutter wallet client with a Go HTTP server. The wallet opens directly
 
 The scanner layout follows upstream commit `c35df3b4d712fba5cf04dbfd72f21e33584f1991`, before the `d06a7586` redesign. It uses the current wallet models, secure-storage handling, payment confirmation, and canonical Dart SDK rather than reverting those implementations.
 
+## Releases
+
+Every Vase release needs a section in [RELEASE-NOTES.md](RELEASE-NOTES.md), written for users in the pull request that raises the version, with the newest first under a heading like `# Vase 2.8.9`. The release jobs put that section on the GitHub release page, together with the list of files and the link to all changes.
+
 ## Client development
 
 Validated tooling: Flutter 3.47.4 with Dart 3.13.3. Install Flutter, then run from `wallets/vase/vase-client`:
