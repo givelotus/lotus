@@ -3395,7 +3395,7 @@ dependencies = [
 
 [[package]]
 name = "vase-desktop"
-version = "2.8.7"
+version = "2.8.9"
 dependencies = [
  "base64 0.22.1",
  "keyring",

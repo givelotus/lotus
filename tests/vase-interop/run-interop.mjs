@@ -84,7 +84,8 @@ function getFreePort() {
 
 function buildGoCitizensBinary(tempDir) {
   const binPath = join(tempDir, 'citizens-server');
-  const build = spawnSync('go', ['build', '-o', binPath, '.'], {
+  // CI's container cannot read the checkout's git objects, and a test server needs no commit stamp.
+  const build = spawnSync('go', ['build', '-buildvcs=false', '-o', binPath, '.'], {
     cwd: GO_MEMBERS_DIR,
     encoding: 'utf8',
   });
