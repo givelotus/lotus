@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "O Lotus é resistente à computação quântica?",
-        "lead": "Sim para moedas em repouso, e o design deixa espaço para adicionar assinaturas resistentes à computação quântica sem um hard fork.",
+        "lead": "Sim para moedas em repouso. Os contratos já podem usar assinaturas resistentes à computação quântica, mas os endereços comuns ainda não.",
         "hashedKeys": {
           "label": "Chaves em hash.",
           "body": "Um endereço padrão contém apenas um hash BLAKE3 da sua chave pública, por isso a chave fica fora da cadeia até você gastar. Gastar revela a chave, que fica exposta apenas enquanto esse pagamento não é confirmado; usar um endereço novo a cada pagamento limita a exposição a esse intervalo."
         },
         "signatures": {
           "label": "As assinaturas de hoje.",
-          "body": "Hoje o Lotus assina com Schnorr, que não é pós-quântico. Ainda não travamos um substituto porque nenhum candidato se consolidou como padrão definitivo."
+          "body": "Os endereços comuns assinam com Schnorr, que não é pós-quântico. Os contratos já podem exigir no lugar uma assinatura pós-quântica: todos os nós verificam assinaturas ML-DSA e SHRINCS. Os endereços comuns ainda não foram migrados."
         },
         "largeNumbers": {
           "label": "Números grandes no script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Opcodes reservados.",
-          "body": "Há 30 opcodes de um byte e 256 de dois bytes ainda não atribuídos, de modo que uma nova verificação de assinatura pode ser ativada por soft fork."
+          "body": "Há 10 opcodes de um byte e 256 de dois bytes ainda não atribuídos, de modo que uma nova verificação de assinatura pode ser ativada por soft fork."
         }
       },
       "monetaryPolicy": {
@@ -1149,6 +1149,16 @@
       "pioneerZoom": "Pioneiros (~250K · zoom 10.000×)",
       "minerFleet": "Frota de mineradores",
       "provenance": "ABM proxy global estratificado · {cohorts} coortes + 32 mineradores → 7,0B · {done}/{total} sementes LHS · Modelo ilustrativo, não previsão."
+    },
+    "firstYears": {
+      "title": "Os três primeiros anos, com e sem os aplicativos",
+      "lead": "Os gráficos de longo prazo partem de pelo menos 2.000 usuários ativos. Este parte das {start} contas registradas em 31 de dezembro de 2026 e mostra quanto os aplicativos podem ajudar.",
+      "high": "Com aplicativos, cenário alto",
+      "base": "Com aplicativos, cenário base",
+      "none": "Sem aplicativos",
+      "note": "Mediana de 96 simulações com um nível médio de divulgação. O LearnGains paga aos alunos seus primeiros XPI, e o Rapture alcança as pessoas por e-mail comum. O crescimento causado por alta de preço fica de fora. Quantas pessoas os aplicativos atraem é uma suposição nossa até haver dados reais de cadastro.",
+      "axis": "Meses a partir de agora",
+      "alt": "Gráfico de linhas de usuários ativos simulados ao longo de três anos. Após 36 meses, são cerca de {none} sem os aplicativos, {base} no cenário base e {high} no cenário alto."
     }
   },
   "wallets": {
@@ -4070,7 +4080,7 @@
     "networkHeading": "Consultas de rede e dados públicos da blockchain",
     "networkBody": "Para consultar saldos, buscar histórico de transações e transmitir transações assinadas, a Vase se conecta a indexadores Chronik e nós da rede Lotus (endpoints públicos por padrão ou seu próprio nó, se configurado). Transações transmitidas à rede Lotus são públicas e permanentes na blockchain. Os endpoints de rede podem processar temporariamente metadados de conexão, como endereços IP, para roteamento e prevenção de abusos.",
     "websiteHeading": "Site e contas opcionais",
-    "websiteBody": "O lotus.net armazena o idioma de interface escolhido localmente no seu navegador. Se você optar por criar uma conta Lotusia Citizens ou assinar a lista de e-mails, armazenamos apenas as informações que você enviar explicitamente para operar esse serviço.",
+    "websiteBody": "O lotus.net armazena o idioma de interface escolhido localmente no seu navegador. Se você optar por criar uma conta Lotusia Citizens ou assinar a lista de e-mails, armazenamos as informações que você enviar explicitamente para operar esse serviço. No caso de uma conta, também registramos os dias em que você entra, para contar quantas pessoas voltam.",
     "contactHeading": "Dúvidas e solicitações de privacidade",
     "contactBody": "Se você tiver dúvidas sobre esta Política de Privacidade ou sobre como Lotus e Vase lidam com dados, entre em contato pelo e-mail {email} ou visite nossa {supportLink}.",
     "supportLinkLabel": "página de Suporte",

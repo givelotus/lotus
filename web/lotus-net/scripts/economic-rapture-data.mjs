@@ -4,6 +4,7 @@
 // Inputs are the monetary-simulation outputs in docs/lotus/research/monetary-sim:
 //   rapture-paths.json    adoption and price paths on the accepted issuance rules
 //   reference-paths.json  fixed against moving reference under a forced 100x hardware leap
+//   apps.json             the first three years with and without the apps (lotus_monetary_apps.py)
 // The issuance constants are the accepted set in docs/lotus/decisions/issuance-and-time.md.
 //
 // Run from web/lotus-net after the simulation outputs change:
@@ -15,6 +16,7 @@ const sim = new URL('../../../docs/lotus/research/monetary-sim/', import.meta.ur
 const read = name => JSON.parse(readFileSync(new URL(name, sim), 'utf8'))
 const paths = read('rapture-paths.json')
 const reference = read('reference-paths.json')
+const apps = read('apps.json')
 
 const BOOTSTRAP_RESERVE_XPI = 42e12
 const BOOTSTRAP_SHIFT = 22
@@ -74,6 +76,9 @@ const data = {
   usdPerAvu: USD_PER_AVU_2026,
   curves,
   leap,
+  // median active users every three months from the accounts counted on 31 December 2026
+  firstYears: Object.fromEntries([['none', 'no apps'], ['base', 'both base'], ['high', 'both high']]
+    .map(([key, name]) => [key, apps.results[`modest|55 accounts|price effect off|${name}`].quarterly_median])),
   milestones: {
     million: median('1 million'),
     tenMillion: median('10 million'),

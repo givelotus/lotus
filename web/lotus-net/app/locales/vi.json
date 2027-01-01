@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "Lotus có chống được máy tính lượng tử không?",
-        "lead": "Có, đối với các đồng coin đang nằm yên, và thiết kế vẫn chừa chỗ để bổ sung chữ ký kháng lượng tử mà không cần hard fork.",
+        "lead": "Có, đối với các đồng coin đang nằm yên. Hợp đồng đã có thể dùng chữ ký kháng lượng tử, nhưng địa chỉ thông thường thì chưa.",
         "hashedKeys": {
           "label": "Khóa được băm.",
           "body": "Địa chỉ tiêu chuẩn chỉ chứa mã băm BLAKE3 của khóa công khai, nên khóa không xuất hiện trên chuỗi cho đến khi bạn chi tiêu. Khi chi tiêu, khóa mới lộ ra và chỉ bị phơi trong lúc khoản thanh toán đó chưa được xác nhận; dùng địa chỉ mới cho mỗi khoản thanh toán sẽ giới hạn rủi ro trong khoảng thời gian ấy."
         },
         "signatures": {
           "label": "Chữ ký hiện nay.",
-          "body": "Hiện tại Lotus dùng chữ ký Schnorr, vốn chưa kháng lượng tử. Chúng tôi chưa chốt phương án thay thế vì hiện chưa có ứng viên nào thực sự nổi bật thành chuẩn mực ổn định."
+          "body": "Địa chỉ thông thường dùng chữ ký Schnorr, vốn không kháng lượng tử. Hợp đồng đã có thể yêu cầu chữ ký hậu lượng tử thay thế: mọi node đều kiểm tra chữ ký ML-DSA và SHRINCS. Địa chỉ thông thường chưa được chuyển sang loại chữ ký này."
         },
         "largeNumbers": {
           "label": "Số lớn trong script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Opcode dự trữ.",
-          "body": "Còn 30 opcode một byte và 256 opcode hai byte chưa được gán, nên có thể kích hoạt cách kiểm tra chữ ký mới bằng soft fork."
+          "body": "Còn 10 opcode một byte và 256 opcode hai byte chưa được gán, nên có thể kích hoạt cách kiểm tra chữ ký mới bằng soft fork."
         }
       },
       "monetaryPolicy": {
@@ -1149,6 +1149,16 @@
       "pioneerZoom": "Tiên phong (~250K · phóng 10.000×)",
       "minerFleet": "Đội thợ đào độc lập",
       "provenance": "ABM đại diện toàn cầu phân tầng · {cohorts} nhóm + 32 thợ đào → 7,0 tỷ · {done}/{total} mẫu LHS · Mô hình minh họa, không phải dự báo."
+    },
+    "firstYears": {
+      "title": "Ba năm đầu, có và không có các ứng dụng",
+      "lead": "Các biểu đồ dài hạn bắt đầu từ ít nhất 2.000 người dùng hoạt động. Biểu đồ này bắt đầu từ {start} tài khoản được đếm vào ngày 31 tháng 12 năm 2026 và cho thấy các ứng dụng có thể giúp được bao nhiêu.",
+      "high": "Có ứng dụng, kịch bản cao",
+      "base": "Có ứng dụng, kịch bản cơ sở",
+      "none": "Không có ứng dụng",
+      "note": "Trung vị của 96 lần mô phỏng với mức quảng bá trung bình. LearnGains trả cho người học những XPI đầu tiên, còn Rapture tiếp cận mọi người qua email thông thường. Không tính tăng trưởng do giá tăng. Số người mà các ứng dụng mang lại là giả định của chúng tôi cho đến khi có dữ liệu đăng ký thực tế.",
+      "axis": "Số tháng kể từ bây giờ",
+      "alt": "Biểu đồ đường về số người dùng hoạt động mô phỏng trong ba năm. Sau 36 tháng có khoảng {none} nếu không có ứng dụng, {base} ở kịch bản cơ sở và {high} ở kịch bản cao."
     }
   },
   "wallets": {
@@ -4070,7 +4080,7 @@
     "networkHeading": "Truy vấn mạng & dữ liệu blockchain công khai",
     "networkBody": "Để kiểm tra số dư, lấy lịch sử giao dịch và phát đi giao dịch đã ký, Vase kết nối với bộ chỉ mục Chronik và các nút mạng Lotus (mặc định là điểm cuối công khai, hoặc nút của riêng bạn nếu được cấu hình). Các giao dịch phát lên mạng Lotus là công khai và vĩnh viễn trên blockchain. Các điểm cuối mạng có thể xử lý tạm thời siêu dữ liệu kết nối như địa chỉ IP để định tuyến và chống lạm dụng.",
     "websiteHeading": "Trang web & tài khoản tùy chọn",
-    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn đăng ký tài khoản Lotusia Citizens hoặc danh sách thư, chúng tôi chỉ lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó.",
+    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn đăng ký tài khoản Lotusia Citizens hoặc danh sách thư, chúng tôi lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó. Với tài khoản, chúng tôi cũng ghi lại những ngày bạn đăng nhập, để đếm có bao nhiêu người quay lại.",
     "contactHeading": "Câu hỏi & yêu cầu về quyền riêng tư",
     "contactBody": "Nếu bạn có câu hỏi về Chính sách quyền riêng tư này hoặc cách Lotus và Vase xử lý dữ liệu, hãy liên hệ với chúng tôi qua {email} hoặc truy cập {supportLink}.",
     "supportLinkLabel": "trang Hỗ trợ",
