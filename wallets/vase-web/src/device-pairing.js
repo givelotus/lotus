@@ -56,7 +56,7 @@ import {
 } from './notes.js';
 import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
 import { listAllSwaps, mergeSwapRecords } from './cross-chain-swap.js';
-import { isOwnLockOpen } from './swap-locks.js';
+import { isV2Parcel } from './swap-parcel.js';
 import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
@@ -657,13 +657,15 @@ function encodeProtoVarint(value) {
 }
 
 function copySwapFields(raw, depth) {
+  if (Array.isArray(raw)) {
+    return depth > 0 ? raw.map((el) => (el && typeof el === 'object' ? copySwapFields(el, depth - 1) : el)) : [];
+  }
   const item = {};
   for (const [k, v] of Object.entries(raw)) {
     if (FORBIDDEN_SWAP_SYNC_KEYS.has(k) || v === undefined) continue;
     if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || v === null) {
       item[k] = v;
-    } else if (depth > 0 && typeof v === 'object' && !Array.isArray(v)) {
-      // The locks of the other side (`counterparty`, `moreLocks`): without them no device can claim them.
+    } else if (depth > 0 && typeof v === 'object') {
       item[k] = copySwapFields(v, depth - 1);
     }
   }
@@ -675,6 +677,10 @@ function sanitizePendingSwapRecords(records) {
   const clean = [];
   for (const raw of records) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
+    if (isV2Parcel(raw)) {
+      clean.push(copySwapFields(raw, 3));
+      continue;
+    }
     if (typeof raw.swapId !== 'string' || !raw.swapId.trim()) continue;
     if (typeof raw.foreignChain !== 'string' || !raw.foreignChain.trim()) continue;
     clean.push(copySwapFields(raw, 2));
@@ -682,7 +688,10 @@ function sanitizePendingSwapRecords(records) {
   return clean;
 }
 
-const swapHasMoney = (swap) => isOwnLockOpen(swap) || /_locked$|^counterparty_claimed$/.test(swap.state);
+const swapHasMoney = (swap) =>
+  (isV2Parcel(swap) && !swap.settledAtMs) ||
+  (swap.state === 'claimed' && swap.ownLockLeft === true) ||
+  /_locked$|^counterparty_claimed$/.test(String(swap.state ?? ''));
 const jsonSize = (records) => textEncoder.encode(JSON.stringify(records)).byteLength;
 
 /**

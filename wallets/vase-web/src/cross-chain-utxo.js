@@ -55,7 +55,8 @@ import {
 } from '@givelotus/nakamoto';
 import { LOTUS_SEQUENCE_FINAL, decodeLotusTransaction } from '@givelotus/nakamoto/lotus';
 import { COIN_RENEWAL_POLICY, blocksToSeconds, coinExpiry, coinLifespanFromStatus } from '@givelotus/lotus-wallet';
-import { DEFAULT_FOREIGN_ENDPOINTS } from './foreign-endpoints.js';
+import { CoreProto } from '@givelotus/chronik-client';
+import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoints } from './foreign-endpoints.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -132,7 +133,7 @@ const CHAIN_DESCRIPTORS = Object.freeze({
   dogecoin: Object.freeze({
     mainnet: DOGE_MAINNET,
     testnet: DOGE_TESTNET,
-    regtest: DOGE_TESTNET,
+    regtest: Object.freeze({ ...DOGE_TESTNET, network: 'regtest', pubkeyHashVersion: 111, scriptHashVersion: 196, wifVersion: 239 }),
     htlcKind: 'p2sh',
     htlcEncoding: 'base58check',
     p2pkhEncoding: 'base58check',
@@ -330,7 +331,12 @@ export function computeForeignHtlcFee({
  * What it costs now to move the coins of a swap lock, and whether the user gets them at all: `never` when not even
  * the lowest fee leaves a payment that a node takes, `isDear` when the fee is more than half of the coins.
  */
-const moveCost = ({ amount, fee, leastFee, dust }) => ({ feeAtoms: fee, never: amount - leastFee < dust, isDear: fee * 2n > amount });
+const moveCost = ({ amount, fee, leastFee, dust }) => ({
+  feeAtoms: fee,
+  leastFeeAtoms: leastFee,
+  never: amount - leastFee < dust,
+  isDear: fee * 2n > amount,
+});
 
 /** `moveCost` for the claim or refund (`txKind`) of a lock on a Bitcoin-family chain. */
 export function foreignMoveCost({ chain, network, txKind, amountSats, feeRateSatPerVbyte }) {
@@ -393,12 +399,42 @@ export function htlcOfScript({ chain, network = 'mainnet', redeemScript }) {
   };
 }
 
+function encodeScriptNumMinimal(n) {
+  if (!Number.isSafeInteger(n) || n < 0 || n > 0xffffffff) throw new RangeError(`Invalid CLTV locktime: ${n}`);
+  if (n === 0) return Uint8Array.of(0x00);
+  if (n >= 1 && n <= 16) return Uint8Array.of(0x50 + n);
+  const bytes = [];
+  let v = n;
+  while (v > 0) {
+    bytes.push(v & 0xff);
+    v = Math.floor(v / 256);
+  }
+  if (bytes[bytes.length - 1] & 0x80) bytes.push(0x00);
+  return Uint8Array.of(bytes.length, ...bytes);
+}
+
 /**
  * The lock script of Vase until 2.8: the one of the SDK without `OP_SIZE <32> OP_EQUALVERIFY` after its first
- * byte. Only for a claim or refund. Never answer such a lock: the other side can take ours with a secret of
- * another size, and then we cannot claim theirs.
+ * byte, and optionally a block-height CLTV (< 500_000_000). Only for a claim or refund of pre-update records.
  */
 const withoutSecretSize = (script) => Uint8Array.of(script[0], ...script.slice(5));
+
+function buildEarlierHtlcScript({ hashLockHex, recipientPubkeyHex, senderPubkeyHex, locktime }) {
+  const hash = hexToBytes(hashLockHex.toLowerCase());
+  const rec = hexToBytes(recipientPubkeyHex.toLowerCase());
+  const snd = hexToBytes(senderPubkeyHex.toLowerCase());
+  if (hash.byteLength !== 32 || rec.byteLength !== 33 || snd.byteLength !== 33) {
+    throw new TypeError('Invalid HTLC hash or compressed pubkeys.');
+  }
+  const ltPush = encodeScriptNumMinimal(locktime);
+  return concatBytes(
+    Uint8Array.of(0x63, 0xa8, 0x20), hash,
+    Uint8Array.of(0x88, 0x21), rec,
+    Uint8Array.of(0xac, 0x67), ltPush,
+    Uint8Array.of(0xb1, 0x75, 0x21), snd,
+    Uint8Array.of(0xac, 0x68),
+  );
+}
 
 /** The lock of these terms, with the script of `@givelotus/browser-connect`. `isEarlierScript`: see `withoutSecretSize`. */
 export function deriveHtlcContract({
@@ -412,14 +448,20 @@ export function deriveHtlcContract({
   isEarlierScript = false,
 }) {
   const effectiveRefundTime = refundTimeUnix ?? locktime;
-  const script = buildBitcoinFamilyHtlcScript({
-    hashLockHex,
-    recipientPubkeyHex,
-    senderPubkeyHex,
-    refundTimeUnix: effectiveRefundTime,
-  });
+  const redeemScript =
+    isEarlierScript && Number.isSafeInteger(effectiveRefundTime) && effectiveRefundTime > 0 && effectiveRefundTime < 500_000_000
+      ? buildEarlierHtlcScript({ hashLockHex, recipientPubkeyHex, senderPubkeyHex, locktime: effectiveRefundTime })
+      : (() => {
+          const script = buildBitcoinFamilyHtlcScript({
+            hashLockHex,
+            recipientPubkeyHex,
+            senderPubkeyHex,
+            refundTimeUnix: effectiveRefundTime,
+          });
+          return isEarlierScript ? withoutSecretSize(script) : script;
+        })();
   return {
-    ...htlcOfScript({ chain, network, redeemScript: isEarlierScript ? withoutSecretSize(script) : script }),
+    ...htlcOfScript({ chain, network, redeemScript }),
     hashLockHex: hashLockHex.toLowerCase(),
     recipientPubkeyHex: recipientPubkeyHex.toLowerCase(),
     senderPubkeyHex: senderPubkeyHex.toLowerCase(),
@@ -1416,6 +1458,28 @@ export async function watchLotusHtlcSpend({
     return { preimageHex: null, spendTxRead, error: spendTxRead ? null : lastError };
   };
 
+  const readSpendDepth = async (spendTxid, isConfirmed) => {
+    if (!spendTxid || !isConfirmed) return { confirmations: 0, finalized: false };
+    try {
+      const out0 = await fetchLotusOutputRecord(chronik, spendTxid, 0);
+      const creationHeight = Number(out0?.creation?.height ?? -1);
+      if (creationHeight < 0) return { confirmations: 1, finalized: false };
+      const st = await chronik.status();
+      const tipHeight = Number(st?.indexedAnchor?.height ?? 0);
+      const confirmations = tipHeight >= creationHeight ? tipHeight - creationHeight + 1 : 1;
+      let finalized = false;
+      try {
+        const blk = await chronik.block(creationHeight);
+        finalized = Boolean(blk?.blockInfo?.isFinal);
+      } catch {
+        finalized = false;
+      }
+      return { confirmations, finalized };
+    } catch {
+      return { confirmations: 1, finalized: false };
+    }
+  };
+
   // 1. Direct outpoint lookup when txid:vout is known (O(1) regardless of dust count).
   //    MUST verify the output belongs exclusively to `expectedRoot` (and matches
   //    `expectedAmountAtoms` when given) so a spoofed unrelated outpoint can never
@@ -1424,15 +1488,18 @@ export async function watchLotusHtlcSpend({
     const direct = await fetchLotusOutputRecord(chronik, targetTxid, targetVout);
     if (direct) {
       if (!matchesLockRecord(direct)) {
-        return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+        return { spent: false, confirmed: false, confirmations: 0, finalized: false, spendTxid: null, preimageHex: null, spendTxRead: false };
       }
       const confirmedId = confirmedSpendTxidOf(direct)?.toLowerCase() ?? null;
       const spendTxid = spendTxidOf(direct)?.toLowerCase() ?? null;
       if (spendTxid) {
         const { preimageHex, spendTxRead, error } = await extractPreimageForSpend(spendTxid);
+        const depth = await readSpendDepth(spendTxid, Boolean(confirmedId));
         return {
           spent: true,
           confirmed: Boolean(confirmedId),
+          confirmations: depth.confirmations,
+          finalized: depth.finalized,
           spendTxid,
           preimageHex,
           spendTxRead,
@@ -1480,9 +1547,12 @@ export async function watchLotusHtlcSpend({
     const confirmedId = confirmedSpendTxidOf(match)?.toLowerCase() ?? null;
     const spendTxid = spendTxidOf(match).toLowerCase();
     const { preimageHex, spendTxRead, error } = await extractPreimageForSpend(spendTxid);
+    const depth = await readSpendDepth(spendTxid, Boolean(confirmedId));
     return {
       spent: true,
       confirmed: Boolean(confirmedId),
+      confirmations: depth.confirmations,
+      finalized: depth.finalized,
       spendTxid,
       preimageHex,
       spendTxRead,
@@ -1559,6 +1629,72 @@ export async function watchLotusHtlcSpend({
   const confirmedId = confirmedSpendTxidOf(first)?.toLowerCase() ?? null;
   const spendTxid = spendTxidOf(first).toLowerCase();
   return { spent: true, confirmed: Boolean(confirmedId), spendTxid, preimageHex: null, spendTxRead: true, lockTxid: String(first.txid).toLowerCase() };
+}
+
+/**
+ * Find the transaction that spent a Lotus funding coin (`txid:vout`), whatever
+ * its txid is, and locate the output index paying `expectedLockRoot`.
+ */
+export async function findLotusCoinSpend(chronik, { txid, vout = 0, root = null, expectedLockRoot = null, expectedAmountAtoms = null }) {
+  const outRec = await fetchLotusOutputRecord(chronik, txid, vout);
+  const coinRoot = root ?? outRec?.branches?.[0] ?? null;
+  if (!coinRoot) {
+    return { spent: false, confirmed: false, confirmations: 0, finalized: false, spendTxid: null, lockVout: 0 };
+  }
+  const spend = await watchLotusHtlcSpend({ chronik, root: coinRoot, txid, vout });
+  if (!spend.spent || !spend.spendTxid) {
+    return { spent: false, confirmed: false, confirmations: 0, finalized: false, spendTxid: null, lockVout: 0 };
+  }
+  let lockVout = 0;
+  if (expectedLockRoot) {
+    const expectedRoot = expectedLockRoot.toLowerCase();
+    const expectedVal = expectedAmountAtoms !== null && expectedAmountAtoms !== undefined ? BigInt(expectedAmountAtoms) : null;
+    for (let idx = 0; idx < 16; idx += 1) {
+      const candidate = await fetchLotusOutputRecord(chronik, spend.spendTxid, idx);
+      if (!candidate) break;
+      if (isExclusiveLotusNativeOutput(candidate, expectedRoot) && (expectedVal === null || BigInt(candidate.value) === expectedVal)) {
+        lockVout = idx;
+        break;
+      }
+    }
+  }
+  return {
+    spent: true,
+    confirmed: Boolean(spend.confirmed),
+    confirmations: Number(spend.confirmations ?? 0),
+    finalized: Boolean(spend.finalized),
+    spendTxid: spend.spendTxid,
+    lockVout,
+  };
+}
+
+/** Whether a Lotus transaction is known (mempool or mined) and how deep it is. */
+export async function getLotusTxConfirmations(chronik, txid) {
+  const clean = String(txid ?? '').toLowerCase();
+  const out0 = await fetchLotusOutputRecord(chronik, clean, 0);
+  if (out0?.creation?.height !== undefined) {
+    const st = await chronik.status();
+    const tipHeight = Number(st?.indexedAnchor?.height ?? 0);
+    const height = Number(out0.creation.height);
+    const confirmations = tipHeight >= height ? tipHeight - height + 1 : 1;
+    let finalized;
+    try {
+      finalized = Boolean((await chronik.block(height))?.blockInfo?.isFinal);
+    } catch {
+      finalized = false;
+    }
+    return { known: true, confirmed: true, confirmations, finalized };
+  }
+  try {
+    const lookupId = typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(clean) : clean;
+    const raw = await chronik.rawTx(lookupId);
+    if (typeof raw?.rawTx === 'string' && raw.rawTx.length > 0) {
+      return { known: true, confirmed: false, confirmations: 0, finalized: false };
+    }
+  } catch (err) {
+    if (!isNotFoundChronikError(err)) throw err;
+  }
+  return { known: false, confirmed: false, confirmations: 0, finalized: false };
 }
 
 /** Who spent a confirmed coin of this wallet, also when that still waits in the mempool. */
@@ -1671,6 +1807,7 @@ function planLotusHtlcSpend({
   destinationRoot,
   chainId,
   feeParameters,
+  exactFeeAtoms = null,
 }) {
   if (methodName !== 'claim' && methodName !== 'refund') {
     throw new TypeError(`Unsupported Lotus HTLC method: ${String(methodName)}`);
@@ -1689,10 +1826,9 @@ function planLotusHtlcSpend({
       ? { sig: null, preimage: compilerUnhex(preimageHex.toLowerCase()) }
       : { sig: null };
 
-  return prepareTransactionCall({
+  const baseIntent = {
     profile: artifact.target,
     chainId,
-    fee: { parameters: feeParameters },
     ...(methodName === 'refund' ? { lock: (BigInt(refundTimeUnix) << 8n) | 2n } : {}),
     inputs: [
       {
@@ -1705,6 +1841,39 @@ function planLotusHtlcSpend({
         witnesses: [{ artifact, methodName, args }],
       },
     ],
+  };
+
+  if (exactFeeAtoms !== null && exactFeeAtoms !== undefined) {
+    const feeAtoms = typeof exactFeeAtoms === 'bigint' ? exactFeeAtoms : BigInt(exactFeeAtoms);
+    const outValue = BigInt(coin.value) - feeAtoms;
+    const dust = BigInt(feeParameters?.dustLimitAtoms ?? 0n);
+    if (outValue < dust) {
+      throw new RangeError(`Output ${outValue} atoms is below Lotus dust (${dust} atoms).`);
+    }
+    return prepareTransactionCall({
+      ...baseIntent,
+      fee: {
+        parameters: {
+          relayAtomsPerKcu: 1n,
+          floorAtomsPerKcu: 1n,
+          dustLimitAtoms: dust > 0n ? dust : 1n,
+        },
+        maxFeeAtoms: feeAtoms,
+      },
+      outputs: [
+        {
+          flags: 0,
+          value: outValue,
+          branches: [destinationRoot.toLowerCase()],
+          paths: [[0]],
+        },
+      ],
+    });
+  }
+
+  return prepareTransactionCall({
+    ...baseIntent,
+    fee: { parameters: feeParameters },
     outputs: [],
     change: {
       output: {
@@ -1767,11 +1936,90 @@ function normalizeUtxoList(rawList) {
     .filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
 }
 
+function revBytesToHex(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.byteLength === 0) return '';
+  const rev = new Uint8Array(bytes.byteLength);
+  for (let i = 0; i < bytes.byteLength; i += 1) rev[i] = bytes[bytes.byteLength - 1 - i];
+  return bytesToHex(rev);
+}
+
+function normalizeChronikProtoTx(tx) {
+  const txid = revBytesToHex(tx.txid);
+  const blockHeight = tx.block ? Number(tx.block.height ?? 0) : 0;
+  return {
+    txid,
+    block: tx.block ? { height: blockHeight, timestamp: Number(tx.block.timestamp ?? 0) } : null,
+    inputs: (tx.inputs ?? []).map((inp) => ({
+      prevOut: inp.prevOut
+        ? { txid: revBytesToHex(inp.prevOut.txid), outIdx: Number(inp.prevOut.outIdx ?? 0) }
+        : null,
+      inputScript: inp.inputScript ? bytesToHex(inp.inputScript) : '',
+      outputScript: inp.outputScript ? bytesToHex(inp.outputScript) : '',
+      sats: inp.sats !== undefined ? inp.sats.toString() : '0',
+    })),
+    outputs: (tx.outputs ?? []).map((out) => ({
+      sats: out.sats !== undefined ? out.sats.toString() : '0',
+      outputScript: out.outputScript ? bytesToHex(out.outputScript) : '',
+      spentBy: out.spentBy
+        ? { txid: revBytesToHex(out.spentBy.txid), inputIdx: Number(out.spentBy.inputIdx ?? 0) }
+        : null,
+      token: out.token ?? null,
+    })),
+    lockTime: Number(tx.lockTime ?? 0),
+    isCoinbase: Boolean(tx.isCoinbase),
+  };
+}
+
+function parseUtcDateToUnix(str) {
+  if (typeof str !== 'string' || !str.trim()) return 0;
+  const iso = str.includes('T') ? (str.endsWith('Z') ? str : `${str}Z`) : `${str.replace(' ', 'T')}Z`;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
+function detectAdapterForUrl(url, defaultAdapter) {
+  const lower = String(url || '').toLowerCase();
+  if (lower.includes('api.haskoin.com')) return 'haskoin';
+  if (lower.includes('api.blockchair.com')) return 'blockchair';
+  if (lower.includes('api.blockcypher.com')) return 'blockcypher';
+  return defaultAdapter;
+}
+
+async function readResponseBytes(res) {
+  if (typeof res.arrayBuffer === 'function') {
+    return new Uint8Array(await res.arrayBuffer());
+  }
+  if (typeof res.bytes === 'function') {
+    return new Uint8Array(await res.bytes());
+  }
+  const text = await readResponseText(res);
+  return new TextEncoder().encode(text);
+}
+
+/**
+ * Thrown when independent public servers for a chain disagree or fewer than
+ * the required two servers answered. Never a permanent refusal: Vase displays
+ * the message and tries again automatically.
+ */
+export class ServerQuorumError extends Error {
+  constructor(chain, reason) {
+    super(`Waiting for independent ${chain} servers to agree (${reason}). Vase will try again automatically.`);
+    this.name = 'ServerQuorumError';
+    this.code = 'server_quorum_wait';
+    this.isQuorumWait = true;
+    this.chain = chain;
+    this.reason = reason;
+  }
+}
+
 /**
  * Create a lightweight, offline-testable HTTP UTXO client for a foreign chain:
- *   - `bitcoin`: mempool.space / Esplora REST API
- *   - `bitcoincash` / `ecash`: Chronik / Fulcrum-compatible REST API
- *   - `dogecoin`: Blockbook / Esplora-compatible REST API
+ *   - `esplora`: Bitcoin (mempool.space, blockstream.info)
+ *   - `chronik`: eCash & Chronik-backed BCH (binary protobuf via `@givelotus/chronik-client`)
+ *   - `haskoin`: Bitcoin Cash public REST (api.haskoin.com/bch)
+ *   - `blockchair`: Bitcoin Cash & Dogecoin public REST (api.blockchair.com)
+ *   - `blockcypher`: Dogecoin public REST (api.blockcypher.com/v1/doge/main)
+ *   - `blockbook`: Dogecoin Blockbook REST (regtest / custom)
  */
 export function createForeignChainClient({
   chain,
@@ -1787,13 +2035,26 @@ export function createForeignChainClient({
   if (!baseUrl) {
     throw new Error(`No endpoint configured for ${info.chain}/${info.network}.`);
   }
-  const mode = adapter ?? info.defaultAdapter;
+  const mode = adapter ?? detectAdapterForUrl(baseUrl, info.defaultAdapter);
 
   async function request(path, init = {}) {
     const url = `${baseUrl}${path}`;
     const res = await fetchImpl(url, init);
     if (!res || !res.ok) {
-      const detail = res ? (await readResponseText(res).catch(() => '')).trim() : 'no response';
+      let detail = 'no response';
+      if (res) {
+        if (mode === 'chronik') {
+          const bytes = await readResponseBytes(res).catch(() => new Uint8Array(0));
+          try {
+            const decoded = CoreProto.Error.decode(bytes);
+            detail = decoded.msg || new TextDecoder().decode(bytes).trim();
+          } catch {
+            detail = new TextDecoder().decode(bytes).trim();
+          }
+        } else {
+          detail = (await readResponseText(res).catch(() => '')).trim();
+        }
+      }
       throw Object.assign(
         new Error(
           `Foreign chain RPC failed (${info.chain} ${init.method || 'GET'} ${path}): ${res?.status ?? 'ERR'}${detail ? ` ${detail}` : ''}`,
@@ -1802,6 +2063,15 @@ export function createForeignChainClient({
       );
     }
     return res;
+  }
+
+  async function requestProto(path, decodeFn, init = {}) {
+    const res = await request(path, {
+      ...init,
+      headers: { Accept: 'application/x-protobuf', ...(init.headers ?? {}) },
+    });
+    const bytes = await readResponseBytes(res);
+    return decodeFn(bytes);
   }
 
   /**
@@ -1821,7 +2091,6 @@ export function createForeignChainClient({
       if (Number.isSafeInteger(tipBlock?.mediantime) && tipBlock.mediantime > 0) {
         return { height, medianTimePast: tipBlock.mediantime };
       }
-      // Fallback: compute BIP-113 median of the last 11 block timestamps.
       const timestamps = [];
       let cursor = tipBlock;
       for (let i = 0; i < 11 && cursor; i += 1) {
@@ -1839,26 +2108,61 @@ export function createForeignChainClient({
     }
 
     if (mode === 'chronik') {
-      const infoRes = await request('/blockchain-info', {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      const chainInfo = await readResponseJson(infoRes);
+      const chainInfo = await requestProto('/blockchain-info', (b) => CoreProto.BlockchainInfo.decode(b));
       const height = Number(chainInfo?.tipHeight ?? 0);
+      const start = Math.max(0, height - 10);
+      const heights = Array.from({ length: height - start + 1 }, (_, i) => height - i);
+      const blocks = await Promise.all(
+        heights.map((h) => requestProto(`/block/${h}`, (b) => CoreProto.Block.decode(b))),
+      );
+      const timestamps = blocks
+        .map((blk) => Number(blk?.blockInfo?.timestamp ?? 0))
+        .filter((ts) => Number.isFinite(ts) && ts > 0);
+      return { height, medianTimePast: medianOf(timestamps) };
+    }
+
+    if (mode === 'haskoin') {
+      const best = await readResponseJson(
+        await request('/block/best?notx=true', { method: 'GET', headers: { Accept: 'application/json' } }),
+      );
+      const height = Number(best?.height ?? 0);
+      const start = Math.max(0, height - 10);
+      const list = Array.from({ length: height - start + 1 }, (_, i) => height - i).join(',');
+      const blks = await readResponseJson(
+        await request(`/block/heights?heights=${list}&notx=true`, { method: 'GET', headers: { Accept: 'application/json' } }),
+      );
+      const timestamps = (Array.isArray(blks) ? blks : [best])
+        .map((b) => Number(b?.time ?? 0))
+        .filter((ts) => Number.isFinite(ts) && ts > 0);
+      return { height, medianTimePast: medianOf(timestamps) };
+    }
+
+    if (mode === 'blockchair') {
+      const stats = await readResponseJson(
+        await request('/stats', { method: 'GET', headers: { Accept: 'application/json' } }),
+      );
+      const height = Number(stats?.data?.best_block_height ?? 0);
+      const blkData = await readResponseJson(
+        await request(`/dashboards/block/${height}`, { method: 'GET', headers: { Accept: 'application/json' } }),
+      );
+      const blk = blkData?.data?.[String(height)]?.block;
+      const mtp = parseUtcDateToUnix(blk?.median_time) || parseUtcDateToUnix(blk?.time);
+      return { height, medianTimePast: mtp };
+    }
+
+    if (mode === 'blockcypher') {
+      const tip = await readResponseJson(
+        await request('', { method: 'GET', headers: { Accept: 'application/json' } }),
+      );
+      const height = Number(tip?.height ?? 0);
       const start = Math.max(0, height - 10);
       const timestamps = [];
       for (let h = height; h >= start; h -= 1) {
-        const blkRes = await request(`/block/${h}`, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-        });
-        const blk = await readResponseJson(blkRes);
-        const mtp = Number(blk?.blockInfo?.medianTime ?? blk?.medianTime ?? 0);
-        if (h === height && Number.isSafeInteger(mtp) && mtp > 0) {
-          return { height, medianTimePast: mtp };
-        }
-        const ts = Number(blk?.blockInfo?.timestamp ?? blk?.timestamp ?? 0);
-        if (Number.isFinite(ts) && ts > 0) timestamps.push(ts);
+        const blk = await readResponseJson(
+          await request(`/blocks/${h}?txstart=1&limit=1`, { method: 'GET', headers: { Accept: 'application/json' } }),
+        );
+        const ts = parseUtcDateToUnix(blk?.time);
+        if (ts > 0) timestamps.push(ts);
       }
       return { height, medianTimePast: medianOf(timestamps) };
     }
@@ -1897,8 +2201,7 @@ export function createForeignChainClient({
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
-      const data = await readResponseJson(res);
-      return normalizeUtxoList(data);
+      return normalizeUtxoList(await readResponseJson(res));
     }
 
     if (mode === 'chronik') {
@@ -1908,16 +2211,98 @@ export function createForeignChainClient({
       }
       const scriptType = decoded.value.destination.kind;
       const hashHex = bytesToHex(decoded.value.destination.hash);
-      const res = await request(
+      const su = await requestProto(
         `/script/${encodeURIComponent(scriptType)}/${encodeURIComponent(hashHex)}/utxos`,
-        {
+        (b) => CoreProto.ScriptUtxos.decode(b),
+      );
+      return (su.utxos ?? [])
+        .map((u) => {
+          const bh = Number(u.blockHeight ?? -1);
+          const confirmed = bh >= 0;
+          return {
+            txid: u.outpoint?.txid ? revBytesToHex(u.outpoint.txid) : '',
+            vout: Number(u.outpoint?.outIdx ?? 0),
+            valueSats: (u.sats ?? 0n).toString(),
+            confirmed,
+            blockHeight: confirmed ? bh : 0,
+            ...(u.token ? { hasToken: true } : {}),
+            ...(u.isCoinbase ? { isCoinbase: true } : {}),
+          };
+        })
+        .filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
+    }
+
+    if (mode === 'haskoin') {
+      const all = [];
+      for (let offset = 0; ; offset += 200) {
+        const res = await request(`/address/${encodeURIComponent(address)}/unspent?limit=200&offset=${offset}`, {
           method: 'GET',
           headers: { Accept: 'application/json' },
-        },
-      );
+        });
+        const page = await readResponseJson(res);
+        if (!Array.isArray(page) || page.length === 0) break;
+        for (const u of page) {
+          const bh = Number(u?.block?.height ?? 0);
+          all.push({
+            txid: String(u.txid ?? '').toLowerCase(),
+            vout: Number(u.index ?? 0),
+            valueSats: toBigIntSats(u.value ?? 0, 'utxo.value').toString(),
+            confirmed: bh > 0,
+            blockHeight: bh > 0 ? bh : 0,
+            ...(u.token ? { hasToken: true } : {}),
+          });
+        }
+        if (page.length < 200) break;
+      }
+      return all.filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
+    }
+
+    if (mode === 'blockchair') {
+      const res = await request(`/dashboards/address/${encodeURIComponent(address)}?limit=100`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
       const data = await readResponseJson(res);
-      const list = Array.isArray(data) ? data : Array.isArray(data?.utxos) ? data.utxos : [];
-      return normalizeUtxoList(list);
+      const entry = data?.data?.[address] ?? Object.values(data?.data ?? {})[0];
+      const utxos = Array.isArray(entry?.utxo) ? entry.utxo : [];
+      return utxos
+        .map((u) => {
+          const bh = Number(u.block_id ?? -1);
+          const confirmed = bh > 0;
+          return {
+            txid: String(u.transaction_hash ?? '').toLowerCase(),
+            vout: Number(u.index ?? 0),
+            valueSats: toBigIntSats(u.value ?? 0, 'utxo.value').toString(),
+            confirmed,
+            blockHeight: confirmed ? bh : 0,
+          };
+        })
+        .filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
+    }
+
+    if (mode === 'blockcypher') {
+      const res = await request(`/addrs/${encodeURIComponent(address)}?unspentOnly=true&limit=2000`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await readResponseJson(res);
+      const refs = [...(data?.txrefs ?? []), ...(data?.unconfirmed_txrefs ?? [])];
+      return refs
+        .filter((r) => Number(r.tx_output_n) >= 0 && r.spent !== true)
+        .map((r) => {
+          const bh = Number(r.block_height ?? -1);
+          const confirmations = Math.max(0, Number(r.confirmations ?? 0));
+          const confirmed = bh > 0 || confirmations > 0;
+          return {
+            txid: String(r.tx_hash ?? '').toLowerCase(),
+            vout: Number(r.tx_output_n),
+            valueSats: toBigIntSats(r.value ?? 0, 'utxo.value').toString(),
+            confirmed,
+            blockHeight: bh > 0 ? bh : 0,
+            confirmations,
+          };
+        })
+        .filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
     }
 
     if (mode === 'blockbook') {
@@ -1925,8 +2310,7 @@ export function createForeignChainClient({
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
-      const data = await readResponseJson(res);
-      return normalizeUtxoList(data);
+      return normalizeUtxoList(await readResponseJson(res));
     }
 
     throw new Error(`Unsupported foreign chain adapter: ${mode}`);
@@ -1952,13 +2336,50 @@ export function createForeignChainClient({
     }
 
     if (mode === 'chronik') {
-      const res = await request('/broadcast-tx', {
+      const body = CoreProto.BroadcastTxRequest.encode({
+        rawTx: hexToBytes(rawTxHex),
+        skipTokenChecks: Boolean(mayBurnToken),
+        finalizationTimeoutSecs: 0n,
+      }).finish();
+      const resp = await requestProto('/broadcast-tx', (b) => CoreProto.BroadcastTxResponse.decode(b), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ rawTx: rawTxHex, ...(mayBurnToken ? { skipTokenChecks: true } : {}) }),
+        headers: { 'Content-Type': 'application/x-protobuf' },
+        body,
+      });
+      const txid = revBytesToHex(resp.txid);
+      return { txid, chain: info.chain, network: info.network };
+    }
+
+    if (mode === 'haskoin') {
+      const res = await request('/transactions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain', Accept: 'application/json' },
+        body: rawTxHex,
       });
       const data = await readResponseJson(res);
-      const txid = String(data?.txid ?? '').trim().toLowerCase();
+      const txid = String(data?.txid ?? data?.result ?? '').trim().toLowerCase();
+      return { txid, chain: info.chain, network: info.network };
+    }
+
+    if (mode === 'blockchair') {
+      const res = await request('/push/transaction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ data: rawTxHex }),
+      });
+      const data = await readResponseJson(res);
+      const txid = String(data?.data?.transaction_hash ?? '').trim().toLowerCase();
+      return { txid, chain: info.chain, network: info.network };
+    }
+
+    if (mode === 'blockcypher') {
+      const res = await request('/txs/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ tx: rawTxHex }),
+      });
+      const data = await readResponseJson(res);
+      const txid = String(data?.tx?.hash ?? '').trim().toLowerCase();
       return { txid, chain: info.chain, network: info.network };
     }
 
@@ -1991,15 +2412,78 @@ export function createForeignChainClient({
     }
 
     if (mode === 'chronik') {
-      const res = await request(`/tx/${cleanTxid}`, {
+      const tx = await requestProto(`/tx/${cleanTxid}`, (b) => CoreProto.Tx.decode(b));
+      return normalizeChronikProtoTx(tx);
+    }
+
+    if (mode === 'haskoin') {
+      const res = await request(`/transaction/${cleanTxid}`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
       });
-      return readResponseJson(res);
+      const tx = await readResponseJson(res);
+      const bh = Number(tx?.block?.height ?? 0);
+      return {
+        txid: String(tx?.txid ?? cleanTxid).toLowerCase(),
+        block: bh > 0 ? { height: bh } : null,
+        outputs: (tx?.outputs ?? []).map((o) => ({
+          sats: toBigIntSats(o.value ?? 0, 'output.value').toString(),
+          outputScript: String(o.pkscript ?? '').toLowerCase(),
+          spentBy: o.spent && o.spender?.txid ? { txid: String(o.spender.txid).toLowerCase() } : null,
+          spent: Boolean(o.spent),
+          token: o.token ?? null,
+        })),
+      };
+    }
+
+    if (mode === 'blockchair') {
+      const res = await request(`/dashboards/transaction/${cleanTxid}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await readResponseJson(res);
+      const entry = data?.data?.[cleanTxid];
+      if (!entry) {
+        throw Object.assign(new Error(`Transaction not found: ${cleanTxid}`), { status: 404 });
+      }
+      const bh = Number(entry.transaction?.block_id ?? -1);
+      return {
+        txid: cleanTxid,
+        block: bh > 0 ? { height: bh } : null,
+        outputs: (entry.outputs ?? []).map((o) => ({
+          sats: toBigIntSats(o.value ?? 0, 'output.value').toString(),
+          outputScript: String(o.script_hex ?? '').toLowerCase(),
+          spentBy: o.is_spent && o.spending_transaction_hash
+            ? { txid: String(o.spending_transaction_hash).toLowerCase() }
+            : null,
+          spent: Boolean(o.is_spent),
+        })),
+      };
+    }
+
+    if (mode === 'blockcypher') {
+      const res = await request(`/txs/${cleanTxid}?includeHex=true`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const tx = await readResponseJson(res);
+      const bh = Number(tx?.block_height ?? -1);
+      const confirmations = Math.max(0, Number(tx?.confirmations ?? 0));
+      return {
+        txid: String(tx?.hash ?? cleanTxid).toLowerCase(),
+        block: bh > 0 ? { height: bh } : null,
+        confirmations,
+        hex: typeof tx?.hex === 'string' ? tx.hex.toLowerCase() : null,
+        outputs: (tx?.outputs ?? []).map((o) => ({
+          sats: toBigIntSats(o.value ?? 0, 'output.value').toString(),
+          outputScript: String(o.script ?? '').toLowerCase(),
+          spentBy: o.spent_by ? { txid: String(o.spent_by).toLowerCase() } : null,
+          spent: Boolean(o.spent_by),
+        })),
+      };
     }
 
     if (mode === 'blockbook') {
-      // Without its optional extended index, Blockbook names the spender of an output only on request.
       const res = await request(`/api/v2/tx/${cleanTxid}${withSpenders ? '?spending=true' : ''}`, {
         method: 'GET',
         headers: { Accept: 'application/json' },
@@ -2017,10 +2501,25 @@ export function createForeignChainClient({
       return (await readResponseText(res)).trim().toLowerCase();
     }
     if (mode === 'chronik') {
-      // Chronik's own answer for a transaction has no raw bytes in it, and no secret that is in them.
-      const res = await request(`/raw-tx/${cleanTxid}`, { method: 'GET', headers: { Accept: 'application/json' } });
-      const raw = await readResponseJson(res);
-      return typeof raw?.rawTx === 'string' ? raw.rawTx.trim().toLowerCase() : null;
+      const raw = await requestProto(`/raw-tx/${cleanTxid}`, (b) => CoreProto.RawTx.decode(b));
+      return raw?.rawTx instanceof Uint8Array && raw.rawTx.byteLength > 0 ? bytesToHex(raw.rawTx) : null;
+    }
+    if (mode === 'haskoin') {
+      const res = await request(`/transaction/${cleanTxid}/raw`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await readResponseJson(res);
+      return typeof data?.result === 'string' ? data.result.trim().toLowerCase() : null;
+    }
+    if (mode === 'blockchair') {
+      const res = await request(`/raw/transaction/${cleanTxid}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await readResponseJson(res);
+      const rawHex = data?.data?.[cleanTxid]?.raw_transaction;
+      return typeof rawHex === 'string' ? rawHex.trim().toLowerCase() : null;
     }
     const tx = await getTx(cleanTxid);
     return typeof tx?.hex === 'string' ? tx.hex.trim().toLowerCase() : null;
@@ -2040,8 +2539,27 @@ export function createForeignChainClient({
   /** How deep in the chain this transaction is: 1 in the last block, 0 while no block has it. */
   async function confirmationsOf(txid) {
     const { status, block, blockHeight, confirmations } = await getTx(txid);
+    if (typeof confirmations === 'number' && Number.isSafeInteger(confirmations) && confirmations > 0) {
+      return confirmations;
+    }
     const height = Number(status?.block_height ?? block?.height ?? blockHeight ?? 0);
-    return height > 0 ? (await getTipInfo()).height - height + 1 : Number(confirmations ?? 0);
+    return height > 0 ? Math.max(1, (await getTipInfo()).height - height + 1) : 0;
+  }
+
+  /** Whether this transaction is known (mempool or mined) and how deep it is. */
+  async function getTxConfirmations(txid) {
+    try {
+      const tx = await getTx(txid);
+      const explicit = Number(tx?.confirmations ?? 0);
+      const height = Number(tx?.status?.block_height ?? tx?.block?.height ?? tx?.blockHeight ?? 0);
+      const confirmed = Boolean(tx?.status?.confirmed) || height > 0 || explicit > 0;
+      if (!confirmed) return { known: true, confirmed: false, confirmations: 0 };
+      const confirmations = explicit > 0 ? explicit : Math.max(1, (await getTipInfo()).height - height + 1);
+      return { known: true, confirmed: true, confirmations };
+    } catch (err) {
+      if (isNotFoundForeignError(err)) return { known: false, confirmed: false, confirmations: 0 };
+      throw err;
+    }
   }
 
   async function readTx(txid) {
@@ -2063,14 +2581,12 @@ export function createForeignChainClient({
     return { ...utxo, hasToken: true, tokenPrefix: script.slice(0, -P2SH_SCRIPT_BYTES) };
   }
 
-  /** This transaction while no block has it, and the coins `txid:vout` that it spends. Null when it is mined or unknown. */
   async function readWaitingTx(txid) {
     if ((await txState(txid)) !== 'waiting') return null;
     const { raw, tx } = await readTx(txid);
     return { raw, tx, inputs: tx.inputs.map(({ prevout }) => `${internalToDisplayTxid(prevout.txid)}:${prevout.vout}`) };
   }
 
-  /** The fee of a transaction from `readWaitingTx`. */
   async function feeOf({ tx, inputs }) {
     let fee = 0n;
     for (const id of inputs) {
@@ -2080,18 +2596,11 @@ export function createForeignChainClient({
     return tx.outputs.reduce((left, out) => left - out.value, fee);
   }
 
-  /** Whether an output pays `address`. */
   const paysTo = (address) => {
     const script = bytesToHex(decodeDestinationScript(address, info.descriptor));
     return (out) => bytesToHex(out.scriptPubKey) === script;
   };
 
-  /**
-   * `txid` waits and spends `coin` of the user at `address`, so the user made it: here or on another device, and the
-   * answer of the server can have got lost. What it does shows what it is. When it pays only the user it is a return.
-   * Otherwise it is a lock, and its change can pay for it too, or be spent again. The result is every coin on this
-   * way with what spends it (`spentBy`, none when it is free). The last one is null after a lock without change.
-   */
   async function followOwnCoin({ coin, txid, address }) {
     const way = [{ ...coin, spentBy: txid }];
     for (;;) {
@@ -2110,11 +2619,6 @@ export function createForeignChainClient({
     }
   }
 
-  /**
-   * The size of this transaction and of all that it comes after, as far as no block has them: 0 when it is mined.
-   * What the server does not tell is left out, because the refund or claim that asks this cannot wait. So is what
-   * comes after the highest fee is reached.
-   */
   async function waitingVbytes(firstTxid) {
     const most = Number(info.maxFeeSats / info.minFeeRateSatPerVbyte);
     const txids = new Set([firstTxid]);
@@ -2135,24 +2639,21 @@ export function createForeignChainClient({
     return vbytes;
   }
 
-  /** Whether a transaction pays exactly `amountSats` to the lock at `address`. */
   async function paysLock(txid, address, amountSats) {
     return (await readTx(txid)).tx.outputs.some((out) => out.value === BigInt(amountSats) && paysTo(address)(out));
   }
 
-  /** The blocks until an output of this transaction can be spent: 0, except straight out of a mined block. */
   async function blocksUntilSpendable(txid, confirmations) {
     const blocksLeft = COINBASE_MATURITY[info.chain] - confirmations;
     if (blocksLeft <= 0) return 0;
     const rawHex = await getRawTxHex(txid);
     if (!/^[0-9a-f]{20,}$/.test(rawHex ?? '')) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
-    // After the version (and the segwit marker): one input, and the coin that it spends has no txid.
     return /^.{8}(0001)?010{64}/.test(rawHex) ? blocksLeft : 0;
   }
 
   /**
-   * Every output that ever paid `address`, from the whole address history, and whether something spends it. A server
-   * refuses to list the coins of an address that has more than 500, or lists only some. The history has every page.
+   * Every output that ever paid `address`, from the whole paginated address history,
+   * and whether something spends it. Used when a server caps its UTXO list.
    */
   async function readAddressOutputs(address) {
     const { kind, hash } = decodeAddress(address, info.descriptor).value.destination;
@@ -2163,13 +2664,23 @@ export function createForeignChainClient({
       readResponseJson(await request(path, { method: 'GET', headers: { Accept: 'application/json' } }));
     const add = (txs) => {
       for (const tx of txs) {
-        for (const input of tx.vin ?? tx.inputs ?? []) spent.add(`${input.txid ?? input.prevOut?.txid}:${input.vout ?? input.prevOut?.outIdx ?? 0}`);
-        const blockHeight = Number(tx.status?.block_height ?? tx.block?.height ?? tx.blockHeight ?? 0);
-        (tx.vout ?? tx.outputs ?? []).forEach((out, vout) => {
-          const outScript = String(out.scriptpubkey ?? out.outputScript ?? out.hex ?? '').toLowerCase();
+        for (const input of tx.vin ?? tx.inputs ?? []) {
+          const prevTxid = input.txid ?? input.prevOut?.txid ?? input.prev_hash;
+          const prevVout = input.vout ?? input.prevOut?.outIdx ?? input.output_index ?? 0;
+          if (prevTxid) spent.add(`${String(prevTxid).toLowerCase()}:${prevVout}`);
+        }
+        const blockHeight = Number(tx.status?.block_height ?? tx.block?.height ?? tx.blockHeight ?? tx.block_height ?? 0);
+        const outs = tx.vout ?? tx.outputs ?? [];
+        outs.forEach((out, vout) => {
+          const outScript = String(out.scriptpubkey ?? out.outputScript ?? out.pkscript ?? out.script ?? out.hex ?? '').toLowerCase();
           if (outScript ? outScript !== script : !out.addresses?.includes(address)) return;
           const [coin] = normalizeUtxoList([{
-            txid: tx.txid, vout, value: out.value ?? out.sats, token: out.token, blockHeight, confirmed: Boolean(tx.status?.confirmed) || blockHeight > 0,
+            txid: tx.txid ?? tx.hash,
+            vout,
+            value: out.value ?? out.sats,
+            token: out.token,
+            blockHeight,
+            confirmed: Boolean(tx.status?.confirmed) || blockHeight > 0,
           }]);
           if (coin) found.set(`${coin.txid}:${vout}`, coin);
         });
@@ -2177,8 +2688,6 @@ export function createForeignChainClient({
     };
     const path = encodeURIComponent(address);
     if (mode === 'esplora') {
-      // mempool.space lists 50 transactions first, those that wait before all others. Anyone can let 50 small payments
-      // wait there, and then none is confirmed. So the confirmed ones come from their own list.
       const lastOf = (txs) => txs.filter((tx) => tx.status?.confirmed).at(-1)?.txid;
       const first = await get(`/address/${path}/txs`);
       add(first);
@@ -2189,13 +2698,49 @@ export function createForeignChainClient({
         add(txs);
         last = lastOf(txs);
       }
+    } else if (mode === 'chronik') {
+      for (let page = 0, pages = 1; page < pages; page += 1) {
+        const hist = await requestProto(
+          `/script/${encodeURIComponent(kind)}/${bytesToHex(hash)}/history?page=${page}&page_size=200`,
+          (b) => CoreProto.TxHistoryPage.decode(b),
+        );
+        add((hist.txs ?? []).map(normalizeChronikProtoTx));
+        pages = Number(hist.numPages ?? 1);
+      }
+    } else if (mode === 'haskoin') {
+      for (let offset = 0; ; offset += 50) {
+        const page = await get(`/address/${path}/transactions/full?limit=50&offset=${offset}`);
+        if (!Array.isArray(page) || page.length === 0) break;
+        add(page);
+        if (page.length < 50) break;
+      }
+    } else if (mode === 'blockchair') {
+      for (let offset = 0; ; offset += 100) {
+        const data = await get(`/dashboards/address/${path}?limit=100&offset=${offset}`);
+        const entry = data?.data?.[address] ?? Object.values(data?.data ?? {})[0];
+        const txHashes = Array.isArray(entry?.transactions) ? entry.transactions : [];
+        if (txHashes.length === 0) break;
+        for (const txid of txHashes) {
+          const tx = await getTx(txid).catch(() => null);
+          if (tx) add([tx]);
+        }
+        if (txHashes.length < 100) break;
+      }
+    } else if (mode === 'blockcypher') {
+      let before = '';
+      for (let guard = 0; guard < 100; guard += 1) {
+        const data = await get(`/addrs/${path}/full?limit=50${before ? `&before=${before}` : ''}`);
+        const txs = Array.isArray(data?.txs) ? data.txs : [];
+        if (txs.length === 0) break;
+        add(txs);
+        if (!data?.hasMore) break;
+        const oldestHeight = txs.map((t) => Number(t.block_height ?? 0)).filter((h) => h > 0).at(-1);
+        if (!oldestHeight || String(oldestHeight) === before) break;
+        before = String(oldestHeight);
+      }
     } else {
       for (let page = 0, pages = 1; page < pages; page += 1) {
-        const data = await get(
-          mode === 'chronik'
-            ? `/script/${encodeURIComponent(kind)}/${bytesToHex(hash)}/history?page=${page}&page_size=200`
-            : `/api/v2/address/${path}?details=txs&pageSize=1000&page=${page + 1}`,
-        );
+        const data = await get(`/api/v2/address/${path}?details=txs&pageSize=1000&page=${page + 1}`);
         add(data?.txs ?? data?.transactions ?? []);
         pages = Number(data?.numPages ?? data?.totalPages ?? 1);
       }
@@ -2203,10 +2748,6 @@ export function createForeignChainClient({
     return [...found].map(([id, coin]) => ({ ...coin, spent: spent.has(id) }));
   }
 
-  /**
-   * The coins at `address` to pay `amountSats` from. When the list of the server is too short, the history has the rest.
-   * A coin with a token is not one of them: the lock would burn the token of the user, or no server would send it.
-   */
   async function getFundingUtxos(address, amountSats) {
     const need = BigInt(amountSats) + info.maxFeeSats;
     const sumOf = (coins) => coins.reduce((sum, u) => sum + BigInt(u.valueSats), 0n);
@@ -2228,7 +2769,6 @@ export function createForeignChainClient({
       .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || Number(BigInt(b.valueSats) - BigInt(a.valueSats)));
     for (const coin of more) {
       if (sumOf(utxos) >= need) break;
-      // The history shows only some of what waits in the mempool, so also only some of what spends a coin.
       if (!(await watchOutpointSpend(coin)).spent) utxos.push(...(await withoutToken([coin])));
     }
     return utxos;
@@ -2295,7 +2835,7 @@ export function createForeignChainClient({
       return { handled: true, utxo: null };
     }
 
-    if (mode === 'chronik') {
+    if (mode === 'chronik' || mode === 'haskoin' || mode === 'blockchair' || mode === 'blockcypher') {
       if (!Array.isArray(tx.outputs)) return { handled: false, utxo: null };
       const indices = vout !== null ? [vout] : tx.outputs.map((_, idx) => idx);
       for (const idx of indices) {
@@ -2303,13 +2843,18 @@ export function createForeignChainClient({
         if (!out || typeof out !== 'object') continue;
         const outScript = typeof out.outputScript === 'string' ? out.outputScript.trim().toLowerCase() : '';
         if (outScript !== expectedScriptHex) continue;
-        if (out.spentBy) continue;
+        if (out.spentBy || out.spent === true) continue;
         const val = toBigIntSats(out.sats ?? out.value ?? 0, 'output.value');
         if (exactSats !== null ? val !== exactSats : val < minSats) continue;
         const blockHeight = Number(tx.block?.height ?? 0);
-        const confirmed = blockHeight > 0;
+        const explicitConf = Number(tx.confirmations ?? 0);
+        const confirmed = blockHeight > 0 || explicitConf > 0;
         const confirmations =
-          confirmed && tipHeight >= blockHeight ? tipHeight - blockHeight + 1 : 0;
+          explicitConf > 0
+            ? explicitConf
+            : confirmed && blockHeight > 0 && tipHeight >= blockHeight
+              ? tipHeight - blockHeight + 1
+              : 0;
         return {
           handled: true,
           utxo: {
@@ -2363,15 +2908,6 @@ export function createForeignChainClient({
     return { handled: false, utxo: null };
   }
 
-  /**
-   * Look up UTXOs locked at an HTLC deposit address matching `expectedAmountSats`
-   * (exact match) or at least `minAmountSats`, annotated with confirmation depth
-   * and tip lock clock (MTP). Uses direct `txid:vout` lookup first when known
-   * so dust-flooded or capped address UTXO endpoints cannot hide the lock.
-   * Anyone can send coins of the same amount to the address, and each of them is locked on the same terms: the
-   * lock is the first one that `isGood` accepts, also when only the address history has it. `isGood` in the
-   * result says whether there is one.
-   */
   async function watchHtlcLock({
     address,
     expectedAmountSats,
@@ -2408,13 +2944,12 @@ export function createForeignChainClient({
           funded: Boolean(direct.utxo),
           utxo: direct.utxo,
           utxos: direct.utxo ? [direct.utxo] : [],
-          isGood: Boolean(direct.utxo), // the caller named this one
+          isGood: Boolean(direct.utxo),
           tipHeight,
           medianTimePast,
         };
       }
       if (direct.gone && exactSats !== null) {
-        // The saved txid is not on the chain, but the lock can be: see `watchHtlcSpend`.
         targetTxid = null;
         targetVout = null;
       }
@@ -2474,7 +3009,7 @@ export function createForeignChainClient({
   }
 
   function isNotFoundForeignError(err) {
-    return /\b404\b|not found/i.test(String(err?.message ?? ''));
+    return err?.status === 404 || /\b404\b|not found/i.test(String(err?.message ?? ''));
   }
 
   async function verifyEsploraOutpointMatchesLock({
@@ -2505,8 +3040,6 @@ export function createForeignChainClient({
       firstErr = err;
     }
 
-    // Fallback: fetch consensus raw transaction hex (supported by Esplora servers
-    // that expose `/tx/:id/hex` even without JSON `/tx/:id`).
     try {
       const rawHex = await getRawTxHex(cleanTxid);
       if (typeof rawHex === 'string' && rawHex.length >= 20 && rawHex.length % 2 === 0 && /^[0-9a-fA-F]+$/.test(rawHex)) {
@@ -2534,16 +3067,6 @@ export function createForeignChainClient({
     return false;
   }
 
-  /**
-   * Check whether a funded HTLC outpoint has been spent; if spent and
-   * `expectedHashLockHex` is provided, attempt to extract the revealed 32-byte preimage.
-   * When `address` and/or `expectedAmountSats` are supplied, verifies that `txid:vout`
-   * actually locks to that HTLC script and value before reporting a spend.
-   *
-   * Returns `spendTxRead: true` only when raw spending transaction bytes were
-   * fetched and parsed cleanly (or when no preimage lookup was requested).
-   * `theirRefundTimeUnix`: for a lock of the other side, see `isTheirRefund`.
-   */
   async function watchOutpointSpend({
     txid,
     vout = 0,
@@ -2553,12 +3076,12 @@ export function createForeignChainClient({
     theirRefundTimeUnix,
   }) {
     if (typeof txid !== 'string' || !HEX_32_RE.test(txid)) {
-      return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+      return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
     }
     const cleanTxid = txid.toLowerCase();
     const voutNum = Number(vout);
     if (!Number.isInteger(voutNum) || voutNum < 0) {
-      return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+      return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
     }
 
     let expectedScriptHex = null;
@@ -2566,7 +3089,7 @@ export function createForeignChainClient({
       try {
         expectedScriptHex = bytesToHex(decodeDestinationScript(address.trim(), info.descriptor)).toLowerCase();
       } catch {
-        return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+        return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
       }
     }
     const exactSats =
@@ -2576,6 +3099,7 @@ export function createForeignChainClient({
 
     let spent = false;
     let confirmed = false;
+    let confirmations = 0;
     let spendTxid = null;
 
     if (mode === 'esplora') {
@@ -2586,7 +3110,7 @@ export function createForeignChainClient({
       const data = await readResponseJson(res);
       spent = Boolean(data?.spent);
       if (!spent) {
-        return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+        return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
       }
       if (expectedScriptHex !== null || exactSats !== null) {
         const matched = await verifyEsploraOutpointMatchesLock({
@@ -2597,18 +3121,25 @@ export function createForeignChainClient({
           exactSats,
         });
         if (!matched) {
-          return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+          return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
         }
       }
       spendTxid = typeof data?.txid === 'string' ? data.txid.toLowerCase() : null;
       if (typeof data?.status?.confirmed === 'boolean') {
         confirmed = data.status.confirmed;
+        if (confirmed && Number(data?.status?.block_height) > 0) {
+          try {
+            const tip = await getTipInfo();
+            confirmations = Math.max(1, tip.height - Number(data.status.block_height) + 1);
+          } catch {
+            confirmations = 1;
+          }
+        }
       } else if (spent && spendTxid) {
         try {
-          const stx = await getTx(spendTxid);
-          if (typeof stx?.status?.confirmed === 'boolean') {
-            confirmed = stx.status.confirmed;
-          }
+          const conf = await getTxConfirmations(spendTxid);
+          confirmed = conf.confirmed;
+          confirmations = conf.confirmations;
         } catch {
           confirmed = false;
         }
@@ -2617,26 +3148,26 @@ export function createForeignChainClient({
       const tx = await getTx(cleanTxid, { withSpenders: true });
       const out = tx?.outputs?.[voutNum] ?? tx?.vout?.[voutNum];
       if (!out || typeof out !== 'object') {
-        return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+        return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
       }
       if (expectedScriptHex !== null) {
-        if (mode === 'chronik') {
-          const outScript = typeof out.outputScript === 'string' ? out.outputScript.trim().toLowerCase() : '';
-          if (outScript !== expectedScriptHex) {
-            return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
-          }
-        } else {
+        if (mode === 'blockbook') {
           const outScript = typeof out.hex === 'string' ? out.hex.trim().toLowerCase() : '';
           const addrs = Array.isArray(out.addresses) ? out.addresses : [];
           if (outScript ? outScript !== expectedScriptHex : !addrs.includes(address.trim())) {
-            return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+            return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
+          }
+        } else {
+          const outScript = typeof out.outputScript === 'string' ? out.outputScript.trim().toLowerCase() : '';
+          if (outScript !== expectedScriptHex) {
+            return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
           }
         }
       }
       if (exactSats !== null) {
         const val = toBigIntSats(out.sats ?? out.value ?? 0, 'output.value');
         if (val !== exactSats) {
-          return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
+          return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
         }
       }
       if (out?.spentBy?.txid) {
@@ -2650,7 +3181,9 @@ export function createForeignChainClient({
       }
       if (spent && spendTxid) {
         try {
-          confirmed = (await txState(spendTxid)) === 'mined';
+          const conf = await getTxConfirmations(spendTxid);
+          confirmed = conf.confirmed;
+          confirmations = conf.confirmations;
         } catch {
           confirmed = false;
         }
@@ -2670,7 +3203,6 @@ export function createForeignChainClient({
           rawHex.length % 2 === 0 &&
           /^[0-9a-fA-F]+$/.test(rawHex)
         ) {
-          // The lock time is in the last 4 bytes.
           const lockTime = Number(`0x${bytesToHex(hexToBytes(rawHex.slice(-8)).reverse())}`);
           preimageHex = isTheirRefund(lockTime, theirRefundTimeUnix)
             ? null
@@ -2698,6 +3230,7 @@ export function createForeignChainClient({
     return {
       spent,
       confirmed,
+      confirmations,
       spendTxid,
       preimageHex,
       spendTxRead,
@@ -2708,13 +3241,38 @@ export function createForeignChainClient({
   }
 
   /**
-   * `watchOutpointSpend` for our lock, wherever it is. The saved txid may not exist on the chain:
-   * whoever mines a transaction can give it another txid (the other valid form of a signature),
-   * and after a reorg the same lock can come back in another transaction. Then every coin of this
-   * amount at the lock address is looked at. For our own lock, a spend that shows the secret comes
-   * first. The other side (`theirRefundTimeUnix`) can have several locks of one amount, and each
-   * coin that is still there is for the user: there an unspent one comes first.
+   * Find the transaction that spent funding coin `txid:vout` (whatever its txid
+   * is — survives Dogecoin / legacy txid malleability) and locate the output
+   * paying `expectedLockAddress`.
    */
+  async function findCoinSpend({ txid, vout = 0, expectedLockAddress = null, expectedAmountAtoms = null }) {
+    const spend = await watchOutpointSpend({ txid, vout });
+    if (!spend.spent || !spend.spendTxid) {
+      return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, lockVout: 0 };
+    }
+    let lockVout = 0;
+    if (expectedLockAddress) {
+      try {
+        const expectedScript = bytesToHex(decodeDestinationScript(expectedLockAddress, info.descriptor)).toLowerCase();
+        const expectedVal = expectedAmountAtoms !== null && expectedAmountAtoms !== undefined ? BigInt(expectedAmountAtoms) : null;
+        const { tx } = await readTx(spend.spendTxid);
+        const idx = tx.outputs.findIndex(
+          (o) => bytesToHex(o.scriptPubKey).toLowerCase() === expectedScript && (expectedVal === null || o.value === expectedVal),
+        );
+        if (idx >= 0) lockVout = idx;
+      } catch {
+        // fall back to vout 0 if raw tx temporarily unavailable
+      }
+    }
+    return {
+      spent: true,
+      confirmed: Boolean(spend.confirmed),
+      confirmations: Number(spend.confirmations ?? 0),
+      spendTxid: spend.spendTxid,
+      lockVout,
+    };
+  }
+
   async function watchHtlcSpend(lock) {
     const { txid, address, expectedAmountSats } = lock;
     const canSearch = Boolean(address) && expectedAmountSats !== undefined && expectedAmountSats !== null;
@@ -2722,7 +3280,6 @@ export function createForeignChainClient({
     if (typeof txid === 'string' && HEX_32_RE.test(txid)) {
       try {
         const named = await watchOutpointSpend(lock);
-        // An Esplora server says "not spent" for a transaction that it does not know.
         if (!named.spent && mode === 'esplora') await getTx(txid);
         return named;
       } catch (err) {
@@ -2744,16 +3301,10 @@ export function createForeignChainClient({
       else unread = spend;
     }
     return (
-      unread ?? unspent ?? claimed ?? refunded ?? { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false }
+      unread ?? unspent ?? claimed ?? refunded ?? { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false }
     );
   }
 
-  /**
-   * Read the wallet's own fee rate estimate (sat/vB) from the foreign-chain
-   * endpoint, clamped to `[minFeeRateSatPerVbyte, maxFeeRateSatPerVbyte]`.
-   * Falls back to `info.defaultFeeRateSatPerVbyte` if the endpoint does not
-   * expose fee estimates. `isUrgent`: what the endpoint says, also above that (see `feeNow`).
-   */
   async function getFeeRate({ isUrgent = false } = {}) {
     if (mode === 'esplora') {
       try {
@@ -2793,6 +3344,7 @@ export function createForeignChainClient({
     broadcastTx,
     getTx,
     getRawTxHex,
+    getTxConfirmations,
     blocksUntilSpendable,
     txState,
     confirmationsOf,
@@ -2801,5 +3353,258 @@ export function createForeignChainClient({
     watchHtlcLock,
     watchOutpointSpend,
     watchHtlcSpend,
+    findCoinSpend,
+  };
+}
+
+/**
+ * Multi-server foreign-chain client (owner decision 3):
+ * When at least two independent public servers are configured for a chain,
+ * queries at least two unrelated servers and requires them to agree before
+ * acting on any read (lock inspection, spend check, tip clock).
+ *
+ * When servers disagree or fewer than two answer, throws `ServerQuorumError`
+ * (`code: 'server_quorum_wait'`) so Vase waits, tells the user clearly, and
+ * retries automatically — refusing nobody for good.
+ *
+ * Broadcasts fan out to every configured server and succeed as soon as any
+ * server accepts the transaction.
+ */
+export function createQuorumForeignChainClient({
+  chain,
+  network = 'mainnet',
+  endpoints,
+  fetchImpl = (...args) => globalThis.fetch(...args),
+  createSingleClient = createForeignChainClient,
+} = {}) {
+  const urls = Array.isArray(endpoints)
+    ? endpoints.filter((u) => typeof u === 'string' && u.trim())
+    : typeof endpoints === 'string' && endpoints.trim()
+      ? [endpoints.trim()]
+      : foreignEndpoints(endpoints, chain, network);
+
+  if (urls.length === 0) {
+    throw new Error(`No endpoints configured for ${chain}/${network}.`);
+  }
+  if (urls.length === 1) {
+    return createSingleClient({ chain, network, endpoint: urls[0], fetchImpl });
+  }
+
+  const clients = urls.map((url) => createSingleClient({ chain, network, endpoint: url, fetchImpl }));
+  const required = 2;
+
+  async function queryAll(fn) {
+    const settled = await Promise.allSettled(clients.map((client) => fn(client)));
+    const ok = [];
+    const failed = [];
+    settled.forEach((s, idx) => {
+      if (s.status === 'fulfilled') ok.push({ url: urls[idx], value: s.value });
+      else failed.push({ url: urls[idx], reason: s.reason?.message ?? String(s.reason) });
+    });
+    if (ok.length < required) {
+      const detail = failed.map((f) => `${new URL(f.url).hostname}: ${f.reason}`).join('; ');
+      throw new ServerQuorumError(chain, `only ${ok.length} of ${required} required servers answered (${detail || 'server silent'})`);
+    }
+    return ok;
+  }
+
+  async function getTipInfo() {
+    const ok = await queryAll((c) => c.getTipInfo());
+    const heights = ok.map((r) => Number(r.value?.height ?? 0));
+    const spread = Math.max(...heights) - Math.min(...heights);
+    if (spread > 2) {
+      throw new ServerQuorumError(chain, `servers disagree on tip height (${heights.join(' vs ')})`);
+    }
+    const mtps = ok.map((r) => Number(r.value?.medianTimePast ?? 0)).filter((t) => t > 0);
+    return {
+      height: Math.min(...heights),
+      // Worse clock for the user's reveal deadline is the LATER MTP across agreeing servers.
+      medianTimePast: mtps.length > 0 ? Math.max(...mtps) : 0,
+      minMedianTimePast: mtps.length > 0 ? Math.min(...mtps) : 0,
+    };
+  }
+
+  async function watchHtlcLock(args) {
+    const ok = await queryAll((c) => c.watchHtlcLock(args));
+    const fundedFlags = ok.map((r) => Boolean(r.value?.funded));
+    const fundedTrue = ok.filter((r) => r.value?.funded && r.value?.utxo);
+    const fundedFalse = ok.filter((r) => !r.value?.funded);
+
+    if (fundedFalse.length >= required) {
+      const heights = fundedFalse.map((r) => Number(r.value?.tipHeight ?? 0));
+      const mtps = fundedFalse.map((r) => Number(r.value?.medianTimePast ?? 0));
+      return {
+        funded: false,
+        utxo: null,
+        utxos: [],
+        isGood: false,
+        tipHeight: Math.min(...heights),
+        medianTimePast: Math.max(...mtps),
+      };
+    }
+
+    // Group agreeing funded servers by outpoint `txid:vout:valueSats`.
+    const byOutpoint = new Map();
+    for (const r of fundedTrue) {
+      const u = r.value.utxo;
+      const key = `${u.txid}:${u.vout}:${u.valueSats}`;
+      const list = byOutpoint.get(key) ?? [];
+      list.push(r.value);
+      byOutpoint.set(key, list);
+    }
+    const agreed = [...byOutpoint.values()].find((group) => group.length >= required);
+    if (!agreed) {
+      throw new ServerQuorumError(
+        chain,
+        fundedFlags.some(Boolean) && fundedFlags.some((f) => !f)
+          ? 'servers disagree on whether the lock exists'
+          : 'servers disagree on lock outpoint or amount',
+      );
+    }
+    const first = agreed[0];
+    const minConf = Math.min(...agreed.map((g) => Number(g.utxo?.confirmations ?? 0)));
+    const allConfirmed = agreed.every((g) => Boolean(g.utxo?.confirmed));
+    const utxo = {
+      ...first.utxo,
+      confirmed: allConfirmed,
+      confirmations: minConf,
+    };
+    return {
+      funded: true,
+      utxo,
+      utxos: [utxo],
+      isGood: agreed.every((g) => Boolean(g.isGood)),
+      tipHeight: Math.min(...agreed.map((g) => Number(g.tipHeight ?? 0))),
+      medianTimePast: Math.max(...agreed.map((g) => Number(g.medianTimePast ?? 0))),
+    };
+  }
+
+  async function watchOutpointSpend(args) {
+    const ok = await queryAll((c) => c.watchOutpointSpend(args));
+    // If ANY server sees a valid preimage matching expectedHashLockHex, that preimage
+    // is self-verifying (SHA-256(S) == H)! Never let a lagging server hide a public secret.
+    const withSecret = ok.find((r) => r.value?.preimageHex);
+    if (withSecret) {
+      const confirming = ok.filter((r) => r.value?.spent && r.value?.spendTxid === withSecret.value.spendTxid);
+      return {
+        ...withSecret.value,
+        confirmed: confirming.length >= required && confirming.every((r) => r.value.confirmed),
+        confirmations: confirming.length >= required ? Math.min(...confirming.map((r) => Number(r.value.confirmations ?? 0))) : 0,
+      };
+    }
+
+    const unspent = ok.filter((r) => !r.value?.spent);
+    if (unspent.length >= required) return unspent[0].value;
+
+    const bySpend = new Map();
+    for (const r of ok.filter((x) => x.value?.spent)) {
+      const key = String(r.value.spendTxid ?? 'spent');
+      const group = bySpend.get(key) ?? [];
+      group.push(r.value);
+      bySpend.set(key, group);
+    }
+    const agreed = [...bySpend.values()].find((g) => g.length >= required);
+    if (!agreed) {
+      throw new ServerQuorumError(chain, 'servers disagree on whether the output is spent');
+    }
+    return {
+      ...agreed[0],
+      confirmed: agreed.every((g) => Boolean(g.confirmed)),
+      confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
+      spendTxRead: agreed.every((g) => Boolean(g.spendTxRead)),
+    };
+  }
+
+  async function findCoinSpend(args) {
+    const ok = await queryAll((c) => c.findCoinSpend(args));
+    const unspent = ok.filter((r) => !r.value?.spent);
+    if (unspent.length >= required) return unspent[0].value;
+    const bySpend = new Map();
+    for (const r of ok.filter((x) => x.value?.spent)) {
+      const key = `${r.value.spendTxid}:${r.value.lockVout}`;
+      const group = bySpend.get(key) ?? [];
+      group.push(r.value);
+      bySpend.set(key, group);
+    }
+    const agreed = [...bySpend.values()].find((g) => g.length >= required);
+    if (!agreed) {
+      throw new ServerQuorumError(chain, 'servers disagree on the spend of the lock funding coin');
+    }
+    return {
+      ...agreed[0],
+      confirmed: agreed.every((g) => Boolean(g.confirmed)),
+      confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
+    };
+  }
+
+  async function getTxConfirmations(txid) {
+    const ok = await queryAll((c) => c.getTxConfirmations(txid));
+    const known = ok.filter((r) => r.value?.known);
+    if (known.length === 0) return { known: false, confirmed: false, confirmations: 0 };
+    if (known.length < required) {
+      return { known: true, confirmed: false, confirmations: 0 };
+    }
+    return {
+      known: true,
+      confirmed: known.every((r) => Boolean(r.value.confirmed)),
+      confirmations: Math.min(...known.map((r) => Number(r.value.confirmations ?? 0))),
+    };
+  }
+
+  async function broadcastTx(rawTxHex, opts) {
+    const settled = await Promise.allSettled(clients.map((c) => c.broadcastTx(rawTxHex, opts)));
+    const firstOk = settled.find((s) => s.status === 'fulfilled');
+    if (firstOk) return firstOk.value;
+    const reasons = settled.map((s) => s.reason);
+    const alreadyKnown = reasons.find((r) => /already in block|already in mempool|already-in-mempool|already-known|already known/i.test(String(r?.message ?? r)));
+    if (alreadyKnown) throw alreadyKnown;
+    const nodeRefusal = reasons.find((r) => Number(r?.status ?? 0) >= 400 && Number(r?.status ?? 0) < 500 && Number(r?.status) !== 408 && Number(r?.status) !== 429);
+    if (nodeRefusal) throw nodeRefusal;
+    throw new ServerQuorumError(chain, reasons.map((r) => r?.message ?? String(r)).join('; '));
+  }
+
+  async function getFundingUtxos(address, amountSats) {
+    const ok = await queryAll((c) => c.getFundingUtxos(address, amountSats));
+    // Intersect UTXOs confirmed by >= 2 independent servers so a lying server cannot inject fake funding coins.
+    const counts = new Map();
+    const byKey = new Map();
+    for (const r of ok) {
+      for (const u of r.value ?? []) {
+        const key = `${u.txid}:${u.vout}:${u.valueSats}`;
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+        if (!byKey.has(key)) byKey.set(key, u);
+      }
+    }
+    const agreed = [...counts.entries()].filter(([, n]) => n >= required).map(([k]) => byKey.get(k));
+    if (agreed.length === 0 && ok.some((r) => (r.value?.length ?? 0) > 0)) {
+      throw new ServerQuorumError(chain, 'servers disagree on spendable funding coins');
+    }
+    return agreed;
+  }
+
+  return {
+    ...clients[0],
+    endpoints: urls,
+    isQuorum: true,
+    getTipInfo,
+    watchHtlcLock,
+    watchOutpointSpend,
+    watchHtlcSpend: async (lock) => watchOutpointSpend(lock),
+    findCoinSpend,
+    getTxConfirmations,
+    broadcastTx,
+    getFundingUtxos,
+    blocksUntilSpendable: async (txid, confirmations) => {
+      const ok = await queryAll((c) => c.blocksUntilSpendable(txid, confirmations));
+      return Math.max(...ok.map((r) => Number(r.value ?? 0)));
+    },
+    withToken: async (utxo) => {
+      if (chain !== 'bitcoincash') return utxo;
+      for (const c of clients) {
+        const res = await c.withToken(utxo).catch(() => null);
+        if (res?.hasToken) return res;
+      }
+      return utxo;
+    },
   };
 }

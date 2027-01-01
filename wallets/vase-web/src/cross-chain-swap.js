@@ -1,10 +1,13 @@
-// Headless UTXO cross-chain swap helper.
+// Cross-chain UTXO swap key derivation and storage helpers.
 //
-// Runs behind the scenes for XPI <-> BCH/BTC/XEC/DOGE HTLC swaps. It adds no
-// multichain balances or tabs to Vase. Every secret and key is derived from the
-// 32-byte Lotus wallet seed, domain-separated per (chain, swapId), so an
-// in-flight swap can be rebuilt from the Lotus Recovery Code alone. The ledger
-// only stores non-secret swap metadata (secrets are re-derived on demand).
+// New swaps (v2 parcels) live in `swap-parcel.js`: one hash H = one swap = one
+// lock, secrets generated randomly on this device from an unused list, and
+// fixed-fee transactions pre-signed at lock time.
+//
+// Deterministic `deriveForeignSwapKey` derives the wallet's own payout and
+// lock keys from the 32-byte Lotus seed (keeping `lotus_getMultiChainAccounts`
+// addresses unchanged). `deriveSwapSecret` is retained ONLY for finishing
+// pre-update legacy swap records in `swap-legacy.js`.
 
 import { hmac } from '@noble/hashes/hmac';
 import { ripemd160 } from '@noble/hashes/ripemd160';
@@ -31,20 +34,27 @@ import {
   privateKeyFromSecretBytes,
   publicFromPrivate,
 } from '@givelotus/nakamoto';
+import {
+  SWAP_LEDGER_STORAGE_KEY,
+  findParcel,
+  isV2Parcel,
+  mergeParcelPair,
+  readAllSwapEntries,
+  stripSecretFields,
+} from './swap-parcel.js';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
-import { hasOwnLock, isOwnLockOpen, isSameLock, withLocksOf, withOpenClaims } from './swap-locks.js';
 
+export { SWAP_LEDGER_STORAGE_KEY };
 export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
-export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
-export const SWAP_STATES = Object.freeze([
-  'created',
-  'initiator_locked',
-  'responder_locked',
-  'counterparty_claimed',
-  'claimed',
-  'refunded',
-  'failed',
-]);
+
+/** Dogecoin Core regtest (`CRegTestParams` in chainparams.cpp) uses P2PKH version 111 (`0x6f`), NOT testnet's 113 (`0x71`). */
+export const DOGE_REGTEST = Object.freeze({
+  ...DOGE_TESTNET,
+  network: 'regtest',
+  pubkeyHashVersion: 111,
+  scriptHashVersion: 196,
+  wifVersion: 239,
+});
 
 export const SWAP_CHAINS = Object.freeze({
   lotus: Object.freeze({
@@ -69,19 +79,25 @@ export const SWAP_CHAINS = Object.freeze({
   }),
   dogecoin: Object.freeze({
     descriptor: DOGE_MAINNET,
-    descriptors: Object.freeze({ mainnet: DOGE_MAINNET, testnet: DOGE_TESTNET, regtest: DOGE_TESTNET }),
+    descriptors: Object.freeze({ mainnet: DOGE_MAINNET, testnet: DOGE_TESTNET, regtest: DOGE_REGTEST }),
     encoding: 'base58check',
   }),
 });
 
 const enc = new TextEncoder();
 export const SWAP_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-/** Until Vase 2.8 a site could also pick an id with `.` or `:`. Its swaps still need their claim or refund. */
+/** Pre-update Vase <= 2.8 allowed `.` and `:` in swapId. */
 const KNOWN_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
-// secp256k1 group order
 const CURVE_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+
+function defaultStorage() {
+  try {
+    return globalThis.localStorage ?? null;
+  } catch {
+    return null;
+  }
+}
 
 function assertSeed(seed) {
   if (!(seed instanceof Uint8Array) || seed.byteLength !== 32) {
@@ -118,7 +134,11 @@ export function generateSwapId() {
   return `swap_${toHex(randomBytes(16))}`;
 }
 
-/** SHA-256 hash-lock secret for a swap; the same (seed, swapId) always yields the same secret. */
+/**
+ * Legacy deterministic SHA-256 secret derivation. Retained ONLY for finishing
+ * pre-update legacy swap records; new swaps draw random one-time secrets from
+ * the device-local unused list in `swap-parcel.js`.
+ */
 export function deriveSwapSecret(seed, swapId) {
   assertSeed(seed);
   assertSwapId(swapId);
@@ -127,10 +147,9 @@ export function deriveSwapSecret(seed, swapId) {
 }
 
 /**
- * Deterministic foreign-chain HTLC key for (chain, swapId, network). Returns the
- * secret key bytes for claim/refund signing, the compressed pubkey, its 32-byte
- * x-only pubkey (for Lotus BIP-340), its hash160 and, where the chain has a
- * P2PKH form, the refund/claim address encoded for `network`.
+ * Deterministic foreign-chain key for `(chain, keyId, network)`.
+ * Used for `lotus_getMultiChainAccounts` (`keyId = 'default-account'`) and
+ * wallet-owned payout/lock addresses.
  */
 export function deriveForeignSwapKey(seed, chain, swapId, network = 'mainnet') {
   assertSeed(seed);
@@ -175,252 +194,190 @@ export function deriveForeignSwapKey(seed, chain, swapId, network = 'mainnet') {
   };
 }
 
-/**
- * Refund timelocks must be Unix timestamps (>= 500_000_000) leaving the
- * initiator (T_A) at least 4h (or `options.minMarginSeconds`) after the
- * responder (T_B). Delegates directly to the SDK rule.
- */
 export function assertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix, options = {}) {
   sdkAssertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix, options);
   return true;
 }
 
-// ---------------------------------------------------------------------------
-// Persistent ledger
-// ---------------------------------------------------------------------------
+/** Whether a stored swap entry (v2 parcel or legacy record) still has open coins to watch. */
+export function isSwapOpen(swap) {
+  if (!swap || typeof swap !== 'object') return false;
+  if (isV2Parcel(swap)) return !swap.settledAtMs;
+  if (swap.legacySettledDeep === true) return false;
+  if (swap.state === 'failed' || swap.state === 'created') return false;
+  return Boolean(swap.lockTxid || swap.lockId || swap.lotusHtlcRoot || swap.htlcAddress || swap.redeemScriptHex || swap.counterparty);
+}
 
-function defaultStorage() {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
+/** Return the stored swap record or v2 parcel for `idOrHash`, or null if unknown. */
+export function getSwapRecord(idOrHash, { storage = defaultStorage() } = {}) {
+  if (typeof idOrHash !== 'string' || !idOrHash) return null;
+  const entries = readAllSwapEntries({ storage });
+  if (Object.hasOwn(entries, idOrHash)) return stripSecretFields(entries[idOrHash]);
+  const parcel = findParcel({ hashLockHex: idOrHash, swapId: idOrHash }, { storage });
+  if (parcel) return parcel;
+  for (const rec of Object.values(entries)) {
+    if (rec && typeof rec === 'object' && rec.swapId === idOrHash) return stripSecretFields(rec);
   }
+  return null;
 }
 
-/** The lock script of Vase until 2.8: that of the SDK without its check of the size of the secret. */
-const EARLIER_LOCK_RE = /^63a820[0-9a-f]{64}8821(0[23][0-9a-f]{64})ac67(?:5[1-9a-f]|60|0[1-5](?:[0-9a-f]{2}){1,5})b17521(0[23][0-9a-f]{64})ac68$/;
-
-/** Vase until 2.8 saved the script of its lock, and not the keys in it. Without them no refund can be made. */
-function withLockKeys(swap) {
-  const keys = swap?.recipientPubkeyHex ? null : EARLIER_LOCK_RE.exec(swap?.redeemScriptHex);
-  return keys ? { ...swap, lockChain: swap.foreignChain, recipientPubkeyHex: keys[1], senderPubkeyHex: keys[2] } : swap;
-}
-
-/** The swaps whose last update a full browser storage refused. Vase works with them for as long as it is open. */
-const unsavedSwaps = new WeakMap();
-
-function readLedger(storage) {
-  if (!storage) return {};
-  let ledger = {};
-  try {
-    const parsed = JSON.parse(storage.getItem(SWAP_LEDGER_STORAGE_KEY) ?? '{}');
-    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-      ledger = Object.fromEntries(Object.entries(parsed).map(([swapId, swap]) => [swapId, withLockKeys(swap)]));
-    }
-  } catch {
-    // nothing that can be read
-  }
-  for (const [swapId, unsaved] of unsavedSwaps.get(storage) ?? []) {
-    const saved = ledger[swapId]; // another window can have saved it since
-    ledger[swapId] = saved?.updatedAtMs > unsaved.updatedAtMs ? withLocksOf(saved, unsaved) : unsaved;
-  }
-  return ledger;
-}
-
-function writeLedger(storage, ledger) {
-  storage?.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
-  if (storage) unsavedSwaps.delete(storage);
-  notifyWalletStateDirty();
-}
-
-/** `writeLedger`, for a swap that must go on when the browser storage is full: it is kept while Vase is open. */
-function writeLedgerOrKeep(storage, ledger, swapId) {
-  try {
-    writeLedger(storage, ledger);
-  } catch (err) {
-    unsavedSwaps.set(storage, new Map(unsavedSwaps.get(storage)).set(swapId, ledger[swapId]));
-    notifyWalletStateDirty();
-    throw err;
-  }
-}
-
-const FORBIDDEN_SWAP_KEYS = new Set([
-  'preimage',
-  'preimageHex',
-  'secret',
-  'secretKey',
-  'privateKey',
-  '__proto__',
-  'constructor',
-  'prototype',
-]);
-
-function stripSecretSwapFields(swap) {
-  const clean = {};
-  for (const [k, v] of Object.entries(swap)) {
-    if (FORBIDDEN_SWAP_KEYS.has(k) || v === undefined) continue;
-    clean[k] = v;
-  }
-  return clean;
-}
-
-/** Allocate a fresh random swap ID guaranteed not to collide with any recorded swap. */
-export function allocateSwapId({ storage = defaultStorage() } = {}) {
-  const ledger = readLedger(storage);
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    const candidate = generateSwapId();
-    if (!Object.hasOwn(ledger, candidate)) {
-      return candidate;
-    }
-  }
-  throw new Error('Failed to allocate a unique swap ID.');
-}
-
-/** Return the stored ledger record for `swapId`, or `null` if unknown. */
-export function getSwapRecord(swapId, { storage = defaultStorage() } = {}) {
-  if (typeof swapId !== 'string' || !swapId) return null;
-  const ledger = readLedger(storage);
-  return Object.hasOwn(ledger, swapId) ? { ...ledger[swapId] } : null;
-}
-
-/** Whether `swapId` has already been recorded in the swap ledger (in any state). */
-export function hasSwapRecord(swapId, { storage = defaultStorage() } = {}) {
-  return getSwapRecord(swapId, { storage }) !== null;
-}
-
-/**
- * The id under which Vase knows the swap that a site asks about: `swapId`, or that of the swap with this hash or
- * lock. The site can have forgotten the id of the wallet, for example in another browser, and send its own.
- */
-export function knownSwapId(swapId, { hashLockHex, lockId, role }, { storage = defaultStorage() } = {}) {
-  if (hasSwapRecord(swapId, { storage })) return swapId;
-  const txid = /^[0-9a-f]{64}/i.exec(lockId)?.[0].toLowerCase();
-  const found = listAllSwaps({ storage }).filter((swap) =>
-    (!role || (swap.role ?? role) === role) && ((hashLockHex && swap.hashLockHex === hashLockHex) || (txid && swap.lockTxid === txid)));
-  return (found.find(hasOwnLock) ?? found[0])?.swapId ?? swapId;
-}
-
-/** Persist a pending swap (non-secret metadata only) and mark wallet state dirty for cloud sync. */
-export function savePendingSwap(swap, { storage = defaultStorage(), now = Date.now, keepUnsaved = false } = {}) {
-  if (!swap || typeof swap !== 'object') throw new TypeError('swap record required');
-  assertSwapId(swap.swapId);
-  assertChain(swap.foreignChain);
-  if (Number.isSafeInteger(swap.initiatorRefundUnix) && Number.isSafeInteger(swap.responderRefundUnix)) {
-    assertSafeSwapTimelocks(swap.initiatorRefundUnix, swap.responderRefundUnix);
-  }
-  const state = swap.state ?? 'created';
-  if (!SWAP_STATES.includes(state)) throw new TypeError(`Unknown swap state: ${state}`);
-  const ledger = readLedger(storage);
-  const existing = ledger[swap.swapId];
-  // A page can ask two things under one id. The claim or refund of a lock that Vase did not know is no
-  // swap to watch: it never takes the place of one that has coins of the user in a lock.
-  if (existing?.lockTxid && !swap.lockTxid) return { ...existing };
-  const record = {
-    ...stripSecretSwapFields(swap),
-    state,
-    createdAtMs: existing?.createdAtMs ?? now(),
-    updatedAtMs: now(),
-  };
-  ledger[swap.swapId] = record;
-  if (keepUnsaved) writeLedgerOrKeep(storage, ledger, swap.swapId);
-  else writeLedger(storage, ledger);
-  return { ...record };
+export function hasSwapRecord(idOrHash, { storage = defaultStorage() } = {}) {
+  return getSwapRecord(idOrHash, { storage }) !== null;
 }
 
 export function listAllSwaps({ storage = defaultStorage() } = {}) {
-  return Object.values(readLedger(storage))
-    .filter((s) => s && typeof s === 'object' && typeof s.swapId === 'string')
+  return Object.values(readAllSwapEntries({ storage }))
+    .filter((s) => s && typeof s === 'object' && (isV2Parcel(s) || typeof s.swapId === 'string'))
+    .map(stripSecretFields)
     .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
 }
 
 export function listPendingSwaps({ storage = defaultStorage() } = {}) {
-  return listAllSwaps({ storage })
-    .filter((s) => isOwnLockOpen(s) || (s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed'));
+  return listAllSwaps({ storage }).filter((s) => {
+    if (isV2Parcel(s)) return !s.settledAtMs;
+    if (s.legacySettledDeep === true) return false;
+    return s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed';
+  });
 }
 
-export function updateSwapState(swapId, state, patch = {}, { storage = defaultStorage(), now = Date.now } = {}) {
-  if (!SWAP_STATES.includes(state)) throw new TypeError(`Unknown swap state: ${state}`);
-  const ledger = readLedger(storage);
-  const existing = ledger[swapId];
-  if (!existing) return null;
-  const record = withOpenClaims({ ...existing, ...stripSecretSwapFields(patch), swapId, state, updatedAtMs: now() });
-  // We have the coins of the other side. That says nothing about our own lock: see `isOwnLockOpen`.
-  if (record.state === 'claimed' && existing.state !== 'claimed') record.ownLockLeft = hasOwnLock(record) && !record.ourLockTaken;
-  ledger[swapId] = record;
-  writeLedgerOrKeep(storage, ledger, swapId);
-  return { ...record };
-}
-
-export function removePendingSwap(swapId, { storage = defaultStorage() } = {}) {
-  const ledger = readLedger(storage);
-  if (!Object.hasOwn(ledger, swapId)) return false;
-  delete ledger[swapId];
-  writeLedger(storage, ledger);
+export function removePendingSwap(idOrHash, { storage = defaultStorage() } = {}) {
+  if (!storage || typeof idOrHash !== 'string') return false;
+  const entries = readAllSwapEntries({ storage });
+  let keyToRemove = Object.hasOwn(entries, idOrHash) ? idOrHash : null;
+  if (!keyToRemove) {
+    for (const [k, rec] of Object.entries(entries)) {
+      if (rec?.swapId === idOrHash || rec?.hashLockHex === idOrHash.toLowerCase()) {
+        keyToRemove = k;
+        break;
+      }
+    }
+  }
+  if (!keyToRemove) return false;
+  delete entries[keyToRemove];
+  const plain = {};
+  for (const [k, v] of Object.entries(entries)) plain[k] = v;
+  storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
+  notifyWalletStateDirty();
   return true;
 }
 
 /**
- * Merge swap records restored from encrypted cloud state (`StateCiphertext`) or
- * device pairing. A copy never overwrites a newer local update, whichever wallet
- * was just opened: a copy from before a lock would make Vase forget the lock. The locks of
- * the other side are never forgotten, whichever copy is newer: each device can know another one.
- * Strips any secret fields defensively.
+ * Legacy pre-update record writer kept ONLY for testing/migrating pre-update
+ * records; new swaps exclusively use v2 parcels in `swap-parcel.js`.
+ */
+export function savePendingSwap(record, { storage = defaultStorage() } = {}) {
+  if (!record || typeof record !== 'object' || typeof record.swapId !== 'string') {
+    throw new TypeError('Legacy swap record requires swapId.');
+  }
+  assertSwapId(record.swapId);
+  if (record.initiatorRefundUnix !== undefined && record.responderRefundUnix !== undefined) {
+    assertSafeSwapTimelocks(record.initiatorRefundUnix, record.responderRefundUnix);
+  }
+  const clean = stripSecretFields(record);
+  const nowMs = Date.now();
+  const entries = readAllSwapEntries({ storage });
+  const existing = entries[clean.swapId];
+  // Never overwrite an already-locked legacy record with a record that has no lock.
+  if (existing && (existing.lockTxid || existing.lockId) && !clean.lockTxid && !clean.lockId) {
+    return stripSecretFields(existing);
+  }
+  const next = {
+    ...(existing ?? {}),
+    ...clean,
+    createdAtMs: existing?.createdAtMs ?? (Number(clean.createdAtMs) || nowMs),
+    updatedAtMs: nowMs,
+  };
+  if (storage) {
+    entries[clean.swapId] = next;
+    const plain = {};
+    for (const [k, v] of Object.entries(entries)) plain[k] = v;
+    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
+    notifyWalletStateDirty();
+  }
+  return next;
+}
+
+/** Legacy pre-update record patcher kept ONLY for pre-update record tests. */
+export function updateSwapState(swapId, state, patch = {}, { storage = defaultStorage() } = {}) {
+  assertSwapId(swapId);
+  const entries = readAllSwapEntries({ storage });
+  const existing = entries[swapId];
+  if (!existing || isV2Parcel(existing)) return null;
+  const next = {
+    ...existing,
+    ...stripSecretFields(patch),
+    state,
+    updatedAtMs: Date.now(),
+  };
+  if (storage) {
+    entries[swapId] = next;
+    const plain = {};
+    for (const [k, v] of Object.entries(entries)) plain[k] = v;
+    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
+    notifyWalletStateDirty();
+  }
+  return next;
+}
+
+/**
+ * Merge swap parcels / legacy records restored from encrypted cloud state
+ * (`StateCiphertext`) or device pairing. Two copies of a v2 parcel are joined
+ * field by field; facts are written once and never erased. Secret fields are
+ * stripped defensively.
  */
 export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
-  if (!Array.isArray(records) || records.length === 0) return 0;
-  const ledger = readLedger(storage);
+  if (!Array.isArray(records) || records.length === 0 || !storage) return 0;
+  const entries = readAllSwapEntries({ storage });
   let imported = 0;
+
   for (const raw of records) {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    if (typeof raw.swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(raw.swapId)) continue;
-    if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
-    const incomingUpdated =
-      typeof raw.updatedAtMs === 'number' && Number.isFinite(raw.updatedAtMs)
-        ? Math.trunc(raw.updatedAtMs)
-        : 0;
-    const incomingCreated =
-      typeof raw.createdAtMs === 'number' && Number.isFinite(raw.createdAtMs)
-        ? Math.trunc(raw.createdAtMs)
-        : incomingUpdated;
-    const local = ledger[raw.swapId];
-    const localUpdated =
-      typeof local?.updatedAtMs === 'number' && Number.isFinite(local.updatedAtMs)
-        ? Math.trunc(local.updatedAtMs)
-        : 0;
-    if (local && incomingUpdated < localUpdated) {
-      // Only the older copy can know the lock of the user, when this device lost it and claimed with the site.
-      const knowsMore = !hasOwnLock(local) && hasOwnLock(raw) && local.hashLockHex === raw.hashLockHex;
-      const known = knowsMore
-        ? { ...withLockKeys(stripSecretSwapFields(raw)), ...local, state: local.state === 'created' && SWAP_STATES.includes(raw.state) ? raw.state : local.state }
-        : local;
-      const merged = withLocksOf(known, raw);
-      if (merged === local) continue;
-      ledger[raw.swapId] = merged;
+    // First check if this exact parcel already exists and is unchanged.
+    if (isV2Parcel(raw)) {
+      const hash = raw.hashLockHex.toLowerCase();
+      const local = isV2Parcel(entries[hash]) ? entries[hash] : null;
+      const next = local ? mergeParcelPair(local, { ...raw, hashLockHex: hash }) : stripSecretFields({ ...raw, hashLockHex: hash, v: 2, role: 'initiator' });
+      if (local && JSON.stringify(local) === JSON.stringify(next)) continue;
+      entries[hash] = next;
       imported += 1;
       continue;
     }
-    const known = typeof raw.state === 'string' && SWAP_STATES.includes(raw.state) ? raw.state : 'created';
-    // The clock of another device can be ahead: a swap with a lock never goes back to `created`.
-    const state = known === 'created' && local ? local.state : known;
-    const isOtherLock = Boolean(local?.counterparty && raw.counterparty) && !isSameLock(local.counterparty, raw.counterparty);
-    const record = {
-      // What a copy does not know (an older Vase left out the other side's lock) is never erased.
-      ...local,
-      // The progress of the claim belongs to the lock: `withLocksOf` keeps both together.
-      ...(isOtherLock ? { claimTxid: null, pendingClaimTxid: null, counterpartyRefundTxid: null } : {}),
-      ...stripSecretSwapFields(raw),
-      swapId: raw.swapId,
-      foreignChain: raw.foreignChain,
-      state,
-      createdAtMs: local?.createdAtMs ?? (incomingCreated || Date.now()),
-      updatedAtMs: Math.max(localUpdated, incomingUpdated) || Date.now(),
-    };
-    // A copy that does not know every lock can say `claimed` too early.
-    ledger[raw.swapId] = withOpenClaims(local ? withLocksOf(record, local) : record);
+    // Pre-update legacy record merge (monotonic: never overwrite a locked swap with an older copy).
+    if (typeof raw.swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(raw.swapId)) continue;
+    if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
+    const local = entries[raw.swapId];
+    if (isV2Parcel(local)) continue;
+    const clean = stripSecretFields(raw);
+    const localTs = Number(local?.updatedAtMs ?? 0);
+    const incomingTs = Number(clean.updatedAtMs ?? 0);
+    let next;
+    if (local && incomingTs < localTs) {
+      next = {
+        ...clean,
+        ...local,
+        counterparty: local.counterparty ?? clean.counterparty,
+        moreLocks: local.moreLocks || clean.moreLocks ? { ...(clean.moreLocks ?? {}), ...(local.moreLocks ?? {}) } : undefined,
+      };
+    } else {
+      next = {
+        ...(local ?? {}),
+        ...clean,
+        counterparty: clean.counterparty ?? local?.counterparty,
+        lockTxid: clean.lockTxid ?? local?.lockTxid,
+        createdAtMs: local?.createdAtMs ?? (Number(clean.createdAtMs) || Date.now()),
+        updatedAtMs: Math.max(localTs, incomingTs) || Date.now(),
+      };
+    }
+    if (local && JSON.stringify(local) === JSON.stringify(next)) continue;
+    entries[raw.swapId] = next;
     imported += 1;
   }
+
   if (imported > 0) {
-    writeLedger(storage, ledger);
+    const plain = {};
+    for (const [k, v] of Object.entries(entries)) plain[k] = v;
+    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
+    notifyWalletStateDirty();
   }
   return imported;
 }

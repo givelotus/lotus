@@ -1,0 +1,519 @@
+// Legacy recovery for swaps that were ALREADY open when the L2 redesign shipped
+// (Owner Decision 2: kept strictly apart, ONLY for finishing pre-existing records,
+// NEVER used to create new swaps).
+//
+// Handles every old kind of record:
+//   1. Vase <= 2.8 records: saved redeemScriptHex without keys (`withLockKeys`),
+//      script without OP_SIZE 32 (`isEarlierScript`), swapId with `.` or `:`,
+//      block-height CLTV locktime (< 500_000_000), or missing `lockTxid` (looked
+//      up once by address).
+//   2. Pre-redesign Vase 2.8.x initiator records (`role: 'initiator'`), including
+//      `claimed` with `ownLockLeft: true`, `refunded` after a reorg, and `moreLocks`.
+//   3. Pre-redesign Vase 2.8.x RESPONDER records (`role: 'responder'`,
+//      `responder_locked` / `counterparty_claimed`): watches our responder lock
+//      for a spend revealing the secret S, then automatically claims the
+//      counterparty's initiator lock using fixed fee steps — or refunds our
+//      responder lock after TB.
+
+import { meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
+import {
+  compileLotusHtlcContract,
+  deriveHtlcContract,
+  inspectLotusHtlcLock,
+  readLotusTipInfo,
+  watchLotusHtlcSpend,
+} from './cross-chain-utxo.js';
+import {
+  deriveForeignSwapKey,
+  deriveSwapSecret,
+} from './cross-chain-swap.js';
+import {
+  SWAP_LEDGER_STORAGE_KEY,
+  isV2Parcel,
+  listLegacySwaps,
+  readAllSwapEntries,
+  signClaimLadder,
+  signRefundLadder,
+} from './swap-parcel.js';
+import { BLOCKS_PER_DAY, CONTESTED_STEP_BLOCKS } from './swap-policy.js';
+import { notifyWalletStateDirty } from './state-sync-bus.js';
+
+/** The lock script of Vase until 2.8: SDK script without `OP_SIZE 32 OP_EQUALVERIFY`. */
+export const EARLIER_LOCK_RE =
+  /^63a820[0-9a-f]{64}8821(0[23][0-9a-f]{64})ac67(?:5[1-9a-f]|60|0[1-5](?:[0-9a-f]{2}){1,5})b17521(0[23][0-9a-f]{64})ac68$/;
+
+/** Extract keys from a Vase <= 2.8 `redeemScriptHex` when keys were not stored separately. */
+export function withLegacyLockKeys(swap) {
+  if (!swap || typeof swap !== 'object') return swap;
+  const keys = swap.recipientPubkeyHex ? null : EARLIER_LOCK_RE.exec(String(swap.redeemScriptHex ?? ''));
+  if (!keys) return swap;
+  return {
+    ...swap,
+    lockChain: swap.lockChain ?? swap.foreignChain,
+    recipientPubkeyHex: keys[1],
+    senderPubkeyHex: keys[2],
+    isEarlierScript: true,
+  };
+}
+
+/** Whether a legacy swap record still needs watching (never stops while lock could still be open). */
+export function isLegacySwapOpen(raw) {
+  if (!raw || typeof raw !== 'object' || isV2Parcel(raw)) return false;
+  if (raw.legacySettledDeep === true) return false;
+  if (raw.state === 'failed' || raw.state === 'created') return false;
+  return Boolean(
+    raw.lockTxid ||
+    raw.lockId ||
+    raw.lotusHtlcRoot ||
+    raw.htlcAddress ||
+    raw.redeemScriptHex ||
+    raw.counterparty,
+  );
+}
+
+function legacyKeyMatches(chain, expectedHex, key) {
+  if (!expectedHex) return true;
+  const clean = expectedHex.trim().toLowerCase();
+  if (chain === 'lotus') {
+    const xOnly = clean.length === 66 ? clean.slice(2) : clean;
+    return key.xOnlyPubkeyHex === xOnly || key.publicKeyHex === clean;
+  }
+  return key.publicKeyHex === clean;
+}
+
+export function resolveLegacySigningKey(seed, chain, swapId, walletNetwork, expectedPubkeyHex) {
+  const defaultKey = deriveForeignSwapKey(seed, chain, 'default-account', walletNetwork);
+  if (legacyKeyMatches(chain, expectedPubkeyHex, defaultKey)) return defaultKey;
+  const swapKey = deriveForeignSwapKey(seed, chain, swapId, walletNetwork);
+  if (legacyKeyMatches(chain, expectedPubkeyHex, swapKey)) return swapKey;
+  return defaultKey;
+}
+
+function parseOutpoint(lockId) {
+  if (typeof lockId !== 'string') return { txid: null, vout: null };
+  const m = /^([0-9a-fA-F]{64})(?::(\d+))?$/.exec(lockId.trim());
+  return m ? { txid: m[1].toLowerCase(), vout: m[2] !== undefined ? Number(m[2]) : null } : { txid: null, vout: null };
+}
+
+function collectLegacyCounterparties(swap) {
+  const out = [];
+  if (swap.counterparty && typeof swap.counterparty === 'object') {
+    out.push({ key: 'primary', cp: swap.counterparty });
+  }
+  if (swap.moreLocks && typeof swap.moreLocks === 'object') {
+    for (const [k, cp] of Object.entries(swap.moreLocks)) {
+      if (cp && typeof cp === 'object') out.push({ key: k, cp });
+    }
+  }
+  return out;
+}
+
+function persistLegacyPatch(swapId, patch, storage) {
+  if (!storage) return;
+  try {
+    const entries = readAllSwapEntries({ storage });
+    if (!entries[swapId] || isV2Parcel(entries[swapId])) return;
+    entries[swapId] = { ...entries[swapId], ...patch, updatedAtMs: Date.now() };
+    const plain = {};
+    for (const [k, v] of Object.entries(entries)) plain[k] = v;
+    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
+    notifyWalletStateDirty();
+  } catch {
+    // Full browser storage must never stop a legacy claim or refund!
+  }
+}
+
+/**
+ * Finish all pre-update legacy swap records (Vase <= 2.8, old initiator, and old
+ * responder records) using fixed fee steps through `sender`.
+ */
+export async function syncLegacySwaps({
+  seed,
+  storage,
+  walletNetwork = 'mainnet',
+  getWallet,
+  getLotusChronik,
+  makeForeignClient,
+  sender,
+  resolveLotusDestination,
+  now = Date.now,
+}) {
+  const legacyList = listLegacySwaps({ storage }).map(withLegacyLockKeys).filter(isLegacySwapOpen);
+  const refunded = [];
+  const claimed = [];
+  const errors = [];
+
+  for (const swap of legacyList) {
+    const swapId = swap.swapId;
+    const role = swap.role ?? 'initiator';
+    const lockChain = swap.lockChain ?? swap.foreignChain;
+    const hashLockHex = String(swap.hashLockHex ?? '').toLowerCase();
+    const parsedLock = parseOutpoint(swap.lockId);
+    let lockTxid = swap.lockTxid ?? parsedLock.txid ?? null;
+    let lockVout = swap.lockVout ?? parsedLock.vout ?? 0;
+    const refundLocktime =
+      (role === 'responder' ? swap.responderRefundUnix : swap.initiatorRefundUnix) ??
+      swap.locktime ??
+      null;
+    const isEarlierScript = Boolean(
+      swap.isEarlierScript || (typeof swap.redeemScriptHex === 'string' && EARLIER_LOCK_RE.test(swap.redeemScriptHex)),
+    );
+
+    let ownLockSpentDeep = false;
+    let publicPreimageHex = swap.publicPreimageHex ?? null;
+
+    // ---------------------------------------------------------------------
+    // Step 1: Inspect own lock (lookup by txid:vout, or address if missing
+    //         as in Vase <= 2.8), extract any revealed preimage, and refund
+    //         if expired (supporting both Unix timestamp and block-height CLTV).
+    // ---------------------------------------------------------------------
+    if (lockChain && (lockTxid || swap.htlcAddress || swap.lotusHtlcRoot || swap.redeemScriptHex)) {
+      try {
+        if (lockChain === 'lotus') {
+          const chronik = await getLotusChronik();
+          const wallet = await getWallet?.().catch(() => null);
+          const compiled =
+            swap.recipientPubkeyHex && swap.senderPubkeyHex && hashLockHex && refundLocktime
+              ? compileLotusHtlcContract({
+                  recipientPubkeyHex: swap.recipientPubkeyHex,
+                  senderPubkeyHex: swap.senderPubkeyHex,
+                  hashLockHex,
+                  refundTimeUnix: refundLocktime,
+                })
+              : null;
+          const root = swap.lotusHtlcRoot ?? compiled?.root ?? null;
+          if (root && chronik) {
+            const spend = await watchLotusHtlcSpend({
+              chronik,
+              root,
+              txid: lockTxid,
+              vout: lockVout,
+              expectedHashLockHex: hashLockHex || null,
+              expectedAmountAtoms: swap.amountAtoms,
+            });
+            if (spend.spent) {
+              if (spend.preimageHex) publicPreimageHex = spend.preimageHex;
+              ownLockSpentDeep = Boolean(
+                spend.confirmed &&
+                  meetsHtlcConfirmationDepth('lotus', Number(spend.confirmations ?? 0), {
+                    finalized: Boolean(spend.finalized),
+                  }),
+              );
+              if (spend.confirmed && !spend.preimageHex) {
+                persistLegacyPatch(swapId, { state: 'refunded', refundTxid: spend.spendTxid }, storage);
+              }
+            } else {
+              const inspected = await inspectLotusHtlcLock({
+                chronik,
+                root,
+                expectedAmountAtoms: swap.amountAtoms,
+                txid: lockTxid,
+                vout: lockTxid ? lockVout : null,
+                includeTipInfo: true,
+              });
+              if (inspected.found && inspected.utxo) {
+                lockTxid = inspected.utxo.txid;
+                lockVout = inspected.utxo.vout;
+                if (!swap.lockTxid) persistLegacyPatch(swapId, { lockTxid, lockVout }, storage);
+                const tip = await readLotusTipInfo(chronik);
+                const isExpired = Number.isSafeInteger(refundLocktime) && tip.medianTimePast >= refundLocktime;
+                if (isExpired && compiled) {
+                  const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, swap.senderPubkeyHex);
+                  const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork, key);
+                  const { txs } = signRefundLadder({
+                    chain: 'lotus',
+                    network: walletNetwork,
+                    lockTxid,
+                    lockVout,
+                    amountAtoms: inspected.utxo.valueAtoms,
+                    refundTimeUnix: refundLocktime,
+                    compiled,
+                    status: tip.status,
+                    secretKey: key.secretKey,
+                    destinationRoot,
+                  });
+                  const offered = await sender.offerLadder({
+                    key: `legacy:${swapId}:refund`,
+                    chain: 'lotus',
+                    txs,
+                    tipHeight: tip.height,
+                    stepUpBlocks: role === 'responder' ? CONTESTED_STEP_BLOCKS : BLOCKS_PER_DAY.lotus,
+                    mayBurnToken: true,
+                  });
+                  if (offered.acceptedTxid) {
+                    refunded.push({ swapId, chain: 'lotus', txid: offered.acceptedTxid, role, legacy: true });
+                  }
+                }
+              }
+            }
+          }
+        } else {
+          const client = makeForeignClient(lockChain);
+          const htlc =
+            swap.recipientPubkeyHex && swap.senderPubkeyHex && hashLockHex && refundLocktime
+              ? deriveHtlcContract({
+                  chain: lockChain,
+                  network: walletNetwork,
+                  hashLockHex,
+                  recipientPubkeyHex: swap.recipientPubkeyHex,
+                  senderPubkeyHex: swap.senderPubkeyHex,
+                  refundTimeUnix: refundLocktime,
+                  isEarlierScript,
+                })
+              : null;
+          const address = swap.htlcAddress ?? htlc?.address ?? null;
+          const redeemScript = swap.redeemScriptHex ?? htlc?.redeemScriptHex ?? null;
+
+          // If Vase <= 2.8 record had no lockTxid, look it up by address first.
+          if (!lockTxid && address) {
+            const found = await client.watchHtlcLock({
+              address,
+              expectedAmountSats: swap.amountAtoms,
+              includeTipInfo: true,
+            });
+            if (found.funded && found.utxo) {
+              lockTxid = found.utxo.txid;
+              lockVout = found.utxo.vout;
+              persistLegacyPatch(swapId, { lockTxid, lockVout, amountAtoms: found.utxo.valueSats }, storage);
+            }
+          }
+
+          const spend = await client.watchHtlcSpend({
+            txid: lockTxid,
+            vout: lockVout,
+            address,
+            expectedAmountSats: swap.amountAtoms,
+            expectedHashLockHex: hashLockHex || null,
+          });
+          if (spend.spent) {
+            if (spend.preimageHex) publicPreimageHex = spend.preimageHex;
+            ownLockSpentDeep = Boolean(
+              spend.confirmed &&
+                meetsHtlcConfirmationDepth(lockChain, Number(spend.confirmations ?? 0)),
+            );
+            if (spend.confirmed && !spend.preimageHex) {
+              persistLegacyPatch(swapId, { state: 'refunded', refundTxid: spend.spendTxid }, storage);
+            }
+          } else if (address && redeemScript) {
+            const lockCheck = await client.watchHtlcLock({
+              address,
+              expectedAmountSats: swap.amountAtoms,
+              txid: lockTxid,
+              vout: lockTxid ? lockVout : null,
+              includeTipInfo: true,
+            });
+            if (lockCheck.funded && lockCheck.utxo) {
+              lockTxid = lockCheck.utxo.txid;
+              lockVout = lockCheck.utxo.vout;
+              // Support BOTH Unix-timestamp CLTV (>= 500_000_000) and Vase <= 2.8 block-height CLTV!
+              const isBlockHeightLock = Number.isSafeInteger(refundLocktime) && refundLocktime > 0 && refundLocktime < 500_000_000;
+              const isExpired = isBlockHeightLock
+                ? lockCheck.tipHeight >= refundLocktime
+                : Number.isSafeInteger(refundLocktime) && lockCheck.medianTimePast >= refundLocktime;
+              if (isExpired) {
+                const key = resolveLegacySigningKey(seed, lockChain, swapId, walletNetwork, swap.senderPubkeyHex);
+                const utxoWithToken = await client.withToken(lockCheck.utxo);
+                const { txs } = signRefundLadder({
+                  chain: lockChain,
+                  network: walletNetwork,
+                  lockTxid,
+                  lockVout,
+                  amountAtoms: utxoWithToken.valueSats,
+                  refundTimeUnix: refundLocktime,
+                  htlcScript: redeemScript,
+                  secretKey: key.secretKey,
+                  destinationAddress: key.address,
+                  tokenPrefix: utxoWithToken.tokenPrefix,
+                });
+                const offered = await sender.offerLadder({
+                  key: `legacy:${swapId}:refund`,
+                  chain: lockChain,
+                  txs,
+                  tipHeight: lockCheck.tipHeight,
+                  stepUpBlocks: role === 'responder' ? CONTESTED_STEP_BLOCKS : (BLOCKS_PER_DAY[lockChain] ?? 144),
+                  mayBurnToken: true,
+                });
+                if (offered.acceptedTxid) {
+                  refunded.push({ swapId, chain: lockChain, txid: offered.acceptedTxid, role, legacy: true });
+                }
+              }
+            }
+          }
+        }
+      } catch (err) {
+        errors.push({ swapId, chain: lockChain, role, action: 'refund', message: err?.message ?? String(err) });
+      }
+    }
+
+    // ---------------------------------------------------------------------
+    // Step 2: Claim counterparty locks for legacy responder records (once
+    //         secret is public on chain or saved) and legacy initiator records
+    //         whose claim was already started or whose secret is public.
+    // ---------------------------------------------------------------------
+    const counterparties = collectLegacyCounterparties(swap);
+    let allCounterpartiesDeep = counterparties.length === 0;
+    const initiatorDerivedSecret =
+      role === 'initiator' && hashLockHex
+        ? (() => {
+            try {
+              const d = deriveSwapSecret(seed, swapId);
+              return d.hashLockHex === hashLockHex ? d.preimageHex : null;
+            } catch {
+              return null;
+            }
+          })()
+        : null;
+    const claimSecret = publicPreimageHex || (swap.claimMayBeOut || swap.pendingClaimTxid ? initiatorDerivedSecret : null);
+
+    if (counterparties.length > 0 && claimSecret) {
+      if (publicPreimageHex && !swap.publicPreimageHex) {
+        persistLegacyPatch(
+          swapId,
+          { publicPreimageHex, ...(role === 'responder' && swap.state === 'responder_locked' ? { state: 'counterparty_claimed' } : {}) },
+          storage,
+        );
+      }
+      allCounterpartiesDeep = true;
+      for (const { key: cpKey, cp } of counterparties) {
+        const cpChain = cp.chain;
+        const cpParsed = parseOutpoint(cp.lockId);
+        const cpTxid = cp.txid ?? cpParsed.txid ?? null;
+        const cpVout = cp.vout ?? cpParsed.vout ?? 0;
+        const cpEarlier = Boolean(cp.isEarlierScript);
+        try {
+          if (cpChain === 'lotus') {
+            const chronik = await getLotusChronik();
+            const wallet = await getWallet?.().catch(() => null);
+            const compiled = compileLotusHtlcContract({
+              recipientPubkeyHex: cp.recipientPubkeyHex,
+              senderPubkeyHex: cp.senderPubkeyHex,
+              hashLockHex: cp.hashLockHex ?? hashLockHex,
+              refundTimeUnix: Number(cp.refundTimeUnix),
+            });
+            const spend = await watchLotusHtlcSpend({
+              chronik,
+              root: compiled.root,
+              txid: cpTxid,
+              vout: cpVout,
+              expectedHashLockHex: hashLockHex,
+              expectedAmountAtoms: cp.amountAtoms,
+            });
+            if (spend.spent && spend.confirmed) {
+              const deep = meetsHtlcConfirmationDepth('lotus', Number(spend.confirmations ?? 0), {
+                finalized: Boolean(spend.finalized),
+              });
+              if (!deep) allCounterpartiesDeep = false;
+              if (spend.preimageHex && cpKey === 'primary') {
+                persistLegacyPatch(swapId, { state: 'claimed', claimTxid: spend.spendTxid, pendingClaimTxid: null }, storage);
+              }
+            } else {
+              allCounterpartiesDeep = false;
+              const inspected = await inspectLotusHtlcLock({
+                chronik,
+                root: compiled.root,
+                expectedAmountAtoms: cp.amountAtoms,
+                txid: cpTxid,
+                vout: cpTxid ? cpVout : null,
+                includeTipInfo: true,
+              });
+              if (inspected.found && inspected.utxo) {
+                const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, cp.recipientPubkeyHex);
+                const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork, key);
+                const { txs } = signClaimLadder({
+                  chain: 'lotus',
+                  network: walletNetwork,
+                  utxo: inspected.utxo,
+                  compiled,
+                  status: inspected.status,
+                  preimageHex: claimSecret,
+                  secretKey: key.secretKey,
+                  destinationRoot,
+                });
+                const offered = await sender.offerLadder({
+                  key: `legacy:${swapId}:claim:${cpKey}`,
+                  chain: 'lotus',
+                  txs,
+                  tipHeight: inspected.tipHeight,
+                  stepUpBlocks: CONTESTED_STEP_BLOCKS,
+                  mayBurnToken: true,
+                });
+                if (offered.acceptedTxid) {
+                  claimed.push({ swapId, chain: 'lotus', txid: offered.acceptedTxid, role, legacy: true });
+                }
+              }
+            }
+          } else {
+            const client = makeForeignClient(cpChain);
+            const htlc = deriveHtlcContract({
+              chain: cpChain,
+              network: walletNetwork,
+              hashLockHex: cp.hashLockHex ?? hashLockHex,
+              recipientPubkeyHex: cp.recipientPubkeyHex,
+              senderPubkeyHex: cp.senderPubkeyHex,
+              refundTimeUnix: Number(cp.refundTimeUnix),
+              isEarlierScript: cpEarlier,
+            });
+            const spend = await client.watchHtlcSpend({
+              txid: cpTxid,
+              vout: cpVout,
+              address: htlc.address,
+              expectedAmountSats: cp.amountAtoms,
+              expectedHashLockHex: hashLockHex,
+            });
+            if (spend.spent && spend.confirmed) {
+              const deep = meetsHtlcConfirmationDepth(cpChain, Number(spend.confirmations ?? 0));
+              if (!deep) allCounterpartiesDeep = false;
+              if (spend.preimageHex && cpKey === 'primary') {
+                persistLegacyPatch(swapId, { state: 'claimed', claimTxid: spend.spendTxid, pendingClaimTxid: null }, storage);
+              }
+            } else {
+              allCounterpartiesDeep = false;
+              const lockCheck = await client.watchHtlcLock({
+                address: htlc.address,
+                expectedAmountSats: cp.amountAtoms,
+                txid: cpTxid,
+                vout: cpTxid ? cpVout : null,
+                includeTipInfo: true,
+              });
+              if (lockCheck.funded && lockCheck.utxo) {
+                const key = resolveLegacySigningKey(seed, cpChain, swapId, walletNetwork, cp.recipientPubkeyHex);
+                const utxoWithToken = await client.withToken(lockCheck.utxo);
+                const { txs } = signClaimLadder({
+                  chain: cpChain,
+                  network: walletNetwork,
+                  utxo: utxoWithToken,
+                  htlcScript: htlc.redeemScript,
+                  preimageHex: claimSecret,
+                  secretKey: key.secretKey,
+                  destinationAddress: key.address,
+                });
+                const offered = await sender.offerLadder({
+                  key: `legacy:${swapId}:claim:${cpKey}`,
+                  chain: cpChain,
+                  txs,
+                  tipHeight: lockCheck.tipHeight,
+                  stepUpBlocks: CONTESTED_STEP_BLOCKS,
+                  mayBurnToken: true,
+                });
+                if (offered.acceptedTxid) {
+                  claimed.push({ swapId, chain: cpChain, txid: offered.acceptedTxid, role, legacy: true });
+                }
+              }
+            }
+          }
+        } catch (err) {
+          allCounterpartiesDeep = false;
+          errors.push({ swapId, chain: cpChain, role, action: 'claim', message: err?.message ?? String(err) });
+        }
+      }
+    } else if (counterparties.length > 0 && !ownLockSpentDeep) {
+      allCounterpartiesDeep = false;
+    }
+
+    if (ownLockSpentDeep && allCounterpartiesDeep) {
+      persistLegacyPatch(swapId, { legacySettledDeep: true }, storage);
+    }
+  }
+
+  return { refunded, claimed, errors, now: now() };
+}
