@@ -27,9 +27,12 @@ Zero-mock end-to-end interoperability suite verifying 100% wire compatibility ac
 - Node.js `>= 22.15`
 - Dart SDK `>= 3.11` (`dart pub get` in `sdk/dart`)
 - Go `>= 1.24` (to run `web/lotus-net/hosting/members/go`)
-- Built packages: `npm ci --ignore-scripts && npm run build` in `nakamoto`, `recovery-code`, `sync-pairing`,
-  `passkey-envelope` and `passwords` under `sdk/typescript`
-- After that, npm dependencies in `wallets/vase-web` (`npm ci --ignore-scripts`)
+- npm dependencies in `wallets/vase-web` (`npm ci --ignore-scripts`)
+
+The suite builds the packages under `sdk/typescript` that Vase Web imports if they have no `dist`.
+It does not rebuild an old `dist`: after a change there, run `npm run build` in that package.
+When a module of Vase Web that the suite loads imports another package, add it to the list in
+`run-interop.mjs`.
 
 ## Running
 

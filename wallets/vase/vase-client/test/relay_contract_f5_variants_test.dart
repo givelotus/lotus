@@ -15,6 +15,7 @@ import 'package:vase/wallet/wallet.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import 'support/fake_chronik.dart';
+import 'support/regtest_lotusd.dart';
 import 'support/v2_fixture.dart';
 
 Uint8List _hex(String h) => Uint8List.fromList(HEX.decode(h));
@@ -2074,20 +2075,7 @@ void main() {
     test(
       'A1 regtest: real lotusd v20.0.0 refuses Variant H under 1-atom allowance and mines honest cancel',
       () async {
-        final candidates = <String>[
-          if (Platform.environment['LOTUS_BIN'] != null)
-            Platform.environment['LOTUS_BIN']!,
-          if (Platform.environment['LOTUS_REGTEST_BIN'] != null)
-            Platform.environment['LOTUS_REGTEST_BIN']!,
-          '${Platform.environment['HOME']}/lotus-mainnet-reward-node/bin/lotusd',
-        ];
-        final lotusdPath = candidates.firstWhere(
-          (p) => File(p).existsSync(),
-          orElse: () => throw StateError(
-            'lotusd binary not found (checked LOTUS_BIN, LOTUS_REGTEST_BIN, ~/lotus-mainnet-reward-node/bin/lotusd)',
-          ),
-        );
-
+        final lotusdPath = await regtestLotusd();
         final datadir = Directory.systemTemp.createTempSync('lotus-a1-mobile-');
         final rpcPort = 20443 + (DateTime.now().microsecondsSinceEpoch % 1000);
         final p2pPort = rpcPort + 1000;
@@ -2099,6 +2087,8 @@ void main() {
           '-rpcuser=a1',
           '-rpcpassword=a1',
           '-server=1',
+          // Nobody reads its output: a full pipe would stop it from ever exiting.
+          '-printtoconsole=0',
           '-listen=0',
           '-txindex=1',
         ]);
@@ -2388,6 +2378,8 @@ void main() {
           }
         }
       },
+      // The first run on a machine without a node downloads one (45 MB).
+      timeout: const Timeout(Duration(minutes: 3)),
     );
   });
 }
