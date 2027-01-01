@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, shallowRef } from 'vue';
-import { useRoute } from 'vue-router';
 import { findOutput, object, type ObjectValue } from '~~/src/client';
 import { amount, outputBadges, waitingBadges } from '~~/src/records';
 import type { Fact } from '~/components/FactList.vue';
@@ -16,7 +15,7 @@ useHead(() => ({ title: 'Output ' + outIdx.value + ' · Lotus Explorer' }));
 const output = shallowRef<ObjectValue | null>(null);
 const explorer = useExplorer();
 
-usePageLoad(() => txid.value + ':' + outIdx.value, async ({ pinned, client }) => {
+const load = usePageLoad(() => txid.value + ':' + outIdx.value, async ({ pinned, client }) => {
   if (!/^[0-9a-f]{64}$/.test(txid.value) || !/^(?:0|[1-9][0-9]{0,9})$/.test(outIdx.value) || BigInt(outIdx.value) > 4294967295n) {
     throw new ValidationError('Enter the transaction ID, a colon, and the output number.');
   }
@@ -47,6 +46,8 @@ const view = computed(() => {
   const api = created ? '/outputs/' + id + '/' + String(record.out_idx) : '/transactions/by-id/' + id + '/pending/outputs?cursor=' + String(record.out_idx);
   return { badges: [...waiting, ...outputBadges(record)], tiles, facts, api };
 });
+
+await load.settled;
 </script>
 
 <template>

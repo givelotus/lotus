@@ -14,6 +14,7 @@ import StatusPage from '~/pages/status.vue';
 import { connect, resetExplorerForTests, useExplorer } from '~/composables/useExplorer';
 import { rootAddress } from '~~/src/address-codec';
 import { nativeHrp } from '~~/src/network-base';
+import { mountPage } from './mount-page';
 
 const h = '12'.repeat(32);
 const coinbaseId = '90'.repeat(32);
@@ -93,7 +94,7 @@ describe('block page', () => {
     }));
     const router = routerFor('/block/0');
     await router.isReady();
-    const wrapper = mount(BlockPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(BlockPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.find('[data-testid="block-hero"]').text()).toContain('#0');
@@ -119,7 +120,7 @@ describe('block page', () => {
     vi.stubGlobal('fetch', fetch);
     const router = routerFor('/block/not-a-block');
     await router.isReady();
-    mount(BlockPage, { global: { plugins: [router] } });
+    mountPage(BlockPage, { global: { plugins: [router] } });
     await settle();
     expect(fetch).not.toHaveBeenCalled();
     expect(useExplorer().state.notice?.message).toBe('Enter a block height or a 64-character block ID.');
@@ -131,7 +132,7 @@ describe('block page', () => {
       { status: 404 })));
     const router = routerFor('/block/' + h);
     await router.isReady();
-    mount(BlockPage, { global: { plugins: [router] } });
+    mountPage(BlockPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toMatchObject({ message: 'No matching record was found in the indexed blocks.', error: true });
   });
@@ -147,7 +148,7 @@ describe('blocks page', () => {
     }));
     const router = routerFor('/blocks');
     await router.isReady();
-    const wrapper = mount(BlocksPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(BlocksPage, { global: { plugins: [router] } });
     await settle();
     expect(wrapper.findAll('tbody tr')).toHaveLength(1);
     expect(wrapper.find('tbody a').attributes('href')).toBe('/block/' + second.block_id);
@@ -194,7 +195,7 @@ describe('network overview', () => {
     }));
     const router = routerFor('/network');
     await router.isReady();
-    const wrapper = mount(HomePage, { global: { plugins: [router] } });
+    const wrapper = mountPage(HomePage, { global: { plugins: [router] } });
     for (let i = 0; i < 100 && !wrapper.find('.block-charts').exists(); i++) {
       await new Promise(resolve => setTimeout(resolve, 20));
       await settle();
@@ -269,7 +270,7 @@ describe('output page & auto hash search fallback', () => {
     vi.stubGlobal('fetch', fetchMock);
     const router = routerFor('/output/' + h + '/0');
     await router.isReady();
-    const wrapper = mount(OutputPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(OutputPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.text()).toContain('5 XPI');
@@ -281,7 +282,7 @@ describe('output page & auto hash search fallback', () => {
     fetchMock.mockClear();
     const badRouter = routerFor('/output/not-a-txid/99999999999');
     await badRouter.isReady();
-    const badWrapper = mount(OutputPage, { global: { plugins: [badRouter] } });
+    const badWrapper = mountPage(OutputPage, { global: { plugins: [badRouter] } });
     await settle();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(badWrapper.find('a').exists()).toBe(false);
@@ -297,7 +298,7 @@ describe('output page & auto hash search fallback', () => {
     }))));
     const router = routerFor('/output/' + h + '/0');
     await router.isReady();
-    const wrapper = mount(OutputPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(OutputPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
     expect(wrapper.findAll('.fact').find(f => f.find('dt').text() === 'Spending script')?.find('code').text()).toBe(script);
@@ -330,7 +331,7 @@ describe('output page & auto hash search fallback', () => {
 
     const router = routerFor('/tx/' + h + '?auto=1');
     await router.isReady();
-    const wrapper = mount(TxPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(TxPage, { global: { plugins: [router] } });
     await settle();
     expect(router.currentRoute.value.fullPath).toBe('/block/' + h);
     wrapper.unmount();
@@ -338,7 +339,7 @@ describe('output page & auto hash search fallback', () => {
     blockUnavailable = true;
     const router503 = routerFor('/tx/' + h + '?auto=1');
     await router503.isReady();
-    const wrapper503 = mount(TxPage, { global: { plugins: [router503] } });
+    const wrapper503 = mountPage(TxPage, { global: { plugins: [router503] } });
     await new Promise(resolve => setTimeout(resolve, 1200));
     await settle();
     expect(useExplorer().state.notice?.message).toBe('The explorer is temporarily unavailable.');
@@ -376,7 +377,7 @@ describe('transaction page', () => {
     }));
     const router = routerFor('/tx/' + coinbaseId);
     await router.isReady();
-    const wrapper = mount(TxPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(TxPage, { global: { plugins: [router] } });
     await settle();
     expect(useExplorer().state.notice).toBeNull();
     const message = wrapper.find('[data-testid="tx-hero"] .coinbase-data-text');
@@ -442,7 +443,7 @@ describe('waiting transaction', () => {
   async function open(path = '/tx/' + id) {
     const router = routerFor(path);
     await router.isReady();
-    const wrapper = mount(path.startsWith('/tx/') ? TxPage : OutputPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(path.startsWith('/tx/') ? TxPage : OutputPage, { global: { plugins: [router] } });
     await settle();
     return wrapper;
   }
@@ -607,7 +608,7 @@ describe('index status page', () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(status())));
     const router = routerFor('/status');
     await router.isReady();
-    const wrapper = mount(StatusPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(StatusPage, { global: { plugins: [router] } });
     await settle();
     const tiles = Object.fromEntries(wrapper.findAll('.stat-tile').map(tile => [tile.find('.stat-tile__label').text(),
       [tile.find('.stat-tile__value').text(), tile.find('.stat-tile__detail').text()]]));
@@ -628,7 +629,7 @@ describe('index status page', () => {
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(resolve => { release = resolve; })));
     const router = routerFor('/status');
     await router.isReady();
-    const wrapper = mount(StatusPage, { global: { plugins: [router] } });
+    const wrapper = mountPage(StatusPage, { global: { plugins: [router] } });
     await settle();
     expect(wrapper.find('[data-testid="status-loading"]').text()).toBe('Loading…');
     expect(wrapper.find('.explorer-records').exists()).toBe(false);
@@ -643,13 +644,13 @@ describe('index status page', () => {
     wrapper.unmount();
 
     vi.stubGlobal('fetch', vi.fn(async () => Response.json(status({ ready: false, reason: 'initializing', indexed_anchor: null, coverage: null }))));
-    const starting = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
+    const starting = mountPage(StatusPage, { global: { plugins: [routerFor('/status')] } });
     await settle();
     expect(starting.find('.stat-grid').text()).toContain('Node is at block 11, nothing indexed yet');
     starting.unmount();
 
     vi.stubGlobal('fetch', vi.fn(async () => new Response('not json', { status: 500 })));
-    const failed = mount(StatusPage, { global: { plugins: [routerFor('/status')] } });
+    const failed = mountPage(StatusPage, { global: { plugins: [routerFor('/status')] } });
     await settle();
     expect(useExplorer().state.notice?.error).toBe(true);
     expect(failed.find('.stat-grid').exists()).toBe(false);

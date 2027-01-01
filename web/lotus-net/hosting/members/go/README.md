@@ -63,7 +63,9 @@ changes or sponsorship operations.
 Unset `LOTUS_CITIZENS_PRIVATE_SIGNUP` to disable signup, verification, and session routes.
 
 Set `LOTUS_CITIZENS_SIGNUP_TEST_DATABASE_URL` to a disposable Unix socket
-database and run `go test -race ./...` for the PostgreSQL checks. The browser
+database and run `go test -race ./...` for the PostgreSQL checks. Set
+`LOTUS_CITIZENS_GENESIS_TEST_DATABASE_URL` to another empty one for the test that
+runs every migration in order, as a deploy does. The browser
 test is `node browser-signup-test.mjs`, with Chromium by default and WebKit
 available via `LOTUS_SITE_BROWSER=webkit`. Run it against a loopback Nuxt
 preview forwarding `/api/auth/` and `/api/member` to Go.

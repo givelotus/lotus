@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { flushPromises, mount } from '@vue/test-utils';
+import { flushPromises } from '@vue/test-utils';
 import { createMemoryHistory, createRouter } from 'vue-router';
 import { defineComponent, h as render, type Component } from 'vue';
 import CoinCard from '~/components/CoinCard.vue';
@@ -11,6 +11,7 @@ import { connect, resetExplorerForTests, useExplorer } from '~/composables/useEx
 import { nativeHrp } from '~~/src/network-base';
 import { rootAddress } from '~~/src/address-codec';
 import type { ObjectValue } from '~~/src/client';
+import { mountPage } from './mount-page';
 
 const id = (byte: string) => byte.repeat(32);
 const zero = id('00'), blockId = id('12'), txid = id('34'), token = id('56'), root = id('78'), spender = id('9a');
@@ -34,7 +35,7 @@ async function open(component: Component, path: string, pattern: string) {
   const Blank = defineComponent({ render: () => render('div') });
   const router = createRouter({ history: createMemoryHistory(), routes: [{ path: pattern, component }, { path: '/:rest(.*)*', component: Blank }] });
   await router.push(path);
-  const wrapper = mount(component, { global: { plugins: [router] } });
+  const wrapper = mountPage(component, { global: { plugins: [router] } });
   for (let i = 0; i < 20; i++) await flushPromises();
   return wrapper;
 }
@@ -172,6 +173,30 @@ describe('address page', () => {
     expect(activity.findAll('.coin')).toHaveLength(1);
     expect(activity.find('a[href="/tx/' + txid + '"]').attributes('aria-label')).toBe('Transaction ' + txid);
     expect(activity.find('a[href="/block/1200"]').text()).toBe('1,200');
+    wrapper.unmount();
+  });
+
+  const confirmed = coin(), waiting = (tx: string, value: string, over: object = {}) => coin({ txid: tx, value, creation: null, tx_status: 'unconfirmed', expiry_height: undefined, ...over });
+  const spentBy = (tx: string) => ({ unconfirmed_spend: { txid: tx, input_index: '0', tx_status: 'unconfirmed' }, expiry_height: undefined });
+  it.each([
+    ['nothing waiting', [confirmed], [], { 'Total received': '1.5 XPI', 'Unspent outputs': '1' }],
+    ['a waiting receive', [confirmed], [waiting(spender, '1744000000')],
+      { 'Total received': '1.5 XPI+1,744 XPI waiting', 'Unspent outputs': '1+1 waiting', 'Balance with waiting payments': '1,745.5 XPI+1,744 XPI' }],
+    ['a waiting spend', [{ ...confirmed, ...spentBy(spender) }], [],
+      { 'Total received': '1.5 XPI', 'Unspent outputs': '1−1 waiting', 'Balance with waiting payments': '0 XPI−1.5 XPI' }],
+    ['a waiting spend with change', [{ ...confirmed, ...spentBy(spender) }], [waiting(spender, '1000000')],
+      { 'Total received': '1.5 XPI+1 XPI waiting', 'Unspent outputs': '1no change', 'Balance with waiting payments': '1 XPI−0.5 XPI' }],
+    // The first receives two coins and the second spends one of them, with change.
+    ['a chain of two', [confirmed], [waiting(spender, '3000000', spentBy(token)), waiting(spender, '5000000', { out_idx: '1' }), waiting(token, '2000000')],
+      { 'Total received': '1.5 XPI+10 XPI waiting', 'Unspent outputs': '1+2 waiting', 'Balance with waiting payments': '8.5 XPI+7 XPI' }],
+  ])('counts %s under the confirmed totals', async (_name, items, unconfirmed, expected) => {
+    const matches = (records: unknown[]) => records.map(record => ({ record, matching_positions: ['0'] }));
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json(env(page(matches(items), { unconfirmed_items: matches(unconfirmed) })))));
+    const wrapper = await open(AddressPage, '/address/' + rootAddress(root, nativeHrp()), '/address/:addr');
+    expect(useExplorer().state.notice).toBeNull();
+    const hero = labels(wrapper.findAll('[data-testid="address-hero"] .fact').map(f => ({ label: f.find('dt').text(), value: f.find('dd').text() })));
+    expect(hero).toMatchObject(expected);
+    if (!unconfirmed.length && !('Balance with waiting payments' in expected)) expect(wrapper.text()).not.toContain('waiting');
     wrapper.unmount();
   });
 });

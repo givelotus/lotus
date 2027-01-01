@@ -271,9 +271,9 @@ pub fn indexed_tree_root(leaves: &[Hash32]) -> Hash32 {
         let mut buf = [0u8; 67];
         buf[0] = 0x01;
         buf[1..3].copy_from_slice(&depth.to_le_bytes());
-        for pair in layer.chunks_exact(2) {
-            buf[3..35].copy_from_slice(&pair[0]);
-            buf[35..67].copy_from_slice(&pair[1]);
+        for [left, right] in layer.as_chunks().0 {
+            buf[3..35].copy_from_slice(left);
+            buf[35..67].copy_from_slice(right);
             next.push(tagged_hash(TAG_MERKLEIDX, &buf));
         }
         layer = next;

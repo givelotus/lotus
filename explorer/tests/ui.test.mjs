@@ -5,14 +5,10 @@ const block={block_id:h,prev_id:'00'.repeat(32),height:'0',time:'1',size:'134',t
 // The vanilla DOM shell (index.html + app.ts) was replaced by the Nuxt SPA in app/.
 // Shell, search, routing, escaping and page behavior are covered by tests/spa/*.spec.ts (vitest).
 // The record renderers below are still reused by the SPA and keep their unit tests here.
-test('assetList renders clean empty state without raw pagination fields',async()=>{
+test('field names read as words',async()=>{
  const win=new Window({url:'http://127.0.0.1:9000/'});
  globalThis.document=win.document;
- const {assetList,formatFieldLabel}=await import('../dist/records.js');
- const emptyNodes=assetList({items:[],next_cursor:null,exhausted:true});
- const text=emptyNodes.map(n=>n.textContent).join(' ');
- assert.equal(text,'No tokens or assets indexed yet.');
- assert.doesNotMatch(text,/exhausted|next cursor|No records on this page/i);
+ const {formatFieldLabel}=await import('../dist/records.js');
  assert.equal(formatFieldLabel('api_version'),'API version');
  assert.equal(formatFieldLabel('wire_chunk_bytes'),'Wire chunk bytes');
  win.happyDOM.abort();

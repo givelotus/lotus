@@ -761,12 +761,12 @@ func newExplorerHandler(cfg webConfig, staticFS fs.FS, inProcessStats http.Handl
 		statsRead = makeHTTPStatsReader(statsClient, cfg.statsOrigin)
 	}
 
-	connectPolicy := "'self' http://127.0.0.1:* http://localhost:*"
+	connectPolicy := "'self' https://cloudflareinsights.com http://127.0.0.1:* http://localhost:*"
 	if cfg.pinned {
-		connectPolicy = "'self'"
+		connectPolicy = "'self' https://cloudflareinsights.com"
 	}
 	csp := "default-src 'self'; connect-src " + connectPolicy +
-		"; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		"; style-src 'self' " + rekaSelectViewportStyleHash + "; script-src 'self' https://static.cloudflareinsights.com; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 	srv := &explorerServer{
 		cfg:       cfg,
@@ -906,7 +906,7 @@ func (s *explorerServer) handleEconomicReadyz(w http.ResponseWriter, r *http.Req
 		Generation: live.state.Generation,
 	}
 	if json.Unmarshal(raw, &series) != nil ||
-		!validateDurableSeries(series, expectedID, snap, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
+		!series.atSnapshot(snap) || !validateSeries(series, expectedID, snap, now, start.Format(economicLayout), end.Format(economicLayout), "1d", 1) ||
 		len(series.Sources.Electricity.Observations) == 0 ||
 		len(series.Sources.Efficiency.Observations) == 0 ||
 		series.Sources.Electricity.Health.Status != "current" ||

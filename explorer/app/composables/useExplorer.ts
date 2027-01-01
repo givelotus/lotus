@@ -19,6 +19,8 @@ interface ExplorerState {
   apiBase: string;
   notice: ExplorerNotice | null;
   busy: boolean;
+  /** Set once the first page is on the screen. */
+  started: boolean;
   stale: boolean;
 }
 
@@ -31,6 +33,7 @@ const state = reactive<ExplorerState>({
   apiBase: '',
   notice: null,
   busy: false,
+  started: false,
   stale: false,
 });
 const client = shallowRef<Client | null>(null);
@@ -70,6 +73,7 @@ export function resetExplorerForTests() {
   addressWatches = undefined;
   state.notice = null;
   state.busy = false;
+  state.started = false;
   state.stale = false;
 }
 

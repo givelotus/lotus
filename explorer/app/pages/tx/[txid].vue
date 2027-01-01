@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, useTemplateRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { ApiError, PendingView, PinnedView, decimal, findOutput, hash, object, type Client, type Envelope, type Json, type ObjectValue, type PendingTransaction, type RecordView } from '~~/src/client';
+import { useRouter } from 'vue-router';
+import { ApiError, PendingView, PinnedView, decimal, findOutput, hash, object, readAtTip, type Client, type Envelope, type Json, type ObjectValue, type PendingTransaction, type RecordView } from '~~/src/client';
 import { copyButton, formatFeeRate, formatRelativeAge, hasNormalizedCoinbaseSelector, nativeAmount, transactionFinalityBadge, waitingBadges } from '~~/src/records';
 import { coinbaseMessages } from '~~/src/miner-message';
 import type { Fact } from '~/components/FactList.vue';
@@ -11,7 +11,7 @@ import { watchTransactionButton } from '~~/src/watches';
 import { WatchEvents } from '~~/src/watch-events';
 import { usePageLoad } from '~/composables/usePageLoad';
 import { useExplorer } from '~/composables/useExplorer';
-import { useRecordPages, withCursor } from '~/composables/useRecordPages';
+import { useRecordPages } from '~/composables/useRecordPages';
 import { ValidationError, verifyWireDetails } from '~/utils/legacy-render';
 import { transactionApiRoute } from '~/utils/routes';
 import { loadCoinbaseData } from '~/utils/coinbase-data-loader';
@@ -27,7 +27,7 @@ const tx = shallowRef<ObjectValue | null>(null);
 const blockTime = ref<Json | null>(null);
 const statusNodes = shallowRef<Node[]>([]);
 const watchNodes = shallowRef<Node[]>([]);
-const inputPages = useRecordPages(), outputPages = useRecordPages();
+const inputPages = useRecordPages('inputs'), outputPages = useRecordPages('outputs');
 const inputs = inputPages.items, outputs = outputPages.items;
 /** Coinbase data of the inputs that have it, by input index. */
 const coinbaseData = shallowRef<Record<string, Fact>>({});
@@ -135,7 +135,7 @@ async function replacement(client: Client, id: string, signal: AbortSignal): Pro
 }
 
 async function readInputs(pinned: RecordView, data: ObjectValue, cursor: string | null): Promise<ObjectValue> {
-  const env = await pinned.get(withCursor('/transactions/by-id/' + hash(data.txid) + '/inputs', cursor));
+  const env = await pinned.get('/transactions/by-id/' + hash(data.txid) + '/inputs' + (cursor === null ? '' : '?cursor=' + encodeURIComponent(cursor)));
   pinned.signal.throwIfAborted();
   const found: { label: string; texts: string[] }[] = [];
   const raw: Record<string, Fact> = {};
@@ -163,8 +163,8 @@ function loadCoins(pinned: RecordView, data: ObjectValue) {
   view.value = pinned;
   normalizedCoinbase = false;
   return Promise.all([
-    inputPages.start(cursor => readInputs(pinned, data, cursor)),
-    outputPages.start(cursor => pinned.get(withCursor('/transactions/by-id/' + hash(data.txid) + '/outputs', cursor)).then(env => env.data)),
+    inputPages.start(pinned, (from, cursor) => readInputs(from, data, cursor)),
+    outputPages.start(pinned, '/transactions/by-id/' + hash(data.txid) + '/outputs'),
   ]);
 }
 const reportPaging = (error: unknown) => { if (!view.value?.signal.aborted) load.reportSecondary(error); };
@@ -210,7 +210,6 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     }
     throw unread ?? error;
   }
-  pending.value = null;
   pinned.signal.throwIfAborted();
   const data = env.data;
   const location = object(data.location);
@@ -222,6 +221,7 @@ const load = usePageLoad(() => route.fullPath, async ({ pinned, client, signal }
     }),
     loadCoins(pinned, data),
   ]);
+  pending.value = null;
   show(data);
   blockTime.value = block;
   statusNodes.value = [transactionFinalityBadge(data)];
@@ -253,8 +253,8 @@ const facts = computed<Fact[]>(() => {
   );
   const totals = data.totals ? object(data.totals) : {};
   if (totals.output_atoms) out.push({ label: 'Output total', value: nativeAmount(totals.output_atoms) });
-  else if (outputPages.next.value === null && outputs.value.every(output => !output.has_token)) {
-    const total = outputs.value.reduce((sum, output) => sum + BigInt(String(output.value)), 0n);
+  else if (outputPages.next.value === null) {
+    const total = outputs.value.filter(output => !output.has_token).reduce((sum, output) => sum + BigInt(String(output.value)), 0n);
     out.push({ label: 'Output total', value: nativeAmount(total.toString()) });
   }
   out.push({ label: 'Fee', value: isCoinbase.value ? 'Coinbase' : totals.fee_atoms ? nativeAmount(totals.fee_atoms) : 'Unknown' });
@@ -264,6 +264,9 @@ const facts = computed<Fact[]>(() => {
   if (data.lock !== '0') out.push({ label: 'Lock', value: String(data.lock) });
   return out;
 });
+
+/** The tokens it moved, one by one: units of one are never added to another's, or to XPI. */
+const tokens = computed(() => ((tx.value?.tokens ?? []) as Json[]).map(object).map(token => ({ id: String(token.token_id), units: grouped(token.units) })));
 
 const hashes = computed<Fact[]>(() => {
   const data = tx.value, loc = location.value;
@@ -294,7 +297,7 @@ async function inspectWire(offset = '0') {
   const pinned = view.value, data = tx.value;
   if (!pinned || !data) return;
   try {
-    const env = await pinned.get('/transactions/by-id/' + hash(data.txid) + '/wire?offset=' + offset + '&length=32768');
+    const env = await readAtTip(pinned, tip => tip.get('/transactions/by-id/' + hash(data.txid) + '/wire?offset=' + offset + '&length=32768'));
     pinned.signal.throwIfAborted();
     verifyWireDetails(data, env.data);
     const next = env.data.next_offset === null ? null : decimal(env.data.next_offset);
@@ -310,6 +313,8 @@ async function inspectWire(offset = '0') {
   }
 }
 const wireTitle = (offset: string) => (normalizedCoinbase ? 'Raw data as indexed' : 'Raw data') + (offset === '0' ? '' : ', from byte ' + offset);
+
+await load.settled;
 </script>
 
 <template>
@@ -338,6 +343,15 @@ const wireTitle = (offset: string) => (normalizedCoinbase ? 'Raw data as indexed
         <FactList :facts="hashes" />
       </UiCard>
       <template v-if="facts.length">
+        <UiCard v-if="tokens.length" class="explorer-panel" bordered flat data-testid="tx-tokens">
+          <h3 class="explorer-panel__title">Tokens moved</h3>
+          <ul class="record-list token-rows">
+            <li v-for="token in tokens" :key="token.id" class="coin coin__head">
+              <HashValue :value="token.id" label="Token ID" :to="'/token/' + token.id" />
+              <strong class="coin__amount lotus-tabular">{{ token.units }} units</strong>
+            </li>
+          </ul>
+        </UiCard>
         <div class="coin-panels" :class="{ 'coin-panels--beside': beside }">
           <UiCard class="explorer-panel" bordered flat data-testid="tx-inputs">
             <h3 class="explorer-panel__title">Inputs</h3>
@@ -356,14 +370,14 @@ const wireTitle = (offset: string) => (normalizedCoinbase ? 'Raw data as indexed
                 <WitnessList v-if="view && witnesses.includes(String(row.input_index))" :view="view" :route="'/transactions/by-id/' + tx.txid + '/witnesses?input_index=' + row.input_index" @error="reportPaging" />
               </CoinCard>
             </ul>
-            <MoreButton :pages="inputPages" @error="reportPaging" />
+            <MoreButton :pages="inputPages" only-button />
           </UiCard>
           <UiCard class="explorer-panel" bordered flat data-testid="tx-outputs">
             <h3 class="explorer-panel__title">Outputs</h3>
             <ul class="record-list">
               <CoinCard v-for="row in outputs" :key="String(row.out_idx)" :record="row" />
             </ul>
-            <MoreButton :pages="outputPages" @error="reportPaging" />
+            <MoreButton :pages="outputPages" />
           </UiCard>
         </div>
         <UiCard v-if="wire.length" class="explorer-panel wire-panel" bordered flat data-testid="tx-wire">

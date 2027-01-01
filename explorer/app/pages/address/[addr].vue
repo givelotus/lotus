@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
-import { useRoute } from 'vue-router';
 import { addressHistory, type AddressEvent, type AddressHistoryResult } from '~~/src/address-watches';
 import { rootAddress } from '~~/src/address-codec';
 import { decodeAddressForView, renderQrSvg } from '~~/src/address-view';
@@ -28,7 +27,7 @@ const qr = shallowRef<Node[]>([]);
 const watchStatus = ref('');
 const watched = ref(false);
 
-usePageLoad(() => raw.value, async ({ pinned, signal }) => {
+const load = usePageLoad(() => raw.value, async ({ pinned, signal }) => {
   let view;
   try {
     view = decodeAddressForView(raw.value, explorer.addressWatches, explorer.state.config.resetBranch, explorer.state.config.hashOrder);
@@ -57,10 +56,8 @@ const outputForm = computed(() => {
 });
 const networkLabel = computed(() => decoded.value?.hrp === 'txpi' ? 'Lotus Testnet' : decoded.value?.hrp === 'rxpi' ? 'Lotus Regtest' : 'Lotus Mainnet');
 const canWatch = computed(() => Boolean(decoded.value && explorer.addressWatches && explorer.addressWatches.hrp === decoded.value.hrp));
-const waitingNote = computed(() => {
-  const delta = history.value?.pendingDelta ?? 0n;
-  return delta === 0n ? 'no change' : (delta > 0n ? '+' : '−') + formatAtoms(delta < 0n ? -delta : delta);
-});
+const change = (delta: bigint, format: (size: bigint) => string, end = '') =>
+  delta === 0n ? 'no change' : (delta > 0n ? '+' : '−') + format(delta < 0n ? -delta : delta) + end;
 
 const formatAtoms = (atoms: bigint) => nativeAmount(atoms.toString(), nativeTickerForHrp(decoded.value?.hrp));
 
@@ -87,9 +84,11 @@ const tiles = computed<Fact[]>(() => {
   if (!h) return [];
   return [
     { label: 'Current balance', value: formatAtoms(h.confirmedBalance) },
-    ...h.pendingCount ? [{ label: 'Balance with waiting payments', value: formatAtoms(h.confirmedBalance + h.pendingDelta), detail: waitingNote.value }] : [],
-    { label: 'Total received', value: formatAtoms(h.totalReceived) },
-    { label: 'Unspent outputs', value: h.utxoCount.toLocaleString('en-US') },
+    ...h.pendingCount ? [{ label: 'Balance with waiting payments', value: formatAtoms(h.confirmedBalance + h.pendingDelta), detail: change(h.pendingDelta, formatAtoms) }] : [],
+    { label: 'Total received', value: formatAtoms(h.totalReceived),
+      detail: h.pendingReceived ? change(h.pendingReceived, formatAtoms, ' waiting') : undefined },
+    { label: 'Unspent outputs', value: h.utxoCount.toLocaleString('en-US'),
+      detail: h.pendingCount ? change(BigInt(h.pendingUtxos), size => size.toLocaleString('en-US'), ' waiting') : undefined },
   ];
 });
 const names = computed<Fact[]>(() => [
@@ -98,6 +97,8 @@ const names = computed<Fact[]>(() => [
 ]);
 const eventFacts = (event: AddressEvent): Fact[] => event.height ? [{ label: 'Block', value: grouped(event.height), to: '/block/' + event.height }]
   : [{ label: 'Status', value: event.status === 'confirmed' ? 'Confirmed' : event.status === 'frozen' ? 'Waiting for a block · Frozen by Snowstorm' : 'Waiting for a block' }];
+
+await load.settled;
 </script>
 
 <template>

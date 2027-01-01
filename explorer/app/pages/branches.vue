@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { hash, object, PinnedView, type Json, type ObjectValue } from '~~/src/client';
+import { computed, ref, shallowRef, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { hash, object, PinnedView, readAtTip, type Json, type ObjectValue } from '~~/src/client';
 import { rootAddress } from '~~/src/address-codec';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
@@ -21,8 +21,9 @@ const positions = ref('');
 const unspent = ref(route.query.unspent === '1');
 const includeBurn = ref(true);
 const sampling = ref(false);
-const confirmed = useRecordPages();
-const waiting = shallowRef<ObjectValue[]>([]);
+const confirmed = useRecordPages('confirmed');
+/** From the answer that began the list above, so that a coin is in one of them only. */
+const waiting = computed(() => ((confirmed.first.value?.unconfirmed_items ?? []) as Json[]).map(object));
 /** The API request the matches answer. */
 const shown = shallowRef<{ route: string; payload: ObjectValue } | null>(null);
 /** Submitted query (form submissions with positions are not representable in the URL). */
@@ -47,13 +48,7 @@ const load = usePageLoad(queryKey, async ({ pinned }) => {
   }
   submitted.value = null;
   const { route: api, payload } = request;
-  let pending: ObjectValue[] = [];
-  await confirmed.start(async cursor => {
-    const env = await pinned.get(api, cursor === null ? payload : { ...payload, cursor });
-    if (cursor === null) pending = ((env.data.unconfirmed_items ?? []) as Json[]).map(object);
-    return env.data;
-  });
-  waiting.value = pending;
+  await confirmed.start(pinned, async (view, cursor) => (await view.get(api, cursor === null ? payload : { ...payload, cursor })).data);
   shown.value = request;
 }, () => { shown.value = null; });
 
@@ -80,7 +75,6 @@ function matchFacts(match: ObjectValue): Fact[] {
     ...(record.branches as Json[]).length > 1 ? [{ label: 'Matching branches', value: (match.matching_positions as string[]).join(', ') }] : [],
   ];
 }
-const paging = (error: unknown) => load.reportSecondary(error);
 
 function submit() {
   try {
@@ -96,29 +90,36 @@ async function trySample() {
   sampling.value = true;
   explorer.setNotice({ message: 'Finding the latest block reward…', error: false });
   const controller = new AbortController();
+  const unwatch = watch(load.current, () => controller.abort());
   try {
-    const view = new PinnedView(explorer.requireClient(), controller.signal);
-    const blocksEnv = await view.get('/blocks?page_size=1');
-    const latest = (blocksEnv.data.items as Json[])[0];
-    if (!latest) throw new ValidationError('No indexed blocks are available yet.');
-    const txsEnv = await view.get('/blocks/' + hash(object(latest).block_id) + '/transactions?page_size=1');
-    const firstTx = (txsEnv.data.items as Json[])[0];
-    if (!firstTx) throw new ValidationError('No transactions found in the latest block.');
-    const outsEnv = await view.get('/transactions/by-id/' + hash(object(firstTx).txid) + '/outputs?page_size=1');
-    const firstOut = (outsEnv.data.items as Json[])[0];
-    const branches = firstOut ? (object(firstOut).branches as Json[]) : [];
-    const sampleRoot = typeof branches[0] === 'string' ? hash(branches[0]) : '';
-    if (!sampleRoot) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
+    const sampleRoot = await readAtTip(new PinnedView(explorer.requireClient(), controller.signal), async view => {
+      const blocksEnv = await view.get('/blocks?page_size=1');
+      const latest = (blocksEnv.data.items as Json[])[0];
+      if (!latest) throw new ValidationError('No indexed blocks are available yet.');
+      const txsEnv = await view.get('/blocks/' + hash(object(latest).block_id) + '/transactions?page_size=1');
+      const firstTx = (txsEnv.data.items as Json[])[0];
+      if (!firstTx) throw new ValidationError('No transactions found in the latest block.');
+      const outsEnv = await view.get('/transactions/by-id/' + hash(object(firstTx).txid) + '/outputs?page_size=1');
+      const firstOut = (outsEnv.data.items as Json[])[0];
+      const branches = firstOut ? (object(firstOut).branches as Json[]) : [];
+      const root = typeof branches[0] === 'string' ? hash(branches[0]) : '';
+      if (!root) throw new ValidationError('Latest block coinbase output has no indexed branch root.');
+      return root;
+    });
+    controller.signal.throwIfAborted();
     roots.value = sampleRoot;
     positions.value = '';
     explorer.setNotice(null);
     void router.replace({ path: '/branches', query: { root: sampleRoot, ...(unspent.value ? { unspent: '1' } : {}) } });
   } catch (error) {
-    explorer.reportError(error, '/branches', false);
+    if (!controller.signal.aborted) explorer.reportError(error, '/branches', false);
   } finally {
+    unwatch();
     sampling.value = false;
   }
 }
+
+await load.settled;
 </script>
 
 <template>
@@ -166,7 +167,7 @@ async function trySample() {
             :extra-short="matchFacts(match)"
           />
         </ul>
-        <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" @error="paging" />
+        <MoreButton v-if="group.items === confirmed.items.value" :pages="confirmed" :only-button="waiting.length > 0" />
       </UiCard>
     </template>
   </div>

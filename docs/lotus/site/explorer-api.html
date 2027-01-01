@@ -488,6 +488,26 @@
 <td>Bounded raw transaction byte chunk.</td>
 </tr>
 <tr>
+<td><code>GET /transactions/by-id/:txid/pending</code></td>
+<td>none</td>
+<td>A transaction that waits for a block. 404 when it is in a block or unknown.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/pending/inputs</code></td>
+<td><code>cursor</code></td>
+<td>Its inputs in native order.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/pending/outputs</code></td>
+<td><code>cursor</code></td>
+<td>Its outputs in native order.</td>
+</tr>
+<tr>
+<td><code>GET /transactions/by-id/:txid/pending/wire</code></td>
+<td><code>offset</code>, <code>length</code></td>
+<td>Its raw bytes, or 404 when <code>wire_available</code> is false.</td>
+</tr>
+<tr>
 <td><code>GET /outputs/:txid/:out_idx</code></td>
 <td>none</td>
 <td>Historical output record (unspent, spent, or burned).</td>
@@ -523,6 +543,20 @@
 <td>Branch UTXO set with snapshot-bound cursor.</td>
 </tr>
 </tbody></table></div>
+<h3 id="waiting-transactions">Waiting transactions</h3>
+<p>The confirmed index holds only transactions in blocks. The <code>/pending</code> routes read a waiting transaction from the node and give it the same records, so one client can show both. Their replies are <code>{api_version, txid, tx_status, data}</code> without a snapshot. <code>tx_status</code> is <code>unconfirmed</code>, or <code>frozen</code> when Snowstorm froze it. Everyone who asks for the same transaction within 5 seconds gets one reading.</p>
+<ul>
+<li><code>/pending</code> <code>data</code>: <code>input_count</code>, <code>output_count</code>, <code>wire_size</code>, <code>lock</code>, <code>time_first_seen</code> (Unix seconds or null), <code>wire_available</code> and <code>totals</code>.</li>
+<li>A page of inputs or outputs is full at 100 items or about 200 KB. <code>cursor</code> is the index of its first item.</li>
+<li>The node does not say everything the index does. A coin's <code>creation</code> is null. A <code>spend</code> input whose coin has several spending paths has a null <code>path_index</code> and <code>witness_count</code>. An output's <code>unconfirmed_spend</code> has no <code>tx_status</code>, and the wire has a null <code>txhash</code>.</li>
+<li><code>wire_available</code> is false when the node, or a relay in front of it, does not pass <code>/raw-tx/&lt;txid&gt;</code>.</li>
+<li>The development server (<code>explorer/server.mjs</code>) serves only the status.</li>
+</ul>
+<p>Fields that were added to confirmed records:</p>
+<ul>
+<li><code>/transactions/by-id/:txid</code> and <code>/transactions/by-hash/:txhash</code> have <code>totals: {output_atoms, fee_atoms}</code>, native coins only. <code>fee_atoms</code> is null for a coinbase. They also have <code>tokens: [{token_id, units}]</code>, one entry for each token the transaction moved, empty when it moved none: the units its outputs hold, or the units its inputs held when that is more, because the rest was burned. Never add units of one token to another's or to atoms. Both keys are left out when the node could not be read. A waiting transaction's <code>data</code> has the same two keys. A block has no such list: the node keeps none.</li>
+<li><code>/outputs/:txid/:index</code> of an unspent coin has <code>unconfirmed_spend: {txid, input_index, tx_status}</code> when a waiting transaction spends it.</li>
+</ul>
 <h2 id="network-stats-circulation-burns-and-pool-telemetry">Network stats, circulation, burns, and pool telemetry</h2>
 <p>These routes serve the network dashboard without exposing private node RPCs. Every chain-derived aggregate is bound to <code>(profile_id, genesis, tip, height)</code> and replaces affected ranges atomically on a reorg.</p>
 <div class="table-wrap"><table><thead><tr>
@@ -575,27 +609,32 @@
 <tr>
 <td><code>supply.circulating_atoms</code></td>
 <td>u64 string | <code>null</code></td>
-<td>Reconciled spendable native-XPI UTXO sum if available; not economic circulation or a measure of lost coins.</td>
+<td>XPI that exists after block <code>supply.through_height</code>: gross issuance less protocol burns and coins sent to burn outputs. It includes block rewards that cannot be spent yet (a reward waits 100 blocks) and coins whose keys are lost. The genesis outputs are not coins and are not counted.</td>
+</tr>
+<tr>
+<td><code>supply.through_height</code></td>
+<td>u64 string, only with known supply</td>
+<td>The block the supply values belong to. It can be a few seconds behind <code>snapshot.height</code> after a new block.</td>
 </tr>
 <tr>
 <td><code>supply.cumulative_burned_atoms</code></td>
 <td>u64 string | <code>null</code></td>
-<td>Cumulative protocol-burned native XPI only where the deployed chain rules and complete monetary accounting qualify it. Explicit burn outputs alone do not establish all fee/expiry burns.</td>
+<td>What the protocol removed from genesis through <code>through_height</code>: half of all fees, what token outputs burn, and rewards a miner left unclaimed. Coins sent to a burn output are listed as explicit burns instead.</td>
 </tr>
 <tr>
 <td><code>supply.gross_issuance_atoms</code></td>
 <td>u64 string | <code>null</code></td>
-<td>Cumulative minted subsidy through <code>snapshot.height</code>.</td>
+<td>The sum of block subsidies from genesis through <code>through_height</code>, before burns.</td>
 </tr>
 <tr>
 <td><code>supply.annualized_inflation_pct</code></td>
-<td>decimal string | <code>null</code></td>
-<td>Net annualized issuance rate over <code>window_blocks</code> relative to <code>circulating_atoms</code>.</td>
+<td><code>null</code></td>
+<td>Not calculated.</td>
 </tr>
 <tr>
 <td><code>rewards</code></td>
 <td>object</td>
-<td>Latest block's <code>total_subsidy_atoms</code>, <code>miner_atoms</code>, <code>staker_atoms</code>, <code>treasury_atoms</code>, and <code>burned_fees_atoms</code> (each decimal atoms string or <code>null</code> when unqualified). An optional <code>coinbase_payout_atoms</code> is the exact gross qualified native payout.</td>
+<td>Block <code>height</code>'s <code>total_subsidy_atoms</code>, <code>burned_fees_atoms</code> (its protocol burns), <code>net_issuance_atoms</code> (subsidy less all burns, signed), <code>miner_atoms</code>, <code>staker_atoms</code> and <code>treasury_atoms</code>, each an atoms string or <code>null</code>. <code>coinbase_payout_atoms</code> is the exact gross qualified native payout. The split is read from what the coinbase paid; see <a href="#reward-split">reward split</a>.</td>
 </tr>
 <tr>
 <td><code>activity.non_coinbase_tx_count</code></td>
@@ -613,6 +652,8 @@
 <td>Aggregate pool telemetry (<code>fee_bps</code>, <code>active_workers</code>, <code>share_window_secs</code>, <code>blocks_found</code>, <code>payout_count</code>, <code>observed_at</code>). No telemetry source is connected, so the field is always <code>null</code>. It is never inferred from coinbase text and never exposes worker identities.</td>
 </tr>
 </tbody></table></div>
+<h3 id="reward-split">Reward split</h3>
+<p>How a block's reward is divided is node policy, not a consensus rule, so the split comes from each coinbase's own outputs. <code>treasury_atoms</code> is known when the last output pays the default treasury exactly a quarter of the total, rounded down. <code>staker_atoms</code> is the same amount paid by the output just before it, or <code>&quot;0&quot;</code>: no staking reward is paid until Avalanche has a quorum. <code>miner_atoms</code> is everything else, a pool's fee included. All three are <code>null</code> for a block whose coinbase has another shape, such as one that pays a treasury slate chosen by vote, and in a history bucket that holds such a block.</p>
 <h2 id="energy-spend-xpi-reference">Energy-spend XPI reference</h2>
 <p>The reference estimates the expected electricity spent per XPI under disclosed assumptions. It is not an exchange rate, redemption claim, guarantee of value, floor, actual miner contract price, or measurement of all miner electricity use.</p>
 <p>The qualified public network is the current Lotus testnet, not Lotus Legacy or mainnet. It is not eligible for real-money use.</p>
@@ -729,7 +770,7 @@
 <li>A nonempty bucket identifies its height scope. A current, provisional bucket can change as records arrive.</li>
 </ul>
 <h4 id="block-series">Block series</h4>
-<p><code>/stats/history?interval=block</code> describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty and block interval charts from it.</p>
+<p><code>/stats/history?interval=block</code> describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty, block interval and issuance per block charts from it.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Field</th>
 <th>Meaning</th>
@@ -754,9 +795,18 @@
 <td><code>hashrate_hs</code></td>
 <td>The <code>/stats</code> hashrate as of <code>time</code>: the work of the day of blocks up to <code>through_height</code> (up to 720) over the time they took. Null while there is less than a day of blocks before it</td>
 </tr>
+<tr>
+<td><code>avg_issuance_atoms</code></td>
+<td>Mean subsidy per block in whole atoms, rounded down: the block's own subsidy when the item covers one block. Genesis issues nothing: it does not count in the mean, and its own three amounts are null</td>
+</tr>
+<tr>
+<td><code>avg_miner_atoms</code>, <code>avg_treasury_atoms</code></td>
+<td>Mean paid per block to the miner and to the treasury, rounded down. These parts include half the fees, as in <code>rewards</code>. Null when the split of any of the item's blocks is unknown</td>
+</tr>
 </tbody></table></div>
 <ul>
 <li>Items are in height order; <code>time</code> can go backwards.</li>
+<li>The three amounts are null where supply is not known: without durable stats, and until the supply columns reach the tip.</li>
 <li>In the <code>1h</code> and <code>1d</code> buckets of <code>/stats/history</code> and <code>/price/history</code>, <code>hashrate_hs</code> is the same figure as of the bucket's last block. <code>/price</code> reports the <code>/stats</code> hashrate.</li>
 </ul>
 <h4 id="envelope-paging-and-errors">Envelope, paging and errors</h4>
@@ -764,6 +814,7 @@
 <li>Every successful response keeps the v1 envelope: <code>api_version</code>, <code>snapshot_token</code>, <code>snapshot</code>, <code>coverage</code>, <code>data</code>.</li>
 <li><code>coverage</code> is canonical height coverage, not date coverage or monetary-state accounting.</li>
 <li>History adds <code>history_coverage</code>, <code>dataset_revision</code>, <code>history_revision</code>, <code>mode</code> and <code>as_known_at</code>.</li>
+<li><code>history_coverage.through_height</code> is the last block the items count, and with durable stats <code>through_block_id</code> is its hash. After a new block it can be behind <code>snapshot.height</code> for a few seconds: the last complete history is served until the next one is ready, never a mix of the two.</li>
 <li>A continuation binds the normalized query, interval or range, methodology, dataset and history revisions and the snapshot. Repeat the same query and snapshot token with <code>next_cursor</code>.</li>
 <li>A client restarts a stale pagination sequence; it never blends pages.</li>
 </ul>
@@ -865,7 +916,7 @@ type PriceReference = {
 <ul>
 <li>Price history items keep the earlier fields and add block count, a provisional flag, the applicable observation IDs, and qualified payout and coverage when durable.</li>
 <li>Stats history buckets include counts, difficulty and interval estimate, gross payout and explicit native burn where proved. A block series has only the <a href="#block-series">fields above</a>.</li>
-<li>Full supply, issuance, protocol burns and fund allocations stay null unless qualified. A gross native coinbase sum is never relabelled as supply.</li>
+<li><code>issuance_atoms</code>, <code>burned_atoms</code> (protocol burns), <code>net_issuance_atoms</code>, <code>miner_atoms</code> and <code>treasury_atoms</code> are sums over the bucket's blocks; <code>cumulative_issuance_atoms</code>, <code>cumulative_burned_atoms</code> and <code>circulating_atoms</code> are as of its last block. All stay null until the data reaches back to genesis. A gross native coinbase sum is never relabelled as supply.</li>
 <li><code>/stats</code> may carry an accounting subobject with genesis-reconciled totals and reason and coverage, distinct from the earlier unknown supply fields.</li>
 </ul>
 <h3 id="consumer-examples-synthetic-units-only-not-a-testnet-pilot">Consumer examples (synthetic units only; not a testnet pilot)</h3>

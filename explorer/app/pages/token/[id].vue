@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
-import { useRoute } from 'vue-router';
-import { hash, object, type ObjectValue, type RecordView } from '~~/src/client';
+import { hash, object, readAtTip, type ObjectValue, type RecordView } from '~~/src/client';
 import type { Fact } from '~/components/FactList.vue';
 import { usePageLoad } from '~/composables/usePageLoad';
-import { useRecordPages, withCursor } from '~/composables/useRecordPages';
+import { useRecordPages } from '~/composables/useRecordPages';
 import { ValidationError } from '~/utils/legacy-render';
 import { grouped } from '~/utils/coin-facts';
 
@@ -12,27 +11,24 @@ const route = useRoute();
 const id = computed(() => String(route.params.id ?? ''));
 useHead(() => ({ title: 'Token ' + id.value.slice(0, 12) + '… · Lotus Explorer' }));
 const token = shallowRef<ObjectValue | null>(null);
-const events = useRecordPages(), outputs = useRecordPages();
+const events = useRecordPages('events'), outputs = useRecordPages('outputs');
 const unspentOnly = ref(false);
 let view: RecordView;
 
 const outputsRoute = computed(() => '/assets/' + id.value + '/outputs?view=' + (unspentOnly.value ? 'unspent' : 'history'));
-const startOutputs = () => {
-  const api = outputsRoute.value;
-  return outputs.start(cursor => view.get(withCursor(api, cursor)).then(env => env.data));
-};
+const startOutputs = () => outputs.start(view, outputsRoute.value);
 const load = usePageLoad(() => id.value, async ({ pinned }) => {
   if (!/^[0-9a-f]{64}$/.test(id.value)) throw new ValidationError('Enter the 64-character token ID.');
   view = pinned;
   const { data } = await pinned.get('/assets/' + id.value);
   await Promise.all([
-    events.start(cursor => pinned.get(withCursor('/assets/' + hash(data.token_id) + '/events', cursor)).then(env => env.data)),
+    events.start(pinned, '/assets/' + hash(data.token_id) + '/events'),
     startOutputs(),
   ]);
   token.value = data;
 }, () => { token.value = null; });
 const paging = (error: unknown) => load.reportSecondary(error);
-watch(unspentOnly, () => { if (token.value) startOutputs().catch(paging); });
+watch(unspentOnly, () => { if (token.value) readAtTip(view, tip => { view = tip; return startOutputs(); }).catch(paging); });
 
 const place = (at: ObjectValue): Fact => ({ label: 'Block', value: grouped(at.height), to: '/block/' + String(at.block_id) });
 const facts = computed<Fact[]>(() => {
@@ -56,6 +52,8 @@ const eventTx = (event: ObjectValue): Fact => {
 };
 const createdIn = (output: ObjectValue): Fact[] => [place(object(output.creation))];
 const rawLinks = computed(() => [['Token', '/assets/' + id.value], ['Events', '/assets/' + id.value + '/events'], ['Outputs', outputsRoute.value]] as const);
+
+await load.settled;
 </script>
 
 <template>
@@ -75,7 +73,7 @@ const rawLinks = computed(() => [['Token', '/assets/' + id.value], ['Events', '/
             <FactList :facts="[eventTx(event)]" layout="rows" />
           </li>
         </ul>
-        <MoreButton :pages="events" @error="paging" />
+        <MoreButton :pages="events" only-button />
       </UiCard>
       <UiCard class="explorer-panel" bordered flat data-testid="token-outputs">
         <div class="explorer-hero__top">
@@ -86,7 +84,7 @@ const rawLinks = computed(() => [['Token', '/assets/' + id.value], ['Events', '/
           <CoinCard v-for="output in outputs.items.value" :key="output.txid + ':' + output.out_idx" :record="output" standalone :omit="id" :extra-short="createdIn(output)" />
         </ul>
         <p v-if="!outputs.items.value.length" class="explorer-muted">{{ unspentOnly ? 'No unspent outputs.' : 'No outputs.' }}</p>
-        <MoreButton :pages="outputs" @error="paging" />
+        <MoreButton :pages="outputs" />
       </UiCard>
       <RawData :links="rawLinks" />
     </template>

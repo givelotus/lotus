@@ -29,28 +29,11 @@ const DART_SDK_DIR = resolve(REPO_ROOT, 'sdk/dart');
 const GO_MEMBERS_DIR = resolve(REPO_ROOT, 'web/lotus-net/hosting/members/go');
 const VASE_WEB_DIR = resolve(REPO_ROOT, 'wallets/vase-web');
 
-// Wire up `@givelotus/sync-pairing` and `@givelotus/recovery-code` directly from
-// their workspace TypeScript sources (same resolution pattern as vase-web tests).
+// This file has no package of its own: it takes `@givelotus/*` from Vase Web's.
 const vaseWebPkgUrl = pathToFileURL(resolve(VASE_WEB_DIR, 'package.json')).href;
-const syncPairingEntry = pathToFileURL(
-  resolve(REPO_ROOT, 'sdk/typescript/sync-pairing/src/index.ts'),
-).href;
-const recoveryCodeEntry = pathToFileURL(
-  resolve(REPO_ROOT, 'sdk/typescript/recovery-code/src/index.ts'),
-).href;
-
 registerHooks({
   resolve(specifier, context, nextResolve) {
-    if (specifier === '@givelotus/sync-pairing') {
-      return { url: syncPairingEntry, shortCircuit: true };
-    }
-    if (specifier === '@givelotus/recovery-code') {
-      return { url: recoveryCodeEntry, shortCircuit: true };
-    }
-    if (
-      specifier.startsWith('@noble/') &&
-      context.parentURL?.includes('/sdk/typescript/sync-pairing/')
-    ) {
+    if (specifier.startsWith('@givelotus/') && context.parentURL === import.meta.url) {
       return nextResolve(specifier, { ...context, parentURL: vaseWebPkgUrl });
     }
     return nextResolve(specifier, context);
@@ -503,7 +486,6 @@ async function main() {
           sessionId,
           pin,
           expectedCheckpoint: CHECKPOINT,
-          pollIntervalMs: 150,
           timeoutMs: 15_000,
         });
 
@@ -527,7 +509,6 @@ async function main() {
           sessionId: session.sessionId,
           pin: session.pin,
           ...fixture.jsInput,
-          pollIntervalMs: 150,
           timeoutMs: 15_000,
         });
 
@@ -585,7 +566,6 @@ async function main() {
           pin: session.pin,
           bundle: legacyPayload,
           appDomain: VASE_PAIRING_APP_DOMAIN,
-          pollIntervalMs: 150,
           timeoutMs: 15_000,
         });
 
@@ -642,7 +622,6 @@ async function main() {
             sessionId,
             pin: wrongPin,
             expectedCheckpoint: CHECKPOINT,
-            pollIntervalMs: 150,
             timeoutMs: 10_000,
           }),
         ]);
@@ -669,7 +648,6 @@ async function main() {
           pin: session.pin,
           ...fixture.jsInput,
           signal: ac.signal,
-          pollIntervalMs: 150,
           timeoutMs: 10_000,
           onNewPin: (nextPin) => {
             rotatedPin = nextPin;

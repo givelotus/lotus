@@ -46,7 +46,7 @@ test('fees are read once per transaction, when its row is seen, and never for a 
     show(...els) { this.callback(els.map(target => ({ target, isIntersecting: true }))); }
   };
   try {
-    const { appendTransactionRows, blockTransactions, fillFees } = await import('../dist/records.js');
+    const { blockTransactions, fillFees, setTransactionRows } = await import('../dist/records.js');
     const { ApiError } = await import('../dist/client.js');
     const id = n => n.toString(16).padStart(64, '0');
     const tx = n => ({ txid: id(n), location: { block_id: id(99), height: '9', tx_index: String(n) }, input_count: '1', output_count: '2', wire_size: '300' });
@@ -70,18 +70,35 @@ test('fees are read once per transaction, when its row is seen, and never for a 
     observers[0].show(fee(1), fee(2));
     await settle();
     assert.deepEqual([0, 1, 2].map(n => fee(n).textContent), ['', '0.08731', '—']);
-    appendTransactionRows(table, [tx(3), tx(4)]);
+    setTransactionRows(table, [0, 1, 2, 3, 4].map(tx));
     fillFees(table, client, controller.signal);
     assert.equal(observers[1].targets.size, 2, 'only the added rows');
     observers[1].show(fee(3), fee(4));
     await settle();
     assert.deepEqual([fee(3).textContent, fee(4).textContent], ['1', '—']);
     assert.deepEqual(reads, [1, 2, 3, 4].map(id));
-    appendTransactionRows(table, [tx(5)]);
+    setTransactionRows(table, [0, 1, 2, 3, 4, 5].map(tx));
     fillFees(table, client, controller.signal);
     controller.abort();
     assert.equal(fee(5).textContent, '—', 'a page that is replaced does not leave a fee loading');
   } finally { delete globalThis.IntersectionObserver; }
+});
+
+test('a changed list keeps the rows that stay, with their fees, in the new order', async () => {
+  const win = new Window({ url: 'http://127.0.0.1:9000/' });
+  for (const k of ['window', 'document', 'location', 'sessionStorage']) globalThis[k] = k === 'window' ? win : win[k];
+  const { blockTransactions, setTransactionRows } = await import('../dist/records.js');
+  const tx = (n, block = 'a') => ({ txid: n.toString(16).padStart(64, '0'), location: { block_id: block.repeat(64), height: '9', tx_index: String(n) } });
+  const table = blockTransactions([tx(1), tx(2), tx(3)]);
+  const rows = () => [...table.querySelectorAll('tbody tr')];
+  const [one, two, three] = rows();
+  one.lastElementChild.textContent = '0.5';
+  // A new block on top, the second transaction gone, and the third now in another block.
+  setTransactionRows(table, [tx(9), tx(1), tx(3, 'b')]);
+  assert.equal(rows().length, 3);
+  assert.equal(rows()[1], one);
+  assert.equal(one.lastElementChild.textContent, '0.5');
+  assert.ok(!rows().includes(two) && !rows().includes(three));
 });
 
 test('fees are still read after a new block replaces the snapshot the list was read in', async () => {

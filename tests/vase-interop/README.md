@@ -24,10 +24,12 @@ Zero-mock end-to-end interoperability suite verifying 100% wire compatibility ac
 
 ## Prerequisites
 
-- Node.js `>= 22.18` (native TypeScript execution)
+- Node.js `>= 22.15`
 - Dart SDK `>= 3.11` (`dart pub get` in `sdk/dart`)
 - Go `>= 1.24` (to run `web/lotus-net/hosting/members/go`)
-- Installed npm dependencies in `wallets/vase-web` (`npm ci --ignore-scripts`)
+- Built packages: `npm ci --ignore-scripts && npm run build` in `nakamoto`, `recovery-code`, `sync-pairing`,
+  `passkey-envelope` and `passwords` under `sdk/typescript`
+- After that, npm dependencies in `wallets/vase-web` (`npm ci --ignore-scripts`)
 
 ## Running
 

@@ -82,8 +82,11 @@ network payouts to estimate kWh per XPI and the electricity-only break-even
 in USD. One AVU is one kWh. Payout and network hashrate should use the same
 period and the same Lotus chain. Include only the miner's share of subsidy
 and fees. If fees are unavailable, use the miner's subsidy and disclose the
-basis when reporting the result. The calculator takes user inputs and
-publishes no live price or testnet valuation. Its default payout is the latest
+basis when reporting the result. The calculator publishes no
+live price or testnet valuation. The network hashrate and the payout are read again
+with each new block the live stream announces ([mining.vue](app/pages/mining.vue)),
+unless the reader typed their own; an emptied field is live again. The payout follows
+the hashrate in the form ([MiningCostForm.vue](app/components/MiningCostForm.vue)). It is the latest
 block's reward times the miner's 75% share before an Avalanche quorum
 ([monetary rules](../docs/lotus/monetary.md#coinbase-payouts)); lower
 `MINER_SHARE` to 50% when staking payouts begin.
@@ -193,8 +196,8 @@ runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`)
 
 Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:
 
-- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s). It uses Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
-- The staging and production deploys run [tests/browser-live-economic.mjs](tests/browser-live-economic.mjs) against the deployed testnet (`LOTUS_EXPLORER_URL=<explorer>/testnet`, Playwright 1.65.1); a failure stops promotion. It accepts `https://explorer.lotus.net` or a `http://127.0.0.1` candidate.
+- `npm run test:browser` builds and runs [tests/browser-analytics.mjs](tests/browser-analytics.mjs) against fixtures, in Chromium and WebKit at four widths plus a throttled phone (about 45 s), then [tests/browser-mining.mjs](tests/browser-mining.mjs), the Mining cost page while blocks arrive. Both use Vase Web's Playwright unless `PLAYWRIGHT_ENTRY` names another `playwright/index.mjs`.
+- The staging and production deploys run [tests/browser-live-economic.mjs](tests/browser-live-economic.mjs) against the deployed testnet (`LOTUS_EXPLORER_URL=<explorer>/testnet`, Playwright 1.65.1); a failure stops promotion. It accepts `https://explorer.lotus.net` or a `http://127.0.0.1` candidate. Cloudflare refuses the browser's preloads of our pages with a 503 (`cf-speculation-refused`; owner's decision, 2026-12-31: keep it); the check passes over those and fails on every other 4xx and 5xx.
 
 The Docker build needs three named contexts: `address-codec=wallets/node-pwa/src/lib`,
 `profiles=docs/lotus/network-profiles` and `lotus-ui=web/lotus-ui`.
@@ -432,6 +435,10 @@ EXPLORER_NETWORKS=mainnet,testnet
   payments; the page of an `xpi1p…` address names its `xpi1q…` form
   ([src/address-codec.ts](src/address-codec.ts), [addresses](../docs/lotus/addresses.md)).
   An output with several branches, a token, state or a burn shows its branch root.
+- An address page's totals count what is in a block. Under them it says what the
+  waiting transactions will change: outputs they create and coins they spend, so
+  change that returns to the address is one new output. The node lists all of an
+  address's waiting outputs on the first page of `/branches/outputs`.
 - Address watches are offered on every pinned network. The address prefix
   (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
   (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
@@ -465,7 +472,23 @@ the public testnet.
 The first data response pins the complete screen. Every following detail,
 page, witness and wire request carries its opaque snapshot token. Epoch,
 generation, chain/profile, anchor and token must agree before rendering.
-Navigating cancels earlier requests. A 409 from initial composition or continuation clears pages and retries the whole
+Going from one page to another, the page before stays on the screen, with a loading
+line under the header, until the next one has loaded or failed; then both change in one
+go. When the target changes meanwhile, the last whole page stays until the final one is
+ready; `app.vue` holds the pages itself for this, because Nuxt's own page holder empties
+the screen then. A page that loads data therefore ends its setup with `await load.settled`
+([usePageLoad.ts](app/composables/usePageLoad.ts)), and pages use Nuxt's own `useRoute`,
+which keeps a page at its own address until it is replaced; the one from `vue-router`
+does not. From the moment the address changes, the page being left stops loading and no
+longer touches the shared loading sign and notice; anything of its own that does must
+check `load.current`. `tests/browser-analytics.mjs` checks every frame of such a change.
+Navigating cancels earlier requests. Lists come in pages ([useRecordPages.ts](app/composables/useRecordPages.ts)) and end
+in [MoreButton.vue](app/components/MoreButton.vue), which loads the next page when it comes near the screen. A list with
+another one below it loads only by its button (`only-button`), or the one below would stay out
+of reach. A 409 there means a new block: the list is read again from its start, as far as it was
+and one page on; its rows stay until then, and the reader stays at the same row. Going back to a
+page reads as many rows as it had, so that the scroll position is there again. What a reader asks for on a page that is
+already there is read once more after a 409 (`readAtTip` in [client.ts](src/client.ts)). A 409 from initial composition retries the whole
 screen once; repeated changes require a manual reload. For temporary 503 responses,
 read requests retry at most three times within one five-second deadline, including
 response-body reads. Retries keep the exact snapshot token and request body;

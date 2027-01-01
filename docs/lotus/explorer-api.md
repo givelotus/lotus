@@ -126,8 +126,13 @@ Everyone who asks for the same transaction within 5 seconds gets one reading.
 Fields that were added to confirmed records:
 
 - `/transactions/by-id/:txid` and `/transactions/by-hash/:txhash` have
-  `totals: {output_atoms, fee_atoms}`. `fee_atoms` is null for a coinbase. The key
-  is left out when the node could not be read.
+  `totals: {output_atoms, fee_atoms}`, native coins only. `fee_atoms` is null for
+  a coinbase. They also have `tokens: [{token_id, units}]`, one entry for each
+  token the transaction moved, empty when it moved none: the units its outputs
+  hold, or the units its inputs held when that is more, because the rest was
+  burned. Never add units of one token to another's or to atoms. Both keys are
+  left out when the node could not be read. A waiting transaction's `data` has
+  the same two keys. A block has no such list: the node keeps none.
 - `/outputs/:txid/:index` of an unspent coin has
   `unconfirmed_spend: {txid, input_index, tx_status}` when a waiting transaction
   spends it.
@@ -261,6 +266,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 - Every successful response keeps the v1 envelope: `api_version`, `snapshot_token`, `snapshot`, `coverage`, `data`.
 - `coverage` is canonical height coverage, not date coverage or monetary-state accounting.
 - History adds `history_coverage`, `dataset_revision`, `history_revision`, `mode` and `as_known_at`.
+- `history_coverage.through_height` is the last block the items count, and with durable stats `through_block_id` is its hash. After a new block it can be behind `snapshot.height` for a few seconds: the last complete history is served until the next one is ready, never a mix of the two.
 - A continuation binds the normalized query, interval or range, methodology, dataset and history revisions and the snapshot. Repeat the same query and snapshot token with `next_cursor`.
 - A client restarts a stale pagination sequence; it never blends pages.
 

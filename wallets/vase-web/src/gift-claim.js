@@ -1441,12 +1441,14 @@ function findMatchingGiftRefundHeight({
   }
 
   // Fallback pass: custom expiry heights within [max(1, baseH - 2), baseH + maxExpiryScan].
-  const start = baseH > 2n ? baseH - 2n : 1n;
-  const end = baseH + BigInt(maxExpiryScan);
-  for (let h = start; h <= end; h += 1n) {
-    const key = h.toString();
-    if (tested.has(key)) continue;
-    if (testHeight(h)) return h;
+  if (maxExpiryScan > 0) {
+    const start = baseH > 2n ? baseH - 2n : 1n;
+    const end = baseH + BigInt(maxExpiryScan);
+    for (let h = start; h <= end; h += 1n) {
+      const key = h.toString();
+      if (tested.has(key)) continue;
+      if (testHeight(h)) return h;
+    }
   }
 
   return null;
@@ -1515,6 +1517,10 @@ export async function discoverPendingGifts({
     }
   }
 
+  const existing = checkpoint ? listPendingGifts(checkpoint, storage) : [];
+  const knownIds = new Set(existing.map((g) => g?.id).filter(Boolean));
+  const seenCandidateIds = new Set();
+
   // Collect candidate contract outputs (single-branch native XPI outputs not owned by standard receive/change).
   const candidateOutputs = [];
   for (const [txid, txHeight] of candidateTxHeights.entries()) {
@@ -1528,9 +1534,14 @@ export async function discoverPendingGifts({
       if (!out || !Array.isArray(out.branches) || out.branches.length !== 1) continue;
       const rootHex = String(out.branches[0] || '').toLowerCase();
       if (!/^[0-9a-f]{64}$/.test(rootHex) || walletRoots.has(rootHex)) continue;
+      const normTxid = txid.toLowerCase();
+      const vout = out.outIdx ?? 0;
+      const candidateId = `${normTxid}:${vout}`;
+      if (knownIds.has(candidateId) || seenCandidateIds.has(candidateId)) continue;
+      seenCandidateIds.add(candidateId);
       candidateOutputs.push({
-        txid: txid.toLowerCase(),
-        vout: out.outIdx ?? 0,
+        txid: normTxid,
+        vout,
         valueAtoms: BigInt(out.value),
         rootHex,
         fundHeight: out.height ?? txHeight ?? tipHeight,
@@ -1540,10 +1551,14 @@ export async function discoverPendingGifts({
 
   const remainingCandidates = [...candidateOutputs];
   const discovered = [];
-  let maxRefundIndex = -1;
+  let maxRefundIndex = existing.reduce((m, g) => Math.max(m, g.refundIndex ?? -1), -1);
   let consecutiveMisses = 0;
 
   for (let index = 0; remainingCandidates.length > 0 && consecutiveMisses < maxGap; index += 1) {
+    // Yield between index scans so large wallet histories never block the browser UI thread.
+    if (index > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
     const claimKey = deriveGiftClaimKey(seed, index);
     const refundKey = deriveGiftRefundKey(seed, index);
     const claimPubkeyHex = claimKey.pubkeyHex;

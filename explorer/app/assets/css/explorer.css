@@ -138,7 +138,14 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
   padding: .9rem clamp(.75rem, 3vw, 1.5rem) 2rem;
   outline: none;
 }
-.explorer-main[aria-busy="true"] .explorer-page { opacity: .7; transition: opacity .2s ease; }
+/* A line under the header at once. The word and the dimming wait, so that a
+   quick change does not flicker. */
+.explorer-main[aria-busy="true"] .explorer-page { opacity: .6; transition: opacity .2s ease .3s; }
+.explorer-loading.is-busy { position: absolute; inset: 100% 0 auto; block-size: 3px; background: linear-gradient(90deg, transparent, var(--ui-primary), transparent) 0 0 / 50% 100% repeat-x; animation: explorer-loading 1s linear infinite; }
+.explorer-loading span { position: absolute; inset-block-start: .5rem; inset-inline-start: 50%; translate: -50%; padding: .15rem .8rem; border: 1px solid var(--ui-border-default); border-radius: 99px; background: var(--ui-surface-elevated); font-size: .85rem; animation: explorer-appear .2s ease .3s backwards; }
+@keyframes explorer-loading { to { background-position-x: 100%; } }
+@keyframes explorer-appear { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .explorer-loading.is-busy { animation: none; } }
 .is-stale .explorer-page { border-inline-start: 3px solid var(--ui-warning); padding-inline-start: .6rem; }
 .explorer-notice { margin-block-end: .9rem; }
 
@@ -159,7 +166,8 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .explorer-panel { padding: clamp(.8rem, 2vw, 1.15rem); min-inline-size: 0; }
 .explorer-panel__title { margin: 0 0 .6rem; font-size: 1.05rem; font-weight: 700; }
 .explorer-muted { color: var(--ui-ink-muted); font-size: .9rem; margin: 0; }
-.explorer-more { display: flex; justify-content: center; padding-block-start: .75rem; }
+.explorer-more { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem .9rem; padding-block-start: .75rem; }
+.explorer-more p { margin: 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .9rem; }
 .stat-tile { display: grid; align-content: start; gap: .2rem; padding: .85rem 1rem; }
@@ -306,6 +314,10 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .facts--rows { line-height: 1.35; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .1rem .5rem; align-items: baseline; }
 .facts--rows .fact { display: contents; }
 
+.mining-cost { display: grid; gap: .8rem; }
+.mining-cost > * { margin: 0; }
+.mining-cost__fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr)); gap: .6rem 1rem; align-items: start; }
+
 .hash-value > .explorer-records { flex: none; display: flex; }
 .hash-value { display: flex; align-items: center; gap: .15rem; min-inline-size: 0; }
 .hash-value .mono, .hash-value code { min-inline-size: 0; font-size: .72rem; line-height: 1.5; overflow-wrap: anywhere; word-break: break-all; }
@@ -319,6 +331,7 @@ code, .mono { font-family: var(--ui-font-mono, ui-monospace, SFMono-Regular, Men
 .coin__head { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .7rem; min-block-size: 1.7rem; }
 .coin__index { min-inline-size: 1.2rem; font-weight: 700; }
 .coin__amount { margin-inline-start: auto; }
+.token-rows { grid-template-columns: minmax(0, 1fr); }
 .badges { display: flex; flex-wrap: wrap; gap: .35rem; }
 .badges .tx-badge { white-space: nowrap; }
 .explorer-hero__top .explorer-records .watch-actions { margin: 0; padding: 0; border: 0; }
