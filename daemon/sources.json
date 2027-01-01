@@ -2,27 +2,27 @@
   "schema": 1,
   "phase": "promoted",
   "stack_review": "daemon/stack-review.json",
-  "stack_review_sha256": "26eda1987a3cfec39df022c73a821b49bca62c4e4744244e7ef1354f106d0d1a",
+  "stack_review_sha256": "90fdfeb7ddb1d0cabb87928145cd6f40be438bf49f26c428b6c80cc85b40b665",
   "sources": {
     "ecash": {
       "path": "daemon/ecashd",
       "url": "git@github.com:givelotus/ecashd.git",
-      "pin": "2b3e1776038527a441eb1a79868465fbcc2e6899",
+      "pin": "551a5b6ecd5a3734d9c41403cf99798de8727368",
       "base_pin_file": "daemon/bitcoin-abc-version",
-      "tree": "f48626ab57418889fd8e4244a67e447ba65d20fc",
+      "tree": "6bb5b369c7015dd1a2e9e6e95643ec68cf0ecdec",
       "state": "stacked",
       "parent_series": null,
       "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
       "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
       "branch": "main",
-      "shared_base": "e0cbb80fe463e0bdfb4cb654afcdb07fab856f4e"
+      "shared_base": "a3df3f098afb8ea770d21074afc69931242adcf2"
     },
     "v2": {
       "path": "daemon/lotusd",
       "url": "git@github.com:givelotus/lotusd.git",
-      "pin": "4871581a858150ae8ccb7e52eb31976f42b559cb",
+      "pin": "222167ea9e1778b3d3cdf3f2747e440848e46560",
       "base_pin_file": "daemon/bitcoin-abc-version",
-      "tree": "a424fe894debe8073946fa501e250c7b30182ad6",
+      "tree": "54ba47504e01d6fb1f4618f4cef228e136e50822",
       "state": "stacked",
       "parent_series": "ecash",
       "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
@@ -39,7 +39,8 @@
       "parent_series": "ecash",
       "upstream_url": "https://github.com/Bitcoin-ABC/bitcoin-abc.git",
       "validation": "Exact existing reviewed source; consolidation does not claim a new native daemon validation.",
-      "branch": "lotusv1"
+      "branch": "lotusv1",
+      "own_base": "e0cbb80fe463e0bdfb4cb654afcdb07fab856f4e"
     },
     "doged": {
       "path": "daemon/doged",

@@ -18,7 +18,7 @@ help:
 	@echo "  make status                                         Verify repos, pins and trees"
 	@echo "  make source-plan SERIES=v2                           Show shared then native order"
 	@echo "  make source-plan SERIES=v2 PLAN_ARGS=--commits       Show individual commit order"
-	@echo "  make source-verify                                  Check every submodule and that each stacked pin is its branch tip"
+	@echo "  make source-verify                                  Check every submodule and that each stacked pin is its branch tip or a release"
 	@echo "  make build/run SERIES=...                           Require promoted stack first"
 	@echo "  make sync/autosquash/bridge-ours SERIES=...          Maintain source histories"
 	@echo "Unfinished historical candidates remain separate from the selected source pins."
