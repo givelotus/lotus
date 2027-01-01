@@ -1638,7 +1638,12 @@ export async function discoverPendingGifts({
  */
 export async function checkGiftUtxoStatus({ indexer, artifact, txid, vout = 0 }) {
   const contractRoot = artifact.policy.root;
-  const unspent = await indexer.listUnspent(contractRoot);
+  // Prefer listAvailable (confirmed + unconfirmed spendable UTXOs) over listUnspent
+  // (confirmed-only) so freshly-funded 0-conf payment links can be claimed immediately
+  // instead of being misclassified as already_claimed.
+  const unspent = typeof indexer.listAvailable === 'function'
+    ? await indexer.listAvailable(contractRoot)
+    : await indexer.listUnspent(contractRoot);
   const match = unspent.find(
     (coin) => coin.txid.toLowerCase() === txid.toLowerCase() && coin.outIdx === vout,
   );
@@ -1647,7 +1652,7 @@ export async function checkGiftUtxoStatus({ indexer, artifact, txid, vout = 0 })
       status: 'unspent',
       spent: false,
       valueAtoms: BigInt(match.value),
-      height: match.height,
+      height: match.height ?? null,
     };
   }
   const txState = await indexer.transactionState(txid).catch(() => 'unknown');
