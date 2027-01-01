@@ -469,6 +469,123 @@ class SourceRoutingTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, 'branch ecashd is at'):
             Project(self.root).verify('ecash', published=True)
 
+    def _released_then_advanced(self):
+        """A pin that its origin branch has left behind by one commit."""
+        self._origin('ecash')
+        p = Project(self.root)
+        repo = p.source('ecash')[2]
+        pin = self._commit(repo, 'shared.txt', 'old\n', 'net: shared change')
+        v2_repo = p.source('v2')[2]
+        git(v2_repo, 'fetch', str(repo), pin)
+        git(v2_repo, 'checkout', '-B', 'main', pin)
+        p.sync('ecash')
+        later = self._commit(repo, 'later.txt', 'l\n', 'net: after the release')
+        git(repo, 'push', 'origin', 'HEAD:refs/heads/ecashd')
+        git(repo, 'reset', '--hard', pin)
+        return repo, pin, later
+
+    def _tag(self, repo, tag, commit):
+        git(repo, 'tag', '--force', '-a', '-m', 'release', tag, commit)
+        git(repo, 'push', '--force', 'origin', f'refs/tags/{tag}')
+
+    def _verify_published(self):
+        Project(self.root).verify('ecash', published=True)
+
+    def test_published_verify_accepts_a_release_its_branch_has_passed(self):
+        repo, pin, _ = self._released_then_advanced()
+        self._tag(repo, 'ecashd-v0.34.6.1', pin)
+        self._verify_published()
+        git(repo, 'push', 'origin', ':refs/tags/ecashd-v0.34.6.1', f'{pin}:refs/tags/ecashd-v0.34.6.2')  # not annotated
+        self._verify_published()
+
+    def test_published_verify_rejects_an_untagged_older_commit(self):
+        repo, pin, _ = self._released_then_advanced()
+        with self.assertRaisesRegex(RuntimeError, 'no release tag'):
+            self._verify_published()
+        # Nor does a candidate, another program's tag, or a tag that only this checkout has.
+        self._tag(repo, 'ecashd-v0.34.6.1-rc.1', pin)
+        self._tag(repo, 'lotus-v20.1.4', pin)
+        git(repo, 'tag', 'ecashd-v0.34.6.1', pin)
+        with self.assertRaisesRegex(RuntimeError, 'no release tag'):
+            self._verify_published()
+
+    def test_published_verify_rejects_a_moved_release_tag(self):
+        repo, pin, later = self._released_then_advanced()
+        self._tag(repo, 'ecashd-v0.34.6.1', pin)
+        self._verify_published()
+        git(repo, 'push', '--force', 'origin', f'{later}:refs/tags/ecashd-v0.34.6.1')
+        with self.assertRaisesRegex(RuntimeError, 'no release tag'):
+            self._verify_published()
+
+    def test_published_verify_rejects_a_release_tag_off_its_branch(self):
+        repo, pin, _ = self._released_then_advanced()
+        self._tag(repo, 'ecashd-v0.34.6.1', pin)
+        rewritten = git(repo, 'commit-tree', '-p', f'{pin}^', '-m', 'net: rewritten', 'HEAD^{tree}')
+        git(repo, 'push', '--force', 'origin', f'{rewritten}:refs/heads/ecashd')
+        with self.assertRaisesRegex(RuntimeError, 'not on origin branch ecashd'):
+            self._verify_published()
+
+    def _with_legacy(self):
+        """A series that stays on its parent's first shared change while the parent's history is rewritten."""
+        p = Project(self.root)
+        ecash_repo, v2_repo = p.source('ecash')[2], p.source('v2')[2]
+        old_base = self._commit(ecash_repo, 'shared.txt', 'old\n', 'net: shared change')
+        git(v2_repo, 'fetch', str(ecash_repo), old_base)
+        git(v2_repo, 'checkout', '-B', 'main', old_base)
+        p.sync('v2')
+        legacy = self.root / 'daemon/lotusv1'
+        git(self.root, 'clone', '--quiet', str(v2_repo), str(legacy))
+        git(legacy, 'config', 'user.name', 'Test Author')
+        git(legacy, 'config', 'user.email', 'test@example.invalid')
+        pin = self._commit(legacy, 'legacy.txt', 'l\n', 'v1: legacy change')
+        model = json.loads((self.root / 'daemon/sources.json').read_text())
+        review = json.loads((self.root / 'daemon/stack-review.json').read_text())
+        url = self.sources['v2']['url']
+        git(legacy, 'remote', 'set-url', 'origin', url)
+        git(self.root, 'config', '-f', '.gitmodules', 'submodule.daemon/lotusv1.url', url)
+        git(self.root, 'update-index', '--add', '--cacheinfo', f'160000,{pin},daemon/lotusv1')
+        model['sources']['v1'] = dict(model['sources']['v2'], path='daemon/lotusv1', pin=pin, state='stacked',
+                                      tree=git(legacy, 'rev-parse', 'HEAD^{tree}'), own_base=old_base)
+        review['stages']['v1'] = dict(review['stages']['v2'], destination='daemon/lotusv1', input_commit=old_base,
+                                      reviewed_reference_tip=pin,
+                                      commits=[{'commit': pin, 'parents': [old_base], 'subject': 'v1: legacy change'}])
+        self.model, self.review = model, review
+        self.write()
+        return ecash_repo, v2_repo, legacy, old_base, pin
+
+    def test_a_series_with_its_own_base_stays_when_the_parent_is_rewritten(self):
+        ecash_repo, v2_repo, legacy, old_base, pin = self._with_legacy()
+        (ecash_repo / 'shared.txt').write_text('new\n')
+        git(ecash_repo, 'add', 'shared.txt')
+        git(ecash_repo, 'commit', '--amend', '--no-edit')
+        before = Project(self.root)
+        before.sync('v2')
+        after = Project(self.root)
+        self.assertEqual((v2_repo / 'shared.txt').read_text(), 'new\n')
+        self.assertEqual(after.sources['v1'], before.sources['v1'])
+        self.assertEqual(after.review['stages']['v1'], self.review['stages']['v1'])
+        self.assertEqual((after.sources['v1']['pin'], git(legacy, 'rev-parse', 'HEAD')), (pin, pin))
+        after.require_ready('v1')
+
+    def test_a_series_is_checked_against_its_own_base(self):
+        ecash_repo, _, legacy, old_base, pin = self._with_legacy()
+        Project(self.root).require_ready('v1')
+        # The recorded stack has to start at the base.
+        self.model['sources']['v1']['own_base'] = '9' * 40
+        self.write()
+        with self.assertRaisesRegex(RuntimeError, 'v1 must start at its own_base'):
+            Project(self.root)
+        # And the source itself has to contain it, whatever the record says.
+        other = git(legacy, 'commit-tree', '-m', 'unrelated', 'HEAD^{tree}')
+        self.model['sources']['v1']['own_base'] = other
+        self.review['stages']['v1'].update(input_commit=other, commits=[
+            {'commit': pin, 'parents': [other], 'subject': 'v1: legacy change'}])
+        self.write()
+        with self.assertRaisesRegex(RuntimeError, 'v1 pin .* is not based on'):
+            Project(self.root).require_ready('v1')
+        with self.assertRaisesRegex(RuntimeError, 'v1 pin .* is not based on'):
+            Project(self.root).verify('v1', published=True)
+
     def test_extract_pr_onto_a_newer_upstream(self):
         p = Project(self.root)
         ecash_repo = p.source('ecash')[2]
