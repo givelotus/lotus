@@ -770,7 +770,7 @@
 <li>A nonempty bucket identifies its height scope. A current, provisional bucket can change as records arrive.</li>
 </ul>
 <h4 id="block-series">Block series</h4>
-<p><code>/stats/history?interval=block</code> describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty, block interval and issuance per block charts from it.</p>
+<p><code>/stats/history?interval=block</code> describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty, block interval, issuance, miner reward and treasury share per block charts from it.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Field</th>
 <th>Meaning</th>

@@ -188,7 +188,7 @@ export function historyView(enabled: boolean, navigation: AbortSignal): HTMLElem
       return;
     }
     const range = start === lastDay ? start : start + ' through ' + lastDay;
-    status.textContent = 'Loading chain history…';
+    status.textContent = 'Loading daily history…';
     const request = new URL(networkBase() + historyPath, location.origin);
     request.search = new URLSearchParams({from: start, to: end}).toString();
     try {
