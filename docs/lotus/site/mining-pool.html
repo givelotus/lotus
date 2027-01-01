@@ -442,7 +442,7 @@
 </tr>
 <tr>
 <td><code>job_id</code>, <code>job_id_num</code></td>
-<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of whoever has the most: a worker ID with an accepted share, or the address that workers without one pay. Workers without an accepted share displace only each other when they take more than an eighth of that memory. That eighth is safe from one worker ID with a share, however much it asks for, but not from many.</td>
+<td>Decimal string and JSON integer views of the same unsigned 64-bit identifier. Use the string for exact round trips through JavaScript. IDs start at 1. Each job accepts up to 64 shares. Jobs expire after two minutes. The pool can forget one earlier when its 64 MiB for jobs are full, the oldest of whoever has the most: a worker ID with an accepted share, or the address that workers without one pay. Workers without an accepted share displace only each other when they take more than an eighth of that memory. That eighth is safe from one worker ID with a share, however much it asks for.</td>
 </tr>
 <tr>
 <td><code>header_hex</code>, <code>header</code></td>
