@@ -23,7 +23,7 @@ server=1
 pooladdress=YOUR_XPI_ADDRESS
 ```
 
-The pool options in the 20.0.0 node are:
+The pool options are:
 
 | Option | Default | What it does |
 |---|---|---|
