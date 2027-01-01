@@ -670,3 +670,43 @@ test('A3a: confirmed tx cache invalidates on a deep reorg deeper than 10 blocks 
     assert.ok(txCalls >= 2, 'deeply reorged tx must be re-fetched');
   });
 });
+
+test('a block that comes while the coins of one address are read starts the reading again, without a snapshot too', async () => {
+  await withViteModules(async ({ chronikMod }) => {
+    const root = hex(bytes(0xe1));
+    let tip = 50;
+    let newBlocks = 0;
+    const indexer = chronikMod.chronikLotusIndexer({
+      url: 'https://chronik.example',
+      nativeRead: { chainId: CHAIN_ID, genesis: GENESIS, indexProfile: PROFILE_ID, rpcOrder: 'native' },
+      fetch: async (input, init) => {
+        const url = new URL(String(input));
+        assert.match(url.pathname, /^\/branches\/(utxos|outputs)$/);
+        const { cursor } = LotusProto.BranchQueryRequest.decode(new Uint8Array(init.body));
+        if (cursor && newBlocks > 0) {
+          newBlocks -= 1;
+          tip += 1;
+          return protoResponse(LotusProto.LotusError.encode({ code: 'stale_snapshot', message: 'The tip changed' }).finish(), 409);
+        }
+        return protoResponse(LotusProto.BranchQueryResponse.encode({
+          items: [],
+          unconfirmedItems: [],
+          nextCursor: cursor ? '' : 'page-2',
+          exhausted: Boolean(cursor),
+          postingReads: 0n,
+          work: 0n,
+          snapshotToken: `view-${tip}`,
+          snapshot: makeSnapshotProto(hex(bytes(tip)), tip),
+          coverage: makeCoverageProto(tip),
+        }).finish());
+      },
+    });
+    // More blocks than attempts: only a node that shows no new view uses those up.
+    for (const read of ['listAvailable', 'listUnspent', 'listObservedOutputs', 'listOutputs']) {
+      newBlocks = 6;
+      const coins = await indexer[read](root).catch((error) => assert.fail(`${read}: new blocks stop it: ${error.message}`));
+      assert.deepEqual(coins, []);
+      assert.equal(newBlocks, 0);
+    }
+  });
+});

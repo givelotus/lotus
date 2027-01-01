@@ -1427,3 +1427,61 @@ test('checkGiftUtxoStatus uses listAvailable so unconfirmed 0-conf payment links
     assert.equal(claimedStatus.spent, true);
   });
 });
+
+test('a stranger\'s coins at the address of a payment link never hide it and are never XPI', async () => {
+  await withViteModules(async ({ giftMod, sdkMod }) => {
+    const { buildGiftClaimArtifact, checkGiftUtxoStatus, deriveGiftClaimKey, deriveGiftRefundKey, discoverPendingGifts } = giftMod;
+    const seed = bytes(89);
+    const fundHeight = 500;
+    const artifact = buildGiftClaimArtifact({
+      claimKeyHex: deriveGiftClaimKey(seed, 0).pubkeyHex,
+      refundKeyHex: deriveGiftRefundKey(seed, 0).pubkeyHex,
+      refundHeight: BigInt(fundHeight - 1 + giftMod.GIFT_CLAIM_DEFAULT_EXPIRY_BLOCKS),
+    });
+    const giftRoot = artifact.policy.root;
+    const rootAt = (chainIdx, index) => (0xc0 + chainIdx * 8 + index).toString(16).repeat(32);
+    const tokenId = 'ab'.repeat(32);
+    const txs = {
+      // In the order of the node: the stranger's transactions come first.
+      '01': [
+        { value: 0n, tokenId },
+        { value: 1_000_000_000_000n, tokenId },
+        { value: 7_000_000n, stateRoot: 'cd'.repeat(32) },
+        { value: 0n },
+      ],
+      '02': [{ value: 1_000_000n }],
+      '03': [{ value: 30_000_000n }],
+    };
+    const outputs = Object.entries(txs).flatMap(([id, outs]) =>
+      outs.map((out, outIdx) => ({ txid: id.repeat(32), outIdx, height: fundHeight, branches: [giftRoot], paths: [[0]], ...out })));
+    let readings = 0;
+    const indexer = {
+      tipHeight: async () => fundHeight + 5,
+      listOutputs: async (root) => (root === rootAt(1, 0)
+        ? Object.keys(txs).map((id) => ({ txid: id.repeat(32), outIdx: 9, height: fundHeight, value: 0n, tokenId }))
+        : []),
+      listUnspent: async (root) => {
+        readings += 1;
+        return root === giftRoot ? outputs : [];
+      },
+      listTransactionOutputs: async (txid) => outputs.filter((out) => out.txid === txid),
+      transactionState: async () => 'confirmed',
+    };
+    const { unclaimed } = await discoverPendingGifts({
+      wallet: { sync: async () => {}, state: { receiveIndex: 0, changeIndex: 0 }, rootAt },
+      chain: sdkMod.LOTUS_REGTEST,
+      seed,
+      indexer,
+      maxExpiryScan: 0,
+    });
+    const found = unclaimed.map(({ txid, giftAtoms }) => `${txid.slice(0, 2)}:${giftAtoms}`);
+    assert.deepEqual(found, ['02:1000000', '03:30000000'], `a new device lists [${found}]`);
+    assert.equal(readings, 1, 'one address is read once, however many coins it has');
+
+    for (const { txid, outIdx: vout, value } of outputs.filter((out) => out.txid.startsWith('01'))) {
+      const status = await checkGiftUtxoStatus({ indexer, artifact, txid, vout });
+      assert.equal(status.valueAtoms, undefined, `output ${vout}: the wallet offers ${value} atoms of XPI`);
+      assert.equal(status.message, 'This payment link holds no XPI.');
+    }
+  });
+});

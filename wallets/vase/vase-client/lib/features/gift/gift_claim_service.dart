@@ -857,6 +857,10 @@ Future<GiftSweepResult> sweepGiftClaim({
   if (matched == null) {
     throw const GiftAlreadyClaimedException();
   }
+  // Anyone can send coins to the address of a payment link: tokens, and copies with the value 0.
+  if (matched.output.flags != 0 || matched.output.value == BigInt.zero) {
+    throw StateError('This payment link holds no XPI.');
+  }
 
   if (methodName == 'refund' && BigInt.from(page.tipHeight) < refundHeight) {
     throw StateError(

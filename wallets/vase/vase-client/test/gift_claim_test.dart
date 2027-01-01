@@ -566,6 +566,46 @@ void main() {
         notesStore: notesStore,
       );
 
+      // A stranger's coin at the address of the link is no XPI.
+      for (final output in [
+        V2Output(
+          flags: V2OutputFlags.hasToken,
+          value: BigInt.from(1000000000000),
+          tokenId: Uint8List(32)..[0] = 1,
+          branches: fundedCoin.output.branches,
+          paths: fundedCoin.output.paths,
+        ),
+        V2Output(
+          flags: V2OutputFlags.hasToken,
+          value: BigInt.zero,
+          tokenId: Uint8List(32)..[0] = 1,
+          branches: fundedCoin.output.branches,
+          paths: fundedCoin.output.paths,
+        ),
+      ]) {
+        chronik.liveGiftUtxo = V2ChronikUtxo(
+          fundedCoin.txid,
+          fundedCoin.outIndex,
+          output,
+          fundedCoin.height,
+          fundedCoin.blockId,
+          false,
+        );
+        final sent = chronik.broadcasted.length;
+        await expectLater(
+          claimGift(),
+          throwsA(
+            isA<StateError>().having(
+              (error) => error.message,
+              'a token coin of ${output.value} atoms is claimed as XPI',
+              'This payment link holds no XPI.',
+            ),
+          ),
+        );
+        expect(chronik.broadcasted.length, sent);
+      }
+      chronik.liveGiftUtxo = fundedCoin;
+
       final savedBeforeClaim = Map.of(storage.data);
       chronik.reverseBroadcastTxid = true;
       await expectLater(

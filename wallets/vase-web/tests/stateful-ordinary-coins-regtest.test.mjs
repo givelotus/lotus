@@ -1101,3 +1101,124 @@ test('A9 flood regtest: a block that comes while the copies are read does not st
     await mine();
     assert.ok((await rpc('getrawtransaction', [wireTxidToRpcHex(sent.txid), true])).confirmations >= 1, 'the payment is mined');
   }));
+
+// A user with 100 XPI who makes payment links, and a stranger who sees their addresses in a block.
+async function withPaymentLinks({ vite, chain, out, send, mine, newWallet }, seed, amounts, reader) {
+  const links = await vite.ssrLoadModule('/src/gift-claim.js');
+  const memory = () => {
+    const entries = new Map();
+    return { getItem: (key) => entries.get(key) ?? null, setItem: (key, value) => entries.set(key, String(value)), removeItem: (key) => entries.delete(key) };
+  };
+  const { wallet, root } = await newWallet(seed, undefined, reader);
+  await send([out(null, 100_000_000n, [root])]);
+  const secret = new Uint8Array(32).fill(seed);
+  const storage = memory();
+  const made = [];
+  for (const giftAtoms of amounts) {
+    const { gift, shareUrl } = await links.createAndFundGift({ wallet, chain, seed: secret, checkpoint: 'first device', giftAtoms, useShortLink: false, storage });
+    const artifact = links.buildGiftClaimArtifact({ claimKeyHex: gift.claimPubkeyHex, refundKeyHex: gift.refundPubkeyHex, refundHeight: gift.refundHeight });
+    made.push({ gift, shareUrl, artifact, root: artifact.policy.root });
+    await mine();
+  }
+  // What a new device with the same seed lists.
+  const search = async () => {
+    const device = await newWallet(seed, undefined, reader);
+    const find = () => links.discoverPendingGifts({ wallet: device.wallet, chain, seed: secret, checkpoint: 'new device', storage: memory(), maxExpiryScan: 0 });
+    return Object.assign(find, { wallet: device.wallet });
+  };
+  const listed = ({ unclaimed }) => unclaimed.map((gift) => `${gift.id} ${gift.giftAtoms}`).sort();
+  const expected = made.map(({ gift }) => `${gift.id} ${gift.giftAtoms}`).sort();
+  return { links, made, root, changeRoot: wallet.rootAt(1, 0), search, listed, expected };
+}
+
+test('A9 regtest: a stranger\'s coins at the address of a payment link never hide it and are never XPI', () =>
+  withStrangerRegtest(async (regtest) => {
+    const { chain, compileContract, out, send, newWallet } = regtest;
+    const token = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} });
+    const tokenId = token.policy.root;
+    // The second link is paid from the change of the first one. So the stranger's transactions, which pay
+    // the same change address, come before it in the list.
+    const { links, made, changeRoot, search, listed, expected } = await withPaymentLinks(regtest, 97, [20_000_000n, 30_000_000n]);
+    const [, { gift, root, artifact, shareUrl }] = made;
+    // Coins of XPI are worth something to the user, so the wallet lists them beside the links.
+    const coins = await send([
+      out(tokenId, 1_000_000_000_000n, [root]),
+      out(tokenId, 0n, [root]),
+      out(null, 1_000_000n, [root]),
+      out(null, 1_000_000n, [root]),
+      out(tokenId, 0n, [changeRoot]),
+    ], token);
+    // The node lists transactions by their id. The stranger sends copies until one comes first.
+    for (let copies = coins, sent = 0; copies.wireTxid > gift.txid && sent < 40; sent++) {
+      copies = await send([out(tokenId, 0n, [changeRoot]), ...Array.from({ length: 5 }, () => out(tokenId, 0n, [root]))]);
+    }
+    const found = listed(await (await search())());
+    const worth = [...expected, `${coins.wireTxid}:2 1000000`, `${coins.wireTxid}:3 1000000`].sort();
+    assert.deepEqual(found, worth, `a new device lists [${found}] and not the links [${worth}]`);
+
+    // A link of the stranger that names such a coin.
+    const taker = await newWallet(98);
+    for (const vout of [0, 1]) {
+      const named = { indexer: taker.wallet.indexer, txid: coins.wireTxid, vout };
+      const status = await links.checkGiftUtxoStatus({ ...named, artifact });
+      assert.equal(status.valueAtoms, undefined, `a token coin: the wallet offers ${status.valueAtoms} atoms of XPI`);
+      await assert.rejects(
+        links.claimGift({ chain, indexer: named.indexer, parsedLink: { ...links.parseGiftClaimFragment(shareUrl), txid: named.txid, vout }, destinationAddress: taker.addr }),
+        /This payment link holds no XPI/,
+      );
+    }
+    const claimed = await links.claimGift({ chain, indexer: taker.wallet.indexer, parsedLink: links.parseGiftClaimFragment(shareUrl), destinationAddress: taker.addr });
+    await regtest.mine();
+    assert.equal(await taker.wallet.getBalance(), claimed.sweptAtoms, 'the real link pays');
+  }));
+
+test('A9 flood regtest: a block that comes while the copies at a payment link are read does not stop it', () =>
+  withStrangerRegtest(async (regtest) => {
+    const { vite, chain, chronikUrl, compileContract, mine, newWallet } = regtest;
+    const tokenId = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} }).policy.root;
+    const { ChronikClient } = await vite.ssrLoadModule('@givelotus/chronik-client');
+    const { binding } = await new ChronikClient({ baseUrl: chronikUrl }).status();
+    let delay = 0;
+    const reader = {
+      nativeRead: { chainId: binding.chainId, genesis: binding.genesis, indexProfile: binding.profileId, rpcOrder: 'reverse-native' },
+      fetch: async (...request) => {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        return fetch(...request);
+      },
+    };
+    const { links, made, root, search, listed, expected } = await withPaymentLinks(regtest, 99, [20_000_000n], reader);
+    await floodWithCopies(regtest, root, tokenId, 8);
+    await floodWithCopies(regtest, made[0].root, tokenId, 8);
+    const taker = await newWallet(100, undefined, reader);
+    const find = await search();
+    const during = async (what, run) => {
+      delay = 400;
+      let block;
+      const wait = new Promise((resolve) => {
+        block = run(() => setTimeout(() => resolve(mine()), 2_000)).catch((error) => assert.fail(`one new block stops ${what}: ${error.message}`));
+      });
+      const result = await block;
+      await wait;
+      delay = 0;
+      return result;
+    };
+    // The search reads the wallet first, which starts again by itself. The block comes after that.
+    const { wallet } = find;
+    const sync = wallet.sync.bind(wallet);
+    const found = await during('the search for payment links', (blockSoon) => {
+      wallet.sync = async () => {
+        wallet.sync = sync;
+        const state = await sync();
+        blockSoon();
+        return state;
+      };
+      return find();
+    });
+    assert.deepEqual(listed(found), expected);
+    const claimed = await during('the claim', (blockSoon) => {
+      blockSoon();
+      return links.claimGift({ chain, indexer: taker.wallet.indexer, parsedLink: links.parseGiftClaimFragment(made[0].shareUrl), destinationAddress: taker.addr });
+    });
+    await mine();
+    assert.equal(await taker.wallet.getBalance(), claimed.sweptAtoms);
+  }));

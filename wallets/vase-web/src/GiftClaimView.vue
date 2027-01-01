@@ -413,6 +413,8 @@ async function inspectIncomingClaim() {
         });
         if (utxoStatus.value.status === 'already_claimed') {
           error.value = 'This gift has already been claimed';
+        } else if (utxoStatus.value.status === 'no_xpi') {
+          error.value = utxoStatus.value.message;
         }
       }
     } catch (failure) {
@@ -449,6 +451,8 @@ async function inspectIncomingClaim() {
     });
     if (utxoStatus.value.status === 'already_claimed') {
       error.value = 'This gift has already been claimed';
+    } else if (utxoStatus.value.status === 'no_xpi') {
+      error.value = utxoStatus.value.message;
     }
   } catch (failure) {
     error.value = redactGiftSecret(failure?.message || 'Could not verify gift on-chain.');

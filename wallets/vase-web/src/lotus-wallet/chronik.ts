@@ -40,6 +40,7 @@ import {
   type LotusChainDescriptor,
   type LotusCoinStatus,
 } from "@givelotus/nakamoto/lotus";
+import { readAgain } from "../read-again.js";
 
 export type { LotusCoinStatus };
 export type LotusPendingStatus = Exclude<LotusCoinStatus, "confirmed">;
@@ -803,6 +804,27 @@ export function chronikLotusIndexer(params: {
     blockTimestamp: (height) => readBlockTimestamp(height, snapshot),
   });
 
+  /**
+   * The same readings for a caller without a snapshot, as the payment links are. Nobody starts them again
+   * when a block ends their view, so they do it themselves. With a snapshot its owner has to: all readings
+   * of one snapshot belong together.
+   */
+  const nativeCoinsAcrossBlocks = () => {
+    const acrossViews = <A, T>(read: (arg: A) => Promise<T>) => async (arg: A): Promise<T> => {
+      const mayReadAgain = readAgain(4);
+      for (;;) {
+        try {
+          return await read(arg);
+        } catch (error) {
+          if (!(error instanceof LotusSnapshotExpired) || !mayReadAgain(lastObservedTip?.tip)) throw error;
+        }
+      }
+    };
+    return Object.fromEntries(
+      Object.entries(nativeCoins()).map(([name, read]) => [name, acrossViews(read as (arg: unknown) => Promise<unknown>)])
+    ) as ReturnType<typeof nativeCoins>;
+  };
+
   type NativeBlockResult = {
     view: LotusSnapshot;
     token: string;
@@ -1057,7 +1079,7 @@ export function chronikLotusIndexer(params: {
 
   return {
     paymentCodeApi: { base, fetcher: paymentCodeFetcher(), rpcGenesisByteOrder: "native" },
-    ...nativeCoins(),
+    ...nativeCoinsAcrossBlocks(),
     ...(profile && {
       async readSnapshot(checkpoint, signal): Promise<LotusWalletSnapshot & LotusCoinReader> {
         const block = await nativeBlock(checkpoint.height, signal);
