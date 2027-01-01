@@ -39,10 +39,7 @@ import {
   handleCrossChainRpcRequest,
   refundExpiredSwaps,
 } from '../src/cross-chain-rpc.js';
-import {
-  DEFAULT_FOREIGN_ENDPOINT_LISTS,
-  foreignEndpoints,
-} from '../src/foreign-endpoints.js';
+import * as foreignEndpointsMod from '../src/foreign-endpoints.js';
 import { openSwapNotice } from '../src/open-swaps.js';
 import {
   applyVasePairingBundleData,
@@ -214,14 +211,6 @@ function makeFakeForeignServer({ chain = 'bitcoin', network = 'regtest', tipHeig
 }
 
 test('L2 policy: three unconfirmed numbers live in one named place and responder lock-second is refused in plain English', async () => {
-  const policySrc = readFileSync(new URL('../src/swap-policy.js', import.meta.url), 'utf8');
-  assert.match(policySrc, /UNCONFIRMED_SWAP_POLICY/);
-  assert.match(policySrc, /WAITING FOR OWNER CONFIRMATION/);
-  assert.match(policySrc, /24 \* 3600/);
-  assert.match(policySrc, /6 \* 3600/);
-  assert.match(policySrc, /2187n/);
-  assert.match(policySrc, /100n/);
-
   const storage = memoryStorage();
   const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'default-account', 'regtest');
   const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', 'default-account', 'regtest');
@@ -292,6 +281,15 @@ test('L2 policy: three unconfirmed numbers live in one named place and responder
   assert.ok(res2.error, 'locking second against counterparty lock must be refused');
   assert.match(res2.error.message, /only starts swaps by locking first/i);
   assert.equal(approvalCalled, 0);
+
+  // 3. The three unconfirmed policy numbers live in one named place with owner-confirmation comments.
+  const policySrc = readFileSync(new URL('../src/swap-policy.js', import.meta.url), 'utf8');
+  assert.match(policySrc, /UNCONFIRMED_SWAP_POLICY/);
+  assert.match(policySrc, /WAITING FOR OWNER CONFIRMATION/);
+  assert.match(policySrc, /24 \* 3600/);
+  assert.match(policySrc, /6 \* 3600/);
+  assert.match(policySrc, /2187n/);
+  assert.match(policySrc, /100n/);
 });
 
 test('L2 unused secret list: one hash = one lock, read-back before broadcast, lost storage refused', async () => {
@@ -655,13 +653,15 @@ test('L2 Bug 361: eCash Chronik client speaks binary application/x-protobuf via 
 
 test('L2 Owner Decision 3: >= 2 independent public servers per chain, quorum wait on disagreement/silence, and retry on recovery', async () => {
   // 1. Every launch chain has >= 2 independent public HTTPS servers with distinct hosts.
+  const endpointLists = foreignEndpointsMod.DEFAULT_FOREIGN_ENDPOINT_LISTS;
+  assert.ok(endpointLists && typeof endpointLists === 'object', 'DEFAULT_FOREIGN_ENDPOINT_LISTS must be defined with >= 2 public servers per chain');
   for (const chain of ['bitcoin', 'bitcoincash', 'ecash', 'dogecoin']) {
-    const list = DEFAULT_FOREIGN_ENDPOINT_LISTS[chain].mainnet;
+    const list = endpointLists[chain]?.mainnet;
     assert.ok(Array.isArray(list) && list.length >= 2, `${chain} mainnet must have >= 2 independent public servers`);
     const hosts = new Set(list.map((u) => new URL(u).hostname));
     assert.equal(hosts.size, list.length, `${chain} servers must have distinct hosts`);
     assert.equal(typeof DEFAULT_FOREIGN_ENDPOINTS[chain].mainnet, 'string');
-    assert.deepEqual(foreignEndpoints(undefined, chain, 'mainnet'), list);
+    assert.deepEqual(foreignEndpointsMod.foreignEndpoints(undefined, chain, 'mainnet'), list);
   }
 
   // 2. Quorum wait when two servers disagree or one is silent; retries cleanly once they agree!
