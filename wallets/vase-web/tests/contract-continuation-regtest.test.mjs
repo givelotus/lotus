@@ -117,8 +117,9 @@ async function startRegtestNode() {
   return {
     rpc,
     async stop() {
-      proc.kill('SIGTERM');
-      await new Promise((r) => setTimeout(r, 500));
+      // The node still writes files while it shuts down.
+      const ended = new Promise((resolve) => proc.once('exit', resolve));
+      if (proc.exitCode === null && proc.signalCode === null && proc.kill('SIGTERM')) await ended;
       fs.rmSync(datadir, { recursive: true, force: true });
     },
   };
