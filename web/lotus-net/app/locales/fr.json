@@ -1149,6 +1149,16 @@
       "pioneerZoom": "Pionniers (~250K · zoom 10 000×)",
       "minerFleet": "Flotte de mineurs discrets",
       "provenance": "ABM proxy mondial stratifié · {cohorts} cohortes + 32 mineurs → 7,0 Md · {done}/{total} graines LHS · Modèle illustratif, pas une prévision."
+    },
+    "firstYears": {
+      "title": "Les trois premières années, avec et sans les applications",
+      "lead": "Les graphiques à long terme partent d’au moins 2 000 utilisateurs actifs. Celui-ci part des {start} comptes recensés le 31 décembre 2026 et montre ce que les applications pourraient apporter.",
+      "high": "Avec les applications, cas haut",
+      "base": "Avec les applications, cas de base",
+      "none": "Sans les applications",
+      "note": "Médiane de 96 simulations avec un effort de promotion moyen. LearnGains verse aux apprenants leurs premiers XPI et Rapture touche les gens par e-mail ordinaire. La croissance liée à une hausse du prix est exclue. Le nombre de personnes amenées par les applications est notre hypothèse, faute de données d’inscription réelles pour l’instant.",
+      "axis": "Mois à partir d’aujourd’hui",
+      "alt": "Courbes des utilisateurs actifs simulés sur trois ans. Après 36 mois, on en compte environ {none} sans les applications, {base} dans le cas de base et {high} dans le cas haut."
     }
   },
   "wallets": {

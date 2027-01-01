@@ -1136,6 +1136,41 @@ T_(n+1) = isqrt(T_g^2 * W_n // A_n)</code></pre>
 <li>The burn does not feed back into adoption or usage except through price, and the reachable population grows at a fixed rate whatever happens.</li>
 <li>The page's calendar curves keep the nine-month mean of the existing charts; the chart of price after the tipping point is drawn from the monthly medians as simulated.</li>
 </ul>
+<p><strong>Which run the files hold now.</strong> Since #208 (6 December 2026) <code>lotus_monetary_rapture.py</code> writes the baseline (no attention burn, fixed ceiling), and that is what the site's static charts show. That change did not regenerate <code>rapture.json</code> and <code>rapture-paths.json</code>, which kept the A + B run until 31 December 2026. Both now match the script. The A + B code is in commit <code>0ca59b3756</code>.</p>
+<h2 id="4e-the-apps-as-a-source-of-users-31-december-2026">4e. The apps as a source of users (31 December 2026)</h2>
+<p>Users in every run above come from gifting, outreach and word of mouth. None come from an app. <code>simulate()</code> now takes <code>app_seed</code>, the people a year who get a first XPI from an app that finds its own users, and <code>app_reach</code>, the lasting users each user brings a year through an app. Both are off by default, which reproduces earlier output exactly. <code>lotus_monetary_apps.py</code> uses them for LearnGains (the low, base and high learner counts of its business plan) and Rapture (guesses; no data yet). Games, trading, tips, top-ups and AI agents are still left out.</p>
+<p>Two findings shape how it is reported:</p>
+<ul>
+<li><strong>The priors start the network with 2,000 to 20,000 active users.</strong> On 31 December 2026 there were 55 accounts, test accounts included.</li>
+<li><strong>From 55 users the price effect dominates.</strong> The modelled price rises hundreds of times over in three years, and rising prices bring in users. The headline therefore turns the price effect off.</li>
+</ul>
+<p>Median active users, modest outreach, 1 billion ceiling, 96 draws:</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Months from launch</th>
+<th>No apps</th>
+<th>Apps, base</th>
+<th>Apps, high</th>
+</tr></thead><tbody>
+<tr>
+<td>12</td>
+<td>1,259</td>
+<td>2,713</td>
+<td>7,757</td>
+</tr>
+<tr>
+<td>24</td>
+<td>2,568</td>
+<td>11,750</td>
+<td>46,695</td>
+</tr>
+<tr>
+<td>36</td>
+<td>4,275</td>
+<td>31,037</td>
+<td>165,718</td>
+</tr>
+</tbody></table></div>
+<p>Nearly all of the gain is LearnGains. Replace the inputs when there is real sign-up and retention data. All cases are in <code>apps.json</code>; lotus.net/economic-rapture draws the table above.</p>
 <h2 id="5-pre-rapture-window">5. Pre-rapture window</h2>
 <p>!<a href="../monetary-sim/fan-regimes.svg">Fan charts</a></p>
 <p>Ceiling 1 billion users, 96 paths a regime; 10th / 50th / 90th percentile over the paths that take off. "Ignition" is the first month from which users grow for two straight years (1.07 years is the earliest the test can read, meaning from launch). "Rapture" is the peak of <code>dN/dt</code>.</p>
@@ -1521,6 +1556,7 @@ T_(n+1) = isqrt(T_g^2 * W_n // A_n)</code></pre>
 <p>From the repository root, with numpy:</p>
 <pre><code class="language-bash">python3 docs/lotus/tools/lotus_monetary_sim.py --selfcheck   # integer rules, exact vs float, reference package
 python3 docs/lotus/tools/lotus_monetary_sim.py               # fan-regimes.svg, pre-rapture.json
+python3 docs/lotus/tools/lotus_monetary_apps.py              # apps.json (section 4e, under a minute)
 python3 docs/lotus/tools/lotus_monetary_sweep.py 24          # sweep.json, heatmap.svg (about 90 s on 8 cores)
 python3 docs/lotus/tools/lotus_monetary_scale.py             # scale.json (about 90 s)</code></pre>
 <p>Outputs are in <a href="../monetary-sim/"><code>../monetary-sim/</code></a>. Every random draw comes from a fixed seed. These scripts replace the prototype <code>lotus_reflexive_sim.py</code> and <code>lotus_consensus_sweep.py</code>, which used one parameter set per regime, a smooth 8%/yr hardware trend, and no selling pressure, shutdown hysteresis or ensemble.</p>

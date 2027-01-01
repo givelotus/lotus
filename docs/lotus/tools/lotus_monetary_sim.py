@@ -229,7 +229,8 @@ def attention(r: np.ndarray, p: dict) -> np.ndarray:
 def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9,
              shock="none", years: float = 40.0, dt: float = 1.0, rec_days: float = 30.0,
              seed: int = 7, exact: bool = False, growth: float = 0.0,
-             ad_usd=0.0, ad_growth: float = 0.0, ceiling_growth: float = 0.0) -> dict[str, np.ndarray]:
+             ad_usd=0.0, ad_growth: float = 0.0, ceiling_growth: float = 0.0,
+             app_seed=None, app_reach: float = 0.0) -> dict[str, np.ndarray]:
     """Integrate the coupled system. Returns arrays recorded every rec_days, shape (t, n).
 
     `ceiling` and `shock` may be scalars or per-path arrays. `growth` is the real
@@ -238,7 +239,11 @@ def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9
     set in dollars and so paid in fewer XPI as the price rises; `ad_growth` is its real
     growth rate. `ceiling_growth` is the growth rate of the user ceiling from launch (the
     reachable population): density, the susceptible pool and the recorded ceiling all use
-    the grown value; `ceiling` in the output is its value at the end, `C` its path."""
+    the grown value; `ceiling` in the output is its value at the end, `C` its path.
+    `app_seed` maps the year to the people a year who get their first XPI from an app that
+    finds its own users; they stay at the gifting rate `gift_conv`. `app_reach` is the lasting
+    users each user brings a year through an app. Neither follows the price, and both are off
+    by default, which reproduces every earlier output exactly."""
     n = len(p["h0"])
     if exact and n != 1:
         raise ValueError("exact mode runs one path")
@@ -443,7 +448,10 @@ def simulate(p: dict[str, np.ndarray], cons: Consensus = CURRENT, *, ceiling=1e9
         A_gift = 1.0 + p["gift_price"] * (A - 1.0)  # gifts for payments follow price less
         inflow = ((p["seed"] + N * p["gifts"]) * p["gift_conv"] * A_gift
                   + N * p["wom"] * util * A) * susceptible
-        inflow = np.minimum(inflow, p["seed"] * p["gift_conv"] + p["r_cap"] * N)
+        from_app = app_seed(t) * p["gift_conv"] if app_seed else 0.0
+        if app_seed or app_reach:
+            inflow = inflow + (from_app + N * app_reach) * susceptible
+        inflow = np.minimum(inflow, p["seed"] * p["gift_conv"] + from_app + p["r_cap"] * N)
         churn = (p["churn0"] * (1.0 - 0.8 * dens ** 0.5)
                  + p["churn_dd"] * p["loss_aversion"] * dd * dd * (1.0 - p["pay_stick"] * util)) * N
         back = hang / p["hangover_yr"]
