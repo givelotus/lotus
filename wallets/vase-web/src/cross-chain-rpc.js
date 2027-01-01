@@ -506,10 +506,10 @@ function createChainAdapter({ chain, getLotusChronik, makeForeignClient, lotusHt
         if (!chronik) throw new Error('No Lotus Chronik server is available.');
         return readLotusTipInfo(chronik);
       },
-      async findCoinSpend({ txid, vout, expectedLockRoot, expectedAmountAtoms }) {
+      async findCoinSpend({ txid, vout, root, expectedLockRoot, expectedAmountAtoms }) {
         const chronik = await getLotusChronik();
         if (!chronik) throw new Error('No Lotus Chronik server is available.');
-        return findLotusCoinSpend({ chronik, txid, vout, expectedLockRoot, expectedAmountAtoms });
+        return findLotusCoinSpend(chronik, { txid, vout, root, expectedLockRoot, expectedAmountAtoms });
       },
       async watchOutpointSpend({ txid, vout, root, expectedAmountAtoms, expectedHashLockHex }) {
         const chronik = await getLotusChronik();

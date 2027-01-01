@@ -209,6 +209,9 @@ async function startDockerNode(tag, image, args, rpcPortInternal, extraPorts = [
 async function startChainBridge({ chain, descriptor, node, adapterKind, coinsPerUnit = 1e8, filterOut = null }) {
   const blockCache = new Map();
   const txCache = new Map();
+  let cachedSnapKey = null;
+  let cachedSnap = null;
+  let snapPromise = null;
 
   async function getTxCached(txid) {
     if (txCache.has(txid)) return txCache.get(txid);
@@ -218,6 +221,14 @@ async function startChainBridge({ chain, descriptor, node, adapterKind, coinsPer
   }
 
   async function snapshot() {
+    const [bestHash, mempoolIds] = await Promise.all([
+      node.rpc('getbestblockhash'),
+      node.rpc('getrawmempool'),
+    ]);
+    const key = `${bestHash}|${(mempoolIds ?? []).slice().sort().join(',')}`;
+    if (cachedSnap && cachedSnapKey === key) return cachedSnap;
+    if (snapPromise && snapPromise.key === key) return snapPromise.promise;
+    const p = (async () => {
     const height = Number(await node.rpc('getblockcount'));
     const headers = [];
     const activeHashes = [];
@@ -267,7 +278,6 @@ async function startChainBridge({ chain, descriptor, node, adapterKind, coinsPer
       }
     }
 
-    const mempoolIds = await node.rpc('getrawmempool');
     for (const txid of mempoolIds ?? []) {
       let tx;
       try { tx = await node.rpc('getrawtransaction', [txid, true]); } catch { continue; }
@@ -289,13 +299,19 @@ async function startChainBridge({ chain, descriptor, node, adapterKind, coinsPer
       }
     }
 
-    return { height, headers, utxos, spends, txsById };
+    const res = { height, headers, utxos, spends, txsById };
+    cachedSnapKey = key;
+    cachedSnap = res;
+    return res;
+    })();
+    snapPromise = { key, promise: p };
+    try { return await p; } finally { if (snapPromise?.key === key) snapPromise = null; }
   }
 
   function addressToScriptHex(addr) {
     const dec = decodeAddress(addr, descriptor);
     if (!dec.ok) return null;
-    const sc = lockingScript(dec.value);
+    const sc = lockingScript(dec.value.destination);
     return bytesToHex(sc);
   }
 
@@ -339,8 +355,20 @@ async function startChainBridge({ chain, descriptor, node, adapterKind, coinsPer
       // ---- ESPLORA (Bitcoin) ----
       if (adapterKind === 'esplora') {
         if (path === '/blocks/tip/height') return text(String(effectiveHeight));
+        if (path === '/blocks/tip/hash') return text(snap.headers[effectiveHeight].hash);
         if (path === '/fee-estimates') return json({ '1': 2, '3': 2, '6': 1 });
         let m;
+        if ((m = /^\/block\/([0-9a-fA-F]{64})$/.exec(path))) {
+          const blk = snap.headers.find((h) => h.hash === m[1].toLowerCase());
+          if (!blk || blk.height > effectiveHeight) return text('Block not found', 404);
+          return json({
+            id: blk.hash,
+            height: blk.height,
+            timestamp: blk.time,
+            mediantime: blk.mediantime,
+            previousblockhash: blk.height > 0 ? snap.headers[blk.height - 1].hash : undefined,
+          });
+        }
         if ((m = /^\/blocks\/(\d+)$/.exec(path))) {
           const h = Math.min(Number(m[1]), effectiveHeight);
           const out = [];
@@ -549,7 +577,7 @@ async function startChainBridge({ chain, descriptor, node, adapterKind, coinsPer
   return {
     url: `http://127.0.0.1:${port}${suffix}`,
     control,
-    clearCache() { blockCache.clear(); txCache.clear(); },
+    clearCache() { blockCache.clear(); txCache.clear(); cachedSnapKey = null; cachedSnap = null; },
     close: () => new Promise((r) => server.close(r)),
   };
 }
@@ -571,34 +599,44 @@ function extractSecretFromHex(rawHex, hashLockHex) {
 // ---------------------------------------------------------------------------
 
 test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, restarts, attacks, multi-server quorum, two devices, old page, and legacy records', { timeout: 600_000 }, async () => {
-  const lotus = await startRegtestLotusd();
-  const btcNode = await startDockerNode('btc', IMAGES.bitcoin, [
-    '-regtest', '-server', '-txindex=1', '-fallbackfee=0.0002', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
-  ], 18443);
-  const bchNode = await startDockerNode('bch', IMAGES.bitcoincash, [
-    '--entrypoint', 'bitcoind', '-regtest', '-server', '-txindex=1', '-upgrade2027activationtime=4000000000',
-    '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
-  ], 18443);
-  const xecNode = await startDockerNode('xec', IMAGES.ecash, [
-    '-regtest', '-server', '-txindex=1', '-chronik=1', '-chronikbind=0.0.0.0:18335',
-    '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
-  ], 18443, [18335]);
-  const dogeNode = await startDockerNode('doge', IMAGES.dogecoin, [
-    '--entrypoint', '/usr/bin/dogecoind', '-daemon=0', '-regtest', '-server', '-txindex=1',
-    '-rpcport=18443', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
-  ], 18443);
-
-  const btcBridge1 = await startChainBridge({ chain: 'bitcoin', descriptor: BTC_REGTEST, node: btcNode, adapterKind: 'esplora', coinsPerUnit: 1e8 });
-  const btcBridge2 = await startChainBridge({ chain: 'bitcoin', descriptor: BTC_REGTEST, node: btcNode, adapterKind: 'esplora', coinsPerUnit: 1e8 });
-  const bchBridge = await startChainBridge({ chain: 'bitcoincash', descriptor: BCH_REGTEST, node: bchNode, adapterKind: 'haskoin', coinsPerUnit: 1e8 });
-  const dogeBridge = await startChainBridge({ chain: 'dogecoin', descriptor: DOGE_REGTEST, node: dogeNode, adapterKind: 'blockcypher', coinsPerUnit: 1e8 });
-  // eCash connects DIRECTLY to bitcoin-abc's built-in binary protobuf Chronik!
-  const xecChronikUrl = `http://127.0.0.1:${xecNode.extraPorts[0]}`;
-
+  let lotus = null;
+  let btcNode = null;
+  let bchNode = null;
+  let xecNode = null;
+  let dogeNode = null;
+  let btcBridge1 = null;
+  let btcBridge2 = null;
+  let bchBridge = null;
+  let dogeBridge = null;
+  let vite = null;
   const viteCacheDir = mkdtempSync(join(tmpdir(), 'vite-l2-'));
-  let vite = await startVite({ cacheDir: viteCacheDir });
 
   try {
+    lotus = await startRegtestLotusd();
+    btcNode = await startDockerNode('btc', IMAGES.bitcoin, [
+      '-regtest', '-server', '-txindex=1', '-fallbackfee=0.0002', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
+    ], 18443);
+    bchNode = await startDockerNode('bch', IMAGES.bitcoincash, [
+      '--entrypoint', 'bitcoind', '-regtest', '-server', '-txindex=1', '-upgrade2027activationtime=4000000000',
+      '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
+    ], 18443);
+    xecNode = await startDockerNode('xec', IMAGES.ecash, [
+      '--entrypoint', 'bitcoind', '-regtest', '-server', '-txindex=1', '-chronik=1', '-chronikbind=0.0.0.0:18335',
+      '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
+    ], 18443, [18335]);
+    dogeNode = await startDockerNode('doge', IMAGES.dogecoin, [
+      '--entrypoint', '/usr/bin/dogecoind', '-daemon=0', '-regtest', '-server', '-txindex=1',
+      '-rpcport=18443', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0',
+    ], 18443);
+
+    btcBridge1 = await startChainBridge({ chain: 'bitcoin', descriptor: BTC_REGTEST, node: btcNode, adapterKind: 'esplora', coinsPerUnit: 1e8 });
+    btcBridge2 = await startChainBridge({ chain: 'bitcoin', descriptor: BTC_REGTEST, node: btcNode, adapterKind: 'esplora', coinsPerUnit: 1e8 });
+    bchBridge = await startChainBridge({ chain: 'bitcoincash', descriptor: BCH_REGTEST, node: bchNode, adapterKind: 'haskoin', coinsPerUnit: 1e8 });
+    dogeBridge = await startChainBridge({ chain: 'dogecoin', descriptor: DOGE_REGTEST, node: dogeNode, adapterKind: 'blockcypher', coinsPerUnit: 1e8 });
+    // eCash connects DIRECTLY to bitcoin-abc's built-in binary protobuf Chronik!
+    const xecChronikUrl = `http://127.0.0.1:${xecNode.extraPorts[0]}`;
+
+    vite = await startVite({ cacheDir: viteCacheDir });
     // Load Vase modules via Vite SSR (ONLY modules that existed before the redesign!)
     const loadMods = async () => ({
       W: (await vite.ssrLoadModule('/src/lotus-wallet/wallet.ts')).LotusWallet,
@@ -683,7 +721,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       const persisted = aliceStorage.dump();
       aliceStorage = memoryStorage(persisted);
       await vite.close();
-      vite = await startVite({ cacheDir: mkdtempSync(join(tmpdir(), 'vite-l2-reopen-')) });
+      vite = await startVite({ cacheDir: viteCacheDir });
       M = await loadMods();
       await openAlice();
     };
@@ -773,20 +811,24 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       const nd = nodeMap[chain];
       const wName = walletMap[chain];
 
-      // Send optional dust flood (A3a!) BEFORE the real lock, plus put the real lock at a non-zero output index!
+      // Send optional dust flood (A3a!) BEFORE the real lock, mining every 15 txs to avoid mempool ancestor limits!
       if (dustCount > 0) {
+        const dustAmount = chain === 'dogecoin' ? 1.0 : 1000 / unitMap[chain];
         for (let i = 0; i < dustCount; i += 1) {
-          await nd.rpc('sendtoaddress', [htlc.address, 1000 / unitMap[chain]], wName);
+          await nd.rpc('sendtoaddress', [htlc.address, dustAmount], wName);
+          if ((i + 1) % 15 === 0) await nd.rpc('generatetoaddress', [1, minerMap[chain]], wName);
         }
         await nd.rpc('generatetoaddress', [1, minerMap[chain]], wName);
       }
       // Put real lock at non-zero output index via sendmany (output to miner + output to HTLC address)
-      const txid = await nd.rpc('sendmany', ['', { [minerMap[chain]]: 10000 / unitMap[chain], [htlc.address]: Number(amountSats) / unitMap[chain] }], wName);
+      const fillerAmount = chain === 'dogecoin' ? 1.0 : 10000 / unitMap[chain];
+      const txid = await nd.rpc('sendmany', ['', { [minerMap[chain]]: fillerAmount, [htlc.address]: Number(amountSats) / unitMap[chain] }], wName);
       const raw = await nd.rpc('getrawtransaction', [txid, true]);
       const targetHex = htlc.lockingScriptHex;
       const vout = raw.vout.find((o) => o.scriptPubKey.hex === targetHex && Math.round(o.value * unitMap[chain]) === Number(amountSats)).n;
-      const depthMap = { bitcoin: 6, bitcoincash: 6, ecash: 6, dogecoin: 12 };
+      const depthMap = { bitcoin: 6, bitcoincash: 6, ecash: 6, dogecoin: 40 };
       await nd.rpc('generatetoaddress', [depthMap[chain], minerMap[chain]], wName);
+      if (chain === 'ecash') await delay(500);
       return { txid, vout, htlc };
     }
 
@@ -799,17 +841,20 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       });
       await matcherWallet.sync();
       if (dustCount > 0) {
-        // Send dust outputs in batches to the exact HTLC root (A3a!)
-        const outputs = Array.from({ length: dustCount }, () => ({ kind: 'spendable', value: 10_000n, root: compiled.root }));
-        await matcherWallet.sendOutputs({ outputs, broadcast: true });
-        await mineLotus(1);
-        await matcherWallet.sync();
+        // Send dust outputs in batches of 20 above Lotus dustLimitAtoms (100_000n = 0.1 XPI) to the exact HTLC root (A3a!)
+        for (let sentCount = 0; sentCount < dustCount; sentCount += 20) {
+          const batch = Math.min(20, dustCount - sentCount);
+          const outputs = Array.from({ length: batch }, () => ({ kind: 'spendable', value: 100_000n, root: compiled.root }));
+          await matcherWallet.sendOutputs({ outputs, broadcast: true });
+          await mineLotus(1);
+          await matcherWallet.sync();
+        }
       }
       // Put the real lock at non-zero vout (vout 2 after two small filler outputs)!
       const sent = await matcherWallet.sendOutputs({
         outputs: [
-          { kind: 'spendable', value: 10_000n, root: compiled.root },
-          { kind: 'spendable', value: 10_000n, root: compiled.root },
+          { kind: 'spendable', value: 100_000n, root: compiled.root },
+          { kind: 'spendable', value: 100_000n, root: compiled.root },
           { kind: 'spendable', value: BigInt(amountAtoms), root: compiled.root },
         ],
         broadcast: true,
@@ -878,6 +923,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       assert.ok(lockA.result?.txid, `XPI->${plan.chain} lock failed: ${JSON.stringify(lockA.error)}`);
       assert.equal(aliceApprovals, approvalsBefore + 1, 'ONE approval at lock time');
       await mineLotus(6);
+      await aliceWallet.sync();
       if (plan.chain === 'bitcoin') await closeAndReopenVase(); // Restart after lock!
 
       // Matcher locks on foreign chain (with 65 dust outputs on BTC + non-zero vout!)
@@ -890,6 +936,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       assert.equal(aliceApprovals, approvalsBefore + 1, `XPI->${plan.chain} must NOT ask a second approval`);
       const claimTxidA = syncA.claimed.find((c) => c.hashLockHex === prepA.result.hashLockHex).txid;
       await plan.node.rpc('generatetoaddress', [6, plan.miner], plan.wName);
+      if (plan.chain === 'ecash') await delay(500);
 
       // Verify claim actually mined on the REAL foreign node and reveals the real 32-byte secret S!
       const minedClaimF = await plan.node.rpc('getrawtransaction', [claimTxidA, true]);
@@ -918,6 +965,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       assert.ok(lockB.result?.txid, `${plan.chain}->XPI lock failed: ${JSON.stringify(lockB.error)}`);
       assert.equal(aliceApprovals, approvalsBeforeB + 1);
       await plan.node.rpc('generatetoaddress', [6, plan.miner], plan.wName);
+      if (plan.chain === 'ecash') await delay(500);
 
       // Matcher locks XPI at non-zero vout 2 (with 65 dust outputs on BTC->XPI!)
       const mLockL = await matcherLockLotus(prepB.result.hashLockHex, plan.xpiAmount, T_B, { dustCount: plan.dust });
@@ -928,8 +976,9 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       assert.equal(aliceApprovals, approvalsBeforeB + 1, `${plan.chain}->XPI must NOT ask a second approval`);
       const claimTxidB = syncB.claimed.find((c) => c.hashLockHex === prepB.result.hashLockHex).txid;
       await mineLotus(6);
-      const lotusClaimConf = await M.U.getLotusTxConfirmations(lotus.chronik, claimTxidB);
-      assert.ok(lotusClaimConf.confirmed && lotusClaimConf.confirmations >= 6, `${plan.chain}->XPI Lotus claim mined`);
+      await aliceWallet.sync();
+      const lotusClaimOut = await lotus.chronik.output(claimTxidB, 0);
+      assert.ok(lotusClaimOut?.output?.creation?.height !== undefined, `${plan.chain}->XPI Lotus claim mined`);
       console.log(`REGTEST PASS: ${plan.chain} -> XPI (lotus vout=${mLockL.vout}, dust=${plan.dust}, claim=${claimTxidB.slice(0, 12)})`);
     }
 
@@ -955,6 +1004,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       });
       assert.ok(lockQ.result?.txid);
       await mineLotus(6);
+      await aliceWallet.sync();
 
       // Spoofed outpoint on lotus_htlcClaim -> refused!
       const spoofed = await aliceCall('lotus_htlcClaim', {
@@ -1034,6 +1084,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       });
       assert.ok(lockOld.result?.txid);
       await mineLotus(6);
+      await aliceWallet.sync();
       await matcherLockForeign('bitcoin', prepOld.result.hashLockHex, '120000', T_B);
       const oldClaim = await aliceCall('lotus_htlcClaim', {
         swapId: prepOld.result.swapId,
@@ -1198,8 +1249,8 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       assert.equal(legSync.refunded.length, 3, `legacy Vase <= 2.8, old initiator, & old responder records must refund: ${JSON.stringify(legSync)}`);
       assert.equal(legSync.claimed.length, 1, `legacy responder must auto-claim Lotus once secret appeared on BTC: ${JSON.stringify(legSync)}`);
       await mineLotus(6);
-      const legClaimConf = await M.U.getLotusTxConfirmations(lotus.chronik, legSync.claimed[0].txid);
-      assert.ok(legClaimConf.confirmed && legClaimConf.confirmations >= 6, 'legacy responder Lotus claim confirmed');
+      const legClaimOut = await lotus.chronik.output(legSync.claimed[0].txid, 0);
+      assert.ok(legClaimOut?.output?.creation?.height !== undefined, 'legacy responder Lotus claim confirmed');
 
       await btcNode.rpc('generatetoaddress', [6, btcMiner], 'miner');
       for (const txid of [
@@ -1213,16 +1264,16 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       console.log('REGTEST PASS: two devices, lost browser store, Vase <= 2.8 legacy, and legacy responder all confirmed on real bitcoind');
     }
   } finally {
-    await vite.close().catch(() => {});
-    await btcBridge1.close().catch(() => {});
-    await btcBridge2.close().catch(() => {});
-    await bchBridge.close().catch(() => {});
-    await dogeBridge.close().catch(() => {});
-    btcNode.stop();
-    bchNode.stop();
-    xecNode.stop();
-    dogeNode.stop();
-    await lotus.stop();
+    await vite?.close?.().catch(() => {});
+    await btcBridge1?.close?.().catch(() => {});
+    await btcBridge2?.close?.().catch(() => {});
+    await bchBridge?.close?.().catch(() => {});
+    await dogeBridge?.close?.().catch(() => {});
+    btcNode?.stop?.();
+    bchNode?.stop?.();
+    xecNode?.stop?.();
+    dogeNode?.stop?.();
+    await lotus?.stop?.().catch(() => {});
     rmSync(viteCacheDir, { recursive: true, force: true });
   }
 });

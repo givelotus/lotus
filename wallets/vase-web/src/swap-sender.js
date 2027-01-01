@@ -65,7 +65,7 @@ export function isTransientOrQuorumError(err) {
   if (!err) return false;
   if (err.code === 'server_quorum_wait' || err.isQuorumWait === true) return true;
   const status = Number(err.status ?? 0);
-  if (status >= 500 || status === 429 || status === 408) return true;
+  if (status >= 500 || status === 429 || status === 430 || status === 408) return true;
   const name = String(err.name ?? '');
   if (name === 'AbortError' || name === 'TimeoutError') return true;
   const msg = String(err.message ?? '').toLowerCase();

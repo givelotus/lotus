@@ -253,13 +253,9 @@ export function resolveForeignChain(chain, network = 'mainnet') {
 }
 
 /**
- * Compute a wallet-owned fee for a foreign-chain HTLC lock, claim, or refund
- * transaction from the wallet's own fee rate (NEVER from page input).
- * `waitingVbytes`: the transactions that it comes after and that are in no block yet. A miner takes them only
- * together, so it pays for them too.
- * `most`: the highest fee. Without it that of the chain, so that a wrong fee page costs little. When the chain
- * itself shows that this is too low, the coin is at stake: `half` of it, or `all` but the dust (see `raiseWaitingFee`).
- * The size here is a little more than the real one. For a coin that cannot pay that much, the real one is enough.
+ * Compute a wallet-owned fee for a foreign-chain HTLC lock transaction from
+ * the wallet's own fee rate (NEVER from page input). Fixed claim/refund fee
+ * ladders live in `swap-policy.js`.
  */
 export function computeForeignHtlcFee({
   chain,
@@ -269,9 +265,6 @@ export function computeForeignHtlcFee({
   hasChange = true,
   hasWitnessInputs = false,
   feeRateSatPerVbyte,
-  spentValueSats,
-  waitingVbytes = 0,
-  most,
 }) {
   const info = resolveForeignChain(chain, network);
   let rate = info.defaultFeeRateSatPerVbyte;
@@ -287,15 +280,14 @@ export function computeForeignHtlcFee({
     }
   }
   if (rate < info.minFeeRateSatPerVbyte) rate = info.minFeeRateSatPerVbyte;
-  if (!most && rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
+  if (rate > info.maxFeeRateSatPerVbyte) rate = info.maxFeeRateSatPerVbyte;
 
   const inputs = Math.max(1, Number.isSafeInteger(inputCount) ? inputCount : 1);
   let estimatedVbytes;
-  let realVbytes;
   if (txKind === 'claim') {
-    [estimatedVbytes, realVbytes] = info.htlcKind === 'p2wsh' ? [195, 144] : [320, 313];
+    estimatedVbytes = info.htlcKind === 'p2wsh' ? 144 : 313;
   } else if (txKind === 'refund') {
-    [estimatedVbytes, realVbytes] = info.htlcKind === 'p2wsh' ? [180, 136] : [290, 280];
+    estimatedVbytes = info.htlcKind === 'p2wsh' ? 136 : 280;
   } else {
     const perInput = info.chain === 'bitcoin' && hasWitnessInputs ? 68 : 148;
     const lockOutput = info.htlcKind === 'p2wsh' ? 43 : 32;
@@ -304,20 +296,9 @@ export function computeForeignHtlcFee({
   }
 
   const minRelayFee = BigInt(estimatedVbytes) * info.minFeeRateSatPerVbyte;
-  const leastFee = BigInt(realVbytes ?? estimatedVbytes) * info.minFeeRateSatPerVbyte;
-  estimatedVbytes += waitingVbytes;
   let feeSats = BigInt(estimatedVbytes) * rate;
   if (feeSats < minRelayFee) feeSats = minRelayFee;
-  if (!most && feeSats > info.maxFeeSats) feeSats = info.maxFeeSats;
-  if (spentValueSats !== undefined) {
-    // A claim or refund must go out even when the fee rate asks for more than the coin is worth:
-    // until it is mined, the other side can take the coin.
-    const value = toBigIntSats(spentValueSats, 'spentValueSats');
-    const half = value / 2n;
-    const leavesDust = value - info.dustSats;
-    const highest = most !== 'all' && half < leavesDust ? half : leavesDust;
-    if (feeSats > highest) feeSats = highest > leastFee ? highest : leastFee;
-  }
+  if (feeSats > info.maxFeeSats) feeSats = info.maxFeeSats;
 
   return {
     feeSats,
@@ -338,15 +319,7 @@ const moveCost = ({ amount, fee, leastFee, dust }) => ({
   isDear: fee * 2n > amount,
 });
 
-/** `moveCost` for the claim or refund (`txKind`) of a lock on a Bitcoin-family chain. */
-export function foreignMoveCost({ chain, network, txKind, amountSats, feeRateSatPerVbyte }) {
-  const amount = BigInt(amountSats);
-  const { feeSats: leastFee } = computeForeignHtlcFee({ chain, network, txKind, feeRateSatPerVbyte: 1, spentValueSats: 0 });
-  const { feeSats: fee } = computeForeignHtlcFee({ chain, network, txKind, feeRateSatPerVbyte, most: 'all' });
-  return moveCost({ amount, fee, leastFee, dust: resolveForeignChain(chain, network).dustSats });
-}
-
-function resolveForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats, spentValueSats }) {
+function resolveForeignFee(info, { txKind, inputCount = 1, hasChange = true, hasWitnessInputs = false, feeRateSatPerVbyte, feeSats }) {
   if (feeSats !== undefined) {
     const explicit = toBigIntSats(feeSats, 'feeSats');
     if (explicit <= 0n) {
@@ -362,7 +335,6 @@ function resolveForeignFee(info, { txKind, inputCount = 1, hasChange = true, has
     hasChange,
     hasWitnessInputs,
     feeRateSatPerVbyte,
-    spentValueSats,
   }).feeSats;
 }
 
@@ -2017,11 +1989,17 @@ export function createForeignChainClient({
         await request('/stats', { method: 'GET', headers: { Accept: 'application/json' } }),
       );
       const height = Number(stats?.data?.best_block_height ?? 0);
-      const blkData = await readResponseJson(
-        await request(`/dashboards/block/${height}`, { method: 'GET', headers: { Accept: 'application/json' } }),
-      );
-      const blk = blkData?.data?.[String(height)]?.block;
-      const mtp = parseUtcDateToUnix(blk?.median_time) || parseUtcDateToUnix(blk?.time);
+      let mtp = parseUtcDateToUnix(stats?.data?.best_block_time);
+      try {
+        const blkData = await readResponseJson(
+          await request(`/dashboards/block/${height}`, { method: 'GET', headers: { Accept: 'application/json' } }),
+        );
+        const blk = blkData?.data?.[String(height)]?.block;
+        const exactMtp = parseUtcDateToUnix(blk?.median_time) || parseUtcDateToUnix(blk?.time);
+        if (exactMtp > 0) mtp = exactMtp;
+      } catch (err) {
+        if (!mtp || (err?.status !== 429 && err?.status !== 430)) throw err;
+      }
       return { height, medianTimePast: mtp };
     }
 
@@ -2485,7 +2463,7 @@ export function createForeignChainClient({
       for (const tx of txs) {
         for (const input of tx.vin ?? tx.inputs ?? []) {
           const prevTxid = input.txid ?? input.prevOut?.txid ?? input.prev_hash;
-          const prevVout = input.vout ?? input.prevOut?.outIdx ?? input.output_index ?? 0;
+          const prevVout = input.vout ?? input.output ?? input.prevOut?.outIdx ?? input.output_index ?? 0;
           if (prevTxid) spent.add(`${String(prevTxid).toLowerCase()}:${prevVout}`);
         }
         const blockHeight = Number(tx.status?.block_height ?? tx.block?.height ?? tx.blockHeight ?? tx.block_height ?? 0);
@@ -3253,16 +3231,24 @@ export function createQuorumForeignChainClient({
       };
     }
 
-    // Group agreeing funded servers by outpoint `txid:vout:valueSats`.
+    // Group agreeing funded servers by outpoint `txid:vout:valueSats` across all matching UTXOs
+    // so differing sort orders across servers never cause a false disagreement.
     const byOutpoint = new Map();
     for (const r of fundedTrue) {
-      const u = r.value.utxo;
-      const key = `${u.txid}:${u.vout}:${u.valueSats}`;
-      const list = byOutpoint.get(key) ?? [];
-      list.push(r.value);
-      byOutpoint.set(key, list);
+      const list = Array.isArray(r.value.utxos) && r.value.utxos.length > 0 ? r.value.utxos : [r.value.utxo];
+      const seenInServer = new Set();
+      for (const u of list) {
+        if (!u) continue;
+        const key = `${u.txid}:${u.vout}:${u.valueSats}`;
+        if (seenInServer.has(key)) continue;
+        seenInServer.add(key);
+        const group = byOutpoint.get(key) ?? [];
+        group.push({ utxo: u, tipHeight: r.value.tipHeight, medianTimePast: r.value.medianTimePast, isGood: Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout });
+        byOutpoint.set(key, group);
+      }
     }
-    const agreed = [...byOutpoint.values()].find((group) => group.length >= required);
+    const agreedGroups = [...byOutpoint.values()].filter((group) => group.length >= required);
+    const agreed = agreedGroups.find((g) => g.every((e) => e.isGood)) ?? agreedGroups[0];
     if (!agreed) {
       throw new ServerQuorumError(
         chain,
@@ -3282,15 +3268,19 @@ export function createQuorumForeignChainClient({
     return {
       funded: true,
       utxo,
-      utxos: [utxo],
+      utxos: agreedGroups.map((g) => ({
+        ...g[0].utxo,
+        confirmed: g.every((e) => Boolean(e.utxo?.confirmed)),
+        confirmations: Math.min(...g.map((e) => Number(e.utxo?.confirmations ?? 0))),
+      })),
       isGood: agreed.every((g) => Boolean(g.isGood)),
       tipHeight: Math.min(...agreed.map((g) => Number(g.tipHeight ?? 0))),
       medianTimePast: Math.max(...agreed.map((g) => Number(g.medianTimePast ?? 0))),
     };
   }
 
-  async function watchOutpointSpend(args) {
-    const ok = await queryAll((c) => c.watchOutpointSpend(args));
+  async function quorumSpendCheck(fn) {
+    const ok = await queryAll(fn);
     // If ANY server sees a valid preimage matching expectedHashLockHex, that preimage
     // is self-verifying (SHA-256(S) == H)! Never let a lagging server hide a public secret.
     const withSecret = ok.find((r) => r.value?.preimageHex);
@@ -3323,6 +3313,14 @@ export function createQuorumForeignChainClient({
       confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
       spendTxRead: agreed.every((g) => Boolean(g.spendTxRead)),
     };
+  }
+
+  async function watchOutpointSpend(args) {
+    return quorumSpendCheck((c) => c.watchOutpointSpend(args));
+  }
+
+  async function watchHtlcSpend(lock) {
+    return quorumSpendCheck((c) => c.watchHtlcSpend(lock));
   }
 
   async function findCoinSpend(args) {
@@ -3399,7 +3397,7 @@ export function createQuorumForeignChainClient({
     getTipInfo,
     watchHtlcLock,
     watchOutpointSpend,
-    watchHtlcSpend: async (lock) => watchOutpointSpend(lock),
+    watchHtlcSpend,
     findCoinSpend,
     getTxConfirmations,
     broadcastTx,
