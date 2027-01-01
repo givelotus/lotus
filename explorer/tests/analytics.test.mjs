@@ -446,7 +446,16 @@ test('a per-block chart of many blocks says how many each point covers',async()=
     assert.match(area.getAttribute('aria-valuetext'),/ · miner 8\.027M XPI, treasury 2\.676M XPI · /);
   });
   await blockPage('block-issuance',[paid(1,60,'5'),paid(6,900,'7',{from_height:'2',block_count:'5'})],main=>
-    assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point covers 5 blocks in a row, at the time of the last one. The issuance is their average.')));
+    assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point covers 5 blocks in a row, at the time of the last one. The amount is their average.')));
+  // So are the miner's and the treasury's shares of it: what each block paid, not a day's sum.
+  for(const [metric,name,exact,sum] of [['miner','Miner reward per block','8027035.067586 XPI','miner_atoms'],['treasury','Treasury share per block','2675678.355861 XPI','treasury_atoms']]){
+    await blockPage(metric,[paid(1,60,'10702713423447',{[sum]:'9'}),paid(2,900,'10702713423447',{[sum]:'9'})],main=>{
+      assert.ok(main.querySelector('caption').textContent.startsWith(name));
+      assert.ok(main.querySelector('.analytics-meta-row').textContent.endsWith('Each point is one block, at that block’s time.'));
+      assert.deepEqual([...main.querySelectorAll('tbody .analytics-exact')].map(e=>e.textContent),[exact,exact]);
+      assert.notEqual([...main.querySelectorAll('.analytics-axis span')].at(-1).textContent,'0');
+    });
+  }
   // The axis goes around the data, with its exact limits; the other charts start at zero.
   const axis=main=>[...main.querySelectorAll('.analytics-axis span')].map(s=>s.textContent);
   const two=[paid(1,60,'11740000000000'),paid(2,900,'10624108206043')];
