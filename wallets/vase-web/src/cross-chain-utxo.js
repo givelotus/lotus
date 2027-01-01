@@ -53,7 +53,7 @@ import {
   signEcdsa,
   transactionId,
 } from '@givelotus/nakamoto';
-import { LOTUS_SEQUENCE_FINAL, decodeLotusTransaction } from '@givelotus/nakamoto/lotus';
+import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
 import { COIN_RENEWAL_POLICY, blocksToSeconds, coinExpiry, coinLifespanFromStatus } from '@givelotus/lotus-wallet';
 import { CoreProto } from '@givelotus/chronik-client';
 import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoints } from './foreign-endpoints.js';
@@ -909,56 +909,9 @@ export function buildAndSignHtlcLockTx({
     feeSats: fee.toString(),
     htlcAddress: htlcContract.address,
     lockingScriptHex: htlcContract.lockingScriptHex,
-    // Every coin of the lock, `txid:vout` and its value: see `planLockInputReturn`.
+    // Every coin of the lock, `txid:vout` and its value, so the sender finds the lock even if its txid changes.
     lockInputs: Object.fromEntries(selected.map((u) => [`${u.txid}:${u.vout}`, u.valueSats.toString()])),
   };
-}
-
-/**
- * Which `coins` of a lock that never got into a block go back to the user, and for what fee. Once one of them is
- * spent in a block the lock can never be mined, and the other ones are free: so the fewest that pay the fee rate.
- * When all of them cannot pay it, those that come nearest to it. What the user can lose here is the lock, of
- * `lockSats`: the fee never costs more than that, however much more the coins are worth, and all of a small coin
- * but the dust can go to it. `isEnough`: whether they can pay it.
- */
-export function planLockInputReturn({ chain, network = 'mainnet', coins, lockSats, feeRateSatPerVbyte, most }) {
-  const { dustSats } = resolveForeignChain(chain, network);
-  const ordered = coins
-    .map((coin) => ({ ...coin, valueSats: toBigIntSats(coin.valueSats, 'coin.valueSats') }))
-    .sort((a, b) => Number(b.valueSats - a.valueSats));
-  let best = null;
-  let worth = -dustSats;
-  let waitingVbytes = 0;
-  ordered.forEach((coin, i) => {
-    worth += coin.valueSats;
-    waitingVbytes += coin.waitingVbytes ?? 0;
-    const plan = computeForeignHtlcFee({ chain, network, txKind: 'lock', inputCount: i + 1, hasChange: false, feeRateSatPerVbyte, spentValueSats: lockSats, waitingVbytes, most });
-    plan.isEnough = plan.feeSats <= worth;
-    if (!plan.isEnough) plan.feeSats = worth;
-    if (plan.feeSats > 0n && (!best || paysMorePerByte(plan, best))) best = { ...plan, coins: ordered.slice(0, i + 1) };
-  });
-  if (!best) throw new RangeError(`The ${chain} coins of the lock are worth less than their fee.`);
-  return best;
-}
-
-/** Whether a miner gets more for a byte with fee `a` than with fee `b`. */
-export function paysMorePerByte(a, b) {
-  return a.feeSats * BigInt(b.estimatedVbytes) > b.feeSats * BigInt(a.estimatedVbytes);
-}
-
-/** Send the `coins` of `planLockInputReturn` back to the user in one transaction. */
-export function buildAndSignLockInputReturnTx({ chain, network = 'mainnet', coins, senderSecretKey, destinationAddress, feeSats }) {
-  const lockingScript = decodeDestinationScript(destinationAddress, resolveForeignChain(chain, network).descriptor);
-  return buildAndSignHtlcLockTx({
-    chain,
-    network,
-    utxos: coins,
-    htlcContract: { lockingScript, address: destinationAddress },
-    amountSats: coins.reduce((sum, coin) => sum + coin.valueSats, 0n) - feeSats,
-    senderSecretKey,
-    feeSats,
-    sequence: REPLACEABLE_SEQUENCE,
-  });
 }
 
 /**
@@ -977,16 +930,6 @@ function findPreimage(bytes, expectedHashLockHex) {
     if (hash.every((byte, at) => byte === target[at])) return bytesToHex(candidate);
   }
   return null;
-}
-
-/**
- * Whether a spend of the lock of the other side is their refund, whatever else is in it. Once the
- * secret is public they can put it in any transaction, so it does not show who got the coins. Their
- * refund needs a lock time from their refund time on, and a claim, which only we can sign, has none.
- * Never ask this about our own lock: there the other side makes the claim, and picks its lock time.
- */
-function isTheirRefund(spendLockTime, theirRefundTimeUnix) {
-  return Number.isSafeInteger(theirRefundTimeUnix) && spendLockTime >= theirRefundTimeUnix;
 }
 
 /** Extract the preimage of `expectedHashLockHex` from a raw Bitcoin-family transaction. */
@@ -1384,11 +1327,6 @@ export function extractPreimageFromLotusWire(wireBytes, expectedHashLockHex) {
  * Uses direct `txid:vout` lookup when known (verifying exclusive ownership at
  * `root` and optional `expectedAmountAtoms`) and paginates all `branchOutputs`
  * pages so dust outputs at `root` can never hide the spend or preimage.
- *
- * Returns `spendTxRead: true` only when raw spending transaction bytes were
- * actually fetched and inspected (or when no preimage lookup was requested),
- * so transient server errors (e.g. HTTP 503 on `rawTx`) are never mistaken for
- * a non-claim refund. `theirRefundTimeUnix`: for a lock of the other side, see `isTheirRefund`.
  */
 export async function watchLotusHtlcSpend({
   chronik,
@@ -1397,7 +1335,6 @@ export async function watchLotusHtlcSpend({
   vout = 0,
   expectedHashLockHex = null,
   expectedAmountAtoms = undefined,
-  theirRefundTimeUnix,
 }) {
   const targetTxid = typeof txid === 'string' && HEX_32_RE.test(txid) ? txid.toLowerCase() : null;
   const targetVout = Number.isInteger(Number(vout)) && Number(vout) >= 0 ? Number(vout) : 0;
@@ -1445,9 +1382,6 @@ export async function watchLotusHtlcSpend({
         ) {
           spendTxRead = true;
           const wire = hexToBytes(raw.rawTx);
-          // The lock follows the 4-byte version: its kind (2 is a time), then its value in 7 bytes.
-          const lockTime = wire[4] === 2 ? Number(`0x${bytesToHex(wire.slice(5, 12).reverse())}`) : 0;
-          if (isTheirRefund(lockTime, theirRefundTimeUnix)) return { preimageHex: null, spendTxRead: true, error: null };
           const found = extractPreimageFromLotusWire(wire, expectedHashLockHex);
           if (found) return { preimageHex: found, spendTxRead: true, error: null };
         }
@@ -1513,7 +1447,6 @@ export async function watchLotusHtlcSpend({
   }
 
   // 2. Full paginated branchOutputs scan across every page.
-  const isTheirs = theirRefundTimeUnix !== undefined;
   const { confirmed, unconfirmed } = await collectAllLotusBranchRecords(
     chronik,
     'outputs',
@@ -1567,13 +1500,7 @@ export async function watchLotusHtlcSpend({
   if (spentRecords.length === 0) {
     return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
   }
-  // The other side can have several locks of one amount. The claim of one says nothing about the next one:
-  // every coin that is still there is for the user.
-  if (isTheirs && records.length > spentRecords.length) {
-    return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
-  }
   if (wantsPreimage) {
-    let confirmedClaim = null;
     let unconfirmedClaim = null;
     let allReadable = true;
     let firstUnreadable = null;
@@ -1591,9 +1518,8 @@ export async function watchLotusHtlcSpend({
           lockTxid: String(rec.txid).toLowerCase(),
           lockVout: Number(rec.outIdx),
         };
-        if (confirmedId && !isTheirs) return res;
-        if (confirmedId) confirmedClaim ??= res;
-        else unconfirmedClaim ??= res;
+        if (confirmedId) return res;
+        unconfirmedClaim ??= res;
       } else if (!spendTxRead) {
         allReadable = false;
         firstUnreadable ??= {
@@ -1609,7 +1535,6 @@ export async function watchLotusHtlcSpend({
     }
     if (unconfirmedClaim) return unconfirmedClaim;
     if (firstUnreadable) return firstUnreadable;
-    if (confirmedClaim) return confirmedClaim;
     if (savedTxidIsGone && records.length > spentRecords.length) {
       return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
     }
@@ -1695,56 +1620,6 @@ export async function getLotusTxConfirmations(chronik, txid) {
     if (!isNotFoundChronikError(err)) throw err;
   }
   return { known: false, confirmed: false, confirmations: 0, finalized: false };
-}
-
-/** Who spent a confirmed coin of this wallet, also when that still waits in the mempool. */
-export async function watchLotusCoinSpend(chronik, { txid, vout }) {
-  const root = (await fetchLotusOutputRecord(chronik, txid, vout))?.branches?.[0];
-  if (!root) throw new Error(`Lotus coin ${txid}:${vout} is not on the chain.`);
-  return watchLotusHtlcSpend({ chronik, root, txid, vout });
-}
-
-/** What a Lotus transaction that no block has yet spends: `txid:vout` of every coin. Null when it is mined. */
-export async function readWaitingLotusInputs(chronik, chain, { txid, vout }) {
-  if (await fetchLotusOutputRecord(chronik, txid, vout)) return null;
-  const { rawTx } = await chronik.rawTx(typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(txid) : txid);
-  return decodeLotusTransaction(chain, hexToBytes(rawTx)).inputs
-    .filter((input) => input.kind === 'spend' || input.kind === 'expired_spend')
-    .map((input) => `${bytesToHex(input.prevTxid)}:${input.prevIndex}`);
-}
-
-/** Whether a mined Lotus coin holds only XPI, and the key of one of `roots` spends it. */
-export function isLotusCoinOf(record, roots) {
-  const root = String(record?.branches?.[0]).toLowerCase();
-  return isExclusiveLotusNativeOutput(record, root) && roots.includes(root);
-}
-
-/** The most coins that are saved for one transaction. One that is spent in another way is enough to stop the lock. */
-const MOST_PARENT_COINS = 20;
-
-/**
- * The transactions that the coins `ids` (`txid:vout`) of a lock come from, as far as no block has them, and all that
- * those come after: the txid of each one, and the coins that it spends. `readInputs` gives those coins, and nothing
- * for a mined transaction. What a server does not tell is left out: it cannot stop the lock.
- */
-export async function readWaitingParents(ids, readInputs) {
-  const parents = {};
-  const coins = new Set(ids);
-  for (const id of coins) {
-    const [txid, vout] = id.split(':');
-    if (parents[txid]) continue;
-    const inputs = (await Promise.resolve(readInputs({ txid, vout: Number(vout) })).catch(() => null))?.slice(0, MOST_PARENT_COINS);
-    if (!inputs) continue;
-    parents[txid] = inputs.join(' ');
-    for (const input of inputs) coins.add(input);
-  }
-  return parents;
-}
-
-/** Whether a mined Lotus transaction pays the lock at `root`. */
-export async function paysLotusLock(chronik, { txid, vout, root, amountAtoms }) {
-  const record = await fetchLotusOutputRecord(chronik, txid, vout);
-  return isExclusiveLotusNativeOutput(record, root) && BigInt(record.value) === BigInt(amountAtoms);
 }
 
 /**
@@ -2587,68 +2462,6 @@ export function createForeignChainClient({
     return { ...utxo, hasToken: true, tokenPrefix: script.slice(0, -P2SH_SCRIPT_BYTES) };
   }
 
-  async function readWaitingTx(txid) {
-    if ((await txState(txid)) !== 'waiting') return null;
-    const { raw, tx } = await readTx(txid);
-    return { raw, tx, inputs: tx.inputs.map(({ prevout }) => `${internalToDisplayTxid(prevout.txid)}:${prevout.vout}`) };
-  }
-
-  async function feeOf({ tx, inputs }) {
-    let fee = 0n;
-    for (const id of inputs) {
-      const [txid, vout] = id.split(':');
-      fee += (await readTx(txid)).tx.outputs[vout].value;
-    }
-    return tx.outputs.reduce((left, out) => left - out.value, fee);
-  }
-
-  const paysTo = (address) => {
-    const script = bytesToHex(decodeDestinationScript(address, info.descriptor));
-    return (out) => bytesToHex(out.scriptPubKey) === script;
-  };
-
-  async function followOwnCoin({ coin, txid, address }) {
-    const way = [{ ...coin, spentBy: txid }];
-    for (;;) {
-      const last = way.at(-1);
-      const outputs = (await readWaitingTx(last.spentBy))?.tx.outputs ?? [];
-      const vout = outputs.findIndex(paysTo(address));
-      if (vout < 0) return [...way, null];
-      last.isReturn = outputs.every(paysTo(address));
-      if (last.isReturn) return way;
-      const change = { txid: last.spentBy, vout, at: 'waiting', valueSats: outputs[vout].value.toString() };
-      way.push(change);
-      const next = await watchOutpointSpend(change);
-      if (!next.spent) return way;
-      if (!next.spendTxid) throw new Error(`The ${info.chain} server does not say what spends ${change.txid}:${vout}.`);
-      change.spentBy = next.spendTxid;
-    }
-  }
-
-  async function waitingVbytes(firstTxid) {
-    const most = Number(info.maxFeeSats / info.minFeeRateSatPerVbyte);
-    const txids = new Set([firstTxid]);
-    let vbytes = 0;
-    try {
-      for (const txid of txids) {
-        if (vbytes >= most) break;
-        const waiting = await readWaitingTx(txid);
-        if (!waiting) continue;
-        const { raw, tx, inputs } = waiting;
-        const bare = serializeTransaction({ ...tx, inputs: tx.inputs.map((input) => ({ ...input, witness: undefined })) }, info.descriptor);
-        vbytes += Math.ceil((3 * bare.value.length + raw.length) / 4);
-        for (const id of inputs) txids.add(id.split(':')[0]);
-      }
-    } catch {
-      // see above
-    }
-    return vbytes;
-  }
-
-  async function paysLock(txid, address, amountSats) {
-    return (await readTx(txid)).tx.outputs.some((out) => out.value === BigInt(amountSats) && paysTo(address)(out));
-  }
-
   async function blocksUntilSpendable(txid, confirmations) {
     const blocksLeft = COINBASE_MATURITY[info.chain] - confirmations;
     if (blocksLeft <= 0) return 0;
@@ -3079,7 +2892,6 @@ export function createForeignChainClient({
     address = null,
     expectedAmountSats = undefined,
     expectedHashLockHex = null,
-    theirRefundTimeUnix,
   }) {
     if (typeof txid !== 'string' || !HEX_32_RE.test(txid)) {
       return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false };
@@ -3209,15 +3021,12 @@ export function createForeignChainClient({
           rawHex.length % 2 === 0 &&
           /^[0-9a-fA-F]+$/.test(rawHex)
         ) {
-          const lockTime = Number(`0x${bytesToHex(hexToBytes(rawHex.slice(-8)).reverse())}`);
-          preimageHex = isTheirRefund(lockTime, theirRefundTimeUnix)
-            ? null
-            : extractPreimageFromTx({
-                chain: info.chain,
-                network: info.network,
-                rawTxHex: rawHex,
-                expectedHashLockHex,
-              });
+          preimageHex = extractPreimageFromTx({
+            chain: info.chain,
+            network: info.network,
+            rawTxHex: rawHex,
+            expectedHashLockHex,
+          });
           spendTxRead =
             preimageHex !== null || parseTransaction(hexToBytes(rawHex), info.descriptor).ok;
           if (!spendTxRead) {
@@ -3343,9 +3152,6 @@ export function createForeignChainClient({
     getUtxos,
     getFundingUtxos,
     withToken,
-    readWaitingTx,
-    feeOf,
-    followOwnCoin,
     lookupOutpoint,
     broadcastTx,
     getTx,
@@ -3354,8 +3160,6 @@ export function createForeignChainClient({
     blocksUntilSpendable,
     txState,
     confirmationsOf,
-    waitingVbytes,
-    paysLock,
     watchHtlcLock,
     watchOutpointSpend,
     watchHtlcSpend,
