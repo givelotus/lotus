@@ -33,7 +33,8 @@ try {
 Chronik scans retain one coherent snapshot across all pages and root batches.
 The hosted gateway supports one root per request; connected regtest instances
 accept root batches. `pageSize` accepts 1–100 (default 100);
-`maxPagesPerBatch` bounds the scan without returning partial results.
+every page is read, because anyone can add coins under a branch.
+`maxPagesPerBatch` can bound the scan; it never returns partial results.
 Stale views restart the complete scan.
 
 A cache can be decoded immediately at startup with

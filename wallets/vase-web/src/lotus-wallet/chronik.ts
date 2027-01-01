@@ -388,17 +388,18 @@ export function chronikLotusIndexer(params: {
 
   type Snapshot = { view: LotusSnapshot; token: string; signal?: AbortSignal };
 
+  // Every page, however many: anyone can send coins to an address, also of value 0, so a limit here
+  // would let a stranger stop its owner. A server that repeats a cursor is refused.
   const nativePages = async function* (
     kind: "utxos" | "outputs",
     roots: readonly string[],
     pageSize: number,
-    snapshot?: Snapshot,
-    maxPages = 100 * Math.max(1, roots.length)
+    snapshot?: Snapshot
   ) {
     const cursors = new Set<string>();
     let cursor: string | undefined;
     let { view, token } = snapshot ?? {};
-    for (let page = 0; page < maxPages; page++) {
+    for (;;) {
       const query = { anyBranch: [...roots], pageSize, ...(cursor ? { cursor } : {}) };
       const opts = { snapshotToken: token, signal: snapshot?.signal };
       const response = await (kind === "utxos"
@@ -438,7 +439,6 @@ export function chronikLotusIndexer(params: {
       cursors.add(next);
       cursor = next;
     }
-    throw new Error("Lotus Chronik returned too many pages of outputs for one address");
   };
 
   const parseCoin = (
@@ -1201,7 +1201,7 @@ export function chronikLotusIndexer(params: {
       const later = new Map<string, bigint>();
       const seen = new Set<string>();
       let oldest: bigint | undefined;
-      for await (const page of pagesAcrossBlocks(() => nativePages("outputs", [rulesRoot], 100, undefined, Infinity))) {
+      for await (const page of pagesAcrossBlocks(() => nativePages("outputs", [rulesRoot], 100))) {
         const made = page.items
           .map(({ record }): LotusOutputRecord => record)
           .filter(

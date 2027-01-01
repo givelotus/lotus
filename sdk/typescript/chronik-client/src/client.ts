@@ -277,6 +277,10 @@ export interface SnapshotSessionOptions {
 
 export interface CollectBranchOptions {
   readonly signal?: AbortSignal
+  /**
+   * Fail after this many pages. By default every page is read: anyone can add coins under a branch,
+   * so a wallet that gives up after some number of them can be stopped by a stranger.
+   */
   readonly maxPages?: number
 }
 
@@ -1482,7 +1486,7 @@ export class LotusSnapshotSession {
     query: Omit<BranchQueryInput, 'cursor'>,
     options?: CollectBranchOptions,
   ): Promise<Pick<BranchQueryResponse, 'items' | 'unconfirmedItems' | 'snapshotToken' | 'snapshot'>> {
-    const maxPages = options?.maxPages ?? 100
+    const maxPages = options?.maxPages ?? Infinity
     const items: BranchMatch[] = []
     let unconfirmedItems: readonly BranchMatch[] = []
     const seenCursors = new Set<string>()

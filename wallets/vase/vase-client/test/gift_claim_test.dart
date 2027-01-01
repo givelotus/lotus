@@ -143,7 +143,7 @@ class _FakeGiftChronik extends ChronikV2Client {
     List<List<int>> branchRoots, {
     int maxRestarts = 3,
     int pageSize = 100,
-    int maxPagesPerBatch = 1000,
+    int? maxPagesPerBatch,
   }) async {
     final requested = {for (final b in branchRoots) HEX.encode(b)};
     final out = <V2ChronikUtxo>[];

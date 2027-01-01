@@ -397,6 +397,14 @@ void main() {
     expect(captured.where((r) => r.method == 'POST'), hasLength(101));
   });
 
+  // Anyone can add coins under a branch, so a limit lets a stranger stop its owner (A9).
+  test('however many coins strangers send, the scan reads them all', () async {
+    pages = 1001;
+    pageSize = 25;
+    final page = await create().branchUtxos([branch], pageSize: 25);
+    expect(page.utxos, hasLength(1001));
+  });
+
   test('a page limit never returns a partial balance', () async {
     await expectLater(
       create().branchUtxos([branch], maxPagesPerBatch: 1),

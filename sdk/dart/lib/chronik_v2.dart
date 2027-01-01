@@ -1030,20 +1030,24 @@ class ChronikV2Client {
   /// [pageSize] is the number of records per request (1–100).
   /// [maxPagesPerBatch] bounds each query, independently of page size.
   /// Exceeding the limit fails rather than returning a partial balance.
+  /// By default there is no limit: anyone can add coins under a branch, so a
+  /// wallet that gives up after some number of them can be stopped by a stranger.
   Future<V2UtxoPage> branchUtxos(
     List<List<int>> branchRoots, {
     int maxRestarts = 3,
     int pageSize = 100,
-    int maxPagesPerBatch = 1000,
+    int? maxPagesPerBatch,
   }) async {
     RangeError.checkValueInInterval(pageSize, 1, 100, 'pageSize');
     RangeError.checkNotNegative(maxRestarts, 'maxRestarts');
-    RangeError.checkValueInInterval(
-      maxPagesPerBatch,
-      1,
-      100000,
-      'maxPagesPerBatch',
-    );
+    if (maxPagesPerBatch != null) {
+      RangeError.checkValueInInterval(
+        maxPagesPerBatch,
+        1,
+        100000,
+        'maxPagesPerBatch',
+      );
+    }
     final roots = <String, List<int>>{};
     for (final r in branchRoots) {
       if (r.length != 32 || r.any((byte) => byte < 0 || byte > 255)) {
@@ -1205,7 +1209,7 @@ class ChronikV2Client {
     List<String> rootsHex,
     List<List<int>> rootsBytes,
     int pageSize,
-    int maxPagesPerBatch,
+    int? maxPagesPerBatch,
   ) async {
     if (regtestProfile != null) await verifyIdentity();
     final snapshot = isPublic ? await _publicSnapshot() : null;

@@ -52,7 +52,7 @@ class _FakeChronik extends ChronikV2Client {
     List<List<int>> branchRoots, {
     int maxRestarts = 3,
     int pageSize = 100,
-    int maxPagesPerBatch = 1000,
+    int? maxPagesPerBatch,
   }) async {
     return V2UtxoPage(tipHeight, Uint8List(32), utxos, 0);
   }

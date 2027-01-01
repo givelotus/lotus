@@ -1010,3 +1010,52 @@ test('A9 expiry regtest: a 0-value copy from a stranger never sets a date for th
     await send([out(null, 50_000_000n, [root])]);
     assert.match((await lockedInTenYears()).says, /^Some of your funds passed their expiry date/);
   }));
+
+test('A9 flood regtest: however many 0-value copies a stranger sends, the wallet of a Vase user opens and pays', () =>
+  withStrangerRegtest(async ({ rpc, chain, compileContract, prepareVerifiedContractCall, secret, stranger, friendAddr, mine, shop, out, send, newWallet }) => {
+    const tokenId = compileContract(OPEN_MINT_TOKEN_SRC, { contract: 'TestA5Token', bindings: {} }).policy.root;
+    const { wallet, root } = await newWallet(95);
+    await send([out(null, 50_000_000n, [root])]);
+    assert.equal(await wallet.getBalance(), 50_000_000n);
+
+    // 30,250 copies, in chains of transactions that each spend the change of the one before. They cost the
+    // stranger less than 700 XPI, and the user cannot get rid of them.
+    const program = lotusHolderWalletProgram(schnorr.getPublicKey(secret));
+    const fee = 5_700_000n;
+    const purse = [];
+    for (const hash of (await mine(112)).slice(0, 12)) {
+      const coinbase = decodeLotusTransaction(chain, hexToUint8((await rpc('getblock', [hash, 2])).tx[0].hex));
+      purse.push({ txid: lotusTransactionIdentities(chain, coinbase).txid, index: 0, coin: coinbase.outputs[0] });
+    }
+    for (let sent = 0; sent < 121; sent++) {
+      const { txid, index, coin } = purse[sent % purse.length];
+      const outputs = [...Array.from({ length: 250 }, () => out(tokenId, 0n, [root])), out(null, coin.value - fee, [stranger])];
+      const tx = signAndEncode({
+        chain,
+        inputs: [{ kind: 'spend', prevTxid: txid, prevIndex: index, sequence: 0xffffffff, pathIndex: 0, witnesses: [{ script: program, siblings: [], arguments: [null] }] }],
+        resolvedCoins: [coin],
+        outputs,
+        signers: [[secret]],
+      });
+      await rpc('sendrawtransaction', [tx.rawHex]);
+      purse[sent % purse.length] = { txid: hexToUint8(tx.wireTxid), index: 250, coin: outputs[250] };
+      if (sent % purse.length === purse.length - 1) await mine();
+    }
+    await mine();
+
+    const stopped = (error) => assert.fail(`a stranger's copies stop the wallet: ${error.message}`);
+    assert.equal(await wallet.getBalance().catch(stopped), 50_000_000n);
+    assert.equal(wallet.coins().filter((coin) => coin.tokenId).length, 30_250, 'the wallet reads every mined copy');
+    const { wallet: newDevice } = await newWallet(95).catch(stopped);
+    assert.equal(await newDevice.getBalance(), 50_000_000n, 'a new device with the same seed');
+    const prepared = await prepareVerifiedContractCall({
+      intent: { artifact: shop, method: 'take', contractInputs: [], outputs: [{ value: 5_000_000n, recipient: friendAddr }] },
+      caip2: LOTUS_REGTEST_CAIP2,
+      wallet,
+      originSigner: null,
+      requestingOrigin: 'https://shop.test',
+    });
+    const sent = await prepared.execute({ broadcast: true });
+    await mine();
+    assert.ok((await rpc('getrawtransaction', [wireTxidToRpcHex(sent.txid), true])).confirmations >= 1, 'the payment is mined');
+  }));

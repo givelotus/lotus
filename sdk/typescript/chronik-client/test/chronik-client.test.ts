@@ -978,6 +978,40 @@ void describe('Pinned snapshot pagination & stale snapshot handling', () => {
     ])
   })
 
+  void test('collectBranch reads every page, unless the caller asks for fewer', async () => {
+    // Anyone can add coins under a branch, so a limit here lets a stranger stop its owner (A9).
+    const pages = 1001
+    let asked = 0
+    const client = new ChronikClient({
+      baseUrl: 'https://n1.example',
+      fetch: async () => {
+        asked += 1
+        return pbResponse(
+          LotusProto.BranchQueryResponse.encode({
+            snapshotToken: 'pin-abc',
+            snapshot: makeSnapshot(),
+            coverage: makeCoverage(),
+            items: [{ record: makeOutputRecord(BigInt(asked)), matchingPositions: [0] }],
+            unconfirmedItems: [],
+            nextCursor: asked < pages ? `cursor-${asked}` : '',
+            exhausted: asked === pages,
+            postingReads: 1n,
+            work: 1n,
+          }).finish(),
+        )
+      },
+    })
+    const { items } = await client.openSnapshot().collectBranchUtxos({ anyBranch: [BRANCH_1] })
+    assert.equal(items.length, pages)
+
+    asked = 0
+    await assert.rejects(
+      client.openSnapshot().collectBranchUtxos({ anyBranch: [BRANCH_1] }, { maxPages: 2 }),
+      /exceeded maxPages \(2\)/,
+    )
+    assert.equal(asked, 2)
+  })
+
   void test('HTTP 409 stale_snapshot throws ChronikStaleSnapshotError', async () => {
     const client = new ChronikClient({
       baseUrl: 'https://n1.example',
