@@ -63,8 +63,7 @@ await settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Index status</h2>
+  <ExplorerPage title="Index status">
     <p v-if="!view && loading" class="explorer-muted" data-testid="status-loading">Loading…</p>
     <template v-if="view">
       <div class="stat-grid">
@@ -89,5 +88,5 @@ await settled;
       </UiCard>
       <RawData :links="[['Status', '/status']]" />
     </template>
-  </div>
+  </ExplorerPage>
 </template>

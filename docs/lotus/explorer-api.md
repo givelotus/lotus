@@ -245,7 +245,7 @@ For hardware assumption e (joules per billion complete trials) and electricity r
 
 #### Block series
 
-`/stats/history?interval=block` describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty, block interval and issuance per block charts from it.
+`/stats/history?interval=block` describes the blocks themselves, not hours or days. Up to 720 blocks in the range give one item per block. More blocks are grouped into runs of the same number of consecutive blocks, the smallest number that gives at most 720 items; runs count back from the newest block, so only the oldest can be shorter. An item sits at the time of the last block in its run. The Explorer draws its hashrate, difficulty, block interval, issuance, miner reward and treasury share per block charts from it.
 
 | Field | Meaning |
 | --- | --- |

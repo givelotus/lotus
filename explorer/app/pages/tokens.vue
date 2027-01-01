@@ -24,8 +24,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Native tokens</h2>
+  <ExplorerPage title="Native tokens">
     <LotusEmptyState v-if="load.ready.value && !pages.items.value.length" title="No tokens or assets indexed yet." />
     <UiCard v-else-if="pages.items.value.length" class="explorer-panel" bordered flat data-testid="tokens">
       <ul class="record-list">
@@ -36,5 +35,5 @@ await load.settled;
       </ul>
       <MoreButton :pages="pages" />
     </UiCard>
-  </div>
+  </ExplorerPage>
 </template>

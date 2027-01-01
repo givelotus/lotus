@@ -26,8 +26,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page explorer-page--wide">
-    <h2 class="explorer-page__title">Watch list</h2>
+  <ExplorerPage title="Watch list">
     <RecordMount class="watch-panels" :nodes="nodes" />
-  </div>
+  </ExplorerPage>
 </template>

@@ -51,8 +51,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Output</h2>
+  <ExplorerPage title="Output">
     <template v-if="view">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="output-hero">
         <RecordMount class="badges" :nodes="view.badges" />
@@ -61,5 +60,5 @@ await load.settled;
       </UiCard>
       <RawData :links="[['Output', view.api]]" />
     </template>
-  </div>
+  </ExplorerPage>
 </template>

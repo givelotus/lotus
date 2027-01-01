@@ -67,9 +67,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title">Nodes</h2>
-    <NetworkTabs />
+  <ExplorerPage title="Nodes" tabs>
     <p v-if="state === 'loading'" class="explorer-muted">Loading…</p>
     <p v-else-if="state === 'unavailable'" class="explorer-muted" data-testid="nodes-state">Unavailable</p>
     <template v-else>
@@ -96,7 +94,7 @@ onBeforeUnmount(() => {
         <a href="https://db-ip.com">IP Geolocation by DB-IP</a>
       </p>
     </template>
-  </div>
+  </ExplorerPage>
 </template>
 
 <style scoped>

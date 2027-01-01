@@ -35,8 +35,8 @@ const statsMetrics: readonly Metric[] = [
   { id: 'period-issuance', label: 'Gross issuance per hour or day', unit: 'XPI', current: ['rewards', 'total_subsidy_atoms'], history: 'issuance_atoms', atoms: true, now: 'Gross issuance, latest block' },
   { id: 'net-issuance', label: 'Net issuance per hour or day', unit: 'XPI', current: ['rewards', 'net_issuance_atoms'], history: 'net_issuance_atoms', atoms: true, now: 'Net issuance, latest block' },
   { id: 'gross_payout', label: 'Gross native coinbase payout', unit: 'XPI', current: ['accounting', 'totals', 'gross_coinbase_payout_atoms'], history: 'gross_coinbase_payout_atoms', atoms: true, context: 'Cumulative through indexed tip' },
-  { id: 'miner', label: 'Miner reward', unit: 'XPI', current: ['rewards', 'miner_atoms'], history: 'miner_atoms', atoms: true },
-  { id: 'treasury', label: 'Treasury share', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'treasury_atoms', atoms: true },
+  { id: 'miner', label: 'Miner reward per block', unit: 'XPI', current: ['rewards', 'miner_atoms'], history: 'avg_miner_atoms', atoms: true, perBlock: true, now: 'Miner reward, latest block' },
+  { id: 'treasury', label: 'Treasury share per block', unit: 'XPI', current: ['rewards', 'treasury_atoms'], history: 'avg_treasury_atoms', atoms: true, perBlock: true, now: 'Treasury share, latest block' },
 ];
 const blockIssuance = statsMetrics.find(m => m.id === 'block-issuance')!;
 const priceMetrics: readonly Metric[] = [
@@ -574,7 +574,7 @@ function pointText(metric: Metric, rows: ObjectValue[]): string {
   const each = size === 1 ? 'Each point is one block, at that block’s time' : 'Each point covers ' + size + ' blocks in a row, at the time of the last one';
   const value = metric.id === 'hashrate' ? 'Hashrate is the work of the day of blocks up to that time, divided by the time they took.' + (rows.some(row => row.hashrate_hs === null) ? ' Blocks without a full day before them have no estimate.' : '')
     : metric.id === 'interval' ? (size === 1 ? 'The interval is the time since the block before it.' : 'The interval is their average.')
-      : size === 1 ? '' : metric === blockIssuance ? 'The issuance is their average.' : 'The difficulty is their average.';
+      : size === 1 ? '' : metric.atoms ? 'The amount is their average.' : 'The difficulty is their average.';
   return (each + '. ' + value).trim();
 }
 
@@ -604,8 +604,8 @@ function metricSpec(metric: Metric, { interval, axis }: Series): ChartSpec {
     text: value => numberWithUnit(value, metric),
     axis: (n, max) => unit === 'H/s' ? hashrateText(String(n), hashrateStep(max)) : unit === 's' ? durationText(n) : significant(String(n)),
     ...(axis ? { ticks: axisTicks(...axis) } : {}),
-    // Issuance moves a little from block to block, which an axis from zero hides.
-    ...(metric === blockIssuance ? { fit: true, axis: (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 }).format(n) } : {}),
+    // Issuance and its shares move a little from block to block, which an axis from zero hides.
+    ...(perBlock && metric.atoms ? { fit: true, axis: (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 6 }).format(n) } : {}),
   };
 }
 /** The labels at the start, middle and end of a time axis. */

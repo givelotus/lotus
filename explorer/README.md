@@ -149,6 +149,9 @@ tip. Keep the public API free of daemon RPC and database endpoints.
 
 Production runs as a **single static Go binary** (`explorer/stats` with the built frontend embedded via `//go:embed`, zero Node.js runtime in the final OCI image). Node.js 22+ is used only at build time (`npm run build`) and for the JS unit test suite (`npm test`).
 
+Every page's template is one [ExplorerPage](app/components/ExplorerPage.vue): it owns the width of the content,
+the title, the network tabs (`tabs`) and their order. Do not write a title or a width in a page.
+
 The frontend is a **Nuxt 4 static SPA** (`ssr: false`) in `app/`, built on the shared
 `@givelotus/ui` layer (`../web/lotus-ui`, `data-ui-theme="lotus-dark"`). Pages reuse the
 protocol, data and record modules in `src/` unchanged. `npm run build` compiles `src/` to

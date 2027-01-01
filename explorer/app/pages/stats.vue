@@ -9,9 +9,7 @@ await settled;
 </script>
 
 <template>
-  <div class="explorer-page">
-    <h2 class="explorer-page__title">Network statistics</h2>
-    <NetworkTabs />
+  <ExplorerPage title="Network statistics" tabs>
     <RecordMount :nodes="nodes" />
-  </div>
+  </ExplorerPage>
 </template>

@@ -100,8 +100,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page record-page">
-    <h2 class="explorer-page__title">Block</h2>
+  <ExplorerPage title="Block">
     <template v-if="block">
       <UiCard class="explorer-panel explorer-hero" bordered flat data-testid="block-hero">
         <div class="explorer-hero__top">
@@ -126,5 +125,5 @@ await load.settled;
       </UiCard>
       <RawData :links="[['Block', '/blocks/' + block.block_id], ['Transactions', '/blocks/' + block.block_id + '/transactions']]" />
     </template>
-  </div>
+  </ExplorerPage>
 </template>

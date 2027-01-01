@@ -72,9 +72,7 @@ await load.settled;
 </script>
 
 <template>
-  <div class="explorer-page explorer-page--wide overview-page">
-    <h2 class="explorer-page__title">Network overview</h2>
-    <NetworkTabs />
+  <ExplorerPage class="overview-page" title="Network overview" tabs>
     <div class="stat-grid stat-grid--glance">
       <StatTile label="Height" :value="tip ? String(tip.height) : undefined" :to="statsChart('height')" :detail="tip ? 'last block ' + formatRelativeAge(tip.time, now) : undefined" :detail-to="tip ? '/block/' + tip.block_id : undefined" />
       <StatTile label="Block time" :value="statText('avg_block_interval_secs', v => durationText(Number(v)))" :to="statsChart('interval')" :detail="day ? count(day.blocks) + (day.blocks === 1n ? ' block' : ' blocks') + ' in 24 h' : undefined" />
@@ -92,5 +90,5 @@ await load.settled;
       <RecordMount :nodes="activityNodes" />
       <UiButton to="/blocks" flat no-caps label="All blocks →" />
     </UiCard>
-  </div>
+  </ExplorerPage>
 </template>
