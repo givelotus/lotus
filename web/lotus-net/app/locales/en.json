@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "Is Lotus quantum resistant?",
-        "lead": "Yes for coins at rest, and the design leaves room to add quantum-resistant signatures without a hard fork.",
+        "lead": "Yes for coins at rest. Contracts can already use quantum-resistant signatures, but ordinary addresses don’t yet.",
         "hashedKeys": {
           "label": "Hashed keys.",
           "body": "A standard address holds only a BLAKE3 hash of your public key, so the key stays off the chain until you spend. Spending reveals it, so it is exposed only while that payment is unconfirmed, and using a new address for each payment keeps it to that."
         },
         "signatures": {
           "label": "Today’s signatures.",
-          "body": "Lotus signs with Schnorr today, which is not post-quantum. We haven't locked in a replacement yet because no candidate stands out as a settled standard."
+          "body": "Ordinary addresses sign with Schnorr, which is not post-quantum. Contracts can already require a post-quantum signature instead: every node checks ML-DSA and SHRINCS signatures. Ordinary addresses haven’t been moved to one yet."
         },
         "largeNumbers": {
           "label": "Large numbers in script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Reserved opcodes.",
-          "body": "Thirty one-byte opcodes and 256 two-byte opcodes are left unassigned, so a new signature check can be switched on by soft fork."
+          "body": "Ten one-byte opcodes and 256 two-byte opcodes are left unassigned, so a new signature check can be switched on by soft fork."
         }
       },
       "monetaryPolicy": {

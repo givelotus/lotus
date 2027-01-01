@@ -893,14 +893,14 @@
       },
       "quantum": {
         "question": "Lotus có chống được máy tính lượng tử không?",
-        "lead": "Có, đối với các đồng coin đang nằm yên, và thiết kế vẫn chừa chỗ để bổ sung chữ ký kháng lượng tử mà không cần hard fork.",
+        "lead": "Có, đối với các đồng coin đang nằm yên. Hợp đồng đã có thể dùng chữ ký kháng lượng tử, nhưng địa chỉ thông thường thì chưa.",
         "hashedKeys": {
           "label": "Khóa được băm.",
           "body": "Địa chỉ tiêu chuẩn chỉ chứa mã băm BLAKE3 của khóa công khai, nên khóa không xuất hiện trên chuỗi cho đến khi bạn chi tiêu. Khi chi tiêu, khóa mới lộ ra và chỉ bị phơi trong lúc khoản thanh toán đó chưa được xác nhận; dùng địa chỉ mới cho mỗi khoản thanh toán sẽ giới hạn rủi ro trong khoảng thời gian ấy."
         },
         "signatures": {
           "label": "Chữ ký hiện nay.",
-          "body": "Hiện tại Lotus dùng chữ ký Schnorr, vốn chưa kháng lượng tử. Chúng tôi chưa chốt phương án thay thế vì hiện chưa có ứng viên nào thực sự nổi bật thành chuẩn mực ổn định."
+          "body": "Địa chỉ thông thường dùng chữ ký Schnorr, vốn không kháng lượng tử. Hợp đồng đã có thể yêu cầu chữ ký hậu lượng tử thay thế: mọi node đều kiểm tra chữ ký ML-DSA và SHRINCS. Địa chỉ thông thường chưa được chuyển sang loại chữ ký này."
         },
         "largeNumbers": {
           "label": "Số lớn trong script.",
@@ -908,7 +908,7 @@
         },
         "opcodes": {
           "label": "Opcode dự trữ.",
-          "body": "Còn 30 opcode một byte và 256 opcode hai byte chưa được gán, nên có thể kích hoạt cách kiểm tra chữ ký mới bằng soft fork."
+          "body": "Còn 10 opcode một byte và 256 opcode hai byte chưa được gán, nên có thể kích hoạt cách kiểm tra chữ ký mới bằng soft fork."
         }
       },
       "monetaryPolicy": {
