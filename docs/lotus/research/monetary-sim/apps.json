@@ -1,0 +1,4433 @@
+{
+ "ceiling": 1000000000.0,
+ "draws": 96,
+ "learners": {
+  "base": [
+   1200,
+   12000,
+   50000
+  ],
+  "high": [
+   4000,
+   45000,
+   180000
+  ],
+  "low": [
+   250,
+   2000,
+   8000
+  ]
+ },
+ "rapture": {
+  "base": [
+   0.25,
+   10,
+   0.02
+  ],
+  "high": [
+   0.5,
+   20,
+   0.05
+  ],
+  "low": [
+   0.1,
+   5,
+   0.01
+  ]
+ },
+ "results": {
+  "fast|55 accounts|price effect off|LearnGains base": {
+   "quarterly_median": [
+    55,
+    3038,
+    6701,
+    10782,
+    15260,
+    21086,
+    27549,
+    34267,
+    41595,
+    49719,
+    59096,
+    69206,
+    82868
+   ],
+   "users": {
+    "month 12": [
+     3608,
+     15260,
+     80080
+    ],
+    "month 24": [
+     9907,
+     41595,
+     344636
+    ],
+    "month 36": [
+     19336,
+     82868,
+     1683894
+    ],
+    "month 60": [
+     38557,
+     243219,
+     37594143
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 8.6,
+     "within_30_years": 0.84375,
+     "within_3_years": 0.14583333333333334
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9895833333333334
+    },
+    "250 thousand": {
+     "median": 5.2,
+     "within_30_years": 0.9479166666666666,
+     "within_3_years": 0.3020833333333333
+    },
+    "50 thousand": {
+     "median": 2.3,
+     "within_30_years": 1.0,
+     "within_3_years": 0.6458333333333334
+    }
+   }
+  },
+  "fast|55 accounts|price effect off|Rapture base": {
+   "quarterly_median": [
+    55,
+    2899,
+    6135,
+    10393,
+    14219,
+    18468,
+    23076,
+    28340,
+    35078,
+    40962,
+    47073,
+    53720,
+    62068
+   ],
+   "users": {
+    "month 12": [
+     3073,
+     14219,
+     78039
+    ],
+    "month 24": [
+     6279,
+     35078,
+     330739
+    ],
+    "month 36": [
+     10332,
+     62068,
+     1393791
+    ],
+    "month 60": [
+     19443,
+     148098,
+     34974192
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 9.3,
+     "within_30_years": 0.8645833333333334,
+     "within_3_years": 0.13541666666666666
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8958333333333334
+    },
+    "250 thousand": {
+     "median": 6.2,
+     "within_30_years": 0.9375,
+     "within_3_years": 0.2604166666666667
+    },
+    "50 thousand": {
+     "median": 2.6,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.5520833333333334
+    }
+   }
+  },
+  "fast|55 accounts|price effect off|both base": {
+   "quarterly_median": [
+    55,
+    3057,
+    6789,
+    10981,
+    15646,
+    21758,
+    28609,
+    35754,
+    43676,
+    52570,
+    62864,
+    74014,
+    89436
+   ],
+   "users": {
+    "month 12": [
+     3693,
+     15646,
+     82478
+    ],
+    "month 24": [
+     10349,
+     43676,
+     366216
+    ],
+    "month 36": [
+     20693,
+     89436,
+     1886811
+    ],
+    "month 60": [
+     42932,
+     279418,
+     46490422
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 7.9,
+     "within_30_years": 0.9166666666666666,
+     "within_3_years": 0.15625
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9895833333333334
+    },
+    "250 thousand": {
+     "median": 4.8,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.3020833333333333
+    },
+    "50 thousand": {
+     "median": 2.2,
+     "within_30_years": 1.0,
+     "within_3_years": 0.6458333333333334
+    }
+   }
+  },
+  "fast|55 accounts|price effect off|both high": {
+   "quarterly_median": [
+    55,
+    3708,
+    8655,
+    15731,
+    25020,
+    36914,
+    51066,
+    71770,
+    102769,
+    136811,
+    182992,
+    242961,
+    351616
+   ],
+   "users": {
+    "month 12": [
+     6517,
+     25020,
+     123624
+    ],
+    "month 24": [
+     27743,
+     102769,
+     867953
+    ],
+    "month 36": [
+     82974,
+     351616,
+     6671686
+    ],
+    "month 60": [
+     326544,
+     2458751,
+     247783320
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.2916666666666667
+    },
+    "10 thousand": {
+     "median": 0.6,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 2.8,
+     "within_30_years": 1.0,
+     "within_3_years": 0.5833333333333334
+    },
+    "50 thousand": {
+     "median": 1.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9791666666666666
+    }
+   }
+  },
+  "fast|55 accounts|price effect off|both low": {
+   "quarterly_median": [
+    55,
+    2915,
+    6228,
+    10392,
+    14113,
+    18302,
+    23113,
+    28631,
+    35040,
+    41195,
+    46921,
+    52768,
+    61096
+   ],
+   "users": {
+    "month 12": [
+     3110,
+     14113,
+     76759
+    ],
+    "month 24": [
+     6571,
+     35040,
+     318101
+    ],
+    "month 36": [
+     11214,
+     61096,
+     1314643
+    ],
+    "month 60": [
+     20991,
+     139162,
+     30211070
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 9.9,
+     "within_30_years": 0.78125,
+     "within_3_years": 0.125
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9166666666666666
+    },
+    "250 thousand": {
+     "median": 6.6,
+     "within_30_years": 0.8854166666666666,
+     "within_3_years": 0.2604166666666667
+    },
+    "50 thousand": {
+     "median": 2.6,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.5520833333333334
+    }
+   }
+  },
+  "fast|55 accounts|price effect off|no apps": {
+   "quarterly_median": [
+    55,
+    2881,
+    6096,
+    10191,
+    13858,
+    17877,
+    22181,
+    27036,
+    33113,
+    38598,
+    43930,
+    49992,
+    57159
+   ],
+   "users": {
+    "month 12": [
+     2997,
+     13858,
+     75855
+    ],
+    "month 24": [
+     5965,
+     33113,
+     310446
+    ],
+    "month 36": [
+     9535,
+     57159,
+     1233344
+    ],
+    "month 60": [
+     16960,
+     127766,
+     27951552
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 10.3,
+     "within_30_years": 0.75,
+     "within_3_years": 0.11458333333333333
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8854166666666666
+    },
+    "250 thousand": {
+     "median": 6.9,
+     "within_30_years": 0.875,
+     "within_3_years": 0.22916666666666666
+    },
+    "50 thousand": {
+     "median": 2.8,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.5416666666666666
+    }
+   }
+  },
+  "fast|55 accounts|price effect on|LearnGains base": {
+   "quarterly_median": [
+    55,
+    3471,
+    8812,
+    15961,
+    24054,
+    37882,
+    56144,
+    81692,
+    120700,
+    166959,
+    202393,
+    252573,
+    345817
+   ],
+   "users": {
+    "month 12": [
+     5242,
+     24054,
+     151851
+    ],
+    "month 24": [
+     16745,
+     120700,
+     1392253
+    ],
+    "month 36": [
+     33306,
+     345817,
+     13066425
+    ],
+    "month 60": [
+     65304,
+     1818857,
+     823870291
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.4,
+     "within_30_years": 0.8958333333333334,
+     "within_3_years": 0.3541666666666667
+    },
+    "10 thousand": {
+     "median": 0.6,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 2.7,
+     "within_30_years": 0.9375,
+     "within_3_years": 0.53125
+    },
+    "50 thousand": {
+     "median": 1.5,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.8229166666666666
+    }
+   }
+  },
+  "fast|55 accounts|price effect on|Rapture base": {
+   "quarterly_median": [
+    55,
+    3331,
+    8431,
+    14570,
+    22986,
+    32348,
+    51271,
+    72257,
+    96378,
+    133037,
+    156036,
+    195949,
+    285299
+   ],
+   "users": {
+    "month 12": [
+     4620,
+     22986,
+     148037
+    ],
+    "month 24": [
+     13282,
+     96378,
+     1310757
+    ],
+    "month 36": [
+     23557,
+     285299,
+     11942250
+    ],
+    "month 60": [
+     42306,
+     1680237,
+     805146402
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.6,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.3229166666666667
+    },
+    "10 thousand": {
+     "median": 0.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.96875
+    },
+    "250 thousand": {
+     "median": 3.0,
+     "within_30_years": 0.9479166666666666,
+     "within_3_years": 0.5104166666666666
+    },
+    "50 thousand": {
+     "median": 1.5,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.7916666666666666
+    }
+   }
+  },
+  "fast|55 accounts|price effect on|both base": {
+   "quarterly_median": [
+    55,
+    3471,
+    8824,
+    16169,
+    24479,
+    37885,
+    58665,
+    82931,
+    125044,
+    168772,
+    215338,
+    274421,
+    388319
+   ],
+   "users": {
+    "month 12": [
+     5316,
+     24479,
+     152043
+    ],
+    "month 24": [
+     17757,
+     125044,
+     1393984
+    ],
+    "month 36": [
+     36439,
+     388319,
+     13066464
+    ],
+    "month 60": [
+     79044,
+     2626286,
+     827093142
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.2,
+     "within_30_years": 0.9375,
+     "within_3_years": 0.3645833333333333
+    },
+    "10 thousand": {
+     "median": 0.6,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 2.7,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.5416666666666666
+    },
+    "50 thousand": {
+     "median": 1.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.84375
+    }
+   }
+  },
+  "fast|55 accounts|price effect on|both high": {
+   "quarterly_median": [
+    55,
+    4042,
+    10351,
+    20077,
+    35168,
+    59052,
+    99103,
+    152009,
+    237071,
+    368988,
+    550814,
+    800336,
+    1319932
+   ],
+   "users": {
+    "month 12": [
+     8844,
+     35168,
+     162581
+    ],
+    "month 24": [
+     42844,
+     237071,
+     1597191
+    ],
+    "month 36": [
+     141975,
+     1319932,
+     17726456
+    ],
+    "month 60": [
+     845176,
+     20032347,
+     877023142
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 2.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.53125
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 2.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.78125
+    },
+    "50 thousand": {
+     "median": 1.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    }
+   }
+  },
+  "fast|55 accounts|price effect on|both low": {
+   "quarterly_median": [
+    55,
+    3348,
+    8479,
+    14816,
+    22949,
+    33146,
+    51300,
+    70666,
+    99636,
+    134646,
+    158061,
+    197194,
+    278083
+   ],
+   "users": {
+    "month 12": [
+     4674,
+     22949,
+     148623
+    ],
+    "month 24": [
+     13346,
+     99636,
+     1324911
+    ],
+    "month 36": [
+     23689,
+     278083,
+     12038751
+    ],
+    "month 60": [
+     40759,
+     1447725,
+     807418146
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.8,
+     "within_30_years": 0.8645833333333334,
+     "within_3_years": 0.3125
+    },
+    "10 thousand": {
+     "median": 0.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9791666666666666
+    },
+    "250 thousand": {
+     "median": 3.0,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.5
+    },
+    "50 thousand": {
+     "median": 1.5,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.7708333333333334
+    }
+   }
+  },
+  "fast|55 accounts|price effect on|no apps": {
+   "quarterly_median": [
+    55,
+    3323,
+    8397,
+    14499,
+    22509,
+    32142,
+    49858,
+    67832,
+    95110,
+    127439,
+    149171,
+    183790,
+    257152
+   ],
+   "users": {
+    "month 12": [
+     4542,
+     22509,
+     147881
+    ],
+    "month 24": [
+     12328,
+     95110,
+     1308548
+    ],
+    "month 36": [
+     21025,
+     257152,
+     11923341
+    ],
+    "month 60": [
+     34464,
+     1304427,
+     802067092
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.8,
+     "within_30_years": 0.8645833333333334,
+     "within_3_years": 0.3125
+    },
+    "10 thousand": {
+     "median": 0.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9479166666666666
+    },
+    "250 thousand": {
+     "median": 3.0,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.4895833333333333
+    },
+    "50 thousand": {
+     "median": 1.6,
+     "within_30_years": 0.96875,
+     "within_3_years": 0.75
+    }
+   }
+  },
+  "fast|published start|price effect off|LearnGains base": {
+   "quarterly_median": [
+    6315,
+    12456,
+    17615,
+    23542,
+    27400,
+    33520,
+    39586,
+    46297,
+    54877,
+    65420,
+    76737,
+    88906,
+    104552
+   ],
+   "users": {
+    "month 12": [
+     9490,
+     27400,
+     108449
+    ],
+    "month 24": [
+     18160,
+     54877,
+     423206
+    ],
+    "month 36": [
+     28791,
+     104552,
+     2386622
+    ],
+    "month 60": [
+     44927,
+     300264,
+     55694648
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 8.5,
+     "within_30_years": 0.84375,
+     "within_3_years": 0.17708333333333334
+    },
+    "10 thousand": {
+     "median": 0.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 4.8,
+     "within_30_years": 0.9583333333333334,
+     "within_3_years": 0.3229166666666667
+    },
+    "50 thousand": {
+     "median": 1.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.6770833333333334
+    }
+   }
+  },
+  "fast|published start|price effect off|Rapture base": {
+   "quarterly_median": [
+    6315,
+    12483,
+    17402,
+    23274,
+    27327,
+    33191,
+    38779,
+    44678,
+    50908,
+    57457,
+    63779,
+    71777,
+    82290
+   ],
+   "users": {
+    "month 12": [
+     9341,
+     27327,
+     106864
+    ],
+    "month 24": [
+     15245,
+     50908,
+     407138
+    ],
+    "month 36": [
+     21563,
+     82290,
+     2171594
+    ],
+    "month 60": [
+     32387,
+     207079,
+     58016955
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 8.5,
+     "within_30_years": 0.8854166666666666,
+     "within_3_years": 0.15625
+    },
+    "10 thousand": {
+     "median": 0.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 5.6,
+     "within_30_years": 0.9479166666666666,
+     "within_3_years": 0.3125
+    },
+    "50 thousand": {
+     "median": 2.0,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.65625
+    }
+   }
+  },
+  "fast|published start|price effect off|both base": {
+   "quarterly_median": [
+    6315,
+    12594,
+    17954,
+    24218,
+    28487,
+    34939,
+    41544,
+    48906,
+    58225,
+    69592,
+    82372,
+    96084,
+    115271
+   ],
+   "users": {
+    "month 12": [
+     9819,
+     28487,
+     112196
+    ],
+    "month 24": [
+     19182,
+     58225,
+     452216
+    ],
+    "month 36": [
+     31288,
+     115271,
+     2709132
+    ],
+    "month 60": [
+     51874,
+     352341,
+     69625316
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 7.6,
+     "within_30_years": 0.9166666666666666,
+     "within_3_years": 0.17708333333333334
+    },
+    "10 thousand": {
+     "median": 0.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 4.4,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.3229166666666667
+    },
+    "50 thousand": {
+     "median": 1.8,
+     "within_30_years": 1.0,
+     "within_3_years": 0.71875
+    }
+   }
+  },
+  "fast|published start|price effect off|both high": {
+   "quarterly_median": [
+    6315,
+    14092,
+    22194,
+    33227,
+    44400,
+    59182,
+    79770,
+    104968,
+    136878,
+    182964,
+    241167,
+    316084,
+    451272
+   ],
+   "users": {
+    "month 12": [
+     15813,
+     44400,
+     163464
+    ],
+    "month 24": [
+     45716,
+     136878,
+     1146022
+    ],
+    "month 36": [
+     111337,
+     451272,
+     8044227
+    ],
+    "month 60": [
+     392628,
+     2794866,
+     289719824
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 3.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.3229166666666667
+    },
+    "10 thousand": {
+     "median": 0.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 2.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.6354166666666666
+    },
+    "50 thousand": {
+     "median": 1.1,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    }
+   }
+  },
+  "fast|published start|price effect off|both low": {
+   "quarterly_median": [
+    6315,
+    12385,
+    17239,
+    22898,
+    26590,
+    32232,
+    37521,
+    43102,
+    49016,
+    55261,
+    61874,
+    69091,
+    78793
+   ],
+   "users": {
+    "month 12": [
+     9131,
+     26590,
+     104511
+    ],
+    "month 24": [
+     15083,
+     49016,
+     389783
+    ],
+    "month 36": [
+     20749,
+     78793,
+     2005879
+    ],
+    "month 60": [
+     30548,
+     190742,
+     48647932
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 9.2,
+     "within_30_years": 0.8020833333333334,
+     "within_3_years": 0.14583333333333334
+    },
+    "10 thousand": {
+     "median": 0.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 5.8,
+     "within_30_years": 0.90625,
+     "within_3_years": 0.3125
+    },
+    "50 thousand": {
+     "median": 2.1,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.6354166666666666
+    }
+   }
+  },
+  "fast|published start|price effect off|no apps": {
+   "quarterly_median": [
+    6315,
+    12342,
+    17100,
+    22622,
+    26327,
+    31805,
+    36883,
+    42178,
+    47701,
+    52911,
+    58435,
+    65741,
+    74369
+   ],
+   "users": {
+    "month 12": [
+     9018,
+     26327,
+     103218
+    ],
+    "month 24": [
+     14187,
+     47701,
+     379893
+    ],
+    "month 36": [
+     19152,
+     74369,
+     1896651
+    ],
+    "month 60": [
+     26999,
+     169149,
+     45898899
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 9.5,
+     "within_30_years": 0.7708333333333334,
+     "within_3_years": 0.14583333333333334
+    },
+    "10 thousand": {
+     "median": 0.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 6.2,
+     "within_30_years": 0.875,
+     "within_3_years": 0.3020833333333333
+    },
+    "50 thousand": {
+     "median": 2.1,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.6145833333333334
+    }
+   }
+  },
+  "fast|published start|price effect on|LearnGains base": {
+   "quarterly_median": [
+    6315,
+    8473,
+    9222,
+    10607,
+    14183,
+    17850,
+    24314,
+    35336,
+    50699,
+    71618,
+    91104,
+    126698,
+    192036
+   ],
+   "users": {
+    "month 12": [
+     3767,
+     14183,
+     67478
+    ],
+    "month 24": [
+     10744,
+     50699,
+     734383
+    ],
+    "month 36": [
+     24247,
+     192036,
+     7416413
+    ],
+    "month 60": [
+     62771,
+     1368554,
+     389794655
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.8,
+     "within_30_years": 0.8958333333333334,
+     "within_3_years": 0.2708333333333333
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.3,
+     "within_30_years": 0.9375,
+     "within_3_years": 0.46875
+    },
+    "50 thousand": {
+     "median": 2.1,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.7604166666666666
+    }
+   }
+  },
+  "fast|published start|price effect on|Rapture base": {
+   "quarterly_median": [
+    6315,
+    8462,
+    9317,
+    10475,
+    12881,
+    16452,
+    20725,
+    26139,
+    36259,
+    47369,
+    61638,
+    75003,
+    95273
+   ],
+   "users": {
+    "month 12": [
+     3317,
+     12881,
+     63803
+    ],
+    "month 24": [
+     5204,
+     36259,
+     633888
+    ],
+    "month 36": [
+     10208,
+     95273,
+     6909813
+    ],
+    "month 60": [
+     30853,
+     779143,
+     322681846
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 5.4,
+     "within_30_years": 0.9166666666666666,
+     "within_3_years": 0.22916666666666666
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9375
+    },
+    "250 thousand": {
+     "median": 3.9,
+     "within_30_years": 0.9479166666666666,
+     "within_3_years": 0.3854166666666667
+    },
+    "50 thousand": {
+     "median": 2.4,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.6354166666666666
+    }
+   }
+  },
+  "fast|published start|price effect on|both base": {
+   "quarterly_median": [
+    6315,
+    8562,
+    9450,
+    10917,
+    14806,
+    18622,
+    25356,
+    36913,
+    52303,
+    75563,
+    96476,
+    138270,
+    212354
+   ],
+   "users": {
+    "month 12": [
+     3931,
+     14806,
+     69154
+    ],
+    "month 24": [
+     11478,
+     52303,
+     748702
+    ],
+    "month 36": [
+     26691,
+     212354,
+     7725293
+    ],
+    "month 60": [
+     73675,
+     1840594,
+     396069921
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.5,
+     "within_30_years": 0.9375,
+     "within_3_years": 0.28125
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.2,
+     "within_30_years": 0.9895833333333334,
+     "within_3_years": 0.46875
+    },
+    "50 thousand": {
+     "median": 2.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.7916666666666666
+    }
+   }
+  },
+  "fast|published start|price effect on|both high": {
+   "quarterly_median": [
+    6315,
+    9841,
+    12191,
+    17936,
+    28677,
+    43292,
+    70723,
+    116176,
+    169099,
+    247806,
+    373042,
+    579001,
+    1022818
+   ],
+   "users": {
+    "month 12": [
+     8542,
+     28677,
+     105539
+    ],
+    "month 24": [
+     39532,
+     169099,
+     1180446
+    ],
+    "month 36": [
+     150324,
+     1022818,
+     10847320
+    ],
+    "month 60": [
+     824289,
+     16096956,
+     707985605
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 3.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.46875
+    },
+    "10 thousand": {
+     "median": 0.3,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 2.3,
+     "within_30_years": 1.0,
+     "within_3_years": 0.78125
+    },
+    "50 thousand": {
+     "median": 1.4,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    }
+   }
+  },
+  "fast|published start|price effect on|both low": {
+   "quarterly_median": [
+    6315,
+    8403,
+    9172,
+    10281,
+    13087,
+    16305,
+    20675,
+    26181,
+    35119,
+    46779,
+    64113,
+    74347,
+    102250
+   ],
+   "users": {
+    "month 12": [
+     3349,
+     13087,
+     63313
+    ],
+    "month 24": [
+     6076,
+     35119,
+     634153
+    ],
+    "month 36": [
+     11922,
+     102250,
+     6709909
+    ],
+    "month 60": [
+     32338,
+     885415,
+     330661399
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 5.2,
+     "within_30_years": 0.8645833333333334,
+     "within_3_years": 0.25
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.96875
+    },
+    "250 thousand": {
+     "median": 3.9,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.3958333333333333
+    },
+    "50 thousand": {
+     "median": 2.3,
+     "within_30_years": 0.9791666666666666,
+     "within_3_years": 0.6770833333333334
+    }
+   }
+  },
+  "fast|published start|price effect on|no apps": {
+   "quarterly_median": [
+    6315,
+    8374,
+    9108,
+    10171,
+    12409,
+    15909,
+    19894,
+    24412,
+    33132,
+    43304,
+    56461,
+    69411,
+    80864
+   ],
+   "users": {
+    "month 12": [
+     3186,
+     12409,
+     62186
+    ],
+    "month 24": [
+     4687,
+     33132,
+     611815
+    ],
+    "month 36": [
+     9171,
+     80864,
+     6498092
+    ],
+    "month 60": [
+     23844,
+     632789,
+     313610927
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 5.5,
+     "within_30_years": 0.8645833333333334,
+     "within_3_years": 0.22916666666666666
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9270833333333334
+    },
+    "250 thousand": {
+     "median": 4.1,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.375
+    },
+    "50 thousand": {
+     "median": 2.5,
+     "within_30_years": 0.96875,
+     "within_3_years": 0.625
+    }
+   }
+  },
+  "modest|55 accounts|price effect off|LearnGains base": {
+   "quarterly_median": [
+    55,
+    491,
+    971,
+    1588,
+    2658,
+    3902,
+    5625,
+    8088,
+    11358,
+    15333,
+    19452,
+    23712,
+    29370
+   ],
+   "users": {
+    "month 12": [
+     913,
+     2658,
+     9304
+    ],
+    "month 24": [
+     3716,
+     11358,
+     43880
+    ],
+    "month 36": [
+     8817,
+     29370,
+     154994
+    ],
+    "month 60": [
+     17481,
+     69597,
+     929618
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 23.7,
+     "within_30_years": 0.5625,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 2.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8125
+    },
+    "250 thousand": {
+     "median": 12.5,
+     "within_30_years": 0.6979166666666666,
+     "within_3_years": 0.03125
+    },
+    "50 thousand": {
+     "median": 4.2,
+     "within_30_years": 0.9166666666666666,
+     "within_3_years": 0.3229166666666667
+    }
+   }
+  },
+  "modest|55 accounts|price effect off|Rapture base": {
+   "quarterly_median": [
+    55,
+    330,
+    624,
+    931,
+    1295,
+    1658,
+    2001,
+    2348,
+    2702,
+    3066,
+    3469,
+    3990,
+    4637
+   ],
+   "users": {
+    "month 12": [
+     335,
+     1295,
+     5875
+    ],
+    "month 24": [
+     611,
+     2702,
+     15637
+    ],
+    "month 36": [
+     915,
+     4637,
+     36423
+    ],
+    "month 60": [
+     1487,
+     7649,
+     161084
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.4583333333333333,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 6.2,
+     "within_30_years": 0.875,
+     "within_3_years": 0.28125
+    },
+    "250 thousand": {
+     "median": 27.3,
+     "within_30_years": 0.5416666666666666,
+     "within_3_years": 0.020833333333333332
+    },
+    "50 thousand": {
+     "median": 14.6,
+     "within_30_years": 0.6666666666666666,
+     "within_3_years": 0.0625
+    }
+   }
+  },
+  "modest|55 accounts|price effect off|both base": {
+   "quarterly_median": [
+    55,
+    494,
+    983,
+    1616,
+    2713,
+    3994,
+    5778,
+    8330,
+    11750,
+    15911,
+    20276,
+    24847,
+    31037
+   ],
+   "users": {
+    "month 12": [
+     931,
+     2713,
+     9521
+    ],
+    "month 24": [
+     3848,
+     11750,
+     45744
+    ],
+    "month 36": [
+     9272,
+     31037,
+     166488
+    ],
+    "month 60": [
+     19196,
+     77434,
+     1083902
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 18.9,
+     "within_30_years": 0.6458333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.84375
+    },
+    "250 thousand": {
+     "median": 10.3,
+     "within_30_years": 0.7708333333333334,
+     "within_3_years": 0.041666666666666664
+    },
+    "50 thousand": {
+     "median": 4.0,
+     "within_30_years": 0.9583333333333334,
+     "within_3_years": 0.3229166666666667
+    }
+   }
+  },
+  "modest|55 accounts|price effect off|both high": {
+   "quarterly_median": [
+    55,
+    754,
+    1831,
+    3817,
+    7757,
+    13123,
+    20779,
+    31629,
+    46695,
+    65575,
+    87493,
+    117027,
+    165718
+   ],
+   "users": {
+    "month 12": [
+     2722,
+     7757,
+     24783
+    ],
+    "month 24": [
+     15056,
+     46695,
+     191509
+    ],
+    "month 36": [
+     48058,
+     165718,
+     1046683
+    ],
+    "month 60": [
+     157376,
+     703896,
+     13950392
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 5.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.08333333333333333
+    },
+    "10 thousand": {
+     "median": 1.1,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.3333333333333333
+    },
+    "50 thousand": {
+     "median": 2.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8541666666666666
+    }
+   }
+  },
+  "modest|55 accounts|price effect off|both low": {
+   "quarterly_median": [
+    55,
+    362,
+    712,
+    1105,
+    1541,
+    2069,
+    2676,
+    3295,
+    4033,
+    4816,
+    5593,
+    6397,
+    7640
+   ],
+   "users": {
+    "month 12": [
+     430,
+     1541,
+     6324
+    ],
+    "month 24": [
+     1140,
+     4033,
+     19419
+    ],
+    "month 36": [
+     2269,
+     7640,
+     49276
+    ],
+    "month 60": [
+     4174,
+     16625,
+     255989
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.4479166666666667,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 3.7,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.4270833333333333
+    },
+    "250 thousand": {
+     "median": 25.5,
+     "within_30_years": 0.5625,
+     "within_3_years": 0.020833333333333332
+    },
+    "50 thousand": {
+     "median": 10.3,
+     "within_30_years": 0.6979166666666666,
+     "within_3_years": 0.08333333333333333
+    }
+   }
+  },
+  "modest|55 accounts|price effect off|no apps": {
+   "quarterly_median": [
+    55,
+    328,
+    615,
+    912,
+    1259,
+    1604,
+    1925,
+    2245,
+    2568,
+    2894,
+    3230,
+    3693,
+    4275
+   ],
+   "users": {
+    "month 12": [
+     326,
+     1259,
+     5719
+    ],
+    "month 24": [
+     579,
+     2568,
+     14762
+    ],
+    "month 36": [
+     845,
+     4275,
+     33246
+    ],
+    "month 60": [
+     1308,
+     6761,
+     132616
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.375,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 7.4,
+     "within_30_years": 0.7395833333333334,
+     "within_3_years": 0.28125
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.46875,
+     "within_3_years": 0.020833333333333332
+    },
+    "50 thousand": {
+     "median": 19.5,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.0625
+    }
+   }
+  },
+  "modest|55 accounts|price effect on|LearnGains base": {
+   "quarterly_median": [
+    55,
+    319,
+    848,
+    1724,
+    3544,
+    6055,
+    9681,
+    13526,
+    18339,
+    24218,
+    29960,
+    37188,
+    48187
+   ],
+   "users": {
+    "month 12": [
+     1026,
+     3544,
+     19358
+    ],
+    "month 24": [
+     4713,
+     18339,
+     186012
+    ],
+    "month 36": [
+     11409,
+     48187,
+     1468230
+    ],
+    "month 60": [
+     21365,
+     86275,
+     76519800
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 18.4,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.11458333333333333
+    },
+    "10 thousand": {
+     "median": 1.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9270833333333334
+    },
+    "250 thousand": {
+     "median": 9.0,
+     "within_30_years": 0.75,
+     "within_3_years": 0.22916666666666666
+    },
+    "50 thousand": {
+     "median": 3.2,
+     "within_30_years": 0.90625,
+     "within_3_years": 0.4791666666666667
+    }
+   }
+  },
+  "modest|55 accounts|price effect on|Rapture base": {
+   "quarterly_median": [
+    55,
+    172,
+    345,
+    739,
+    1240,
+    1966,
+    2572,
+    3422,
+    4271,
+    5800,
+    6875,
+    7659,
+    8834
+   ],
+   "users": {
+    "month 12": [
+     208,
+     1240,
+     12027
+    ],
+    "month 24": [
+     730,
+     4271,
+     88511
+    ],
+    "month 36": [
+     1415,
+     8834,
+     595501
+    ],
+    "month 60": [
+     2035,
+     18336,
+     20841612
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 24.9,
+     "within_30_years": 0.5416666666666666,
+     "within_3_years": 0.041666666666666664
+    },
+    "10 thousand": {
+     "median": 3.4,
+     "within_30_years": 0.8958333333333334,
+     "within_3_years": 0.4791666666666667
+    },
+    "250 thousand": {
+     "median": 19.3,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.14583333333333334
+    },
+    "50 thousand": {
+     "median": 10.1,
+     "within_30_years": 0.6979166666666666,
+     "within_3_years": 0.25
+    }
+   }
+  },
+  "modest|55 accounts|price effect on|both base": {
+   "quarterly_median": [
+    55,
+    321,
+    860,
+    1742,
+    3588,
+    6189,
+    9917,
+    14045,
+    19148,
+    25382,
+    31657,
+    39690,
+    51913
+   ],
+   "users": {
+    "month 12": [
+     1045,
+     3588,
+     19395
+    ],
+    "month 24": [
+     4884,
+     19148,
+     187504
+    ],
+    "month 36": [
+     12084,
+     51913,
+     1488362
+    ],
+    "month 60": [
+     23851,
+     107036,
+     86131365
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 11.9,
+     "within_30_years": 0.7291666666666666,
+     "within_3_years": 0.13541666666666666
+    },
+    "10 thousand": {
+     "median": 1.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9375
+    },
+    "250 thousand": {
+     "median": 8.0,
+     "within_30_years": 0.8125,
+     "within_3_years": 0.22916666666666666
+    },
+    "50 thousand": {
+     "median": 3.0,
+     "within_30_years": 0.9479166666666666,
+     "within_3_years": 0.4895833333333333
+    }
+   }
+  },
+  "modest|55 accounts|price effect on|both high": {
+   "quarterly_median": [
+    55,
+    659,
+    1901,
+    4651,
+    9755,
+    17769,
+    29496,
+    44659,
+    66118,
+    98165,
+    138463,
+    188196,
+    276334
+   ],
+   "users": {
+    "month 12": [
+     3080,
+     9755,
+     40808
+    ],
+    "month 24": [
+     18250,
+     66118,
+     487201
+    ],
+    "month 36": [
+     62074,
+     276334,
+     5164240
+    ],
+    "month 60": [
+     269799,
+     1888166,
+     304941818
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.4,
+     "within_30_years": 1.0,
+     "within_3_years": 0.25
+    },
+    "10 thousand": {
+     "median": 1.1,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.5
+    },
+    "50 thousand": {
+     "median": 1.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9270833333333334
+    }
+   }
+  },
+  "modest|55 accounts|price effect on|both low": {
+   "quarterly_median": [
+    55,
+    205,
+    439,
+    914,
+    1713,
+    2704,
+    3959,
+    5373,
+    7162,
+    9233,
+    11350,
+    13032,
+    16155
+   ],
+   "users": {
+    "month 12": [
+     381,
+     1713,
+     13014
+    ],
+    "month 24": [
+     1486,
+     7162,
+     99586
+    ],
+    "month 36": [
+     2833,
+     16155,
+     748587
+    ],
+    "month 60": [
+     5373,
+     27097,
+     25919219
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 26.9,
+     "within_30_years": 0.5208333333333334,
+     "within_3_years": 0.052083333333333336
+    },
+    "10 thousand": {
+     "median": 2.4,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.5520833333333334
+    },
+    "250 thousand": {
+     "median": 18.0,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.16666666666666666
+    },
+    "50 thousand": {
+     "median": 7.7,
+     "within_30_years": 0.75,
+     "within_3_years": 0.28125
+    }
+   }
+  },
+  "modest|55 accounts|price effect on|no apps": {
+   "quarterly_median": [
+    55,
+    170,
+    338,
+    731,
+    1218,
+    1916,
+    2476,
+    3261,
+    4132,
+    5422,
+    6453,
+    6990,
+    8007
+   ],
+   "users": {
+    "month 12": [
+     200,
+     1218,
+     11860
+    ],
+    "month 24": [
+     697,
+     4132,
+     82465
+    ],
+    "month 36": [
+     1304,
+     8007,
+     587280
+    ],
+    "month 60": [
+     1630,
+     14638,
+     17065469
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.4791666666666667,
+     "within_3_years": 0.03125
+    },
+    "10 thousand": {
+     "median": 3.5,
+     "within_30_years": 0.8020833333333334,
+     "within_3_years": 0.4791666666666667
+    },
+    "250 thousand": {
+     "median": 25.7,
+     "within_30_years": 0.5208333333333334,
+     "within_3_years": 0.14583333333333334
+    },
+    "50 thousand": {
+     "median": 13.2,
+     "within_30_years": 0.6145833333333334,
+     "within_3_years": 0.23958333333333334
+    }
+   }
+  },
+  "modest|published start|price effect off|LearnGains base": {
+   "quarterly_median": [
+    6315,
+    7544,
+    8788,
+    9900,
+    10993,
+    12783,
+    15293,
+    17649,
+    20587,
+    24736,
+    28389,
+    32013,
+    37112
+   ],
+   "users": {
+    "month 12": [
+     4753,
+     10993,
+     26322
+    ],
+    "month 24": [
+     7808,
+     20587,
+     76232
+    ],
+    "month 36": [
+     13092,
+     37112,
+     221899
+    ],
+    "month 60": [
+     20403,
+     77815,
+     1212308
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 23.4,
+     "within_30_years": 0.5625,
+     "within_3_years": 0.010416666666666666
+    },
+    "10 thousand": {
+     "median": 0.8,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 12.1,
+     "within_30_years": 0.6979166666666666,
+     "within_3_years": 0.08333333333333333
+    },
+    "50 thousand": {
+     "median": 3.7,
+     "within_30_years": 0.9166666666666666,
+     "within_3_years": 0.375
+    }
+   }
+  },
+  "modest|published start|price effect off|Rapture base": {
+   "quarterly_median": [
+    6315,
+    7500,
+    8678,
+    9787,
+    10304,
+    10731,
+    11576,
+    12692,
+    13828,
+    14674,
+    15456,
+    16064,
+    16909
+   ],
+   "users": {
+    "month 12": [
+     4080,
+     10304,
+     23792
+    ],
+    "month 24": [
+     4481,
+     13828,
+     49218
+    ],
+    "month 36": [
+     5270,
+     16909,
+     112470
+    ],
+    "month 60": [
+     6697,
+     23557,
+     519913
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 29.8,
+     "within_30_years": 0.5104166666666666,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 0.9,
+     "within_30_years": 0.9270833333333334,
+     "within_3_years": 0.7083333333333334
+    },
+    "250 thousand": {
+     "median": 20.9,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.041666666666666664
+    },
+    "50 thousand": {
+     "median": 10.7,
+     "within_30_years": 0.71875,
+     "within_3_years": 0.1875
+    }
+   }
+  },
+  "modest|published start|price effect off|both base": {
+   "quarterly_median": [
+    6315,
+    7634,
+    8996,
+    10199,
+    11507,
+    13354,
+    16201,
+    18640,
+    21930,
+    26385,
+    30494,
+    34410,
+    40182
+   ],
+   "users": {
+    "month 12": [
+     4949,
+     11507,
+     27442
+    ],
+    "month 24": [
+     8326,
+     21930,
+     81669
+    ],
+    "month 36": [
+     14005,
+     40182,
+     244449
+    ],
+    "month 60": [
+     22960,
+     87463,
+     1449534
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 18.4,
+     "within_30_years": 0.6458333333333334,
+     "within_3_years": 0.020833333333333332
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 9.9,
+     "within_30_years": 0.7916666666666666,
+     "within_3_years": 0.09375
+    },
+    "50 thousand": {
+     "median": 3.4,
+     "within_30_years": 0.9583333333333334,
+     "within_3_years": 0.40625
+    }
+   }
+  },
+  "modest|published start|price effect off|both high": {
+   "quarterly_median": [
+    6315,
+    8902,
+    11981,
+    15411,
+    21410,
+    29178,
+    39355,
+    52944,
+    70596,
+    90202,
+    116080,
+    148743,
+    201478
+   ],
+   "users": {
+    "month 12": [
+     9577,
+     21410,
+     53250
+    ],
+    "month 24": [
+     27213,
+     70596,
+     279774
+    ],
+    "month 36": [
+     67780,
+     201478,
+     1339390
+    ],
+    "month 60": [
+     216840,
+     872595,
+     17429130
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 5.3,
+     "within_30_years": 1.0,
+     "within_3_years": 0.13541666666666666
+    },
+    "10 thousand": {
+     "median": 0.4,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.4,
+     "within_30_years": 1.0,
+     "within_3_years": 0.3645833333333333
+    },
+    "50 thousand": {
+     "median": 1.7,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    }
+   }
+  },
+  "modest|published start|price effect off|both low": {
+   "quarterly_median": [
+    6315,
+    7453,
+    8580,
+    9550,
+    10116,
+    10534,
+    11752,
+    13227,
+    14376,
+    15635,
+    16413,
+    16916,
+    17892
+   ],
+   "users": {
+    "month 12": [
+     4095,
+     10116,
+     23489
+    ],
+    "month 24": [
+     4992,
+     14376,
+     52027
+    ],
+    "month 36": [
+     6241,
+     17892,
+     119583
+    ],
+    "month 60": [
+     8039,
+     30587,
+     539328
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.4583333333333333,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.0,
+     "within_30_years": 0.96875,
+     "within_3_years": 0.78125
+    },
+    "250 thousand": {
+     "median": 22.6,
+     "within_30_years": 0.5833333333333334,
+     "within_3_years": 0.041666666666666664
+    },
+    "50 thousand": {
+     "median": 8.8,
+     "within_30_years": 0.7291666666666666,
+     "within_3_years": 0.20833333333333334
+    }
+   }
+  },
+  "modest|published start|price effect off|no apps": {
+   "quarterly_median": [
+    6315,
+    7411,
+    8480,
+    9449,
+    9817,
+    10134,
+    10886,
+    11728,
+    12801,
+    13283,
+    13868,
+    14304,
+    14820
+   ],
+   "users": {
+    "month 12": [
+     3899,
+     9817,
+     22694
+    ],
+    "month 24": [
+     4100,
+     12801,
+     44957
+    ],
+    "month 36": [
+     4615,
+     14820,
+     98097
+    ],
+    "month 60": [
+     5525,
+     19315,
+     412401
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.4270833333333333,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.1,
+     "within_30_years": 0.8854166666666666,
+     "within_3_years": 0.6770833333333334
+    },
+    "250 thousand": {
+     "median": 30.0,
+     "within_30_years": 0.5104166666666666,
+     "within_3_years": 0.041666666666666664
+    },
+    "50 thousand": {
+     "median": 13.9,
+     "within_30_years": 0.6145833333333334,
+     "within_3_years": 0.16666666666666666
+    }
+   }
+  },
+  "modest|published start|price effect on|LearnGains base": {
+   "quarterly_median": [
+    6315,
+    6027,
+    5545,
+    5604,
+    6227,
+    7068,
+    8390,
+    10887,
+    14291,
+    19145,
+    23896,
+    31944,
+    41805
+   ],
+   "users": {
+    "month 12": [
+     2404,
+     6227,
+     15719
+    ],
+    "month 24": [
+     4670,
+     14291,
+     112205
+    ],
+    "month 36": [
+     10764,
+     41805,
+     894494
+    ],
+    "month 60": [
+     21222,
+     81959,
+     54099898
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 18.4,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.08333333333333333
+    },
+    "10 thousand": {
+     "median": 1.3,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9479166666666666
+    },
+    "250 thousand": {
+     "median": 9.0,
+     "within_30_years": 0.7604166666666666,
+     "within_3_years": 0.20833333333333334
+    },
+    "50 thousand": {
+     "median": 3.4,
+     "within_30_years": 0.90625,
+     "within_3_years": 0.4270833333333333
+    }
+   }
+  },
+  "modest|published start|price effect on|Rapture base": {
+   "quarterly_median": [
+    6315,
+    5920,
+    5156,
+    4923,
+    4428,
+    4131,
+    4462,
+    4416,
+    4473,
+    4640,
+    4705,
+    5161,
+    5387
+   ],
+   "users": {
+    "month 12": [
+     1638,
+     4428,
+     12471
+    ],
+    "month 24": [
+     864,
+     4473,
+     41136
+    ],
+    "month 36": [
+     1025,
+     5387,
+     165628
+    ],
+    "month 60": [
+     1867,
+     9930,
+     4679756
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 24.9,
+     "within_30_years": 0.5416666666666666,
+     "within_3_years": 0.052083333333333336
+    },
+    "10 thousand": {
+     "median": 2.8,
+     "within_30_years": 0.9375,
+     "within_3_years": 0.5729166666666666
+    },
+    "250 thousand": {
+     "median": 19.2,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.07291666666666667
+    },
+    "50 thousand": {
+     "median": 10.6,
+     "within_30_years": 0.7291666666666666,
+     "within_3_years": 0.19791666666666666
+    }
+   }
+  },
+  "modest|published start|price effect on|both base": {
+   "quarterly_median": [
+    6315,
+    6101,
+    5670,
+    5806,
+    6458,
+    7391,
+    8930,
+    11574,
+    15242,
+    20418,
+    25352,
+    33829,
+    45131
+   ],
+   "users": {
+    "month 12": [
+     2497,
+     6458,
+     16446
+    ],
+    "month 24": [
+     4942,
+     15242,
+     122578
+    ],
+    "month 36": [
+     11517,
+     45131,
+     981011
+    ],
+    "month 60": [
+     24349,
+     103538,
+     62696306
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 12.1,
+     "within_30_years": 0.7291666666666666,
+     "within_3_years": 0.08333333333333333
+    },
+    "10 thousand": {
+     "median": 1.2,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9479166666666666
+    },
+    "250 thousand": {
+     "median": 7.8,
+     "within_30_years": 0.8125,
+     "within_3_years": 0.20833333333333334
+    },
+    "50 thousand": {
+     "median": 3.3,
+     "within_30_years": 0.9479166666666666,
+     "within_3_years": 0.4375
+    }
+   }
+  },
+  "modest|published start|price effect on|both high": {
+   "quarterly_median": [
+    6315,
+    7355,
+    7666,
+    10045,
+    13903,
+    20511,
+    30068,
+    44635,
+    66205,
+    98168,
+    139820,
+    191049,
+    273421
+   ],
+   "users": {
+    "month 12": [
+     5393,
+     13903,
+     44061
+    ],
+    "month 24": [
+     21961,
+     66205,
+     394400
+    ],
+    "month 36": [
+     70426,
+     273421,
+     3894719
+    ],
+    "month 60": [
+     285377,
+     2015589,
+     240973343
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 4.3,
+     "within_30_years": 1.0,
+     "within_3_years": 0.23958333333333334
+    },
+    "10 thousand": {
+     "median": 0.7,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.5
+    },
+    "50 thousand": {
+     "median": 1.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9479166666666666
+    }
+   }
+  },
+  "modest|published start|price effect on|both low": {
+   "quarterly_median": [
+    6315,
+    5872,
+    5148,
+    4953,
+    4470,
+    4810,
+    4832,
+    5224,
+    5552,
+    7412,
+    7316,
+    8755,
+    10918
+   ],
+   "users": {
+    "month 12": [
+     1710,
+     4470,
+     12454
+    ],
+    "month 24": [
+     1523,
+     5552,
+     46049
+    ],
+    "month 36": [
+     2885,
+     10918,
+     225987
+    ],
+    "month 60": [
+     5260,
+     24950,
+     8962749
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 26.9,
+     "within_30_years": 0.5208333333333334,
+     "within_3_years": 0.052083333333333336
+    },
+    "10 thousand": {
+     "median": 2.0,
+     "within_30_years": 0.9583333333333334,
+     "within_3_years": 0.6458333333333334
+    },
+    "250 thousand": {
+     "median": 17.9,
+     "within_30_years": 0.59375,
+     "within_3_years": 0.07291666666666667
+    },
+    "50 thousand": {
+     "median": 8.1,
+     "within_30_years": 0.7604166666666666,
+     "within_3_years": 0.25
+    }
+   }
+  },
+  "modest|published start|price effect on|no apps": {
+   "quarterly_median": [
+    6315,
+    5846,
+    5037,
+    4758,
+    4214,
+    3842,
+    4115,
+    4060,
+    3986,
+    3795,
+    3915,
+    4413,
+    4053
+   ],
+   "users": {
+    "month 12": [
+     1561,
+     4214,
+     11831
+    ],
+    "month 24": [
+     811,
+     3986,
+     36398
+    ],
+    "month 36": [
+     845,
+     4053,
+     139820
+    ],
+    "month 60": [
+     1573,
+     8546,
+     3286460
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.4791666666666667,
+     "within_3_years": 0.041666666666666664
+    },
+    "10 thousand": {
+     "median": 2.9,
+     "within_30_years": 0.875,
+     "within_3_years": 0.5416666666666666
+    },
+    "250 thousand": {
+     "median": 25.7,
+     "within_30_years": 0.5104166666666666,
+     "within_3_years": 0.07291666666666667
+    },
+    "50 thousand": {
+     "median": 13.6,
+     "within_30_years": 0.6145833333333334,
+     "within_3_years": 0.17708333333333334
+    }
+   }
+  },
+  "slow|55 accounts|price effect off|LearnGains base": {
+   "quarterly_median": [
+    55,
+    203,
+    407,
+    803,
+    1563,
+    2481,
+    3692,
+    5384,
+    7761,
+    10668,
+    13532,
+    16479,
+    20518
+   ],
+   "users": {
+    "month 12": [
+     577,
+     1563,
+     4592
+    ],
+    "month 24": [
+     2811,
+     7761,
+     25446
+    ],
+    "month 36": [
+     7049,
+     20518,
+     73252
+    ],
+    "month 60": [
+     12994,
+     43429,
+     203509
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.2708333333333333,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 2.2,
+     "within_30_years": 1.0,
+     "within_3_years": 0.71875
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.3958333333333333,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": 5.7,
+     "within_30_years": 0.75,
+     "within_3_years": 0.17708333333333334
+    }
+   }
+  },
+  "slow|55 accounts|price effect off|Rapture base": {
+   "quarterly_median": [
+    55,
+    97,
+    138,
+    178,
+    216,
+    252,
+    288,
+    324,
+    361,
+    401,
+    436,
+    470,
+    511
+   ],
+   "users": {
+    "month 12": [
+     96,
+     216,
+     621
+    ],
+    "month 24": [
+     137,
+     361,
+     1263
+    ],
+    "month 36": [
+     174,
+     511,
+     2139
+    ],
+    "month 60": [
+     224,
+     753,
+     4376
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.125,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": null,
+     "within_30_years": 0.3645833333333333,
+     "within_3_years": 0.0
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.15625,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.23958333333333334,
+     "within_3_years": 0.0
+    }
+   }
+  },
+  "slow|55 accounts|price effect off|both base": {
+   "quarterly_median": [
+    55,
+    205,
+    412,
+    815,
+    1590,
+    2533,
+    3778,
+    5521,
+    7973,
+    10998,
+    14008,
+    17165,
+    21528
+   ],
+   "users": {
+    "month 12": [
+     588,
+     1590,
+     4668
+    ],
+    "month 24": [
+     2891,
+     7973,
+     26238
+    ],
+    "month 36": [
+     7367,
+     21528,
+     77174
+    ],
+    "month 60": [
+     14154,
+     47528,
+     227756
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.34375,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 2.2,
+     "within_30_years": 1.0,
+     "within_3_years": 0.75
+    },
+    "250 thousand": {
+     "median": 23.2,
+     "within_30_years": 0.5416666666666666,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": 5.3,
+     "within_30_years": 0.8541666666666666,
+     "within_3_years": 0.17708333333333334
+    }
+   }
+  },
+  "slow|55 accounts|price effect off|both high": {
+   "quarterly_median": [
+    55,
+    482,
+    1182,
+    2686,
+    5938,
+    10056,
+    15835,
+    24210,
+    36264,
+    52044,
+    70264,
+    91054,
+    123691
+   ],
+   "users": {
+    "month 12": [
+     2146,
+     5938,
+     17665
+    ],
+    "month 24": [
+     13110,
+     36264,
+     121711
+    ],
+    "month 36": [
+     39966,
+     123691,
+     457956
+    ],
+    "month 60": [
+     126207,
+     442927,
+     2559950
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 6.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 4.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.21875
+    },
+    "50 thousand": {
+     "median": 2.2,
+     "within_30_years": 1.0,
+     "within_3_years": 0.7916666666666666
+    }
+   }
+  },
+  "slow|55 accounts|price effect off|both low": {
+   "quarterly_median": [
+    55,
+    115,
+    183,
+    278,
+    443,
+    629,
+    858,
+    1190,
+    1647,
+    2182,
+    2677,
+    3151,
+    3753
+   ],
+   "users": {
+    "month 12": [
+     186,
+     443,
+     1146
+    ],
+    "month 24": [
+     590,
+     1647,
+     5102
+    ],
+    "month 36": [
+     1324,
+     3753,
+     13466
+    ],
+    "month 60": [
+     2347,
+     7720,
+     35824
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.17708333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 6.4,
+     "within_30_years": 0.7395833333333334,
+     "within_3_years": 0.15625
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.25,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.3854166666666667,
+     "within_3_years": 0.0
+    }
+   }
+  },
+  "slow|55 accounts|price effect off|no apps": {
+   "quarterly_median": [
+    55,
+    96,
+    136,
+    174,
+    209,
+    243,
+    276,
+    309,
+    341,
+    376,
+    409,
+    438,
+    474
+   ],
+   "users": {
+    "month 12": [
+     92,
+     209,
+     604
+    ],
+    "month 24": [
+     128,
+     341,
+     1197
+    ],
+    "month 36": [
+     160,
+     474,
+     1961
+    ],
+    "month 60": [
+     200,
+     665,
+     3745
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.10416666666666667,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": null,
+     "within_30_years": 0.28125,
+     "within_3_years": 0.0
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.125,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.19791666666666666,
+     "within_3_years": 0.0
+    }
+   }
+  },
+  "slow|55 accounts|price effect on|LearnGains base": {
+   "quarterly_median": [
+    55,
+    169,
+    347,
+    767,
+    1650,
+    2758,
+    4218,
+    6246,
+    9219,
+    12797,
+    16292,
+    20162,
+    24468
+   ],
+   "users": {
+    "month 12": [
+     593,
+     1650,
+     5566
+    ],
+    "month 24": [
+     3038,
+     9219,
+     38766
+    ],
+    "month 36": [
+     7965,
+     24468,
+     133817
+    ],
+    "month 60": [
+     14517,
+     48796,
+     425276
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.3229166666666667,
+     "within_3_years": 0.010416666666666666
+    },
+    "10 thousand": {
+     "median": 2.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.7916666666666666
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.4270833333333333,
+     "within_3_years": 0.041666666666666664
+    },
+    "50 thousand": {
+     "median": 5.3,
+     "within_30_years": 0.7604166666666666,
+     "within_3_years": 0.3125
+    }
+   }
+  },
+  "slow|55 accounts|price effect on|Rapture base": {
+   "quarterly_median": [
+    55,
+    67,
+    74,
+    92,
+    118,
+    147,
+    195,
+    241,
+    290,
+    384,
+    431,
+    492,
+    590
+   ],
+   "users": {
+    "month 12": [
+     38,
+     118,
+     611
+    ],
+    "month 24": [
+     64,
+     290,
+     2979
+    ],
+    "month 36": [
+     110,
+     590,
+     7935
+    ],
+    "month 60": [
+     220,
+     1043,
+     19905
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.20833333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": null,
+     "within_30_years": 0.3854166666666667,
+     "within_3_years": 0.08333333333333333
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.2604166666666667,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.3229166666666667,
+     "within_3_years": 0.020833333333333332
+    }
+   }
+  },
+  "slow|55 accounts|price effect on|both base": {
+   "quarterly_median": [
+    55,
+    170,
+    351,
+    779,
+    1677,
+    2814,
+    4320,
+    6423,
+    9505,
+    13199,
+    16920,
+    21066,
+    25786
+   ],
+   "users": {
+    "month 12": [
+     604,
+     1677,
+     5667
+    ],
+    "month 24": [
+     3128,
+     9505,
+     40219
+    ],
+    "month 36": [
+     8351,
+     25786,
+     143459
+    ],
+    "month 60": [
+     16061,
+     53828,
+     517800
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.3958333333333333,
+     "within_3_years": 0.010416666666666666
+    },
+    "10 thousand": {
+     "median": 2.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8020833333333334
+    },
+    "250 thousand": {
+     "median": 29.8,
+     "within_30_years": 0.5104166666666666,
+     "within_3_years": 0.052083333333333336
+    },
+    "50 thousand": {
+     "median": 4.8,
+     "within_30_years": 0.84375,
+     "within_3_years": 0.3125
+    }
+   }
+  },
+  "slow|55 accounts|price effect on|both high": {
+   "quarterly_median": [
+    55,
+    435,
+    1211,
+    2884,
+    6552,
+    11340,
+    18493,
+    28891,
+    43468,
+    63543,
+    87716,
+    116254,
+    156508
+   ],
+   "users": {
+    "month 12": [
+     2223,
+     6552,
+     23341
+    ],
+    "month 24": [
+     14204,
+     43468,
+     195126
+    ],
+    "month 36": [
+     46153,
+     156508,
+     985955
+    ],
+    "month 60": [
+     157165,
+     598784,
+     14513604
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 6.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.08333333333333333
+    },
+    "10 thousand": {
+     "median": 1.2,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.7,
+     "within_30_years": 1.0,
+     "within_3_years": 0.3333333333333333
+    },
+    "50 thousand": {
+     "median": 2.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8541666666666666
+    }
+   }
+  },
+  "slow|55 accounts|price effect on|both low": {
+   "quarterly_median": [
+    55,
+    91,
+    130,
+    204,
+    389,
+    626,
+    951,
+    1347,
+    1896,
+    2560,
+    3200,
+    3847,
+    4684
+   ],
+   "users": {
+    "month 12": [
+     150,
+     389,
+     1662
+    ],
+    "month 24": [
+     637,
+     1896,
+     8850
+    ],
+    "month 36": [
+     1472,
+     4684,
+     27696
+    ],
+    "month 60": [
+     2658,
+     8051,
+     82823
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.23958333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 6.1,
+     "within_30_years": 0.7395833333333334,
+     "within_3_years": 0.28125
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.3020833333333333,
+     "within_3_years": 0.010416666666666666
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.4166666666666667,
+     "within_3_years": 0.052083333333333336
+    }
+   }
+  },
+  "slow|55 accounts|price effect on|no apps": {
+   "quarterly_median": [
+    55,
+    66,
+    73,
+    89,
+    115,
+    141,
+    186,
+    229,
+    273,
+    335,
+    400,
+    454,
+    531
+   ],
+   "users": {
+    "month 12": [
+     36,
+     115,
+     598
+    ],
+    "month 24": [
+     59,
+     273,
+     2874
+    ],
+    "month 36": [
+     102,
+     531,
+     7255
+    ],
+    "month 60": [
+     192,
+     887,
+     16386
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.17708333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": null,
+     "within_30_years": 0.34375,
+     "within_3_years": 0.0625
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.20833333333333334,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.2604166666666667,
+     "within_3_years": 0.0
+    }
+   }
+  },
+  "slow|published start|price effect off|LearnGains base": {
+   "quarterly_median": [
+    6315,
+    6715,
+    7070,
+    7586,
+    8476,
+    9224,
+    10248,
+    11992,
+    14558,
+    17167,
+    19255,
+    22293,
+    26145
+   ],
+   "users": {
+    "month 12": [
+     3689,
+     8476,
+     17621
+    ],
+    "month 24": [
+     6546,
+     14558,
+     38067
+    ],
+    "month 36": [
+     10669,
+     26145,
+     87006
+    ],
+    "month 60": [
+     16308,
+     49879,
+     224051
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.2708333333333333,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.4,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8958333333333334
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.3958333333333333,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": 5.1,
+     "within_30_years": 0.75,
+     "within_3_years": 0.22916666666666666
+    }
+   }
+  },
+  "slow|published start|price effect off|Rapture base": {
+   "quarterly_median": [
+    6315,
+    6642,
+    6974,
+    6960,
+    7025,
+    7171,
+    7152,
+    7120,
+    6954,
+    6927,
+    6812,
+    6858,
+    6938
+   ],
+   "users": {
+    "month 12": [
+     2734,
+     7025,
+     16858
+    ],
+    "month 24": [
+     2833,
+     6954,
+     18192
+    ],
+    "month 36": [
+     2681,
+     6938,
+     22535
+    ],
+    "month 60": [
+     2423,
+     7589,
+     35060
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.17708333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 8.2,
+     "within_30_years": 0.625,
+     "within_3_years": 0.4166666666666667
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.23958333333333334,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.2916666666666667,
+     "within_3_years": 0.020833333333333332
+    }
+   }
+  },
+  "slow|published start|price effect off|both base": {
+   "quarterly_median": [
+    6315,
+    6796,
+    7243,
+    7839,
+    8783,
+    9713,
+    10923,
+    12635,
+    15409,
+    18455,
+    20756,
+    23802,
+    28411
+   ],
+   "users": {
+    "month 12": [
+     3848,
+     8783,
+     18452
+    ],
+    "month 24": [
+     6986,
+     15409,
+     40499
+    ],
+    "month 36": [
+     11392,
+     28411,
+     92689
+    ],
+    "month 60": [
+     17834,
+     56036,
+     252586
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.34375,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.3,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9479166666666666
+    },
+    "250 thousand": {
+     "median": 23.0,
+     "within_30_years": 0.5520833333333334,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": 4.7,
+     "within_30_years": 0.8541666666666666,
+     "within_3_years": 0.25
+    }
+   }
+  },
+  "slow|published start|price effect off|both high": {
+   "quarterly_median": [
+    6315,
+    8040,
+    10228,
+    13263,
+    17582,
+    22384,
+    30512,
+    41038,
+    53170,
+    69415,
+    88767,
+    111374,
+    146170
+   ],
+   "users": {
+    "month 12": [
+     8326,
+     17582,
+     35602
+    ],
+    "month 24": [
+     23613,
+     53170,
+     155187
+    ],
+    "month 36": [
+     57679,
+     146170,
+     527407
+    ],
+    "month 60": [
+     165108,
+     539551,
+     2827252
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 6.5,
+     "within_30_years": 1.0,
+     "within_3_years": 0.020833333333333332
+    },
+    "10 thousand": {
+     "median": 0.5,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.9,
+     "within_30_years": 1.0,
+     "within_3_years": 0.2708333333333333
+    },
+    "50 thousand": {
+     "median": 2.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.9375
+    }
+   }
+  },
+  "slow|published start|price effect off|both low": {
+   "quarterly_median": [
+    6315,
+    6601,
+    6862,
+    6812,
+    7134,
+    7353,
+    7385,
+    7452,
+    7698,
+    8491,
+    8876,
+    9287,
+    9796
+   ],
+   "users": {
+    "month 12": [
+     2815,
+     7134,
+     16401
+    ],
+    "month 24": [
+     3339,
+     7698,
+     18942
+    ],
+    "month 36": [
+     3924,
+     9796,
+     30413
+    ],
+    "month 60": [
+     4876,
+     12706,
+     55197
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.17708333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 2.6,
+     "within_30_years": 0.8229166666666666,
+     "within_3_years": 0.5104166666666666
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.2708333333333333,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.3854166666666667,
+     "within_3_years": 0.03125
+    }
+   }
+  },
+  "slow|published start|price effect off|no apps": {
+   "quarterly_median": [
+    6315,
+    6561,
+    6805,
+    6710,
+    6692,
+    6750,
+    6654,
+    6548,
+    6317,
+    6207,
+    6046,
+    6017,
+    6018
+   ],
+   "users": {
+    "month 12": [
+     2608,
+     6692,
+     16050
+    ],
+    "month 24": [
+     2578,
+     6317,
+     16535
+    ],
+    "month 36": [
+     2325,
+     6018,
+     19414
+    ],
+    "month 60": [
+     1941,
+     6042,
+     27525
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.125,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 18.0,
+     "within_30_years": 0.53125,
+     "within_3_years": 0.3958333333333333
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.17708333333333334,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.25,
+     "within_3_years": 0.020833333333333332
+    }
+   }
+  },
+  "slow|published start|price effect on|LearnGains base": {
+   "quarterly_median": [
+    6315,
+    5742,
+    4778,
+    4454,
+    5037,
+    5398,
+    5861,
+    7278,
+    9631,
+    12595,
+    16091,
+    19859,
+    24024
+   ],
+   "users": {
+    "month 12": [
+     2043,
+     5037,
+     11154
+    ],
+    "month 24": [
+     3862,
+     9631,
+     33887
+    ],
+    "month 36": [
+     8223,
+     24024,
+     120767
+    ],
+    "month 60": [
+     15124,
+     46382,
+     414376
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.3229166666666667,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8541666666666666
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.4375,
+     "within_3_years": 0.041666666666666664
+    },
+    "50 thousand": {
+     "median": 5.4,
+     "within_30_years": 0.7604166666666666,
+     "within_3_years": 0.2916666666666667
+    }
+   }
+  },
+  "slow|published start|price effect on|Rapture base": {
+   "quarterly_median": [
+    6315,
+    5648,
+    4346,
+    3725,
+    3047,
+    2757,
+    2349,
+    2077,
+    1720,
+    1615,
+    1549,
+    1434,
+    1365
+   ],
+   "users": {
+    "month 12": [
+     1102,
+     3047,
+     9099
+    ],
+    "month 24": [
+     406,
+     1720,
+     7502
+    ],
+    "month 36": [
+     170,
+     1365,
+     8019
+    ],
+    "month 60": [
+     208,
+     1496,
+     18213
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.22916666666666666,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 14.4,
+     "within_30_years": 0.5625,
+     "within_3_years": 0.3229166666666667
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.2604166666666667,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.3020833333333333,
+     "within_3_years": 0.010416666666666666
+    }
+   }
+  },
+  "slow|published start|price effect on|both base": {
+   "quarterly_median": [
+    6315,
+    5813,
+    4896,
+    4613,
+    5245,
+    5717,
+    6235,
+    7818,
+    10013,
+    13126,
+    16979,
+    21013,
+    25417
+   ],
+   "users": {
+    "month 12": [
+     2132,
+     5245,
+     11706
+    ],
+    "month 24": [
+     4029,
+     10013,
+     35539
+    ],
+    "month 36": [
+     8660,
+     25417,
+     131106
+    ],
+    "month 60": [
+     17125,
+     51828,
+     507616
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.3958333333333333,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 1.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.90625
+    },
+    "250 thousand": {
+     "median": 29.8,
+     "within_30_years": 0.5104166666666666,
+     "within_3_years": 0.052083333333333336
+    },
+    "50 thousand": {
+     "median": 4.8,
+     "within_30_years": 0.84375,
+     "within_3_years": 0.3020833333333333
+    }
+   }
+  },
+  "slow|published start|price effect on|both high": {
+   "quarterly_median": [
+    6315,
+    6910,
+    7367,
+    8969,
+    11769,
+    16378,
+    22676,
+    32191,
+    45523,
+    66000,
+    92177,
+    123368,
+    166780
+   ],
+   "users": {
+    "month 12": [
+     4889,
+     11769,
+     27182
+    ],
+    "month 24": [
+     18042,
+     45523,
+     193963
+    ],
+    "month 36": [
+     52160,
+     166780,
+     982095
+    ],
+    "month 60": [
+     169013,
+     596937,
+     13933657
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": 6.0,
+     "within_30_years": 1.0,
+     "within_3_years": 0.09375
+    },
+    "10 thousand": {
+     "median": 0.8,
+     "within_30_years": 1.0,
+     "within_3_years": 1.0
+    },
+    "250 thousand": {
+     "median": 3.6,
+     "within_30_years": 1.0,
+     "within_3_years": 0.3541666666666667
+    },
+    "50 thousand": {
+     "median": 2.1,
+     "within_30_years": 1.0,
+     "within_3_years": 0.8854166666666666
+    }
+   }
+  },
+  "slow|published start|price effect on|both low": {
+   "quarterly_median": [
+    6315,
+    5619,
+    4359,
+    3830,
+    3355,
+    3090,
+    2967,
+    2890,
+    3137,
+    3380,
+    4103,
+    4502,
+    5258
+   ],
+   "users": {
+    "month 12": [
+     1195,
+     3355,
+     9019
+    ],
+    "month 24": [
+     953,
+     3137,
+     10129
+    ],
+    "month 36": [
+     1738,
+     5258,
+     25067
+    ],
+    "month 60": [
+     2467,
+     8259,
+     73536
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.23958333333333334,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 3.2,
+     "within_30_years": 0.8229166666666666,
+     "within_3_years": 0.4583333333333333
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.3020833333333333,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.4166666666666667,
+     "within_3_years": 0.052083333333333336
+    }
+   }
+  },
+  "slow|published start|price effect on|no apps": {
+   "quarterly_median": [
+    6315,
+    5577,
+    4239,
+    3589,
+    2900,
+    2561,
+    2167,
+    1898,
+    1551,
+    1384,
+    1312,
+    1195,
+    1139
+   ],
+   "users": {
+    "month 12": [
+     1045,
+     2900,
+     8615
+    ],
+    "month 24": [
+     375,
+     1551,
+     6750
+    ],
+    "month 36": [
+     151,
+     1139,
+     6651
+    ],
+    "month 60": [
+     180,
+     1103,
+     10078
+    ]
+   },
+   "years_to": {
+    "1 million": {
+     "median": null,
+     "within_30_years": 0.16666666666666666,
+     "within_3_years": 0.0
+    },
+    "10 thousand": {
+     "median": 25.3,
+     "within_30_years": 0.53125,
+     "within_3_years": 0.3125
+    },
+    "250 thousand": {
+     "median": null,
+     "within_30_years": 0.21875,
+     "within_3_years": 0.0
+    },
+    "50 thousand": {
+     "median": null,
+     "within_30_years": 0.2604166666666667,
+     "within_3_years": 0.010416666666666666
+    }
+   }
+  }
+ },
+ "years": 30.0
+}

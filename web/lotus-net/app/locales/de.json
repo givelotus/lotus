@@ -1149,6 +1149,16 @@
       "pioneerZoom": "Pioniere (~250 Tsd. · 10.000× Zoom)",
       "minerFleet": "Diskrete Miner-Flotte",
       "provenance": "Stratifiziertes globales Proxy-ABM · {cohorts} Kohorten + 32 Miner → 7,0 Mrd. · {done}/{total} LHS-Seeds · Modell, keine Prognose."
+    },
+    "firstYears": {
+      "title": "Die ersten drei Jahre, mit und ohne die Apps",
+      "lead": "Die Langzeitdiagramme beginnen mit mindestens 2.000 aktiven Nutzern. Dieses beginnt mit den {start} Konten, die am 31. Dezember 2026 gezählt wurden, und zeigt, wie viel die Apps bewirken könnten.",
+      "high": "Mit Apps, hoher Fall",
+      "base": "Mit Apps, Basisfall",
+      "none": "Ohne Apps",
+      "note": "Median aus 96 Simulationsläufen bei mittlerer Öffentlichkeitsarbeit. LearnGains zahlt Lernenden ihre ersten XPI, und Rapture erreicht Menschen per gewöhnlicher E-Mail. Wachstum durch steigende Preise ist nicht enthalten. Wie viele Menschen die Apps bringen, ist unsere eigene Annahme, bis echte Anmeldedaten vorliegen.",
+      "axis": "Monate ab heute",
+      "alt": "Liniendiagramm der simulierten aktiven Nutzer über drei Jahre. Nach 36 Monaten sind es etwa {none} ohne die Apps, {base} im Basisfall und {high} im hohen Fall."
     }
   },
   "wallets": {

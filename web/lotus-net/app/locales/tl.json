@@ -1149,6 +1149,16 @@
       "pioneerZoom": "Pioneers (~250K · 10,000× zoom)",
       "minerFleet": "Discrete Miner Fleet",
       "provenance": "Stratified global proxy ABM · {cohorts} cohort + 32 miner → 7.0B pop · {done}/{total} LHS seeds · Modelo lamang, hindi hula."
+    },
+    "firstYears": {
+      "title": "Ang unang tatlong taon, may mga app at wala",
+      "lead": "Nagsisimula ang mga pangmatagalang tsart sa hindi bababa sa 2,000 aktibong user. Ang tsart na ito ay nagsisimula sa {start} account na nabilang noong Disyembre 31, 2026, at ipinapakita kung gaano kalaki ang maitutulong ng mga app.",
+      "high": "May mga app, mataas na senaryo",
+      "base": "May mga app, batayang senaryo",
+      "none": "Walang app",
+      "note": "Median ng 96 na simulation na may katamtamang pagpapakilala sa publiko. Binabayaran ng LearnGains ang mga nag-aaral ng una nilang XPI, at naaabot ng Rapture ang mga tao sa ordinaryong email. Hindi kasama ang paglago dahil sa pagtaas ng presyo. Sarili naming palagay kung ilang tao ang madadala ng mga app hangga't wala pang totoong datos ng pag-sign up.",
+      "axis": "Mga buwan mula ngayon",
+      "alt": "Line chart ng mga simulated na aktibong user sa loob ng tatlong taon. Pagkalipas ng 36 na buwan, may humigit-kumulang {none} kung walang app, {base} sa batayang senaryo, at {high} sa mataas na senaryo."
     }
   },
   "wallets": {

@@ -314,6 +314,27 @@ No row removes the typical group's fall from its surge peak (−30% at best): th
 - The burn does not feed back into adoption or usage except through price, and the reachable population grows at a fixed rate whatever happens.
 - The page's calendar curves keep the nine-month mean of the existing charts; the chart of price after the tipping point is drawn from the monthly medians as simulated.
 
+**Which run the files hold now.** Since #208 (6 December 2026) `lotus_monetary_rapture.py` writes the baseline (no attention burn, fixed ceiling), and that is what the site's static charts show. That change did not regenerate `rapture.json` and `rapture-paths.json`, which kept the A + B run until 31 December 2026. Both now match the script. The A + B code is in commit `0ca59b3756`.
+
+## 4e. The apps as a source of users (31 December 2026)
+
+Users in every run above come from gifting, outreach and word of mouth. None come from an app. `simulate()` now takes `app_seed`, the people a year who get a first XPI from an app that finds its own users, and `app_reach`, the lasting users each user brings a year through an app. Both are off by default, which reproduces earlier output exactly. `lotus_monetary_apps.py` uses them for LearnGains (the low, base and high learner counts of its business plan) and Rapture (guesses; no data yet). Games, trading, tips, top-ups and AI agents are still left out.
+
+Two findings shape how it is reported:
+
+- **The priors start the network with 2,000 to 20,000 active users.** On 31 December 2026 there were 55 accounts, test accounts included.
+- **From 55 users the price effect dominates.** The modelled price rises hundreds of times over in three years, and rising prices bring in users. The headline therefore turns the price effect off.
+
+Median active users, modest outreach, 1 billion ceiling, 96 draws:
+
+| Months from launch | No apps | Apps, base | Apps, high |
+| --- | --- | --- | --- |
+| 12 | 1,259 | 2,713 | 7,757 |
+| 24 | 2,568 | 11,750 | 46,695 |
+| 36 | 4,275 | 31,037 | 165,718 |
+
+Nearly all of the gain is LearnGains. Replace the inputs when there is real sign-up and retention data. All cases are in `apps.json`; lotus.net/economic-rapture draws the table above.
+
 ## 5. Pre-rapture window
 
 ![Fan charts](../monetary-sim/fan-regimes.svg)
@@ -421,6 +442,7 @@ From the repository root, with numpy:
 ```bash
 python3 docs/lotus/tools/lotus_monetary_sim.py --selfcheck   # integer rules, exact vs float, reference package
 python3 docs/lotus/tools/lotus_monetary_sim.py               # fan-regimes.svg, pre-rapture.json
+python3 docs/lotus/tools/lotus_monetary_apps.py              # apps.json (section 4e, under a minute)
 python3 docs/lotus/tools/lotus_monetary_sweep.py 24          # sweep.json, heatmap.svg (about 90 s on 8 cores)
 python3 docs/lotus/tools/lotus_monetary_scale.py             # scale.json (about 90 s)
 ```
