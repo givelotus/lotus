@@ -4080,7 +4080,7 @@
     "networkHeading": "Truy vấn mạng & dữ liệu blockchain công khai",
     "networkBody": "Để kiểm tra số dư, lấy lịch sử giao dịch và phát đi giao dịch đã ký, Vase kết nối với bộ chỉ mục Chronik và các nút mạng Lotus (mặc định là điểm cuối công khai, hoặc nút của riêng bạn nếu được cấu hình). Các giao dịch phát lên mạng Lotus là công khai và vĩnh viễn trên blockchain. Các điểm cuối mạng có thể xử lý tạm thời siêu dữ liệu kết nối như địa chỉ IP để định tuyến và chống lạm dụng.",
     "websiteHeading": "Trang web & tài khoản tùy chọn",
-    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn đăng ký tài khoản Lotusia Citizens hoặc danh sách thư, chúng tôi chỉ lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó.",
+    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn đăng ký tài khoản Lotusia Citizens hoặc danh sách thư, chúng tôi lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó. Với tài khoản, chúng tôi cũng ghi lại những ngày bạn đăng nhập, để đếm có bao nhiêu người quay lại.",
     "contactHeading": "Câu hỏi & yêu cầu về quyền riêng tư",
     "contactBody": "Nếu bạn có câu hỏi về Chính sách quyền riêng tư này hoặc cách Lotus và Vase xử lý dữ liệu, hãy liên hệ với chúng tôi qua {email} hoặc truy cập {supportLink}.",
     "supportLinkLabel": "trang Hỗ trợ",

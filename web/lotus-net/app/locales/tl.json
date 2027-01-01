@@ -4080,7 +4080,7 @@
     "networkHeading": "Mga query sa network at pampublikong data ng blockchain",
     "networkBody": "Upang tingnan ang balanse, kunin ang kasaysayan ng transaksyon, at magpadala ng mga nilagdaang transaksyon, kumokonekta ang Vase sa mga Chronik indexer at Lotus network node (pampublikong endpoint bilang default, o sarili mong node kung na-configure). Ang mga transaksyong ipinapadala sa Lotus network ay pampubliko at permanente sa blockchain. Maaaring pansamantalang iproseso ng mga network endpoint ang metadata ng koneksyon tulad ng IP address para sa routing at pag-iwas sa pang-aabuso.",
     "websiteHeading": "Website at mga opsyonal na account",
-    "websiteBody": "Iniimbak ng lotus.net ang napili mong wika ng interface nang lokal sa iyong browser. Kung pipiliin mong gumawa ng Lotusia Citizens account o sumali sa mailing list, iniimbak lamang namin ang impormasyong hayagan mong isinumite upang mapatakbo ang serbisyong iyon.",
+    "websiteBody": "Iniimbak ng lotus.net ang napili mong wika ng interface nang lokal sa iyong browser. Kung pipiliin mong gumawa ng Lotusia Citizens account o sumali sa mailing list, iniimbak namin ang impormasyong hayagan mong isinumite upang mapatakbo ang serbisyong iyon. Para sa account, itinatala rin namin ang mga araw na nag-sign in ka, upang mabilang kung ilang tao ang bumabalik.",
     "contactHeading": "Mga tanong at kahilingan tungkol sa privacy",
     "contactBody": "Kung mayroon kang mga tanong tungkol sa Patakaran sa Privacy na ito o kung paano pinangangasiwaan ng Lotus at Vase ang data, makipag-ugnayan sa amin sa {email} o bisitahin ang aming {supportLink}.",
     "supportLinkLabel": "pahina ng Suporta",

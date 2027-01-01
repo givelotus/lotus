@@ -4080,7 +4080,7 @@
     "networkHeading": "网络查询与公开区块链数据",
     "networkBody": "为了查询余额、获取交易记录并广播已签名的交易，Vase 会连接至 Chronik 索引器和 Lotus 网络节点（默认使用公共端点，或您自行配置的节点）。广播到 Lotus 网络的交易在区块链上公开且永久可见。网络端点可能会为路由和防滥用目的临时处理 IP 地址等连接元数据。",
     "websiteHeading": "网站与可选账户",
-    "websiteBody": "lotus.net 仅在您的浏览器本地保存您选择的界面语言。如果您选择注册 Lotusia Citizens 账户或订阅邮件列表，我们仅保存您为使用该服务而明确提交的信息。",
+    "websiteBody": "lotus.net 仅在您的浏览器本地保存您选择的界面语言。如果您选择注册 Lotusia Citizens 账户或订阅邮件列表，我们会保存您为使用该服务而明确提交的信息。对于账户，我们还会记录您登录的日期，用于统计有多少人再次回来。",
     "contactHeading": "疑问与隐私请求",
     "contactBody": "如果您对本隐私政策或 Lotus 与 Vase 处理数据的方式有任何疑问，请通过 {email} 联系我们，或访问我们的{supportLink}。",
     "supportLinkLabel": "支持页面",
