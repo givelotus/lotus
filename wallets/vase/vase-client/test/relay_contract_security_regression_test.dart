@@ -570,7 +570,7 @@ void main() {
           },
           approveContractCall: (s, summary) async {
             approverCalls++;
-            return true;
+            return false;
           },
         );
         final relay = _InMemoryRelay();
@@ -669,11 +669,10 @@ void main() {
           established.session,
           request,
         );
-        expect(outcome.isOk, isFalse);
-        expect(outcome.errorCode, -32005);
-        expect(outcome.errorDataCode, 'TOKEN_ALLOWANCE_NOT_ALLOWED');
+        // The allowance covers no tokens, so the user is asked, and declines.
+        expect(outcome.errorDataCode, 'USER_REJECTED');
         expect(wire, isNull);
-        expect(approverCalls, 0);
+        expect(approverCalls, 1);
 
         await established.dapp.close();
         await manager.revokeAll();
@@ -735,6 +734,7 @@ void main() {
           '${HEX.encode(txidFee)}:0': feeCoin,
         };
         var broadcastCount = 0;
+        var approverCalls = 0;
         final executor = RelayContractCallExecutor(
           getWallet: () => wallet,
           feePolicy: testFeePolicy,
@@ -745,7 +745,10 @@ void main() {
             broadcastCount++;
             return t;
           },
-          approveContractCall: (s, summary) async => true,
+          approveContractCall: (s, summary) async {
+            approverCalls++;
+            return true;
+          },
         );
         final relay = _InMemoryRelay();
         final manager = RelaySessionManager(
@@ -848,6 +851,7 @@ void main() {
         );
         expect(first.isOk, isTrue, reason: first.errorMessage);
         expect(broadcastCount, 1);
+        expect(approverCalls, 0);
         expect(
           established.session.allowance!.spentTokenAtoms[statefulMint.rootHex],
           BigInt.from(1000),
@@ -859,15 +863,19 @@ void main() {
           BigInt.from(200),
         );
 
-        // Second call attempts another 1,000 (1,000 + 1,000 > 1,200) -> DENIED!
+        // Second call needs another 1,000 (1,000 + 1,000 > 1,200) -> the user is asked, and
+        // what the user approves does not use up the allowance.
         final second = await manager.handleIncomingRequest(
           established.session,
           buildDrain('tok-2'),
         );
-        expect(second.isOk, isFalse);
-        expect(second.errorCode, -32005);
-        expect(second.errorDataCode, 'TOKEN_ALLOWANCE_EXCEEDED');
-        expect(broadcastCount, 1);
+        expect(second.isOk, isTrue, reason: second.errorMessage);
+        expect(approverCalls, 1);
+        expect(broadcastCount, 2);
+        expect(
+          established.session.allowance!.spentTokenAtoms[statefulMint.rootHex],
+          BigInt.from(1000),
+        );
 
         await established.dapp.close();
         await manager.revokeAll();

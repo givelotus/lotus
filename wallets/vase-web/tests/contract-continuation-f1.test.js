@@ -173,10 +173,79 @@ async function createFundedWallet(
     seed,
     firstAddr,
     firstRoot,
+    broadcasted: indexer.broadcasted,
     attackerRoot,
     thirdPartyPubKey: tpPub,
     thirdPartyAddr: thirdPartyWallet.localReceiveAddress().raw,
   };
+}
+
+/**
+ * A call that pays others more than leaves the wallet: the user is asked and sees the exact amount.
+ * Declined, nothing is sent. Approved, it goes through. An allowance of 1 atom never covers it.
+ */
+async function assertAsksAndNamesOthers(
+  { intentMod: { handleFulfillIntentRequest }, allowanceMod: { createSessionAllowanceStore } },
+  { label, ctx, originSigner, intent, allowedBranchRoots, xpi = 0n, token, atoms = 0n },
+) {
+  const origin = 'https://padmaswap.example';
+  const run = async (approved, allowanceStore) => {
+    const shown = [];
+    const resp = await handleFulfillIntentRequest(
+      {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'pays-others',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast: !approved,
+        intent,
+      },
+      { verifiedOrigin: origin },
+      {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        getOriginSigner: async () => originSigner,
+        ...(allowanceStore ? { allowanceStore } : {}),
+        approve: async (request) => {
+          shown.push(request.contractCall);
+          return { approved };
+        },
+      },
+    );
+    assert.equal(shown.length, 1, `[${label}] the user must be asked once, got ${JSON.stringify(resp.error)}`);
+    return { resp, summary: shown[0] };
+  };
+
+  const allowanceStore = createSessionAllowanceStore();
+  allowanceStore.grantAllowance(origin, {
+    caip2: LOTUS_REGTEST_CAIP2,
+    maxPerTxAtoms: 1n,
+    maxTotalAtoms: 1n,
+    ttlMs: 60_000,
+    allowedKinds: ['contractCall'],
+    allowedBranchRoots,
+  });
+  for (const store of [undefined, allowanceStore]) {
+    const { resp, summary } = await run(false, store);
+    assert.equal(resp.error?.code, 'user_rejected', `[${label}] declined`);
+    assert.equal(ctx.broadcasted.length, 0, `[${label}] declined, but something was sent`);
+    assert.equal(summary.thirdPartyNativeOutAtoms, xpi, `[${label}] XPI to others`);
+    assert.deepEqual(summary.thirdPartyTokenOut, token ? { [token]: atoms } : {}, `[${label}] tokens to others`);
+    assert.deepEqual(
+      summary.terms.filter((t) => t.label === 'Goes to someone else or to another contract'),
+      [
+        {
+          label: 'Goes to someone else or to another contract',
+          value: token
+            ? `${atoms.toLocaleString('en-US')} units of ${token.slice(0, 10)}…${token.slice(-8)}`
+            : `${Number(xpi) / 1e6} XPI`,
+        },
+      ],
+      `[${label}] line on the approval screen`,
+    );
+  }
+  const { resp } = await run(true);
+  assert.ok(resp.result?.txid, `[${label}] approved, but got ${JSON.stringify(resp.error)}`);
 }
 
 test('F1/F5 shared contract-continuation & executed-branch spent-roots vectors match @givelotus/browser-connect', () => {
@@ -211,12 +280,11 @@ test('S3 real mined regtest txid byte-order vector matches nakamoto consensus de
   }
 });
 
-test('F1 regression: open XPI & ruled token limit-order cancel paying attacker via unexecuted branch is refused (interactive & allowance)', async () => {
+test('F1 regression: open XPI & ruled token limit-order cancel paying someone else via unexecuted branch asks and names the amount', async () => {
   await withViteModules(async (mods) => {
     const {
       compilerGenericMod: { compileContract },
       intentMod: { handleFulfillIntentRequest },
-      allowanceMod: { createSessionAllowanceStore },
     } = mods;
     const origin = 'https://padmaswap.example';
 
@@ -248,79 +316,31 @@ test('F1 regression: open XPI & ruled token limit-order cancel paying attacker v
       ]);
       const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
 
-      const allowanceStore = createSessionAllowanceStore();
-      allowanceStore.grantAllowance(origin, {
-        caip2: LOTUS_REGTEST_CAIP2,
-        allowedKinds: ['contractCall'],
-        allowedContractRoots: [orderRoot],
-        allowedMethods: ['cancel'],
-        maxPerTxAtoms: 1_000n,
-        maxTotalAtoms: 1_000n,
-        ttlMs: 60_000,
+      // F1 attack 1: [attacker, orderRoot] with paths [[0]] (unexecuted order branch)
+      await assertAsksAndNamesOthers(mods, {
+        label: 'F1 unexecuted order branch', ctx, originSigner, allowedBranchRoots: [orderRoot], xpi: 950_000n,
+        intent: {
+          kind: 'contractCall',
+          artifact: orderArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+          outputs: [{ value: '950000', branches: [ctx.attackerRoot, orderRoot], paths: [[0]] }],
+        },
       });
 
-      // F1 attack 1: [attacker, orderRoot] with paths [[0]] (unexecuted order branch)
-      let prompts = 0;
-      const attack1 = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'f1-xpi-unexecuted',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: {
-            kind: 'contractCall',
-            artifact: orderArt,
-            method: 'cancel',
-            args: { maker_sig: null },
-            contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
-            outputs: [{ value: '950000', branches: [ctx.attackerRoot, orderRoot], paths: [[0]] }],
-          },
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          allowanceStore,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => {
-            prompts++;
-            return { approved: true };
-          },
-        },
-      );
-      assert.ok(attack1.error, 'F1 XPI attack with unexecuted order branch MUST be refused');
-      assert.match(attack1.error.message, /outputs pay a third party 950000 XPI atoms/i);
-      assert.equal(prompts, 0, 'Refused F1 XPI attack must never sign or silently auto-approve');
-
       // F1 attack 2: disjunctive escape path [[0], [1]]
-      const attack2 = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'f1-xpi-disjunctive',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: {
-            kind: 'contractCall',
-            artifact: orderArt,
-            method: 'cancel',
-            args: { maker_sig: null },
-            contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
-            outputs: [{ value: '950000', branches: [ctx.attackerRoot, orderRoot], paths: [[0], [1]] }],
-          },
+      await assertAsksAndNamesOthers(mods, {
+        label: 'F1 disjunctive escape path', ctx, originSigner, allowedBranchRoots: [orderRoot], xpi: 950_000n,
+        intent: {
+          kind: 'contractCall',
+          artifact: orderArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
+          outputs: [{ value: '950000', branches: [ctx.attackerRoot, orderRoot], paths: [[0], [1]] }],
         },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          allowanceStore,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => ({ approved: true }),
-        },
-      );
-      assert.ok(attack2.error, 'F1 XPI disjunctive escape path MUST be refused');
-      assert.match(attack2.error.message, /outputs pay a third party 950000 XPI atoms/i);
+      });
 
       // Control: honest cancel returning funds to maker's own HolderWallet payoutRoot succeeds
       const honest = await handleFulfillIntentRequest(
@@ -405,98 +425,56 @@ contract StandardTransferRules {
       });
 
       // F1 token attack: [rulesRoot, attackerRoot, orderRoot] with paths [[0, 1]]
-      const tokenAttack1 = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'f1-token-unexecuted',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: {
-            kind: 'contractCall',
-            artifact: orderArt,
-            method: 'cancel',
-            args: { maker_sig: null },
-            contractInputs: [
-              {
-                prevTxid: coinRpcTxid,
-                prevIndex: 0,
-                spend: {
-                  path: [0, 1],
-                  witnesses: [
-                    { artifact: stdRulesArt, method: 'transfer', args: {} },
-                    { artifact: orderArt, method: 'cancel', args: { maker_sig: null } },
-                  ],
-                },
+      await assertAsksAndNamesOthers(mods, {
+        label: 'F1 token, unexecuted order branch', ctx, originSigner, token: tokenId, atoms: 500_000n,
+        allowedBranchRoots: [orderRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
+        intent: {
+          kind: 'contractCall',
+          artifact: orderArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs: [
+            {
+              prevTxid: coinRpcTxid,
+              prevIndex: 0,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRulesArt, method: 'transfer', args: {} },
+                  { artifact: orderArt, method: 'cancel', args: { maker_sig: null } },
+                ],
               },
-            ],
-            outputs: [
-              {
-                value: '500000',
-                asset: tokenCaip19,
-                branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, ctx.attackerRoot, orderRoot],
-                paths: [[0, 1]],
-              },
-            ],
-          },
+            },
+          ],
+          outputs: [{ value: '500000', asset: tokenCaip19, branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, ctx.attackerRoot, orderRoot], paths: [[0, 1]] }],
         },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => ({ approved: true }),
-        },
-      );
-      assert.ok(tokenAttack1.error, 'F1 ruled token cancel paying attacker MUST be refused');
-      assert.match(tokenAttack1.error.message, /outputs pay a third party 500000 token atoms/i);
+      });
 
       // F1 token attack 2: [rulesRoot, attackerRoot] with paths [[0, 1]] (rulesRoot alone is NOT a continuation!)
-      const tokenAttack2 = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'f1-token-rules-only',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: {
-            kind: 'contractCall',
-            artifact: orderArt,
-            method: 'cancel',
-            args: { maker_sig: null },
-            contractInputs: [
-              {
-                prevTxid: coinRpcTxid,
-                prevIndex: 0,
-                spend: {
-                  path: [0, 1],
-                  witnesses: [
-                    { artifact: stdRulesArt, method: 'transfer', args: {} },
-                    { artifact: orderArt, method: 'cancel', args: { maker_sig: null } },
-                  ],
-                },
+      await assertAsksAndNamesOthers(mods, {
+        label: 'F1 token, rules branch only', ctx, originSigner, token: tokenId, atoms: 500_000n,
+        allowedBranchRoots: [orderRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
+        intent: {
+          kind: 'contractCall',
+          artifact: orderArt,
+          method: 'cancel',
+          args: { maker_sig: null },
+          contractInputs: [
+            {
+              prevTxid: coinRpcTxid,
+              prevIndex: 0,
+              spend: {
+                path: [0, 1],
+                witnesses: [
+                  { artifact: stdRulesArt, method: 'transfer', args: {} },
+                  { artifact: orderArt, method: 'cancel', args: { maker_sig: null } },
+                ],
               },
-            ],
-            outputs: [
-              {
-                value: '500000',
-                asset: tokenCaip19,
-                branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, ctx.attackerRoot],
-                paths: [[0, 1]],
-              },
-            ],
-          },
+            },
+          ],
+          outputs: [{ value: '500000', asset: tokenCaip19, branches: [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, ctx.attackerRoot], paths: [[0, 1]] }],
         },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => ({ approved: true }),
-        },
-      );
-      assert.ok(tokenAttack2.error, 'F1 ruled token cancel with only shared transferRulesRoot MUST be refused');
-      assert.match(tokenAttack2.error.message, /outputs pay a third party 500000 token atoms/i);
+      });
 
       // Control: honest token cancel paying [rulesRoot, payoutRoot] succeeds
       const tokenHonest = await handleFulfillIntentRequest(
@@ -711,7 +689,7 @@ test('T6: payment, burn, and wallet_getFundingOutpoint all return canonical node
   });
 });
 
-test('F5 regression: all order-cancel theft variants (A/A2/A3/B/B2/C/D/E/F) are refused interactively and under a 1-atom allowance', async () => {
+test('F5 regression: every order cancel that pays others (A/A2/A3/B/B2/C/D/E/F) asks, names the amount and is never silent; bad paths are refused', async () => {
   const DISGUISED_SRC = `pragma edition "2026.2";
 contract IndexedLimitOrder<maker: PublicKey> {
   function cancel(maker_sig: Signature) {
@@ -768,12 +746,10 @@ contract Grab<k: PublicKey> {
     const {
       compilerGenericMod: { compileContract },
       intentMod: { handleFulfillIntentRequest },
-      allowanceMod: { createSessionAllowanceStore },
     } = mods;
     const origin = 'https://padmaswap.example';
 
-    let seq = 0;
-    const assertVariantRefused = async (label, build, expectedErrorPattern) => {
+    const prepareVariant = async (build) => {
       const txOutputsByTxid = new Map();
       const ctx = await createFundedWallet(mods, { nativeCoins: [1_000_000n], seedByte: 23, txOutputsByTxid });
       await ctx.wallet.watchOriginIdentity(origin);
@@ -897,11 +873,25 @@ contract Grab<k: PublicKey> {
         ransom2TokenRpcTxid,
       });
 
-      // 1. Interactive mode MUST refuse (never sign with 0 shown loss)
-      const interactiveResp = await handleFulfillIntentRequest(
+      const allowedBranchRoots = [
+        orderRoot,
+        grabRoot,
+        disguisedArt.policy.root.toLowerCase(),
+        vaultArt.policy.root.toLowerCase(),
+        ransomArt.policy.root.toLowerCase(),
+        ransom2Art.policy.root.toLowerCase(),
+        rulesRoot,
+      ];
+      return { ctx, originSigner, intent, allowedBranchRoots };
+    };
+    const assertVariantAsks = async (label, build, toOthers) =>
+      assertAsksAndNamesOthers(mods, { label, ...(await prepareVariant(build)), ...toOthers });
+    const assertVariantRefused = async (label, build, expectedErrorPattern) => {
+      const { ctx, originSigner, intent } = await prepareVariant(build);
+      const resp = await handleFulfillIntentRequest(
         {
           protocol: BROWSER_CONNECT_PROTOCOL,
-          id: `f5-interactive-${++seq}`,
+          id: 'f5-refused',
           method: 'wallet_fulfillIntent',
           caip2: LOTUS_REGTEST_CAIP2,
           broadcast: false,
@@ -912,62 +902,10 @@ contract Grab<k: PublicKey> {
           expectedCaip2: LOTUS_REGTEST_CAIP2,
           getWallet: async () => ctx.wallet,
           getOriginSigner: async () => originSigner,
-          approve: async () => ({ approved: true }),
+          approve: async () => assert.fail(`[${label}] must be refused before the approval screen`),
         },
       );
-      assert.ok(
-        interactiveResp.error,
-        `[${label}] interactive MUST be refused, got result=${JSON.stringify(interactiveResp.result)}`,
-      );
-      assert.match(interactiveResp.error.message, expectedErrorPattern, `[${label}] error message`);
-
-      // 2. Under a 1-atom session allowance MUST NOT auto-approve silently (0 prompts, refused)
-      const allowanceStore = createSessionAllowanceStore();
-      allowanceStore.grantAllowance(origin, {
-        caip2: LOTUS_REGTEST_CAIP2,
-        maxPerTxAtoms: 1n,
-        maxTotalAtoms: 1n,
-        ttlMs: 60_000,
-        allowedKinds: ['contractCall'],
-        allowedBranchRoots: [
-          orderRoot,
-          grabRoot,
-          disguisedArt.policy.root.toLowerCase(),
-          vaultArt.policy.root.toLowerCase(),
-          ransomArt.policy.root.toLowerCase(),
-          ransom2Art.policy.root.toLowerCase(),
-          rulesRoot,
-        ],
-      });
-      let allowancePrompts = 0;
-      const allowanceResp = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: `f5-allowance-${++seq}`,
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent,
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          allowanceStore,
-          approve: async () => {
-            allowancePrompts++;
-            return { approved: false };
-          },
-        },
-      );
-      assert.ok(
-        allowanceResp.error,
-        `[${label}] under 1-atom allowance MUST be refused, got result=${JSON.stringify(allowanceResp.result)}`,
-      );
-      assert.equal(allowancePrompts, 0, `[${label}] refused before approval sheet`);
-
-      idSecret.fill(0);
+      assert.match(resp.error?.message ?? '', expectedErrorPattern, `[${label}] error message`);
     };
 
     const cancelSpend = (orderArt) => ({
@@ -975,7 +913,7 @@ contract Grab<k: PublicKey> {
       witnesses: [{ artifact: orderArt, method: 'cancel', args: { maker_sig: null } }],
     });
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'A: top-level artifact = attacker Grab (never spent); output [grab] [[0]]',
       ({ orderArt, grabArt, grabRoot, coinRpcTxid }) => ({
         kind: 'contractCall',
@@ -985,10 +923,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0, spend: cancelSpend(orderArt) }],
         outputs: [{ value: '950000', branches: [grabRoot], paths: [[0]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'A2: top-level artifact disguised as IndexedLimitOrder.cancel (attacker key)',
       ({ orderArt, disguisedArt, coinRpcTxid }) => ({
         kind: 'contractCall',
@@ -998,10 +936,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0, spend: cancelSpend(orderArt) }],
         outputs: [{ value: '950000', branches: [disguisedArt.policy.root], paths: [[0]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'A3: token sell order (500000 token atoms) cancelled to [grab]',
       ({ orderArt, grabArt, grabRoot, tokenRpcTxid }) => ({
         kind: 'contractCall',
@@ -1011,10 +949,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: tokenRpcTxid, prevIndex: 0, spend: cancelSpend(orderArt) }],
         outputs: [{ value: '500000', tokenId: 'ab'.repeat(32), branches: [grabRoot], paths: [[0]] }],
       }),
-      /outputs pay a third party 500000 token atoms/i,
+      { token: 'ab'.repeat(32), atoms: 500000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'B: bait coin [grab, bait] spent on path [1]; unexecuted grab must NOT enter spent roots',
       ({ orderArt, grabRoot, coinRpcTxid, baitRpcTxid, baitArt }) => ({
         kind: 'contractCall',
@@ -1031,10 +969,10 @@ contract Grab<k: PublicKey> {
         ],
         outputs: [{ value: '950000', branches: [grabRoot], paths: [[0]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'B2: attacker Vault coin (1000 atoms) spent via poke; 950000 output to [vault] exceeds Vault input',
       ({ orderArt, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1051,10 +989,10 @@ contract Grab<k: PublicKey> {
         ],
         outputs: [{ value: '950000', branches: [vaultArt.policy.root], paths: [[0]] }],
       }),
-      /outputs pay a third party 949000 XPI atoms/i,
+      { xpi: 949000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'C: conjunction [attacker, order] paths [[0,1]] locks user funds behind attacker co-signature',
       ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
         kind: 'contractCall',
@@ -1064,10 +1002,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
         outputs: [{ value: '950000', branches: [attackerRoot, orderRoot], paths: [[0, 1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'D: swapped order [order, attacker] paths [[1]]',
       ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
         kind: 'contractCall',
@@ -1077,10 +1015,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
         outputs: [{ value: '950000', branches: [orderRoot, attackerRoot], paths: [[1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'E: extra escape path [order, attacker] paths [[0],[1]]',
       ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
         kind: 'contractCall',
@@ -1090,10 +1028,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
         outputs: [{ value: '950000', branches: [orderRoot, attackerRoot], paths: [[0], [1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'F: uppercase order root in output, attacker path [[0]]',
       ({ orderArt, orderRoot, attackerRoot, coinRpcTxid }) => ({
         kind: 'contractCall',
@@ -1103,7 +1041,7 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }],
         outputs: [{ value: '950000', branches: [attackerRoot, orderRoot.toUpperCase()], paths: [[0]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
     // ---- A1: Variant H / H2 / H3 / H-token / H5 & fixattack shapes (IX1, IX2, IX4, IX5) ----
@@ -1113,7 +1051,7 @@ contract Grab<k: PublicKey> {
       spend: { path: [0], witnesses: [{ artifact: vaultArt, method: 'poke', args: { x: 7n } }] },
     });
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H: Vault coin (1000) spent via poke; order 950000 to [order, vault] [[0],[1]]',
       ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1123,10 +1061,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [orderRoot, vaultArt.policy.root], paths: [[0], [1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H2: swapped branches [vault, order] [[0],[1]]',
       ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1136,10 +1074,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [vaultArt.policy.root, orderRoot], paths: [[0], [1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H-token: token order 500000 cancelled + Vault poke; token out [order, vault] [[0],[1]]',
       ({ orderArt, orderRoot, tokenRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1159,10 +1097,10 @@ contract Grab<k: PublicKey> {
           },
         ],
       }),
-      /outputs pay a third party 500000 token atoms/i,
+      { token: 'ab'.repeat(32), atoms: 500000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H5: split [vault][[0]] 1000 + [order, vault][[0],[1]] 949000',
       ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1175,10 +1113,10 @@ contract Grab<k: PublicKey> {
           { value: '949000', branches: [orderRoot, vaultArt.policy.root], paths: [[0], [1]] },
         ],
       }),
-      /outputs pay a third party 949000 XPI atoms/i,
+      { xpi: 949000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'IX1: [vault, order] paths [[0],[0,1]] (vault on every path, backed only by vault 1000)',
       ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1188,10 +1126,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [vaultArt.policy.root, orderRoot], paths: [[0], [0, 1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'IX2: [order, vault] paths [[0,1],[1]] (vault-only escape path, backed only by vault 1000)',
       ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1201,7 +1139,7 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [orderRoot, vaultArt.policy.root], paths: [[0, 1], [1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
     await assertVariantRefused(
@@ -1214,7 +1152,7 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [orderRoot, vaultArt.policy.root], paths: [[0, 0], [1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms|path index|strictly increasing|duplicate/i,
+      /path index|strictly increasing|duplicate/i,
     );
 
     await assertVariantRefused(
@@ -1227,11 +1165,11 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [orderRoot, vaultArt.policy.root], paths: [[], [1]] }],
       }),
-      /non-empty|path|third party/i,
+      /non-empty|path/i,
     );
 
     // ---- A1 Variant H-Ransom & IX3: newly introduced conjunction locks victim funds ----
-    await assertVariantRefused(
+    await assertVariantAsks(
       'IX3: conjunction [order, vault] [[0,1]] adds vault root not on order input (ransom-lock)',
       ({ orderArt, orderRoot, coinRpcTxid, vaultArt, vaultRpcTxid }) => ({
         kind: 'contractCall',
@@ -1241,10 +1179,10 @@ contract Grab<k: PublicKey> {
         contractInputs: [{ prevTxid: coinRpcTxid, prevIndex: 0 }, vaultIn(vaultArt, vaultRpcTxid)],
         outputs: [{ value: '950000', branches: [orderRoot, vaultArt.policy.root], paths: [[0, 1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H-Ransom-XPI: 1-atom RansomLock(seed_spend) + order 1M -> [order, ransom] [[0,1]] 950k',
       ({ orderArt, orderRoot, coinRpcTxid, ransomArt, ransomRpcTxid }) => ({
         kind: 'contractCall',
@@ -1264,10 +1202,10 @@ contract Grab<k: PublicKey> {
         ],
         outputs: [{ value: '950000', branches: [orderRoot, ransomArt.policy.root], paths: [[0, 1]] }],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H-Ransom-token: 1-atom RansomLock token + ruled order 500k -> [rules, order, ransom] [[0,1,2]] 500k',
       ({
         orderArt,
@@ -1315,11 +1253,11 @@ contract Grab<k: PublicKey> {
           },
         ],
       }),
-      /outputs pay a third party 500000 token atoms/i,
+      { token: 'cd'.repeat(32), atoms: 500000n },
     );
 
     // ---- A1-Union: Variant H-Ransom-Disjunction (Split-Ransom) ----
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H-Ransom-Disjunction-XPI: 1M order + 1-atom ransom1 + 1-atom ransom2 -> [order, ransom1, ransom2] [[0,1],[0,2]] 950k',
       ({ orderArt, orderRoot, coinRpcTxid, ransomArt, ransom2Art, ransomRpcTxid, ransom2RpcTxid }) => ({
         kind: 'contractCall',
@@ -1356,10 +1294,10 @@ contract Grab<k: PublicKey> {
           },
         ],
       }),
-      /outputs pay a third party 950000 XPI atoms/i,
+      { xpi: 950000n },
     );
 
-    await assertVariantRefused(
+    await assertVariantAsks(
       'H-Ransom-Disjunction-token: 500k [rules, order] + 1-atom ransom1 + 1-atom ransom2 -> [rules, order, ransom1, ransom2] [[0,1,2],[0,1,3]] 500k',
       ({
         orderArt,
@@ -1423,7 +1361,7 @@ contract Grab<k: PublicKey> {
           },
         ],
       }),
-      /outputs pay a third party 500000 token atoms/i,
+      { token: 'cd'.repeat(32), atoms: 500000n },
     );
   });
 });
@@ -1526,7 +1464,6 @@ test('B9: page-supplied [bait, vault] token input cannot poison tokenRulesByToke
   await withViteModules(async (mods) => {
     const {
       compilerGenericMod: { compileContract },
-      intentMod: { handleFulfillIntentRequest },
     } = mods;
     const origin = 'https://padmaswap.example';
     const txOutputsByTxid = new Map();
@@ -1581,69 +1518,51 @@ test('B9: page-supplied [bait, vault] token input cannot poison tokenRulesByToke
       pubkey: idPub,
       sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)),
     };
-    const resp = await handleFulfillIntentRequest(
-      {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        id: 'b9-token-rules-poison',
-        method: 'wallet_fulfillIntent',
-        caip2: LOTUS_REGTEST_CAIP2,
-        broadcast: false,
-        intent: {
-          kind: 'contractCall',
-          artifact: orderArt,
-          method: 'cancel',
-          args: { maker_sig: null },
-          contractInputs: [
-            {
-              prevTxid: tokenOrderRpcTxid,
-              prevIndex: 0,
-              spend: { path: [0], witnesses: [{ artifact: orderArt, method: 'cancel', args: { maker_sig: null } }] },
+    await assertAsksAndNamesOthers(mods, {
+      label: 'B9', ctx, originSigner, token: tid, atoms: 499_000n,
+      allowedBranchRoots: [orderArt.policy.root, baitArt.policy.root, bait2Art.policy.root],
+      intent: {
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [
+          {
+            prevTxid: tokenOrderRpcTxid,
+            prevIndex: 0,
+            spend: { path: [0], witnesses: [{ artifact: orderArt, method: 'cancel', args: { maker_sig: null } }] },
+          },
+          {
+            prevTxid: baitTokenRpcTxid,
+            prevIndex: 0,
+            spend: {
+              path: [0, 1],
+              witnesses: [
+                { artifact: baitArt, method: 'poke', args: { x: 7n } },
+                { artifact: bait2Art, method: 'poke', args: { x: 8n } },
+              ],
             },
-            {
-              prevTxid: baitTokenRpcTxid,
-              prevIndex: 0,
-              spend: {
-                path: [0, 1],
-                witnesses: [
-                  { artifact: baitArt, method: 'poke', args: { x: 7n } },
-                  { artifact: bait2Art, method: 'poke', args: { x: 8n } },
-                ],
-              },
-            },
-          ],
-          outputs: [
-            {
-              value: '500000',
-              tokenId: tid,
-              branches: [baitArt.policy.root, ctx.firstRoot],
-              paths: [[0, 1]],
-            },
-          ],
-        },
+          },
+        ],
+        outputs: [
+          {
+            value: '500000',
+            tokenId: tid,
+            branches: [baitArt.policy.root, ctx.firstRoot],
+            paths: [[0, 1]],
+          },
+        ],
       },
-      { verifiedOrigin: origin },
-      {
-        expectedCaip2: LOTUS_REGTEST_CAIP2,
-        getWallet: async () => ctx.wallet,
-        getOriginSigner: async () => originSigner,
-        approve: async () => ({ approved: true }),
-      },
-    );
-    assert.ok(
-      resp.error,
-      `B9: [bait, userRoot] token output MUST NOT be treated as wallet-owned via injected [bait, bait2] input; got ${JSON.stringify(resp.result)}`,
-    );
-    assert.match(resp.error.message, /outputs pay a third party 499000 token atoms/i);
+    });
     idSecret.fill(0);
   });
 });
 
-test('A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party; mixed signed+unsigned attack is refused', async () => {
+test('A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party; a mixed signed+unsigned call asks and names the amount', async () => {
   await withViteModules(async (mods) => {
     const {
       compilerGenericMod: { compileContract },
       intentMod: { handleFulfillIntentRequest },
-      allowanceMod: { createSessionAllowanceStore },
     } = mods;
     const origin = 'https://padmaswap.example';
 
@@ -1833,65 +1752,37 @@ contract StandardTransferRules {
       { outIdx: 0, value: 1_000_000n, branches: [vaultRoot], paths: [[0]], spent: false },
     ]);
     const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
-    const allowanceStore = createSessionAllowanceStore();
-    allowanceStore.grantAllowance(origin, {
-      caip2: LOTUS_REGTEST_CAIP2,
-      maxPerTxAtoms: 1n,
-      maxTotalAtoms: 1n,
-      ttlMs: 60_000,
-      allowedKinds: ['contractCall'],
+    await assertAsksAndNamesOthers(mods, {
+      label: 'A2.1 double count', ctx: victimCtx, originSigner, xpi: 950_000n,
       allowedBranchRoots: [orderRoot, vaultRoot],
+      intent: {
+        kind: 'contractCall',
+        artifact: orderArt,
+        method: 'cancel',
+        args: { maker_sig: null },
+        contractInputs: [
+          { prevTxid: orderRpcTxid, prevIndex: 0 },
+          {
+            prevTxid: vaultRpcTxid,
+            prevIndex: 0,
+            spend: { path: [0], witnesses: [{ artifact: vaultArt, method: 'poke', args: { x: 7n } }] },
+          },
+        ],
+        outputs: [
+          { value: '1000000', branches: [vaultRoot], paths: [[0]] },
+          { value: '950000', branches: [victimCtx.attackerRoot], paths: [[0]] },
+        ],
+      },
     });
-    const doubleCountResp = await handleFulfillIntentRequest(
-      {
-        protocol: BROWSER_CONNECT_PROTOCOL,
-        id: 'a21-double-count-attack',
-        method: 'wallet_fulfillIntent',
-        caip2: LOTUS_REGTEST_CAIP2,
-        broadcast: false,
-        intent: {
-          kind: 'contractCall',
-          artifact: orderArt,
-          method: 'cancel',
-          args: { maker_sig: null },
-          contractInputs: [
-            { prevTxid: orderRpcTxid, prevIndex: 0 },
-            {
-              prevTxid: vaultRpcTxid,
-              prevIndex: 0,
-              spend: { path: [0], witnesses: [{ artifact: vaultArt, method: 'poke', args: { x: 7n } }] },
-            },
-          ],
-          outputs: [
-            { value: '1000000', branches: [vaultRoot], paths: [[0]] },
-            { value: '950000', branches: [victimCtx.attackerRoot], paths: [[0]] },
-          ],
-        },
-      },
-      { verifiedOrigin: origin },
-      {
-        expectedCaip2: LOTUS_REGTEST_CAIP2,
-        getWallet: async () => victimCtx.wallet,
-        getOriginSigner: async () => originSigner,
-        allowanceStore,
-        approve: async () => ({ approved: true }),
-      },
-    );
-    assert.ok(
-      doubleCountResp.error,
-      `Mixed signed order + unsigned vault continuation double-count attack MUST be refused, got ${JSON.stringify(doubleCountResp.result)}`,
-    );
-    assert.match(doubleCountResp.error.message, /outputs pay a third party 950000 XPI atoms/i);
     idSecret.fill(0);
   });
 });
 
-test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT is refused (allowance & interactive), while ruled-token continuation still succeeds', async () => {
+test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT asks and names the amount, while ruled-token continuation still succeeds', async () => {
   await withViteModules(async (mods) => {
     const {
       compilerGenericMod: { compileContract },
       intentMod: { handleFulfillIntentRequest },
-      allowanceMod: { createSessionAllowanceStore },
     } = mods;
     const origin = 'https://padmaswap.example';
 
@@ -1927,17 +1818,6 @@ test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER
       ]);
       const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
 
-      const allowanceStore = createSessionAllowanceStore();
-      allowanceStore.grantAllowance(origin, {
-        caip2: LOTUS_REGTEST_CAIP2,
-        allowedKinds: ['contractCall'],
-        allowedContractRoots: [orderRoot],
-        allowedMethods: ['cancel'],
-        maxPerTxAtoms: 1n,
-        maxTotalAtoms: 1n,
-        ttlMs: 60_000,
-      });
-
       const v5bIntent = {
         kind: 'contractCall',
         artifact: orderArt,
@@ -1953,66 +1833,13 @@ test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER
         ],
       };
 
-      let allowancePrompts = 0;
-      const allowanceAttack = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'v5b-xpi-rules-taint-allowance',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: v5bIntent,
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          allowanceStore,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => {
-            allowancePrompts++;
-            return { approved: true };
-          },
-        },
-      );
-      assert.ok(
-        allowanceAttack.error,
-        `V5b native XPI UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT taint MUST be refused under allowance, got ${JSON.stringify(allowanceAttack.result)}`,
-      );
-      assert.match(allowanceAttack.error.message, /outputs pay a third party 990000 XPI atoms/i);
-      assert.equal(allowancePrompts, 0, 'Refused V5b allowance attack must never prompt or sign');
-
-      let interactivePrompts = 0;
-      const interactiveAttack = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'v5b-xpi-rules-taint-interactive',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: v5bIntent,
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => {
-            interactivePrompts++;
-            return { approved: true };
-          },
-        },
-      );
-      assert.ok(
-        interactiveAttack.error,
-        `V5b native XPI UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT taint MUST be refused interactively, got ${JSON.stringify(interactiveAttack.result)}`,
-      );
-      assert.match(interactiveAttack.error.message, /outputs pay a third party 990000 XPI atoms/i);
-      assert.equal(interactivePrompts, 0, 'Refused V5b interactive attack must never prompt');
+      await assertAsksAndNamesOthers(mods, {
+        label: 'V5b XPI', ctx, originSigner, intent: v5bIntent, allowedBranchRoots: [orderRoot], xpi: 990_000n,
+      });
       idSecret.fill(0);
     }
 
-    // --- 1b. Unruled token + [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot] [[0,1]] MUST be refused ---
+    // --- 1b. Unruled token + [UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT, orderRoot] [[0,1]] asks the user ---
     {
       const txOutputsByTxid = new Map();
       const ctx = await createFundedWallet(mods, {
@@ -2052,16 +1879,6 @@ test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER
         },
       ]);
       const originSigner = { pubkey: idPub, sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)) };
-      const allowanceStore = createSessionAllowanceStore();
-      allowanceStore.grantAllowance(origin, {
-        caip2: LOTUS_REGTEST_CAIP2,
-        maxPerTxAtoms: 1n,
-        maxTotalAtoms: 1n,
-        ttlMs: 60_000,
-        allowedKinds: ['contractCall'],
-        allowedBranchRoots: [orderRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
-      });
-
       const v5bUnruledIntent = {
         kind: 'contractCall',
         artifact: orderArt,
@@ -2087,68 +1904,16 @@ test('V5b regression: native XPI output tainted with UNIVERSAL_STANDARD_TRANSFER
         ],
       };
 
-      let allowancePrompts = 0;
-      const allowanceAttack = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'v5b-unruled-token-rules-taint-allowance',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: v5bUnruledIntent,
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          allowanceStore,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => {
-            allowancePrompts++;
-            return { approved: true };
-          },
-        },
-      );
-      assert.ok(
-        allowanceAttack.error,
-        `V5b unruled token UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT taint MUST be refused under allowance, got ${JSON.stringify(allowanceAttack.result)}`,
-      );
-      assert.match(allowanceAttack.error.message, /outputs pay a third party 500000 token atoms/i);
-      assert.equal(allowancePrompts, 0, 'Refused V5b unruled token allowance attack must never prompt or sign');
-
-      let interactivePrompts = 0;
-      const interactiveAttack = await handleFulfillIntentRequest(
-        {
-          protocol: BROWSER_CONNECT_PROTOCOL,
-          id: 'v5b-unruled-token-rules-taint-interactive',
-          method: 'wallet_fulfillIntent',
-          caip2: LOTUS_REGTEST_CAIP2,
-          broadcast: false,
-          intent: v5bUnruledIntent,
-        },
-        { verifiedOrigin: origin },
-        {
-          expectedCaip2: LOTUS_REGTEST_CAIP2,
-          getWallet: async () => ctx.wallet,
-          getOriginSigner: async () => originSigner,
-          approve: async () => {
-            interactivePrompts++;
-            return { approved: true };
-          },
-        },
-      );
-      assert.ok(
-        interactiveAttack.error,
-        `V5b unruled token UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT taint MUST be refused interactively, got ${JSON.stringify(interactiveAttack.result)}`,
-      );
-      assert.match(interactiveAttack.error.message, /outputs pay a third party 500000 token atoms/i);
-      assert.equal(interactivePrompts, 0, 'Refused V5b unruled token interactive attack must never prompt');
+      await assertAsksAndNamesOthers(mods, {
+        label: 'V5b token without rules', ctx, originSigner, intent: v5bUnruledIntent, token: unruledTokenId, atoms: 500_000n,
+        allowedBranchRoots: [orderRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
+      });
       idSecret.fill(0);
     }
 
-    // --- 1c. Bypass 1: 1-atom ruled poison input + 500k unruled order -> [R, orderRoot] MUST be refused ---
-    // --- 1d. Bypass 2: 500k unruled order -> [R, payoutRoot] MUST be refused ---
-    // --- 1e. Bypass 2b: 1-atom ruled poison input + 500k unruled order -> [R, payoutRoot] MUST be refused ---
+    // --- 1c. Bypass 1: 1-atom ruled poison input + 500k unruled order -> [R, orderRoot] asks the user ---
+    // --- 1d. Bypass 2: 500k unruled order -> [R, payoutRoot] asks the user ---
+    // --- 1e. Bypass 2b: 1-atom ruled poison input + 500k unruled order -> [R, payoutRoot] asks the user ---
     {
       const stdRulesSource = `pragma edition "2026.2";
 pragma optimizer "v1";
@@ -2283,16 +2048,6 @@ contract PoisonVault {
           pubkey: idPub,
           sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)),
         };
-        const allowanceStore = createSessionAllowanceStore();
-        allowanceStore.grantAllowance(origin, {
-          caip2: LOTUS_REGTEST_CAIP2,
-          maxPerTxAtoms: 1n,
-          maxTotalAtoms: 1n,
-          ttlMs: 60_000,
-          allowedKinds: ['contractCall'],
-          allowedBranchRoots: [orderRoot, vaultRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
-        });
-
         const contractInputs = [
           {
             prevTxid: coinRpcTxid,
@@ -2326,62 +2081,10 @@ contract PoisonVault {
           outputs: tc.makeOutputs({ unruledTokenCaip19, orderRoot, payoutRoot }),
         };
 
-        let allowancePrompts = 0;
-        const allowanceAttack = await handleFulfillIntentRequest(
-          {
-            protocol: BROWSER_CONNECT_PROTOCOL,
-            id: `${tc.id}-allowance`,
-            method: 'wallet_fulfillIntent',
-            caip2: LOTUS_REGTEST_CAIP2,
-            broadcast: false,
-            intent,
-          },
-          { verifiedOrigin: origin },
-          {
-            expectedCaip2: LOTUS_REGTEST_CAIP2,
-            allowanceStore,
-            getWallet: async () => ctx.wallet,
-            getOriginSigner: async () => originSigner,
-            approve: async () => {
-              allowancePrompts++;
-              return { approved: true };
-            },
-          },
-        );
-        assert.ok(
-          allowanceAttack.error,
-          `${tc.label} MUST be refused under allowance, got ${JSON.stringify(allowanceAttack.result)}`,
-        );
-        assert.match(allowanceAttack.error.message, /outputs pay a third party 500000 token atoms/i);
-        assert.equal(allowancePrompts, 0, `${tc.label} allowance must never prompt`);
-
-        let interactivePrompts = 0;
-        const interactiveAttack = await handleFulfillIntentRequest(
-          {
-            protocol: BROWSER_CONNECT_PROTOCOL,
-            id: `${tc.id}-interactive`,
-            method: 'wallet_fulfillIntent',
-            caip2: LOTUS_REGTEST_CAIP2,
-            broadcast: false,
-            intent,
-          },
-          { verifiedOrigin: origin },
-          {
-            expectedCaip2: LOTUS_REGTEST_CAIP2,
-            getWallet: async () => ctx.wallet,
-            getOriginSigner: async () => originSigner,
-            approve: async () => {
-              interactivePrompts++;
-              return { approved: true };
-            },
-          },
-        );
-        assert.ok(
-          interactiveAttack.error,
-          `${tc.label} MUST be refused interactively, got ${JSON.stringify(interactiveAttack.result)}`,
-        );
-        assert.match(interactiveAttack.error.message, /outputs pay a third party 500000 token atoms/i);
-        assert.equal(interactivePrompts, 0, `${tc.label} interactive must never prompt`);
+        await assertAsksAndNamesOthers(mods, {
+          label: tc.label, ctx, originSigner, intent, token: unruledTokenId, atoms: 500_000n,
+          allowedBranchRoots: [orderRoot, vaultRoot, UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT],
+        });
         idSecret.fill(0);
       }
     }

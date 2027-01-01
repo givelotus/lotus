@@ -486,7 +486,8 @@ void main() {
         approveContractCall: (s, summary) async {
           approverCalls++;
           shown = summary;
-          return true;
+          // Asked in spite of an allowance: the user declines.
+          return !allowance;
         },
       );
 
@@ -1483,67 +1484,59 @@ void main() {
       );
     }
 
-    for (final variant in const [
-      'R5',
-      'A',
-      'A-token',
-      'B',
-      'B2',
-      'C',
-      'D',
-      'H',
-      'H2',
-      'H-token',
-      'H5',
-      'IX1',
-      'IX2',
-      'H-Ransom-XPI',
-      'H-Ransom-token',
-      'H-Ransom-Disjunction-XPI',
-      'H-Ransom-Disjunction-token',
-      'V5b-native-xpi-rules-taint',
-      'V5b-unruled-token-rules-taint',
-      'V5b-unruled-poison-continuation',
-      'V5b-unruled-wallet-payout-taint',
-      'V5b-unruled-poison-wallet-payout-taint',
-    ]) {
+    const xpi95 = ['0.95 XPI'];
+    final tokens = '500,000 units of ${'ab' * 5}…${'ab' * 4}';
+    for (final MapEntry(key: variant, value: toOthers) in {
+      'R5': xpi95,
+      'A': xpi95,
+      'A-token': ['0.05 XPI', tokens],
+      'B': xpi95,
+      'B2': ['0.949 XPI'],
+      'C': xpi95,
+      'D': xpi95,
+      'H': xpi95,
+      'H2': xpi95,
+      'H-token': [tokens],
+      'H5': ['0.949 XPI'],
+      'IX1': xpi95,
+      'IX2': xpi95,
+      'H-Ransom-XPI': xpi95,
+      'H-Ransom-token': [tokens],
+      'H-Ransom-Disjunction-XPI': xpi95,
+      'H-Ransom-Disjunction-token': [tokens],
+      'V5b-native-xpi-rules-taint': ['0.99 XPI'],
+      'V5b-unruled-token-rules-taint': [tokens],
+      'V5b-unruled-poison-continuation': [tokens],
+      'V5b-unruled-wallet-payout-taint': [tokens],
+      'V5b-unruled-poison-wallet-payout-taint': [tokens],
+    }.entries) {
       test(
-        'refuses variant $variant under 1-atom allowance and interactively with 0 broadcasts',
+        'variant $variant asks, names what others get, and sends nothing when declined',
         () async {
-          final allowanceRun = await runVariant(
-            variant: variant,
-            allowance: true,
-          );
-          expect(
-            allowanceRun.outcome.isOk,
-            isFalse,
-            reason: '$variant allowance must refuse',
-          );
-          expect(
-            allowanceRun.outcome.errorMessage,
-            contains('third party'),
-            reason: '$variant allowance must cite third-party outflow',
-          );
-          expect(allowanceRun.approverCalls, equals(0));
-          expect(allowanceRun.wire, isNull);
+          final declined = await runVariant(variant: variant, allowance: true);
+          expect(declined.approverCalls, equals(1));
+          expect(declined.outcome.errorDataCode, equals('USER_REJECTED'));
+          expect(declined.wire, isNull);
 
-          final interactiveRun = await runVariant(
-            variant: variant,
-            allowance: false,
-          );
+          final approved = await runVariant(variant: variant, allowance: false);
+          expect(approved.approverCalls, equals(1));
           expect(
-            interactiveRun.outcome.isOk,
-            isFalse,
-            reason:
-                '$variant interactive must refuse hidden third-party outflow',
+            approved.outcome.isOk,
+            isTrue,
+            reason: approved.outcome.errorMessage,
           );
-          expect(
-            interactiveRun.outcome.errorMessage,
-            contains('third party'),
-            reason: '$variant interactive must cite third-party outflow',
-          );
-          expect(interactiveRun.approverCalls, equals(0));
-          expect(interactiveRun.wire, isNull);
+          expect(approved.wire, isNotNull);
+
+          for (final run in [declined, approved]) {
+            expect(
+              [
+                for (final t in run.shown!.terms)
+                  if (t.label == 'Goes to someone else or to another contract')
+                    t.value,
+              ],
+              equals(toOthers),
+            );
+          }
         },
       );
     }
@@ -1604,7 +1597,7 @@ void main() {
     );
 
     test(
-      'A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party; mixed signed+unsigned attack is refused',
+      'A2.1: permissionless settle (2 unsigned contract inputs) succeeds for winner, seller, and third party',
       () async {
         final settleJson = _buildPokeContractArtifactJson(
           contractName: 'NftAuctionSettleMock',
@@ -2073,7 +2066,7 @@ void main() {
     );
 
     test(
-      'A1 regtest: real lotusd v20.0.0 refuses Variant H under 1-atom allowance and mines honest cancel',
+      'A1 regtest: real lotusd v20.0.0: Variant H asks in spite of a 1-atom allowance, and the honest cancel is mined without a question',
       () async {
         final lotusdPath = await regtestLotusd();
         final datadir = Directory.systemTemp.createTempSync('lotus-a1-mobile-');
@@ -2216,6 +2209,7 @@ void main() {
 
           // Wire RelayContractCallExecutor directly to real regtest lotusd.
           String? lastBroadcastRpcTxid;
+          final shown = <RelayContractCallSummary>[];
           final executor = RelayContractCallExecutor(
             getWallet: () => regWallet,
             feePolicy: FeePolicy(
@@ -2241,7 +2235,10 @@ void main() {
               lastBroadcastRpcTxid = rpcTxid;
               return rpcTxidToWireBytes(rpcTxid);
             },
-            approveContractCall: (s, summary) async => true,
+            approveContractCall: (s, summary) async {
+              shown.add(summary);
+              return false;
+            },
           );
 
           final relay = _InMemoryRelay();
@@ -2260,7 +2257,8 @@ void main() {
             allowanceConfig: RelayAllowanceConfig(maxTotalAtoms: BigInt.one),
           );
 
-          // 1. Variant H against the real mined order + real mined Bait MUST be refused!
+          // 1. Variant H against the real mined order + real mined Bait: the allowance does not
+          // cover it, the user sees the amount and declines.
           final variantHRes = await manager.handleIncomingRequest(
             established.session,
             {
@@ -2306,13 +2304,11 @@ void main() {
               },
             },
           );
+          expect(variantHRes.errorDataCode, 'USER_REJECTED');
           expect(
-            variantHRes.isOk,
-            isFalse,
-            reason:
-                'A1 Variant H MUST be refused on regtest (got broadcast txid=$lastBroadcastRpcTxid)',
+            shown.single.terms.map((t) => '${t.label}: ${t.value}'),
+            contains('Goes to someone else or to another contract: 0.95 XPI'),
           );
-          expect(variantHRes.errorMessage, contains('third party'));
           expect(lastBroadcastRpcTxid, isNull);
 
           // 2. Honest cancel returning 950,000 atoms to maker's own HolderWallet MUST mine!

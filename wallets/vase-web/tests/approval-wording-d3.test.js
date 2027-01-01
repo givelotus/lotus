@@ -3266,3 +3266,68 @@ contract Savings<owner: Bytes(32)> {
     assert.equal(misses.length, 0, misses.join('\n'));
   });
 });
+
+test('D3 others: a cancel and a draw that pay someone else name the amount, and it counts against a session budget', async () => {
+  await withViteModules(async (mods) => {
+    const { compileContract } = mods;
+    const ZERO = '00'.repeat(32);
+    const strangerPub = uint8ToHex(schnorr.getPublicKey(new Uint8Array(32).fill(9)));
+    const strangerRoot = uint8ToHex(lotusBranchLeaf(LOTUS_REGTEST, lotusHolderWalletProgram(hexToUint8(strangerPub))));
+    const txid = 'e7'.repeat(32);
+    const coins = new Map([[txid, []]]);
+    const { wallet, originSigner, originPubHex, originHolderRoot, firstRoot } = await createFundedWallet(mods, {
+      nativeCoins: [200_000_000n], txOutputsByTxid: coins,
+    });
+    const order = compileRealLimitOrder(compileContract, {
+      maker: originPubHex, makerPayout: originHolderRoot, quoteToken: 'ab'.repeat(32), quoteRules: ZERO, priceNum: 2n, priceDen: 1n, minFill: 1n,
+    });
+    const game = compileContract(`pragma edition "2026.2";
+contract Game<player: PublicKey> {
+  function agree(mine: Int, s: Signature) {
+    require(mine == 50000000);
+    require(checksig(s, player));
+  }
+}`, { contract: 'Game', bindings: { Game: { player: originPubHex } } });
+    const call = (artifact, method, args, mine, theirs) => {
+      coins.set(txid, [{ outIdx: 0, value: 100_000_000n, branches: [artifact.policy.root], paths: [[0]], spent: false }]);
+      const out = (value, root) => ({ value: String(value), branches: [root], paths: [[0]] });
+      return {
+        kind: 'contractCall', artifact, method, args, maxFeeAtoms: '900000',
+        contractInputs: [{ prevTxid: wireTxidToRpcHex(txid), prevIndex: 0, spend: { path: [0], witnesses: [{ artifact, method, args }] } }],
+        outputs: [out(mine, firstRoot), out(theirs, strangerRoot)],
+      };
+    };
+    const textOf = (html) => html.replace(/<[^>]+>/g, '\n').split('\n').map((s) => s.trim()).filter(Boolean).join(' | ');
+    const draw = () => call(game, 'agree', { mine: '50000000', s: null }, 50_000_000, 50_000_000);
+    for (const [makeIntent, heading, line] of [
+      [() => call(order, 'cancel', { maker_sig: null }, 5_000_000, 95_000_000), 'Cancel order and reclaim 5 XPI', '95 XPI'],
+      [draw, 'Receive 50 XPI from contract', '50 XPI'],
+    ]) {
+      const { heading: shownHeading, mainHtml } = await captureAndRenderApproval({ ...mods, wallet, originSigner, intent: makeIntent() });
+      assert.equal(shownHeading, heading);
+      assert.ok(textOf(mainHtml).includes(`Goes to someone else or to another contract | ${line}`), textOf(mainHtml));
+      const at = mainHtml.indexOf('Goes to someone else');
+      assert.doesNotMatch(mainHtml.slice(mainHtml.lastIndexOf('contract-term', at), at), /warning/, 'an ordinary payment is no alarm');
+    }
+
+    // The user's balance goes up by 50 XPI. The 50 XPI of the other player still count.
+    const origin = 'https://xpi.example';
+    const underBudget = async (maxTotalAtoms) => {
+      const allowanceStore = createSessionAllowanceStore({ storage: null });
+      allowanceStore.grantAllowance(origin, {
+        caip2: LOTUS_REGTEST_CAIP2, maxPerTxAtoms: maxTotalAtoms, maxTotalAtoms, allowedKinds: ['contractCall'],
+        allowedBranchRoots: [game.policy.root], allowedMethods: ['agree'], expiresAt: Date.now() + 3_600_000,
+      }, Date.now());
+      let asked = 0;
+      const res = await mods.intentMod.handleFulfillIntentRequest(
+        { protocol: BROWSER_CONNECT_PROTOCOL, id: 'd3-draw', method: 'wallet_fulfillIntent', caip2: LOTUS_REGTEST_CAIP2, broadcast: false, intent: draw() },
+        { verifiedOrigin: origin },
+        { expectedCaip2: LOTUS_REGTEST_CAIP2, allowanceStore, getWallet: async () => wallet, getOriginSigner: async () => originSigner, approve: async () => { asked += 1; return { approved: false }; } },
+      );
+      return { asked, code: res.error?.code };
+    };
+    assert.deepEqual(await underBudget('49999999'), { asked: 1, code: 'user_rejected' });
+    // The fee may count too, so the budget has room for it.
+    assert.deepEqual(await underBudget('51000000'), { asked: 0, code: undefined });
+  });
+});

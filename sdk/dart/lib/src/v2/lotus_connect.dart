@@ -2678,6 +2678,9 @@ List<ContractCallTerm> deriveContractCallTerms({
   required bool Function(String pubkeyHex) ownsPubKey,
   BigInt? thirdPartyNativeOutAtoms,
   List<({String tokenId, BigInt value})> thirdPartyTokensOut = const [],
+  // What the user's own balance changes by, to compare with what others get.
+  required BigInt xpiDeltaAtoms,
+  required BigInt feeAtoms,
   Map<String, VerifiedTokenMetadata> tokenMetadataById = const {},
   String? actionTitle,
 }) {
@@ -2846,10 +2849,19 @@ List<ContractCallTerm> deriveContractCallTerms({
     if (auction.methodName == 'bid') auctionEnd(auction.bindings);
   }
 
-  void addAmounts(String label, BigInt xpiAtoms, Map<String, BigInt> tokens) {
+  void addAmounts(
+    String label,
+    BigInt xpiAtoms,
+    Map<String, BigInt> tokens, {
+    bool warning = true,
+  }) {
     if (xpiAtoms > BigInt.zero) {
       terms.add(
-        ContractCallTerm(label, formatExactXpiCompact(xpiAtoms), warning: true),
+        ContractCallTerm(
+          label,
+          formatExactXpiCompact(xpiAtoms),
+          warning: warning,
+        ),
       );
     }
     for (final MapEntry(key: id, value: atoms) in tokens.entries) {
@@ -2865,7 +2877,7 @@ List<ContractCallTerm> deriveContractCallTerms({
         ContractCallTerm(
           label,
           amount.contains(shortId) ? amount : '$amount ($shortId)',
-          warning: true,
+          warning: warning,
         ),
       );
     }
@@ -2929,7 +2941,7 @@ List<ContractCallTerm> deriveContractCallTerms({
 
   // New tokens that are locked at once never show up in the user's balance. The phone takes no
   // mints beside a contract call and signs only the whole transaction, so it has no
-  // `mintedNotToUser`, `takenBesideMint` and `notFixedBySignature` of the TypeScript SDK.
+  // `mintedNotToUser` and `notFixedBySignature` of the TypeScript SDK.
   if (executedWitnesses.isEmpty) {
     final minted = sumTokens(lockedInContractTokens);
     for (final d in tokenDeltas) {
@@ -2945,14 +2957,25 @@ List<ContractCallTerm> deriveContractCallTerms({
     );
   }
 
-  // Nothing else says who gets the rest.
-  if (executedWitnesses.isEmpty || !isNamedTrade) {
-    addAmounts(
-      'Goes to someone else or to another contract',
-      thirdPartyNativeOutAtoms ?? BigInt.zero,
-      sumTokens(thirdPartyTokensOut),
-    );
+  // To pay someone else is ordinary, so this line is no warning. The title of a named trade says
+  // what the user pays, so there it stands only when others get more than that.
+  var xpiToOthers = thirdPartyNativeOutAtoms ?? BigInt.zero;
+  final tokensToOthers = sumTokens(thirdPartyTokensOut);
+  if (executedWitnesses.isNotEmpty && isNamedTrade) {
+    if (xpiToOthers <= -xpiDeltaAtoms - feeAtoms) xpiToOthers = BigInt.zero;
+    for (final d in tokenDeltas) {
+      final id = d.tokenId.toLowerCase();
+      if ((tokensToOthers[id] ?? BigInt.zero) <= -d.deltaAtoms) {
+        tokensToOthers.remove(id);
+      }
+    }
   }
+  addAmounts(
+    'Goes to someone else or to another contract',
+    xpiToOthers,
+    tokensToOthers,
+    warning: false,
+  );
 
   // What is burned, or goes in and does not come out, is gone for ever.
   if (txOutputs.isNotEmpty) {

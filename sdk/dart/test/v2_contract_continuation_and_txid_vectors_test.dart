@@ -626,6 +626,8 @@ void main() {
             artifact: artifact,
             executedWitnesses: executed,
             tokenDeltas: deltas,
+            xpiDeltaAtoms: BigInt.parse(inp['xpiDeltaAtoms'] as String),
+            feeAtoms: BigInt.parse(inp['feeAtoms'] as String),
             lockedInContractXpiAtoms: BigInt.parse(
               inp['lockedInContractXpiAtoms'] as String? ?? '0',
             ),

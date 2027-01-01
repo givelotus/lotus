@@ -3555,12 +3555,10 @@ export interface ContractCallActionDerivationInput {
   readonly ownsPubKey?: (pubkeyHex: string) => boolean
   readonly thirdPartyNativeOutAtoms?: bigint
   readonly thirdPartyTokenOutCount?: number
-  /** Tokens that go neither to the user nor into the contract of this call. */
+  /** Tokens that go to others. Those that go into a contract of this call count when others get more than the user pays. */
   readonly thirdPartyTokensOut?: readonly { readonly tokenId: string; readonly value: bigint }[]
   /** What this call mints and the user does not get, wherever it goes. */
   readonly mintedNotToUser?: readonly { readonly tokenId: string; readonly value: bigint }[]
-  /** Tokens of a kind that this call mints too, which leave a contract and are neither new nor paid by the user. */
-  readonly takenBesideMint?: readonly { readonly tokenId: string; readonly value: bigint }[]
   /** Coins of inputs whose signature covers one output only: whoever has the transaction can send them elsewhere. */
   readonly notFixedBySignature?: readonly { readonly tokenId?: string; readonly value: bigint }[]
   readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
@@ -5071,17 +5069,17 @@ export function deriveContractCallTerms(
     label: string,
     xpiAtoms: bigint,
     tokens: ReadonlyMap<string, bigint>,
+    warning = true,
   ): void => {
-    if (xpiAtoms > 0n) terms.push({ label, value: formatExactXpiCompact(xpiAtoms), warning: true })
+    const add = (value: string): void => {
+      terms.push({ label, value, ...(warning ? { warning } : {}) })
+    }
+    if (xpiAtoms > 0n) add(formatExactXpiCompact(xpiAtoms))
     for (const [id, atoms] of tokens) {
       if (atoms <= 0n) continue
       const amount = formatTokenAmountPlain(atoms, id, metaFor(id), { isNftContext: id === nft })
       const shortId = shortTokenIdLabel(id)
-      terms.push({
-        label,
-        value: amount.includes(shortId) ? amount : `${amount} (${shortId})`,
-        warning: true,
-      })
+      add(amount.includes(shortId) ? amount : `${amount} (${shortId})`)
     }
   }
   const sumTokens = (
@@ -5137,19 +5135,23 @@ export function deriveContractCallTerms(
     addAmounts('New tokens that do not go to you', 0n, sumTokens(input.mintedNotToUser ?? []))
   }
 
-  // Nothing else says who gets the rest.
-  const goesLabel = 'Goes to someone else or to another contract'
-  if (executed.length === 0 || !isNamedTrade) {
-    addAmounts(
-      goesLabel,
-      input.thirdPartyNativeOutAtoms ?? 0n,
-      sumTokens(input.thirdPartyTokensOut ?? []),
-    )
-  } else {
-    // The wallet refuses a trade or a cancel that pays more to others than the user gives, but it
-    // cannot refuse this for a token that the call mints too.
-    addAmounts(goesLabel, 0n, sumTokens(input.takenBesideMint ?? []))
+  // To pay someone else is ordinary, so this line is no warning. The title of a named trade says
+  // what the user pays, so there it stands only when others get more than that.
+  let xpiToOthers = input.thirdPartyNativeOutAtoms ?? 0n
+  const tokensToOthers = sumTokens(input.thirdPartyTokensOut ?? [])
+  if (executed.length > 0) {
+    for (const [id, atoms] of sumTokens(input.mintedNotToUser ?? [])) {
+      tokensToOthers.set(id, (tokensToOthers.get(id) ?? 0n) - atoms)
+    }
   }
+  if (executed.length > 0 && isNamedTrade) {
+    if (xpiToOthers <= -input.xpiDeltaAtoms - input.feeAtoms) xpiToOthers = 0n
+    for (const { tokenId, deltaAtoms } of deltas) {
+      const id = tokenId.toLowerCase()
+      if ((tokensToOthers.get(id) ?? 0n) <= -deltaAtoms) tokensToOthers.delete(id)
+    }
+  }
+  addAmounts('Goes to someone else or to another contract', xpiToOthers, tokensToOthers, false)
 
   // What is burned, or goes in and does not come out, is gone for ever.
   if (outputs.length > 0) {

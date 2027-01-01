@@ -171,8 +171,9 @@ typedef RelayRawBroadcaster =
 /// - Fetches EVERY contract input coin from Vase's own node/Chronik connection
 ///   and ignores any `coin` object supplied by the remote dapp.
 /// - Validates every spent branch with `staticInvocationCu` + fee policy checks
-///   and verifies net asset changes, third-party output bounds, and optional
-///   `tradePreview` BEFORE showing the approval sheet or signing.
+///   and computes net asset changes and what others get, and checks the optional
+///   `tradePreview`, BEFORE showing the approval sheet or signing. A call that the
+///   session allowance does not cover goes to the approval sheet.
 /// - Enforces strict per-origin SLIP-13 identity-key signing isolation: only
 ///   a verified (`DomainAttestedOrigin` / `BrowserAttestedOrigin`) session may
 ///   sign with its own `deriveSlip13AuthKey(seed, origin, 0)` key, never with
@@ -881,11 +882,7 @@ class RelayContractCallExecutor {
       ownsRoot: ownsRoot,
     );
 
-    // 9. Enforce third-party output bound & optional tradePreview BEFORE approval.
-    _assertThirdPartyOutputsWithinShownChange(
-      accounting: accounting,
-      feeAtoms: feeAtoms,
-    );
+    // 9. Check the optional tradePreview BEFORE approval.
     _assertTradePreviewMatchesBuiltTx(
       rawTradePreview: intent['tradePreview'],
       caip2: caip2,
@@ -947,13 +944,17 @@ class RelayContractCallExecutor {
       tokenRulesByTokenId: tokenRulesByTokenId,
     );
     final txOutputSummaries = _toOutputSummaries(allOutputs);
+    final effectiveThirdParty = _effectiveThirdPartyOutputs(
+      accounting: accounting,
+      feeAtoms: feeAtoms,
+    );
     final toOthersXpi = executedWitnesses.isEmpty
         ? fundFlow.thirdPartyNative
-        : accounting.toOthersNative;
+        : effectiveThirdParty.shownNativeOut;
     final toOthersTokens = executedWitnesses.isEmpty
         ? fundFlow.thirdPartyTokens
         : [
-            for (final e in accounting.toOthersTokens.entries)
+            for (final e in effectiveThirdParty.shownTokenOut.entries)
               (tokenId: e.key.toLowerCase(), value: e.value),
           ];
     final summaryContractContinuationAtoms = executedWitnesses.isEmpty
@@ -1055,6 +1056,8 @@ class RelayContractCallExecutor {
         ownsPubKey: ownsPubKey,
         thirdPartyNativeOutAtoms: toOthersXpi,
         thirdPartyTokensOut: toOthersTokens,
+        xpiDeltaAtoms: accounting.xpiDeltaAtoms,
+        feeAtoms: feeAtoms,
         tokenMetadataById: tokenMetadataById,
         actionTitle: actionSummary.actionTitle,
       ),
@@ -1067,11 +1070,7 @@ class RelayContractCallExecutor {
       memo: (memo != null && memo.isNotEmpty) ? memo : null,
     );
 
-    // 10. Verify allowance (when autoApproved) or request interactive user approval.
-    final effectiveThirdParty = _effectiveThirdPartyOutputs(
-      accounting: accounting,
-      feeAtoms: feeAtoms,
-    );
+    // 10. Ask the user, unless the session allowance covers what leaves and what others get.
     final actualOutflow =
         effectiveThirdParty.effectiveNativeOut > summary.netXpiOutflowAtoms
         ? effectiveThirdParty.effectiveNativeOut
@@ -1084,26 +1083,20 @@ class RelayContractCallExecutor {
         actualTokenOutflows[tid] = entry.value;
       }
     }
-    if (autoApproved) {
-      final allowance = session.allowance;
-      if (allowance != null) {
-        final recheck = allowance.check(
-          requestSessionId: session.sessionTopic,
-          requestDappPubHex: session.proposal.dappPubHex,
-          intentKind: 'contractCall',
-          amountAtoms: actualOutflow,
-          tokenOutflowAtoms: actualTokenOutflows,
-          now: DateTime.now().toUtc(),
-        );
-        if (!recheck.allowed) {
-          throw _ContractCallRejection(
-            recheck.message ?? 'Session allowance exceeded.',
-            errorCode: -32005,
-            dataCode: recheck.code ?? 'ALLOWANCE_EXCEEDED',
-          );
-        }
-      }
-    } else {
+    final coveredByAllowance =
+        autoApproved &&
+        (session.allowance
+                ?.check(
+                  requestSessionId: session.sessionTopic,
+                  requestDappPubHex: session.proposal.dappPubHex,
+                  intentKind: 'contractCall',
+                  amountAtoms: actualOutflow,
+                  tokenOutflowAtoms: actualTokenOutflows,
+                  now: DateTime.now().toUtc(),
+                )
+                .allowed ??
+            true);
+    if (!coveredByAllowance) {
       final approver = approveContractCall;
       if (approver == null) {
         throw const _ContractCallRejection(
@@ -1168,6 +1161,7 @@ class RelayContractCallExecutor {
       },
       actualSpendAtoms: actualOutflow,
       actualTokenSpendAtoms: actualTokenOutflows,
+      userApproved: !coveredByAllowance,
     );
   }
 
@@ -2234,9 +2228,10 @@ class RelayContractCallExecutor {
   }
 
   ({
-    BigInt shownXpiNonFeeOutflow,
     BigInt effectiveNativeOut,
     Map<String, BigInt> effectiveTokenOut,
+    BigInt shownNativeOut,
+    Map<String, BigInt> shownTokenOut,
   })
   _effectiveThirdPartyOutputs({
     required _ContractAccounting accounting,
@@ -2278,39 +2273,25 @@ class RelayContractCallExecutor {
       }
     }
 
+    // For the approval screen. Coins that go into a contract of this call are normally the
+    // user's price or that contract's own coins. When others get more than the user pays, they
+    // count too.
+    final shownNativeOut =
+        accounting.thirdPartyNativeOut > shownXpiNonFeeOutflow
+        ? accounting.thirdPartyNativeOut
+        : accounting.toOthersNative;
+    final shownTokenOut = <String, BigInt>{...accounting.toOthersTokens};
+    for (final entry in accounting.thirdPartyTokenOut.entries) {
+      final delta = accounting.tokenDeltaMap[entry.key] ?? BigInt.zero;
+      if (entry.value > -delta) shownTokenOut[entry.key] = entry.value;
+    }
+
     return (
-      shownXpiNonFeeOutflow: shownXpiNonFeeOutflow,
       effectiveNativeOut: effectiveNativeOut,
       effectiveTokenOut: effectiveTokenOut,
+      shownNativeOut: shownNativeOut,
+      shownTokenOut: shownTokenOut,
     );
-  }
-
-  void _assertThirdPartyOutputsWithinShownChange({
-    required _ContractAccounting accounting,
-    required BigInt feeAtoms,
-  }) {
-    final effective = _effectiveThirdPartyOutputs(
-      accounting: accounting,
-      feeAtoms: feeAtoms,
-    );
-    if (effective.effectiveNativeOut > effective.shownXpiNonFeeOutflow) {
-      throw _ContractCallRejection(
-        'Refusing contract call: outputs pay a third party '
-        '${effective.effectiveNativeOut} XPI atoms, which exceeds the '
-        'shown net XPI outflow (${effective.shownXpiNonFeeOutflow} atoms).',
-      );
-    }
-    for (final entry in effective.effectiveTokenOut.entries) {
-      final delta = accounting.tokenDeltaMap[entry.key] ?? BigInt.zero;
-      final shownTokenOutflow = delta.isNegative ? -delta : BigInt.zero;
-      if (entry.value > shownTokenOutflow) {
-        throw _ContractCallRejection(
-          'Refusing contract call: outputs pay a third party ${entry.value} '
-          'token atoms (${entry.key}), which exceeds the shown net token '
-          'outflow ($shownTokenOutflow atoms).',
-        );
-      }
-    }
   }
 
   void _assertTradePreviewMatchesBuiltTx({
