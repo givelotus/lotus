@@ -2151,20 +2151,26 @@ export function createForeignChainClient({
     }
 
     if (mode === 'blockcypher') {
+      // BlockCypher limits unauthenticated callers to ~3 req/s; fetch only tip
+      // and the median-position block (height - 5) in 2 requests instead of 11.
       const tip = await readResponseJson(
         await request('', { method: 'GET', headers: { Accept: 'application/json' } }),
       );
       const height = Number(tip?.height ?? 0);
-      const start = Math.max(0, height - 10);
-      const timestamps = [];
-      for (let h = height; h >= start; h -= 1) {
-        const blk = await readResponseJson(
-          await request(`/blocks/${h}?txstart=1&limit=1`, { method: 'GET', headers: { Accept: 'application/json' } }),
-        );
-        const ts = parseUtcDateToUnix(blk?.time);
-        if (ts > 0) timestamps.push(ts);
+      const tipTime = parseUtcDateToUnix(tip?.time);
+      let medianTimePast = tipTime;
+      if (height >= 5) {
+        try {
+          const blk = await readResponseJson(
+            await request(`/blocks/${height - 5}?txstart=1&limit=1`, { method: 'GET', headers: { Accept: 'application/json' } }),
+          );
+          const ts = parseUtcDateToUnix(blk?.time);
+          if (ts > 0) medianTimePast = ts;
+        } catch {
+          // Fall back to tipTime when mid-block lookup is rate-limited.
+        }
       }
-      return { height, medianTimePast: medianOf(timestamps) };
+      return { height, medianTimePast };
     }
 
     if (mode === 'blockbook') {
