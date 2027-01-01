@@ -12,12 +12,13 @@ const target = fileURLToPath(new URL('../app/data/releases.json', import.meta.ur
 const strict = process.argv.includes('--strict')
 const offline = process.argv.includes('--offline') || process.env.LOTUS_RELEASES_OFFLINE === '1'
 
-// Order is the order on the page. A product lists its newest full release that has
-// downloadable files, or its newest prerelease when it has no full release;
-// releases published without files are skipped.
+// Order is the order on the page. A product lists, for each platform, the files of
+// its newest full release that has any for it: the jobs of one release finish at
+// different times, and one may fail, so the newest release can lack a platform.
+// Prereleases count only for a product without a full release.
 // Lotus Legacy node releases are left out on purpose: the site no longer offers
 // them, and /legacy/ explains why.
-const PRODUCTS = [
+export const PRODUCTS = [
   { id: 'node', repos: ['givelotus/lotusd'], tag: /^lotus-v/ },
   { id: 'miner', repos: ['givelotus/lotus'], tag: /^miner-v/, semver: true },
   // Vase builds to install directly until the app stores carry them. The .aab
@@ -49,7 +50,7 @@ const newer = (a, b) => {
 async function releases(repo) {
   const headers = { accept: 'application/vnd.github+json', 'user-agent': 'lotus-net-build' }
   if (process.env.GITHUB_TOKEN) headers.authorization = 'Bearer ' + process.env.GITHUB_TOKEN
-  const response = await fetch('https://api.github.com/repos/' + repo + '/releases?per_page=50', { headers })
+  const response = await fetch('https://api.github.com/repos/' + repo + '/releases?per_page=100', { headers })
   if (!response.ok) throw new Error(repo + ': HTTP ' + response.status)
   return (await response.json()).map(release => ({ ...release, repo }))
 }
@@ -68,6 +69,8 @@ function describe(release, skip) {
     files: files
       .map(asset => ({
         name: asset.name,
+        tag: release.tag_name,
+        release: release.html_url,
         url: asset.browser_download_url,
         size: asset.size,
         sha256: (asset.digest || '').replace(/^sha256:/, '') || null,
@@ -75,6 +78,23 @@ function describe(release, skip) {
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   }
+}
+
+export function select(product, releases) {
+  const usable = releases
+    .filter(release => !release.draft && product.tag.test(release.tag_name))
+    .sort((a, b) => (product.semver && newer(semver(b.tag_name), semver(a.tag_name)))
+      || (b.published_at || '').localeCompare(a.published_at || ''))
+    .map(release => describe(release, product.skip))
+    .filter(release => release.files.length > 0)
+  const full = usable.filter(release => !release.prerelease)
+  const [newest, ...older] = full.length ? full : usable
+  if (!newest) return null
+  for (const release of older) {
+    const platforms = new Set(newest.files.map(file => file.platform))
+    newest.files.push(...release.files.filter(file => !platforms.has(file.platform)))
+  }
+  return newest
 }
 
 async function collect() {
@@ -86,31 +106,26 @@ async function collect() {
       if (!cache.has(repo)) cache.set(repo, await releases(repo))
       candidates.push(...cache.get(repo))
     }
-    const usable = candidates
-      .filter(release => !release.draft && product.tag.test(release.tag_name))
-      // A full release comes before a prerelease, then the newest by publish
-      // time: a release candidate and its release can share a day.
-      .sort((a, b) => product.semver
-        ? newer(semver(b.tag_name), semver(a.tag_name))
-        : a.prerelease - b.prerelease || (b.published_at || '').localeCompare(a.published_at || ''))
-      .map(release => describe(release, product.skip))
-      .filter(release => release.files.length > 0)
-    products[product.id] = usable[0] || null
+    products[product.id] = select(product, candidates)
   }
   return products
 }
 
-const previous = JSON.parse(readFileSync(target, 'utf8'))
-if (offline) {
-  console.log('releases: offline, keeping the committed snapshot')
-} else {
-  try {
-    const products = await collect()
-    const next = JSON.stringify({ products }, null, 2) + '\n'
-    if (next !== JSON.stringify(previous, null, 2) + '\n') writeFileSync(target, next)
-    console.log('releases: ' + Object.entries(products).map(([id, r]) => id + '=' + (r ? r.tag : 'none')).join(' '))
-  } catch (error) {
-    if (strict) throw error
-    console.warn('releases: ' + error.message + '; keeping the committed snapshot')
+async function main() {
+  const previous = JSON.parse(readFileSync(target, 'utf8'))
+  if (offline) {
+    console.log('releases: offline, keeping the committed snapshot')
+  } else {
+    try {
+      const products = await collect()
+      const next = JSON.stringify({ products }, null, 2) + '\n'
+      if (next !== JSON.stringify(previous, null, 2) + '\n') writeFileSync(target, next)
+      console.log('releases: ' + Object.entries(products).map(([id, r]) => id + '=' + (r ? r.tag : 'none')).join(' '))
+    } catch (error) {
+      if (strict) throw error
+      console.warn('releases: ' + error.message + '; keeping the committed snapshot')
+    }
   }
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) await main()
