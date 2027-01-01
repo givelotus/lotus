@@ -48,6 +48,7 @@ void main() {
   late String branchToken;
   late bool stopAfterFirstPage;
   late int staleResponses;
+  late int blocksWhileReading;
   late int pages;
   late int pageSize;
   late Int64 coinAmount;
@@ -64,6 +65,7 @@ void main() {
     branchToken = token;
     stopAfterFirstPage = false;
     staleResponses = 0;
+    blocksWhileReading = 0;
     pages = 2;
     pageSize = 100;
     coinAmount = Int64(2000001);
@@ -136,6 +138,16 @@ void main() {
         final body = BranchQueryRequest.fromBuffer(request.bodyBytes);
         expect(body.pageSize, pageSize);
         expect(body.anyBranch, [HEX.decode(root)]);
+        if (body.cursor.isNotEmpty && blocksWhileReading > 0) {
+          checkpointTip = branchTip = '${70 + blocksWhileReading--}' * 32;
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'tip changed',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         if (staleResponses > 0) {
           staleResponses--;
           return http.Response.bytes(
@@ -403,6 +415,28 @@ void main() {
     pageSize = 25;
     final page = await create().branchUtxos([branch], pageSize: 25);
     expect(page.utxos, hasLength(1001));
+  });
+
+  // Reading the coins of strangers can take longer than the time to a block (A9).
+  test('however many blocks come while it reads, the scan ends', () async {
+    blocksWhileReading = 9;
+    final page = await create().branchUtxos([branch]);
+    expect(page.utxos, hasLength(2));
+  });
+
+  test('a node that shows no new block stops the scan', () async {
+    staleResponses = 100;
+    await expectLater(
+      create().branchUtxos([branch]),
+      throwsA(
+        isA<ChronikV2Exception>().having(
+          (error) => error.code,
+          'code',
+          'stale_snapshot',
+        ),
+      ),
+    );
+    expect(captured.where((r) => r.method == 'POST'), hasLength(4));
   });
 
   test('a page limit never returns a partial balance', () async {

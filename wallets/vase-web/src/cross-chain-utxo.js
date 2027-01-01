@@ -26,6 +26,7 @@ import {
   finalizeTransactionCall,
   prepareTransactionCall,
 } from '@givelotus/compiler/transaction-runtime';
+import { readAgain } from './read-again.js';
 import {
   BCH_MAINNET,
   BCH_REGTEST,
@@ -1090,7 +1091,8 @@ async function collectAllLotusBranchRecords(chronik, kind, root, { pageSize = 10
   }
   const unwrap = (entry) => (entry && typeof entry === 'object' && 'record' in entry ? entry.record : entry);
 
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  const mayReadAgain = readAgain(5);
+  for (;;) {
     const confirmed = [];
     const unconfirmed = [];
     const seenUnconfirmed = new Set();
@@ -1111,7 +1113,7 @@ async function collectAllLotusBranchRecords(chronik, kind, root, { pageSize = 10
       try {
         resp = opts ? await queryFn(query, opts) : await queryFn(query);
       } catch (err) {
-        if (snapshotToken && isStaleSnapshotChronikError(err) && attempt < 4) {
+        if (snapshotToken && isStaleSnapshotChronikError(err) && mayReadAgain(snapshotToken)) {
           stale = true;
           break;
         }
@@ -1150,7 +1152,6 @@ async function collectAllLotusBranchRecords(chronik, kind, root, { pageSize = 10
       return { confirmed, unconfirmed };
     }
   }
-  throw new Error(`Lotus Chronik snapshot changed repeatedly while paging ${kind} for branch ${root}.`);
 }
 
 function isExclusiveLotusNativeOutput(rec, expectedRoot) {

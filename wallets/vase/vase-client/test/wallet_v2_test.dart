@@ -1199,6 +1199,7 @@ void main() {
       final requests = <String>[];
       String? partialRoute;
       String? staleRoute;
+      var blocksWhileReading = 0;
       var wrongCheckpoint = false;
       var removeNotification = false;
       var failPendingLookup = false;
@@ -1311,6 +1312,16 @@ void main() {
         expect(request.headers['origin'], ChronikV2Client.publicTestnetGateway);
         expect(request.followRedirects, isFalse);
         expect(request.url.queryParameters['snapshot_token'], token);
+        if (path == 'utxos' && blocksWhileReading > 0) {
+          snapshot.tip = _txid(100 + blocksWhileReading--);
+          return http.Response.bytes(
+            LotusError(
+              code: 'stale_snapshot',
+              message: 'The tip changed',
+            ).writeToBuffer(),
+            409,
+          );
+        }
         if (path == staleRoute) {
           return http.Response.bytes(
             LotusError(
@@ -1420,6 +1431,11 @@ void main() {
         expectInstalledView();
       }
       staleRoute = null;
+      // Coins of strangers can make a reading longer than the time to a block (A9).
+      blocksWhileReading = 6;
+      await publicWallet.updateUtxosChronik();
+      expect(blocksWhileReading, 0);
+      expectInstalledView();
       token = 'bbcc';
       snapshot.tip = _txid(98);
       removeNotification = true;

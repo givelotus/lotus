@@ -599,7 +599,7 @@ class ChronikV2Client {
           !_snapshotHex.hasMatch(resp.snapshotToken)) {
         throw StateError('The Chronik snapshot does not match $_publicName');
       }
-      final nextView = _UtxoView.fromSnapshot(resp.snapshot, requireTip: true);
+      final nextView = _viewOf(resp.snapshot);
       final summary = resp.block.summary;
       if (!resp.hasBlock() ||
           !resp.block.hasSummary() ||
@@ -718,25 +718,47 @@ class ChronikV2Client {
     if (!_hexHash.hasMatch(id)) return const {};
     try {
       // The mints read before a new block are kept.
-      return await _acrossBlocks(() => _readMintRules(id).asStream()).first;
+      return await acrossBlocks(() => _readMintRules(id));
     } on ChronikV2Exception catch (error) {
       if (error.statusCode == 404) return const {};
       rethrow;
     }
   }
 
-  /// A new block ends the view that the pages of an answer belong to. Reading a
-  /// token with thousands of coins takes longer than the time to the next block,
-  /// and strangers can make those coins. So [read] starts again after a block.
-  Stream<T> _acrossBlocks<T>(Stream<T> Function() read) async* {
-    for (var blocks = 0; ; blocks++) {
+  /// The view that the last answer belonged to. A new one means a new block.
+  _UtxoView? _lastView;
+
+  _UtxoView _viewOf(li.LotusSnapshot snapshot, {bool requireTip = true}) =>
+      _lastView = _UtxoView.fromSnapshot(snapshot, requireTip: requireTip);
+
+  /// Runs [read] to its end. A new block ends the view that the pages of an
+  /// answer belong to. Strangers can add coins to an address and to a token, so
+  /// reading them can take longer than the time to the next block. So [read]
+  /// starts again after a block. Only a node that shows no new block uses up
+  /// [restarts]. With 0 it never starts again.
+  Future<T> acrossBlocks<T>(Future<T> Function() read, {int restarts = 3}) =>
+      _acrossBlocks(() => read().asStream(), restarts: restarts).first;
+
+  Stream<T> _acrossBlocks<T>(
+    Stream<T> Function() read, {
+    int restarts = 3,
+  }) async* {
+    var left = restarts;
+    for (var blocks = 0; ;) {
+      final before = _lastView;
       try {
         await for (final item in read()) {
           yield item;
         }
         return;
       } on ChronikV2Exception catch (error) {
-        if (blocks >= 100 ||
+        final now = _lastView;
+        if (now != null && !(before?.matches(now) ?? false)) {
+          left = restarts;
+          blocks++;
+        }
+        if (left == 0 ||
+            blocks > 100 ||
             !const {
               'stale_cursor',
               'stale_snapshot',
@@ -744,7 +766,10 @@ class ChronikV2Client {
             }.contains(error.code)) {
           rethrow;
         }
-        await Future<void>.delayed(const Duration(milliseconds: 75));
+        left--;
+        await Future<void>.delayed(
+          Duration(milliseconds: 75 * (restarts - left)),
+        );
       }
     }
   }
@@ -765,6 +790,7 @@ class ChronikV2Client {
       page = li.LotusAssetEventsResponse.fromBuffer(
         await _protobuf('$path?$query'),
       );
+      if (page.hasSnapshot()) _viewOf(page.snapshot, requireTip: false);
       final mints = [
         for (final event in page.items)
           if (event.hasMintInput && event.mintedUnits != '0')
@@ -887,6 +913,7 @@ class ChronikV2Client {
             body: query.writeToBuffer(),
           ),
         );
+        if (page.hasSnapshot()) _viewOf(page.snapshot, requireTip: false);
         yield page;
       } while (page.nextCursor.isNotEmpty);
     }
@@ -1025,7 +1052,8 @@ class ChronikV2Client {
   /// Resolved unspent outputs with any of [branchRoots] at any position.
   /// The confirmed portion pins one view across every page and root batch.
   /// The first page of each batch separately supplies pending creations.
-  /// A stale view restarts the entire scan, up to [maxRestarts] times.
+  /// A new block restarts the entire scan. Without one, a stale view restarts it
+  /// up to [maxRestarts] times.
   ///
   /// [pageSize] is the number of records per request (1–100).
   /// [maxPagesPerBatch] bounds each query, independently of page size.
@@ -1058,26 +1086,10 @@ class ChronikV2Client {
     if (roots.isEmpty) return V2UtxoPage(0, null, [], 0);
     final uniqueHex = roots.keys.toList();
     final uniqueBytes = [for (final h in uniqueHex) roots[h]!];
-    for (var attempt = 0; ; attempt++) {
-      try {
-        return await _scanUtxos(
-          uniqueHex,
-          uniqueBytes,
-          pageSize,
-          maxPagesPerBatch,
-        );
-      } on ChronikV2Exception catch (error) {
-        if (attempt >= maxRestarts ||
-            !const {
-              'stale_cursor',
-              'stale_snapshot',
-              'index_unavailable',
-            }.contains(error.code)) {
-          rethrow;
-        }
-        await Future<void>.delayed(Duration(milliseconds: 75 * (attempt + 1)));
-      }
-    }
+    return acrossBlocks(
+      () => _scanUtxos(uniqueHex, uniqueBytes, pageSize, maxPagesPerBatch),
+      restarts: maxRestarts,
+    );
   }
 
   /// Reads branch history through a pinned Chronik transport.
@@ -1112,6 +1124,7 @@ class ChronikV2Client {
         (snapshotToken != null && page.snapshotToken != snapshotToken)) {
       throw StateError('Chronik branch history belongs to another view');
     }
+    _viewOf(page.snapshot);
     requireCompleteConfirmedCoverage(page);
     return page;
   }
@@ -1147,7 +1160,7 @@ class ChronikV2Client {
       final batchBytes = [for (final h in batchHex) uniqueMap[h]!];
       String? cursor;
       final seenCursors = <String>{};
-      for (var pageNumber = 0; pageNumber < 10000; pageNumber++) {
+      while (true) {
         final req = li.BranchQueryRequest(
           anyBranch: batchBytes,
           pageSize: 100,
@@ -1171,10 +1184,7 @@ class ChronikV2Client {
         if (isPublic || regtestProfile != null) {
           requireCompleteConfirmedCoverage(page);
         }
-        final observed = _UtxoView.fromSnapshot(
-          page.snapshot,
-          requireTip: true,
-        );
+        final observed = _viewOf(page.snapshot);
         if (view != null && !view.matches(observed)) {
           throw StateError('Chronik changed the pinned payment-code snapshot');
         }
@@ -1193,9 +1203,6 @@ class ChronikV2Client {
           throw const FormatException('Invalid Chronik UTXO page cursor');
         }
         cursor = next;
-        if (pageNumber == 9999) {
-          throw StateError('Chronik returned too many payment-code UTXO pages');
-        }
       }
     }
     final tip = view?.tip;
@@ -1253,7 +1260,7 @@ class ChronikV2Client {
         } else if (!page.hasSnapshot()) {
           throw StateError('Chronik returned an invalid output view');
         }
-        final nextView = _UtxoView.fromSnapshot(
+        final nextView = _viewOf(
           page.snapshot,
           requireTip: isPublic || regtestCheckpointRpc != null,
         );

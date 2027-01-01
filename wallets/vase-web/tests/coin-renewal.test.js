@@ -157,6 +157,29 @@ test('a balance that can be cancelled is read again after a new block, in a brow
   assert.ok(reads > 1);
 })));
 
+// A9 / L6. Strangers can add coins until reading them takes longer than the time to the next block.
+test('however many blocks come while the coins are read, the balance is read to its end', () => withViteModules(async (mods) => {
+  const { wallet } = await openWallet(mods, [chainCoin(1, 40n * XPI, TIP + 200_000)], { pinned: true });
+  const { readSnapshot } = wallet.indexer;
+  const expiring = (viewOf) => {
+    let reads = 0;
+    wallet.indexer.readSnapshot = async (...args) => {
+      const view = viewOf(++reads);
+      const reader = await readSnapshot(...args);
+      return { ...reader, snapshotIdentity: view ?? 'last', ...(view ? { listUnspent: async () => { throw new mods.chronikMod.LotusSnapshotExpired(); } } : {}) };
+    };
+    return () => reads;
+  };
+  expiring((read) => (read <= 7 ? `block ${read}` : undefined));
+  const stopped = (error) => assert.fail(`new blocks stop the wallet: ${error.message}`);
+  assert.equal(await wallet.getBalance().catch(stopped), 40n * XPI);
+
+  // A node that shows no new block is asked four times, no more.
+  const reads = expiring(() => 'one block');
+  await assert.rejects(wallet.getBalance(), mods.chronikMod.LotusSnapshotExpired);
+  assert.equal(reads(), 4);
+}));
+
 test('a renewal refused for its fee is planned again at the rate the node refused it with', async () => {
   await withViteModules(async (mods) => {
     const { wallet, node } = await openWallet(mods, [chainCoin(1, 2n * XPI, TIP + 9_000)]);

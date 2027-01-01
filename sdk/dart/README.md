@@ -35,7 +35,10 @@ The hosted gateway supports one root per request; connected regtest instances
 accept root batches. `pageSize` accepts 1–100 (default 100);
 every page is read, because anyone can add coins under a branch.
 `maxPagesPerBatch` can bound the scan; it never returns partial results.
-Stale views restart the complete scan.
+A new block ends the view that the pages belong to, and the complete scan starts
+again. Strangers can make a scan longer than the time to the next block, so only a
+node that shows no new block uses up `maxRestarts`. `acrossBlocks` gives the same
+rule to a reading of several requests.
 
 A cache can be decoded immediately at startup with
 `CachedUtxos.decode(scope, savedText)`. It is scoped to a network, configured

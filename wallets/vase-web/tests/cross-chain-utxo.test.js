@@ -2365,6 +2365,33 @@ test('A3a unit: Lotus HTLC inspection & spend watcher use direct outpoint lookup
   assert.equal(pagedRes.utxo.txid, lockTxid);
   assert.equal(staleThrownOnce, true);
 
+  // Strangers can send coins to the address of a lock, so that reading it takes longer than the time to a block.
+  // Each new block starts the reading again. Only a node that shows no new block stops it.
+  const interrupted = (blocks, snapshotOf) => {
+    const chronik = { ...pagedChronik, readings: 0 };
+    chronik.branchUtxos = async ({ cursor }) => {
+      if (!cursor) chronik.readings += 1;
+      else if (chronik.readings <= blocks) throw Object.assign(new Error('Confirmed index snapshot expired'), { status: 409, code: 'stale_snapshot' });
+      return {
+        snapshotToken: snapshotOf(chronik.readings),
+        items: cursor ? pages[2] : pages[0],
+        unconfirmedItems: [],
+        exhausted: Boolean(cursor),
+        nextCursor: cursor ? '' : 'c1',
+      };
+    };
+    return chronik;
+  };
+  const found = await inspectLotusHtlcLock({
+    chronik: interrupted(9, (reading) => `snap-${reading}`),
+    root,
+    expectedAmountAtoms: 1_000_000n,
+  }).catch((error) => assert.fail(`new blocks stop the check of a lock: ${error.message}`));
+  assert.equal(found.utxo?.txid, lockTxid, 'new blocks do not hide a lock');
+  const stuck = interrupted(Infinity, () => 'snap-1');
+  await assert.rejects(inspectLotusHtlcLock({ chronik: stuck, root, expectedAmountAtoms: 1_000_000n }), /snapshot expired/);
+  assert.equal(stuck.readings, 5);
+
   // 3. watchLotusHtlcSpend paginates all pages and skips a spent dust output to find the real claim preimage.
   const preimageWire = bytesToHex(new Uint8Array([0x01, 0x20, ...hexToBytes(secret.preimageHex), 0x00]));
   const spendChronik = {

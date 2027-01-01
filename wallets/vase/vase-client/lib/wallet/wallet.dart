@@ -802,6 +802,11 @@ class Wallet {
 
   Future<void> _updateUtxosChronik() async {
     final chronik = _requireChronik();
+    // All of it belongs to one view, so a new block starts all of it again.
+    await chronik.acrossBlocks(() => _readUtxosChronik(chronik));
+  }
+
+  Future<void> _readUtxosChronik(ChronikV2Client chronik) async {
     if (!chronik.isPublic && chronik.regtestProfile == null) {
       await chronik.verifyIdentity();
     }
@@ -862,7 +867,7 @@ class Wallet {
         for (final root in recoveredSpendKeys.keys) HEX.decode(root),
       ];
       final page = paymentRecovery == null
-          ? await chronik.branchUtxos(roots)
+          ? await chronik.branchUtxos(roots, maxRestarts: 0)
           : await chronik.branchUtxosAtSnapshot(
               roots,
               snapshotToken: paymentRecovery.snapshotToken,

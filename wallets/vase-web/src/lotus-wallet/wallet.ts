@@ -90,6 +90,7 @@ import {
 } from "./chain-types";
 import { recordWalletFailure } from "./wallet-failure";
 import { anySignal } from "../any-signal.js";
+import { readAgain } from "../read-again.js";
 import {
   chronikLotusIndexer,
   LotusBroadcastRefused,
@@ -245,7 +246,7 @@ const DISCOVERY_BATCH_SIZE = 6;
 const UTXO_SCAN_CONCURRENCY = 16;
 const SNAPSHOT_READ_ATTEMPTS = 4;
 const SNAPSHOT_RETRY_DELAYS_MS = [250, 375, 500] as const;
-const SNAPSHOT_RETRY_BUDGET_MS = 12_000;
+const SNAPSHOT_OPEN_TIMEOUT_MS = 12_000;
 const TIMESTAMP_FETCH_CONCURRENCY = 8;
 /** A coinbase output may be spent by a block this many above its own (`nSpendHeight - height >= 100`). */
 export const LOTUS_COINBASE_MATURITY = 100;
@@ -4144,42 +4145,49 @@ export class LotusWallet implements NativeWalletHandle, LotusWalletAdapter {
     read: (reader: LotusCoinReader, signal?: AbortSignal) => Promise<T>,
     signal?: AbortSignal
   ): Promise<T> {
-    let readSignal = signal;
+    const mayReadAgain = readAgain(SNAPSHOT_READ_ATTEMPTS);
     for (let attempt = 1; ; attempt++) {
-      readSignal?.throwIfAborted();
+      let readSignal = signal;
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      if (attempt > 1) {
+        // Only the answer that opens the next view has a deadline. How long the coins take to read is up
+        // to the strangers who sent them.
+        const opening = new AbortController();
+        timer = setTimeout(
+          () => opening.abort(new DOMException("The operation was aborted due to timeout", "TimeoutError")),
+          SNAPSHOT_OPEN_TIMEOUT_MS
+        );
+        readSignal = signal ? anySignal([signal, opening.signal]) : opening.signal;
+      }
       let pinned = this.indexer.readSnapshot !== undefined;
+      let view: string | undefined;
       try {
+        readSignal?.throwIfAborted();
         const reader = await this.coinReader(readSignal);
-        pinned = reader.snapshotIdentity !== undefined;
+        clearTimeout(timer);
+        view = reader.snapshotIdentity;
+        pinned = view !== undefined;
         readSignal?.throwIfAborted();
         const result = await read(reader, readSignal);
         readSignal?.throwIfAborted();
         return result;
       } catch (error) {
+        clearTimeout(timer);
         readSignal?.throwIfAborted();
-        if (
-          !(error instanceof LotusSnapshotExpired) ||
-          !pinned ||
-          attempt >= SNAPSHOT_READ_ATTEMPTS
-        )
-          throw error;
-        if (attempt === 1) {
-          const deadline = AbortSignal.timeout(SNAPSHOT_RETRY_BUDGET_MS);
-          readSignal = signal ? anySignal([signal, deadline]) : deadline;
-        }
+        if (!(error instanceof LotusSnapshotExpired) || !pinned || !mayReadAgain(view)) throw error;
         const delayMs =
           SNAPSHOT_RETRY_DELAYS_MS[Math.min(attempt - 1, SNAPSHOT_RETRY_DELAYS_MS.length - 1)];
         await new Promise<void>((resolve, reject) => {
-          readSignal?.throwIfAborted();
+          signal?.throwIfAborted();
           const onAbort = () => {
             clearTimeout(timer);
-            reject(readSignal?.reason);
+            reject(signal?.reason);
           };
           const timer = setTimeout(() => {
-            readSignal?.removeEventListener("abort", onAbort);
+            signal?.removeEventListener("abort", onAbort);
             resolve();
           }, delayMs);
-          readSignal?.addEventListener("abort", onAbort, { once: true });
+          signal?.addEventListener("abort", onAbort, { once: true });
         });
       }
     }
