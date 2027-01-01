@@ -43,7 +43,7 @@ Pool settings are fixed once the first worker asks for a job. To change them, re
 A worker ID says who is paid:
 
 - **`address`** pays that address.
-- **`address.label`** pays that address and names the rig, as in `YOUR_XPI_ADDRESS.rig01`. All workers of one address are paid together.
+- **`address.label`** pays that address and names the rig, as in `YOUR_XPI_ADDRESS.rig01`. All workers of one address are paid together. Rigs may use the same label, but then share one line of statistics.
 - **A plain label** such as `rig01` (letters, digits, `_` and `-`) pays the pool's `-pooladdress`. Use it for your own rigs.
 
 The address must be an ordinary receive address for the node's network: it starts with `xpi1p` on mainnet and `txpi1p` on testnet. A payment code, which starts with `xpi1z`, is refused, and so is an address for another network. A worker ID is at most 128 bytes.
@@ -74,7 +74,7 @@ Try the last one against the public pool:
 curl https://mainnet.lotus.net/pool/stats
 ```
 
-While a node is still syncing, `/pool/jobs` answers HTTP 503 with `code: initial_sync`. Each client address may make 240 pool requests a minute; past that the pool answers HTTP 429 with a `Retry-After` header.
+While a node is still syncing, `/pool/jobs` answers HTTP 503 with `code: initial_sync`.
 
 ## Where the pool listens
 
@@ -85,7 +85,7 @@ The three routes are served in two places:
 
 Do not expose the RPC port itself to the internet.
 
-If a reverse proxy sits in front of the pool, have it send `X-Forwarded-For` and name the proxy in `-trustedproxy`, so the request limit counts each miner by its own address.
+If a reverse proxy sits in front of the pool, have it send `X-Forwarded-For` and name the proxy in `-trustedproxy`, so the node's limit of 64 connections per address does not count all your miners as one.
 
 ## JSON-RPC interface
 
