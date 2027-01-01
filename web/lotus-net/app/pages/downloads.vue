@@ -58,8 +58,8 @@ const ownPlatforms = ref([])
 onMounted(async () => {
   const { userAgent, maxTouchPoints, userAgentData } = navigator
   ownPlatforms.value = visitorPlatforms(userAgent, maxTouchPoints)
-  const hints = await userAgentData?.getHighEntropyValues(['architecture']).catch(() => null)
-  if (hints) ownPlatforms.value = visitorPlatforms(userAgent, maxTouchPoints, hints.architecture)
+  const hints = await userAgentData?.getHighEntropyValues(['architecture', 'bitness']).catch(() => null)
+  if (hints) ownPlatforms.value = visitorPlatforms(userAgent, maxTouchPoints, hints)
 })
 const nodeFiles = platformFiles(nodeRelease?.files ?? [])
 const minerFiles = platformFiles(minerRelease?.files ?? [])

@@ -27,16 +27,23 @@ test('each visitor is offered the file for their own system', () => {
   assert.equal(offered(node, windows), 'n-win64-setup-unsigned.exe')
   assert.equal(offered(node, linux), 'n-x86_64-linux-gnu.tar.gz')
   assert.equal(offered(node, linux.replace('x86_64', 'aarch64')), 'n-aarch64-linux-gnu.tar.gz')
-  assert.equal(offered(node, linux, 0, 'arm'), 'n-aarch64-linux-gnu.tar.gz')
+  assert.equal(offered(node, linux, 0, { architecture: 'arm', bitness: '64' }), 'n-aarch64-linux-gnu.tar.gz')
   assert.equal(offered(vase, mac), 'v.dmg')
-  assert.equal(offered(vase, mac, 0, 'x86'), 'v.dmg')
+  assert.equal(offered(vase, mac, 0, { architecture: 'x86' }), 'v.dmg')
   assert.equal(offered(vase, linux), 'v.AppImage')
   assert.equal(offered(vase, android), 'v.apk')
 })
 
 test('nobody is offered a file that cannot run on their system', () => {
-  assert.equal(offered(node, mac, 0, 'x86'), undefined)
+  assert.equal(offered(node, mac, 0, { architecture: 'x86' }), undefined)
   assert.equal(offered(node, android), undefined)
+  for (const system of ['Linux i686', 'Linux armv7l', 'Linux riscv64', 'Linux ppc64le']) {
+    assert.equal(offered(node, linux.replace('Linux x86_64', system)), undefined, system)
+  }
+  assert.equal(offered(node, windows.replace('; Win64; x64', '')), undefined)
+  // Some browsers always name a 64-bit system; their hint says otherwise.
+  assert.equal(offered(node, windows, 0, { architecture: 'x86', bitness: '32' }), undefined)
+  assert.equal(offered(node, linux, 0, { architecture: 'arm', bitness: '32' }), undefined)
   for (const visitor of [[iphone, 5], [mac, 5], ['']]) assert.equal(offered(vase, ...visitor), undefined)
 })
 

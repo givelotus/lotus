@@ -20,16 +20,19 @@ export const platformLabel = (platform: string) =>
 
 /**
  * The platforms, as releases name them, whose files run on the visitor's system;
- * empty when it is not known. `architecture` is the browser's own hint ('arm' or
- * 'x86'), which only some browsers give: without it a Mac counts as Apple Silicon.
+ * empty when none do or it is not known. `architecture` ('arm' or 'x86') and
+ * `bitness` are the browser's own hints, which only some browsers give: without
+ * them a Mac counts as Apple Silicon.
  */
-export function visitorPlatforms(agent: string, touchPoints = 0, architecture = ''): string[] {
+export function visitorPlatforms(agent: string, touchPoints = 0, { architecture = '', bitness = '' } = {}): string[] {
+  if (bitness === '32') return []
   if (/Android/.test(agent)) return ['Android']
   // An iPad asks for desktop pages as a Mac; no Mac has a touch screen.
   if (/iPhone|iPad|iPod|CrOS/.test(agent) || (/Macintosh/.test(agent) && touchPoints > 1)) return []
   if (/Macintosh/.test(agent)) return architecture === 'x86' ? ['macOS Universal', 'macOS x86-64'] : ['macOS Universal', 'macOS ARM64']
   // Windows on ARM runs x86-64 programs.
-  if (/Windows/.test(agent)) return ['Windows x86-64']
-  if (/Linux/.test(agent)) return [architecture === 'arm' || /aarch64|arm/i.test(agent) ? 'Linux ARM64' : 'Linux x86-64']
+  if (/Windows.*(Win64|WOW64|x64)/.test(agent)) return ['Windows x86-64']
+  if (/Linux (aarch64|arm64)/.test(agent) || (/Linux/.test(agent) && architecture === 'arm')) return ['Linux ARM64']
+  if (/Linux (x86_64|amd64)/.test(agent)) return ['Linux x86-64']
   return []
 }
