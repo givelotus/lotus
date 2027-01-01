@@ -338,7 +338,13 @@ void main() {
         Uint8List? wire,
       })
     >
-    runVariant({required String variant, required bool allowance}) async {
+    runVariant({
+      required String variant,
+      required bool allowance,
+      // Replaces the first coin, how it is spent, and the outputs.
+      ({V2Output coin, Map<String, Object?> spend, List<Object?> outputs})?
+      whole,
+    }) async {
       final userHolderArtifact = LotusContractArtifact.fromJson(
         _buildHolderWalletArtifactJson(
           HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
@@ -460,7 +466,7 @@ void main() {
       );
 
       final chain = <String, V2Output>{
-        '${HEX.encode(txid)}:0': coin,
+        '${HEX.encode(txid)}:0': whole?.coin ?? coin,
         '${HEX.encode(feeTxid)}:0': feeCoin,
         '${HEX.encode(baitTxid)}:0': baitCoin,
         '${HEX.encode(vaultTxid)}:0': vaultCoin,
@@ -1459,6 +1465,27 @@ void main() {
               },
             ],
           };
+        case 'whole':
+          intent = {
+            'kind': 'contractCall',
+            'artifact': orderJson,
+            'method': 'cancel',
+            'args': {'maker_sig': null},
+            'contractInputs': [
+              {
+                'prevTxid': wireTxidBytesToRpcHex(txid),
+                'prevIndex': 0,
+                'spend': whole!.spend,
+              },
+              if (whole.coin.hasToken)
+                {
+                  'prevTxid': wireTxidBytesToRpcHex(feeTxid),
+                  'prevIndex': 0,
+                  'spend': cancelSpend,
+                },
+            ],
+            'outputs': whole.outputs,
+          };
         default:
           throw ArgumentError('Unknown variant: $variant');
       }
@@ -1535,6 +1562,337 @@ void main() {
         },
       );
     }
+
+    test(
+      'every atom that leaves the contracts of a call is named on the approval screen',
+      () async {
+        final own = HEX.encode(
+          branchLeaf(
+            lotus_addr.lotusHolderWalletProgram(
+              wallet.keys.receiveKey.key.xOnlyPublicKey,
+            ),
+          ),
+        );
+        final stranger = HEX.encode(
+          branchLeaf(
+            lotus_addr.lotusHolderWalletProgram(fixtureKey(99).xOnlyPublicKey),
+          ),
+        );
+        const std = universalStandardTransferRulesRootHex;
+        final custom = '5a' * 32;
+        final tokenId = 'ab' * 32;
+        final rulesWitness = <String, Object?>{
+          'artifact': <String, Object?>{
+            'schema': 'lotus/contract-artifact/2',
+            'target': 'P01-P02-P03-candidate-2026-10-14',
+            'contract': 'StandardTransferRules',
+            'kind': 'contract',
+            'constructor': const <Object?>[],
+            'bindings': const <Object?>[],
+            'policy': {
+              'treeRecipe': 'sorted-leaves-largest-power-split-v1',
+              'root': universalStandardTransferRulesRootHex,
+              'branches': [universalStandardTransferRulesRootHex],
+              'paths': [
+                [0],
+              ],
+            },
+            'methods': [
+              {
+                'name': 'transfer',
+                'invocation': 'spend',
+                'args': const <Object?>[],
+                'scriptHex': 'ca697ae2d0d791617af2e8657af2e99c656364796a4e',
+                'leaf': universalStandardTransferRulesRootHex,
+                'proof': const <String>[],
+                'root': universalStandardTransferRulesRootHex,
+              },
+            ],
+          },
+          'method': 'transfer',
+          'args': const <String, Object?>{},
+        };
+        const names = [
+          'Goes to ',
+          'Not cancelled, ',
+          'Stays in ',
+          'Destroyed ',
+        ];
+        final misses = <String>[];
+
+        for (final (contract, root, witness) in [
+          (
+            'order',
+            order.rootHex,
+            <String, Object?>{
+              'artifact': orderJson,
+              'method': 'cancel',
+              'args': {'maker_sig': null},
+            },
+          ),
+          (
+            'vault',
+            vault.rootHex,
+            <String, Object?>{
+              'artifact': vaultJson,
+              'method': 'poke',
+              'args': {'x': '7'},
+            },
+          ),
+        ]) {
+          final plain = <(String, List<String>, List<List<int>>)>[
+            (
+              'contract',
+              [root],
+              [
+                [0],
+              ],
+            ),
+            (
+              'own',
+              [own],
+              [
+                [0],
+              ],
+            ),
+            (
+              'stranger',
+              [stranger],
+              [
+                [0],
+              ],
+            ),
+            (
+              'contract, stranger unused',
+              [root, stranger],
+              [
+                [0],
+              ],
+            ),
+            (
+              'stranger, contract unused',
+              [root, stranger],
+              [
+                [1],
+              ],
+            ),
+            (
+              'own, stranger unused',
+              [own, stranger],
+              [
+                [0],
+              ],
+            ),
+            (
+              'contract, own unused',
+              [root, own],
+              [
+                [0],
+              ],
+            ),
+            (
+              'contract and own',
+              [root, own],
+              [
+                [0, 1],
+              ],
+            ),
+            (
+              'contract, or contract and own',
+              [root, own],
+              [
+                [0],
+                [0, 1],
+              ],
+            ),
+            (
+              'contract or own',
+              [root, own],
+              [
+                [0],
+                [1],
+              ],
+            ),
+            (
+              'contract or stranger',
+              [root, stranger],
+              [
+                [0],
+                [1],
+              ],
+            ),
+            (
+              'contract and stranger',
+              [root, stranger],
+              [
+                [0, 1],
+              ],
+            ),
+            (
+              'contract, or contract and stranger',
+              [root, stranger],
+              [
+                [0],
+                [0, 1],
+              ],
+            ),
+            (
+              'own and stranger',
+              [own, stranger],
+              [
+                [0, 1],
+              ],
+            ),
+          ];
+          final ruled = [
+            for (final (name, branches, paths) in plain)
+              (
+                'rules, $name',
+                [std, ...branches],
+                [
+                  for (final p in paths) [0, for (final i in p) i + 1],
+                ],
+              ),
+          ];
+          final customRules = [
+            (
+              'custom rules, contract',
+              [custom, root],
+              [
+                [0, 1],
+              ],
+            ),
+            (
+              'custom rules, stranger',
+              [custom, stranger],
+              [
+                [0, 1],
+              ],
+            ),
+          ];
+          for (final (kind, isToken, hasRules, list) in [
+            ('XPI', false, false, [...plain, ...ruled]),
+            (
+              'token without rules',
+              true,
+              false,
+              [...plain, ...ruled, ...customRules],
+            ),
+            ('token under rules', true, true, ruled),
+          ]) {
+            final all = isToken ? 500000 : 1000000;
+            const ownPart = 50000;
+            final rest = all - ownPart - (isToken ? 0 : 20000);
+            Map<String, Object?> out(
+              int value,
+              List<String> branches,
+              List<List<int>> paths, {
+              bool token = true,
+              bool burn = false,
+            }) => {
+              'value': '$value',
+              if (isToken && token) 'tokenId': tokenId,
+              'branches': branches,
+              'paths': paths,
+              if (burn) 'burn': true,
+            };
+            for (final (shape, rests) in [
+              for (final (name, branches, paths) in list)
+                (name, [out(rest, branches, paths)]),
+              if (!hasRules)
+                (
+                  'burned',
+                  [
+                    out(rest, [stranger], [], burn: true),
+                  ],
+                ),
+              if (isToken) ('in no output', <Map<String, Object?>>[]),
+            ]) {
+              final label = '$contract, $kind, $shape';
+              final run = await runVariant(
+                variant: 'whole',
+                allowance: false,
+                whole: (
+                  coin: V2Output(
+                    flags: isToken ? 1 : 0,
+                    value: BigInt.from(all),
+                    tokenId: isToken ? _hex(tokenId) : null,
+                    branches: [if (hasRules) _hex(std), _hex(root)],
+                    paths: [
+                      hasRules ? [0, 1] : [0],
+                    ],
+                  ),
+                  spend: {
+                    'path': hasRules ? [0, 1] : [0],
+                    'witnesses': [if (hasRules) rulesWitness, witness],
+                  },
+                  outputs: [
+                    hasRules
+                        ? out(
+                            ownPart,
+                            [std, own],
+                            [
+                              [0, 1],
+                            ],
+                          )
+                        : out(
+                            ownPart,
+                            [own],
+                            [
+                              [0],
+                            ],
+                          ),
+                    ...rests,
+                    if (isToken)
+                      out(
+                        50000,
+                        [own],
+                        [
+                          [0],
+                        ],
+                        token: false,
+                      ),
+                  ],
+                ),
+              );
+              final shown = run.shown;
+              if (shown == null) {
+                misses.add('$label: not shown (${run.outcome.errorMessage})');
+                continue;
+              }
+              final lines = [
+                for (final t in shown.terms)
+                  if (names.any(t.label.startsWith)) '${t.label}: ${t.value}',
+              ];
+              var named = BigInt.zero;
+              for (final t in shown.terms) {
+                if (!names.any(t.label.startsWith)) continue;
+                if (t.value.endsWith(' XPI') == isToken) continue;
+                final n = double.parse(
+                  t.value.split(' ').first.replaceAll(',', ''),
+                );
+                named += BigInt.from((n * (isToken ? 1 : 1e6)).round());
+              }
+              final mine = isToken
+                  ? shown.tokenDeltas
+                        .where((d) => d.tokenId == tokenId)
+                        .fold(BigInt.zero, (sum, d) => sum + d.deltaAtoms)
+                  : shown.xpiDeltaAtoms + shown.feeAtoms;
+              final missing = BigInt.from(all) - mine - named;
+              // Coins without rules that come under rules are both new to another contract and
+              // left in this one: both lines are true.
+              final twice = shape.startsWith('rules, contract') && !hasRules;
+              if (missing > BigInt.zero || (missing < BigInt.zero && !twice)) {
+                misses.add(
+                  '$label: $missing of $all atoms have no line (${shown.actionTitle}; $lines)',
+                );
+              }
+            }
+          }
+        }
+        expect(misses, isEmpty, reason: misses.join('\n'));
+      },
+    );
 
     for (final variant in [
       'V5b-unruled-wallet-payout-taint',

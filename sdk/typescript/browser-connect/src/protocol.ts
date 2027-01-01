@@ -4139,26 +4139,29 @@ function isExplicitlyFungibleMetadata(meta: VerifiedTokenMetadata | undefined): 
 }
 
 /**
- * Coins that the call puts back under the contracts it opened: every way to spend them runs one of
- * those contracts, and no branch is new beside it. Anything else goes to someone else.
+ * Coins that the call puts back under the contracts it opened, by the rule of the accounting
+ * (`collectContinuationBackingContractRoots`): every way to spend them runs such a contract, and a
+ * branch beside it is the user's, transfer rules, or was on the spent coin. Anything else goes to
+ * someone else. If the branches of a spent coin are not given, no branch beside the contract is
+ * called new: a line too many is better than coins without a line.
  */
 function outputsLeftIn(
   executed: readonly Pick<ExecutedContractWitnessDescriptor, 'root' | 'coinBranches'>[],
   outputs: readonly ContractCallOutputSummary[],
+  ownsRoot: (root: string) => boolean,
 ): readonly ContractCallOutputSummary[] {
   const roots = new Set(executed.map((w) => w.root.toLowerCase()))
-  const known = new Set([
-    ...roots,
+  const beside = new Set([
     UNIVERSAL_STANDARD_TRANSFER_RULES_ROOT,
     ...executed.flatMap((w) => (w.coinBranches ?? []).map((b) => b.toLowerCase())),
   ])
-  return outputs.filter(
-    (o) =>
-      !o.burn &&
-      o.branches.every((b) => known.has(b.toLowerCase())) &&
-      o.paths.length > 0 &&
-      o.paths.every((path) => path.some((i) => roots.has(o.branches[i]?.toLowerCase() ?? ''))),
-  )
+  const unknownCoin = executed.some((w) => !w.coinBranches?.length)
+  return outputs.filter((o) => {
+    const allowed = o.branches
+      .map((b) => b.toLowerCase())
+      .filter((b) => !roots.has(b) && (unknownCoin || beside.has(b) || ownsRoot(b)))
+    return collectContinuationBackingContractRoots(o, roots, allowed).size > 0
+  })
 }
 
 function isLimitOrderOffer(
@@ -4815,7 +4818,7 @@ export function deriveContractCallActionSummary(
     ) {
       const noun = isOfferContract ? 'offer' : 'order'
       const reclaim = (amount: string): string =>
-        outputsLeftIn(executed, txOutputs).length > 0
+        outputsLeftIn(executed, txOutputs, isOwnedRoot).length > 0
           ? `Take ${amount} out of an ${noun}`
           : `Cancel ${noun} and reclaim ${amount}`
       if (
@@ -4967,9 +4970,10 @@ export function deriveContractCallTerms(
   ): boolean =>
     hex !== undefined &&
     ((list ?? []).some((h) => h.toLowerCase() === hex) || Boolean(check?.(hex)))
-  const ownsBoth = (pubkey: string | undefined, root: string | undefined): boolean =>
-    owns(pubkey, input.walletOwnedPubKeys, input.ownsPubKey) &&
+  const ownsRoot = (root: string | undefined): boolean =>
     owns(root, input.walletOwnedRoots, input.ownsRoot)
+  const ownsBoth = (pubkey: string | undefined, root: string | undefined): boolean =>
+    owns(pubkey, input.walletOwnedPubKeys, input.ownsPubKey) && ownsRoot(root)
   const auctionEnd = (b: Readonly<Record<string, string | boolean>> | undefined): void => {
     const endTime = parseBindingBigInt(b, 'end_time')
     const settleDelay = parseBindingBigInt(b, 'settle_delay')
@@ -5125,12 +5129,14 @@ export function deriveContractCallTerms(
       .filter(({ w, kind }) => kind === 'indexed_limit_order' && w.methodName === 'cancel')
       .map(({ w }) => w),
     outputs,
+    ownsRoot,
   )
   addAmounts('Not cancelled, can still be bought', sumXpi(left), sumTokens(left))
   // An unknown contract may now obey somebody else: its new state is the page's choice.
   const kept = outputsLeftIn(
     known.filter(({ w, kind }) => !kind && (w.hasWalletFilledSig || !isNamedTrade)).map(({ w }) => w),
     outputs,
+    ownsRoot,
   )
   addAmounts(
     'Stays in the contract. Vase cannot tell who can take it',

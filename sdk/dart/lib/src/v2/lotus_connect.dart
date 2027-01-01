@@ -2501,7 +2501,11 @@ ContractCallActionSummary deriveContractCallActionSummary({
           isOwnedPubKey(_bindingHex32(w.bindings, 'maker')),
     )) {
       final noun = isOfferContract ? 'offer' : 'order';
-      final partly = _outputsLeftIn(executedWitnesses, txOutputs).isNotEmpty;
+      final partly = _outputsLeftIn(
+        executedWitnesses,
+        txOutputs,
+        isOwnedRoot,
+      ).isNotEmpty;
       String reclaim(String amount) => partly
           ? 'Take $amount out of an $noun'
           : 'Cancel $noun and reclaim $amount';
@@ -2631,32 +2635,37 @@ const Set<String> _unnamedActionTitles = <String>{
   'Mint tokens',
 };
 
-/// Coins that the call puts back under the contracts it opened: every way to spend them runs one of
-/// those contracts, and no branch is new beside it. Anything else goes to someone else.
+/// Coins that the call puts back under the contracts it opened, by the rule of the accounting
+/// ([collectContinuationBackingContractRoots]): every way to spend them runs such a contract, and a
+/// branch beside it is the user's, transfer rules, or was on the spent coin. Anything else goes to
+/// someone else. If the branches of a spent coin are not given, no branch beside the contract is
+/// called new: a line too many is better than coins without a line.
 List<ContractCallOutputSummary> _outputsLeftIn(
   Iterable<ExecutedContractWitnessDescriptor> executed,
   List<ContractCallOutputSummary> outputs,
+  bool Function(String root) ownsRoot,
 ) {
   final roots = <String>{for (final w in executed) w.root.toLowerCase()};
-  final known = <String>{
-    ...roots,
+  final beside = <String>{
     universalStandardTransferRulesRootHexConst,
     for (final w in executed)
       for (final b in w.coinBranches) b.toLowerCase(),
   };
+  final unknownCoin = executed.any((w) => w.coinBranches.isEmpty);
   return [
     for (final o in outputs)
-      if (!o.burn &&
-          o.branches.every((b) => known.contains(b.toLowerCase())) &&
-          o.paths.isNotEmpty &&
-          o.paths.every(
-            (path) => path.any(
-              (i) =>
-                  i >= 0 &&
-                  i < o.branches.length &&
-                  roots.contains(o.branches[i].toLowerCase()),
-            ),
-          ))
+      if (collectContinuationBackingContractRoots(
+        burn: o.burn,
+        branches: o.branches,
+        paths: o.paths,
+        spentContractRoots: roots,
+        excludedRoots: [
+          for (final b in o.branches.map((b) => b.toLowerCase()))
+            if (!roots.contains(b) &&
+                (unknownCoin || beside.contains(b) || ownsRoot(b)))
+              b,
+        ],
+      ).isNotEmpty)
         o,
   ];
 }
@@ -2946,6 +2955,7 @@ List<ContractCallTerm> deriveContractCallTerms({
           kindOf(w) == KnownContractTemplateKind.indexedLimitOrder,
     ),
     txOutputs,
+    ownsRoot,
   );
   addAmounts('Not cancelled, can still be bought', xpiOf(left), tokensOf(left));
   // An unknown contract may now obey somebody else: its new state is the page's choice.
@@ -2954,6 +2964,7 @@ List<ContractCallTerm> deriveContractCallTerms({
       (w) => (w.hasWalletFilledSig || !isNamedTrade) && kindOf(w) == null,
     ),
     txOutputs,
+    ownsRoot,
   );
   addAmounts(
     'Stays in the contract. Vase cannot tell who can take it',

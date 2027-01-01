@@ -2560,7 +2560,10 @@
               "min_fill": "2000000"
             },
             "methodName": "cancel",
-            "hasWalletFilledSig": true
+            "hasWalletFilledSig": true,
+            "coinBranches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ]
           }
         ],
         "mintInputs": [],
@@ -2647,7 +2650,10 @@
               "min_fill": "2000000"
             },
             "methodName": "cancel",
-            "hasWalletFilledSig": true
+            "hasWalletFilledSig": true,
+            "coinBranches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ]
           }
         ],
         "mintInputs": [],
@@ -2739,6 +2745,289 @@
               "5555555555555555555555555555555555555555555555555555555555555555",
               "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
             ]
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "-13912",
+        "feeAtoms": "13912",
+        "contractContinuationAtoms": "0",
+        "tokenDeltas": [
+          {
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+            "deltaAtoms": "10000"
+          }
+        ],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "walletOwnedRoots": [
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "walletOwnedPubKeys": [
+          "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {
+          "02385f56a10000000000000000000000000000000000000000000000f6e8be59": {
+            "name": "Walk Token",
+            "symbol": "WK",
+            "decimals": 4,
+            "standard": "LRC-20"
+          }
+        },
+        "txOutputs": [
+          {
+            "index": 0,
+            "value": "10000",
+            "branches": [
+              "1111111111111111111111111111111111111111111111111111111111111111"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ],
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59"
+          },
+          {
+            "index": 1,
+            "value": "390000",
+            "branches": [
+              "5555555555555555555555555555555555555555555555555555555555555555",
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ],
+            "paths": [
+              [
+                0,
+                1
+              ]
+            ],
+            "tokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59"
+          }
+        ]
+      },
+      "expectedActionTitle": "Take 1 WK out of an offer",
+      "expectedContractDetailLabel": "IndexedLimitOrder.cancel()",
+      "expectedTerms": [
+        {
+          "label": "Not cancelled, can still be bought",
+          "value": "39 WK (02385f56a1…f6e8be59)",
+          "warning": true
+        }
+      ]
+    },
+    {
+      "name": "cancel_that_leaves_xpi_in_the_offer_beside_an_unused_branch",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "cancel",
+        "executedWitnesses": [
+          {
+            "contract": "IndexedLimitOrder",
+            "root": "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+            "methods": [
+              "fill",
+              "cancel"
+            ],
+            "methodScripts": {
+              "fill": "100100000000000000000000000000000000aa651080841e0000000000000000000000000000aa654f7d00aa654f7d1080841e00000000000000000000000000ac654f7dd0d6ab65d0d6507d9f7a00ab9c617a1080841e00000000000000000000000000ac634e64654f7d4fd0a0924e7d4fd0a04e9e924f7de2208164f67a160000000000000000000000000000000000000000000000c46b1aa5924f7de051a14fa200922097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3200008a880010200000000000000000000000000000008a91614f7de34e924f7de54e924f7d201111111111111111111111111111111111111111111111111111111111111111e965634f7de34f924f7d00e42097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32924f7d4ee4201111111111111111111111111111111111111111111111111111111111111111924f7d2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8654f7d201111111111111111111111111111111111111111111111111111111111111111e865644f7de11080841e00000000000000000000000000a0517d1001000000000000000000000000000000a0ac657a00aa614e7de2d0d7924e7de14e7d924e7de051a14fa200924e7df2ea656364797979794e",
+              "cancel": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e"
+            },
+            "bindings": {
+              "maker": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+              "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "quote_rules": "97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32",
+              "price_num": "1",
+              "price_den": "2000000",
+              "min_fill": "2000000"
+            },
+            "methodName": "cancel",
+            "hasWalletFilledSig": true,
+            "coinBranches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ]
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "986088",
+        "feeAtoms": "13912",
+        "contractContinuationAtoms": "98900000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "walletOwnedRoots": [
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "walletOwnedPubKeys": [
+          "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {},
+        "txOutputs": [
+          {
+            "index": 0,
+            "value": "986088",
+            "branches": [
+              "1111111111111111111111111111111111111111111111111111111111111111"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          {
+            "index": 1,
+            "value": "98900000",
+            "branches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+              "2222222222222222222222222222222222222222222222222222222222222222"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          }
+        ]
+      },
+      "expectedActionTitle": "Take 1 XPI out of an offer",
+      "expectedContractDetailLabel": "IndexedLimitOrder.cancel()",
+      "expectedTerms": [
+        {
+          "label": "Not cancelled, can still be bought",
+          "value": "98.9 XPI",
+          "warning": true
+        }
+      ]
+    },
+    {
+      "name": "cancel_that_leaves_xpi_in_the_offer_or_in_the_offer_with_the_user",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "cancel",
+        "executedWitnesses": [
+          {
+            "contract": "IndexedLimitOrder",
+            "root": "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+            "methods": [
+              "fill",
+              "cancel"
+            ],
+            "methodScripts": {
+              "fill": "100100000000000000000000000000000000aa651080841e0000000000000000000000000000aa654f7d00aa654f7d1080841e00000000000000000000000000ac654f7dd0d6ab65d0d6507d9f7a00ab9c617a1080841e00000000000000000000000000ac634e64654f7d4fd0a0924e7d4fd0a04e9e924f7de2208164f67a160000000000000000000000000000000000000000000000c46b1aa5924f7de051a14fa200922097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3200008a880010200000000000000000000000000000008a91614f7de34e924f7de54e924f7d201111111111111111111111111111111111111111111111111111111111111111e965634f7de34f924f7d00e42097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32924f7d4ee4201111111111111111111111111111111111111111111111111111111111111111924f7d2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8654f7d201111111111111111111111111111111111111111111111111111111111111111e865644f7de11080841e00000000000000000000000000a0517d1001000000000000000000000000000000a0ac657a00aa614e7de2d0d7924e7de14e7d924e7de051a14fa200924e7df2ea656364797979794e",
+              "cancel": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e"
+            },
+            "bindings": {
+              "maker": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+              "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "quote_rules": "97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32",
+              "price_num": "1",
+              "price_den": "2000000",
+              "min_fill": "2000000"
+            },
+            "methodName": "cancel",
+            "hasWalletFilledSig": true,
+            "coinBranches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a"
+            ]
+          }
+        ],
+        "mintInputs": [],
+        "mode": "cofund",
+        "xpiDeltaAtoms": "986088",
+        "feeAtoms": "13912",
+        "contractContinuationAtoms": "98900000",
+        "tokenDeltas": [],
+        "lockedInContractXpiAtoms": "0",
+        "lockedInContractTokens": [],
+        "walletOwnedRoots": [
+          "1111111111111111111111111111111111111111111111111111111111111111"
+        ],
+        "walletOwnedPubKeys": [
+          "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+        ],
+        "thirdPartyNativeOutAtoms": "0",
+        "thirdPartyTokenOutCount": 0,
+        "tokenMetadataById": {},
+        "txOutputs": [
+          {
+            "index": 0,
+            "value": "986088",
+            "branches": [
+              "1111111111111111111111111111111111111111111111111111111111111111"
+            ],
+            "paths": [
+              [
+                0
+              ]
+            ]
+          },
+          {
+            "index": 1,
+            "value": "98900000",
+            "branches": [
+              "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+              "1111111111111111111111111111111111111111111111111111111111111111"
+            ],
+            "paths": [
+              [
+                0
+              ],
+              [
+                0,
+                1
+              ]
+            ]
+          }
+        ]
+      },
+      "expectedActionTitle": "Take 1 XPI out of an offer",
+      "expectedContractDetailLabel": "IndexedLimitOrder.cancel()",
+      "expectedTerms": [
+        {
+          "label": "Not cancelled, can still be bought",
+          "value": "98.9 XPI",
+          "warning": true
+        }
+      ]
+    },
+    {
+      "name": "cancel_that_leaves_tokens_with_their_own_rules_and_no_branches_of_the_coin",
+      "input": {
+        "contractName": "IndexedLimitOrder",
+        "methodName": "cancel",
+        "executedWitnesses": [
+          {
+            "contract": "IndexedLimitOrder",
+            "root": "bbc227a7b2891b6a48a4463f6e8464c034b66732224b1c1520bb60c807c3025a",
+            "methods": [
+              "fill",
+              "cancel"
+            ],
+            "methodScripts": {
+              "fill": "100100000000000000000000000000000000aa651080841e0000000000000000000000000000aa654f7d00aa654f7d1080841e00000000000000000000000000ac654f7dd0d6ab65d0d6507d9f7a00ab9c617a1080841e00000000000000000000000000ac634e64654f7d4fd0a0924e7d4fd0a04e9e924f7de2208164f67a160000000000000000000000000000000000000000000000c46b1aa5924f7de051a14fa200922097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa3200008a880010200000000000000000000000000000008a91614f7de34e924f7de54e924f7d201111111111111111111111111111111111111111111111111111111111111111e965634f7de34f924f7d00e42097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32924f7d4ee4201111111111111111111111111111111111111111111111111111111111111111924f7d2097b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32e8654f7d201111111111111111111111111111111111111111111111111111111111111111e865644f7de11080841e00000000000000000000000000a0517d1001000000000000000000000000000000a0ac657a00aa614e7de2d0d7924e7de14e7d924e7de051a14fa200924e7df2ea656364797979794e",
+              "cancel": "2079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798bc4e"
+            },
+            "bindings": {
+              "maker": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798",
+              "maker_payout": "1111111111111111111111111111111111111111111111111111111111111111",
+              "quote_token": "8164f67a160000000000000000000000000000000000000000000000c46b1aa5",
+              "quote_rules": "97b42911d2a5144b075b0951058bf238a074296cf00e9123ef1c9921883dfa32",
+              "price_num": "1",
+              "price_den": "2000000",
+              "min_fill": "2000000"
+            },
+            "methodName": "cancel",
+            "hasWalletFilledSig": true,
+            "inputIndex": 0,
+            "coinTokenId": "02385f56a10000000000000000000000000000000000000000000000f6e8be59",
+            "coinValue": "400000"
           }
         ],
         "mintInputs": [],

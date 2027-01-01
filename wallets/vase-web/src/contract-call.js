@@ -837,6 +837,8 @@ function computeTransactionAccounting({
   // For the approval screen: no burns, and no coins that go into a contract of this call.
   let toOthersNative = 0n;
   const toOthersTokens = new Map();
+  let burnedNative = 0n;
+  const burnedTokens = new Map();
   let signedContractInputCount = 0;
   const remainingNativeBudget = [];
   const remainingTokenBudget = new Map();
@@ -1010,6 +1012,10 @@ function computeTransactionAccounting({
         : remainingNativeBudget;
       unbackedContinuation = drawContinuationBudget(budgetBackingRoots, out.value, budgetEntries);
     }
+    if (out.burn) {
+      if (out.tokenId) burnedTokens.set(out.tokenId, (burnedTokens.get(out.tokenId) ?? 0n) + out.value);
+      else burnedNative += out.value;
+    }
     if (!toWallet && !toContract && !out.burn) {
       if (out.tokenId) toOthersTokens.set(out.tokenId, (toOthersTokens.get(out.tokenId) ?? 0n) + out.value);
       else toOthersNative += out.value;
@@ -1071,6 +1077,8 @@ function computeTransactionAccounting({
     thirdPartyTokenOut,
     toOthersNative,
     toOthersTokens,
+    burnedNative,
+    burnedTokens,
     signedContractInputCount,
     unsignedContractNativeIn,
     unsignedContractTokenIn,
@@ -1197,13 +1205,13 @@ function effectiveThirdPartyOutputs({ accounting, feeAtoms }) {
 
   // For the approval screen. Coins that go into a contract of this call are normally the user's price
   // or that contract's own coins. When others get more than the user pays, they count too.
-  const shownNativeOut =
-    accounting.thirdPartyNativeOut > shownXpiNonFeeOutflow
-      ? accounting.thirdPartyNativeOut
-      : accounting.toOthersNative;
+  // Burned coins have a line of their own.
+  const nativeOut = accounting.thirdPartyNativeOut - accounting.burnedNative;
+  const shownNativeOut = nativeOut > shownXpiNonFeeOutflow ? nativeOut : accounting.toOthersNative;
   const shownTokenOut = new Map(accounting.toOthersTokens);
-  for (const [tokenId, atoms] of accounting.thirdPartyTokenOut.entries()) {
-    if (atoms > -(accounting.tokenDeltaMap.get(tokenId) ?? 0n)) shownTokenOut.set(tokenId, atoms);
+  for (const [tokenId, allAtoms] of accounting.thirdPartyTokenOut.entries()) {
+    const atoms = allAtoms - (accounting.burnedTokens.get(tokenId) ?? 0n);
+    if (atoms > 0n && atoms > -(accounting.tokenDeltaMap.get(tokenId) ?? 0n)) shownTokenOut.set(tokenId, atoms);
   }
 
   return { effectiveNativeOut, effectiveTokenOut, shownNativeOut, shownTokenOut };

@@ -1973,6 +1973,8 @@ class RelayContractCallExecutor {
     // For the approval screen: no burns, and no coins that go into a contract of this call.
     var toOthersNative = BigInt.zero;
     final toOthersTokens = <String, BigInt>{};
+    var burnedNative = BigInt.zero;
+    final burnedTokens = <String, BigInt>{};
     var signedContractInputCount = 0;
     final remainingNativeBudget = <ContinuationBudgetEntry>[];
     final remainingTokenBudget = <String, List<ContinuationBudgetEntry>>{};
@@ -2156,6 +2158,14 @@ class RelayContractCallExecutor {
           budgetEntries: budgetEntries,
         );
       }
+      if (out.isBurn) {
+        if (out.hasToken) {
+          final tid = HEX.encode(out.tokenId!);
+          burnedTokens[tid] = (burnedTokens[tid] ?? BigInt.zero) + out.value;
+        } else {
+          burnedNative += out.value;
+        }
+      }
       if (!toWallet && !toContract && !out.isBurn) {
         if (out.hasToken) {
           final tid = HEX.encode(out.tokenId!);
@@ -2232,6 +2242,8 @@ class RelayContractCallExecutor {
       thirdPartyTokenOut: thirdPartyTokenOut,
       toOthersNative: toOthersNative,
       toOthersTokens: toOthersTokens,
+      burnedNative: burnedNative,
+      burnedTokens: burnedTokens,
       signedContractInputCount: signedContractInputCount,
       unsignedContractNativeIn: unsignedContractNativeIn,
       unsignedContractTokenIn: unsignedContractTokenIn,
@@ -2287,14 +2299,19 @@ class RelayContractCallExecutor {
     // For the approval screen. Coins that go into a contract of this call are normally the
     // user's price or that contract's own coins. When others get more than the user pays, they
     // count too.
-    final shownNativeOut =
-        accounting.thirdPartyNativeOut > shownXpiNonFeeOutflow
-        ? accounting.thirdPartyNativeOut
+    // Burned coins have a line of their own.
+    final nativeOut = accounting.thirdPartyNativeOut - accounting.burnedNative;
+    final shownNativeOut = nativeOut > shownXpiNonFeeOutflow
+        ? nativeOut
         : accounting.toOthersNative;
     final shownTokenOut = <String, BigInt>{...accounting.toOthersTokens};
     for (final entry in accounting.thirdPartyTokenOut.entries) {
       final delta = accounting.tokenDeltaMap[entry.key] ?? BigInt.zero;
-      if (entry.value > -delta) shownTokenOut[entry.key] = entry.value;
+      final atoms =
+          entry.value - (accounting.burnedTokens[entry.key] ?? BigInt.zero);
+      if (atoms > BigInt.zero && atoms > -delta) {
+        shownTokenOut[entry.key] = atoms;
+      }
     }
 
     return (
@@ -2411,6 +2428,8 @@ class _ContractAccounting {
   final Map<String, BigInt> thirdPartyTokenOut;
   final BigInt toOthersNative;
   final Map<String, BigInt> toOthersTokens;
+  final BigInt burnedNative;
+  final Map<String, BigInt> burnedTokens;
   final int signedContractInputCount;
   final BigInt unsignedContractNativeIn;
   final Map<String, BigInt> unsignedContractTokenIn;
@@ -2425,6 +2444,8 @@ class _ContractAccounting {
     required this.thirdPartyTokenOut,
     required this.toOthersNative,
     required this.toOthersTokens,
+    required this.burnedNative,
+    required this.burnedTokens,
     required this.signedContractInputCount,
     required this.unsignedContractNativeIn,
     required this.unsignedContractTokenIn,
