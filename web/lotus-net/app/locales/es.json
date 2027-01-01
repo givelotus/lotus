@@ -675,12 +675,13 @@
     "metaDescription": "Descarga binarios verificados del nodo de Lotus (XPI), el Lotus Compiler, la cartera Vase Web y los vectores de prueba de conformidad.",
     "heading": "Descargas",
     "lead": "Descarga binarios verificados para el nodo de Lotus, instala el compilador de contratos, abre Vase en tu navegador o valida tu propio cliente contra nuestros vectores de prueba publicados.",
+    "ctaPlatform": "Descargar para {platform}",
+    "ctaBinaries": "Descargar binarios",
     "node": {
       "tag": "Nodo",
       "titlePrefix": "Nodo Lotus (",
       "titleSuffix": ")",
-      "body": "Nodo completo para la red principal y la testnet pública, con indexación Chronik integrada y conexión entre pares por WebSocket. Hay archivos precompilados para Linux x86-64, Linux ARM64 y macOS con Apple Silicon; todos aparecen más abajo en esta página. En otros sistemas, compila desde el código fuente.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Nodo completo para la red principal y la testnet pública, con indexación Chronik integrada y conexión entre pares por WebSocket.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de versión",
       "linuxSetup": "Configuración en Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "Minero GPU de Lotus (",
       "titleSuffix": ")",
       "body": "Minero GPU OpenCL (CLI y GUI de escritorio opcional) para minar Lotus (XPI) con tu propio nodo lotusd o en un pool.",
-      "ctaDownloads": "Descargar binarios",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Notas de la versión",
       "sourceSetup": "Código y configuración ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Billetera · Web",
       "title": "Vase Web Wallet",
-      "body": "Envía y recibe XPI en tu navegador sin instalar nada. Vase se abre en la red principal y puedes cambiar a la testnet pública para practicar. Las carteras nativas para iOS y Android siguen en desarrollo.",
+      "body": "Envía y recibe XPI en tu navegador sin instalar nada. Vase se abre en la red principal y puedes cambiar a la testnet pública para practicar.",
       "ctaOpen": "Abrir Vase Web",
       "ctaStatus": "Estado de Vase Web",
       "ctaInstall": "Instalar las apps de Vase"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Estado en vivo de la mainnet Lotus y especificaciones del protocolo",
+    "ariaLabel": "Estado en vivo de la mainnet Lotus",
     "liveLabel": "Mainnet en vivo",
     "fallbackLabel": "Protocolo verificado",
     "heightLabel": "Altura de bloque",
     "heightValue": "#{height}",
     "heightFallback": "Cadena PoW",
-    "finalityLabel": "Tiempo entre bloques",
-    "finalityValue": "120 s",
-    "headerLabel": "Cabeceras de bloque",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Tiempo entre bloques",
+    "transactionsLabel": "Transacciones en 24 h",
     "explorerLink": "Abrir Explorer ↗"
   },
   "paymentWalkthrough": {

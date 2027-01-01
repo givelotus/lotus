@@ -675,12 +675,13 @@
     "metaDescription": "Lade verifizierte Lotus-(XPI)-Node-Binaries, den Lotus Compiler, die Vase Web Wallet und Konformitäts-Testvektoren herunter.",
     "heading": "Herunterladen",
     "lead": "Hol dir verifizierte Binaries für den Lotus-Node, installiere den Contract-Compiler, öffne Vase im Browser oder prüfe deinen eigenen Client gegen unsere veröffentlichten Testvektoren.",
+    "ctaPlatform": "Für {platform} herunterladen",
+    "ctaBinaries": "Binärdateien herunterladen",
     "node": {
       "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Vollständiger Node für das Mainnet und das öffentliche Testnet, mit eingebetteter Chronik-Indexierung und WebSocket-Peering. Vorgefertigte Archive gibt es für Linux x86-64, Linux ARM64 und macOS auf Apple Silicon; alle Dateien sind weiter unten auf dieser Seite aufgeführt. Auf anderen Systemen baust du aus dem Quellcode.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Vollständiger Node für das Mainnet und das öffentliche Testnet, mit eingebetteter Chronik-Indexierung und WebSocket-Peering.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Versionshinweise",
       "linuxSetup": "Linux-Einrichtung",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU-Miner (",
       "titleSuffix": ")",
       "body": "OpenCL-GPU-Miner (CLI und optionale Desktop-GUI) zum Minen von Lotus (XPI) über deinen eigenen lotusd-Node oder einen Pool.",
-      "ctaDownloads": "Binärdateien herunterladen",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Versionshinweise",
       "sourceSetup": "Quellcode & Einrichtung ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Sende und empfange XPI im Browser, ohne etwas zu installieren. Vase öffnet sich im Mainnet, und zum Üben kannst du ins öffentliche Testnet wechseln. Native iOS- und Android-Wallets befinden sich noch im Aufbau.",
+      "body": "Sende und empfange XPI im Browser, ohne etwas zu installieren. Vase öffnet sich im Mainnet, und zum Üben kannst du ins öffentliche Testnet wechseln.",
       "ctaOpen": "Vase Web öffnen",
       "ctaStatus": "Vase Web-Status",
       "ctaInstall": "Vase-Apps installieren"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live-Status des Lotus-Mainnets und Protokollspezifikationen",
+    "ariaLabel": "Live-Status des Lotus-Mainnets",
     "liveLabel": "Mainnet live",
     "fallbackLabel": "Geprüftes Protokoll",
     "heightLabel": "Blockhöhe",
     "heightValue": "#{height}",
     "heightFallback": "PoW-Kette",
-    "finalityLabel": "Blockzeit",
-    "finalityValue": "120 s",
-    "headerLabel": "Blockheader",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Blockzeit",
+    "transactionsLabel": "Transaktionen in 24 h",
     "explorerLink": "Explorer öffnen ↗"
   },
   "paymentWalkthrough": {

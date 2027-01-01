@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import releaseData from '~/data/releases.json'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
+import { platformFiles, platformLabel, visitorPlatforms } from '../utils/downloads'
 
 const { t } = useI18n({ useScope: 'global' })
 const route = useRoute()
@@ -48,6 +49,26 @@ const nodeRelease = releaseData.products.node
 // A release also carries a -debug archive per platform; link the ordinary one.
 const nodeLinux = nodeRelease ? nodeRelease.files.find(file => file.platform === 'Linux x86-64' && !file.name.includes('-debug.')) || null : null
 const minerRelease = releaseData.products.miner
+const vaseRelease = releaseData.products.vase
+
+// Each card offers the file for the visitor's own system. The page is generated once
+// for everyone, so the system is known only in the browser; until then, and where
+// there is no build for it, the button leads to the list of all files.
+const ownPlatforms = ref([])
+onMounted(async () => {
+  const { userAgent, maxTouchPoints, userAgentData } = navigator
+  ownPlatforms.value = visitorPlatforms(userAgent, maxTouchPoints)
+  const hints = await userAgentData?.getHighEntropyValues(['architecture']).catch(() => null)
+  if (hints) ownPlatforms.value = visitorPlatforms(userAgent, maxTouchPoints, hints.architecture)
+})
+const nodeFiles = platformFiles(nodeRelease?.files ?? [])
+const minerFiles = platformFiles(minerRelease?.files ?? [])
+const vaseFiles = platformFiles(vaseRelease?.files ?? [])
+const ownFile = files => files.find(file => ownPlatforms.value.includes(file.platform))
+const nodeOwn = computed(() => ownFile(nodeFiles))
+const minerOwn = computed(() => ownFile(minerFiles))
+const vaseOwn = computed(() => ownFile(vaseFiles))
+const downloadText = file => file ? t('downloads.ctaPlatform', { platform: platformLabel(file.platform) }) : t('downloads.ctaBinaries')
 // Each archive unpacks to lotus-<version>/ with the programs in bin/.
 const linuxDirectory = nodeLinux ? nodeLinux.tag.replace(/^lotus-v/, 'lotus-') : 'lotus-*'
 
@@ -118,14 +139,17 @@ const compilerBuild = [
         <p class="dl-tag">{{ t('downloads.node.tag') }}<template v-if="nodeRelease"> · {{ nodeRelease.tag }}</template></p>
         <h2>{{ t('downloads.node.titlePrefix') }}<code>lotusd</code>{{ t('downloads.node.titleSuffix') }}</h2>
         <p>{{ t('downloads.node.body') }}</p>
-        <div v-if="nodeLinux" class="dl-actions">
-          <LotusButton :href="nodeLinux.url" variant="primary">{{ t('downloads.node.ctaArchive') }}</LotusButton>
+        <div v-if="nodeRelease" class="dl-actions">
+          <LotusButton :href="nodeOwn?.url ?? '#release-node'" variant="primary">{{ downloadText(nodeOwn) }}</LotusButton>
           <a v-if="nodeRelease.checksums" :href="nodeRelease.checksums">{{ t('downloads.node.ctaChecksums') }}</a>
           <a :href="nodeRelease.url">{{ t('downloads.node.ctaReleaseNotes') }}</a>
         </div>
         <p v-else>
           {{ t('downloads.releases.none') }}
           <a :href="repository">{{ t('downloads.releases.all') }}</a>
+        </p>
+        <p v-if="nodeFiles.length" class="dl-footnote">
+          <template v-for="(file, index) in nodeFiles" :key="file.name"><template v-if="index"> · </template><a :href="file.url">{{ platformLabel(file.platform) }}</a></template>
         </p>
         <p class="dl-footnote"><a href="#linux-testnet">{{ t('downloads.node.linuxSetup') }}</a> · <a href="#node-wallet">{{ t('downloads.nodeWallet.link') }}</a> · <a href="#build-from-source">{{ t('downloads.node.sourceBuild') }}</a></p>
       </LotusCard>
@@ -135,7 +159,7 @@ const compilerBuild = [
         <h2>{{ t('downloads.miner.titlePrefix') }}<code>lotus-miner</code>{{ t('downloads.miner.titleSuffix') }}</h2>
         <p>{{ t('downloads.miner.body') }}</p>
         <div v-if="minerRelease" class="dl-actions">
-          <LotusButton href="#release-miner" variant="primary">{{ t('downloads.miner.ctaDownloads') }}</LotusButton>
+          <LotusButton :href="minerOwn?.url ?? '#release-miner'" variant="primary">{{ downloadText(minerOwn) }}</LotusButton>
           <a v-if="minerRelease.checksums" :href="minerRelease.checksums">{{ t('downloads.miner.ctaChecksums') }}</a>
           <a :href="minerRelease.url">{{ t('downloads.miner.ctaReleaseNotes') }}</a>
         </div>
@@ -144,12 +168,7 @@ const compilerBuild = [
           <a :href="minerRepository">{{ t('downloads.releases.all') }}</a>
         </p>
         <p class="dl-footnote">
-          <template v-if="minerRelease">
-            <template v-for="(file, index) in minerRelease.files" :key="file.name">
-              <a :href="file.url">{{ file.platform }}</a><template v-if="index < minerRelease.files.length - 1"> · </template>
-            </template>
-            ·
-          </template>
+          <template v-for="file in minerFiles" :key="file.name"><a :href="file.url">{{ platformLabel(file.platform) }}</a> · </template>
           <a href="https://github.com/givelotus/lotus/tree/main/miner" target="_blank" rel="noopener noreferrer">{{ t('downloads.miner.sourceSetup') }}</a>
         </p>
       </LotusCard>
@@ -178,8 +197,12 @@ const compilerBuild = [
         <div class="dl-actions">
           <LotusButton v-if="config.publicWallet" :href="config.publicWallet" variant="secondary">{{ t('downloads.wallet.ctaOpen') }}</LotusButton>
           <LotusButton v-else to="/wallets/#vase" variant="secondary">{{ t('downloads.wallet.ctaStatus') }}</LotusButton>
-          <a href="#release-vase">{{ t('downloads.wallet.ctaInstall') }}</a>
+          <a :href="vaseOwn?.url ?? '#release-vase'">{{ vaseOwn ? downloadText(vaseOwn) : t('downloads.wallet.ctaInstall') }}</a>
+          <a v-if="vaseRelease" :href="vaseRelease.url">{{ t('downloads.releases.notes') }}</a>
         </div>
+        <p v-if="vaseFiles.length" class="dl-footnote">
+          <template v-for="(file, index) in vaseFiles" :key="file.name"><template v-if="index"> · </template><a :href="file.url">{{ platformLabel(file.platform) }}</a></template>
+        </p>
       </LotusCard>
 
       <LotusCard class="dl-card">
@@ -404,6 +427,10 @@ const compilerBuild = [
   margin: .8rem 0 0 !important;
   font-size: .86rem !important;
   color: #5b4660;
+}
+
+.dl-footnote a {
+  white-space: nowrap;
 }
 
 .dl-links {

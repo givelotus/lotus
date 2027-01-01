@@ -675,12 +675,13 @@
     "metaDescription": "सत्यापित Lotus (XPI) नोड बाइनरी, Lotus Compiler, Vase Web वॉलेट और कन्फ़ॉर्मेंस टेस्ट वेक्टर डाउनलोड करें।",
     "heading": "डाउनलोड्स",
     "lead": "Lotus नोड की सत्यापित बाइनरी लें, कॉन्ट्रैक्ट कंपाइलर इंस्टॉल करें, ब्राउज़र में Vase खोलें, या हमारे प्रकाशित टेस्ट वेक्टर पर अपने क्लाइंट की जाँच करें।",
+    "ctaPlatform": "{platform} के लिए डाउनलोड करें",
+    "ctaBinaries": "बाइनरी डाउनलोड करें",
     "node": {
       "tag": "नोड",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "मेननेट और पब्लिक टेस्टनेट दोनों के लिए फुल नोड, एम्बेडेड Chronik इंडेक्सिंग और WebSocket पीयरिंग के साथ। प्रीबिल्ट आर्काइव Linux x86-64, Linux ARM64 और Apple Silicon वाले macOS के लिए उपलब्ध हैं; सभी फ़ाइलें इसी पेज पर नीचे सूचीबद्ध हैं। अन्य सिस्टम पर सोर्स से बिल्ड करें।",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "मेननेट और पब्लिक टेस्टनेट दोनों के लिए फुल नोड, एम्बेडेड Chronik इंडेक्सिंग और WebSocket पीयरिंग के साथ।",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "रिलीज़ नोट्स",
       "linuxSetup": "Linux सेटअप",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU माइनर (",
       "titleSuffix": ")",
       "body": "अपने स्वयं के lotusd नोड या पूल के साथ Lotus (XPI) माइन करने के लिए OpenCL GPU माइनर (CLI और वैकल्पिक डेस्कटॉप GUI)।",
-      "ctaDownloads": "बाइनरी डाउनलोड करें",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "रिलीज़ नोट्स",
       "sourceSetup": "सोर्स और सेटअप ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "वॉलेट · Web",
       "title": "Vase Web Wallet",
-      "body": "कुछ भी इंस्टॉल किए बिना अपने ब्राउज़र में XPI भेजें और प्राप्त करें। Vase मेननेट पर खुलता है, और अभ्यास के लिए आप पब्लिक टेस्टनेट पर स्विच कर सकते हैं। नेटिव iOS और Android वॉलेट अभी निर्माणाधीन हैं।",
+      "body": "कुछ भी इंस्टॉल किए बिना अपने ब्राउज़र में XPI भेजें और प्राप्त करें। Vase मेननेट पर खुलता है, और अभ्यास के लिए आप पब्लिक टेस्टनेट पर स्विच कर सकते हैं।",
       "ctaOpen": "Vase Web खोलें",
       "ctaStatus": "Vase Web स्थिति",
       "ctaInstall": "Vase ऐप इंस्टॉल करें"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "लाइव Lotus मेननेट स्थिति और प्रोटोकॉल विवरण",
+    "ariaLabel": "लाइव Lotus मेननेट स्थिति",
     "liveLabel": "लाइव मेननेट",
     "fallbackLabel": "सत्यापित प्रोटोकॉल",
     "heightLabel": "ब्लॉक ऊंचाई",
     "heightValue": "#{height}",
     "heightFallback": "PoW चेन",
-    "finalityLabel": "ब्लॉक समय",
-    "finalityValue": "120 s",
-    "headerLabel": "ब्लॉक हेडर",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "हैशरेट",
+    "blockTimeLabel": "ब्लॉक समय",
+    "transactionsLabel": "24 घंटे में लेनदेन",
     "explorerLink": "Explorer खोलें ↗"
   },
   "paymentWalkthrough": {

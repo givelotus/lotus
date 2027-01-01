@@ -1258,21 +1258,19 @@ test('GET /api/network-pulse rejects non-GET with 405 and unexpected query param
   })
 })
 
-test('GET /api/network-pulse parses Explorer status JSON, strips cookies/auth, and sets public cache headers', async () => {
-  let capturedUrl = null
-  let capturedInit = null
+const pulseStats = (height, more = {}) => ({
+  api_version: '1',
+  data: { hashrate_hs: '68446178698', avg_block_interval_secs: '819.48', ...more },
+  snapshot: { height },
+})
+const pulseHistory = (...counts) => ({ api_version: '1', data: { items: counts.map(count => ({ non_coinbase_tx_count: count })) } })
+const isHistory = url => new URL(url).pathname === '/api/v1/explorer/stats/history'
+
+test("GET /api/network-pulse gives the Explorer's figures, strips cookies/auth, and sets public cache headers", async () => {
+  const calls = []
   await withMockFetch(async (url, init) => {
-    capturedUrl = String(url)
-    capturedInit = init
-    const headers = new Headers({
-      'content-type': 'application/json; charset=utf-8',
-      'set-cookie': 'evil=1; Path=/; HttpOnly',
-    })
-    return new Response(JSON.stringify({
-      api_version: '1',
-      ready: true,
-      indexed_anchor: { block_id: 'a'.repeat(64), height: '14829' },
-    }), { status: 200, headers })
+    calls.push({ url: new URL(url), init })
+    return Response.json(isHistory(url) ? pulseHistory('12', '0', '64') : pulseStats('392'), { headers: { 'set-cookie': 'evil=1; Path=/; HttpOnly' } })
   }, async () => {
     const res = await worker.fetch(
       new Request(`${SITE_ORIGIN}/api/network-pulse`, {
@@ -1287,15 +1285,21 @@ test('GET /api/network-pulse parses Explorer status JSON, strips cookies/auth, a
       {},
     )
 
-    assert.equal(capturedUrl, 'https://explorer.lotus.net/v1/explorer/status')
-    assert.equal(capturedInit.method, 'GET')
-    assert.equal(capturedInit.redirect, 'manual')
-    assert.ok(capturedInit.signal instanceof AbortSignal)
-    assert.equal(capturedInit.headers.get('cookie'), null)
-    assert.equal(capturedInit.headers.get('authorization'), null)
-    assert.equal(capturedInit.headers.get('origin'), null)
-    assert.equal(capturedInit.headers.get('x-lotus-citizens-edge'), null)
-    assert.equal(capturedInit.headers.get('accept'), 'application/json')
+    assert.deepEqual(calls.map(({ url }) => url.origin + url.pathname), [
+      'https://explorer.lotus.net/api/v1/explorer/stats',
+      'https://explorer.lotus.net/api/v1/explorer/stats/history',
+    ])
+    const query = calls[1].url.searchParams
+    assert.equal(query.get('interval'), '1h')
+    assert.match(query.get('from') + query.get('to'), /^(\d{4}-\d\d-\d\dT\d\d:00:00Z){2}$/)
+    assert.equal(Date.parse(query.get('to')) - Date.parse(query.get('from')), 86_400_000)
+    assert.ok(Date.parse(query.get('to')) > Date.now())
+    for (const { init } of calls) {
+      assert.equal(init.method, 'GET')
+      assert.equal(init.redirect, 'manual')
+      assert.ok(init.signal instanceof AbortSignal)
+      assert.deepEqual([...init.headers], [['accept', 'application/json']])
+    }
 
     assert.equal(res.status, 200)
     assert.equal(res.headers.get('cache-control'), 'public, max-age=15, s-maxage=30')
@@ -1303,83 +1307,49 @@ test('GET /api/network-pulse parses Explorer status JSON, strips cookies/auth, a
     assert.equal(res.headers.get('referrer-policy'), 'no-referrer')
     assert.deepEqual(res.headers.getSetCookie(), [])
 
-    const body = await res.json()
-    assert.equal(body.live, true)
-    assert.equal(body.height, 14829)
-    assert.equal(body.finalityLabel, '120 s')
-    assert.equal(body.headerBytes, 134)
-    assert.equal(Number.isNaN(Date.parse(body.updatedAt)), false)
+    const { updatedAt, ...body } = await res.json()
+    assert.deepEqual(body, { live: true, height: 392, hashrate: 68446178698, blockSeconds: 819.48, transactions: 76 })
+    assert.equal(Number.isNaN(Date.parse(updatedAt)), false)
   })
 })
 
-test('GET /api/network-pulse supports custom LOTUS_EXPLORER_ORIGIN, /v2/explorer/v1 fallback, and HTML height parsing', async () => {
-  const seenUrls = []
-  await withMockFetch(async (url) => {
-    seenUrls.push(String(url))
-    if (String(url).endsWith('/v1/explorer/status')) {
-      return new Response('Not found', { status: 404 })
-    }
-    return Response.json({ height: 9001 })
-  }, async () => {
-    const res = await worker.fetch(
-      new Request(`${SITE_ORIGIN}/api/network-pulse`),
-      { LOTUS_EXPLORER_ORIGIN: 'https://testnet-explorer.lotus.net/' },
-    )
-    assert.equal(res.status, 200)
-    assert.deepEqual(seenUrls, [
-      'https://testnet-explorer.lotus.net/v1/explorer/status',
-      'https://testnet-explorer.lotus.net/v2/explorer/v1/status',
-    ])
-    const body = await res.json()
-    assert.equal(body.live, true)
-    assert.equal(body.height, 9001)
-    assert.equal(body.finalityLabel, '120 s')
-    assert.equal(body.headerBytes, 134)
+test('GET /api/network-pulse leaves out only the figures it could not read', async () => {
+  const figures = async (stats, history) => withMockFetch(async url => isHistory(url) ? history() : Response.json(stats), async () => {
+    const res = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), { LOTUS_EXPLORER_ORIGIN: 'https://testnet-explorer.lotus.net/' })
+    const { height, hashrate, blockSeconds, transactions } = await res.json()
+    return [height, hashrate, blockSeconds, transactions]
   })
-
-  await withMockFetch(async () => {
-    return new Response('<html><body><span>Block #777</span></body></html>', {
-      status: 200,
-      headers: { 'content-type': 'text/html; charset=utf-8' },
-    })
-  }, async () => {
-    const res = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), {})
-    assert.equal(res.status, 200)
-    const body = await res.json()
-    assert.equal(body.live, true)
-    assert.equal(body.height, 777)
-  })
+  assert.deepEqual(await figures(pulseStats('7'), async () => { throw new TypeError('fetch failed') }), [7, 68446178698, 819.48, null])
+  assert.deepEqual(await figures(pulseStats('7'), async () => Response.json(pulseHistory('1', null))), [7, 68446178698, 819.48, null])
+  assert.deepEqual(await figures(pulseStats('7', { hashrate_hs: null, avg_block_interval_secs: '<b>' }), async () => Response.json(pulseHistory())), [7, null, null, 0])
 })
 
-test('GET /api/network-pulse always returns 200 graceful { live: false } fallback on upstream error, timeout, unready, or invalid origin', async () => {
+test('GET /api/network-pulse always returns 200 graceful { live: false } fallback on upstream error, timeout, or invalid origin', async () => {
   const errorMocks = [
-    async () => Response.json({ api_version: '1', ready: false, indexed_anchor: { height: '50' } }),
+    async () => Response.json({ api_version: '1', error: { code: 'not_ready' }, snapshot: null }, { status: 503 }),
+    async () => Response.json({ api_version: '1', data: {}, snapshot: null }),
     async () => new Response('Server error', { status: 500 }),
     async () => new Response(null, { status: 302, headers: { location: 'https://evil.example/' } }),
     async () => new Response('{not valid json', { status: 200, headers: { 'content-type': 'application/json' } }),
     async () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError') },
-    async () => { throw new TypeError('fetch failed') },
   ]
 
   for (const mock of errorMocks) {
-    await withMockFetch(mock, async () => {
+    await withMockFetch(async url => isHistory(url) ? Response.json(pulseHistory('3')) : mock(), async () => {
       const res = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), {})
       assert.equal(res.status, 200)
       assert.equal(res.headers.get('cache-control'), 'public, max-age=15, s-maxage=30')
       assert.equal(res.headers.get('x-content-type-options'), 'nosniff')
-      const body = await res.json()
-      assert.equal(body.live, false)
-      assert.equal(body.height, null)
-      assert.equal(body.finalityLabel, '120 s')
-      assert.equal(body.headerBytes, 134)
-      assert.equal(Number.isNaN(Date.parse(body.updatedAt)), false)
+      const { updatedAt, ...body } = await res.json()
+      assert.deepEqual(body, { live: false, height: null, hashrate: null, blockSeconds: null, transactions: null })
+      assert.equal(Number.isNaN(Date.parse(updatedAt)), false)
     })
   }
 
   let upstreamCalled = false
   await withMockFetch(async () => {
     upstreamCalled = true
-    return Response.json({ height: 1 })
+    return Response.json(pulseStats('1'))
   }, async () => {
     const badOriginRes = await worker.fetch(
       new Request(`${SITE_ORIGIN}/api/network-pulse`),
@@ -1524,7 +1494,7 @@ async function withMockEdgeCache(fn) {
 }
 
 function homepageHtml({ locale = 'en', liveLabel = 'Live mainnet', fallbackLabel = 'Verified protocol', heightTemplate = '#{height}' } = {}) {
-  return `<!DOCTYPE html><html lang="${locale}"><head><title>Lotus</title></head><body><section class="network-pulse"><div class="pulse-status" data-pulse-status aria-live="polite"><span class="pulse-dot"></span><span class="pulse-status-text" data-pulse-status-text data-live-label="${liveLabel}">${fallbackLabel}</span></div><dl class="pulse-metrics"><dd class="lotus-tabular" data-pulse-height data-height-template="${heightTemplate}">PoW chain</dd><dd class="lotus-tabular" data-pulse-finality>&lt;1s</dd></dl></section></body></html>`
+  return `<!DOCTYPE html><html lang="${locale}"><head><title>Lotus</title></head><body><section class="network-pulse"><div class="pulse-status" data-pulse-status aria-live="polite"><span class="pulse-dot"></span><span class="pulse-status-text" data-pulse-status-text data-live-label="${liveLabel}">${fallbackLabel}</span></div><dl class="pulse-metrics"><dd class="lotus-tabular" data-pulse-height data-height-template="${heightTemplate}">PoW chain</dd></dl></section></body></html>`
 }
 
 test('matchHomepageLocale and serializeJsonForScript enforce locale allowlist and XSS-safe script escaping', () => {
@@ -1554,13 +1524,9 @@ test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares ed
 
   await withMockHTMLRewriter(MockHTMLRewriter, async () => {
     await withMockEdgeCache(async () => {
-      await withMockFetch(async () => {
+      await withMockFetch(async url => {
         upstreamCalls += 1
-        return Response.json({
-          api_version: '1',
-          ready: true,
-          indexed_anchor: { block_id: 'b'.repeat(64), height: '1189' },
-        })
+        return Response.json(isHistory(url) ? pulseHistory('5') : pulseStats('1189'))
       }, async () => {
         const assetsEnv = {
           ASSETS: {
@@ -1597,18 +1563,17 @@ test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares ed
         assert.equal(enRes.headers.get('content-length'), null)
         assert.equal(enRes.headers.get('cache-control'), 'public, max-age=15, s-maxage=30')
         const enHtml = await enRes.text()
-        assert.match(enHtml, /<script>window\.__LOTUS_PULSE__=\{"live":true,"height":1189,"finalityLabel":"120 s","headerBytes":134,"updatedAt":"[^"]+"\};<\/script><\/head>/)
+        assert.match(enHtml, /<script>window\.__LOTUS_PULSE__=\{"live":true,"height":1189,"hashrate":68446178698,"blockSeconds":819\.48,"transactions":5,"updatedAt":"[^"]+"\};<\/script><\/head>/)
         assert.match(enHtml, /class="pulse-status is-live"/)
         assert.match(enHtml, /data-pulse-status-text[^>]*>Live mainnet<\/span>/)
         assert.match(enHtml, /data-pulse-height[^>]*>#1,189<\/dd>/)
-        assert.match(enHtml, /data-pulse-finality[^>]*>120 s<\/dd>/)
-        assert.equal(upstreamCalls, 1)
+        assert.equal(upstreamCalls, 2)
         assert.equal(waitUntilCalls, 1)
 
         // Localized German homepage hits edge cache (0 extra upstream calls) and formats #1.189
         const deRes = await worker.fetch(new Request(`${SITE_ORIGIN}/de/`), assetsEnv, ctx)
         const deHtml = await deRes.text()
-        assert.equal(upstreamCalls, 1)
+        assert.equal(upstreamCalls, 2)
         assert.match(deHtml, /class="pulse-status is-live"/)
         assert.match(deHtml, /data-pulse-status-text[^>]*>Mainnet live<\/span>/)
         assert.match(deHtml, /data-pulse-height[^>]*>#1\.189<\/dd>/)
@@ -1616,14 +1581,14 @@ test('homepage edge SSR pre-seeds NetworkPulse HTML across locales and shares ed
         // Localized Japanese homepage also hits edge cache
         const jaRes = await worker.fetch(new Request(`${SITE_ORIGIN}/ja/`), assetsEnv, ctx)
         const jaHtml = await jaRes.text()
-        assert.equal(upstreamCalls, 1)
+        assert.equal(upstreamCalls, 2)
         assert.match(jaHtml, /data-pulse-status-text[^>]*>ライブテストネット<\/span>/)
         assert.match(jaHtml, /data-pulse-height[^>]*>#1,189<\/dd>/)
 
         // /api/network-pulse also reuses the same edge cache
         const apiRes = await worker.fetch(new Request(`${SITE_ORIGIN}/api/network-pulse`), assetsEnv, ctx)
         const apiBody = await apiRes.json()
-        assert.equal(upstreamCalls, 1)
+        assert.equal(upstreamCalls, 2)
         assert.equal(apiBody.live, true)
         assert.equal(apiBody.height, 1189)
       })
@@ -1667,7 +1632,7 @@ test('homepage edge SSR fails open on upstream error, non-GET, non-homepage, or 
   let upstreamCalled = false
   await withMockFetch(async () => {
     upstreamCalled = true
-    return Response.json({ ready: true, indexed_anchor: { height: '500' } })
+    return Response.json(pulseStats('500'))
   }, async () => {
     await withMockHTMLRewriter(MockHTMLRewriter, async () => {
       const headRes = await worker.fetch(new Request(`${SITE_ORIGIN}/`, { method: 'HEAD' }), assetsEnv)

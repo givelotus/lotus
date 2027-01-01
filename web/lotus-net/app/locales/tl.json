@@ -675,12 +675,13 @@
     "metaDescription": "Mag-download ng mga beripikadong binary ng Lotus (XPI) node, Lotus Compiler, Vase Web Wallet, at mga conformance test vector.",
     "heading": "Mga Download",
     "lead": "Kumuha ng mga beripikadong binary para sa Lotus node, i-install ang contract compiler, buksan ang Vase sa iyong browser, o suriin ang sarili mong client laban sa aming mga inilathalang test vector.",
+    "ctaPlatform": "I-download para sa {platform}",
+    "ctaBinaries": "I-download ang mga binary",
     "node": {
       "tag": "Node",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "Buong node para sa mainnet at sa pampublikong testnet, na may naka-embed na Chronik indexing at WebSocket peering. May mga prebuilt na archive para sa Linux x86-64, Linux ARM64, at macOS sa Apple Silicon; nakalista ang bawat file sa ibaba ng pahinang ito. Sa ibang system, mag-build mula sa source.",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "Buong node para sa mainnet at sa pampublikong testnet, na may naka-embed na Chronik indexing at WebSocket peering.",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Mga tala ng release",
       "linuxSetup": "Pag-setup sa Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "Lotus GPU Miner (",
       "titleSuffix": ")",
       "body": "OpenCL GPU miner (CLI at opsyonal na desktop GUI) para sa pagmina ng Lotus (XPI) gamit ang sarili mong lotusd node o pool.",
-      "ctaDownloads": "I-download ang mga binary",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "Mga tala ng release",
       "sourceSetup": "Source at setup ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "Wallet · Web",
       "title": "Vase Web Wallet",
-      "body": "Magpadala at tumanggap ng XPI sa iyong browser nang walang ini-install. Sa mainnet nagbubukas ang Vase, at puwede kang lumipat sa pampublikong testnet para magsanay. Ginagawa pa ang mga native na iOS at Android wallet.",
+      "body": "Magpadala at tumanggap ng XPI sa iyong browser nang walang ini-install. Sa mainnet nagbubukas ang Vase, at puwede kang lumipat sa pampublikong testnet para magsanay.",
       "ctaOpen": "Buksan ang Vase Web",
       "ctaStatus": "Status ng Vase Web",
       "ctaInstall": "I-install ang mga Vase app"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "Live na katayuan ng Lotus mainnet at mga detalye ng protocol",
+    "ariaLabel": "Live na katayuan ng Lotus mainnet",
     "liveLabel": "Live na mainnet",
     "fallbackLabel": "Naberipikang protocol",
     "heightLabel": "Taas ng block",
     "heightValue": "#{height}",
     "heightFallback": "PoW chain",
-    "finalityLabel": "Oras ng block",
-    "finalityValue": "120 s",
-    "headerLabel": "Mga block header",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "Hashrate",
+    "blockTimeLabel": "Oras ng block",
+    "transactionsLabel": "Mga transaksyon sa 24 oras",
     "explorerLink": "Buksan ang Explorer ↗"
   },
   "paymentWalkthrough": {

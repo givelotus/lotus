@@ -675,12 +675,13 @@
     "metaDescription": "ดาวน์โหลดไบนารีโหนด Lotus (XPI) ที่ตรวจสอบแล้ว, Lotus Compiler, กระเป๋า Vase Web และชุดเวกเตอร์ทดสอบความสอดคล้อง",
     "heading": "ดาวน์โหลด",
     "lead": "ดาวน์โหลดไบนารีที่ตรวจสอบแล้วสำหรับโหนด Lotus ติดตั้งคอมไพเลอร์สัญญา เปิด Vase ในเบราว์เซอร์ หรือตรวจสอบไคลเอนต์ของคุณกับชุดเวกเตอร์ทดสอบที่เผยแพร่ไว้",
+    "ctaPlatform": "ดาวน์โหลดสำหรับ {platform}",
+    "ctaBinaries": "ดาวน์โหลดไฟล์ไบนารี",
     "node": {
       "tag": "โหนด",
       "titlePrefix": "Lotus Node (",
       "titleSuffix": ")",
-      "body": "ฟูลโหนดสำหรับเมนเน็ตและเทสต์เน็ตสาธารณะ พร้อมตัวจัดทำดัชนี Chronik ในตัวและการเชื่อมต่อเพียร์ผ่าน WebSocket มีไฟล์สำเร็จรูปสำหรับ Linux x86-64, Linux ARM64 และ macOS บน Apple Silicon โดยไฟล์ทั้งหมดแสดงอยู่ด้านล่างของหน้านี้ สำหรับระบบอื่นให้คอมไพล์จากซอร์สโค้ด",
-      "ctaArchive": "Linux x86-64 (.tar.gz)",
+      "body": "ฟูลโหนดสำหรับเมนเน็ตและเทสต์เน็ตสาธารณะ พร้อมตัวจัดทำดัชนี Chronik ในตัวและการเชื่อมต่อเพียร์ผ่าน WebSocket",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "บันทึกประจำรุ่น",
       "linuxSetup": "การติดตั้งบน Linux",
@@ -691,7 +692,6 @@
       "titlePrefix": "โปรแกรมขุด GPU ของ Lotus (",
       "titleSuffix": ")",
       "body": "โปรแกรมขุด GPU แบบ OpenCL (CLI และ GUI บนเดสก์ท็อปแบบเลือกได้) สำหรับขุด Lotus (XPI) กับโหนด lotusd ของคุณเองหรือพูล",
-      "ctaDownloads": "ดาวน์โหลดไฟล์ไบนารี",
       "ctaChecksums": "SHA256SUMS",
       "ctaReleaseNotes": "บันทึกประจำรุ่น",
       "sourceSetup": "ซอร์สโค้ดและการตั้งค่า ↗"
@@ -713,7 +713,7 @@
     "wallet": {
       "tag": "กระเป๋าเงิน · Web",
       "title": "Vase Web Wallet",
-      "body": "รับและส่ง XPI ในเบราว์เซอร์โดยไม่ต้องติดตั้งอะไร Vase เปิดที่เมนเน็ตเป็นค่าเริ่มต้น และสลับไปเทสต์เน็ตสาธารณะเพื่อฝึกใช้ได้ แอปกระเป๋าเนทีฟสำหรับ iOS และ Android ยังอยู่ระหว่างการพัฒนา",
+      "body": "รับและส่ง XPI ในเบราว์เซอร์โดยไม่ต้องติดตั้งอะไร Vase เปิดที่เมนเน็ตเป็นค่าเริ่มต้น และสลับไปเทสต์เน็ตสาธารณะเพื่อฝึกใช้ได้",
       "ctaOpen": "เปิด Vase Web",
       "ctaStatus": "สถานะ Vase Web",
       "ctaInstall": "ติดตั้งแอป Vase"
@@ -3851,16 +3851,15 @@
     }
   },
   "pulse": {
-    "ariaLabel": "สถานะเมนเน็ต Lotus แบบเรียลไทม์และสเปกโปรโตคอล",
+    "ariaLabel": "สถานะเมนเน็ต Lotus แบบเรียลไทม์",
     "liveLabel": "เมนเน็ตสด",
     "fallbackLabel": "โปรโตคอลยืนยันแล้ว",
     "heightLabel": "ความสูงบล็อก",
     "heightValue": "#{height}",
     "heightFallback": "เชน PoW",
-    "finalityLabel": "เวลาต่อบล็อก",
-    "finalityValue": "120 s",
-    "headerLabel": "ส่วนหัวบล็อก",
-    "headerValue": "{bytes} B",
+    "hashrateLabel": "แฮชเรต",
+    "blockTimeLabel": "เวลาต่อบล็อก",
+    "transactionsLabel": "ธุรกรรมใน 24 ชม.",
     "explorerLink": "เปิด Explorer ↗"
   },
   "paymentWalkthrough": {

@@ -6,8 +6,7 @@ const DEFAULT_SAMPLES_ORIGIN = 'https://samples.lotus.net'
 const NETWORK_PULSE_TIMEOUT_MS = 2500
 const NETWORK_PULSE_SSR_TIMEOUT_MS = 1200
 const NETWORK_PULSE_CACHE_SECONDS = 20
-const NETWORK_PULSE_HEADER_BYTES = 134
-const NETWORK_PULSE_FINALITY_LABEL = '120 s'
+const HOUR_MS = 3_600_000
 const SUPPORTED_HOMEPAGE_LOCALES = new Set([
   'en',
   'es',
@@ -193,50 +192,24 @@ function parseNonNegativeSafeInt(value) {
   return null
 }
 
-function extractExplorerHeight(payload) {
-  if (typeof payload === 'string') {
-    const trimmed = payload.trim()
-    if (trimmed.startsWith('{')) {
-      try {
-        return extractExplorerHeight(JSON.parse(trimmed))
-      } catch {
-        // Fall through to text/HTML pattern matching.
-      }
-    }
-    const jsonLike = trimmed.match(/"(?:indexed_anchor|authoritative_anchor)"\s*:\s*\{[^}]{0,240}?"height"\s*:\s*"?(0|[1-9]\d{0,11})"?/i)
-      ?? trimmed.match(/"?(?:height|blockHeight|tipHeight|blocks)"?\s*:\s*"?(0|[1-9]\d{0,11})"?/i)
-      ?? trimmed.match(/\bblock\s*#\s*(0|[1-9]\d{0,11})\b/i)
-    return jsonLike ? parseNonNegativeSafeInt(jsonLike[1]) : null
-  }
-
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return null
-  }
-
-  const candidates = [
-    payload.indexed_anchor?.height,
-    payload.authoritative_anchor?.height,
-    payload.snapshot?.height,
-    payload.data?.height,
-    payload.chain?.height,
-    payload.height,
-    payload.blockHeight,
-    payload.tipHeight,
-    payload.blocks,
-  ]
-  for (const candidate of candidates) {
-    const parsed = parseNonNegativeSafeInt(candidate)
-    if (parsed !== null) return parsed
-  }
-  return null
+function parsePositiveNumber(value) {
+  return typeof value === 'string' && /^\d{1,20}(\.\d{1,40})?$/.test(value) && Number(value) > 0 ? Number(value) : null
 }
 
-function buildNetworkPulsePayload(live, height) {
+// What the Explorer's own overview shows: `stats` is its /stats answer, null when
+// it is unavailable, and `history` the hours of the last day.
+function buildNetworkPulsePayload(stats, history) {
+  const height = parseNonNegativeSafeInt(stats?.snapshot?.height)
+  const live = height !== null
+  const counts = Array.isArray(history?.data?.items)
+    ? history.data.items.map(hour => parseNonNegativeSafeInt(hour?.non_coinbase_tx_count))
+    : [null]
   return {
-    live: Boolean(live),
-    height: parseNonNegativeSafeInt(height),
-    finalityLabel: NETWORK_PULSE_FINALITY_LABEL,
-    headerBytes: NETWORK_PULSE_HEADER_BYTES,
+    live,
+    height,
+    hashrate: live ? parsePositiveNumber(stats.data?.hashrate_hs) : null,
+    blockSeconds: live ? parsePositiveNumber(stats.data?.avg_block_interval_secs) : null,
+    transactions: live && !counts.includes(null) ? counts.reduce((sum, count) => sum + count, 0) : null,
     updatedAt: new Date().toISOString(),
   }
 }
@@ -281,7 +254,7 @@ async function fetchNetworkPulsePayload(env, ctx, { timeoutMs = NETWORK_PULSE_TI
     : DEFAULT_EXPLORER_ORIGIN
   const explorerOrigin = parseExactHttpsOrigin(rawExplorerOrigin)
   if (!explorerOrigin) {
-    return buildNetworkPulsePayload(false, null)
+    return buildNetworkPulsePayload(null, null)
   }
 
   const cache = typeof caches !== 'undefined' ? caches?.default : null
@@ -306,42 +279,29 @@ async function fetchNetworkPulsePayload(env, ctx, { timeoutMs = NETWORK_PULSE_TI
     }
   }
 
-  let payload = buildNetworkPulsePayload(false, null)
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
-  try {
-    const upstreamHeaders = new Headers({ accept: 'application/json' })
-    let upstream = await fetch(new URL('/v1/explorer/status', explorerOrigin), {
-      method: 'GET',
-      headers: upstreamHeaders,
-      redirect: 'manual',
-      signal: controller.signal,
-    })
-    if (upstream.status === 404) {
-      upstream = await fetch(new URL('/v2/explorer/v1/status', explorerOrigin), {
+  const read = async (path) => {
+    try {
+      const upstream = await fetch(new URL(path, explorerOrigin), {
         method: 'GET',
-        headers: upstreamHeaders,
+        headers: new Headers({ accept: 'application/json' }),
         redirect: 'manual',
         signal: controller.signal,
       })
+      return upstream.ok ? await upstream.json() : null
+    } catch {
+      return null
     }
-    if (upstream.ok) {
-      const type = mediaType(upstream.headers.get('content-type'))
-      if (type === 'application/json' || type === 'text/json') {
-        const data = await upstream.json()
-        if (!data || typeof data !== 'object' || data.ready !== false) {
-          payload = buildNetworkPulsePayload(true, extractExplorerHeight(data))
-        }
-      } else {
-        const text = await upstream.text()
-        payload = buildNetworkPulsePayload(true, extractExplorerHeight(text))
-      }
-    }
-  } catch {
-    payload = buildNetworkPulsePayload(false, null)
-  } finally {
-    clearTimeout(timer)
   }
+  const to = (Math.floor(Date.now() / HOUR_MS) + 1) * HOUR_MS
+  const hour = time => new Date(time).toISOString().replace('.000Z', 'Z')
+  const [stats, history] = await Promise.all([
+    read('/api/v1/explorer/stats'),
+    read(`/api/v1/explorer/stats/history?interval=1h&page_size=100&from=${hour(to - 24 * HOUR_MS)}&to=${hour(to)}`),
+  ])
+  clearTimeout(timer)
+  const payload = buildNetworkPulsePayload(stats, history)
 
   if (cache && cacheKey) {
     const cacheResponse = Response.json(payload, {
@@ -431,13 +391,6 @@ async function handleHomepagePulseSsr(request, env, ctx, locale) {
         element(el) {
           const template = el.getAttribute('data-height-template') || '#{height}'
           el.setInnerContent(template.replace('{height}', () => formattedHeight))
-        },
-      })
-      .on('[data-pulse-finality]', {
-        element(el) {
-          if (typeof pulse.finalityLabel === 'string' && pulse.finalityLabel.trim()) {
-            el.setInnerContent(pulse.finalityLabel.trim())
-          }
         },
       })
 
