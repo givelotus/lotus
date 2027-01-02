@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Todos com as novidades ativadas já receberam esta.",
         "failed": "Não deu certo. Tente novamente.",
         "bouncesMissing": "Devoluções e reclamações ainda não chegam até nós: falta no serviço de contas o segredo para os avisos do provedor de e-mail (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Você pode enviar, mas, até ele ser configurado, os endereços que falham ou reclamam continuam recebendo novidades.",
-        "tooLarge": "Esta novidade é longa demais para enviar por e-mail. Encurte-a."
+        "tooLarge": "Esta novidade é longa demais para enviar por e-mail. Encurte-a.",
+        "savedElsewhere": "Enquanto isso, esta novidade foi salva em outro lugar. O formulário agora mostra essa versão."
       },
       "unsaved": "Alterações não salvas",
       "discard": "Descartar alterações não salvas",
-      "linksDropped": "Aparecem como texto, não como links: {links}. Um link começa com https://, mailto: ou /."
+      "linksDropped": "Aparecem como texto, não como links: {links}. Um link começa com https://, mailto: ou /.",
+      "offer": "Esta novidade foi salva de novo depois que você escreveu seu texto não salvo. Você está vendo a versão salva.",
+      "useDraft": "Usar meu texto",
+      "keepSaved": "Manter a versão salva"
     }
   }
 }

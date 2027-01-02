@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Toutes les personnes ayant activé les actualités ont déjà reçu celle-ci.",
         "failed": "Cela n’a pas fonctionné. Réessayez.",
         "bouncesMissing": "Les e-mails rejetés et les plaintes ne nous parviennent pas encore : il manque au service des comptes le secret pour les rapports du fournisseur d’e-mail (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Vous pouvez envoyer, mais tant qu’il n’est pas défini, les adresses en échec ou qui se plaignent continuent de recevoir les actualités.",
-        "tooLarge": "Cette actualité est trop longue pour être envoyée par e-mail. Raccourcissez-la."
+        "tooLarge": "Cette actualité est trop longue pour être envoyée par e-mail. Raccourcissez-la.",
+        "savedElsewhere": "Entre-temps, cette actualité a été enregistrée ailleurs. Le formulaire affiche maintenant cette version."
       },
       "unsaved": "Modifications non enregistrées",
       "discard": "Abandonner les modifications non enregistrées",
-      "linksDropped": "Affichés comme du texte, pas comme des liens : {links}. Un lien commence par https://, mailto: ou /."
+      "linksDropped": "Affichés comme du texte, pas comme des liens : {links}. Un lien commence par https://, mailto: ou /.",
+      "offer": "Cette actualité a été enregistrée à nouveau après la rédaction de votre texte non enregistré. Vous voyez la version enregistrée.",
+      "useDraft": "Utiliser mon texte",
+      "keepSaved": "Garder la version enregistrée"
     }
   }
 }

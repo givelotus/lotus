@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Everyone with updates on already has this one.",
         "failed": "That did not work. Try again.",
         "bouncesMissing": "Bounces and complaints do not reach us yet: the secret for the mail provider's reports is missing in the account service (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). You can send, but addresses that fail or complain keep getting updates until it is set.",
-        "tooLarge": "This post is too long to send as an email. Shorten it."
+        "tooLarge": "This post is too long to send as an email. Shorten it.",
+        "savedElsewhere": "This update was saved somewhere else in the meantime. The form now shows that version."
       },
       "unsaved": "Unsaved changes",
       "discard": "Drop unsaved changes",
-      "linksDropped": "Shown as plain words, not as links: {links}. A link starts with https://, mailto: or /."
+      "linksDropped": "Shown as plain words, not as links: {links}. A link starts with https://, mailto: or /.",
+      "offer": "This update was saved again after you wrote your unsaved text. You see the saved version.",
+      "useDraft": "Use my text",
+      "keepSaved": "Keep the saved version"
     }
   }
 }

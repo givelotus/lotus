@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Mọi người đang bật tin tức đều đã có bản tin này.",
         "failed": "Không thực hiện được. Hãy thử lại.",
         "bouncesMissing": "Thư bị trả lại và khiếu nại chưa tới được chúng ta: dịch vụ tài khoản còn thiếu khóa bí mật cho báo cáo của nhà cung cấp thư (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Bạn vẫn gửi được, nhưng cho tới khi đặt khóa, những địa chỉ lỗi hoặc khiếu nại vẫn tiếp tục nhận tin.",
-        "tooLarge": "Bản tin này quá dài để gửi qua email. Hãy rút ngắn."
+        "tooLarge": "Bản tin này quá dài để gửi qua email. Hãy rút ngắn.",
+        "savedElsewhere": "Trong lúc đó, bản tin này đã được lưu từ nơi khác. Biểu mẫu hiện hiển thị bản đó."
       },
       "unsaved": "Thay đổi chưa lưu",
       "discard": "Bỏ các thay đổi chưa lưu",
-      "linksDropped": "Hiện dưới dạng chữ thường, không phải liên kết: {links}. Liên kết bắt đầu bằng https://, mailto: hoặc /."
+      "linksDropped": "Hiện dưới dạng chữ thường, không phải liên kết: {links}. Liên kết bắt đầu bằng https://, mailto: hoặc /.",
+      "offer": "Bản tin này đã được lưu lại sau khi bạn viết phần chưa lưu. Bạn đang xem bản đã lưu.",
+      "useDraft": "Dùng nội dung của tôi",
+      "keepSaved": "Giữ bản đã lưu"
     }
   }
 }

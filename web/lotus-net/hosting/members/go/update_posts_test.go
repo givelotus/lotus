@@ -217,17 +217,15 @@ func TestUpdatePostsPostgreSQL(t *testing.T) {
 	}
 	f.ask(200, "PUT", "", f.post)
 
-	// Small enough to receive, but not to send once it is an email.
+	// Small enough for the website, but not to send once it is an email.
 	large := maps.Clone(f.post)
 	large["body"] = strings.Repeat(`"`, 400<<10)
-	for _, route := range []string{"PUT ", "POST /test"} {
-		method, rest, _ := strings.Cut(route, " ")
-		if code := f.ask(413, method, rest, large)["code"]; code != "post_too_large" {
+	f.ask(200, "PUT", "", large)
+	for route, body := range map[string]any{"/test": large, "/send": map[string]any{"id": large["id"]}} {
+		if code := f.ask(413, "POST", route, body)["code"]; code != "post_too_large" {
 			t.Errorf("%s: %v", route, code)
 		}
 	}
-	large["body"] = strings.Repeat("words ", 100<<10)
-	f.ask(200, "PUT", "", large)
 	f.ask(200, "PUT", "", f.post)
 	f.post["id"] = uuid.NewString()
 	f.post["slug"] = "other"

@@ -27,17 +27,37 @@ const saved = computed(() => posts.value?.find(({ id }) => id === post.value?.id
 const changed = computed(() => saved.value ? text(saved.value) !== text(post.value) : typed.some(key => post.value?.[key].trim()))
 
 // Text that is not saved yet stays in this browser until it is, so that
-// nothing is lost by leaving the editor, the page or the browser.
+// nothing is lost by leaving the editor, the page or the browser. Each draft
+// has the saved text that it started from: if that has changed since, the
+// draft is only offered. Other tabs write here too, so read before writing.
 const typed = ['title', 'summary', 'body']
+const textOf = value => Object.fromEntries(['slug', 'date', ...typed].map(key => [key, value[key]]))
+const words = value => JSON.stringify(textOf(value))
 const draftsKey = 'lotus-updates-unsaved'
 const drafts = ref({})
-function keepDraft(id, value) {
-  drafts.value = { ...drafts.value, [id]: value || undefined } // JSON leaves out undefined
-  try { localStorage.setItem(draftsKey, JSON.stringify(drafts.value)) } catch { /* Then it lives as long as this page. */ }
+const unstored = {} // what the browser did not take lives as long as this page
+const base = ref('') // the saved text that the editor started from
+const offer = ref(null) // a draft that started from an older one
+const offerBox = ref(null)
+function readDrafts() {
+  let stored = {}
+  try { stored = JSON.parse(localStorage.getItem(draftsKey)) ?? {} } catch { /* Nothing was kept. */ }
+  drafts.value = { ...stored, ...unstored }
 }
-const keepText = value => keepDraft(value.id, changed.value
-  && Object.fromEntries(['slug', 'date', ...typed].map(key => [key, value[key]])))
-watch(post, value => value && keepText(value), { deep: true, flush: 'sync' })
+function keepDraft(id, draft) {
+  delete unstored[id]
+  readDrafts()
+  const { [id]: old, ...others } = drafts.value
+  if (!old && !draft) return
+  drafts.value = draft ? { ...others, [id]: draft } : others
+  try { localStorage.setItem(draftsKey, JSON.stringify(drafts.value)) } catch { if (draft) unstored[id] = draft }
+}
+function keepText(value) {
+  const differs = value.id ? words(value) !== base.value : typed.some(key => value[key].trim())
+  keepDraft(value.id, differs && { from: base.value, text: textOf(value) })
+}
+watch(post, value => value && !offer.value && keepText(value), { deep: true, flush: 'sync' })
+watch(offer, value => value && nextTick(() => offerBox.value?.focus()))
 const complete = computed(() => ['slug', 'date', 'title', 'summary', 'body'].every(key => post.value?.[key].trim()))
 const progress = value => ['sent', 'waiting', 'skipped', 'failed', 'unknown'].filter(key => value?.deliveries[key])
   .map(key => `${t(`adminArea.post.${key}`)}: ${count(value.deliveries[key])}`)
@@ -69,22 +89,38 @@ async function load() {
   const answer = await call('')
   posts.value = answer.posts
   bouncesMissing.value = answer.bouncesMissing
+  readDrafts()
+  for (const id of Object.keys(drafts.value)) {
+    if (id && id !== post.value?.id && !posts.value.some(item => item.id === id)) keepDraft(id)
+  }
   // While messages are going out, keep the numbers moving.
   if (posts.value.some(({ deliveries }) => deliveries.waiting)) timer = setTimeout(() => load().catch(() => {}), 3000)
 }
-onMounted(() => {
-  try { drafts.value = JSON.parse(localStorage.getItem(draftsKey)) ?? {} } catch { /* Nothing was kept. */ }
-  void act('list', load)
-})
+onMounted(() => act('list', load))
 onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(previewTimer) })
 
 const slugOf = title => title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 function open(value) {
   problem.value = notice.value = asking.value = ''
-  const base = value ?? { id: '', slug: '', date: new Date().toISOString().slice(0, 10), title: '', summary: '', body: '', published: false }
-  const opened = { ...Object.fromEntries(fields.map(key => [key, base[key]])), ...drafts.value[base.id] }
+  const from = value ?? { id: '', slug: '', date: new Date().toISOString().slice(0, 10), title: '', summary: '', body: '', published: false }
+  readDrafts()
+  const draft = drafts.value[from.id]
+  base.value = value ? words(value) : ''
+  offer.value = draft && draft.from !== base.value && words(draft.text) !== base.value ? draft.text : null
+  const opened = { ...Object.fromEntries(fields.map(key => [key, from[key]])), ...(!offer.value && draft?.text) }
   slugFollowsTitle.value = !value && opened.slug === slugOf(opened.title)
   post.value = opened
+}
+// The list may be older than what another tab or person has saved.
+const openSaved = id => act('list', async () => {
+  await load()
+  const item = posts.value.find(item => item.id === id)
+  if (item) open(item)
+})
+function useDraft() {
+  const text = offer.value
+  offer.value = null
+  Object.assign(post.value, text)
 }
 function discard() {
   keepDraft(post.value.id)
@@ -96,10 +132,21 @@ watch(() => post.value?.title, (title) => {
 
 const save = published => act('form', async () => {
   const editing = post.value
+  if (editing.id) {
+    await load()
+    const now = saved.value && words(saved.value)
+    if (now && now !== base.value && now !== words(editing)) {
+      keepText(editing)
+      open(saved.value)
+      if (!offer.value) problem.value = 'savedElsewhere'
+      return
+    }
+  }
   const sent = { ...editing, published }
   const answer = await call('', { method: 'PUT', body: sent })
   slugFollowsTitle.value = false
   if (!sent.id) keepDraft('')
+  base.value = words(answer)
   // Words typed in the meantime are newer than the answer.
   for (const key of fields) if (editing[key] === sent[key] || key === 'published') editing[key] = answer[key]
   await load()
@@ -151,7 +198,7 @@ watch([post, complete], () => {
         </div>
         <ul class="post-list">
           <li v-for="item in posts" :key="item.id">
-            <button type="button" @click="open(item)">{{ item.title }}</button>
+            <button type="button" @click="openSaved(item.id)">{{ item.title }}</button>
             <span class="post-facts">
               <LotusBadge :variant="item.published ? 'success' : 'neutral'" size="sm">{{ t(item.published ? 'adminArea.post.published' : 'adminArea.post.draft') }}</LotusBadge>
               <LotusBadge v-if="drafts[item.id]" variant="warning" size="sm">{{ t('adminArea.post.unsaved') }}</LotusBadge>
@@ -165,7 +212,14 @@ watch([post, complete], () => {
 
     <template v-else>
       <LotusButton variant="ghost" size="sm" :disabled="busy" @click="post = null">← {{ t('adminArea.post.all') }}</LotusButton>
-      <form class="post-form" @submit.prevent="save(post.published)">
+      <div v-if="offer" ref="offerBox" class="post-off" role="group" tabindex="-1" aria-labelledby="post-offer">
+        <p id="post-offer">{{ t('adminArea.post.offer') }}</p>
+        <div class="post-actions">
+          <LotusButton @click="useDraft">{{ t('adminArea.post.useDraft') }}</LotusButton>
+          <LotusButton variant="secondary" @click="discard">{{ t('adminArea.post.keepSaved') }}</LotusButton>
+        </div>
+      </div>
+      <form @submit.prevent="save(post.published)"><fieldset class="post-form" :disabled="Boolean(offer)">
         <label>{{ t('adminArea.post.title') }}<input v-model="post.title" type="text" required></label>
         <div class="post-row">
           <label>{{ t('adminArea.post.link') }}<input v-model="post.slug" type="text" required pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" @input="slugFollowsTitle = false"></label>
@@ -195,9 +249,9 @@ watch([post, complete], () => {
         </div>
         <p v-if="preview?.droppedLinks?.length" role="status" class="post-off">{{ t('adminArea.post.linksDropped', { links: preview.droppedLinks.join(', ') }) }}</p>
         <MemberUpdatesNote v-bind="place === 'form' ? { problem, notice } : {}" />
-      </form>
+      </fieldset></form>
 
-      <section v-if="saved?.published" class="post-send" aria-labelledby="post-send">
+      <section v-if="saved?.published && !offer" class="post-send" aria-labelledby="post-send">
         <h3 id="post-send">{{ t('adminArea.post.sendHeading') }}</h3>
         <p v-if="progress(saved).length" role="status">{{ progress(saved).join(' · ') }}</p>
         <p v-if="!saved.recipients">{{ t('adminArea.post.problem.nobodyLeft') }}</p>
@@ -248,7 +302,9 @@ watch([post, complete], () => {
 }
 .post-list button:hover { text-decoration: underline; }
 .post-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; font-size: 0.9rem; color: var(--lotus-ink-muted, #62586a); }
-.post-form { display: grid; gap: 1rem; width: 100%; }
+.member-updates form { width: 100%; }
+.post-form { display: grid; gap: 1rem; min-width: 0; margin: 0; padding: 0; border: 0; }
+.post-off p { margin: 0 0 0.7rem; }
 .post-form label { display: grid; gap: 0.3rem; font-weight: 600; min-width: 0; }
 .post-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
 .post-form input, .post-form textarea {

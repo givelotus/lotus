@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Todas las personas con las novedades activadas ya tienen esta.",
         "failed": "No ha funcionado. Inténtalo de nuevo.",
         "bouncesMissing": "Los rebotes y las quejas aún no nos llegan: falta en el servicio de cuentas el secreto para los avisos del proveedor de correo (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Puedes enviar, pero hasta que esté configurado, las direcciones que fallen o se quejen seguirán recibiendo novedades.",
-        "tooLarge": "Esta novedad es demasiado larga para enviarla por correo. Acórtala."
+        "tooLarge": "Esta novedad es demasiado larga para enviarla por correo. Acórtala.",
+        "savedElsewhere": "Mientras tanto, esta novedad se guardó desde otro lugar. El formulario muestra ahora esa versión."
       },
       "unsaved": "Cambios sin guardar",
       "discard": "Descartar los cambios sin guardar",
-      "linksDropped": "Se muestran como texto, no como enlaces: {links}. Un enlace empieza por https://, mailto: o /."
+      "linksDropped": "Se muestran como texto, no como enlaces: {links}. Un enlace empieza por https://, mailto: o /.",
+      "offer": "Esta novedad se volvió a guardar después de que escribieras tu texto sin guardar. Estás viendo la versión guardada.",
+      "useDraft": "Usar mi texto",
+      "keepSaved": "Conservar la versión guardada"
     }
   }
 }

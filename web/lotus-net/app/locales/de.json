@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Alle mit eingeschalteten Neuigkeiten haben diese schon.",
         "failed": "Das hat nicht geklappt. Versuche es erneut.",
         "bouncesMissing": "Unzustellbare E-Mails und Beschwerden erreichen uns noch nicht: Im Kontodienst fehlt das Geheimnis für die Berichte des Maildienstes (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Du kannst senden, aber bis es eingestellt ist, bekommen auch unzustellbare Adressen und Leute, die sich beschwert haben, weiter Neuigkeiten.",
-        "tooLarge": "Diese Neuigkeit ist zu lang für eine E-Mail. Kürze sie."
+        "tooLarge": "Diese Neuigkeit ist zu lang für eine E-Mail. Kürze sie.",
+        "savedElsewhere": "Diese Neuigkeit wurde inzwischen woanders gespeichert. Das Formular zeigt jetzt diese Fassung."
       },
       "unsaved": "Nicht gespeicherte Änderungen",
       "discard": "Nicht gespeicherte Änderungen verwerfen",
-      "linksDropped": "Erscheint als Text, nicht als Link: {links}. Ein Link beginnt mit https://, mailto: oder /."
+      "linksDropped": "Erscheint als Text, nicht als Link: {links}. Ein Link beginnt mit https://, mailto: oder /.",
+      "offer": "Diese Neuigkeit wurde noch einmal gespeichert, nachdem du deinen ungespeicherten Text geschrieben hast. Du siehst die gespeicherte Fassung.",
+      "useDraft": "Meinen Text nehmen",
+      "keepSaved": "Gespeicherte Fassung behalten"
     }
   }
 }

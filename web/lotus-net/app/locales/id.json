@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Semua orang yang mengaktifkan kabar sudah menerima ini.",
         "failed": "Tidak berhasil. Coba lagi.",
         "bouncesMissing": "Email yang terpental dan keluhan belum sampai ke kita: kunci rahasia untuk laporan penyedia email belum ada di layanan akun (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Anda bisa mengirim, tetapi sebelum ini diatur, alamat yang gagal atau mengeluh tetap menerima kabar.",
-        "tooLarge": "Kabar ini terlalu panjang untuk dikirim lewat email. Persingkat."
+        "tooLarge": "Kabar ini terlalu panjang untuk dikirim lewat email. Persingkat.",
+        "savedElsewhere": "Sementara itu, kabar ini disimpan dari tempat lain. Formulir kini menampilkan versi tersebut."
       },
       "unsaved": "Perubahan belum disimpan",
       "discard": "Buang perubahan yang belum disimpan",
-      "linksDropped": "Tampil sebagai teks biasa, bukan tautan: {links}. Tautan diawali https://, mailto: atau /."
+      "linksDropped": "Tampil sebagai teks biasa, bukan tautan: {links}. Tautan diawali https://, mailto: atau /.",
+      "offer": "Kabar ini disimpan lagi setelah Anda menulis teks yang belum disimpan. Yang tampil adalah versi tersimpan.",
+      "useDraft": "Gunakan teks saya",
+      "keepSaved": "Pertahankan versi tersimpan"
     }
   }
 }

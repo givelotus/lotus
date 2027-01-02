@@ -136,15 +136,16 @@ try {
 
       // --- MemberAdmin.vue: the admin area exists only for an admin ---
       for (const width of [1440, 390]) {
-        const admin = await browser.newPage({ viewport: { width, height: 900 } })
+        const context = await browser.newContext({ viewport: { width, height: 900 } })
+        const admin = await context.newPage()
         let asked = 0
         let isAdmin = false
-        await admin.route('**/api/**', r => r.fulfill({ status: 404, json: {} }))
-        await admin.route('**/api/member', r => r.fulfill({ json: {
+        await context.route('**/api/**', r => r.fulfill({ status: 404, json: {} }))
+        await context.route('**/api/member', r => r.fulfill({ json: {
           email: 'owner@example.test', subscribed: true, newsletterDelivery: 'off', updatesSession: 'u', canLinkWallet: false, admin: isAdmin || undefined,
         } }))
-        await admin.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
-        await admin.route('**/api/v1/admin/posts', r => r.fulfill({ json: { posts: [], bouncesMissing: false } }))
+        await context.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
+        await context.route('**/api/v1/admin/posts', r => r.fulfill({ json: { posts: [], bouncesMissing: false } }))
         await admin.goto(`${base}/citizens/#admin-people`)
         await admin.getByText('Signed in as').waitFor()
         assert.equal(await admin.getByRole('link', { name: 'Admin' }).count(), 0, 'a member sees no Admin tab')
@@ -170,7 +171,7 @@ try {
         const calls = []
         let beforeSave = async () => {}
         let recentSignIn = false
-        await admin.route('**/api/v1/admin/posts**', async (r) => {
+        await context.route('**/api/v1/admin/posts**', async (r) => {
           const method = r.request().method()
           const action = new URL(r.request().url()).pathname.split('/posts')[1]
           const body = r.request().postDataJSON()
@@ -274,13 +275,67 @@ try {
         await admin.frameLocator('.post-preview iframe').getByText('Lotus v20').waitFor()
         assert.equal(await admin.evaluate(() => window.hacked), undefined, 'the email preview runs no scripts')
         assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the editor does not scroll sideways')
+        // A second tab on the same drafts. Each keeps what the other typed.
+        const other = await context.newPage()
+        const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
+        const summary = page => page.getByLabel('Summary', { exact: true })
+        const title = 'Lotus v20: “Fees” & more!'
+        const kept = async () => Object.keys(await admin.evaluate(() => JSON.parse(localStorage.getItem('lotus-updates-unsaved')))).sort()
+        await other.goto(`${base}/citizens/#admin`)
+        await other.getByRole('button', { name: 'Write an update' }).waitFor()
+        await summary(admin).fill('Typed in the first tab.')
+        await press(other, 'An older post')
+        await summary(other).fill('Typed in the second tab.')
+        assert.deepEqual(await kept(), ['1', '2'])
+        // The second tab saves. The first one's old text does not come back over it.
+        await press(other, 'Save changes')
+        await other.getByText('Saved.').waitFor()
+        await summary(admin).fill('Typed in the first tab!')
+        assert.deepEqual(await kept(), ['2'])
+        await press(other, '← All updates')
+        await press(other, title)
+        assert.equal(await summary(other).inputValue(), 'Typed in the first tab!', 'a draft of the version that is saved')
+        await summary(other).fill('Saved by the second tab.')
+        await press(other, 'Save changes')
+        await other.getByText('Saved.').waitFor()
+        const puts = calls.length
+        await press(admin, 'Save changes')
+        await admin.getByText('You see the saved version.').waitFor()
+        assert.equal(calls.length, puts, 'older text does not replace newer without a question')
+        assert.equal(await summary(admin).inputValue(), 'Saved by the second tab.')
+        assert.equal(await summary(admin).isDisabled(), true)
+        assert.equal(await admin.getByRole('button', { name: 'Send to everyone' }).count(), 0)
+        if (shots) await admin.screenshot({ path: join(shots, `updates-offer-${engine}-${width}.png`) })
+        // The offer is still there later, and either answer ends it.
+        await admin.reload()
+        await press(admin, title)
+        await press(admin, 'Use my text')
+        assert.equal(await summary(admin).inputValue(), 'Typed in the first tab!')
+        posts.find(post => post.id === '2').summary = 'Saved on another computer.'
+        await press(admin, '← All updates')
+        await press(admin, title)
+        await press(admin, 'Keep the saved version')
+        assert.equal(await summary(admin).inputValue(), 'Saved on another computer.')
+        assert.deepEqual(await kept(), [])
+        // Nothing typed here, but saved elsewhere since.
+        posts.find(post => post.id === '2').summary = 'Saved there again.'
+        await press(admin, 'Take down')
+        await admin.getByText('The form now shows that version.').waitFor()
+        assert.equal(await summary(admin).inputValue(), 'Saved there again.')
+        assert.equal(calls.length, puts)
+        // A draft of a post that is gone goes too.
+        await admin.evaluate(() => localStorage.setItem('lotus-updates-unsaved', '{"gone":{"from":"","text":{}}}'))
+        await other.reload()
+        await other.getByRole('button', { name: 'Write an update' }).waitFor()
+        assert.deepEqual(await kept(), [])
+        await other.close()
         await admin.getByRole('button', { name: 'Delete', exact: true }).click()
         await admin.getByRole('button', { name: 'Delete for good' }).click()
         await admin.getByRole('button', { name: 'An older post' }).waitFor()
         assert.equal(await admin.getByRole('button', { name: /Lotus v20/ }).count(), 0)
         if (shots) await admin.screenshot({ path: join(shots, `updates-list-${engine}-${width}.png`) })
-        assert.deepEqual(calls, ['POST/test', 'PUT', 'POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'DELETE'])
-        await admin.close()
+        assert.deepEqual(calls, ['POST/test', 'PUT', 'POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'PUT', 'PUT', 'DELETE'])
+        await context.close()
 
         // --- /updates/ and the unsubscribe page ---
         const reader = await browser.newPage({ viewport: { width, height: 900 } })

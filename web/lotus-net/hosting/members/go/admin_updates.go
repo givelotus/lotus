@@ -17,6 +17,7 @@ import (
 var (
 	postSlug         = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 	errPostMissing   = errors.New("no such post")
+	errPostTooLarge  = errors.New("the email would be too large")
 	errPostDraft     = errors.New("the post is a draft")
 	errNobodyWaiting = errors.New("nobody is left to send to")
 )
@@ -111,23 +112,15 @@ func readPost(w http.ResponseWriter, r *http.Request) (updatePost, bool) {
 	return post, true
 }
 
-// mailOf renders the post's email, or says that it is too large to send.
-func mailOf(w http.ResponseWriter, post updatePost, site string) (bulkMail, bool) {
-	mail := updateMail(post, site)
-	if !mail.fits() {
-		authJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"code": "post_too_large", "error": "The email of this post would be too large to send."})
-		return mail, false
-	}
-	return mail, true
+// postTooLarge: lotus.net can show the post, but it does not fit in an email.
+func postTooLarge(w http.ResponseWriter) {
+	authJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"code": "post_too_large", "error": "The email of this post would be too large to send."})
 }
 
 // adminSavePost adds a post, or changes the one with the given id.
 func (s *signup) adminSavePost(w http.ResponseWriter, r *http.Request, _ adminSession) {
 	post, ok := readPost(w, r)
 	if !ok {
-		return
-	}
-	if _, ok := mailOf(w, post, s.origin.String()); !ok {
 		return
 	}
 	query := `INSERT INTO citizens.update_posts (slug, posted_on, title, summary, body, published)
@@ -196,8 +189,9 @@ func (m updatesMailer) test(s *signup) adminHandler {
 			sessionUnavailable(w)
 			return
 		}
-		content, ok := mailOf(w, post, s.origin.String())
-		if !ok {
+		content := updateMail(post, s.origin.String())
+		if !content.fits() {
+			postTooLarge(w)
 			return
 		}
 		mail := content.fill(map[string]string{"unsubscribe": link})
@@ -239,11 +233,14 @@ func (m updatesMailer) send(s *signup) adminHandler {
 			if !post.Published {
 				return errPostDraft
 			}
+			mail := updateMail(post, s.origin.String())
+			if !mail.fits() {
+				return errPostTooLarge
+			}
 			if _, err := tx.Exec(ctx, `DELETE FROM citizens.campaign_deliveries d USING citizens.campaigns c
 				WHERE c.id = d.campaign_id AND c.post_id::text = $1 AND d.state IN ('failed', 'skipped')`, post.ID); err != nil {
 				return err
 			}
-			mail := updateMail(post, s.origin.String())
 			campaign := uuid.NewString()
 			if _, err := tx.Exec(ctx, `INSERT INTO citizens.campaigns (id, post_id, subject, html, plain)
 				VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)`, campaign, post.ID, mail.Subject, mail.HTML, mail.Plain); err != nil {
@@ -266,6 +263,8 @@ func (m updatesMailer) send(s *signup) adminHandler {
 			authError(w, http.StatusNotFound, "Not found.")
 		case errors.Is(err, errPostDraft):
 			authJSON(w, http.StatusConflict, map[string]string{"code": "post_draft", "error": "Publish the post first."})
+		case errors.Is(err, errPostTooLarge):
+			postTooLarge(w)
 		case errors.Is(err, errNobodyWaiting):
 			authJSON(w, http.StatusConflict, map[string]string{"code": "nobody_left", "error": "Everyone with updates on already has this post."})
 		case err != nil:

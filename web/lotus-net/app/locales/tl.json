@@ -4548,11 +4548,15 @@
         "nobodyLeft": "Natanggap na ito ng lahat ng may naka-on na updates.",
         "failed": "Hindi iyon gumana. Subukan muli.",
         "bouncesMissing": "Hindi pa nakakarating sa atin ang mga bounce at reklamo: kulang sa account service ang secret para sa mga ulat ng mail provider (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Makakapagpadala ka, pero hangga't hindi ito naitatakda, patuloy na makakatanggap ng updates ang mga address na pumapalya o nagrereklamo.",
-        "tooLarge": "Masyadong mahaba ang update na ito para ipadala sa email. Paikliin ito."
+        "tooLarge": "Masyadong mahaba ang update na ito para ipadala sa email. Paikliin ito.",
+        "savedElsewhere": "Samantala, na-save ang update na ito mula sa ibang lugar. Ang bersyong iyon na ang nasa form."
       },
       "unsaved": "May hindi pa nai-save",
       "discard": "Itapon ang hindi pa nai-save",
-      "linksDropped": "Ipinapakita bilang simpleng teksto, hindi link: {links}. Nagsisimula ang link sa https://, mailto: o /."
+      "linksDropped": "Ipinapakita bilang simpleng teksto, hindi link: {links}. Nagsisimula ang link sa https://, mailto: o /.",
+      "offer": "Na-save muli ang update na ito pagkatapos mong isulat ang hindi pa nai-save na teksto. Ang naka-save na bersyon ang nakikita mo.",
+      "useDraft": "Gamitin ang teksto ko",
+      "keepSaved": "Panatilihin ang naka-save"
     }
   }
 }

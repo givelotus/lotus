@@ -4548,11 +4548,15 @@
         "nobodyLeft": "所有开启动态邮件的人都已收到这一条。",
         "failed": "操作未成功。请重试。",
         "bouncesMissing": "我们还收不到退信和投诉：账户服务中缺少接收邮件服务商报告所需的密钥（LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET）。你可以发送，但在设置好之前，退信或投诉的地址会继续收到动态。",
-        "tooLarge": "这条动态太长，无法通过邮件发送。请缩短。"
+        "tooLarge": "这条动态太长，无法通过邮件发送。请缩短。",
+        "savedElsewhere": "这条动态刚才已在别处保存。表单现在显示那个版本。"
       },
       "unsaved": "有未保存的修改",
       "discard": "放弃未保存的修改",
-      "linksDropped": "以下内容显示为普通文字而非链接：{links}。链接须以 https://、mailto: 或 / 开头。"
+      "linksDropped": "以下内容显示为普通文字而非链接：{links}。链接须以 https://、mailto: 或 / 开头。",
+      "offer": "在你写下未保存的文字之后，这条动态又被保存过。现在显示的是已保存的版本。",
+      "useDraft": "使用我的文字",
+      "keepSaved": "保留已保存的版本"
     }
   }
 }
