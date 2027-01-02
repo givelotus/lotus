@@ -41,7 +41,7 @@ export const BLOCKS_PER_DAY = Object.freeze({
 /** Blocks to wait before stepping up a contested claim/refund transaction. */
 export const CONTESTED_STEP_BLOCKS = 2;
 
-/** Maximum age of a parcel before the sender drops it (1 year). */
+/** So old a parcel has to be before the sender drops one that can never end. Never one whose own lock is unspent. */
 export const PARCEL_MAX_AGE_MS = 365 * 24 * 3600 * 1000;
 
 /**

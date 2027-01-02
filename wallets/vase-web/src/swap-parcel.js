@@ -32,6 +32,7 @@ import { notifyWalletStateDirty } from './state-sync-bus.js';
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
 export const UNUSED_SECRETS_STORAGE_KEY = 'vase.crossChainUnusedSecrets.v1';
 export const ACTIVE_SECRETS_STORAGE_KEY = 'vase.crossChainActiveSecrets.v1';
+export const FEE_STEPS_STORAGE_KEY = 'vase.crossChainFeeSteps.v1';
 
 const HEX_32_RE = /^[0-9a-f]{64}$/;
 const textEnc = new TextEncoder();
@@ -112,7 +113,7 @@ function readRawMap(storage, key) {
  * ask for them without a question to the user, and a claim or a refund must always find room. Whoever asked for one
  * that is gone asks for a new one.
  */
-function writeRawMap(storage, key, map) {
+export function writeRawMap(storage, key, map) {
   if (!storage) throw new Error('Browser storage is unavailable.');
   let keys = Object.keys(map).filter((k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype');
   for (;;) {
@@ -227,6 +228,11 @@ export function saveActiveSecret({ seed, storage = defaultStorage(), hashLockHex
   }
 }
 
+/** Whether this device can show the secret of a swap. Without browser storage there is nothing to ask: yes. */
+export function isSecretHere(hashLockHex, { storage = defaultStorage() } = {}) {
+  return !storage || Object.hasOwn(readRawMap(storage, ACTIVE_SECRETS_STORAGE_KEY), String(hashLockHex).toLowerCase());
+}
+
 /** Read an active initiator swap's secret on this device, or null if absent (another device / cleared store). */
 export function loadActiveSecret({ seed, storage = defaultStorage(), hashLockHex }) {
   const hash = typeof hashLockHex === 'string' ? hashLockHex.trim().toLowerCase() : '';
@@ -329,6 +335,7 @@ export function mergeParcelPair(local, incoming) {
     theirAmountAtoms: a.theirAmountAtoms ?? b.theirAmountAtoms ?? null,
     theirLockOutpoint: b.theirLockOutpoint ?? a.theirLockOutpoint ?? null, // the newest look at the chain
     secretShownAtMs: a.secretShownAtMs ?? b.secretShownAtMs ?? null,
+    secretLeftAtMs: a.secretLeftAtMs ?? b.secretLeftAtMs ?? null,
     ownLockSeenAtMs: a.ownLockSeenAtMs ?? b.ownLockSeenAtMs ?? null,
     claimPayoutAddress: a.claimPayoutAddress ?? b.claimPayoutAddress ?? null,
     lotusRefundFees: a.lotusRefundFees ?? b.lotusRefundFees ?? null,
@@ -395,6 +402,33 @@ export function removeParcel(hashLockHex, { storage = defaultStorage() } = {}) {
   writeRawMap(storage, SWAP_LEDGER_STORAGE_KEY, entries);
   notifyWalletStateDirty();
   return true;
+}
+
+/** What full or missing storage could not take, until Vase is closed. */
+const unsavedFeeSteps = new Map();
+
+/**
+ * Which fee step of a claim or refund waits, and since when: `{ txid, stepIndex, sentAtHeight, sentAtMs }` by ladder.
+ * On this device and not in memory, so that a reload does not start the count of blocks again, and one entry at a time,
+ * so that the checks of two swaps at once keep each other's.
+ */
+export function feeSteps({ storage = defaultStorage() } = {}) {
+  const change = (key, step) => {
+    unsavedFeeSteps.delete(key);
+    try {
+      const map = readRawMap(storage, FEE_STEPS_STORAGE_KEY);
+      if (step) map[key] = step;
+      else delete map[key];
+      writeRawMap(storage, FEE_STEPS_STORAGE_KEY, map);
+    } catch {
+      if (step) unsavedFeeSteps.set(key, step);
+    }
+  };
+  return {
+    get: (key) => unsavedFeeSteps.get(key) ?? readRawMap(storage, FEE_STEPS_STORAGE_KEY)[key],
+    set: change,
+    delete: (key) => change(key, null),
+  };
 }
 
 // ---------------------------------------------------------------------------

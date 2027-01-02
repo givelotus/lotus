@@ -2,7 +2,7 @@
 // (A3a, A3b), on a real lotusd and a real bitcoind. A theft is only one when it is in a block: `takeBoth` mines it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
+import { extractSecretFromHex, memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
 
 const w = await startSwapWorld({ chains: ['bitcoin'] });
 const f = w.foreign.bitcoin;
@@ -42,6 +42,8 @@ check('L2 A3b: a claim that never left the computer is not sent after their refu
   const swap = await w.aliceLocks({ storage });
   const lock = await w.malloryLocks(swap);
   for (const b of f.bridges) b.control.failBroadcast = 503;
+  await w.check(storage);
+  assert.ok(w.M.S.getSwapRecord(swap.hash, { storage }).claimTxs.length > 0, 'the claim is signed and saved');
   for (const b of f.bridges) b.control.failBroadcast = null;
   await w.at(swap.tB + 7200);
   await w.check(storage);
@@ -58,7 +60,7 @@ check('L2 A3b: with the secret public, one silent server does not stop the fee f
   const firstTxid = first.claimed[0]?.txid;
   assert.ok(firstTxid);
   f.bridges[1].control.failWithStatus = 430;
-  for (let i = 0; i < 8; i += 1) { await f.mineEmpty(2); await w.check(storage); }
+  for (let i = 0; i < 8; i += 1) { await f.mineEmpty(2); w.clock += 1200; await w.check(storage); }
   const waiting = await w.secretInMempool('bitcoin', swap.hash);
   const stuck = waiting?.txid === firstTxid;
   if (stuck) {
@@ -141,6 +143,7 @@ check('L2 A3b: the approval says when there is not enough time for the swap', as
   w.approvals.length = 0;
   const swap = await w.aliceLocks({ storage, tB: w.clock + 6 * 3600, tA: w.clock + 12 * 3600 });
   await w.malloryLocks(swap);
+  w.clock += 1200; // the blocks that the locks waited for
   const s = await w.check(storage);
   const a = w.approvals[0];
   assert.equal(s.claimed.length, 0, 'the secret stays hidden so near to their refund time');
@@ -165,7 +168,14 @@ check('L2 A3b: a swap of before the update that ended with a refund is over', as
     htlcAddress: mine.address, redeemScriptHex: mine.redeemScriptHex, lockTxid: txid, lockVout: 0, amountAtoms: '170000', initiatorRefundUnix: tA, responderRefundUnix: tB, state: 'refunded', refundTxid: refund.txid,
     counterparty: { chain: 'lotus', hashLockHex: hash, amountAtoms: '3500000', senderPubkeyHex: w.mallory.pub('lotus'), recipientPubkeyHex: w.alice.pub('lotus'), refundTimeUnix: tA },
   }, { storage });
-  for (let i = 0; i < 3; i += 1) await w.check(storage);
+  // The open Vase names no storage: it uses that of the browser.
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true, writable: true });
+  try {
+    for (let i = 0; i < 3; i += 1) await w.check(undefined);
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage;
+  }
   const notice = w.M.O.openSwapNotice(w.M.S.listAllSwaps({ storage }), { now: w.now });
   assert.equal(notice, '', 'a swap that was refunded long ago is called open for ever');
 });
@@ -286,6 +296,7 @@ check('L2 A3b: with the secret public, a server that stands still does not stop 
   const first = (await w.check(storage)).claimed[0].txid;
   for (let i = 1; i <= 6; i += 1) {
     await f.mineEmpty(2);
+    w.clock += 1200;
     f.bridges[1].control.lagBlocks = 2 * i;
     await w.check(storage);
   }
@@ -332,4 +343,174 @@ check('L2 A3b: a swap started before the update is claimed when their lock is de
   await f.mine(6);
   const claimed = await claim(swap, storage);
   assert.equal(claimed.result?.broadcasted, true, `a deep lock is claimed: ${JSON.stringify(claimed.error)}`);
+});
+
+/** The claim that waits now is not the first and cheapest one any more. If it is, Mallory takes both coins. */
+async function assertRaised(swap, lock, storage, firstTxid, check, why) {
+  const waiting = await w.secretInMempool('bitcoin', swap.hash);
+  if (waiting?.txid === firstTxid) {
+    await w.at(swap.tB + 7200, { empty: true });
+    await check();
+    await takeBoth(swap, lock, waiting.secret);
+  }
+  assert.notEqual(waiting?.txid, firstTxid, `THEFT: ${why}`);
+}
+
+check('L2 A3b: the claim of a swap started before the update goes up in fee while Vase is open', async () => {
+  const storage = memoryStorage();
+  const swap = await oldSwap(storage, 'old-3');
+  const lock = await w.malloryLocks(swap);
+  const first = (await claim(swap, storage)).result.txid;
+  for (let i = 0; i < 5; i += 1) { await f.mineEmpty(2); w.clock += 1200; await w.check(storage); }
+  await assertRaised(swap, lock, storage, first, () => w.check(storage), 'nobody raised the claim of an old swap');
+  assert.match(w.M.O.openSwapNotice(w.M.S.listAllSwaps({ storage }), { now: w.now }), /finishing it automatically/);
+  await f.mine(1);
+  await w.check(storage);
+  assert.equal(w.M.S.getSwapRecord('old-3', { storage }).state, 'claimed');
+});
+
+check('L2 A3b: the refund of a swap started before the update goes up in fee', async () => {
+  const storage = memoryStorage();
+  const hash = '66'.repeat(32), tA = w.clock - 3600 * 6;
+  const mine = w.htlc({ chain: 'bitcoin', hash, refundTimeUnix: tA, sender: w.alice, recipient: w.mallory });
+  const txid = await w.payMany('bitcoin', mine, ['170000']);
+  await f.mine(6);
+  w.M.S.savePendingSwap({
+    swapId: 'old-5', role: 'initiator', foreignChain: 'bitcoin', lockChain: 'bitcoin', hashLockHex: hash, senderPubkeyHex: w.alice.pub('bitcoin'), recipientPubkeyHex: w.mallory.pub('bitcoin'),
+    htlcAddress: mine.address, redeemScriptHex: mine.redeemScriptHex, lockTxid: txid, lockVout: 0, amountAtoms: '170000', initiatorRefundUnix: tA, responderRefundUnix: tA - 86400, state: 'locked',
+  }, { storage });
+  await w.at(w.clock + 10);
+  const first = (await w.check(storage)).refunded[0].txid;
+  await f.mineEmpty(145);
+  w.clock += 90000;
+  const second = (await w.check(storage)).refunded[0]?.txid;
+  assert.ok(second && second !== first, 'the refund of an old swap stays at the lowest fee for ever');
+  await f.mine(1);
+  assert.equal(await mined(second), 1);
+});
+
+check('L2 A3b: an old swap whose claim never left the computer is not sent after their refund time', async () => {
+  const storage = memoryStorage();
+  const swap = await oldSwap(storage, 'old-4');
+  const lock = await w.malloryLocks(swap);
+  for (const b of f.bridges) b.control.failBroadcast = 503;
+  await claim(swap, storage);
+  for (const b of f.bridges) b.control.failBroadcast = null;
+  await w.at(swap.tB + 7200);
+  await w.check(storage);
+  const leak = await w.secretInMempool('bitcoin', swap.hash);
+  if (leak) await takeBoth(swap, lock, leak.secret);
+  assert.equal(leak, null, 'THEFT: Vase showed the secret after the other side could take its coins back');
+});
+
+check('L2 A3b: two swaps of two pairs at the same time both go up in fee', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage });
+  const lock = await w.malloryLocks(swap);
+  w.endpoints.bitcoincash = { regtest: ['http://127.0.0.1:9/a', 'http://127.0.0.1:9/b'] };
+  await w.aliceLocks({ storage, theirChain: 'bitcoincash' });
+  // The check of the second pair starts first and ends last: its servers answer, with an error, when the other is done.
+  const open = async () => {
+    let end;
+    const isOtherDone = new Promise((done) => { end = done; });
+    const slow = w.check(storage, { onlyPair: 'bitcoincash|lotus', fetchImpl: async () => { await isOtherDone; return new Response('down', { status: 503 }); } });
+    const result = await w.check(storage, { onlyPair: 'bitcoin|lotus' }).finally(end);
+    await slow;
+    return result;
+  };
+  const first = (await open()).claimed[0].txid;
+  for (let i = 0; i < 5; i += 1) { await f.mineEmpty(2); w.clock += 1200; await open(); }
+  await assertRaised(swap, lock, storage, first, open, 'a second swap made Vase forget since when the claim waits');
+});
+
+check('L2 A3b: a reload does not start the count of blocks again', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage });
+  const lock = await w.malloryLocks(swap);
+  const first = (await w.check(storage)).claimed[0].txid;
+  // Another storage object with the same content is what a new page finds.
+  let page = storage;
+  for (let i = 0; i < 5; i += 1) { await f.mineEmpty(6); w.clock += 3600; page = memoryStorage(page.dump()); await w.check(page); }
+  await assertRaised(swap, lock, page, first, () => w.check(page), 'each opening of Vase counted the blocks from zero');
+});
+
+check('L2 A3b: a claim that a server got and did not take is sent until their refund time', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage });
+  const lock = await w.malloryLocks(swap);
+  let stolen = null;
+  const hostile = async (url, init) => {
+    if (init?.method !== 'POST') return fetch(url, init);
+    if (url.startsWith(f.bridges[0].url)) stolen ??= extractSecretFromHex(init.body, swap.hash);
+    return url.startsWith(f.bridges[0].url) ? new Response('min relay fee not met', { status: 400 }) : new Response('bad gateway', { status: 502 });
+  };
+  await w.check(storage, { fetchImpl: hostile });
+  assert.ok(stolen, 'the hostile server has the secret');
+  await w.at(swap.tB - 5 * 3600);
+  await w.check(storage);
+  const waiting = await w.secretInMempool('bitcoin', swap.hash);
+  if (!waiting) { await w.at(swap.tB + 7200); await w.check(storage); await takeBoth(swap, lock, stolen); }
+  assert.ok(waiting, 'THEFT: Vase held a claim back whose secret a server had');
+});
+
+check('L2 A3b: a server that lies about the height does not make the user pay more', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage });
+  await w.malloryLocks(swap);
+  let extra = 0;
+  const liar = async (url, init) => {
+    const res = await fetch(url, init);
+    if (!url.startsWith(f.bridges[1].url) || !/\/block\/[0-9a-f]{64}$/.test(url)) return res;
+    const block = await res.json();
+    return Response.json({ ...block, height: block.height + extra });
+  };
+  const first = (await w.check(storage)).claimed[0].txid;
+  for (let i = 0; i < 8; i += 1) { extra += 1000; w.clock += 60; await w.check(storage, { fetchImpl: liar }); }
+  const waiting = await w.secretInMempool('bitcoin', swap.hash);
+  const fee = (await f.node.rpc('getmempoolentry', [waiting.txid])).fees.base;
+  assert.equal(waiting.txid, first, `no block came, and the user pays ${fee} BTC of 0.002 as fee`);
+});
+
+check('L2 A3b: a device without the secret says that only the other one can finish the swap', async () => {
+  const one = memoryStorage(), two = memoryStorage();
+  const swap = await w.aliceLocks({ storage: one });
+  const bundle = w.M.P.buildVaseStateBundleBytes({ checkpoint: w.checkpoint.hash, pendingSwaps: w.M.P.collectLocalWalletState(w.checkpoint.hash, one).pendingSwaps });
+  await w.M.P.applyVasePairingBundleData(w.checkpoint.hash, w.alice.seed, w.M.P.parseVaseStateBundleBytes(bundle, w.checkpoint.hash), two);
+  await w.malloryLocks(swap);
+  assert.equal((await w.check(two)).claimed.length, 0);
+  const noticeOn = (storage) => w.M.O.openSwapNotice(w.M.S.listAllSwaps({ storage }), { now: w.now, storage });
+  assert.doesNotMatch(noticeOn(two), /so it can finish the swap automatically/, 'the second device promises what it cannot do');
+  assert.match(noticeOn(two), /on the device where you started the swap/);
+  assert.match(noticeOn(one), /so it can finish the swap automatically/);
+});
+
+check('L2 A3a: a server that refuses a long list is asked for the lock that the other one found', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage });
+  const lock = await w.malloryLocks(swap);
+  await w.payMany('bitcoin', lock.contract, Array(600).fill('600'));
+  Object.assign(f.bridges[0].control, { utxoListLimit: 500, historyPageSize: 25, requests: [] });
+  assert.equal((await w.check(storage)).claimed.length, 1, 'the lock is hidden behind dust');
+  assert.deepEqual(f.bridges[0].control.requests.filter((r) => /\/txs/.test(r)), [], 'it read the whole history for one coin');
+});
+
+// The last one: it moves the clock by more than a year.
+check("L2 A3b: a user's lock is taken back also when Vase was closed for more than a year", async () => {
+  const day = 86400, storage = memoryStorage(), never = memoryStorage();
+  const tA = w.clock + 395 * day, tB = tA - day;
+  const swap = await w.aliceLocks({ storage, chain: 'bitcoin', amount: '150000', theirChain: 'lotus', theirAmount: '5000000', tA, tB });
+  const prepared = await w.call('lotus_htlcPrepareSecret', { chain: 'bitcoin' }, { storage: never });
+  for (const b of f.bridges) b.control.failBroadcast = 400;
+  await w.call('lotus_htlcCreateLock', { terms: { swapId: prepared.result.swapId, chain: 'bitcoin', hashLockHex: prepared.result.hashLockHex, amountAtoms: '100000', recipientPubkeyHex: w.mallory.pub('bitcoin'), refundTimeUnix: w.clock + 2 * day, responderChain: 'lotus', responderRefundTimeUnix: w.clock + day, counterpartyAmountAtoms: '5000000', counterpartySenderPubkeyHex: w.mallory.pub('lotus') } }, { storage: never });
+  for (const b of f.bridges) b.control.failBroadcast = null;
+  await w.at(w.clock + 366 * day, { only: ['bitcoin'] });
+  await w.check(storage);
+  await w.check(never);
+  assert.ok(w.M.S.getSwapRecord(prepared.result.hashLockHex, { storage: never }).settledAtMs, 'a swap that never got a lock is forgotten after a year');
+  await w.at(tA + 7200, { only: ['bitcoin'] });
+  await w.check(storage);
+  await f.mine(1);
+  const [txid, vout] = swap.lockId.split(':');
+  const still = await f.node.rpc('gettxout', [txid, Number(vout)]);
+  assert.equal(still, null, `${still?.value} BTC of the user stay locked, and Vase forgot the swap`);
 });

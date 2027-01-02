@@ -5,9 +5,9 @@
 // also run outside Vase if the owner later decides to host a sender service.
 //
 // Invariants:
-// - Saves NO progress to disk. Escalation step index is kept only in memory;
-//   after any restart it begins from step 0 again (nodes refuse steps below a
-//   waiting tx and report "already there" at the waiting one).
+// - Which fee step waits, and since which block, is kept by `steps`, which Vase has on disk: a reload must not start the
+//   count again. Without an entry it begins from step 0 (nodes refuse steps below a waiting tx and report "already
+//   there" at the waiting one).
 // - Finds the user's own lock by the coin it spends (`lockInputs[0]`), whatever
 //   its txid is (survives Dogecoin / legacy txid malleability).
 // - Scans every spend of the user's own lock (blocks and mempool) for any
@@ -20,13 +20,17 @@
 // - Signed claims are not a public secret. They are saved before they are sent, so Vase can hold them for a secret that
 //   nobody has seen. They are sent only when the secret is out: a server took one of them (`secretShownAtMs`), or the
 //   chain shows the secret. Otherwise `claimIsHeld` says that the reveal gate has to decide first.
+// - A server that got a claim and did not take it (`secretLeftAtMs`) may have passed the secret on. Until the other
+//   side's refund time the claims are sent like those of a public secret; after it only a secret that is surely out counts.
+// - The blocks between two fee steps are those that two servers saw. What only one says counts once the time of so many
+//   blocks is over as well: a server that lies about the height must not make the user pay half of the coin.
 // - Once the secret is out nothing holds the claims back: one server that answers is enough to send and to raise them.
 // - Never reads "claimed" from another party's transaction: only a spend whose
 //   txid matches one of Vase's own signed CLAIM transactions counts as claimed.
-// - Drops a parcel only when every output it can spend is spent deeply
-//   (`HTLC_CHAIN_DEPTHS`) or after 1 year.
+// - Drops a parcel only when every output it can spend is spent deeply (`HTLC_CHAIN_DEPTHS`), or after 1 year when
+//   nothing of the user is in it any more.
 
-import { meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
+import { HTLC_CHAIN_DEPTHS, meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
 import { isTooManyRequests } from './server-pace.js';
 import {
   BLOCKS_PER_DAY,
@@ -89,6 +93,10 @@ export function isTransientOrQuorumError(err) {
   );
 }
 
+/** Whether a server got the transaction that it did not take: it gave an answer, or it let the time run out. */
+export const hadTransaction = (err) =>
+  Boolean(err?.hadTransaction || err?.status || ['AbortError', 'TimeoutError'].includes(err?.name));
+
 /**
  * Whether a spend of a lock went through its claim branch, which only the key of the recipient opens. A refund has to
  * name the refund time as its lock time, and a claim names none. A secret in the transaction proves nothing: whoever
@@ -100,7 +108,8 @@ export const isClaimSpend = (spend) => Boolean(spend?.spent) && spend.spendLockt
  * Create a portable, key-free swap sender instance.
  *
  * `adapters`: function `(chain) => adapter` returning a chain adapter with:
- *   - `getTipInfo({ anyServer? })`: `{ height, medianTimePast }`; `anyServer` takes the answer of a single server
+ *   - `getTipInfo({ anyServer? })`: `{ height, medianTimePast }`; `anyServer` takes the answer of a single server and
+ *       adds `agreedHeight`, the height that two servers confirm, or null
  *   - `findCoinSpend({ txid, vout, address, root, expectedLockScriptHex, expectedAmountAtoms })`:
  *       `{ spent, confirmed, confirmations, finalized?, spendTxid, lockVout }`, `lockVout: null` when it is no lock
  *   - `watchOutpointSpend({ txid, vout, address, root, expectedAmountAtoms, expectedHashLockHex })`:
@@ -115,45 +124,47 @@ export function createSwapSender({
   onParcelSettled = null,
   onSecretShown = null,
   onOwnLockSeen = null,
+  steps = new Map(),
 } = {}) {
   if (typeof getAdapter !== 'function') {
     throw new TypeError('createSwapSender requires getAdapter(chain).');
   }
 
-  /** In-memory only: Map<`${hashLockHex}:${kind}`, { stepIndex, sentAtHeight, txid }> */
-  const stepMemory = new Map();
-
   /**
    * Offer a signed fee ladder (`txs` ordered lowest fee to highest) to `chain`.
-   * Stops at the first step the node accepts or already has. Bumps `startIndex`
-   * by 1 if the previously accepted step has waited at least `stepUpBlocks`
-   * blocks without being mined. Never bumps on transient/quorum failure.
+   * Stops at the first step the node accepts or already has. Goes one step up when the step that waits was not mined
+   * for `stepUpBlocks` blocks. Never goes up on transient/quorum failure. `agreedHeight`: see `getTipInfo`.
    */
-  async function offerLadder({ key, chain, txs, tipHeight, stepUpBlocks, mayBurnToken = true }) {
+  async function offerLadder({ key, chain, txs, tipHeight, agreedHeight = tipHeight, stepUpBlocks, mayBurnToken = true }) {
     if (!Array.isArray(txs) || txs.length === 0) {
       return { offered: false, acceptedTxid: null, stepIndex: -1 };
     }
     const adapter = await getAdapter(chain);
-    const mem = stepMemory.get(key) ?? { stepIndex: 0, sentAtHeight: null, txid: null };
+    const height = agreedHeight ?? tipHeight;
+    const waiting = steps.get(key) ?? null;
+    // After a reorg, a wrong server or a wrong clock the count starts at what is true now.
+    const sentAtHeight = Number.isFinite(waiting?.sentAtHeight) && Number.isFinite(height) ? Math.min(waiting.sentAtHeight, height) : (waiting?.sentAtHeight ?? height);
+    const sentAtMs = Math.min(waiting?.sentAtMs ?? now(), now());
 
-    // Check whether it is time to step up because enough blocks passed without confirmation.
-    let startIndex = Math.min(mem.stepIndex, txs.length - 1);
-    if (
-      mem.sentAtHeight !== null &&
-      Number.isFinite(tipHeight) &&
-      tipHeight - mem.sentAtHeight >= stepUpBlocks &&
-      startIndex + 1 < txs.length
-    ) {
-      startIndex += 1;
+    let startIndex = 0;
+    if (waiting) {
+      const at = txs.findIndex((tx) => tx.txid === waiting.txid);
+      startIndex = at >= 0 ? at : Math.min(waiting.stepIndex ?? 0, txs.length - 1);
+      const isLongEnough = (h) => Number.isFinite(h) && Number.isFinite(sentAtHeight) && h - sentAtHeight >= stepUpBlocks;
+      const isTimeOver = now() - sentAtMs >= stepUpBlocks * (HTLC_CHAIN_DEPTHS[chain]?.blockIntervalSeconds ?? 0) * 1000;
+      if (startIndex + 1 < txs.length && (isLongEnough(agreedHeight) || (isLongEnough(tipHeight) && isTimeOver))) startIndex += 1;
     }
 
+    let isHad = false; // a server got a step and did not take it
     for (let i = startIndex; i < txs.length; i += 1) {
       const candidate = txs[i];
       if (!candidate?.rawTxHex) continue;
       // Always send it, also when a server says that it knows this transaction: that server can be wrong or lie, and a
       // node that has it says so. The blocks count from the first time that this step was taken.
-      const isTaken = () =>
-        stepMemory.set(key, { stepIndex: i, sentAtHeight: (mem.txid === candidate.txid ? mem.sentAtHeight : null) ?? tipHeight, txid: candidate.txid });
+      const isTaken = () => {
+        const step = { txid: candidate.txid, stepIndex: i, ...(waiting?.txid === candidate.txid ? { sentAtHeight, sentAtMs } : { sentAtHeight: height, sentAtMs: now() }) };
+        if (JSON.stringify(step) !== JSON.stringify(waiting)) steps.set(key, step);
+      };
       try {
         await adapter.broadcastTx(candidate.rawTxHex, { mayBurnToken });
         isTaken();
@@ -165,14 +176,15 @@ export function createSwapSender({
         }
         if (isTransientOrQuorumError(err)) {
           // Server silent / quorum wait: DO NOT step up!
-          throw err;
+          throw isHad ? Object.assign(err, { hadTransaction: true }) : err;
         }
+        isHad ||= hadTransaction(err);
         // Any node refusal ("spent", "not yet", "too low", "too high", "conflict"):
         // try next step without parsing why.
       }
     }
 
-    return { offered: false, acceptedTxid: null, stepIndex: startIndex };
+    return { offered: false, acceptedTxid: null, stepIndex: startIndex, hadTransaction: isHad };
   }
 
   const isDeep = (chain, spend) =>
@@ -205,13 +217,6 @@ export function createSwapSender({
       settled: false,
       errors: [],
     };
-
-    const ageMs = now() - (parcel.createdAtMs ?? 0);
-    if (parcel.createdAtMs && ageMs >= PARCEL_MAX_AGE_MS) {
-      result.settled = true;
-      await onParcelSettled?.(parcel, 'expired_one_year');
-      return result;
-    }
 
     const ownAdapter = await getAdapter(parcel.ownChain);
     let ownTip = null;
@@ -346,7 +351,9 @@ export function createSwapSender({
           report(err); // not knowing who spends their lock is no reason to hold a claim back
         }
       }
-      if (!result.secretIsOut) {
+      const isBeforeTheirRefund = (unix) => unix < (parcel.theirRefundUnix ?? 0);
+      const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs) && isBeforeTheirRefund(now() / 1000);
+      if (!result.secretIsOut && !mayBeOut) {
         result.claimIsHeld = true;
       } else if (result.theirLockIsGone) {
         const own = parcel.claimTxs.find((tx) => tx.txid === result.theirLockSpendTxid);
@@ -357,14 +364,20 @@ export function createSwapSender({
             report(err); // without the height the fee waits, and the claim does not
             return null;
           });
-          result.claimOffered = await offerLadder({
-            key: `${hash}:claim`,
-            chain: parcel.theirChain,
-            txs: parcel.claimTxs,
-            tipHeight: theirTip?.height ?? null,
-            stepUpBlocks: CONTESTED_STEP_BLOCKS,
-            mayBurnToken: true,
-          });
+          if (mayBeOut && !isBeforeTheirRefund(theirTip?.minMedianTimePast ?? theirTip?.medianTimePast ?? 0)) {
+            result.claimIsHeld = true;
+          } else {
+            result.claimOffered = await offerLadder({
+              key: `${hash}:claim`,
+              chain: parcel.theirChain,
+              txs: parcel.claimTxs,
+              tipHeight: theirTip?.height ?? null,
+              agreedHeight: theirTip?.agreedHeight,
+              stepUpBlocks: CONTESTED_STEP_BLOCKS,
+              mayBurnToken: true,
+            });
+            if (result.claimOffered.acceptedTxid) result.secretIsOut = true;
+          }
         } catch (err) {
           report(err);
         }
@@ -402,11 +415,14 @@ export function createSwapSender({
     //     the user's lock with the secret leaves a claim open, also on a device that has not signed one.
     const allDeeplySpent =
       result.ownLockSpentDeep && ownSpendIsRead && (!result.secretIsOut || result.theirLockSpentDeep);
-    if (allDeeplySpent) {
+    const isOld = parcel.createdAtMs && now() - parcel.createdAtMs >= PARCEL_MAX_AGE_MS;
+    const isLockGone = result.ownLockSpentDeep || (Boolean(firstInput?.txid) && !result.ownLockOnChain);
+    const hasNothingLeft = result.errors.length === 0 && isLockGone && !result.claimOffered?.acceptedTxid;
+    if (allDeeplySpent || (isOld && hasNothingLeft)) {
       result.settled = true;
-      stepMemory.delete(`${hash}:claim`);
-      stepMemory.delete(`${hash}:refund`);
-      await onParcelSettled?.(parcel, 'deeply_spent');
+      steps.delete(`${hash}:claim`);
+      steps.delete(`${hash}:refund`);
+      await onParcelSettled?.(parcel, allDeeplySpent ? 'deeply_spent' : 'nothing_left_after_one_year');
     }
 
     return result;
@@ -484,7 +500,5 @@ export function createSwapSender({
     tickParcel,
     offerLadder,
     deriveChainStatus,
-    resetStepMemory() { stepMemory.clear(); },
-    _stepMemory: stepMemory,
   };
 }

@@ -60,6 +60,7 @@ import { CoreProto } from '@givelotus/chronik-client';
 import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoints } from './foreign-endpoints.js';
 import { isTooManyRequests, sharedServerPace } from './server-pace.js';
 import { BLOCKS_PER_DAY } from './swap-policy.js';
+import { hadTransaction } from './swap-sender.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -2103,13 +2104,18 @@ export function createForeignChainClient({
     }
 
     if (mode === 'blockchair') {
-      const res = await request(`/dashboards/address/${encodeURIComponent(address)}?limit=100`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      const data = await readResponseJson(res);
-      const entry = data?.data?.[address] ?? Object.values(data?.data ?? {})[0];
-      const utxos = Array.isArray(entry?.utxo) ? entry.utxo : [];
+      const utxos = [];
+      for (;;) { // the newest 1,000 coins at a time
+        const res = await request(`/dashboards/address/${encodeURIComponent(address)}?limit=1,1000&offset=0,${utxos.length}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const data = await readResponseJson(res);
+        const entry = data?.data?.[address] ?? Object.values(data?.data ?? {})[0];
+        const page = Array.isArray(entry?.utxo) ? entry.utxo : [];
+        utxos.push(...page);
+        if (page.length === 0 || utxos.length >= Number(entry?.address?.unspent_output_count ?? 0)) break;
+      }
       return utxos
         .map((u) => {
           const bh = Number(u.block_id ?? -1);
@@ -2126,13 +2132,21 @@ export function createForeignChainClient({
     }
 
     if (mode === 'blockcypher') {
-      const res = await request(`/addrs/${encodeURIComponent(address)}?unspentOnly=true&limit=2000`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      const data = await readResponseJson(res);
-      const refs = [...(data?.txrefs ?? []), ...(data?.unconfirmed_txrefs ?? [])];
-      return refs
+      const refs = new Map();
+      for (let before = ''; ; ) { // the newest 2,000 coins at a time; `before` takes only blocks below it
+        const res = await request(`/addrs/${encodeURIComponent(address)}?unspentOnly=true&limit=2000${before && `&before=${before}`}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+        });
+        const data = await readResponseJson(res);
+        const page = [...(data?.txrefs ?? []), ...(data?.unconfirmed_txrefs ?? [])];
+        const known = refs.size;
+        for (const ref of page) refs.set(`${ref.tx_hash}:${ref.tx_output_n}`, ref);
+        const oldest = Math.min(...page.map((ref) => Number(ref.block_height ?? -1)).filter((height) => height > 0));
+        if (!data?.hasMore || refs.size === known || !Number.isFinite(oldest)) break;
+        before = String(oldest + 1); // the page can end in the middle of a block
+      }
+      return [...refs.values()]
         .filter((r) => Number(r.tx_output_n) >= 0 && r.spent !== true)
         .map((r) => {
           const bh = Number(r.block_height ?? -1);
@@ -2531,6 +2545,9 @@ export function createForeignChainClient({
     return [...found].map(([id, coin]) => ({ ...coin, spent: spent.has(id) }));
   }
 
+  /** These servers give every coin of an address, page by page: the history has no other one, and it costs a question for each transaction. */
+  const listsEveryCoin = mode === 'blockchair' || mode === 'blockcypher';
+
   async function getFundingUtxos(address, amountSats) {
     const need = BigInt(amountSats) + info.maxFeeSats;
     const sumOf = (coins) => coins.reduce((sum, u) => sum + BigInt(u.valueSats), 0n);
@@ -2540,7 +2557,7 @@ export function createForeignChainClient({
       listError = err;
       return [];
     });
-    if (sumOf(utxos) >= need) return utxos;
+    if (sumOf(utxos) >= need || (listsEveryCoin && !listError)) return utxos;
     const all = await readAddressOutputs(address).catch((err) => {
       if (listError) throw listError;
       console.error(`[vase] could not read the history of ${address}:`, err);
@@ -2699,6 +2716,7 @@ export function createForeignChainClient({
     vout = null,
     includeTipInfo = true,
     isGood = () => true,
+    listOnly = false,
   }) {
     const exactSats = expectedAmountSats !== undefined ? toBigIntSats(expectedAmountSats, 'expectedAmountSats') : null;
     const minSats = toBigIntSats(minAmountSats, 'minAmountSats');
@@ -2768,7 +2786,7 @@ export function createForeignChainClient({
 
     let matching = matchesOf(utxos);
     let good = await firstGood(matching);
-    if (!good && exactSats !== null && targetTxid === null) {
+    if (!good && exactSats !== null && targetTxid === null && !listOnly && (listError || !listsEveryCoin)) {
       const listed = new Set(matching.map((u) => `${u.txid}:${u.vout}`));
       const others = [];
       for (const { txid: id, vout: idx, valueSats } of await readAddressOutputs(address).catch(() => [])) {
@@ -2786,6 +2804,7 @@ export function createForeignChainClient({
       utxo: good ?? matching[0] ?? null,
       utxos: matching,
       isGood: good !== null,
+      mayHideCoins: !listsEveryCoin,
       tipHeight,
       medianTimePast,
     };
@@ -3204,14 +3223,49 @@ export function createQuorumForeignChainClient({
       }
       return {
         height: required > 1 ? Math.min(...heights) : Math.max(...heights),
+        ...(required > 1 ? {} : { agreedHeight: heights.sort((a, b) => b - a)[1] ?? null }), // what two servers confirm
         // Worse clock for the user's reveal deadline is the LATER MTP across agreeing servers.
         medianTimePast: mtps.length > 0 ? Math.max(...mtps) : 0,
         minMedianTimePast: mtps.length > 0 ? Math.min(...mtps) : 0,
       };
     }
 
+    /**
+     * Anyone can send thousands of coins to the address of a lock, and a server lists them in pages or not at all. A
+     * server that does not list a coin that another one found is asked for that very coin, which is one question. The
+     * history is read only when no server lists one.
+     */
+    async function findLocks(args) {
+      if (args.txid) return queryAll((c) => c.watchHtlcLock(args));
+      const ask = (c, more) => c.watchHtlcLock({ ...args, ...more }).then((value) => ({ value }), (reason) => ({ reason }));
+      let answers = await Promise.all(clients.map((c) => ask(c, { listOnly: true })));
+      if (!answers.some(({ value }) => value?.isGood)) {
+        answers = await Promise.all(answers.map((answer, i) => (answer.value && !answer.value.mayHideCoins ? answer : ask(clients[i]))));
+      }
+      const idOf = ({ txid, vout }) => `${txid}:${vout}`;
+      const coins = new Map(answers.flatMap(({ value }) => value?.utxos ?? []).map((coin) => [idOf(coin), coin]));
+      await Promise.all(clients.map(async (c, i) => {
+        const own = new Set((answers[i].value?.utxos ?? []).map(idOf));
+        const missing = [...coins.values()].filter((coin) => !own.has(idOf(coin)));
+        if (missing.length === 0 || !c.lookupOutpoint) return;
+        const tip = answers[i].value ?? (await c.getTipInfo().then(({ height, medianTimePast }) => ({ tipHeight: height, medianTimePast }), () => null));
+        if (!tip) return;
+        const exactSats = [undefined, null].includes(args.expectedAmountSats) ? null : BigInt(args.expectedAmountSats);
+        const utxos = [...(tip.utxos ?? [])];
+        for (const { txid, vout } of missing) {
+          const { utxo } = await c.lookupOutpoint({ address: args.address, txid, vout, exactSats, minSats: 0n, tipHeight: tip.tipHeight });
+          if (utxo) utxos.push({ ...utxo, isNamed: true });
+        }
+        if (utxos.length > 0) answers[i] = { value: { ...tip, funded: true, utxo: tip.utxo ?? utxos[0], utxos } };
+      }));
+      return assertEnough({
+        ok: answers.flatMap(({ value }, i) => (value ? [{ url: urls[i], value }] : [])),
+        failed: answers.flatMap(({ value, reason }, i) => (value ? [] : [{ url: urls[i], reason: reason?.message ?? String(reason) }])),
+      }, required);
+    }
+
     async function watchHtlcLock(args) {
-      const ok = await queryAll((c) => c.watchHtlcLock(args));
+      const ok = await findLocks(args);
       const fundedFlags = ok.map((r) => Boolean(r.value?.funded));
       const fundedTrue = ok.filter((r) => r.value?.funded && r.value?.utxo);
       const fundedFalse = ok.filter((r) => !r.value?.funded);
@@ -3241,7 +3295,7 @@ export function createQuorumForeignChainClient({
           if (seenInServer.has(key)) continue;
           seenInServer.add(key);
           const group = byOutpoint.get(key) ?? [];
-          group.push({ utxo: u, tipHeight: r.value.tipHeight, medianTimePast: r.value.medianTimePast, isGood: Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout });
+          group.push({ utxo: u, tipHeight: r.value.tipHeight, medianTimePast: r.value.medianTimePast, isGood: u.isNamed || (Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout) });
           byOutpoint.set(key, group);
         }
       }
@@ -3359,11 +3413,13 @@ export function createQuorumForeignChainClient({
     const firstOk = settled.find((s) => s.status === 'fulfilled');
     if (firstOk) return firstOk.value;
     const reasons = settled.map((s) => s.reason);
+    const isHad = reasons.some(hadTransaction);
+    const refuse = (err) => Object.assign(err, { hadTransaction: isHad });
     const alreadyKnown = reasons.find((r) => /already in block|already in mempool|already-in-mempool|already-known|already known/i.test(String(r?.message ?? r)));
-    if (alreadyKnown) throw alreadyKnown;
+    if (alreadyKnown) throw refuse(alreadyKnown);
     const nodeRefusal = reasons.find((r) => Number(r?.status ?? 0) >= 400 && Number(r?.status ?? 0) < 500 && Number(r?.status) !== 408 && !isTooManyRequests(r?.status));
-    if (nodeRefusal) throw nodeRefusal;
-    throw new ServerQuorumError(chain, reasons.map((r) => r?.message ?? String(r)).join('; '));
+    if (nodeRefusal) throw refuse(nodeRefusal);
+    throw refuse(new ServerQuorumError(chain, reasons.map((r) => r?.message ?? String(r)).join('; ')));
   }
 
   async function getFundingUtxos(address, amountSats) {

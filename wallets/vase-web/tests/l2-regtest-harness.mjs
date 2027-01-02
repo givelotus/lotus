@@ -329,6 +329,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
     lagBlocks: 0,
     hideAddress: null,
     utxoListLimit: Infinity, // real Esplora servers refuse the list of an address with more coins than this
+    coinPageSize: Infinity, // Blockchair and BlockCypher give the coins of an address in pages
     historyPageSize: Infinity, // and give its history 25 transactions at a time
     requests: [], // `METHOD path` of every request
     requestsLeft: Infinity, // what the free plan of a public server allows until the next hour
@@ -374,6 +375,12 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
 
       // ---- ESPLORA (Bitcoin) ----
       if (adapterKind === 'esplora') {
+        // A server that hides an address does not know the transactions that pay it either.
+        const hidden = control.hideAddress && addressToScriptHex(control.hideAddress);
+        const readTx = (id) => {
+          const entry = snap.txsById.get(id.toLowerCase());
+          return hidden && entry?.tx.vout.some((o) => matchesScript(String(o.scriptPubKey?.hex ?? '').toLowerCase(), hidden)) ? undefined : entry;
+        };
         if (path === '/blocks/tip/height') return text(String(effectiveHeight));
         if (path === '/blocks/tip/hash') return text(snap.headers[effectiveHeight].hash);
         if (path === '/fee-estimates') return json({ '1': 2, '3': 2, '6': 1 });
@@ -425,19 +432,20 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           return json(newestFirst.slice(from, from + control.historyPageSize));
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})\/hex$/.exec(path))) {
-          const e = snap.txsById.get(m[1].toLowerCase());
+          const e = readTx(m[1]);
           return e ? text(e.rawHex) : text('Transaction not found', 404);
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})\/status$/.exec(path))) {
-          const e = snap.txsById.get(m[1].toLowerCase());
+          const e = readTx(m[1]);
           return e ? json({ confirmed: e.confirmed, block_height: e.confirmed ? e.blockHeight : undefined }) : text('not found', 404);
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})\/outspend\/(\d+)$/.exec(path))) {
+          if (!readTx(m[1])) return text('Transaction not found', 404);
           const sp = snap.spends.get(`${m[1].toLowerCase()}:${m[2]}`);
           return json(sp ? { spent: true, txid: sp.spendTxid, status: { confirmed: sp.confirmed, block_height: sp.confirmed ? sp.blockHeight : undefined } } : { spent: false });
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})\/outspends$/.exec(path))) {
-          const e = snap.txsById.get(m[1].toLowerCase());
+          const e = readTx(m[1]);
           if (!e) return text('not found', 404);
           return json((e.tx.vout ?? []).map((o) => {
             const sp = snap.spends.get(`${m[1].toLowerCase()}:${o.n}`);
@@ -445,7 +453,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           }));
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})$/.exec(path))) {
-          const e = snap.txsById.get(m[1].toLowerCase());
+          const e = readTx(m[1]);
           if (!e) return text('Transaction not found', 404);
           return json({
             txid: e.tx.txid,
@@ -553,7 +561,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           return json({ data: { [addr]: {
             address: { unspent_output_count: coins.length, transaction_count: txs.length },
             transactions: txs.slice(txOffset, txOffset + txLimit).map(({ tx }) => tx.txid),
-            utxo: coins.slice(utxoOffset, utxoOffset + utxoLimit)
+            utxo: coins.slice(utxoOffset, utxoOffset + Math.min(utxoLimit, control.coinPageSize))
               .map((x) => ({ block_id: x.confirmed ? x.blockHeight : -1, transaction_hash: x.txid, index: x.vout, value: Number(x.valueSats) })),
           } } });
         }
@@ -614,7 +622,10 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           const target = addressToScriptHex(addr);
           const all = [...snap.utxos.values()].filter((x) => matchesScript(x.scriptHex, target));
           const toRef = (x) => ({ tx_hash: x.txid, tx_output_n: x.vout, value: Number(x.valueSats), block_height: x.confirmed ? x.blockHeight : -1, confirmations: x.confirmations, script: x.scriptHex });
-          return json({ txrefs: all.filter((x) => x.confirmed).map(toRef), unconfirmed_txrefs: all.filter((x) => !x.confirmed).map(toRef) });
+          const before = Number(u.searchParams.get('before') ?? Infinity);
+          const older = all.filter((x) => x.confirmed && x.blockHeight < before).sort((a, b) => b.blockHeight - a.blockHeight);
+          const page = older.slice(0, Math.min(Number(u.searchParams.get('limit') ?? 200), control.coinPageSize));
+          return json({ txrefs: page.map(toRef), unconfirmed_txrefs: before === Infinity ? all.filter((x) => !x.confirmed).map(toRef) : [], ...(page.length < older.length ? { hasMore: true } : {}) });
         }
         if ((m = /^\/txs\/([0-9a-fA-F]{64})$/.exec(path))) {
           const e = snap.txsById.get(m[1].toLowerCase());

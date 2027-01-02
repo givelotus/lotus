@@ -86,6 +86,7 @@ import {
 import {
   computeLotusFixedSteps,
   consumeUnusedSecret,
+  feeSteps,
   findParcel,
   isV2Parcel,
   listParcels,
@@ -98,9 +99,12 @@ import {
   signClaimLadder,
   signRefundLadder,
 } from './swap-parcel.js';
-import { createSwapSender, isTransientOrQuorumError } from './swap-sender.js';
+import { createSwapSender, hadTransaction, isTransientOrQuorumError } from './swap-sender.js';
 import {
   EARLIER_LOCK_RE,
+  legacyStepKey,
+  noteLegacyClaim,
+  persistLegacyPatch,
   resolveLegacySigningKey,
   syncLegacySwaps,
   withLegacyLockKeys,
@@ -128,30 +132,6 @@ const LOCK_ID_RE = /^([0-9a-fA-F]{64}):(\d+)$/;
 
 /** In-flight guard so two concurrent lock requests for the same hash cannot race. */
 const inFlightHashes = new Set();
-
-/** In-memory sender instances keyed by storage object (never persisted to disk). */
-const senderStepMemories = new WeakMap();
-const fallbackSenderMemory = new Map();
-
-export function resetSwapSenderMemory(storage = null) {
-  if (storage && typeof storage === 'object') {
-    senderStepMemories.delete(storage);
-  } else {
-    fallbackSenderMemory.clear();
-  }
-}
-
-function getStepMemoryFor(storage) {
-  if (storage && typeof storage === 'object') {
-    let m = senderStepMemories.get(storage);
-    if (!m) {
-      m = new Map();
-      senderStepMemories.set(storage, m);
-    }
-    return m;
-  }
-  return fallbackSenderMemory;
-}
 
 const FOREIGN_CAIP2_MAP = Object.freeze({
   bitcoin: Object.freeze({
@@ -848,14 +828,22 @@ async function signSaveAndOfferV2Claim({
 
   let offered = null;
   if (broadcast) {
+    const noteLeft = (left) => {
+      if (hadTransaction(left) && !saved.secretLeftAtMs) noteParcel(parcel.hashLockHex, { secretLeftAtMs: now() }, { storage });
+    };
     offered = await sender.offerLadder({
       key: `${parcel.hashLockHex}:claim`,
       chain: theirTerms.chain,
       txs: saved.claimTxs,
       tipHeight: gate.tipHeight,
+      agreedHeight: null,
       stepUpBlocks: CONTESTED_STEP_BLOCKS,
       mayBurnToken: true,
+    }).catch((err) => {
+      noteLeft(err);
+      throw err;
     });
+    if (!offered.acceptedTxid) noteLeft(offered);
     if (offered.acceptedTxid) noteParcel(parcel.hashLockHex, { secretShownAtMs: now() }, { storage });
   }
   return { parcel: saved, offered, txid: offered?.acceptedTxid ?? saved.claimTxs[0].txid };
@@ -878,7 +866,6 @@ export async function syncOpenSwaps({
   createClient = createForeignChainClient,
   lotusHtlcHandler = null,
   onlyPair = null,
-  freshSender = false,
   pace,
   now = Date.now,
 } = {}) {
@@ -923,6 +910,7 @@ export async function syncOpenSwaps({
   const sender = createSwapSender({
     getAdapter,
     now,
+    steps: feeSteps({ storage }),
     async onLockTxidChanged(parcel, newTxid, newVout) {
       // Own lock txid changed (e.g. Dogecoin legacy txid malleability): re-sign
       // the fixed-fee REFUND ladder spending the real mined outpoint!
@@ -997,12 +985,6 @@ export async function syncOpenSwaps({
       noteParcel(parcel.hashLockHex, { ownLockSeenAtMs: now() }, { storage });
     },
   });
-
-  // Restore in-memory step indices across ticks while Vase remains open.
-  const sharedMem = freshSender ? null : getStepMemoryFor(storage);
-  if (sharedMem) {
-    for (const [k, v] of sharedMem.entries()) sender._stepMemory.set(k, v);
-  }
 
   const parcels = listParcels({ storage }).filter((p) => {
     if (!isSwapOpen(p)) return false;
@@ -1106,16 +1088,12 @@ export async function syncOpenSwaps({
     makeForeignClient,
     sender,
     resolveLotusDestination: resolveWalletLotusDestination,
+    onlyPair,
     now,
   });
   refunded.push(...legacyRes.refunded);
   claimed.push(...legacyRes.claimed);
   errors.push(...legacyRes.errors);
-
-  if (sharedMem) {
-    sharedMem.clear();
-    for (const [k, v] of sender._stepMemory.entries()) sharedMem.set(k, v);
-  }
 
   return { refunded, claimed, errors };
 }
@@ -1798,12 +1776,12 @@ export async function handleCrossChainRpcRequest(
       const shouldBroadcast = params.broadcast !== false;
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
       const caip2 = caip2ForChain(chain, walletNetwork, wallet);
-      const sender = createSwapSender({ getAdapter, now });
+      const sender = createSwapSender({ getAdapter, now, steps: feeSteps({ storage }) });
 
       const parcel = findParcel({ hashLockHex, swapId: askedId }, { storage });
       if (parcel) {
         // A claim that is already on its way is raised when that is due, and never held back.
-        if (parcel.claimTxs?.length > 0 && parcel.secretShownAtMs) {
+        if (parcel.claimTxs?.length > 0 && (parcel.secretShownAtMs || parcel.secretLeftAtMs)) {
           const tick = await sender.tickParcel(parcel);
           const offered = tick.claimOffered?.acceptedTxid;
           return successResponse(id, {
@@ -2042,9 +2020,14 @@ export async function handleCrossChainRpcRequest(
       let txid = txs[0].txid;
       let broadcasted = false;
       if (shouldBroadcast) {
-        const offered = await sender.offerLadder({ key: `claim:${hashLockHex}`, chain: cp.chain, txs, tipHeight, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
+        // Written down before it is sent: from here on the open Vase raises the fee (`syncLegacySwaps`).
+        const claimKeyName = legacy
+          ? noteLegacyClaim(askedId, { ...cp, amountAtoms: cp.amountAtoms.toString(), txid: utxo.txid, vout: utxo.vout, ...(cpRaw?.isEarlierScript ? { isEarlierScript: true } : {}) }, storage)
+          : hashLockHex;
+        const offered = await sender.offerLadder({ key: legacyStepKey(askedId, 'claim', claimKeyName), chain: cp.chain, txs, tipHeight, agreedHeight: null, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
         txid = offered.acceptedTxid ?? txid;
         broadcasted = Boolean(offered.acceptedTxid);
+        if (legacy && broadcasted) persistLegacyPatch(askedId, { pendingClaimTxid: txid }, storage);
       }
       return successResponse(id, { swapId: askedId, chain: cp.chain, caip2, txid, lockId: `${utxo.txid}:${utxo.vout}`, hashLockHex, broadcasted });
     }
@@ -2066,7 +2049,7 @@ export async function handleCrossChainRpcRequest(
       const shouldBroadcast = params.broadcast !== false;
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
       const caip2 = caip2ForChain(chain, walletNetwork, wallet);
-      const sender = createSwapSender({ getAdapter, now });
+      const sender = createSwapSender({ getAdapter, now, steps: feeSteps({ storage }) });
 
       const parsedLock = parseLockId(params.lockId);
       const hashHint = typeof (params.hashLockHex ?? params.terms?.hashLockHex) === 'string'
@@ -2209,7 +2192,7 @@ export async function handleCrossChainRpcRequest(
       let txid = txs[0].txid;
       let broadcasted = false;
       if (shouldBroadcast) {
-        const offered = await sender.offerLadder({ key: `refund:${hashLockHex}`, chain, txs, tipHeight, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
+        const offered = await sender.offerLadder({ key: legacyStepKey(askedId || hashLockHex, 'refund'), chain, txs, tipHeight, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
         txid = offered.acceptedTxid ?? txid;
         broadcasted = Boolean(offered.acceptedTxid);
       }
@@ -2234,7 +2217,7 @@ export async function handleCrossChainRpcRequest(
 
       const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
       const caip2 = caip2ForChain(chain, walletNetwork, wallet);
-      const sender = createSwapSender({ getAdapter, now });
+      const sender = createSwapSender({ getAdapter, now, steps: feeSteps({ storage }) });
 
       let address = params.address ?? null;
       let root = params.lotusHtlcRoot ?? null;

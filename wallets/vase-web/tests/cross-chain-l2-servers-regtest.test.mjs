@@ -31,6 +31,27 @@ for (const chain of ['bitcoincash', 'dogecoin']) {
   }
 }
 
+for (const chain of ['bitcoincash', 'dogecoin']) {
+  test(`L2 A3a: ${chain} finds the lock behind 300 dust transactions within the free limits of its servers`, { timeout: 250_000 }, async () => {
+    const f = w.foreign[chain];
+    const storage = memoryStorage();
+    const pace = w.M.pace.createServerPace?.({ now: w.now, wait: async () => {} });
+    const swap = await w.aliceLocks({ storage, theirChain: chain, theirAmount: SET[chain].amount });
+    const { contract } = await w.malloryLocks(swap);
+    for (let i = 0; i < 300; i += 1) { await w.payMany(chain, contract, [SET[chain].dust]); if (i % 20 === 19) await f.mine(1); }
+    let claimedAt = null;
+    for (let minute = 0; minute < 60 && claimedAt === null; minute += 1) {
+      for (const { control } of f.bridges) control.coinPageSize = 100;
+      f.bridges[1].control.requestsLeft = 30; // Blockchair: 30 a minute
+      if (f.servers[0] === 'blockcypher' && minute === 0) f.bridges[0].control.requestsLeft = 100; // 100 an hour
+      w.clock += 60;
+      if ((await w.check(storage, { pace })).claimed.length > 0) claimedAt = minute;
+    }
+    for (const { control } of f.bridges) Object.assign(control, { requestsLeft: Infinity, coinPageSize: Infinity });
+    assert.ok(claimedAt !== null && claimedAt <= 5, `the lock is hidden behind dust: claimed at minute ${claimedAt}`);
+  });
+}
+
 test('L2 A3b: three hours of a Dogecoin swap fit into what its public servers answer for free', { timeout: 250_000 }, async () => {
   const f = w.foreign.dogecoin;
   const storage = memoryStorage();

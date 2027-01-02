@@ -1,7 +1,7 @@
 // Plain-English notices and helpers for open cross-chain swaps.
 import { computeSwapDeadlines } from '@givelotus/browser-connect/wallet';
 import { isSwapOpen } from './cross-chain-swap.js';
-import { isV2Parcel } from './swap-parcel.js';
+import { isSecretHere, isV2Parcel } from './swap-parcel.js';
 import { UNCONFIRMED_SWAP_POLICY } from './swap-policy.js';
 
 /** The chains of a swap, sorted so swaps on independent pairs run in parallel. Returns '' for finished swaps. */
@@ -48,13 +48,16 @@ function legacyClaimCloses(s) {
   }
 }
 
+/** A claim of Vase is on its way, or a server got one and did not take it, and then Vase sends it until their refund time. */
+const isClaiming = (s, nowUnix) => Boolean(s.secretShownAtMs || (s.secretLeftAtMs && nowUnix < s.theirRefundUnix));
+
 /** Whether Vase needs to stay open right now (a signed claim is in flight, a refund is due, or a legacy responder swap is active). */
 export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
   const nowUnix = Math.floor(now() / 1000);
   for (const s of swaps) {
     if (!isSwapOpen(s)) continue;
     if (isV2Parcel(s)) {
-      if (s.secretShownAtMs) return true;
+      if (isClaiming(s, nowUnix)) return true;
       if (Number.isSafeInteger(s.ownRefundUnix) && nowUnix >= s.ownRefundUnix && !neverLocked(s, nowUnix)) return true;
       continue;
     }
@@ -111,38 +114,46 @@ function legacyNotice(swaps, { locked, lockMinutes, nowUnix }) {
  * (`TB - 6h`) so Vase can finish the swap automatically, and makes clear that
  * closing Vase too long means they get their own coins back after `TA`, not the swap.
  */
-export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = Date.now } = {}) {
+export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = Date.now, storage = undefined } = {}) {
   const nowUnix = Math.floor(now() / 1000);
   const open = swaps.filter((s) => isSwapOpen(s) && !neverLocked(s, nowUnix));
   const parcels = open.filter(isV2Parcel);
   return [
-    parcelNotice(parcels, { locked, lockMinutes, now, nowUnix }),
+    parcelNotice(parcels, { locked, lockMinutes, now, nowUnix, storage }),
     legacyNotice(open.filter((s) => !isV2Parcel(s)), { locked, lockMinutes, nowUnix }),
   ].filter(Boolean).join(' ');
 }
 
-function parcelNotice(open, { locked, lockMinutes, now, nowUnix }) {
+function parcelNotice(open, { locked, lockMinutes, now, nowUnix, storage }) {
   if (open.length === 0) return '';
-  const waiting = open.filter((s) => !s.secretShownAtMs);
+  const waiting = open.filter((s) => !isClaiming(s, nowUnix));
   const inTime = waiting.filter((s) => (claimsUntil(s) ?? Infinity) > nowUnix);
   const until = (list) => {
     const times = list.map(claimsUntil).filter((t) => t !== null);
     return times.length > 0 ? ` before ${formatUtc(Math.min(...times))}` : '';
   };
-  const byItself = inTime.filter((s) => s.theirTerms);
-  const bySite = inTime.filter((s) => !s.theirTerms);
+  // The secret never leaves the device that started the swap, so no other device of the user can finish it.
+  const elsewhere = inTime.filter((s) => !isSecretHere(s.hashLockHex, { storage }));
+  const here = inTime.filter((s) => !elsewhere.includes(s));
+  const byItself = here.filter((s) => s.theirTerms);
+  const bySite = here.filter((s) => !s.theirTerms);
   const refundDates = open.map((s) => s.ownRefundUnix).filter((t) => Number.isSafeInteger(t));
 
   const parts = [`You have ${open.length === 1 ? 'an open swap' : `${open.length} open swaps`}.`];
+  const other = elsewhere.length > 0
+    ? `Open Vase${until(elsewhere)} on the device where you started the swap: only that device can finish it, and this one cannot.`
+    : '';
   const goBack = bySite.length > 0
     ? `Go back to the site${until(bySite)} to finish the swap: it did not give Vase what it needs to do that by itself.`
     : '';
   if (swapNeedsVaseNow(open, { now })) {
     if (goBack) parts.push(goBack);
+    if (other) parts.push(other);
     parts.push('Vase is finishing it automatically.', stayOpen(locked, lockMinutes));
   } else if (inTime.length > 0) {
     if (byItself.length > 0) parts.push(`Open Vase again${until(byItself)} so it can finish the swap automatically.`);
     if (goBack) parts.push(goBack);
+    if (other) parts.push(other);
     parts.push(`${byItself.length > 0 ? 'If Vase stays closed past that time' : 'If you do not'}, you will get your own coins back after ${formatUtc(Math.min(...refundDates))} instead of the swap.`);
   } else {
     parts.push('It is too late to finish the swap safely, so you get your own coins back.');
