@@ -214,3 +214,26 @@ test('addressHistory counts waiting spends of coins on later pages, and every wa
   assert.equal(history.pendingReceived, 70n);
   assert.equal(history.pendingDelta, 70n - 25_000_000n);
 });
+
+test('addressHistory lists XPI burns under their own total, never as a balance', async () => {
+  const burn = over => ({ record: makeOutput({ flags: '2', is_burn: true, paths: [], value: '100000', ...over }) });
+  const fakeClient = {
+    async request(_route, _signal, _token, body) {
+      assert.equal(body.include_burn, true);
+      return makeEnvelope({
+        items: [
+          burn({ txid: txIn1, creation: { block_id: h, height: '436', tx_index: '1', txid: txIn1, txhash: '01'.repeat(32) } }),
+          burn({ flags: '3', has_token: true }),
+        ],
+        unconfirmed_items: [burn({ txid: txPending, branches: ['ab'.repeat(32), branchRoot], value: '7', creation: null, tx_status: 'unconfirmed' })],
+        exhausted: true, next_cursor: null,
+      });
+    },
+  };
+  const history = await addressHistory(new PinnedView(fakeClient, new AbortController().signal), branchRoot);
+  assert.equal(history.totalBurned, 100_000n);
+  assert.deepEqual([history.confirmedBalance, history.totalReceived, history.utxoCount, history.pendingDelta, history.pendingCount], [0n, 0n, 0, 0n, 0]);
+  assert.deepEqual(history.events.map(e => [e.direction, e.txid, e.height, e.amount, e.status]), [
+    ['burn', txPending, null, 7n, 'unconfirmed'], ['burn', txIn1, '436', 100_000n, 'confirmed'],
+  ]);
+});

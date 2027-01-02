@@ -89,12 +89,18 @@ const tiles = computed<Fact[]>(() => {
       detail: h.pendingReceived ? change(h.pendingReceived, formatAtoms, ' waiting') : undefined },
     { label: 'Unspent outputs', value: h.utxoCount.toLocaleString('en-US'),
       detail: h.pendingCount ? change(BigInt(h.pendingUtxos), size => size.toLocaleString('en-US'), ' waiting') : undefined },
+    ...h.totalBurned ? [{ label: 'Burned', value: formatAtoms(h.totalBurned) }] : [],
   ];
 });
 const names = computed<Fact[]>(() => [
   { label: 'Address', value: decoded.value!.address, mono: true },
   ...outputForm.value ? [{ label: 'Shown on outputs as', value: outputForm.value, mono: true }] : [],
 ]);
+const directions = {
+  in: { label: 'Received', color: 'positive' },
+  out: { label: 'Sent', color: 'negative' },
+  burn: { label: 'Burned', color: 'negative' },
+} as const;
 const eventFacts = (event: AddressEvent): Fact[] => event.height ? [{ label: 'Block', value: grouped(event.height), to: '/block/' + event.height }]
   : [{ label: 'Status', value: event.status === 'confirmed' ? 'Confirmed' : event.status === 'frozen' ? 'Waiting for a block · Frozen by Snowstorm' : 'Waiting for a block' }];
 
@@ -138,7 +144,7 @@ await load.settled;
         <ul v-else class="record-list">
           <li v-for="(event, i) in history.events" :key="i" class="coin">
             <div class="coin__head">
-              <UiBadge :label="event.direction === 'in' ? 'Received' : 'Sent'" :color="event.direction === 'in' ? 'positive' : 'negative'" rounded outline />
+              <UiBadge v-bind="directions[event.direction]" rounded outline />
               <NuxtLink :to="'/tx/' + event.txid" class="mono" :title="event.txid" :aria-label="'Transaction ' + event.txid">{{ shortHash(event.txid) }}</NuxtLink>
               <FactList :facts="eventFacts(event)" layout="line" />
               <strong class="coin__amount lotus-tabular">{{ formatAtoms(event.amount) }}</strong>

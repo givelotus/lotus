@@ -355,7 +355,7 @@ function renderActivityRow(ev: AddressEvent, ticker: NativeTicker): HTMLLIElemen
   const li = node('li') as HTMLLIElement;
   li.className = 'address-activity-row';
 
-  const amountEl = node('span', (ev.direction === 'in' ? '+ ' : '− ') + formatXpi(ev.amount, false, ticker));
+  const amountEl = node('span', (ev.direction === 'in' ? '+ ' : ev.direction === 'burn' ? 'Burned ' : '− ') + formatXpi(ev.amount, false, ticker));
   amountEl.className = 'address-activity-amount ' + (ev.direction === 'in' ? 'is-in' : 'is-out');
 
   const meta = node('span');

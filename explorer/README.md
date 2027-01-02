@@ -446,6 +446,9 @@ EXPLORER_NETWORKS=mainnet,testnet
   waiting transactions will change: outputs they create and coins they spend, so
   change that returns to the address is one new output. The node lists all of an
   address's waiting outputs on the first page of `/branches/outputs`.
+- An XPI burn carries 32-byte values where a payment has its branch roots. The
+  address page of such a value lists the burn as "Burned" with its own total and
+  leaves it out of the balance, the amount received and the unspent outputs.
 - Address watches are offered on every pinned network. The address prefix
   (`xpi`, `txpi`, `rxpi`) is the one the network's profile records
   (`native_address_hrp`), written into the page as `data-watch-hrp`; there is
