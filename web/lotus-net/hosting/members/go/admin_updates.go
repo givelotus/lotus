@@ -32,12 +32,12 @@ func (s *signup) registerUpdates(mux *http.ServeMux, mailer updatesMailer) {
 	mux.HandleFunc("GET /api/v1/updates", s.protect("GET", s.publicUpdates))
 	mux.HandleFunc("GET "+unsubscribePath+"{token}", s.unsubscribe)
 	mux.HandleFunc("POST "+unsubscribePath+"{token}", s.unsubscribe)
-	mux.HandleFunc("GET /api/v1/admin/posts", s.protectAdmin("GET", mailer.list(s)))
-	mux.HandleFunc("PUT /api/v1/admin/posts", s.protectAdmin("PUT", s.adminSavePost))
-	mux.HandleFunc("DELETE /api/v1/admin/posts", s.protectAdmin("DELETE", s.adminDeletePost))
-	mux.HandleFunc("POST /api/v1/admin/posts/preview", s.protectAdmin("POST", s.adminPreview))
-	mux.HandleFunc("POST /api/v1/admin/posts/test", s.protectAdmin("POST", mailer.test(s)))
-	mux.HandleFunc("POST /api/v1/admin/posts/send", s.protectAdmin("POST", mailer.send(s)))
+	mux.HandleFunc("GET /api/v1/admin/posts", s.protectAdmin("GET", writeUpdates, mailer.list(s)))
+	mux.HandleFunc("PUT /api/v1/admin/posts", s.protectAdmin("PUT", writeUpdates, s.adminSavePost))
+	mux.HandleFunc("DELETE /api/v1/admin/posts", s.protectAdmin("DELETE", writeUpdates, s.adminDeletePost))
+	mux.HandleFunc("POST /api/v1/admin/posts/preview", s.protectAdmin("POST", writeUpdates, s.adminPreview))
+	mux.HandleFunc("POST /api/v1/admin/posts/test", s.protectAdmin("POST", writeUpdates, mailer.test(s)))
+	mux.HandleFunc("POST /api/v1/admin/posts/send", s.protectAdmin("POST", sendUpdates, mailer.send(s)))
 }
 
 type adminPost struct {

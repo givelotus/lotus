@@ -4,6 +4,7 @@ import MemberUpdatesNote from './MemberUpdatesNote.vue'
 
 // Writing Lotus Updates and sending them. A post is saved as Markdown; the
 // account service makes the page, the feed and the email from it.
+defineProps({ canSend: { type: Boolean, required: true } })
 const emit = defineEmits(['sign-in-again'])
 const { t, locale } = useI18n({ useScope: 'global' })
 const { fetch: citizensFetch } = useCitizensApi()
@@ -29,31 +30,44 @@ const changed = computed(() => saved.value ? text(saved.value) !== text(post.val
 // Text that is not saved yet stays in this browser until it is, so that
 // nothing is lost by leaving the editor, the page or the browser. Each draft
 // has the saved text that it started from: if that has changed since, the
-// draft is only offered. Other tabs write here too, so read before writing.
+// draft is only offered. Each has an entry of its own in the storage, since tabs
+// see what another one wrote only after a moment.
 const typed = ['title', 'summary', 'body']
 const textOf = value => Object.fromEntries(['slug', 'date', ...typed].map(key => [key, value[key]]))
 const words = value => JSON.stringify(textOf(value))
-const draftsKey = 'lotus-updates-unsaved'
+const draftsKey = 'lotus-updates-unsaved:'
 const drafts = ref({})
 const unstored = {} // what the browser did not take lives as long as this page
 const base = ref('') // the saved text that the editor started from
 const offer = ref(null) // a draft that started from an older one
 const offerBox = ref(null)
+const gone = ref(false) // the post was deleted elsewhere; its text stays until dropped
 function readDrafts() {
-  let stored = {}
-  try { stored = JSON.parse(localStorage.getItem(draftsKey)) ?? {} } catch { /* Nothing was kept. */ }
+  const stored = {}
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(draftsKey)) stored[key.slice(draftsKey.length)] = JSON.parse(localStorage.getItem(key))
+    }
+  } catch { /* Nothing was kept. */ }
   drafts.value = { ...stored, ...unstored }
 }
 function keepDraft(id, draft) {
   delete unstored[id]
+  try {
+    if (draft) localStorage.setItem(draftsKey + id, JSON.stringify(draft))
+    else localStorage.removeItem(draftsKey + id)
+  } catch { if (draft) unstored[id] = draft }
   readDrafts()
-  const { [id]: old, ...others } = drafts.value
-  if (!old && !draft) return
-  drafts.value = draft ? { ...others, [id]: draft } : others
-  try { localStorage.setItem(draftsKey, JSON.stringify(drafts.value)) } catch { if (draft) unstored[id] = draft }
+}
+// The first version of this page kept all drafts in one entry.
+function moveDrafts() {
+  try {
+    for (const [id, draft] of Object.entries(JSON.parse(localStorage.getItem('lotus-updates-unsaved')) ?? {})) keepDraft(id, draft)
+    localStorage.removeItem('lotus-updates-unsaved')
+  } catch { /* Nothing was kept. */ }
 }
 function keepText(value) {
-  const differs = value.id ? words(value) !== base.value : typed.some(key => value[key].trim())
+  const differs = gone.value || (value.id ? words(value) !== base.value : typed.some(key => value[key].trim()))
   keepDraft(value.id, differs && { from: base.value, text: textOf(value) })
 }
 watch(post, value => value && !offer.value && keepText(value), { deep: true, flush: 'sync' })
@@ -84,6 +98,7 @@ async function act(where, work) {
 }
 
 let timer
+const isSaved = id => posts.value.some(item => item.id === id)
 async function load() {
   clearTimeout(timer)
   const answer = await call('')
@@ -91,12 +106,16 @@ async function load() {
   bouncesMissing.value = answer.bouncesMissing
   readDrafts()
   for (const id of Object.keys(drafts.value)) {
-    if (id && id !== post.value?.id && !posts.value.some(item => item.id === id)) keepDraft(id)
+    // The text of a post that was deleted elsewhere stays, if there is any.
+    if (id && id !== post.value?.id && !isSaved(id) && !typed.some(key => drafts.value[id].text[key]?.trim())) keepDraft(id)
   }
   // While messages are going out, keep the numbers moving.
   if (posts.value.some(({ deliveries }) => deliveries.waiting)) timer = setTimeout(() => load().catch(() => {}), 3000)
 }
-onMounted(() => act('list', load))
+onMounted(() => {
+  moveDrafts()
+  return act('list', load)
+})
 onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(previewTimer) })
 
 const slugOf = title => title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
@@ -107,6 +126,8 @@ function open(value) {
   const draft = drafts.value[from.id]
   base.value = value ? words(value) : ''
   offer.value = draft && draft.from !== base.value && words(draft.text) !== base.value ? draft.text : null
+  gone.value = Boolean(from.id) && !isSaved(from.id)
+  if (gone.value) { place.value = 'form'; problem.value = 'deletedElsewhere' }
   const opened = { ...Object.fromEntries(fields.map(key => [key, from[key]])), ...(!offer.value && draft?.text) }
   slugFollowsTitle.value = !value && opened.slug === slugOf(opened.title)
   post.value = opened
@@ -114,7 +135,7 @@ function open(value) {
 // The list may be older than what another tab or person has saved.
 const openSaved = id => act('list', async () => {
   await load()
-  const item = posts.value.find(item => item.id === id)
+  const item = [...posts.value, ...orphans.value].find(item => item.id === id)
   if (item) open(item)
 })
 function useDraft() {
@@ -124,29 +145,43 @@ function useDraft() {
 }
 function discard() {
   keepDraft(post.value.id)
-  open(saved.value)
+  if (gone.value) post.value = null
+  else open(saved.value)
 }
+const orphans = computed(() => Object.entries(drafts.value).filter(([id]) => id && posts.value && !isSaved(id))
+  .map(([id, { text }]) => ({ ...text, id, published: false })))
 watch(() => post.value?.title, (title) => {
   if (title !== undefined && slugFollowsTitle.value) post.value.slug = slugOf(title)
 })
 
+// upToDate asks for the saved version. If it is not the one that the editor
+// started from, that is shown instead and the press has to be repeated.
+async function upToDate() {
+  const editing = post.value
+  await load()
+  const now = saved.value
+  if (now?.published === editing.published && [base.value, words(editing)].includes(words(now))) return true
+  if (!now) {
+    gone.value = true
+    editing.published = false
+  }
+  keepText(editing)
+  if (now) open(now)
+  if (!now?.published) place.value = 'form' // the send box is gone
+  if (!offer.value) problem.value = now ? 'savedElsewhere' : 'deletedElsewhere'
+  return false
+}
+
 const save = published => act('form', async () => {
   const editing = post.value
-  if (editing.id) {
-    await load()
-    const now = saved.value && words(saved.value)
-    if (now && now !== base.value && now !== words(editing)) {
-      keepText(editing)
-      open(saved.value)
-      if (!offer.value) problem.value = 'savedElsewhere'
-      return
-    }
-  }
-  const sent = { ...editing, published }
+  if (editing.id && !gone.value && !await upToDate()) return
+  const sent = { ...editing, id: gone.value ? '' : editing.id, published }
   const answer = await call('', { method: 'PUT', body: sent })
   slugFollowsTitle.value = false
-  if (!sent.id) keepDraft('')
+  if (!sent.id) keepDraft(editing.id)
+  gone.value = false
   base.value = words(answer)
+  editing.id = answer.id
   // Words typed in the meantime are newer than the answer.
   for (const key of fields) if (editing[key] === sent[key] || key === 'published') editing[key] = answer[key]
   await load()
@@ -165,6 +200,7 @@ const sendTest = () => act('form', async () => {
   notice.value = t('adminArea.post.testSent', { email: sentTo })
 })
 const send = () => act('send', async () => {
+  if (!await upToDate()) return
   const { queued } = await call('/send', { method: 'POST', body: { id: post.value.id } })
   await load()
   notice.value = t('adminArea.post.queued', { count: count(queued) })
@@ -197,6 +233,10 @@ watch([post, complete], () => {
           <LotusBadge v-if="drafts['']" variant="warning" size="sm">{{ t('adminArea.post.unsaved') }}</LotusBadge>
         </div>
         <ul class="post-list">
+          <li v-for="item in orphans" :key="item.id">
+            <button type="button" @click="openSaved(item.id)">{{ item.title || item.slug }}</button>
+            <span class="post-facts"><LotusBadge variant="warning" size="sm">{{ t('adminArea.post.unsaved') }}</LotusBadge></span>
+          </li>
           <li v-for="item in posts" :key="item.id">
             <button type="button" @click="openSaved(item.id)">{{ item.title }}</button>
             <span class="post-facts">
@@ -239,7 +279,7 @@ watch([post, complete], () => {
           </template>
           <LotusButton variant="secondary" :disabled="busy || !complete" @click="sendTest">{{ t('adminArea.post.test') }}</LotusButton>
           <LotusButton v-if="changed" variant="ghost" :disabled="busy" @click="discard">{{ t('adminArea.post.discard') }}</LotusButton>
-          <template v-if="post.id">
+          <template v-if="post.id && !gone">
             <LotusButton v-if="asking !== 'delete'" variant="ghost" :disabled="busy" @click="asking = 'delete'">{{ t('adminArea.post.delete') }}</LotusButton>
             <template v-else>
               <LotusButton variant="danger" :disabled="busy" @click="remove">{{ t('adminArea.post.deleteForGood') }}</LotusButton>
@@ -251,7 +291,7 @@ watch([post, complete], () => {
         <MemberUpdatesNote v-bind="place === 'form' ? { problem, notice } : {}" />
       </fieldset></form>
 
-      <section v-if="saved?.published && !offer" class="post-send" aria-labelledby="post-send">
+      <section v-if="canSend && saved?.published && !offer" class="post-send" aria-labelledby="post-send">
         <h3 id="post-send">{{ t('adminArea.post.sendHeading') }}</h3>
         <p v-if="progress(saved).length" role="status">{{ progress(saved).join(' · ') }}</p>
         <p v-if="!saved.recipients">{{ t('adminArea.post.problem.nobodyLeft') }}</p>

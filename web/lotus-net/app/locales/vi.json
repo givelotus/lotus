@@ -4119,7 +4119,7 @@
     "networkHeading": "Truy vấn mạng & dữ liệu blockchain công khai",
     "networkBody": "Để kiểm tra số dư, lấy lịch sử giao dịch và phát đi giao dịch đã ký, Vase kết nối với bộ chỉ mục Chronik và các nút mạng Lotus (mặc định là điểm cuối công khai, hoặc nút của riêng bạn nếu được cấu hình). Các giao dịch phát lên mạng Lotus là công khai và vĩnh viễn trên blockchain. Các điểm cuối mạng có thể xử lý tạm thời siêu dữ liệu kết nối như địa chỉ IP để định tuyến và chống lạm dụng.",
     "websiteHeading": "Trang web & tài khoản tùy chọn",
-    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn tạo tài khoản Lotusia Citizens, chúng tôi lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó. Với tài khoản, chúng tôi cũng ghi lại những ngày bạn đăng nhập, để đếm có bao nhiêu người quay lại. Tài khoản sẽ nhận tin cập nhật Lotus qua email, trừ khi bạn tắt khi đăng ký hoặc sau đó trong tài khoản. Một dịch vụ gửi email chuyển các thư này. Chúng tôi ghi lại bản tin nào đã được gửi tới từng tài khoản, và thư nào cũng có liên kết để tắt mà không cần đăng nhập. Những người vận hành lotus.net có thể xem địa chỉ email của từng tài khoản và email đó đã được xác minh hay chưa, địa chỉ XPI đã lưu, lựa chọn nhận email tin tức, ngày tạo tài khoản và ngày đăng nhập gần nhất.",
+    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn tạo tài khoản Lotusia Citizens, chúng tôi lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó. Với tài khoản, chúng tôi cũng ghi lại những ngày bạn đăng nhập, để đếm có bao nhiêu người quay lại. Tài khoản sẽ nhận tin cập nhật Lotus qua email, trừ khi bạn tắt khi đăng ký hoặc sau đó trong tài khoản. Một dịch vụ gửi email chuyển các thư này. Chúng tôi ghi lại bản tin nào đã được gửi tới từng tài khoản, và thư nào cũng có liên kết để tắt mà không cần đăng nhập. Những người vận hành lotus.net có thể xem địa chỉ email của từng tài khoản và email đó đã được xác minh hay chưa, vai trò, địa chỉ XPI đã lưu, lựa chọn nhận email tin tức, ngày tạo tài khoản và ngày đăng nhập gần nhất.",
     "contactHeading": "Câu hỏi & yêu cầu về quyền riêng tư",
     "contactBody": "Nếu bạn có câu hỏi về Chính sách quyền riêng tư này hoặc cách Lotus và Vase xử lý dữ liệu, hãy liên hệ với chúng tôi qua {email} hoặc truy cập {supportLink}.",
     "supportLinkLabel": "trang Hỗ trợ",
@@ -4568,7 +4568,8 @@
         "failed": "Không thực hiện được. Hãy thử lại.",
         "bouncesMissing": "Thư bị trả lại và khiếu nại chưa tới được chúng ta: dịch vụ tài khoản còn thiếu khóa bí mật cho báo cáo của nhà cung cấp thư (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Bạn vẫn gửi được, nhưng cho tới khi đặt khóa, những địa chỉ lỗi hoặc khiếu nại vẫn tiếp tục nhận tin.",
         "tooLarge": "Bản tin này quá dài để gửi qua email. Hãy rút ngắn.",
-        "savedElsewhere": "Trong lúc đó, bản tin này đã được lưu từ nơi khác. Biểu mẫu hiện hiển thị bản đó."
+        "savedElsewhere": "Trong lúc đó, bản tin này đã được lưu từ nơi khác. Hãy xem lại nội dung hiện tại rồi bấm lại.",
+        "deletedElsewhere": "Bản tin này đã bị xóa từ nơi khác. Nội dung của bạn vẫn được giữ ở đây. Khi lưu, nó sẽ thành một bản tin mới."
       },
       "unsaved": "Thay đổi chưa lưu",
       "discard": "Bỏ các thay đổi chưa lưu",
@@ -4576,6 +4577,13 @@
       "offer": "Bản tin này đã được lưu lại sau khi bạn viết phần chưa lưu. Bạn đang xem bản đã lưu.",
       "useDraft": "Dùng nội dung của tôi",
       "keepSaved": "Giữ bản đã lưu"
+    },
+    "roles": "Vai trò",
+    "byRole": "Lọc theo vai trò",
+    "everyone": "Tất cả",
+    "role": {
+      "admin": "Quản trị viên",
+      "citizen": "Công dân"
     }
   }
 }

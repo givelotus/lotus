@@ -52,14 +52,14 @@ const accountDestination = computed(() => sharedAccountAuth && (emailChangeToken
   : firstFundsDestination.value ? firstFundsHash
   : [walletAddressHash, miningHash].includes(route.hash) ? route.hash
   : sponsorshipDestination.value ? sponsorshipHash
-  : member.value?.admin && adminHashes.includes(route.hash) ? route.hash : emailDestination.value)
+  : permissions.value.length && adminHashes.includes(route.hash) ? route.hash : emailDestination.value)
 const activePanel = computed(() => {
   if (sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security')) return 'security'
   if (route.hash === miningHash && publicCitizens) return 'mining'
   if (route.hash === walletAddressHash || route.hash === miningHash) return 'wallet'
   if (emailDestination.value) return 'email'
   if (sponsorshipDestination.value || route.hash === '#membership') return 'membership'
-  if (member.value?.admin && adminHashes.includes(route.hash)) return 'admin'
+  if (permissions.value.length && adminHashes.includes(route.hash)) return 'admin'
   return 'overview'
 })
 const showPanel = panel => !publicCitizens || activePanel.value === panel
@@ -71,7 +71,7 @@ const sections = computed(() => [
   ['email', '#email-preferences', 'Email', 'Email'],
   ['membership', '#membership', 'Membership', 'Membership'],
   ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading'), 'Security']] : []),
-  ...(member.value?.admin ? [['admin', adminHash, t('adminArea.tab'), t('adminArea.tab')]] : []),
+  ...(permissions.value.length ? [['admin', adminHash, t('adminArea.tab'), t('adminArea.tab')]] : []),
 ])
 const primarySectionIds = new Set(['overview', 'wallet', 'security'])
 const primarySections = computed(() => sections.value.filter(([panel]) => primarySectionIds.has(panel)))
@@ -113,6 +113,8 @@ const showPassword = ref(false)
 const requestedEmail = ref('')
 let requestedAt = 0
 const member = ref(null)
+// An account service from before roles only says "admin", which allows all.
+const permissions = computed(() => member.value?.permissions ?? (member.value?.admin ? ['people', 'roles', 'send', 'updates'] : []))
 const canUseMeetups = computed(() => !hostedReview || Boolean(member.value?.meetupSession))
 const meetupSummary = ref(null)
 const testFundsState = ref(null)
@@ -197,7 +199,7 @@ const patreon = ref(null)
 const patreonMessage = ref('')
 const patreonError = ref('')
 const adminTab = computed({
-  get: () => route.hash === adminPeopleHash ? 'people' : 'updates',
+  get: () => adminTabs.value.find(({ value }) => value === (route.hash === adminPeopleHash ? 'people' : 'updates'))?.value ?? adminTabs.value[0]?.value,
   // A plain string keeps /citizens/. An object would go to this page's own
   // path, /review/account/, and load the page again.
   set: (tab) => { void router.replace(tab === 'people' ? adminPeopleHash : adminHash) },
@@ -205,7 +207,7 @@ const adminTab = computed({
 const adminTabs = computed(() => [
   { value: 'updates', label: t('adminArea.updates') },
   { value: 'people', label: t('adminArea.people') },
-])
+].filter(({ value }) => permissions.value.includes(value)))
 const membershipTab = ref('card')
 const membershipTabs = computed(() => [
   { value: 'card', label: t('citizensUi.membershipTabs.card') },
@@ -1546,10 +1548,10 @@ async function changeSponsorRecognition(show) {
       <MemberMining v-if="!hostedReview || (member.miningSession && (!publicCitizens || !member.canLinkWallet))" v-show="showPanel('mining')"
         ref="miningPanel" :key="member.miningSession ?? member.email" :session="member.miningSession" :active="showPanel('mining')"
         @session-changed="accountSessionChanged" @mining-active="setMiningActive" />
-      <section v-if="member.admin && showPanel('admin')" :key="member.email" class="membership-panel admin-panel" aria-labelledby="admin-title">
+      <section v-if="permissions.length && showPanel('admin')" :key="member.email" class="membership-panel admin-panel" aria-labelledby="admin-title">
         <h2 id="admin-title" tabindex="-1">{{ t('adminArea.tab') }}</h2>
         <LotusTabs v-model="adminTab" :items="adminTabs" :aria-label="t('adminArea.tab')" keep-mounted>
-          <template #tab-updates><MemberUpdates @sign-in-again="signOut" /></template>
+          <template #tab-updates><MemberUpdates :can-send="permissions.includes('send')" @sign-in-again="signOut" /></template>
           <template #tab-people><MemberAdmin /></template>
         </LotusTabs>
       </section>
