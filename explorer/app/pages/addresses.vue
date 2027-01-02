@@ -13,6 +13,7 @@ interface Finder { kind: 'address' | 'shared' | 'unknown' | 'others'; branch?: s
 interface Ranking {
   as_of: { block_id: string; height: string };
   tip_height: string;
+  stopped: boolean;
   complete: boolean;
   addresses: string;
   total_atoms: string;
@@ -35,6 +36,16 @@ const explorer = useExplorer();
 const ticker = nativeTicker();
 const ranking = ref<Ranking | null>(null);
 const state = ref<'loading' | 'ready' | 'unavailable'>('loading');
+/** How old the list shown is, when it is not that of the newest block. */
+const age = computed(() => {
+  const r = ranking.value;
+  if (!r?.complete) return '';
+  const behind = Number(r.tip_height) - Number(r.as_of.height);
+  return [
+    ...(behind > 0 ? ['This list is ' + grouped(behind) + (behind === 1 ? ' block' : ' blocks') + ' behind.'] : []),
+    ...(state.value === 'unavailable' ? ['It could not be refreshed just now.'] : []),
+  ].join(' ');
+});
 
 const addressOf = (branch: string) => rootAddress(branch, nativeHrp(), explorer.state.config.hashOrder);
 const grouped = (value: string | number | bigint) => BigInt(value).toLocaleString('en-US');
@@ -100,7 +111,6 @@ async function refresh() {
     state.value = 'ready';
   } catch {
     if (own.signal.aborted) return;
-    ranking.value = null;
     state.value = 'unavailable';
   }
 }
@@ -121,11 +131,15 @@ onBeforeUnmount(() => {
       An address is not a person. One person can use many addresses, and a pool or an exchange can hold coins for many people.
     </UiBanner>
     <p v-if="state === 'loading'" class="explorer-muted">Loading…</p>
-    <p v-else-if="state === 'unavailable' || !ranking" class="explorer-muted" data-testid="addresses-state">Unavailable</p>
+    <p v-else-if="!ranking" class="explorer-muted" data-testid="addresses-state">Unavailable</p>
+    <p v-else-if="ranking.stopped" class="explorer-muted" data-testid="addresses-state">
+      Unavailable: the balances did not add up to the coins in circulation, so the count has stopped.
+    </p>
     <p v-else-if="!ranking.complete" class="explorer-muted" data-testid="addresses-state">
       Counting the balances: {{ grouped(Math.max(0, Number(ranking.as_of.height))) }} of {{ grouped(ranking.tip_height) }} blocks read. The list appears when all are read.
     </p>
     <template v-else>
+      <UiBanner v-if="age" tone="warning" rounded dense data-testid="addresses-age">{{ age }}</UiBanner>
       <div class="stat-grid stat-grid--glance">
         <StatTile label="Addresses with coins" :value="grouped(ranking.addresses)" />
         <StatTile label="Held by the 10 largest" :value="percent(sum(ranking.top.slice(0, 10)), total)" />

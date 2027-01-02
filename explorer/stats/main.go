@@ -119,12 +119,18 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		upstream := source{base: base, http: sourceClient(), id: id, hashOrder: hashOrder}
+		if listen := os.Getenv("STATS_METRICS_LISTEN"); listen != "" {
+			if err := serveAddressMetrics(ctx, listen, db); err != nil {
+				return err
+			}
+		}
 		// On its own, so that reading a large block never delays the statistics.
+		count := newAddressCount(db, upstream)
 		go func() {
 			poll := time.NewTicker(10 * time.Second)
 			defer poll.Stop()
 			for {
-				if err := followAddresses(ctx, db, upstream); err != nil && ctx.Err() == nil {
+				if err := count.follow(ctx); err != nil && ctx.Err() == nil {
 					log.Printf("addresses: %v", err)
 				}
 				select {

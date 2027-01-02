@@ -121,7 +121,12 @@ CREATE TABLE IF NOT EXISTS lotus_stats.address_state (
     hash text NOT NULL DEFAULT '',
     addresses bigint NOT NULL DEFAULT 0 CHECK (addresses >= 0),
     total_atoms numeric NOT NULL DEFAULT 0 CHECK (total_atoms >= 0),
-    complete boolean NOT NULL DEFAULT false -- The count has reached the tip once since it began.
+    complete boolean NOT NULL DEFAULT false, -- The count has reached the tip once since it began.
+    -- Set while the count repeats blocks whose balances did not match the
+    -- supply: up to which height, and under which rules (addressCountVersion).
+    mismatch_height bigint,
+    mismatch_version integer,
+    stopped boolean NOT NULL DEFAULT false -- It did not match the second time either.
 );
 INSERT INTO lotus_stats.address_state DEFAULT VALUES ON CONFLICT DO NOTHING;
 -- The finder is a key, 'shared' for a block that paid several addresses, or

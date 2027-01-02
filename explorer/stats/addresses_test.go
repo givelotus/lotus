@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
@@ -18,6 +20,8 @@ import (
 	"time"
 
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 )
 
 const walletA, walletB, walletC, walletD = "aa", "bb", "cc", "dd"
@@ -162,15 +166,41 @@ func TestPostgresAddresses(t *testing.T) {
 	}
 	writer := store{db: pg.open(t, "lotus_stats_stage_chain"), id: id}
 	reader := store{db: pg.open(t, "lotus_stats_stage_reader"), id: id}
-	follow := func(chain []block) {
+	count := newAddressCount(writer, upstream)
+	serve := func(chain []block) {
 		t.Helper()
-		if chain != nil {
-			node.fake.set(chain, "")
-			if err := reconcile(ctx, writer, upstream); err != nil {
+		node.fake.set(chain, "")
+		if err := reconcile(ctx, writer, upstream); err != nil {
+			t.Fatal(err)
+		}
+		// supply.go is tested elsewhere. Here the supply is what the coinbases
+		// paid, less what the other transactions did not pay on.
+		supply := int64(0)
+		for _, b := range chain[1:] {
+			for _, tx := range node.blocks[b.hash] {
+				for _, o := range tx.Outputs {
+					if o.OutputScript[0] == 0 {
+						supply += o.Sats
+					}
+				}
+				for _, in := range tx.Inputs {
+					supply -= in.Sats
+				}
+			}
+			if _, err := admin.Exec(ctx, `UPDATE lotus_stats.blocks SET issued_total_atoms = $1, protocol_burned_total_atoms = 0, output_burned_total_atoms = 0 WHERE hash = $2`, supply, b.hash); err != nil {
 				t.Fatal(err)
 			}
 		}
-		if err := followAddresses(ctx, writer, upstream); err != nil {
+		if _, err := admin.Exec(ctx, `UPDATE lotus_stats.blocks SET issued_total_atoms = 0, protocol_burned_total_atoms = 0, output_burned_total_atoms = 0 WHERE height = 0`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	follow := func(chain []block) {
+		t.Helper()
+		if chain != nil {
+			serve(chain)
+		}
+		if err := count.follow(ctx); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -210,9 +240,7 @@ func TestPostgresAddresses(t *testing.T) {
 		}
 	}
 
-	if err := reconcile(ctx, writer, upstream); err != nil {
-		t.Fatal(err)
-	}
+	serve(old)
 	if early, err := reader.topAddresses(ctx); err != nil || early.Complete || len(early.Top) != 0 || early.AsOf.Height != "-1" || early.TipHeight != "102" {
 		t.Fatalf("before the count: %+v %v", early, err)
 	}
@@ -264,34 +292,162 @@ func TestPostgresAddresses(t *testing.T) {
 	follow(nil)
 	checkOld("counted again")
 
-	// Balances that disagree with the supply are not published.
-	supply := func(atoms int) {
+	// Blocks that take too long to store together are stored one by one, and a
+	// single one has no time limit.
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_blocks SET hash = reverse(hash)`); err != nil {
+		t.Fatal(err)
+	}
+	slow := newAddressCount(writer, upstream)
+	slow.storeTime = time.Nanosecond
+	for height := range 4 {
+		if err := slow.follow(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := reader.topAddresses(ctx); err != nil || got.AsOf.Height != strconv.Itoa(height) {
+			t.Fatalf("slow store: %+v %v", got, err)
+		}
+	}
+	follow(nil)
+	checkOld("after the slow store")
+
+	// A block waits while its supply is not known: nothing could check it.
+	supply := func(atoms any) {
 		t.Helper()
 		if _, err := admin.Exec(ctx, `UPDATE lotus_stats.blocks SET issued_total_atoms = $1, protocol_burned_total_atoms = 1, output_burned_total_atoms = 5 WHERE height = 103`, atoms); err != nil {
 			t.Fatal(err)
 		}
 	}
+	metrics := func() string {
+		w := httptest.NewRecorder()
+		writer.handleAddressMetrics(w, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+		var values []string
+		for line := range strings.Lines(w.Body.String()) {
+			if !strings.HasPrefix(line, "#") {
+				values = append(values, line[strings.LastIndex(line, " ")+1:len(line)-1])
+			}
+		}
+		return strings.Join(values, " ")
+	}
 	next := node.extend(old, 0, node.coinbase(pay(75, walletD), pay(25, "treasury")))
-	node.fake.set(next, "")
-	if err := reconcile(ctx, writer, upstream); err != nil {
+	serve(next)
+	supply(nil)
+	follow(nil)
+	checkOld("with an unknown supply")
+	if got := metrics(); got != "1 0" {
+		t.Fatalf("metrics while it waits: %s", got)
+	}
+
+	// Balances that disagree with the supply are counted again, and a mistake
+	// that had got in is gone.
+	supply(10300)
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_balances SET atoms = atoms + 1 WHERE key = $1`, branchOf(walletA)); err != nil {
 		t.Fatal(err)
 	}
-	supply(10301)
-	if err := followAddresses(ctx, writer, upstream); !errors.Is(err, errAddressSupply) {
-		t.Fatalf("wrong supply: %v", err)
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_state SET total_atoms = total_atoms + 1`); err != nil {
+		t.Fatal(err)
 	}
-	checkOld("after a refused block")
-	supply(10300)
+	if err := count.follow(ctx); !errors.Is(err, errAddressSupply) || errors.Is(err, errAddressStopped) {
+		t.Fatalf("first mismatch: %v", err)
+	}
 	follow(nil)
-
-	// A block too large for one response is read in smaller pages.
-	large := []*chronikpb.Tx{node.coinbase(pay(75, walletD), pay(25, "treasury"))}
-	for range 3 {
-		large = append(large, node.tx([]*chronikpb.TxInput{{PrevOut: mint.PrevOut, IsMint: true, InputScript: make([]byte, 7<<20)}}))
+	if got, err := reader.topAddresses(ctx); err != nil || got.AsOf.Height != "103" || got.TotalAtoms != "10294" || !got.Complete || got.Top[2].Atoms != "134" {
+		t.Fatalf("counted again after a mismatch: %+v %v", got, err)
 	}
-	follow(node.extend(next, 0, large...))
-	if got, err := reader.topAddresses(ctx); err != nil || got.AsOf.Height != "104" || got.TotalAtoms != "10394" {
-		t.Fatalf("large block: %+v %v", got, err)
+
+	// If the count itself is wrong, it stops after the second time, until its
+	// rules change.
+	after := node.extend(next, 0, node.coinbase(pay(75, walletD), pay(25, "treasury")))
+	serve(after)
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.blocks SET issued_total_atoms = issued_total_atoms + 1 WHERE height = 104`); err != nil {
+		t.Fatal(err)
+	}
+	for i, stopped := range []bool{false, true, true} {
+		if err := count.follow(ctx); err == nil || errors.Is(err, errAddressStopped) != stopped {
+			t.Fatalf("mismatch %d: %v", i, err)
+		}
+	}
+	if got, err := reader.topAddresses(ctx); err != nil || !got.Stopped || got.Complete || metrics() != "105 1" {
+		t.Fatalf("stopped: %+v %v %s", got, err, metrics())
+	}
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.blocks SET issued_total_atoms = issued_total_atoms - 1 WHERE height = 104`); err != nil {
+		t.Fatal(err)
+	}
+	if err := count.follow(ctx); !errors.Is(err, errAddressStopped) {
+		t.Fatalf("began again by itself: %v", err)
+	}
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_state SET mismatch_version = $1`, addressCountVersion-1); err != nil {
+		t.Fatal(err)
+	}
+	follow(nil)
+	if got, err := reader.topAddresses(ctx); err != nil || got.Stopped || !got.Complete || got.AsOf.Height != "104" || metrics() != "0 0" {
+		t.Fatalf("under new rules: %+v %v", got, err)
+	}
+
+	// The largest transaction: 32 MiB of its own, and the coins it spends.
+	part := make([]byte, 32<<20)
+	largest := node.tx([]*chronikpb.TxInput{{PrevOut: mint.PrevOut, IsMint: true, InputScript: part}, {PrevOut: mint.PrevOut, IsMint: true, InputScript: part, OutputScript: part}})
+	follow(node.extend(after, 0, node.coinbase(pay(75, walletD), pay(25, "treasury")), largest))
+	if got, err := reader.topAddresses(ctx); err != nil || got.AsOf.Height != "105" || got.TotalAtoms != "10494" {
+		t.Fatalf("largest transaction: %+v %v", got, err)
+	}
+}
+
+func TestRankingReader(t *testing.T) {
+	reads, now := 0, time.Unix(1000, 0)
+	var failure error
+	ranking := &rankingReader{now: func() time.Time { return now }, read: func(context.Context) (addressRanking, error) {
+		reads++
+		return addressRanking{Blocks: int64(reads)}, failure
+	}}
+	slots := make(chan struct{}, 1)
+	get := func(wantCode, wantReads int) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		ranking.serve(w, httptest.NewRequest(http.MethodGet, addressStatsPath, nil), slots)
+		if w.Code != wantCode || reads != wantReads || len(slots) > 1 {
+			t.Fatalf("code %d after %d reads, want %d after %d", w.Code, reads, wantCode, wantReads)
+		}
+	}
+	get(http.StatusOK, 1)
+	slots <- struct{}{} // Another statistic takes the last slot.
+	now = now.Add(rankingCacheFor - 1)
+	get(http.StatusOK, 1)
+	now = now.Add(1)
+	get(http.StatusServiceUnavailable, 1)
+	<-slots
+	get(http.StatusOK, 2)
+	now, failure = now.Add(rankingCacheFor), errors.New("down")
+	get(http.StatusServiceUnavailable, 3)
+	get(http.StatusServiceUnavailable, 4) // An error is not kept.
+	if len(slots) != 0 {
+		t.Fatal("a slot is still taken")
+	}
+}
+
+func TestProtoStreamRejectsBrokenMessages(t *testing.T) {
+	whole, err := proto.Marshal(&chronikpb.TxHistoryPage{NumTxs: 1, Txs: []*chronikpb.Tx{{Txid: make([]byte, 32), Outputs: []*chronikpb.TxOutput{pay(5, walletA)}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := func(raw []byte) error {
+		b := &addressBlock{changes: make(map[string]*addressChange), block: block{height: 1}}
+		r := &protoStream{r: bufio.NewReader(bytes.NewReader(raw))}
+		return r.fields(-1, func(field protowire.Number, value uint64) error {
+			if field == 1 {
+				return b.readTx(r, int64(value))
+			}
+			return nil
+		})
+	}
+	if err := read(whole); err != nil {
+		t.Fatal(err)
+	}
+	if read(whole[:40]) == nil { // Cut off inside the transaction.
+		t.Fatal("accepted a truncated page")
+	}
+	whole[1]-- // The transaction claims to be a byte shorter than its parts.
+	if read(whole) == nil {
+		t.Fatal("accepted a part longer than its message")
 	}
 }
 

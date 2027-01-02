@@ -32,7 +32,6 @@ var (
 	errStalePin    = errors.New("source pin expired or changed")
 	errBudget      = errors.New("fork exceeds reconciliation budget")
 	errSourceBusy  = errors.New("native source HTTP 503")
-	errBodySize    = errors.New("oversized response")
 )
 
 type binding struct {
@@ -196,12 +195,18 @@ func pbSnapshot(sn *chronikpb.LotusSnapshot) (snapshot, bool) {
 }
 
 func (s source) get(ctx context.Context, route string, query url.Values, out proto.Message) error {
-	return s.getUpTo(ctx, route, query, out, maxBody)
+	return s.read(ctx, s.http, route, query, func(body io.Reader) error {
+		raw, err := io.ReadAll(io.LimitReader(body, maxBody+1))
+		if err != nil || len(raw) > maxBody {
+			return errors.New("incomplete or oversized")
+		}
+		return proto.Unmarshal(raw, out)
+	})
 }
 
-// getUpTo fails with errBodySize when the response is longer than limit.
-func (s source) getUpTo(ctx context.Context, route string, query url.Values, out proto.Message, limit int64) error {
-	return retryWhileBusy(ctx, func() error { return s.getOnce(ctx, route, query, out, limit) })
+// read hands the body of a successful answer to decode.
+func (s source) read(ctx context.Context, client *http.Client, route string, query url.Values, decode func(io.Reader) error) error {
+	return retryWhileBusy(ctx, func() error { return s.readOnce(ctx, client, route, query, decode) })
 }
 
 // retryWhileBusy repeats a read the node refused with errSourceBusy. The node
@@ -223,14 +228,14 @@ func retryWhileBusy(ctx context.Context, read func() error) error {
 	}
 }
 
-func (s source) getOnce(ctx context.Context, route string, query url.Values, out proto.Message, limit int64) error {
+func (s source) readOnce(ctx context.Context, client *http.Client, route string, query url.Values, decode func(io.Reader) error) error {
 	u := s.base.ResolveReference(&url.URL{Path: route, RawQuery: query.Encode()})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/x-protobuf")
-	res, err := s.http.Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		// Transport errors can include a full URL with an opaque source token.
 		return errors.New("source request failed")
@@ -245,12 +250,8 @@ func (s source) getOnce(ctx context.Context, route string, query url.Values, out
 	default:
 		return fmt.Errorf("source %s returned HTTP %d", route, res.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
-	if int64(len(body)) > limit {
-		return fmt.Errorf("source %s: %w", route, errBodySize)
-	}
-	if err != nil || proto.Unmarshal(body, out) != nil {
-		return fmt.Errorf("source %s returned an unreadable response", route)
+	if err := decode(res.Body); err != nil {
+		return fmt.Errorf("source %s returned an unreadable response: %w", route, err)
 	}
 	return nil
 }

@@ -1,18 +1,24 @@
 package main
 
 import (
+	"bufio"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5"
+	"google.golang.org/protobuf/encoding/protowire"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -29,24 +35,44 @@ const (
 	// Blocks read before they are stored.
 	addressBlockBudget = 256
 	addressReadTime    = 8 * time.Second
+	addressStoreTime   = 30 * time.Second
+	spentPerQuery      = 10_000
 	blockTxsPageSize   = 128
-	maxBlockTxsBody    = 16 << 20
+	// A page of transactions has no size limit, because one transaction may take
+	// 32 MiB of a block and more in the answer. It is read as it arrives, one
+	// input or output at a time, and no single one is longer than this: an input
+	// comes with the coin it spends, and each can take all of its transaction.
+	maxTxPart = 72 << 20
+	// How long such a page may take.
+	blockTxsTime = 2 * time.Minute
 
 	addressTables = "lotus_stats.address_blocks, lotus_stats.address_finders, lotus_stats.address_balances, lotus_stats.address_changes"
+
+	rankingCacheFor = 10 * time.Second
 
 	addressStatsPath = "/api/v1/stats/addresses"
 	addressesRoute   = "/addresses/top"
 )
 
-var errAddressSupply = errors.New("address balances disagree with the circulating supply")
+// addressCountVersion names the rules by which coins are counted. Raise it with
+// every change to them: a count that had stopped then begins again by itself.
+const addressCountVersion = 1
+
+var (
+	errAddressSupply    = errors.New("address balances disagree with the circulating supply")
+	errAddressUnchecked = errors.New("the supply of the last block read is not known now")
+	errReadsBusy        = errors.New("statistics API is busy")
+	errAddressStopped   = errors.New("the count is stopped: it disagreed with the circulating supply twice (see stats/README.md, Address balances)")
+)
 
 // addressChange is what one block did to the native coins of one key.
 type addressChange struct{ atoms, mined, minedIn int64 }
 
 // coinSpend is a spent coin; only its transaction tells whether it was mined.
 type coinSpend struct {
-	key, txid string
-	atoms     int64
+	from  *addressChange
+	txid  [32]byte
+	atoms int64
 }
 
 type addressBlock struct {
@@ -105,86 +131,134 @@ func blockFinder(paid []paidOutput) string {
 	return finder
 }
 
-func (b *addressBlock) add(tx *chronikpb.Tx) error {
-	txid, ok := pbHash(tx.GetTxid())
-	if !ok {
-		return errors.New("invalid transaction id")
+// blockTx is a transaction as far as it has been read. Whether it is the
+// coinbase comes after its coins.
+type blockTx struct {
+	txid     string
+	coinbase bool
+	received map[string]int64
+	paid     []paidOutput // The coins in order, as far as a coinbase matters.
+	spends   []coinSpend
+}
+
+func (b *addressBlock) output(tx *blockTx, o *chronikpb.TxOutput) error {
+	key, ok, err := coinKey(o.GetOutputScript(), o.GetSats(), o.GetIsLegacy())
+	if err != nil || !ok {
+		return err
 	}
-	if b.block.height == 0 {
-		b.coinbase = txid
-		return nil // No genesis output ever enters the coin set.
-	}
-	if tx.GetIsCoinbase() {
-		if b.coinbase != "" {
-			return errors.New("block has two coinbases")
-		}
-		b.coinbase = txid
-	}
-	var paid []paidOutput
-	for _, o := range tx.GetOutputs() {
-		key, ok, err := coinKey(o.GetOutputScript(), o.GetSats(), o.GetIsLegacy())
-		if err != nil {
-			return err
-		}
-		if !ok {
-			continue
-		}
-		c := b.change(key)
-		c.atoms += o.GetSats()
-		if tx.GetIsCoinbase() {
-			c.mined += o.GetSats()
-			c.minedIn += o.GetSats()
-			paid = append(paid, paidOutput{o.GetSats(), key})
-		}
-	}
-	if tx.GetIsCoinbase() {
-		finder := blockFinder(paid)
-		b.finder = &finder
-		return nil
-	}
-	for _, in := range tx.GetInputs() {
-		if in.GetIsMint() {
-			continue
-		}
-		key, ok, err := coinKey(in.GetOutputScript(), in.GetSats(), in.GetIsLegacy())
-		spent, hashOK := pbHash(in.GetPrevOut().GetTxid())
-		if err != nil || !hashOK {
-			return errors.Join(err, errors.New("unreadable spent coin"))
-		}
-		if ok {
-			b.change(key).atoms -= in.GetSats()
-			b.spends = append(b.spends, coinSpend{key, spent, in.GetSats()})
-		}
+	tx.received[key] += o.GetSats()
+	if len(tx.spends) == 0 { // A coinbase spends no coin.
+		tx.paid = append(tx.paid, paidOutput{o.GetSats(), key})
 	}
 	return nil
+}
+
+func (b *addressBlock) input(tx *blockTx, in *chronikpb.TxInput) error {
+	if in.GetIsMint() || len(in.GetOutputScript()) == 0 { // An issuance, or the coinbase's own input.
+		return nil
+	}
+	key, ok, err := coinKey(in.GetOutputScript(), in.GetSats(), in.GetIsLegacy())
+	if err != nil || !ok {
+		return err
+	}
+	spend := coinSpend{from: b.change(key), atoms: in.GetSats()}
+	if copy(spend.txid[:], in.GetPrevOut().GetTxid()) != len(spend.txid) {
+		return errors.New("unreadable spent coin")
+	}
+	tx.spends = append(tx.spends, spend)
+	return nil
+}
+
+func (b *addressBlock) add(tx *blockTx) error {
+	if tx.txid == "" {
+		return errors.New("transaction without an id")
+	}
+	if b.block.height == 0 {
+		b.coinbase = tx.txid
+		clear(b.changes)
+		return nil // No genesis output ever enters the coin set.
+	}
+	for key, atoms := range tx.received {
+		c := b.change(key)
+		c.atoms += atoms
+		if tx.coinbase {
+			c.minedIn += atoms
+		}
+	}
+	for _, spend := range tx.spends {
+		spend.from.atoms -= spend.atoms
+	}
+	b.spends = append(b.spends, tx.spends...)
+	if tx.coinbase {
+		if b.coinbase != "" || len(tx.spends) > 0 {
+			return errors.New("block has two coinbases, or one that spends coins")
+		}
+		finder := blockFinder(tx.paid)
+		b.coinbase, b.finder = tx.txid, &finder
+	}
+	return nil
+}
+
+// readTx reads one Tx message (chronik.proto) of a TxHistoryPage.
+func (b *addressBlock) readTx(r *protoStream, size int64) error {
+	tx := &blockTx{received: make(map[string]int64)}
+	if err := r.fields(size, func(field protowire.Number, value uint64) error {
+		switch field {
+		case 1, 3, 4: // txid, inputs, outputs
+			raw, err := r.bytes(value, maxTxPart)
+			if err != nil {
+				return err
+			}
+			switch field {
+			case 1:
+				tx.txid, _ = pbHash(raw)
+			case 3:
+				var in chronikpb.TxInput
+				return errors.Join(proto.Unmarshal(raw, &in), b.input(tx, &in))
+			case 4:
+				var out chronikpb.TxOutput
+				return errors.Join(proto.Unmarshal(raw, &out), b.output(tx, &out))
+			}
+		case 12:
+			tx.coinbase = value != 0
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return b.add(tx)
 }
 
 // blockAddresses reads a block by its hash, so a replaced block is an error and
 // never another block's content.
 func (s source) blockAddresses(ctx context.Context, b block) (*addressBlock, error) {
 	result := &addressBlock{block: b, changes: make(map[string]*addressChange)}
-	size := int64(blockTxsPageSize)
+	client := *s.http
+	client.Timeout = blockTxsTime
 	for read := int64(0); read < b.txs; {
-		var page chronikpb.TxHistoryPage
-		err := s.getUpTo(ctx, "/block-txs/"+s.urlHash(b.hash), url.Values{
-			"page": {strconv.FormatInt(read/size, 10)}, "page_size": {strconv.FormatInt(size, 10)},
-		}, &page, maxBlockTxsBody)
-		if errors.Is(err, errBodySize) && size > 1 {
-			size /= 2 // read stays a multiple of it.
-			continue
-		}
+		var total, txs int64
+		err := s.read(ctx, &client, "/block-txs/"+s.urlHash(b.hash), url.Values{
+			"page": {strconv.FormatInt(read/blockTxsPageSize, 10)}, "page_size": {strconv.Itoa(blockTxsPageSize)},
+		}, func(body io.Reader) error {
+			r := &protoStream{r: bufio.NewReaderSize(body, 1<<16)}
+			return r.fields(-1, func(field protowire.Number, value uint64) error {
+				switch field {
+				case 1: // txs
+					txs++
+					return result.readTx(r, int64(value))
+				case 3: // num_txs
+					total = int64(value)
+				}
+				return nil
+			})
+		})
 		if err != nil {
 			return nil, err
 		}
-		if int64(page.GetNumTxs()) != b.txs || int64(len(page.GetTxs())) != min(size, b.txs-read) {
+		if total != b.txs || txs != min(blockTxsPageSize, b.txs-read) {
 			return nil, errors.New("incomplete page of block transactions")
 		}
-		for _, tx := range page.GetTxs() {
-			if err := result.add(tx); err != nil {
-				return nil, err
-			}
-		}
-		read += int64(len(page.GetTxs()))
+		read += txs
 	}
 	if result.coinbase == "" {
 		return nil, errors.New("block has no coinbase")
@@ -199,20 +273,28 @@ type addressPosition struct {
 
 // addressWork finds where the balances stand, the last of their blocks that is
 // still in the served chain (-1: none that can be reached by undoing), and the
-// next blocks to add.
-func (s store) addressWork(ctx context.Context) (at addressPosition, ancestor int64, next []block, err error) {
+// next blocks to add. A block whose supply is not known yet waits for it, because
+// nothing could check its balances.
+func (s store) addressWork(ctx context.Context, budget int) (at addressPosition, ancestor int64, next []block, err error) {
 	err = pgx.BeginTxFunc(ctx, s.db, readOnly, func(tx pgx.Tx) error {
 		v, err := s.load(ctx, tx, false)
 		if err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, `SELECT height, hash FROM lotus_stats.address_state`).Scan(&at.height, &at.hash); err != nil {
+		var stoppedBy int
+		if err := tx.QueryRow(ctx, `SELECT height, hash, CASE WHEN stopped THEN COALESCE(mismatch_version, 0) ELSE -1 END FROM lotus_stats.address_state`).
+			Scan(&at.height, &at.hash, &stoppedBy); err != nil {
 			return err
+		}
+		if stoppedBy == addressCountVersion {
+			return errAddressStopped
 		}
 		if ancestor = at.height; v.tipHeight < 0 {
 			return nil
 		}
-		if err := tx.QueryRow(ctx, `
+		if stoppedBy >= 0 {
+			ancestor = -1 // Stopped under other rules: count again.
+		} else if err := tx.QueryRow(ctx, `
 SELECT COALESCE(max(a.height), -1) FROM lotus_stats.address_blocks a
 JOIN lotus_stats.blocks b ON b.slot = $1 AND b.height = a.height AND b.hash = a.hash
 WHERE a.height >= $2`, v.activeSlot, at.height-blockBudget).Scan(&ancestor); err != nil {
@@ -220,12 +302,15 @@ WHERE a.height >= $2`, v.activeSlot, at.height-blockBudget).Scan(&ancestor); err
 		}
 		rows, err := tx.Query(ctx, `
 SELECT height, timestamp_seconds, transactions, hash, parent FROM lotus_stats.blocks
-WHERE slot = $1 AND height > $2 ORDER BY height LIMIT $3`, v.activeSlot, ancestor, addressBlockBudget)
+WHERE slot = $1 AND height > $2 AND issued_total_atoms IS NOT NULL ORDER BY height LIMIT $3`, v.activeSlot, ancestor, budget)
 		if err != nil {
 			return err
 		}
 		records, err := pgx.CollectRows(rows, pgx.RowToStructByPos[retainedBlock])
 		for _, r := range records {
+			if r.Height != ancestor+1+int64(len(next)) {
+				break
+			}
 			next = append(next, block{r.Height, r.Time, r.Txs, r.Hash, r.Parent})
 		}
 		return err
@@ -233,19 +318,35 @@ WHERE slot = $1 AND height > $2 ORDER BY height LIMIT $3`, v.activeSlot, ancesto
 	return at, ancestor, next, err
 }
 
-// followAddresses brings the balances up to the served chain: it undoes the
-// blocks that left it and adds the new ones, in one transaction. A long gap is
-// closed over several calls.
-func followAddresses(ctx context.Context, db store, upstream source) error {
-	at, ancestor, next, err := db.addressWork(ctx)
+// addressCount is the one writer of the balances.
+type addressCount struct {
+	db        store
+	upstream  source
+	budget    int           // Blocks per transaction.
+	storeTime time.Duration // For a transaction of more than one block.
+}
+
+func newAddressCount(db store, upstream source) *addressCount {
+	return &addressCount{db, upstream, addressBlockBudget, addressStoreTime}
+}
+
+// follow brings the balances up to the served chain: it undoes the blocks that
+// left it and adds the new ones, in one transaction. A long gap is closed over
+// several calls. Blocks that take too long to store together are stored in
+// smaller groups, and a single block may take as long as it needs.
+func (c *addressCount) follow(ctx context.Context) error {
+	at, ancestor, next, err := c.db.addressWork(ctx, c.budget)
 	if err != nil || (ancestor == at.height && len(next) == 0) {
 		return err
+	}
+	if ancestor < 0 && len(next) == 0 {
+		return nil // Nothing to begin with yet.
 	}
 	var blocks []*addressBlock
 	var readErr error
 	for start := time.Now(); len(blocks) < len(next) && time.Since(start) < addressReadTime; {
 		b := next[len(blocks)]
-		read, err := upstream.blockAddresses(ctx, b)
+		read, err := c.upstream.blockAddresses(ctx, b)
 		if err != nil {
 			readErr = fmt.Errorf("transactions at height %d: %w", b.height, err)
 			break
@@ -255,9 +356,62 @@ func followAddresses(ctx context.Context, db store, upstream source) error {
 	if len(blocks) == 0 && readErr != nil {
 		return readErr
 	}
-	storeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	for {
+		tooLong, err := c.store(ctx, at, ancestor, blocks)
+		if tooLong {
+			blocks = blocks[:len(blocks)/2]
+			c.budget = len(blocks)
+			log.Printf("addresses: storing took over %s, now %d blocks at a time", c.storeTime, c.budget)
+			continue
+		}
+		if err == nil {
+			c.budget = min(c.budget*2, addressBlockBudget)
+		} else if errors.Is(err, errAddressSupply) {
+			err = errors.Join(err, c.db.mismatchedAddresses(ctx, at, ancestor+int64(len(blocks))))
+		}
+		return errors.Join(readErr, err)
+	}
+}
+
+func (c *addressCount) store(ctx context.Context, at addressPosition, ancestor int64, blocks []*addressBlock) (tooLong bool, err error) {
+	if len(blocks) < 2 {
+		return false, c.db.storeAddresses(ctx, at, ancestor, blocks)
+	}
+	limited, cancel := context.WithTimeout(ctx, c.storeTime)
 	defer cancel()
-	return errors.Join(readErr, db.storeAddresses(storeCtx, at, ancestor, blocks))
+	err = c.db.storeAddresses(limited, at, ancestor, blocks)
+	return err != nil && limited.Err() != nil && ctx.Err() == nil, err
+}
+
+// mismatchedAddresses begins the count again at genesis, once. If that does not
+// get past the same height either, the count stops, until addressCountVersion
+// changes, instead of repeating itself.
+func (s store) mismatchedAddresses(ctx context.Context, at addressPosition, height int64) error {
+	stopped := false
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+		var now addressPosition
+		var version int
+		if err := tx.QueryRow(ctx, `SELECT height, hash, COALESCE(mismatch_version, 0) FROM lotus_stats.address_state FOR UPDATE`).Scan(&now.height, &now.hash, &version); err != nil {
+			return err
+		}
+		if now != at {
+			return errOtherWriter
+		}
+		if stopped = version == addressCountVersion; stopped {
+			_, err := tx.Exec(ctx, `UPDATE lotus_stats.address_state SET mismatch_height = $1, stopped = true, complete = false`, height)
+			return err
+		}
+		if err := resetAddresses(ctx, tx); err != nil {
+			return err
+		}
+		log.Printf("addresses: counting again from genesis, because of height %d", height)
+		_, err := tx.Exec(ctx, `UPDATE lotus_stats.address_state SET mismatch_height = $1, mismatch_version = $2`, height, addressCountVersion)
+		return err
+	})
+	if err == nil && stopped {
+		return errAddressStopped
+	}
+	return err
 }
 
 func (s store) storeAddresses(ctx context.Context, at addressPosition, ancestor int64, blocks []*addressBlock) error {
@@ -273,7 +427,7 @@ func (s store) storeAddresses(ctx context.Context, at addressPosition, ancestor 
 		if now != at {
 			return errOtherWriter
 		}
-		if ancestor < 0 {
+		if ancestor < 0 && at.height >= 0 {
 			if err := resetAddresses(ctx, tx); err != nil {
 				return err
 			}
@@ -295,7 +449,9 @@ func (s store) storeAddresses(ctx context.Context, at addressPosition, ancestor 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-UPDATE lotus_stats.address_state SET height = $1, complete = complete OR $2,
+UPDATE lotus_stats.address_state SET height = $1, complete = complete OR $2, stopped = false,
+    mismatch_version = CASE WHEN $1 < mismatch_height THEN mismatch_version END,
+    mismatch_height = CASE WHEN $1 < mismatch_height THEN mismatch_height END,
     hash = (SELECT hash FROM lotus_stats.address_blocks WHERE height = $1)`, height, v.freshness == "current" && height >= v.tipHeight); err != nil {
 			return err
 		}
@@ -305,11 +461,11 @@ UPDATE lotus_stats.address_state SET height = $1, complete = complete OR $2,
 SELECT b.issued_total_atoms - b.protocol_burned_total_atoms - b.output_burned_total_atoms = a.total_atoms
 FROM lotus_stats.address_state a JOIN lotus_stats.blocks b ON b.slot = $1 AND b.height = a.height AND b.hash = a.hash
 WHERE b.issued_total_atoms IS NOT NULL`, v.activeSlot).Scan(&agrees)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errAddressUnchecked
+		}
 		if err == nil && !agrees {
 			return fmt.Errorf("%w at height %d", errAddressSupply, height)
-		}
-		if errors.Is(err, pgx.ErrNoRows) { // The supply is not filled this far yet.
-			return nil
 		}
 		return err
 	})
@@ -320,7 +476,8 @@ func resetAddresses(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, "TRUNCATE "+addressTables); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `UPDATE lotus_stats.address_state SET height = -1, hash = '', addresses = 0, total_atoms = 0, complete = false`)
+	_, err := tx.Exec(ctx, `UPDATE lotus_stats.address_state SET height = -1, hash = '', addresses = 0, total_atoms = 0, complete = false,
+    mismatch_height = NULL, mismatch_version = NULL, stopped = false`)
 	return err
 }
 
@@ -341,31 +498,37 @@ UPDATE lotus_stats.address_finders f SET blocks = f.blocks - gone.blocks FROM go
 	return err
 }
 
-// markMinedSpends takes spent rewards off the mined part of their keys.
+// markMinedSpends works out the mined part of each change: the block's own
+// rewards, less the spent coins that were rewards.
 func markMinedSpends(ctx context.Context, tx pgx.Tx, blocks []*addressBlock) error {
 	mined := make(map[string]bool)
-	var unknown []string
 	for _, b := range blocks {
-		for _, spend := range b.spends {
-			unknown = append(unknown, spend.txid)
+		for start := 0; start < len(b.spends); start += spentPerQuery {
+			var spent []string
+			for _, spend := range b.spends[start:min(start+spentPerQuery, len(b.spends))] {
+				spent = append(spent, hex.EncodeToString(spend.txid[:]))
+			}
+			rows, err := tx.Query(ctx, `SELECT coinbase_txid FROM lotus_stats.address_blocks WHERE coinbase_txid = ANY($1)`, spent)
+			if err != nil {
+				return err
+			}
+			found, err := pgx.CollectRows(rows, pgx.RowTo[string])
+			if err != nil {
+				return err
+			}
+			for _, txid := range found {
+				mined[txid] = true
+			}
 		}
-	}
-	rows, err := tx.Query(ctx, `SELECT coinbase_txid FROM lotus_stats.address_blocks WHERE coinbase_txid = ANY($1)`, unknown)
-	if err != nil {
-		return err
-	}
-	found, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil {
-		return err
-	}
-	for _, txid := range found {
-		mined[txid] = true
 	}
 	for _, b := range blocks {
 		mined[b.coinbase] = true
+		for _, c := range b.changes {
+			c.mined = c.minedIn
+		}
 		for _, spend := range b.spends {
-			if mined[spend.txid] {
-				b.change(spend.key).mined -= spend.atoms
+			if mined[hex.EncodeToString(spend.txid[:])] {
+				spend.from.mined -= spend.atoms
 			}
 		}
 	}
@@ -449,6 +612,8 @@ type addressRanking struct {
 	Binding   binding `json:"binding"`
 	AsOf      anchor  `json:"as_of"`
 	TipHeight string  `json:"tip_height"`
+	// The count disagreed with the supply twice and waits for a repair.
+	Stopped bool `json:"stopped"`
 	// Until the count has reached the tip, only the fields above are set.
 	Complete     bool               `json:"complete"`
 	Addresses    string             `json:"addresses"`
@@ -474,9 +639,9 @@ func (s store) topAddresses(ctx context.Context) (addressRanking, error) {
 		var at addressPosition
 		var addresses, total, other string
 		if err := tx.QueryRow(ctx, `
-SELECT height, hash, complete, addresses::text, total_atoms::text,
+SELECT height, hash, stopped, complete, addresses::text, total_atoms::text,
        COALESCE((SELECT atoms::text FROM lotus_stats.address_balances WHERE key = $1), '0')
-FROM lotus_stats.address_state`, otherCoins).Scan(&at.height, &at.hash, &result.Complete, &addresses, &total, &other); err != nil {
+FROM lotus_stats.address_state`, otherCoins).Scan(&at.height, &at.hash, &result.Stopped, &result.Complete, &addresses, &total, &other); err != nil {
 			return err
 		}
 		result.AsOf = anchor{convertNodeHash(at.hash, order), strconv.FormatInt(at.height, 10)}
@@ -547,27 +712,54 @@ ORDER BY f.blocks DESC, l.finder`, height-recentBlocks, topFinders, finderShared
 	return nil
 }
 
-func (s store) serveTopAddresses(w http.ResponseWriter, r *http.Request, active chan struct{}) {
-	w.Header().Set("Cache-Control", "no-store")
+// rankingReader reuses an answer younger than rankingCacheFor, so many open
+// pages take one of the read slots the other statistics need, and not all.
+type rankingReader struct {
+	read func(context.Context) (addressRanking, error)
+	now  func() time.Time
+
+	mu     sync.Mutex
+	at     time.Time
+	cached []byte
+}
+
+func (r *rankingReader) body(ctx context.Context, active chan struct{}) ([]byte, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.cached != nil && r.now().Sub(r.at) < rankingCacheFor {
+		return r.cached, nil
+	}
 	select {
 	case active <- struct{}{}:
 		defer func() { <-active }()
 	default:
-		http.Error(w, "statistics API is busy", http.StatusServiceUnavailable)
-		return
+		return nil, errReadsBusy
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	result, err := s.topAddresses(ctx)
+	ranking, err := r.read(ctx)
 	if err != nil {
-		if !errors.Is(err, errNoRevision) {
+		return nil, err
+	}
+	raw, err := json.Marshal(ranking)
+	if err == nil {
+		r.cached, r.at = raw, r.now()
+	}
+	return raw, err
+}
+
+func (r *rankingReader) serve(w http.ResponseWriter, req *http.Request, active chan struct{}) {
+	w.Header().Set("Cache-Control", "no-store")
+	raw, err := r.body(req.Context(), active)
+	if err != nil {
+		if !errors.Is(err, errNoRevision) && !errors.Is(err, errReadsBusy) {
 			log.Print("could not read the address ranking")
 		}
 		http.Error(w, "statistics unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(result)
+	_, _ = w.Write(raw)
 }
 
 // handleTopAddresses serves the ranking the statistics reader keeps.

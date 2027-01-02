@@ -10,7 +10,7 @@ const [miner, treasury, mixed] = ['11', '22', '33'].map(byte => byte.repeat(32))
 const holding = (branch: string, atoms: string, mined: string, immature = '0') =>
   ({ branch, atoms, mined_atoms: mined, immature_atoms: immature, treasury: branch === treasury });
 const ranking = {
-  as_of: { block_id: 'a'.repeat(64), height: '1200' }, tip_height: '1200', complete: true, addresses: '5',
+  as_of: { block_id: 'a'.repeat(64), height: '1200' }, tip_height: '1200', stopped: false, complete: true, addresses: '5',
   total_atoms: '1000000000', other_atoms: '50000000', recent_blocks: 100, blocks: 1200,
   top: [holding(miner, '500000000', '500000000', '120000000'), holding(treasury, '250000000', '250000000'), holding(mixed, '100000000', '25000000')],
   finders: [
@@ -32,6 +32,7 @@ async function mountAddresses(reply: () => Promise<Response>) {
 const answer = (data: object) => async () => new Response(JSON.stringify({ data }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   delete document.body.dataset.networkBase;
   delete document.body.dataset.watchHrp;
@@ -73,6 +74,30 @@ describe('addresses page', () => {
     const { wrapper } = await mountAddresses(answer({ ...ranking, complete: false, top: [], finders: [], as_of: { block_id: '', height: '-1' } }));
     expect(wrapper.get('[data-testid="addresses-state"]').text()).toContain('0 of 1,200 blocks read');
     expect(wrapper.find('table').exists()).toBe(false);
+  });
+
+  it('says when the count has stopped', async () => {
+    const { wrapper } = await mountAddresses(answer({ ...ranking, stopped: true, complete: false, top: [], finders: [] }));
+    expect(wrapper.get('[data-testid="addresses-state"]').text()).toContain('the count has stopped');
+  });
+
+  it('says how old the list is, and keeps it when a refresh fails', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const replies = [
+      new Response(JSON.stringify({ data: ranking })),
+      new Response(JSON.stringify({ data: { ...ranking, tip_height: '1203' } })),
+      new Response('{}', { status: 503 }),
+    ];
+    const { wrapper } = await mountAddresses(async () => replies.shift()!);
+    expect(wrapper.find('[data-testid="addresses-age"]').exists()).toBe(false);
+    const ages = [];
+    for (let i = 0; i < 2; i++) {
+      vi.advanceTimersByTime(30_000);
+      for (let j = 0; j < 10; j++) await flushPromises();
+      ages.push(wrapper.get('[data-testid="addresses-age"]').text());
+    }
+    expect(ages).toEqual(['This list is 3 blocks behind.', 'This list is 3 blocks behind. It could not be refreshed just now.']);
+    expect(wrapper.findAll('.addresses-holders tbody tr')).toHaveLength(3);
   });
 
   it('reads the network being viewed, and says when the list is unavailable', async () => {

@@ -216,7 +216,31 @@ transaction, so a reader sees a whole block or none of it. The changes of the
 last 512 blocks are kept: a reorganization subtracts them, and a longer one
 counts again from genesis. After every batch the sum of all balances must equal
 the circulating supply at that block, which `supply.go` works out from other
-facts. If it does not, nothing is stored and the log says so.
+facts. A block whose supply is not known yet waits for it, because nothing could
+check its balances.
+
+If the sums differ, nothing of the batch is stored and the count begins again at
+genesis, once (`address_state.mismatch_height` and `mismatch_version`). If that
+does not get past the same height either, the count stops: the log and the
+metric below say so, and the page shows no list. Both counts start from the same
+blocks, so find out which of `addresses.go` and `supply.go` is wrong, correct it
+and raise `addressCountVersion`. The next `ingest` then counts again by itself.
+If the fault was in the stored supply and the code is right, set
+`mismatch_version = 0` in `lotus_stats.address_state` instead.
+
+Up to 256 blocks are stored together. If that takes over 30 seconds, half as many
+are tried, and a single block may take as long as it needs. Transactions are read
+one input or output at a time, so the largest that consensus allows (32 MiB) does
+not need a large response in memory.
+
+With `STATS_METRICS_LISTEN` (for example `0.0.0.0:9090`), `ingest` serves
+`GET /metrics` on a port of its own, which no public route may reach. Two
+ingesters in one pod need two ports. Both gauges carry the chain's `profile`:
+
+- `lotus_explorer_address_count_blocks_behind`: blocks not counted yet.
+- `lotus_explorer_address_count_stopped`: 1 after the second mismatch.
+
+The ranking is read at most once in 10 seconds, however many pages ask for it.
 
 - Only native coins count, never token units. Burn outputs and the outputs of
   the genesis block are not coins.
@@ -235,6 +259,13 @@ tip: 416 mainnet blocks took less than 15 seconds. A relay in front of the node
 must let `GET /block-txs/<hash>` through.
 
 ### Upgrade and operational recovery
+
+`init` takes every right on the schema away and grants the ones it knows. The
+`init` of an older image therefore takes back the rights on tables added since.
+That happens if a pod of the old version is created again after the new one ran
+its `init`. The address list is then unavailable, and the other statistics go on.
+To repair it, run the `init` of the current image again, which restarting its pod
+does.
 
 Schema migration is idempotent via `stats init`, performed with the schema
 owner credentials before restarting the ingester. Plan a maintenance window for
