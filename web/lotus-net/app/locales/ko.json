@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "Vase 시작하기 (Web PWA 및 모바일)",
         "body": "Vase는 웹, 확장 프로그램, 모바일에서 일상 결제에 맞게 만든 셀프 커스터디 Lotus (XPI) 지갑입니다.",
-        "webStep": "웹 및 확장 프로그램: wallet.lotus.net에 접속해 지갑을 만들거나 복원하세요. Vase를 독립 PWA로 설치하거나 Chrome, Firefox, Safari 확장 프로그램을 추가할 수 있습니다.",
+        "webStep": "웹 및 확장 프로그램: wallet.lotus.net에 접속해 지갑을 만들거나 복원하세요. Vase를 독립 PWA로 설치하거나 Chrome 확장 프로그램을 추가할 수 있습니다.",
         "mobileStep": "Android 앱: 앱을 열면 바로 QR 스캐너 화면으로 시작합니다. 왼쪽으로 스와이프하면 연락처, 오른쪽으로 스와이프하면 받기 화면이 열립니다.",
         "securityStep": "패스키 잠금 해제. 로컬 지갑 비밀번호와 함께 Touch ID, Face ID 또는 하드웨어 보안 키를 등록하세요."
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "지원되는 Vase 플랫폼",
     "platforms": {
       "pwa": "웹 PWA",
-      "extension": "Chrome / Firefox / Safari 확장 프로그램",
+      "extension": "Chrome 확장 프로그램",
       "mobile": "Android 앱 및 iPhone 홈 화면"
     },
     "ctaOpen": "Vase 열기 ↗",

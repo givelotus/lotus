@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "เริ่มต้นใช้งาน Vase (เว็บ PWA และมือถือ)",
         "body": "Vase คือวอลเล็ต Lotus (XPI) ที่คุณถือกุญแจเอง สร้างขึ้นเพื่อการใช้จ่ายประจำวันทั้งบนเว็บ ส่วนขยาย และมือถือ",
-        "webStep": "เว็บและส่วนขยาย: ไปที่ wallet.lotus.net เพื่อสร้างหรือกู้คืนวอลเล็ต ติดตั้ง Vase เป็น PWA แยกเดี่ยว หรือเพิ่มส่วนขยายบน Chrome, Firefox หรือ Safari",
+        "webStep": "เว็บและส่วนขยาย: ไปที่ wallet.lotus.net เพื่อสร้างหรือกู้คืนวอลเล็ต ติดตั้ง Vase เป็น PWA แยกเดี่ยว หรือเพิ่มส่วนขยายบน Chrome",
         "mobileStep": "แอป Android: เปิดแอปแล้วเข้าสู่ตัวสแกน QR ทันที ปัดซ้ายเพื่อดูรายชื่อผู้ติดต่อ หรือปัดขวาเพื่อรับเงิน",
         "securityStep": "ปลดล็อกด้วย Passkey ลงทะเบียน Touch ID, Face ID หรือกุญแจความปลอดภัยฮาร์ดแวร์ควบคู่กับรหัสผ่านวอลเล็ตบนเครื่อง"
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "แพลตฟอร์มที่ Vase รองรับ",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "ส่วนขยาย Chrome / Firefox / Safari",
+      "extension": "ส่วนขยาย Chrome",
       "mobile": "แอป Android และหน้าจอโฮม iPhone"
     },
     "ctaOpen": "เปิด Vase ↗",

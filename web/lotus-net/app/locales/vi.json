@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "Bắt đầu với Vase (Web PWA & Di động)",
         "body": "Vase là ví Lotus (XPI) tự quản lý khóa được thiết kế cho chi tiêu hằng ngày trên web, tiện ích trình duyệt và di động.",
-        "webStep": "Web & Tiện ích: truy cập wallet.lotus.net để tạo hoặc khôi phục ví. Cài Vase như ứng dụng PWA độc lập hoặc thêm tiện ích Chrome, Firefox hay Safari.",
+        "webStep": "Web & Tiện ích: truy cập wallet.lotus.net để tạo hoặc khôi phục ví. Cài Vase như ứng dụng PWA độc lập hoặc thêm tiện ích Chrome.",
         "mobileStep": "Ứng dụng Android: mở ứng dụng để vào thẳng máy quét QR. Vuốt sang trái để mở Danh bạ, hoặc vuốt sang phải để mở Nhận tiền.",
         "securityStep": "Mở khóa bằng Passkey. Đăng ký Touch ID, Face ID hoặc khóa bảo mật phần cứng bên cạnh mật khẩu ví cục bộ của bạn."
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "Các nền tảng Vase hỗ trợ",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Tiện ích Chrome / Firefox / Safari",
+      "extension": "Tiện ích Chrome",
       "mobile": "Ứng dụng Android & màn hình chính iPhone"
     },
     "ctaOpen": "Mở Vase ↗",

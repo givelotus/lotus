@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "Vase の始め方（Web PWA ＆ モバイル）",
         "body": "Vase は、ウェブ、拡張機能、モバイルで日常の支払いに使えるセルフカストディ型 Lotus (XPI) ウォレットです。",
-        "webStep": "ウェブ＆拡張機能: wallet.lotus.net にアクセスしてウォレットを作成または復元します。Vase を独立した PWA としてインストールするか、Chrome・Firefox・Safari 拡張機能を追加できます。",
+        "webStep": "ウェブ＆拡張機能: wallet.lotus.net にアクセスしてウォレットを作成または復元します。Vase を独立した PWA としてインストールするか、Chrome 拡張機能を追加できます。",
         "mobileStep": "Android アプリ: アプリを開くとそのまま QR スキャナーが起動します。左スワイプで連絡先、右スワイプで受取画面へ移動します。",
         "securityStep": "パスキーロック解除。ローカルのウォレットパスワードと併せて、Touch ID、Face ID、またはハードウェアセキュリティキーを登録できます。"
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "Vase 対応プラットフォーム",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Chrome / Firefox / Safari 拡張機能",
+      "extension": "Chrome 拡張機能",
       "mobile": "Android アプリ・iPhone ホーム画面"
     },
     "ctaOpen": "Vase を開く ↗",

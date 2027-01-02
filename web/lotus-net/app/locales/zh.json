@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "开始使用 Vase（Web PWA 与移动端）",
         "body": "Vase 是一款面向日常消费的自托管 Lotus (XPI) 钱包，覆盖网页、浏览器扩展和移动端。",
-        "webStep": "网页版与扩展：访问 wallet.lotus.net 创建或恢复钱包。可将 Vase 安装为独立 PWA，或添加 Chrome、Firefox、Safari 浏览器扩展。",
+        "webStep": "网页版与扩展：访问 wallet.lotus.net 创建或恢复钱包。可将 Vase 安装为独立 PWA，或添加 Chrome 浏览器扩展。",
         "mobileStep": "Android 应用：打开应用即可直达二维码扫描器；左滑进入联系人，右滑进入收款。",
         "securityStep": "通行密钥解锁：在本地钱包密码之外，注册 Touch ID、Face ID 或硬件安全密钥。"
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "Vase 支持的平台",
     "platforms": {
       "pwa": "网页 PWA",
-      "extension": "Chrome / Firefox / Safari 扩展",
+      "extension": "Chrome 扩展",
       "mobile": "Android 应用与 iPhone 主屏幕"
     },
     "ctaOpen": "打开 Vase ↗",

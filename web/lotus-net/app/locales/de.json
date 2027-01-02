@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "Erste Schritte mit Vase (Web-PWA & Mobil)",
         "body": "Vase ist eine selbstverwahrte Lotus-(XPI)-Wallet für alltägliche Zahlungen im Web, als Erweiterung und mobil.",
-        "webStep": "Web & Erweiterung: Besuche wallet.lotus.net, um eine Wallet zu erstellen oder wiederherzustellen. Installiere Vase als eigenständige PWA oder füge die Chrome-, Firefox- oder Safari-Erweiterung hinzu.",
+        "webStep": "Web & Erweiterung: Besuche wallet.lotus.net, um eine Wallet zu erstellen oder wiederherzustellen. Installiere Vase als eigenständige PWA oder füge die Chrome-Erweiterung hinzu.",
         "mobileStep": "Android-App: Öffne die App und lande direkt im QR-Scanner. Wische nach links für Kontakte oder nach rechts für Empfangen.",
         "securityStep": "Passkey-Entsperrung. Registriere Touch ID, Face ID oder einen Hardware-Sicherheitsschlüssel neben deinem lokalen Wallet-Passwort."
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "Unterstützte Vase-Plattformen",
     "platforms": {
       "pwa": "Web-PWA",
-      "extension": "Chrome- / Firefox- / Safari-Erweiterung",
+      "extension": "Chrome-Erweiterung",
       "mobile": "Android-App & iPhone-Home-Bildschirm"
     },
     "ctaOpen": "Vase öffnen ↗",

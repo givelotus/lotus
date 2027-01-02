@@ -3562,7 +3562,7 @@
       "gettingStarted": {
         "title": "Primeros pasos con Vase (Web PWA y móvil)",
         "body": "Vase es una cartera de Lotus (XPI) de autocustodia diseñada para el gasto diario en web, extensiones y móvil.",
-        "webStep": "Web y extensión: entra en wallet.lotus.net para crear o restaurar una cartera. Instala Vase como PWA independiente o añade la extensión de Chrome, Firefox o Safari.",
+        "webStep": "Web y extensión: entra en wallet.lotus.net para crear o restaurar una cartera. Instala Vase como PWA independiente o añade la extensión de Chrome.",
         "mobileStep": "App para Android: abre la app para ir directo al escáner QR. Desliza a la izquierda para Contactos o a la derecha para Recibir.",
         "securityStep": "Desbloqueo con passkey. Registra Touch ID, Face ID o una llave de seguridad física junto a la contraseña local de tu cartera."
       },
@@ -4010,7 +4010,7 @@
     "platformsLabel": "Plataformas compatibles con Vase",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Extensión Chrome / Firefox / Safari",
+      "extension": "Extensión Chrome",
       "mobile": "App para Android y pantalla de inicio en iPhone"
     },
     "ctaOpen": "Abrir Vase ↗",
