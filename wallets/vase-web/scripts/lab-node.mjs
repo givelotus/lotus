@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 import { ChronikClient, coreHashHex, fromHex } from '@givelotus/chronik-client';
-import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure } from '../src/connect-check.js';
+import { configuredRegtestCapture, pinnedRegtestIdentityFailure, profileIdentityFailure, regtestIdentityFailure, regtestProfile, rpcHashToNative } from '../src/connect-check.js';
 import { publishedChainIdentity, selectVaseTestnetProfile, withChainIdentity } from '../src/testnet-review-profile.js';
 import { fetchLoopbackNode } from './loopback-node-fetch.mjs';
 import { chronikIdentity, readNativeCheckpoints, toExplorerStatusView } from './chronik-node.mjs';
@@ -118,6 +119,13 @@ async function requestRpc(authorization, method, params = []) {
   return result;
 }
 
+// Reads in a row that a new block may spoil before the check gives up, and the
+// pause between them, in which Chronik takes the block in.
+const tipReads = 3;
+const tipPauseMs = 100;
+
+// A block can arrive between the reads, or reach the node a moment before Chronik.
+// That alone is no mismatch: everything is read again on the new tip.
 export async function checkIdentity(request = rpc, options) {
   if (directChronikOrigin) {
     return chronikIdentity(chronik, {
@@ -126,6 +134,33 @@ export async function checkIdentity(request = rpc, options) {
       expectedCheckpoint: checkpoint,
     });
   }
+  for (let reads = 1; ; reads += 1) {
+    const identity = await readNodeIdentity(request, options);
+    const failure = identityFailure(identity, options);
+    if (!failure) return identity;
+    if (reads === tipReads || !onlyTipsDiffer(identity, options)) throw new Error(failure.error);
+    await delay(tipPauseMs);
+  }
+}
+
+function identityFailure(identity, options) {
+  return testnetProfile ? profileIdentityFailure(identity, testnetProfile, true)
+    : regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture, options)
+      : regtestIdentityFailure(identity, options);
+}
+
+// Whether a failed check passes once the node's tips are replaced by the one that Chronik reported.
+function onlyTipsDiffer(identity, options) {
+  const { rpcBefore, rpcAfter, explorer } = identity;
+  const profile = testnetProfile ?? regtestCapture?.profile ?? regtestProfile;
+  const indexTip = {
+    blocks: Number(explorer?.indexed_anchor?.height),
+    bestblockhash: rpcHashToNative(explorer?.indexed_anchor?.block_id, profile),
+  };
+  return !identityFailure({ ...identity, rpcBefore: { ...rpcBefore, ...indexTip }, rpcAfter: { ...rpcAfter, ...indexTip } }, options);
+}
+
+async function readNodeIdentity(request, options) {
   const rpcBefore = await request('getblockchaininfo');
   const [configuration, network, genesis, blockOne, snowstormInfo] =
     await Promise.all([
@@ -160,7 +195,7 @@ export async function checkIdentity(request = rpc, options) {
   }
   const rpcAfter = await request('getblockchaininfo');
   const tip = ({ chain, blocks, bestblockhash }) => ({ chain, blocks, bestblockhash });
-  const identity = {
+  return {
     configVersion: configuration.version,
     chain: configuration.chain,
     addressHrp: configuration.address?.nativehrp,
@@ -178,9 +213,4 @@ export async function checkIdentity(request = rpc, options) {
     explorer,
     ...indexed,
   };
-  const failure = testnetProfile ? profileIdentityFailure(identity, testnetProfile, true)
-    : regtestCapture ? pinnedRegtestIdentityFailure(identity, regtestCapture, options)
-      : regtestIdentityFailure(identity, options);
-  if (failure) throw new Error(failure.error);
-  return identity;
 }

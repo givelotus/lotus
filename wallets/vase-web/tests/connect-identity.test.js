@@ -1110,6 +1110,100 @@ test('the loopback gateway picks up new RPC authentication after a daemon restar
   assert.notEqual(authorization[0], authorization[1]);
 });
 
+// A regtest node and its Chronik over HTTP. `blocksAfter(read, chainReads)` says how many blocks arrive once `read`
+// has been answered, and `blocksBehind(chainReads)` how far Chronik is behind the node. `chainReads` counts how often
+// the chain tip was read. The check runs in its own process.
+async function checkLabNode(t, { blocksAfter = () => 0, blocksBehind = () => 0, indexProfile = captureFixture.profile_pins.chronik_index_profile_id } = {}) {
+  const pins = captureFixture.profile_pins;
+  const bytes = hash => Buffer.from(hash, 'hex');
+  const blockId = height => [genesisDigest, blockOneDigest][height] ?? Buffer.alloc(32, height).toString('hex');
+  const identity = fixtureIdentity({ profile: pins, checkpoint: { height: 1, hash: captureFixture.block_one.rpc_block_id_hex } });
+  let height = 2;
+  let chainReads = 0;
+  const indexHeight = () => height - blocksBehind(chainReads);
+  const answers = {
+    getchainconfig: () => ({ version: 1, chain: identity.chain, address: { nativehrp: identity.addressHrp } }),
+    getnetworkinfo: () => ({ networkactive: false, connections: 0 }),
+    getblockhash: ([at]) => reverse(blockId(at)),
+    getsnowstorminfo: () => ({ enabled: false }),
+    getblockchaininfo: () => {
+      chainReads += 1;
+      return { chain: 'regtest', blocks: height, bestblockhash: reverse(blockId(height)) };
+    },
+  };
+  const server = createServer(async (req, res) => {
+    let read = new URL(req.url, 'http://127.0.0.1').pathname;
+    if (req.method === 'POST') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const { method, params } = JSON.parse(Buffer.concat(chunks).toString());
+      read = method;
+      res.writeHead(200, { 'content-type': json }).end(JSON.stringify({ error: null, result: answers[method](params) }));
+    } else if (read === '/status') {
+      const anchor = { height: BigInt(indexHeight()), blockId: bytes(blockId(indexHeight())) };
+      res.writeHead(200, { 'content-type': protobuf }).end(LotusProto.LotusStatusResponse.encode({
+        ...LotusProto.LotusStatusResponse.decode(new Uint8Array()),
+        ready: true, indexedAnchor: anchor, authoritativeAnchor: anchor, serviceEpoch: Buffer.alloc(16, 2), generation: 3n,
+        binding: { chainId: bytes(pins.signing_chain_id_hex), genesis: bytes(genesisDigest), profileId: bytes(indexProfile) },
+      }).finish());
+    } else {
+      const at = Number(/^\/block\/([01])$/.exec(read)?.[1]);
+      res.writeHead(200, { 'content-type': protobuf }).end(CoreProto.Block.encode({
+        ...CoreProto.Block.decode(new Uint8Array()),
+        blockInfo: {
+          ...CoreProto.BlockInfo.decode(new Uint8Array()), hash: bytes(blockId(at)), height: at,
+          sumInputSats: '0', sumCoinbaseOutputSats: '0', sumNormalOutputSats: '0', sumBurnedSats: '0',
+        },
+      }).finish());
+    }
+    height += blocksAfter(read, chainReads);
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const directory = await mkdtemp(resolve('tests', '.cookie-test-'));
+  t.after(async () => {
+    server.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const cookie = resolve(directory, '.cookie');
+  await writeFile(cookie, '__cookie__:fixture', { mode: 0o600 });
+  const port = String(server.address().port);
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { checkIdentity } from './scripts/lab-node.mjs';
+    console.log(JSON.stringify(await checkIdentity().catch(({ message }) => ({ message }))));
+  `], {
+    cwd: vaseRoot,
+    env: { PATH: process.env.PATH, VASE_RPC_PORT: port, VASE_CHRONIK_PORT: port, VASE_REGTEST_COOKIE: cookie,
+      VASE_REGTEST_PROFILE: JSON.stringify(captureFixture) },
+  });
+  const { message, rpcAfter } = JSON.parse(stdout);
+  return { message, height: rpcAfter?.blocks, chainReads };
+}
+
+test('a block that arrives during the network check is read again on the new tip', async t => {
+  assert.deepEqual(await checkLabNode(t), { message: undefined, height: 2, chainReads: 2 });
+  for (const [when, blocks] of [['getblockchaininfo', 1], ['/status', 1], ['getblockchaininfo', 3]]) {
+    const blocksAfter = (read, chainReads) => read === when && chainReads === 1 ? blocks : 0;
+    assert.deepEqual(await checkLabNode(t, { blocksAfter }), { message: undefined, height: 2 + blocks, chainReads: 4 }, when);
+  }
+  assert.deepEqual(await checkLabNode(t, { blocksBehind: chainReads => chainReads === 1 ? 1 : 0 }),
+    { message: undefined, height: 2, chainReads: 4 }, 'Chronik has the block a moment later');
+  const everyTime = await checkLabNode(t, { blocksAfter: read => read === '/status' ? 1 : 0 });
+  assert.match(everyTime.message, /could not be verified/);
+  assert.equal(everyTime.chainReads, 6);
+  const stuckIndex = await checkLabNode(t, { blocksBehind: () => 1 });
+  assert.match(stuckIndex.message, /could not be verified/);
+  assert.equal(stuckIndex.chainReads, 6);
+});
+
+test('a node with the wrong index fails at once, whether or not a block arrives', async t => {
+  for (const blocks of [0, 1]) {
+    const result = await checkLabNode(t, { indexProfile: 'cd'.repeat(32),
+      blocksAfter: (read, chainReads) => read === '/status' && chainReads === 1 ? blocks : 0 });
+    assert.match(result.message, blocks ? /could not be verified/ : /do not match/);
+    assert.equal(result.chainReads, 2);
+  }
+});
+
 test('hosted gateway runtime identity upgrades cleanly between native and reverse-native orders', async t => {
   const id = profiles.active_profiles.testnet;
   const bundled = selectVaseTestnetProfile(id, true);
