@@ -1027,7 +1027,7 @@
       "eq": "1 AVU = 1 kWh d’électricité.",
       "def": "Une Arbitrary Value Unit (environ {rate} en USD de 2026) mesure la monnaie en kilowattheures d’électricité plutôt qu’en papier fiduciaire qui se déprécie. Tout produit physique demande de l’énergie à fabriquer, ce qui fait du kilowattheure une règle obstinément honnête.",
       "why": "Les banques centrales impriment des dollars dès que la politique l’exige, alors que personne ne peut imprimer un kilowattheure. Lotus ancre son offre adaptative Proof-of-Work à l’énergie physique en AVU. Même lorsque les monnaies fiduciaires subissent une forte inflation ou s’effondrent, le XPI garde son pouvoir d’achat en énergie tandis que son prix en dollars grimpe.",
-      "tableCaption": "Prix d’un XPI après 60 ans (2086), simulation typique",
+      "tableCaption": "Prix d’un XPI après 60 ans (2087), simulation typique",
       "colScenario": "Inflation USD",
       "colAvu": "Réel (AVU)",
       "colUsd": "USD nominal",

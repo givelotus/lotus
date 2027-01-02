@@ -207,7 +207,7 @@ onBeforeUnmount(() => {
       </div>
       <div v-for="metric in metrics" :key="metric.label" class="pulse-metric">
         <dt>{{ metric.label }}</dt>
-        <dd class="lotus-tabular">{{ metric.value || '–' }}</dd>
+        <dd class="lotus-tabular" data-allow-mismatch="text">{{ metric.value || '–' }}</dd>
       </div>
     </dl>
 

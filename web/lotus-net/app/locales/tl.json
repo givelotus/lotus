@@ -1027,7 +1027,7 @@
       "eq": "1 AVU = 1 kWh ng kuryente.",
       "def": "Ang Arbitrary Value Unit (halos {rate} sa 2026 USD) ay nagpepresyo ng pera sa kilowatt-hours ng kuryente sa halip na sa bumababang papel na fiat. Bawat pisikal na produkto ay nangangailangan ng enerhiya upang gawin, kaya ang kilowatt-hours ay isang tapat at matigas na panukat.",
       "why": "Nag-iimprenta ng dolyar ang mga sentral na bangko tuwing hinihingi ng pulitika, pero walang makapag-iimprenta ng isang kilowatt-hour. Ikinakabit ng Lotus ang adaptive Proof-of-Work supply nito sa pisikal na enerhiya sa AVU. Kahit lumala ang implasyon o bumagsak ang mga fiat currency, pinapanatili ng XPI ang lakas ng pagbili nito sa enerhiya habang tumataas ang presyo nito sa dolyar.",
-      "tableCaption": "Presyo kada XPI pagkaraan ng 60 taon (2086), karaniwang simulation",
+      "tableCaption": "Presyo kada XPI pagkaraan ng 60 taon (2087), karaniwang simulation",
       "colScenario": "Implasyon ng USD",
       "colAvu": "Tunay (AVU)",
       "colUsd": "Nominal na USD",

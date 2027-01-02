@@ -17,6 +17,9 @@ export type AddressEvent = {
   status: WatchStatus;
 };
 
+/** Within one transaction: coins spent, then burned, then received. */
+const directionOrder = { out: 0, burn: 1, in: 2 } as const;
+
 export type AddressHistoryResult = {
   confirmedBalance: bigint;
   pendingDelta: bigint;
@@ -172,7 +175,8 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
       const tDiff = BigInt(b.txIndex ?? '0') - BigInt(a.txIndex ?? '0');
       if (tDiff !== 0n) return tDiff > 0n ? 1 : -1;
     }
-    if (a.direction !== b.direction) return a.direction === 'out' ? -1 : 1;
+    const rank = directionOrder[a.direction] - directionOrder[b.direction];
+    if (rank) return rank;
     const oDiff = BigInt(b.outIdx) - BigInt(a.outIdx);
     return oDiff > 0n ? 1 : oDiff < 0n ? -1 : 0;
   });
