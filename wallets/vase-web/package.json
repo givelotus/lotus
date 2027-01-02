@@ -27,7 +27,7 @@
     "test:coin-renewal": "node tests/coin-renewal-regtest.mjs",
     "test:continuation-regtest": "node --test tests/contract-continuation-regtest.test.mjs",
     "test:stateful-coins-regtest": "node --test tests/stateful-ordinary-coins-regtest.test.mjs",
-    "test:cross-chain-regtest": "LOTUS_REGTEST_REQUIRED=1 node --max-old-space-size=12288 --test tests/cross-chain-l2-regtest.test.mjs tests/cross-chain-l2-attacks-regtest.test.mjs tests/cross-chain-l2-servers-regtest.test.mjs",
+    "test:cross-chain-regtest": "LOTUS_REGTEST_REQUIRED=1 node --max-old-space-size=12288 --test tests/cross-chain-l2-regtest.test.mjs tests/cross-chain-l2-attacks-regtest.test.mjs tests/cross-chain-l2-servers-regtest.test.mjs tests/cross-chain-l2-three-servers-regtest.test.mjs",
     "build:site-demo": "vite build --mode site-demo --outDir dist-practice --emptyOutDir && node scripts/package.mjs --site-demo",
     "test:recovery": "node tests/recovery-code.mjs",
     "test:account-wallet": "node --test tests/account-wallet-envelope.test.js tests/account-wallet-local.test.js",

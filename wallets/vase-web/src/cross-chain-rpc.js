@@ -46,10 +46,7 @@ import {
   LOTUS_REGTEST,
   LOTUS_TESTNET,
   decodeLotusAddress,
-  lotusBranchLeaf,
-  lotusKeyhash,
   lotusKeyhashAddressOfSecret,
-  lotusKeyhashProgram,
 } from '@givelotus/nakamoto/lotus';
 import {
   SWAP_CHAINS,
@@ -382,7 +379,8 @@ function resolveLotusChronik({ wallet, lotusChronik, fetchImpl, timeoutMs }) {
   return null;
 }
 
-function resolveWalletLotusDestination(wallet, walletNetwork, fallbackKey) {
+/** Where the XPI of the user go: always an address of the wallet, never the key of a swap, which no screen shows. */
+function resolveWalletLotusDestination(wallet, walletNetwork) {
   const chainDesc = lotusChainDescriptorFor(walletNetwork, wallet);
   const walletAddr = wallet?.localReceiveAddress?.()?.raw || null;
   if (walletAddr) {
@@ -394,11 +392,7 @@ function resolveWalletLotusDestination(wallet, walletNetwork, fallbackKey) {
       };
     }
   }
-  const xOnly = hexToBytes(fallbackKey.xOnlyPubkeyHex);
-  return {
-    destinationRoot: bytesToHex(lotusBranchLeaf(chainDesc, lotusKeyhashProgram(lotusKeyhash(xOnly)))),
-    destinationAddress: lotusKeyhashAddressOfSecret(chainDesc, fallbackKey.secretKey),
-  };
+  throw new Error('Vase could not open the Lotus wallet, so it does not know where your XPI go. Vase tries again.');
 }
 
 function normalizeCounterpartyTerms(raw) {
@@ -780,7 +774,7 @@ async function signSaveAndOfferV2Claim({
   let destinationAddress = claimKey.address;
   let destinationRoot = null;
   if (theirTerms.chain === 'lotus') {
-    const dest = resolveWalletLotusDestination(wallet, walletNetwork, claimKey);
+    const dest = resolveWalletLotusDestination(wallet, walletNetwork);
     destinationAddress = dest.destinationAddress;
     destinationRoot = dest.destinationRoot;
   }
@@ -930,7 +924,7 @@ export async function syncOpenSwaps({
         const chronik = await getLotusChronik();
         const tip = await readLotusTipInfo(chronik);
         const wallet = await loadWallet().catch(() => null);
-        const dest = resolveWalletLotusDestination(wallet, walletNetwork, ownKey);
+        const dest = resolveWalletLotusDestination(wallet, walletNetwork);
         const compiled = compileLotusHtlcContract({
           recipientPubkeyHex: parcel.ownRecipientPubkeyHex,
           senderPubkeyHex: parcel.ownSenderPubkeyHex,
@@ -1000,6 +994,9 @@ export async function syncOpenSwaps({
     },
     async onOwnLockSeen(parcel) {
       noteParcel(parcel.hashLockHex, { ownLockSeenAtMs: now() }, { storage });
+    },
+    async onLockCoinGone(parcel, isGone) {
+      noteParcel(parcel.hashLockHex, { lockCoinGone: { isGone, atMs: now() } }, { storage });
     },
   });
 
@@ -1438,10 +1435,10 @@ export async function handleCrossChainRpcRequest(
 
         // Wallet-owned payout addresses for display and signing.
         const ownDest = chain === 'lotus'
-          ? resolveWalletLotusDestination(wallet, walletNetwork, localKey)
+          ? resolveWalletLotusDestination(wallet, walletNetwork)
           : { destinationAddress: localKey.address, destinationRoot: null };
         const theirDest = theirChain === 'lotus'
-          ? resolveWalletLotusDestination(wallet, walletNetwork, theirKey)
+          ? (wallet ? resolveWalletLotusDestination(wallet, walletNetwork) : { destinationAddress: '', destinationRoot: null })
           : { destinationAddress: theirKey.address, destinationRoot: null };
 
         // Fixed fee previews for approval screen (no fee server for claim/refund!).
@@ -1794,12 +1791,16 @@ export async function handleCrossChainRpcRequest(
 
       const hashLockHex = normalizeHashHex(params.hashLockHex ?? params.counterparty?.hashLockHex, 'hashLockHex');
       const shouldBroadcast = params.broadcast !== false;
-      const wallet = chain === 'lotus' ? await loadWallet().catch(() => null) : null;
-      const caip2 = caip2ForChain(chain, walletNetwork, wallet);
+      /** By the chain that is claimed and not by the one that the page names: without the wallet the XPI go to a key that it never shows. */
+      const openChain = async (claimChain) => {
+        const wallet = claimChain === 'lotus' ? await loadWallet().catch(() => null) : null;
+        return { wallet, caip2: caip2ForChain(claimChain, walletNetwork, wallet) };
+      };
       const sender = createSwapSender({ getAdapter, now, steps: feeSteps({ storage }) });
 
       const parcel = findParcel({ hashLockHex, swapId: askedId }, { storage });
       if (parcel) {
+        const { wallet, caip2 } = await openChain(parcel.theirTerms?.chain ?? parcel.theirChain);
         // A claim that is already on its way is raised when that is due, and never held back.
         if (parcel.claimTxs?.length > 0 && (parcel.secretShownAtMs || parcel.secretLeftAtMs)) {
           const tick = await sender.tickParcel(parcel);
@@ -1904,7 +1905,7 @@ export async function handleCrossChainRpcRequest(
               : computeFixedForeignFeeSteps({ chain: theirTerms.chain, txKind: 'claim', coinValueSats: BigInt(theirTerms.amountAtoms) });
           const destAddr =
             theirTerms.chain === 'lotus'
-              ? resolveWalletLotusDestination(wallet, walletNetwork, gateBefore.claimKey).destinationAddress
+              ? resolveWalletLotusDestination(wallet, walletNetwork).destinationAddress
               : gateBefore.claimKey.address;
           await requireCrossChainApproval({
             kind: 'claim',
@@ -1979,6 +1980,7 @@ export async function handleCrossChainRpcRequest(
         throw new WalletConnectError('invalid_request', 'Valid 32-byte preimage matching hashLockHex is required.');
       }
 
+      const { wallet, caip2 } = await openChain(cp.chain);
       const claimKey = resolveLegacySigningKey(seed, cp.chain, askedId || 'default-account', walletNetwork, cp.recipientPubkeyHex);
       if (!pubkeyMatches(cp.chain, cp.recipientPubkeyHex, claimKey)) {
         throw new WalletConnectError('invalid_request', `Public key on ${cp.chain} does not belong to this wallet.`);
@@ -2008,7 +2010,7 @@ export async function handleCrossChainRpcRequest(
       };
       await readGate();
 
-      const dest = cp.chain === 'lotus' ? resolveWalletLotusDestination(wallet, walletNetwork, claimKey) : { destinationAddress: claimKey.address, destinationRoot: null };
+      const dest = cp.chain === 'lotus' ? resolveWalletLotusDestination(wallet, walletNetwork) : { destinationAddress: claimKey.address, destinationRoot: null };
       await requireCrossChainApproval({
         kind: 'claim',
         method,
@@ -2175,7 +2177,7 @@ export async function handleCrossChainRpcRequest(
       }
 
       const amountAtoms = BigInt(utxo.valueAtoms ?? utxo.valueSats);
-      const dest = chain === 'lotus' ? resolveWalletLotusDestination(wallet, walletNetwork, ownKey) : { destinationAddress: ownKey.address, destinationRoot: null };
+      const dest = chain === 'lotus' ? resolveWalletLotusDestination(wallet, walletNetwork) : { destinationAddress: ownKey.address, destinationRoot: null };
 
       await requireCrossChainApproval({
         kind: 'refund',

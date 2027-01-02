@@ -22,8 +22,13 @@ function formatUtc(unix) {
 const claimsUntil = (s) =>
   Number.isSafeInteger(s.theirRefundUnix) ? s.theirRefundUnix - UNCONFIRMED_SWAP_POLICY.secretRevealCutoffSeconds : null;
 
-/** No server ever had the lock of this swap, and Vase does not send it any more: there is nothing of the user in it. */
-const neverLocked = (s, nowUnix) => isV2Parcel(s) && !s.ownLockSeenAtMs && nowUnix >= (claimsUntil(s) ?? s.ownRefundUnix);
+/** The payment whose coins the lock spends is on no chain and in no mempool any more, and without it there is no lock. */
+const isLockCoinGone = (s, nowUnix) => Boolean(s.lockCoinGone?.isGone) && !(isV2Parcel(s) ? isClaiming(s, nowUnix) : isLegacyClaiming(s));
+
+/** No server ever had the lock of this swap, or lost it, and Vase does not send it any more: there is nothing of the user in it. */
+const neverLocked = (s, nowUnix) => isV2Parcel(s)
+  ? (!s.ownLockSeenAtMs || isLockCoinGone(s, nowUnix)) && nowUnix >= (claimsUntil(s) ?? s.ownRefundUnix)
+  : isLockCoinGone(s, nowUnix);
 
 /** When the user of a swap from before the update can take their own coins back. */
 const legacyRefundUnix = (s) => (s.role === 'responder' ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
@@ -61,10 +66,15 @@ export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
       if (Number.isSafeInteger(s.ownRefundUnix) && nowUnix >= s.ownRefundUnix && !neverLocked(s, nowUnix)) return true;
       continue;
     }
-    if (legacyNeedsVaseNow(s, nowUnix)) return true;
+    if (!neverLocked(s, nowUnix) && legacyNeedsVaseNow(s, nowUnix)) return true;
   }
   return false;
 }
+
+/** What a user must know whose lock lost the payment it spends, as long as Vase still tries to send the lock. */
+const goneNotice = (count) =>
+  `The payment that should pay for ${count === 1 ? 'your swap' : `${count} of your swaps`} has disappeared from the network, for example because its sender replaced it. Nothing of yours is locked in ${
+    count === 1 ? 'it' : 'them'}, and nothing happens unless that payment comes back.`;
 
 const stayOpen = (locked, lockMinutes) =>
   `${locked ? 'Unlock Vase now and keep' : 'Keep'} it open until this notice is gone.${
@@ -117,8 +127,10 @@ function legacyNotice(swaps, { locked, lockMinutes, nowUnix }) {
 export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = Date.now, storage = undefined } = {}) {
   const nowUnix = Math.floor(now() / 1000);
   const open = swaps.filter((s) => isSwapOpen(s) && !neverLocked(s, nowUnix));
-  const parcels = open.filter(isV2Parcel);
+  const gone = open.filter((s) => isLockCoinGone(s, nowUnix));
+  const parcels = open.filter((s) => isV2Parcel(s) && !gone.includes(s));
   return [
+    gone.length > 0 ? goneNotice(gone.length) : '',
     parcelNotice(parcels, { locked, lockMinutes, now, nowUnix, storage }),
     legacyNotice(open.filter((s) => !isV2Parcel(s)), { locked, lockMinutes, nowUnix }),
   ].filter(Boolean).join(' ');

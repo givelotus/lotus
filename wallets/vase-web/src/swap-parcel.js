@@ -340,6 +340,8 @@ export function mergeParcelPair(local, incoming) {
     secretShownAtMs: a.secretShownAtMs ?? b.secretShownAtMs ?? null,
     secretLeftAtMs: a.secretLeftAtMs ?? b.secretLeftAtMs ?? null,
     ownLockSeenAtMs: a.ownLockSeenAtMs ?? b.ownLockSeenAtMs ?? null,
+    // The newest look: a payment that was gone can come back.
+    lockCoinGone: (b.lockCoinGone?.atMs ?? 0) > (a.lockCoinGone?.atMs ?? 0) ? b.lockCoinGone : (a.lockCoinGone ?? null),
     claimPayoutAddress: a.claimPayoutAddress ?? b.claimPayoutAddress ?? null,
     lotusRefundFees: a.lotusRefundFees ?? b.lotusRefundFees ?? null,
     lotusClaimFees: a.lotusClaimFees ?? b.lotusClaimFees ?? null,

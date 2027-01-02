@@ -92,3 +92,18 @@ test('A3b: a server that takes the question and never answers does not hold up a
     clearInterval(keepAlive);
   }
 });
+
+test('A3a: of three servers, one with a wrong height changes nothing, and two that disagree stop Vase', async () => {
+  const tipOf = (heights) => createQuorumForeignChainClient({
+    chain: 'ecash', network: 'regtest', endpoints: heights.map(String),
+    createSingleClient: ({ endpoint }) => ({ getTipInfo: async () => ({ height: Number(endpoint), medianTimePast: Number(endpoint) }) }),
+  }).getTipInfo();
+  for (const wrong of [1, 98, 103, 9_000_000]) {
+    for (const heights of [[wrong, 100, 101], [100, wrong, 101], [101, 100, wrong]]) {
+      const { height } = await tipOf(heights);
+      assert.ok(height === 100 || (height === 101 && wrong === 103), `${heights} gives ${height}`);
+    }
+  }
+  await assert.rejects(tipOf([1, 100, 9_000_000]), { code: 'server_quorum_wait' });
+  await assert.rejects(tipOf([1, 100]), { code: 'server_quorum_wait' });
+});

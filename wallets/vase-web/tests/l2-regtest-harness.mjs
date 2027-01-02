@@ -688,9 +688,30 @@ export function extractSecretFromHex(rawHex, hashLockHex) {
   return null;
 }
 
+/** A second address of a real server, for a chain whose node speaks the protocol of Vase by itself (eCash). */
+async function startProxy(port) {
+  const server = createHttpServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    try {
+      const answer = await fetch(`http://127.0.0.1:${port}${req.url}`, {
+        method: req.method, headers: { 'content-type': req.headers['content-type'] ?? 'application/x-protobuf' }, ...(req.method === 'POST' ? { body: Buffer.concat(chunks) } : {}),
+      });
+      res.writeHead(answer.status, { 'content-type': answer.headers.get('content-type') ?? 'application/x-protobuf' });
+      res.end(Buffer.from(await answer.arrayBuffer()));
+    } catch (err) {
+      res.writeHead(502, { 'content-type': 'text/plain' });
+      res.end(err?.message ?? String(err));
+    }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return { url: `http://127.0.0.1:${server.address().port}`, control: {}, clearCache() {}, close: () => new Promise((r) => { server.close(r); server.closeAllConnections(); }) };
+}
+
 /**
  * Alice (a Vase user) and Mallory (the other side of her swaps) on a real lotusd and the real nodes of `chains`, each
- * behind two servers, as in production. `at(unix)` moves every clock; the computer's clock of Vase follows.
+ * behind two servers, as in production. eCash has three there: the third one here is a node of its own, which stands still
+ * until `foreign.ecash.feed()` gives it the blocks of the other. `at(unix)` moves every clock; the computer's clock of Vase follows.
  */
 export async function startSwapWorld({ chains = ['bitcoin'], baseTime = 1_800_000_000, loadExtra = [] } = {}) {
   const stops = [];
@@ -703,6 +724,8 @@ export async function startSwapWorld({ chains = ['bitcoin'], baseTime = 1_800_00
         args: ['-regtest', '-server', '-txindex=1', '-fallbackfee=0.0002', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0'] },
       bitcoincash: { descriptor: BCH_REGTEST, servers: ['haskoin', 'blockchair'], unit: 1e8, wallet: 'miner', fund: 2, maturity: 115,
         args: ['--entrypoint', 'bitcoind', '-regtest', '-server', '-txindex=1', '-upgrade2027activationtime=4000000000', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0'] },
+      ecash: { servers: ['proxy', 'proxy'], unit: 100, wallet: 'miner', fund: 500_000, maturity: 115, ports: [18335], // 500,000 XEC
+        args: ['--entrypoint', 'bitcoind', '-regtest', '-server', '-txindex=1', '-chronik=1', '-chronikbind=0.0.0.0:18335', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0'] },
       dogecoin: { descriptor: DOGE_REGTEST, servers: ['blockcypher', 'blockchair'], unit: 1e8, wallet: undefined, fund: 500, maturity: 255,
         args: ['--entrypoint', '/usr/bin/dogecoind', '-daemon=0', '-regtest', '-server', '-txindex=1', '-rpcport=18443', '-rpcbind=0.0.0.0', '-rpcallowip=0.0.0.0/0'] },
     };
@@ -710,11 +733,11 @@ export async function startSwapWorld({ chains = ['bitcoin'], baseTime = 1_800_00
     const endpoints = {};
     for (const chain of chains) {
       const kind = KINDS[chain];
-      const node = await startDockerNode(chain, IMAGES[chain], kind.args, 18443);
+      const node = await startDockerNode(chain, IMAGES[chain], kind.args, 18443, kind.ports);
       stops.push(() => node.stop());
       const bridges = [];
       for (const adapterKind of kind.servers) {
-        const bridge = await startChainBridge({ chain, descriptor: kind.descriptor, node, adapterKind, coinsPerUnit: kind.unit });
+        const bridge = adapterKind === 'proxy' ? await startProxy(node.extraPorts[0]) : await startChainBridge({ chain, descriptor: kind.descriptor, node, adapterKind, coinsPerUnit: kind.unit });
         stops.push(() => bridge.close());
         bridges.push(bridge);
       }
@@ -729,6 +752,37 @@ export async function startSwapWorld({ chains = ['bitcoin'], baseTime = 1_800_00
         mineEmpty: async (n = 1) => { for (let i = 0; i < n; i += 1) await node.rpc('generateblock', [miner, []], kind.wallet); },
       };
       endpoints[chain] = { regtest: bridges.map((bridge) => bridge.url) };
+      if (chain === 'ecash') {
+        const f = foreign.ecash;
+        const third = await startDockerNode('ecash3', IMAGES.ecash, kind.args, 18443, kind.ports);
+        stops.push(() => third.stop());
+        await third.rpc('setmocktime', [baseTime]);
+        endpoints.ecash.regtest.push(`http://127.0.0.1:${third.extraPorts[0]}`);
+        const chronikHas = async (n) => { // the node indexes a block a moment after it has it
+          const best = await n.rpc('getbestblockhash');
+          for (let i = 0; i < 100; i += 1) {
+            if ((await fetch(`http://127.0.0.1:${n.extraPorts[0]}/block/${best}`)).ok) return;
+            await delay(50);
+          }
+          throw new Error('ecash chronik lag');
+        };
+        const { mine } = f;
+        Object.assign(f, {
+          third,
+          mine: async (n = 1) => { await mine(n); await chronikHas(node); },
+          mineOnly: async (rawTxs) => { await node.rpc('generateblock', [miner, rawTxs], kind.wallet); await chronikHas(node); },
+          feed: async () => {
+            const height = await node.rpc('getblockcount');
+            const { time } = await node.rpc('getblockheader', [await node.rpc('getbestblockhash')]);
+            await third.rpc('setmocktime', [time]); // a block from the future is refused
+            for (let h = (await third.rpc('getblockcount')) + 1; h <= height; h += 1) {
+              const refused = await third.rpc('submitblock', [await node.rpc('getblock', [await node.rpc('getblockhash', [h]), 0])]);
+              if (refused) throw new Error(`the third ecash node refuses block ${h}: ${refused}`);
+            }
+            await chronikHas(third);
+          },
+        });
+      }
     }
 
     const cacheDir = mkdtempSync(join(tmpdir(), 'vite-l2-world-'));

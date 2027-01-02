@@ -113,19 +113,22 @@ export const isClaimSpend = (spend) => Boolean(spend?.spent) && spend.spendLockt
 
 /**
  * What became of the coins of a lock. One spent coin is enough to know: by the lock, or by another transaction, and then
- * the lock can never come. `free` are the coins that nothing spends.
+ * the lock can never come. `free` are the coins that nothing spends. `isGone`: a coin is on no chain and in no mempool
+ * any more, so the lock cannot come either, unless that coin comes back.
  */
 export async function findLockSpend(coins, readSpend) {
   const free = [];
   let unspent = null;
+  let isGone = false;
   for (const coin of coins) {
     // The first one tells it nearly always. A server may not know the others any more.
-    const spend = await (free.length === 0 ? readSpend(coin) : readSpend(coin).catch(() => null));
+    const spend = await (unspent === null ? readSpend(coin) : readSpend(coin).catch(() => null));
     if (spend?.spent) return { spend, free: [coin] };
     unspent ??= spend;
-    free.push(coin);
+    if (spend?.isGone) isGone = true;
+    else free.push(coin);
   }
-  return { spend: unspent, free };
+  return { spend: unspent, free, isGone };
 }
 
 /** In `steps` while the first claim of this swap is on its way to the servers and none has answered yet. */
@@ -138,7 +141,8 @@ export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
  *   - `getTipInfo({ anyServer? })`: `{ height, medianTimePast }`; `anyServer` takes the answer of a single server and
  *       adds `agreedHeight`, the height that two servers confirm, or null
  *   - `findCoinSpend({ txid, vout, address, root, expectedLockScriptHex, expectedAmountAtoms })`:
- *       `{ spent, confirmed, confirmations, finalized?, spendTxid, lockVout }`, `lockVout: null` when it is no lock
+ *       `{ spent, confirmed, confirmations, finalized?, spendTxid, lockVout, isGone? }`, `lockVout: null` when it is no lock
+ *   - `inspectLock({ address, root, expectedAmountAtoms, txid, vout })`: `{ found }`
  *   - `watchOutpointSpend({ txid, vout, address, root, expectedAmountAtoms, expectedHashLockHex })`:
  *       `{ spent, confirmed, confirmations, finalized?, spendTxid, preimageHex, spendTxRead, spendLocktime }`
  *   - `broadcastTx(rawTxHex, { mayBurnToken? })`: `{ txid }`
@@ -151,6 +155,7 @@ export function createSwapSender({
   onParcelSettled = null,
   onSecretShown = null,
   onOwnLockSeen = null,
+  onLockCoinGone = null,
   takeBackLock = null,
   steps = new Map(),
 } = {}) {
@@ -269,7 +274,7 @@ export function createSwapSender({
     let isNeverSent = false; // its coin is unspent: no server can know the lock, and some answer that with an error
     if (firstInput?.txid) {
       try {
-        const { spend: inputSpend, free } = await findLockSpend(lockCoins, (coin) => ownAdapter.findCoinSpend({
+        const { spend: inputSpend, free, isGone } = await findLockSpend(lockCoins, (coin) => ownAdapter.findCoinSpend({
           txid: coin.txid,
           vout: Number(coin.vout ?? 0),
           address: parcel.ownPayoutAddress,
@@ -278,6 +283,11 @@ export function createSwapSender({
           expectedLockRoot: parcel.ownLockRoot,
           expectedAmountAtoms: parcel.ownAmountAtoms,
         }));
+        // Two servers that lost the payment of this coin do not count against a lock that is there.
+        const isCoinGone = isGone && !inputSpend?.spent && !(await ownAdapter.inspectLock({
+          address: parcel.ownLockAddress, root: parcel.ownLockRoot, expectedAmountAtoms: parcel.ownAmountAtoms, txid: result.ownLockTxid, vout: result.ownLockVout,
+        }))?.found;
+        if (isCoinGone !== Boolean(parcel.lockCoinGone?.isGone)) await onLockCoinGone?.(parcel, isCoinGone);
         if (inputSpend?.spent && inputSpend.lockVout === null) {
           // The coin of the lock went into another transaction: this lock can never come, and nothing of it is open.
           if (inputSpend.confirmed && isDeep(parcel.ownChain, inputSpend)) {
@@ -329,7 +339,7 @@ export function createSwapSender({
     }
 
     const isRefundTime = Boolean(ownTip) && ownTip.medianTimePast >= parcel.ownRefundUnix;
-    if (lostLock && !lostLock.isOver && isRefundTime) {
+    if (lostLock && !lostLock.isOver && lostLock.coins.length > 0 && isRefundTime) {
       try {
         const txid = await takeBackLock?.(parcel, { coins: lostLock.coins, waitingTxid: lostLock.waitingTxid, tipHeight: ownTip.height });
         if (txid) result.takenBackTxid = txid;

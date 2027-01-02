@@ -1299,6 +1299,26 @@ export async function inspectLotusHtlcLock({
   };
 }
 
+/** The names under which a Lotus Chronik can know a transaction. */
+function lotusLookupIds(chronik, txid) {
+  const lower = txid.toLowerCase();
+  const reversedId = lower.match(/../g).reverse().join('');
+  return new Set([typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(lower) : lower, lower, reversedId]);
+}
+
+/** Whether a Lotus Chronik has this transaction in a block or in its mempool. */
+async function isLotusTxKnown(chronik, txid) {
+  for (const lookupId of lotusLookupIds(chronik, txid)) {
+    try {
+      await chronik.rawTx(lookupId);
+      return true;
+    } catch (err) {
+      if (!isNotFoundChronikError(err)) throw err;
+    }
+  }
+  return false;
+}
+
 /** Extract the preimage of `expectedHashLockHex` from raw Lotus transaction bytes. */
 export function extractPreimageFromLotusWire(wireBytes, expectedHashLockHex) {
   return wireBytes instanceof Uint8Array ? findPreimage(wireBytes, expectedHashLockHex) : null;
@@ -1344,17 +1364,10 @@ export async function watchLotusHtlcSpend({
     if (!spendTxid || !wantsPreimage) {
       return { preimageHex: null, spendTxRead: !wantsPreimage, error: null };
     }
-    const lower = spendTxid.toLowerCase();
-    const reversedId = lower.match(/../g).reverse().join('');
-    const candidates = [
-      typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(lower) : lower,
-      lower,
-      reversedId,
-    ];
     let spendTxRead = false;
     let spendLocktime;
     let lastError = null;
-    for (const lookupId of new Set(candidates)) {
+    for (const lookupId of lotusLookupIds(chronik, spendTxid)) {
       try {
         const raw = await chronik.rawTx(lookupId);
         if (
@@ -1549,13 +1562,14 @@ export async function watchLotusHtlcSpend({
 
 /**
  * Find the transaction that spent a Lotus funding coin (`txid:vout`), whatever
- * its txid is, and locate the output index paying `expectedLockRoot`.
+ * its txid is, and locate the output index paying `expectedLockRoot`. `isGone`: the server does not know the coin.
  */
 export async function findLotusCoinSpend(chronik, { txid, vout = 0, root = null, expectedLockRoot = null, expectedAmountAtoms = null }) {
   const outRec = await fetchLotusOutputRecord(chronik, txid, vout);
   const coinRoot = root ?? outRec?.branches?.[0] ?? null;
   if (!coinRoot) {
-    return { spent: false, confirmed: false, confirmations: 0, finalized: false, spendTxid: null, lockVout: 0 };
+    const isGone = !outRec && !(await isLotusTxKnown(chronik, txid));
+    return { spent: false, confirmed: false, confirmations: 0, finalized: false, spendTxid: null, lockVout: 0, isGone };
   }
   const spend = await watchLotusHtlcSpend({ chronik, root: coinRoot, txid, vout });
   if (!spend.spent || !spend.spendTxid) {
@@ -3060,13 +3074,20 @@ export function createForeignChainClient({
   /**
    * Find the transaction that spent funding coin `txid:vout` (whatever its txid
    * is — survives Dogecoin / legacy txid malleability) and locate the output
-   * paying `expectedLockAddress` (`lockVout: null` when it has none).
+   * paying `expectedLockAddress` (`lockVout: null` when it has none). `isGone`: the server does not know the coin, as
+   * when the sender of a payment without a block replaced it.
    */
   async function findCoinSpend({ txid, vout = 0, expectedLockAddress = null, expectedAmountAtoms = null }) {
-    const spend = await watchOutpointSpend({ txid, vout });
-    if (!spend.spent || !spend.spendTxid) {
-      return { spent: false, confirmed: false, confirmations: 0, spendTxid: null, lockVout: 0 };
+    const unspent = { spent: false, confirmed: false, confirmations: 0, spendTxid: null, lockVout: 0 };
+    let spend;
+    try {
+      spend = await watchOutpointSpend({ txid, vout });
+      if (!spend.spent && mode === 'esplora') await getTx(txid); // it calls a coin that it does not know unspent
+    } catch (err) {
+      if (isNotFoundForeignError(err)) return { ...unspent, isGone: true };
+      throw err;
     }
+    if (!spend.spent || !spend.spendTxid) return unspent;
     let lockVout = 0;
     if (expectedLockAddress) {
       const expectedScript = bytesToHex(decodeDestinationScript(expectedLockAddress, info.descriptor)).toLowerCase();
@@ -3203,6 +3224,8 @@ export function createQuorumForeignChainClient({
   const clients = urls.map((url) => createSingleClient({ chain, network, endpoint: url, fetchImpl, pace, isFresh }));
   /** Two servers that tell the time of a chain may be this many blocks apart: an hour. */
   const maxSpread = Math.max(2, Math.ceil((BLOCKS_PER_DAY[chain] ?? 144) / 24));
+  /** The highest number that two servers reach: a third one that stands still or lies changes nothing. */
+  const ofTwo = (values) => [...values].map(Number).sort((a, b) => b - a)[Math.min(values.length, 2) - 1] ?? 0;
 
   async function askAll(fn) {
     const settled = await Promise.allSettled(clients.map((client) => fn(client)));
@@ -3230,15 +3253,19 @@ export function createQuorumForeignChainClient({
     const queryAll = async (fn) => assertEnough(await askAll(fn), required);
 
     async function getTipInfo() {
-      const ok = await queryAll((c) => c.getTipInfo());
-      const heights = ok.map((r) => Number(r.value?.height ?? 0));
+      const all = await queryAll((c) => c.getTipInfo());
+      const heightOf = (r) => Number(r.value?.height ?? 0);
+      // Those that agree, the highest ones first. With a public secret the newest height counts: a server that stands
+      // still must not stop the fee from going up.
+      const ok = required === 1 ? all : all
+        .map((top) => all.filter((r) => heightOf(r) <= heightOf(top) && heightOf(top) - heightOf(r) <= maxSpread))
+        .filter((group) => group.length >= required)
+        .sort((a, b) => Math.max(...b.map(heightOf)) - Math.max(...a.map(heightOf)))[0];
+      if (!ok) throw new ServerQuorumError(chain, `servers disagree on tip height (${all.map(heightOf).join(' vs ')})`);
+      const heights = ok.map(heightOf);
       const mtps = ok.map((r) => Number(r.value?.medianTimePast ?? 0)).filter((t) => t > 0);
-      // With a public secret the newest height counts: a server that stands still must not stop the fee from going up.
-      if (required > 1 && Math.max(...heights) - Math.min(...heights) > maxSpread) {
-        throw new ServerQuorumError(chain, `servers disagree on tip height (${heights.join(' vs ')})`);
-      }
       return {
-        height: required > 1 ? Math.min(...heights) : Math.max(...heights),
+        height: required > 1 ? ofTwo(heights) : Math.max(...heights),
         ...(required > 1 ? {} : { agreedHeight: heights.sort((a, b) => b - a)[1] ?? null }), // what two servers confirm
         // Worse clock for the user's reveal deadline is the LATER MTP across agreeing servers.
         medianTimePast: mtps.length > 0 ? Math.max(...mtps) : 0,
@@ -3294,7 +3321,7 @@ export function createQuorumForeignChainClient({
           utxo: null,
           utxos: [],
           isGood: false,
-          tipHeight: Math.min(...heights),
+          tipHeight: ofTwo(heights),
           medianTimePast: Math.max(...mtps),
         };
       }
@@ -3318,7 +3345,8 @@ export function createQuorumForeignChainClient({
       const agreedGroups = [...byOutpoint.values()]
         .filter((group) => group.length >= required)
         .sort((x, y) => y.length - x.length);
-      const agreed = agreedGroups.find((g) => g.every((e) => e.isGood)) ?? agreedGroups[0];
+      const isGoodGroup = (group) => Boolean(ofTwo(group.map((e) => Boolean(e.isGood))));
+      const agreed = agreedGroups.find(isGoodGroup) ?? agreedGroups[0];
       if (!agreed) {
         throw new ServerQuorumError(
           chain,
@@ -3327,24 +3355,17 @@ export function createQuorumForeignChainClient({
             : 'servers disagree on lock outpoint or amount',
         );
       }
-      const first = agreed[0];
-      const minConf = Math.min(...agreed.map((g) => Number(g.utxo?.confirmations ?? 0)));
-      const allConfirmed = agreed.every((g) => Boolean(g.utxo?.confirmed));
-      const utxo = {
-        ...first.utxo,
-        confirmed: allConfirmed,
-        confirmations: minConf,
-      };
+      const coinOf = (group) => ({
+        ...group[0].utxo,
+        confirmed: Boolean(ofTwo(group.map((e) => Boolean(e.utxo?.confirmed)))),
+        confirmations: ofTwo(group.map((e) => e.utxo?.confirmations ?? 0)),
+      });
       return {
         funded: true,
-        utxo,
-        utxos: agreedGroups.map((g) => ({
-          ...g[0].utxo,
-          confirmed: g.every((e) => Boolean(e.utxo?.confirmed)),
-          confirmations: Math.min(...g.map((e) => Number(e.utxo?.confirmations ?? 0))),
-        })),
-        isGood: agreed.every((g) => Boolean(g.isGood)),
-        tipHeight: Math.min(...agreed.map((g) => Number(g.tipHeight ?? 0))),
+        utxo: coinOf(agreed),
+        utxos: agreedGroups.map(coinOf),
+        isGood: isGoodGroup(agreed),
+        tipHeight: ofTwo(agreed.map((g) => g.tipHeight ?? 0)),
         medianTimePast: Math.max(...agreed.map((g) => Number(g.medianTimePast ?? 0))),
       };
     }
@@ -3359,8 +3380,8 @@ export function createQuorumForeignChainClient({
         const confirming = ok.filter((r) => r.value?.spent && r.value?.spendTxid === withSecret.value.spendTxid);
         return {
           ...withSecret.value,
-          confirmed: confirming.length >= 2 && confirming.every((r) => r.value.confirmed),
-          confirmations: confirming.length >= 2 ? Math.min(...confirming.map((r) => Number(r.value.confirmations ?? 0))) : 0,
+          confirmed: confirming.length >= 2 && Boolean(ofTwo(confirming.map((r) => Boolean(r.value.confirmed)))),
+          confirmations: confirming.length >= 2 ? ofTwo(confirming.map((r) => r.value.confirmations ?? 0)) : 0,
         };
       }
 
@@ -3380,10 +3401,10 @@ export function createQuorumForeignChainClient({
         throw new ServerQuorumError(chain, 'servers disagree on whether the output is spent');
       }
       return {
-        ...agreed[0],
-        confirmed: agreed.every((g) => Boolean(g.confirmed)),
-        confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
-        spendTxRead: agreed.every((g) => Boolean(g.spendTxRead)),
+        ...(agreed.find((g) => g.spendTxRead) ?? agreed[0]),
+        confirmed: Boolean(ofTwo(agreed.map((g) => Boolean(g.confirmed)))),
+        confirmations: ofTwo(agreed.map((g) => g.confirmations ?? 0)),
+        spendTxRead: Boolean(ofTwo(agreed.map((g) => Boolean(g.spendTxRead)))),
       };
     }
 
@@ -3398,7 +3419,7 @@ export function createQuorumForeignChainClient({
     async function findCoinSpend(args) {
       const ok = await queryAll((c) => c.findCoinSpend(args));
       const unspent = ok.filter((r) => !r.value?.spent);
-      if (unspent.length >= required) return unspent[0].value;
+      if (unspent.length >= required) return { ...unspent[0].value, isGone: unspent.filter((r) => r.value.isGone).length >= required };
       const bySpend = new Map();
       for (const r of ok.filter((x) => x.value?.spent)) {
         const key = `${r.value.spendTxid}:${r.value.lockVout}`;
@@ -3412,8 +3433,8 @@ export function createQuorumForeignChainClient({
       }
       return {
         ...agreed[0],
-        confirmed: agreed.every((g) => Boolean(g.confirmed)),
-        confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
+        confirmed: Boolean(ofTwo(agreed.map((g) => Boolean(g.confirmed)))),
+        confirmations: ofTwo(agreed.map((g) => g.confirmations ?? 0)),
       };
     }
 
@@ -3467,7 +3488,7 @@ export function createQuorumForeignChainClient({
     getFundingUtxos,
     blocksUntilSpendable: async (txid, confirmations) => {
       const ok = await queryAll((c) => c.blocksUntilSpendable(txid, confirmations));
-      return Math.max(...ok.map((r) => Number(r.value ?? 0)));
+      return -ofTwo(ok.map((r) => -Number(r.value ?? 0)));
     },
     withToken: async (utxo) => {
       if (chain !== 'bitcoincash') return utxo;

@@ -206,7 +206,9 @@ export async function syncLegacySwaps({
     const takeBack = async ({ readSpend, tipHeight }) => {
       const lockCoins = lockCoinsOf(swap.lockInputs);
       if (lockCoins.length === 0) return false;
-      const { spend, free: coins } = await findLockSpend(lockCoins, readSpend);
+      const { spend, free: coins, isGone = false } = await findLockSpend(lockCoins, readSpend);
+      if (isGone !== Boolean(swap.lockCoinGone?.isGone)) persistLegacyPatch(swapId, { lockCoinGone: { isGone, atMs: now() } }, storage);
+      if (coins.length === 0) return false;
       if (spend.spent && spend.lockVout !== null) return false;
       if (spend.confirmed) return meetsHtlcConfirmationDepth(lockChain, spend.confirmations, { finalized: Boolean(spend.finalized) });
       const { secretKey, address } = resolveLegacySigningKey(seed, lockChain, swapId, walletNetwork, swap.senderPubkeyHex);
@@ -283,7 +285,7 @@ export async function syncLegacySwaps({
                   });
                 } else if (isExpired && compiled) {
                   const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, swap.senderPubkeyHex);
-                  const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork, key);
+                  const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork);
                   const { txs } = signRefundLadder({
                     chain: 'lotus',
                     network: walletNetwork,
@@ -500,7 +502,7 @@ export async function syncLegacySwaps({
               if (coin) {
                 keepOutpoint(cpKey, cp, coin);
                 const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, cp.recipientPubkeyHex);
-                const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork, key);
+                const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork);
                 const { txs } = signClaimLadder({
                   chain: 'lotus',
                   network: walletNetwork,

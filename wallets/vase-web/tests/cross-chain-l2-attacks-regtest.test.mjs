@@ -819,3 +819,113 @@ check('L2 A3b: an old XPI swap without a txid that ended on another device is ov
   await w.check(third);
   assert.notEqual(noticeOf(third), '', 'Vase forgot a lock that nobody has spent');
 });
+
+/** What the wallet of Alice shows as hers, in atoms. */
+async function aliceXpi() {
+  await w.alice.wallet.sync();
+  return BigInt((await w.alice.wallet.balance()).total);
+}
+
+check('L2 A3b: a site that names another chain in the claim does not send the XPI to a key that the wallet never shows', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage, chain: 'bitcoin', amount: '400000', theirChain: 'lotus', theirAmount: '5000000' });
+  await w.malloryLocks(swap);
+  const before = await aliceXpi();
+  const claim = await w.call('lotus_htlcClaim', { swapId: swap.swapId, chain: 'bitcoin', hashLockHex: swap.hash }, { storage });
+  assert.ok(claim.result?.broadcasted, JSON.stringify(claim.error));
+  await w.mineLotus(1);
+  assert.ok((await aliceXpi()) > before + 4_000_000n, 'the claim is in a block, but the XPI are not in the wallet of the user');
+});
+
+check('L2 A3b: a site that names another chain in the claim of an old swap does not send the XPI elsewhere', async () => {
+  const storage = memoryStorage();
+  const swapId = 'old-other-chain';
+  const { hashLockHex: hash } = w.M.S.deriveSwapSecret(w.alice.seed, swapId);
+  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
+  const own = w.htlc({ chain: 'bitcoin', hash, refundTimeUnix: tA, sender: w.alice, recipient: w.mallory });
+  const lockTxid = await w.payMany('bitcoin', own, [400000]);
+  await f.mine(6);
+  const lock = await w.malloryLocks({ hash, tB, theirChain: 'lotus', theirAmount: '5000000' });
+  w.M.S.savePendingSwap({
+    swapId, role: 'initiator', foreignChain: 'bitcoin', lockChain: 'bitcoin', hashLockHex: hash, senderPubkeyHex: w.alice.pub('bitcoin'), recipientPubkeyHex: w.mallory.pub('bitcoin'),
+    htlcAddress: own.address, redeemScriptHex: own.redeemScriptHex, lockTxid, lockVout: 0, amountAtoms: '400000', initiatorRefundUnix: tA, responderRefundUnix: tB, state: 'initiator_locked',
+  }, { storage });
+  const before = await aliceXpi();
+  const claim = await w.call('lotus_htlcClaim', {
+    swapId, chain: 'bitcoin', hashLockHex: hash,
+    counterparty: { chain: 'lotus', hashLockHex: hash, amountAtoms: '5000000', senderPubkeyHex: w.mallory.pub('lotus'), recipientPubkeyHex: w.alice.pub('lotus'), refundTimeUnix: tB, txid: lock.txid, vout: 0 },
+  }, { storage });
+  assert.ok(claim.result?.broadcasted, JSON.stringify(claim.error));
+  await w.mineLotus(1);
+  assert.ok((await aliceXpi()) > before + 4_000_000n, 'the claim is in a block, but the XPI are not in the wallet of the user');
+});
+
+check('L2 A3a: a lock whose only coin was replaced by its sender is not called an open swap for ever', async () => {
+  const storage = memoryStorage();
+  const key = w.alice.keys.bitcoin;
+  const coins = (await f.node.rpc('scantxoutset', ['start', [`addr(${key.address})`]])).unspents.map((u) => ({ txid: u.txid, vout: u.vout, valueSats: String(Math.round(u.amount * 1e8)) }));
+  const sum = coins.reduce((total, coin) => total + BigInt(coin.valueSats), 0n);
+  const away = w.M.U.buildAndSignHtlcLockTx({
+    chain: 'bitcoin', network: 'regtest', utxos: coins, htlcContract: w.M.U.p2pkhContractOf({ chain: 'bitcoin', network: 'regtest', address: w.mallory.keys.bitcoin.address }),
+    amountSats: sum - 5000n, senderSecretKey: key.secretKey, feeSats: 5000n,
+  });
+  await f.node.rpc('sendrawtransaction', [away.rawTxHex]);
+  await f.mine(1);
+
+  const payment = await f.node.rpc('getrawtransaction', [await f.node.rpc('sendtoaddress', [key.address, 30], f.wallet), true]);
+  const tA = w.clock + 48 * 3600, tB = w.clock + 24 * 3600;
+  const { result: prepared } = await w.call('lotus_htlcPrepareSecret', { chain: 'bitcoin' }, { storage });
+  const lock = await w.call('lotus_htlcCreateLock', { terms: {
+    swapId: prepared.swapId, chain: 'bitcoin', hashLockHex: prepared.hashLockHex, amountAtoms: '2000000000', recipientPubkeyHex: w.mallory.pub('bitcoin'), refundTimeUnix: tA,
+    responderChain: 'lotus', responderRefundTimeUnix: tB, counterpartyAmountAtoms: '5000000', counterpartySenderPubkeyHex: w.mallory.pub('lotus'),
+  } }, { storage });
+  assert.ok(lock.result?.broadcasted, JSON.stringify(lock.error));
+  // The sender pays the same again from the same coins with a higher fee, and a block takes that one.
+  const raised = await f.node.rpc('createrawtransaction', [payment.vin.map(({ txid, vout }) => ({ txid, vout })), payment.vout.map((o) => ({ [o.scriptPubKey.address]: Number((o.value - 0.001).toFixed(8)) }))]);
+  const { hex } = await f.node.rpc('signrawtransactionwithwallet', [raised], f.wallet);
+  await f.node.rpc('generateblock', [f.miner, [hex]], f.wallet);
+  await f.mine(6);
+  assert.deepEqual(await f.node.rpc('getrawmempool'), [], 'the payment and the lock are gone');
+
+  const notice = () => w.M.O.openSwapNotice(w.M.S.listAllSwaps({ storage }), { now: w.now, storage });
+  await w.check(storage);
+  assert.match(notice(), /has disappeared from the network.*Nothing of yours is locked/);
+  await w.at(tA + 7200);
+  await w.check(storage);
+  assert.equal(notice(), '', 'nothing of the user is locked, but Vase asks to be kept open');
+
+  // The payment comes back after all, and somebody sends the lock that they kept: then it counts again, and the user gets it back.
+  const block = await f.node.rpc('getblockhash', [(await f.node.rpc('getblockcount')) - 17]);
+  await f.node.rpc('invalidateblock', [block]);
+  for (const b of f.bridges) b.clearCache();
+  await f.node.rpc('generateblock', [f.miner, [payment.hex, w.M.S.getSwapRecord(prepared.hashLockHex, { storage }).lockTxHex]], f.wallet);
+  await f.mine(20);
+  const { refunded } = await w.check(storage);
+  assert.equal(refunded.length, 1, 'the lock came back, and Vase does not take the coins of the user out of it');
+  await f.mine(1);
+  assert.equal(await mined(refunded[0].txid), 1);
+});
+
+for (const own of ['bitcoin', 'lotus']) {
+  check(`L2 A3b: an old swap whose ${own} lock lost its only coin is over`, async () => {
+    const storage = memoryStorage();
+    const isLotus = own === 'lotus';
+    const theirChain = isLotus ? 'bitcoin' : 'lotus';
+    const swapId = `gone-${own}`;
+    const { hashLockHex: hash } = w.M.S.deriveSwapSecret(w.mallory.seed, swapId);
+    const tOwn = w.clock + 24 * 3600, tTheirs = w.clock + 48 * 3600;
+    const mine = w.htlc({ chain: own, hash, refundTimeUnix: tOwn, sender: w.alice, recipient: w.mallory });
+    // No node has the payment that this lock spends, as after its sender replaced it.
+    const coin = { txid: 'ab'.repeat(32), vout: 0, ...(isLotus ? { valueAtoms: '9000000' } : { valueSats: '200000' }) };
+    w.M.S.savePendingSwap({
+      swapId, role: 'responder', foreignChain: 'bitcoin', lockChain: own, hashLockHex: hash, senderPubkeyHex: w.alice.pub(own), recipientPubkeyHex: w.mallory.pub(own),
+      ...(isLotus ? { lotusHtlcRoot: mine.root } : { htlcAddress: mine.address, redeemScriptHex: mine.redeemScriptHex }),
+      lockTxid: 'cd'.repeat(32), lockVout: 0, lockInputs: [coin], amountAtoms: '150000', initiatorRefundUnix: tTheirs, responderRefundUnix: tOwn, state: 'responder_locked',
+      counterparty: { chain: theirChain, hashLockHex: hash, amountAtoms: '170000', senderPubkeyHex: w.mallory.pub(theirChain), recipientPubkeyHex: w.alice.pub(theirChain), refundTimeUnix: tTheirs },
+    }, { storage });
+    assert.notEqual(noticeOf(storage), '');
+    await w.at(tOwn + 7200);
+    await w.check(storage);
+    assert.equal(noticeOf(storage), '', 'nothing of the user is locked, but Vase asks to be kept open');
+  });
+}
