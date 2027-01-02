@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "What wallet should I use for Lotus (XPI)?",
-        "body": "Vase Web runs inside any modern browser with nothing to install, keeping keys strictly on your device. Vase Mobile (iOS and Android) and Rapture (desktop and web) are still underway. See the Wallets page for current progress."
+        "body": "Vase runs in any modern browser with nothing to install, and your keys stay on your device. There are also apps for Android, Mac, Windows and Linux, and on iPhone you can add Vase to your home screen. Rapture, the messenger, has an XPI wallet too. The Wallets page compares them."
       },
       "vsStablecoins": {
         "question": "Why Lotus instead of USDT or USDC?",
@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Lotus (XPI) Wallets",
-    "metaDescription": "Open Vase Web in a browser to send and receive Lotus (XPI), or track Vase Mobile and Rapture as development moves forward.",
+    "metaDescription": "Open Vase Web in a browser to send and receive Lotus (XPI), get Vase for your phone and computer, or try the wallet in Rapture.",
     "status": "Self-custodial · open-source wallets",
     "heading": "Lotus wallets",
     "lead": "Your keys stay with you. Before you hit Send, the wallet checks the spending rules alongside exact outputs and fee caps so you actually know what you're signing.",
@@ -1182,12 +1182,12 @@
       "previewLocal": "Open Vase Web local preview",
       "ctaLearnMore": "Learn how Vase works →"
     },
-    "otherLabel": "Additional wallets in development",
+    "otherLabel": "Other wallets",
     "mobile": {
-      "badge": "In active development",
-      "heading": "Vase Mobile (iOS & Android)",
-      "body": "We're building the native phone wallet in Dart and Flutter for iOS and Android, putting the same local custody and pre-sign checks onto mobile hardware ahead of App Store and Google Play release.",
-      "install": "Install a pre-release build →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase on your phone",
+      "body": "Install the native app on Android today. On iPhone and iPad, add Vase to your home screen until the app is in the App Store.",
+      "install": "Get the apps →",
       "link": "Follow progress on GitHub →"
     },
     "rapture": {
@@ -3445,7 +3445,7 @@
       "lead": "Joining costs $0, with zero pre-mine and open participation from block one. Mine your first XPI on your own computer, or pick how you want to jump in:",
       "citizensTitle": "Join Citizens",
       "vaseTitle": "Get Vase Wallet",
-      "vaseSub": "Browser wallet (desktop & mobile PWA; native apps in dev)",
+      "vaseSub": "Browser wallet (desktop & mobile PWA), plus apps for Android, Mac, Windows and Linux",
       "gameplanTitle": "Read the Full Gameplan",
       "gameplanSub": "Step-by-step local & global roadmap",
       "devsTitle": "Audit the Open Code",
@@ -3562,8 +3562,8 @@
       "gettingStarted": {
         "title": "Getting started with Vase (Web PWA & Mobile)",
         "body": "Vase is a self-custodial Lotus (XPI) wallet built for everyday spending across web, extensions, and mobile.",
-        "webStep": "Web & Extension: visit wallet.lotus.net to create or restore a wallet. Install Vase as a standalone PWA or add the Chrome, Firefox, or Safari extension.",
-        "mobileStep": "Mobile (iOS & Android): open the app to land straight on the QR scanner. Swipe left for Contacts, or swipe right for Receive.",
+        "webStep": "Web & Extension: visit wallet.lotus.net to create or restore a wallet. Install Vase as a standalone PWA or add the Chrome extension.",
+        "mobileStep": "Android app: open the app to land straight on the QR scanner. Swipe left for Contacts, or swipe right for Receive.",
         "securityStep": "Passkey unlock. Register Touch ID, Face ID, or a hardware security key next to your local wallet password."
       },
       "paymentCodes": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Trying a new currency usually means signing up for an exchange and handing over your ID. Vase skips that hurdle. Open wallet.lotus.net in any browser, install the extension, or grab the mobile app, then mine starter XPI right inside the web app with $0 buy-in. Your keys stay on your device, and every contract payout is checked locally before you approve it.",
       "ctaExplore": "See how Vase works",
-      "ctaOpen": "Open Vase ↗"
+      "ctaOpen": "Open Vase ↗",
+      "ctaGet": "Get the apps"
     },
     "rapture": {
       "badge": "Encrypted Chat & Forums",
@@ -4009,8 +4010,8 @@
     "platformsLabel": "Supported Vase platforms",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Chrome / Firefox / Safari Extension",
-      "mobile": "iOS & Android"
+      "extension": "Chrome Extension",
+      "mobile": "Android app & iPhone home screen"
     },
     "ctaOpen": "Open Vase ↗",
     "ctaHelp": "Read Walkthroughs",
@@ -4056,6 +4057,18 @@
     "cta": {
       "heading": "Open Vase in this browser",
       "body": "Head to wallet.lotus.net to create a wallet on your own device and mine your first XPI. Want to see how each screen works first? Start with the walkthroughs."
+    },
+    "ctaGet": "Get the apps",
+    "get": {
+      "heading": "Get Vase",
+      "intro": "One wallet, wherever you use it. Every file comes with a checksum on the downloads page.",
+      "androidBody": "Download the app file and open it. Android asks you to allow the install, because the app is not in Google Play yet.",
+      "iphoneHeading": "iPhone and iPad",
+      "iphoneBody": "The app is not in the App Store yet. Open wallet.lotus.net in Safari, tap Share, then {add}. Vase gets its own icon and opens like an app. Create your wallet there. One made in Safari may not show up, so restore it with your Recovery Code.",
+      "computerHeading": "Mac, Windows and Linux",
+      "computerBody": "The desktop wallet, as an installer for your system.",
+      "extensionHeading": "Browser extension",
+      "extensionBody": "Add Vase to Chrome from the Chrome Web Store. Firefox and Safari follow once their stores carry it. Until then, use Vase Web there."
     }
   },
   "privacyPage": {
