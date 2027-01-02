@@ -114,6 +114,7 @@ MockClient _makeBackupBackend({
       return http.Response(jsonEncode({'status': true}), 200);
     }
     if (path == '/api/auth/opaque/register/start') {
+      _lastRegistration = jsonDecode(request.body) as Map<String, dynamic>;
       return http.Response(
         jsonEncode({
           'flowId': 'reg-flow-1',
@@ -245,6 +246,8 @@ MockClient _makeBackupBackend({
     return http.Response('{}', 404);
   });
 }
+
+Map<String, dynamic>? _lastRegistration;
 
 void main() {
   const accountId = '10000000-0000-4000-8000-000000000001';
@@ -475,6 +478,7 @@ void main() {
       find.textContaining('Lotus account created and wallet backed up'),
       findsOneWidget,
     );
+    expect(_lastRegistration?['lotusUpdates'], isTrue);
 
     // Switch to Reset mode via Forgot password? button and verify warning + submit.
     await tester.tap(find.byKey(const ValueKey('cloud-backup-forgot-btn')));

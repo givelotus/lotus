@@ -91,8 +91,12 @@ preview forwarding `/api/auth/` and `/api/member` to Go.
 
 ## Newsletter consent
 
-Citizens stores Lotus Updates consent separately from account mail. Creating
-or verifying an account leaves newsletter consent off. Migration 009 records
+Citizens stores Lotus Updates consent separately from account mail. Updates
+are on by default: the sign-up forms of lotus.net, Vase Web and the phone app offer them switched on, and a member can
+decline there or turn them off later. The API itself subscribes only an account
+whose sign-up form sent `lotusUpdates: true`. Migration 026 switched on, once,
+the accounts that had them off on the day it first ran; their
+`consent_version` is `default-on/1`. Migration 009 records
 a pending reconciliation revision in the same transaction as an explicit
 preference change. Removing the approved address or deleting its account
 also queues reconciliation. Each normalized email has one row, which

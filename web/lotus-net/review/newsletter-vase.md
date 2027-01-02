@@ -2,7 +2,7 @@
 
 ## Project updates and the member email address
 
-A Lotusia member provides an email address at account signup. Verify it before use. Offer a separate, unchecked “Email me Lotus project updates” choice during signup and in account settings. Attach that choice to the version of the consent text and the verified address. Once verified and opted in, sync the address to a dedicated Lotus Updates list in Brevo. An email change must be verified before migrating that subscription. Never sync a person just because they belong to a group or have RSVP’d. Apply opt-outs and delivery suppressions before a subsequent campaign. The hosted signup-form idea has been retired.
+A Lotusia member provides an email address at account signup. Verify it before use. Offer a separate “Send me Lotus Updates” choice during signup, switched on, and in account settings. Attach that choice to the version of the consent text and the verified address. Once verified and switched on, sync the address to a dedicated Lotus Updates list in Brevo. An email change must be verified before migrating that subscription. Never sync a person just because they belong to a group or have RSVP’d. Apply opt-outs and delivery suppressions before a subsequent campaign. The hosted signup-form idea has been retired.
 
 Publish the web update first. Add the issue to `app/data/updates.json`, newest first. The normal site build renders the archive and RSS. From web/lotus-net, export an HTML email with the Brevo unsubscribe placeholder.
 

@@ -24,6 +24,9 @@ var newsletterPreferenceMigration string
 //go:embed migrations/009_newsletter_projection.sql
 var newsletterProjectionMigration string
 
+//go:embed migrations/026_newsletter_default_on.sql
+var newsletterDefaultOnMigration string
+
 const newsletterProjectionSchemaProbe = `
 	SELECT revision, applied_revision, requested_at FROM citizens.newsletter_projection LIMIT 0
 `
