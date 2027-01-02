@@ -79,10 +79,10 @@ import {
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
 import {
-  BLOCKS_PER_DAY,
   CONTESTED_STEP_BLOCKS,
   UNCONFIRMED_SWAP_POLICY,
   computeFixedForeignFeeSteps,
+  refundStepBlocks,
 } from './swap-policy.js';
 import {
   computeLotusFixedSteps,
@@ -785,8 +785,10 @@ async function signSaveAndOfferV2Claim({
     destinationRoot = dest.destinationRoot;
   }
 
-  // Claims for this very coin that are saved already stay the only ones.
-  const savedTxs = (parcel.claimTxs ?? []).filter((tx) => tx.lockTxid === gate.utxo.txid);
+  // Claims for this very coin that are saved already stay the only ones, except when the coin has a token: they can be
+  // from a moment in which no server showed it, and a claim that does not sign the token too is never taken.
+  const mayLackToken = Boolean(preimageHex && gate.utxo.tokenPrefix);
+  const savedTxs = mayLackToken ? [] : (parcel.claimTxs ?? []).filter((tx) => tx.lockTxid === gate.utxo.txid);
   const { txs: claimTxs, lotusFees } = savedTxs.length > 0 ? { txs: savedTxs, lotusFees: parcel.lotusClaimFees } : signClaimLadder({
     chain: theirTerms.chain,
     network: walletNetwork,
@@ -982,12 +984,12 @@ export async function syncOpenSwaps({
         { storage, verifyReadBack: true },
       );
     },
-    takeBackLock(parcel, { coin, waitingTxid, tipHeight }) {
+    takeBackLock(parcel, { coins, waitingTxid, tipHeight }) {
       const { ownChain: chain } = parcel;
       const { secretKey, address } = resolveWalletSigningKey(seed, chain, parcel.swapId, walletNetwork, parcel.ownSenderPubkeyHex);
       return takeBackLostLock({
-        key: `${parcel.hashLockHex}:takeBack`, chain, network: walletNetwork, lockTxid: parcel.lockTxid, coin, amountAtoms: parcel.ownAmountAtoms,
-        waitingTxid, secretKey, address, getWallet: loadWallet, sender, tipHeight, stepUpBlocks: BLOCKS_PER_DAY[chain],
+        key: `${parcel.hashLockHex}:takeBack`, chain, network: walletNetwork, lockTxid: parcel.lockTxid, coins, amountAtoms: parcel.ownAmountAtoms,
+        waitingTxid, secretKey, address, getWallet: loadWallet, sender, tipHeight, stepUpBlocks: refundStepBlocks(chain, false),
       });
     },
     async onParcelSettled(parcel) {
@@ -2099,7 +2101,7 @@ export async function handleCrossChainRpcRequest(
             chain,
             txs: ladder,
             tipHeight: tip.height,
-            stepUpBlocks: CONTESTED_STEP_BLOCKS,
+            stepUpBlocks: refundStepBlocks(chain, Boolean(parcel.secretShownAtMs)),
             mayBurnToken: true,
           });
           txid = offered.acceptedTxid ?? txid;
@@ -2210,7 +2212,7 @@ export async function handleCrossChainRpcRequest(
       let txid = txs[0].txid;
       let broadcasted = false;
       if (shouldBroadcast) {
-        const offered = await sender.offerLadder({ key: legacyStepKey(askedId || hashLockHex, 'refund'), chain, txs, tipHeight, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
+        const offered = await sender.offerLadder({ key: legacyStepKey(askedId || hashLockHex, 'refund'), chain, txs, tipHeight, stepUpBlocks: refundStepBlocks(chain, legacy?.role !== 'initiator'), mayBurnToken: true });
         txid = offered.acceptedTxid ?? txid;
         broadcasted = Boolean(offered.acceptedTxid);
       }

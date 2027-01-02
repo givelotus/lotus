@@ -41,6 +41,15 @@ export const BLOCKS_PER_DAY = Object.freeze({
 /** Blocks to wait before stepping up a contested claim/refund transaction. */
 export const CONTESTED_STEP_BLOCKS = 2;
 
+/**
+ * Blocks between two fee steps of a refund, whoever asks for it: a site that asks again and again must not make the
+ * user pay more. Only when the other side can take the coin too is there a hurry, and otherwise a step waits a day.
+ */
+export const refundStepBlocks = (chain, isContested) => (isContested ? CONTESTED_STEP_BLOCKS : (BLOCKS_PER_DAY[chain] ?? 144));
+
+/** While one server refuses a step and another one is silent, the fee goes up by one step in this time. */
+export const SILENT_SERVER_STEP_MS = 60_000;
+
 /** So old a parcel has to be before the sender drops one that can never end. Never one whose own lock is unspent. */
 export const PARCEL_MAX_AGE_MS = 365 * 24 * 3600 * 1000;
 

@@ -2,7 +2,7 @@
 // questions, as the public ones do: a lock behind dust (A3a) and a swap that takes hours (A3b), on real nodes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
+import { extractSecretFromHex, memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
 
 const w = await startSwapWorld({ chains: ['bitcoincash', 'dogecoin'], loadExtra: [['pace', '/src/server-pace.js']] });
 test.after(() => w.stop());
@@ -89,4 +89,75 @@ test('L2 A3b: a swap that never got a lock is forgotten after a year, whatever i
     await w.check(storage);
     assert.ok(w.M.S.getSwapRecord(hash, { storage }).settledAtMs, `Vase asks the servers of ${chain} about a lock that was never sent for ever`);
   }
+});
+
+test('L2 A3a: a Dogecoin lock at output 31 of its transaction is claimed, and the swap ends', { timeout: 250_000 }, async () => {
+  const f = w.foreign.dogecoin;
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage, theirChain: 'dogecoin', theirAmount: SET.dogecoin.amount });
+  const contract = w.htlc({ chain: 'dogecoin', hash: swap.hash, refundTimeUnix: swap.tB, sender: w.mallory, recipient: w.alice });
+  const txid = await w.payMany('dogecoin', contract, [...Array(31).fill(SET.dogecoin.dust), SET.dogecoin.amount, ...Array(5).fill(SET.dogecoin.dust)]);
+  await f.mine(40);
+  const { n } = (await f.node.rpc('getrawtransaction', [txid, true])).vout.find((out) => out.value === 5);
+  assert.ok(n >= 20);
+  const ask = (method) => w.call(method, { swapId: swap.swapId, chain: 'dogecoin', hashLockHex: swap.hash, lockId: `${txid}:${n}` }, { storage });
+  const claim = await ask('lotus_htlcClaim');
+  const { claimed } = await w.check(storage);
+  assert.equal(claimed.length, 1);
+  await f.mine(60);
+  const raw = (await f.node.rpc('getrawtransaction', [claimed[0].txid, true])).hex;
+  await w.malloryTakesXpi(swap, extractSecretFromHex(raw, swap.hash));
+  await w.mineLotus(8);
+  await w.check(storage);
+  assert.ok(w.M.S.getSwapRecord(swap.hash, { storage }).settledAtMs, 'both locks are spent deeply, but Vase asks for ever to be kept open');
+  assert.ok((await ask('lotus_htlcGetStatus')).result.confirmations >= 60, 'the site is never told that the claim is in a block');
+  assert.ok(claim.result?.broadcasted, `the site cannot claim: ${claim.error?.message}`);
+});
+
+test('L2 A3a: a Dogecoin lock paid with output 31 of a payout is found', { timeout: 250_000 }, async () => {
+  const f = w.foreign.dogecoin;
+  const storage = memoryStorage();
+  const { address } = w.alice.keys.dogecoin;
+  const lockingScriptHex = (await f.node.rpc('validateaddress', [address])).scriptPubKey;
+  const payout = await w.payMany('dogecoin', { lockingScriptHex }, [...Array(31).fill('100000000'), '90000000000']);
+  await f.mine(6);
+  const swap = await w.aliceLocks({ storage, chain: 'dogecoin', amount: '60000000000', theirChain: 'lotus', theirAmount: '5000000' });
+  const [coin] = w.M.S.getSwapRecord(swap.hash, { storage }).lockInputs;
+  assert.ok(coin.txid === payout && coin.vout >= 20);
+  assert.deepEqual((await w.check(storage)).errors, [], 'Vase cannot see what became of the coin that pays its lock');
+});
+
+test('L2 A3b: a Bitcoin Cash lock with a token is claimed, also when no server showed the token at first', { timeout: 250_000 }, async () => {
+  const f = w.foreign.bitcoincash;
+  const chain = 'bitcoincash';
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage, theirChain: chain, theirAmount: SET.bitcoincash.amount });
+  const contract = w.htlc({ chain, hash: swap.hash, refundTimeUnix: swap.tB, sender: w.mallory, recipient: w.alice });
+  const { secretKey: senderSecretKey, address } = w.mallory.keys[chain];
+  const pay = async (coin, htlcContract, amountSats) => {
+    const tx = w.M.U.buildAndSignHtlcLockTx({ chain, network: 'regtest', utxos: [coin], htlcContract, amountSats, senderSecretKey, changeAddress: address, feeSats: 2000n });
+    await f.node.rpc('sendrawtransaction', [tx.rawTxHex]);
+    return tx.txid;
+  };
+  const deposit = await f.node.rpc('sendtoaddress', [address, 0.5], f.wallet);
+  const { n } = (await f.node.rpc('getrawtransaction', [deposit, true])).vout.find((out) => out.value === 0.5);
+  const coin = await pay({ txid: deposit, vout: n, valueSats: 50_000_000n }, w.M.U.p2pkhContractOf({ chain, network: 'regtest', address }), 1_000_000n);
+  const category = coin.match(/../g).reverse().join(''); // output 0 of a transaction can make a token: 100 units of it
+  const lockingScript = Uint8Array.from(Buffer.from(`ef${category}1064${contract.lockingScriptHex}`, 'hex'));
+  await pay({ txid: coin, vout: 0, valueSats: 1_000_000n }, { ...contract, lockingScript }, BigInt(swap.theirAmount));
+  await f.mine(10);
+
+  const second = memoryStorage(storage.dump()); // another device of Alice, which has no secret
+  second.removeItem('vase.crossChainActiveSecrets.v1');
+  for (const b of f.bridges) b.control.failBroadcast = 503;
+  await w.check(storage);
+  for (const b of f.bridges) b.control.failBroadcast = null;
+  const [signed] = w.M.S.getSwapRecord(swap.hash, { storage }).claimTxs;
+  await w.malloryTakesXpi(swap, extractSecretFromHex(signed.rawTxHex, swap.hash)); // from a server that got the claim
+  const busy = async (url, init) => (/\/raw/.test(String(url)) ? new Response('busy', { status: 503 }) : fetch(url, init));
+  await w.check(second, { fetchImpl: busy });
+  const { claimed } = await w.check(second);
+  assert.equal(claimed.length, 1, 'the XPI are gone, and the claim of the other coins is wrong for ever');
+  await f.mine(1);
+  assert.equal((await f.node.rpc('getrawtransaction', [claimed[0].txid, true])).confirmations, 1);
 });

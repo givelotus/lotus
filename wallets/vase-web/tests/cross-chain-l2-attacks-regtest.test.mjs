@@ -697,3 +697,125 @@ check('L2 A3b: an old swap with three locks of the other side raises the fee of 
   assert.deepEqual(first.filter((txid) => mempool.includes(txid)), [], 'a claim of an old swap stays at the lowest fee for ever');
   await f.mine(6);
 });
+
+const feeOf = (swap, storage, kind, txid) => Number(w.M.S.getSwapRecord(swap.hash, { storage })[kind].find((tx) => tx.txid === txid)?.feeAtoms);
+/** The second server refuses every transaction, and the first one is busy for the first `count` of them. */
+const stutter = (refusal, count) => async (url, init) => {
+  if (init?.method !== 'POST') return fetch(url, init);
+  if (String(url).startsWith(f.bridges[1].url)) return new Response(refusal, { status: 400 });
+  return (count -= 1) >= 0 ? new Response('busy', { status: 503 }) : fetch(url, init);
+};
+
+check('L2 A3b: a site that asks for the refund again and again does not raise its fee', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage, chain: 'bitcoin', amount: '400000', theirChain: 'lotus', theirAmount: '5000000' });
+  await w.at(swap.tA + 7200);
+  const first = (await w.check(storage)).refunded[0].txid;
+  let txid;
+  for (let i = 0; i < 7; i += 1) {
+    await f.mineEmpty(2);
+    w.clock += 1200;
+    ({ txid } = (await w.call('lotus_htlcRefund', { swapId: swap.swapId, chain: 'bitcoin', hashLockHex: swap.hash }, { storage })).result);
+  }
+  await f.mine(1);
+  assert.equal(await mined(txid), 1);
+  assert.equal(feeOf(swap, storage, 'refundTxs', txid), feeOf(swap, storage, 'refundTxs', first), 'the site made the user pay a higher fee, without a question');
+});
+
+for (const kind of ['claim', 'refund']) {
+  check(`L2 A3b: a ${kind} does not go through all fees because one server is busy`, async () => {
+    const storage = memoryStorage();
+    const isClaim = kind === 'claim';
+    const swap = await w.aliceLocks({ storage, ...(isClaim ? { theirAmount: '400000' } : { chain: 'bitcoin', amount: '400000', theirChain: 'lotus', theirAmount: '5000000' }) });
+    if (isClaim) await w.malloryLocks(swap);
+    else await w.at(swap.tA + 7200);
+    const fetchImpl = stutter('sendrawtransaction RPC error: {"code":-26,"message":"non-final"}', 5);
+    let sent;
+    for (let i = 0; i < 8 && !sent; i += 1) { [sent] = (await w.check(storage, { fetchImpl }))[isClaim ? 'claimed' : 'refunded']; w.clock += 30; }
+    await f.mine(1);
+    assert.equal(await mined(sent.txid), 1);
+    const fee = feeOf(swap, storage, isClaim ? 'claimTxs' : 'refundTxs', sent.txid);
+    assert.ok(fee < 5_000, `the user paid ${fee} of 400000 sats because a server was busy for a moment`);
+  });
+}
+
+check('L2 A3b: a claim that one server finds too cheap goes up while the other one is silent', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage, theirAmount: '400000' });
+  await w.malloryLocks(swap);
+  f.bridges[1].control.failWithStatus = null;
+  let claimed = [];
+  const fetchImpl = async (url, init) => {
+    if (init?.method !== 'POST') return fetch(url, init);
+    if (String(url).startsWith(f.bridges[1].url)) return new Response('busy', { status: 503 });
+    const step = w.M.S.getSwapRecord(swap.hash, { storage }).claimTxs.findIndex((tx) => tx.rawTxHex === init.body);
+    return step < 3 ? new Response('sendrawtransaction RPC error: {"code":-26,"message":"mempool min fee not met"}', { status: 400 }) : fetch(url, init);
+  };
+  for (let minute = 0; minute < 5 && claimed.length === 0; minute += 1) { ({ claimed } = await w.check(storage, { fetchImpl })); w.clock += 60; }
+  assert.equal(claimed.length, 1, 'a silent server holds the claim back');
+  await f.mine(1);
+  assert.equal(await mined(claimed[0].txid), 1);
+});
+
+check('L2 A3b: the lost lock of an old swap is taken back also when its first coin is too small for a fee', async () => {
+  const storage = memoryStorage();
+  const key = w.alice.keys.bitcoin;
+  const { scriptPubKey: lockingScriptHex } = await f.node.rpc('getaddressinfo', [key.address], f.wallet);
+  const coinOf = async (value) => {
+    const txid = await w.payMany('bitcoin', { lockingScriptHex }, [value]);
+    const { n } = (await f.node.rpc('getrawtransaction', [txid, true])).vout.find((out) => Math.round(out.value * 1e8) === value);
+    return { txid, vout: n, valueSats: String(value) };
+  };
+  const dust = { ...(await coinOf(600)), confirmed: true };
+  await f.mine(1);
+  const big = { ...(await coinOf(30_000_000)), confirmed: false };
+  const { hashLockHex: hash, preimageHex } = w.M.S.deriveSwapSecret(w.mallory.seed, 'dust-first');
+  const tOwn = w.clock + 24 * 3600, tTheirs = w.clock + 48 * 3600;
+  const mine = w.htlc({ chain: 'bitcoin', hash, refundTimeUnix: tOwn, sender: w.alice, recipient: w.mallory });
+  const theirs = await w.malloryLocks({ hash, tB: tTheirs, theirChain: 'lotus', theirAmount: '3500000' });
+  const lock = w.M.U.buildAndSignHtlcLockTx({ chain: 'bitcoin', network: 'regtest', utxos: [dust, big], htlcContract: mine, amountSats: 20_000_000n, senderSecretKey: key.secretKey, changeAddress: key.address, feeRateSatPerVbyte: 5n });
+  assert.equal(Object.keys(lock.lockInputs)[0], `${dust.txid}:${dust.vout}`);
+  w.M.S.savePendingSwap({
+    swapId: 'dust-first', role: 'responder', foreignChain: 'bitcoin', lockChain: 'bitcoin', hashLockHex: hash, senderPubkeyHex: w.alice.pub('bitcoin'), recipientPubkeyHex: w.mallory.pub('bitcoin'),
+    htlcAddress: mine.address, redeemScriptHex: mine.redeemScriptHex, lockTxid: lock.txid, lockVout: 0, lockId: `${lock.txid}:0`, lockInputs: lock.lockInputs, amountAtoms: '20000000',
+    initiatorRefundUnix: tTheirs, responderRefundUnix: tOwn, state: 'responder_locked',
+    counterparty: { chain: 'lotus', hashLockHex: hash, amountAtoms: '3500000', senderPubkeyHex: w.mallory.pub('lotus'), recipientPubkeyHex: w.alice.pub('lotus'), refundTimeUnix: tTheirs, txid: theirs.txid, vout: theirs.vout },
+  }, { storage });
+  await w.at(tOwn + 7200);
+  for (let i = 0; i < 2; i += 1) { await w.check(storage); await f.mine(6); }
+  await w.at(tTheirs + 7200); // Mallory can have the XPI back now
+  await f.node.rpc('sendrawtransaction', [lock.rawTxHex]).catch(() => {});
+  await f.mine(1);
+  if (await mined(lock.txid).catch(() => 0)) {
+    const mallory = w.mallory.keys.bitcoin;
+    const claim = w.M.U.buildAndSignHtlcClaimTx({ chain: 'bitcoin', network: 'regtest', utxo: { txid: lock.txid, vout: 0, valueSats: 20_000_000n }, htlcScript: mine.redeemScript, preimageHex, recipientSecretKey: mallory.secretKey, destinationAddress: mallory.address, feeSats: 2000n });
+    await f.node.rpc('sendrawtransaction', [claim.rawTxHex]);
+    await f.mine(1);
+    assert.equal(await mined(claim.txid), 0, 'THEFT: the old lock was mined and claimed after the other side had its coins back');
+  }
+  await w.check(storage);
+  assert.equal(noticeOf(storage), '', 'nothing of the user is locked any more');
+});
+
+check('L2 A3b: an old XPI swap without a txid that ended on another device is over', async () => {
+  const { hashLockHex: hash } = w.M.S.deriveSwapSecret(w.alice.seed, 'no-txid');
+  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
+  const { root } = w.htlc({ chain: 'lotus', hash, refundTimeUnix: tA, sender: w.alice, recipient: w.mallory });
+  await w.alice.wallet.sync();
+  const lockXpi = async () => { await w.alice.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 5_000_000n, root }], broadcast: true }); await w.mineLotus(6); await w.alice.wallet.sync(); };
+  await lockXpi();
+  const device = () => {
+    const storage = memoryStorage();
+    w.M.S.savePendingSwap({ swapId: 'no-txid', role: 'initiator', foreignChain: 'bitcoin', lockChain: 'lotus', hashLockHex: hash, senderPubkeyHex: w.alice.pub('lotus'), recipientPubkeyHex: w.mallory.pub('lotus'), lotusHtlcRoot: root, amountAtoms: '5000000', initiatorRefundUnix: tA, responderRefundUnix: tB, state: 'initiator_locked' }, { storage });
+    return storage;
+  };
+  const [first, second, third] = [device(), device(), device()];
+  await w.at(tA + 7200);
+  assert.equal((await w.check(first)).refunded.length, 1);
+  await w.mineLotus(10);
+  await w.check(second);
+  assert.equal(noticeOf(second), '', 'a swap that is over is called open for ever');
+  await lockXpi(); // a second coin of the same amount on the same lock is still there
+  await w.check(third);
+  assert.notEqual(noticeOf(third), '', 'Vase forgot a lock that nobody has spent');
+});

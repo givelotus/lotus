@@ -26,21 +26,24 @@
 //   away with the answer, so it is still there when the tab was closed in between.
 // - The blocks between two fee steps are those that two servers saw. What only one says counts once the time of so many
 //   blocks is over as well: a server that lies about the height must not make the user pay half of the coin.
+// - A step that one server refused while another one was silent may be good: the silent one can take it a moment later.
+//   Then the fee goes up by one step a minute (`isPartial`), and not through all steps at once.
 // - Once the secret is out nothing holds the claims back: one server that answers is enough to send and to raise them.
 // - Never reads "claimed" from another party's transaction: only a spend whose
 //   txid matches one of Vase's own signed CLAIM transactions counts as claimed.
-// - A lock that is on no chain after its refund time is taken back (`takeBackLock`): its coin goes to the user, so nobody
-//   can mine the lock any more, and the swap is over.
+// - A lock that is on no chain after its refund time is taken back (`takeBackLock`): one of its coins goes to the user, so
+//   nobody can mine the lock any more, and the swap is over. Any of them: the first one can be too small to pay a fee.
 // - Drops a parcel only when every output it can spend is spent deeply (`HTLC_CHAIN_DEPTHS`), or after 1 year when
 //   nothing of the user is in it any more.
 
 import { HTLC_CHAIN_DEPTHS, meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
 import { isTooManyRequests } from './server-pace.js';
 import {
-  BLOCKS_PER_DAY,
   CONTESTED_STEP_BLOCKS,
   PARCEL_MAX_AGE_MS,
+  SILENT_SERVER_STEP_MS,
   UNCONFIRMED_SWAP_POLICY,
+  refundStepBlocks,
 } from './swap-policy.js';
 
 /**
@@ -108,6 +111,23 @@ export const hadTransaction = (err) =>
  */
 export const isClaimSpend = (spend) => Boolean(spend?.spent) && spend.spendLocktime === 0;
 
+/**
+ * What became of the coins of a lock. One spent coin is enough to know: by the lock, or by another transaction, and then
+ * the lock can never come. `free` are the coins that nothing spends.
+ */
+export async function findLockSpend(coins, readSpend) {
+  const free = [];
+  let unspent = null;
+  for (const coin of coins) {
+    // The first one tells it nearly always. A server may not know the others any more.
+    const spend = await (free.length === 0 ? readSpend(coin) : readSpend(coin).catch(() => null));
+    if (spend?.spent) return { spend, free: [coin] };
+    unspent ??= spend;
+    free.push(coin);
+  }
+  return { spend: unspent, free };
+}
+
 /** In `steps` while the first claim of this swap is on its way to the servers and none has answered yet. */
 export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
 
@@ -163,6 +183,7 @@ export function createSwapSender({
       if (startIndex + 1 < txs.length && (isLongEnough(agreedHeight) || (isLongEnough(tipHeight) && isTimeOver))) startIndex += 1;
     }
 
+    const silentKey = `${key}:silent`; // since when a server is silent while another one refuses
     let isHad = false; // a server got a step and did not take it
     for (let i = startIndex; i < txs.length; i += 1) {
       const candidate = txs[i];
@@ -172,6 +193,7 @@ export function createSwapSender({
       const isTaken = () => {
         const step = { txid: candidate.txid, stepIndex: i, ...(waiting?.txid === candidate.txid ? { sentAtHeight, sentAtMs } : { sentAtHeight: height, sentAtMs: now() }) };
         if (JSON.stringify(step) !== JSON.stringify(waiting)) steps.set(key, step);
+        if (steps.get(silentKey)) steps.delete(silentKey);
       };
       try {
         await adapter.broadcastTx(candidate.rawTxHex, { mayBurnToken });
@@ -187,6 +209,11 @@ export function createSwapSender({
           throw isHad ? Object.assign(err, { hadTransaction: true }) : err;
         }
         isHad ||= hadTransaction(err);
+        if (err?.isPartial && i + 1 < txs.length) {
+          const silent = steps.get(silentKey) ?? { sinceMs: now() };
+          if (!steps.get(silentKey)) steps.set(silentKey, silent);
+          if (i - startIndex >= Math.floor((now() - silent.sinceMs) / SILENT_SERVER_STEP_MS)) throw Object.assign(err, { hadTransaction: isHad });
+        }
         // Any node refusal ("spent", "not yet", "too low", "too high", "conflict"):
         // try next step without parsing why.
       }
@@ -236,20 +263,21 @@ export function createSwapSender({
 
     // (1) Find the user's own lock via the coin that LOCK spends (`lockInputs[0]`),
     //     whatever txid it has on chain.
-    const firstInput = Array.isArray(parcel.lockInputs) ? parcel.lockInputs[0] : null;
+    const lockCoins = Array.isArray(parcel.lockInputs) ? parcel.lockInputs : [];
+    const firstInput = lockCoins[0];
     let lostLock = null;
     let isNeverSent = false; // its coin is unspent: no server can know the lock, and some answer that with an error
     if (firstInput?.txid) {
       try {
-        const inputSpend = await ownAdapter.findCoinSpend({
-          txid: firstInput.txid,
-          vout: Number(firstInput.vout ?? 0),
+        const { spend: inputSpend, free } = await findLockSpend(lockCoins, (coin) => ownAdapter.findCoinSpend({
+          txid: coin.txid,
+          vout: Number(coin.vout ?? 0),
           address: parcel.ownPayoutAddress,
           root: parcel.ownInputRoot,
           expectedLockAddress: parcel.ownLockAddress,
           expectedLockRoot: parcel.ownLockRoot,
           expectedAmountAtoms: parcel.ownAmountAtoms,
-        });
+        }));
         if (inputSpend?.spent && inputSpend.lockVout === null) {
           // The coin of the lock went into another transaction: this lock can never come, and nothing of it is open.
           if (inputSpend.confirmed && isDeep(parcel.ownChain, inputSpend)) {
@@ -258,7 +286,7 @@ export function createSwapSender({
             await onParcelSettled?.(parcel, 'never_locked');
             return result;
           }
-          lostLock = { waitingTxid: inputSpend.confirmed ? null : inputSpend.spendTxid, isOver: inputSpend.confirmed };
+          lostLock = { coins: free, waitingTxid: inputSpend.confirmed ? null : inputSpend.spendTxid, isOver: inputSpend.confirmed };
           result.ownLockTxid = null;
         } else if (inputSpend?.spent && inputSpend.spendTxid) {
           result.ownLockOnChain = true;
@@ -275,7 +303,7 @@ export function createSwapSender({
         } else {
           // Coin not spent yet: check if lockTxid itself is known; if not and still safe to lock, resend LOCK.
           isNeverSent = true;
-          lostLock = { waitingTxid: null, isOver: false };
+          lostLock = { coins: free, waitingTxid: null, isOver: false };
           const nowUnix = Math.floor(now() / 1000);
           const worseClock = Math.max(ownTip?.medianTimePast ?? 0, nowUnix);
           const resendCutoff = Number.isSafeInteger(parcel.theirRefundUnix)
@@ -303,7 +331,7 @@ export function createSwapSender({
     const isRefundTime = Boolean(ownTip) && ownTip.medianTimePast >= parcel.ownRefundUnix;
     if (lostLock && !lostLock.isOver && isRefundTime) {
       try {
-        const txid = await takeBackLock?.(parcel, { coin: firstInput, waitingTxid: lostLock.waitingTxid, tipHeight: ownTip.height });
+        const txid = await takeBackLock?.(parcel, { coins: lostLock.coins, waitingTxid: lostLock.waitingTxid, tipHeight: ownTip.height });
         if (txid) result.takenBackTxid = txid;
       } catch (err) {
         result.errors.push({ chain: parcel.ownChain, action: 'refund', error: err, message: err?.message ?? String(err) });
@@ -418,9 +446,7 @@ export function createSwapSender({
         (tx) => !tx.lockTxid || tx.lockTxid === result.ownLockTxid,
       );
       const refundLadder = activeRefundTxs.length > 0 ? activeRefundTxs : parcel.refundTxs;
-      const stepUpBlocks = result.secretIsOut
-        ? CONTESTED_STEP_BLOCKS
-        : (BLOCKS_PER_DAY[parcel.ownChain] ?? 144);
+      const stepUpBlocks = refundStepBlocks(parcel.ownChain, result.secretIsOut);
       try {
         result.refundOffered = await offerLadder({
           key: `${hash}:refund`,
@@ -444,8 +470,7 @@ export function createSwapSender({
     const hasNothingLeft = result.errors.length === 0 && isLockGone && !result.claimOffered?.acceptedTxid;
     if (allDeeplySpent || (isOld && hasNothingLeft)) {
       result.settled = true;
-      steps.delete(`${hash}:claim`);
-      steps.delete(`${hash}:refund`);
+      for (const kind of ['claim', 'claim:silent', 'refund', 'refund:silent']) steps.delete(`${hash}:${kind}`);
       steps.delete(sendingKey(hash));
       await onParcelSettled?.(parcel, allDeeplySpent ? 'deeply_spent' : 'nothing_left_after_one_year');
     }

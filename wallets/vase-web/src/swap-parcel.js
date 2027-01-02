@@ -640,34 +640,39 @@ export function signClaimLadder({
   return { txs, feeInfo, lotusFees: null };
 }
 
-/** The first coin that the lock of a swap spends. Records of before the update have a map of `txid:vout` to the value. */
-export function firstLockInput(lockInputs) {
-  if (Array.isArray(lockInputs)) return lockInputs[0]?.txid ? lockInputs[0] : null;
-  const [id, valueAtoms] = Object.entries(lockInputs ?? {})[0] ?? [];
-  const [txid, vout] = (id ?? '').split(':');
-  return HEX_32_RE.test(txid) ? { txid, vout: Number(vout), valueAtoms: String(valueAtoms) } : null;
+/** The coins that the lock of a swap spends. Records of before the update have a map of `txid:vout` to the value. */
+export function lockCoinsOf(lockInputs) {
+  if (Array.isArray(lockInputs)) return lockInputs.filter((coin) => coin?.txid);
+  return Object.entries(lockInputs ?? {})
+    .map(([id, valueAtoms]) => ({ txid: id.split(':')[0], vout: Number(id.split(':')[1]), valueAtoms: String(valueAtoms) }))
+    .filter(({ txid }) => HEX_32_RE.test(txid));
 }
 
 /**
  * The refund time of a lock is over, and the lock is in no block and no mempool. Whoever kept a copy of it could still
- * mine it, after they took their own coins back, and the XPI wallet would reserve its coins for ever. So `coin`, the
- * first coin that the lock spends, goes back to the user, and no block can take the lock any more. It costs no more
- * than half of the lock. `waitingTxid`: what spends the coin in the mempool. Another payment of the user stays as it is.
+ * mine it, after they took their own coins back, and the XPI wallet would reserve its coins for ever. So one of `coins`,
+ * which the lock spends, goes back to the user, and no block can take the lock any more: the largest one that a node
+ * takes, because a small one cannot pay a fee. It costs no more than half of the lock. `waitingTxid`: what spends the coin in the mempool. Another payment of the user stays as it is.
  * Returns the txid that a node has, or null.
  */
-export async function takeBackLostLock({ key, chain, network, lockTxid, coin, amountAtoms, waitingTxid = null, secretKey, address, getWallet, sender, tipHeight, stepUpBlocks }) {
+export async function takeBackLostLock({ key, chain, network, lockTxid, coins, amountAtoms, waitingTxid = null, secretKey, address, getWallet, sender, tipHeight, stepUpBlocks }) {
   if (chain === 'lotus') {
     if (waitingTxid) return null; // the wallet sends its own payments again by itself
     const wallet = await getWallet();
-    return (await wallet?.takeBackSwapLock?.(lockTxid, [coin], BigInt(amountAtoms))) ?? null;
+    return (await wallet?.takeBackSwapLock?.(lockTxid, coins, BigInt(amountAtoms))) ?? null;
   }
-  const value = BigInt(coin.valueAtoms);
-  const txs = computeFixedForeignFeeSteps({ chain, txKind: 'refund', coinValueSats: amountAtoms }).steps
-    .filter(({ feeAtoms }) => value - feeAtoms >= FOREIGN_TX_SPECS[chain].dustSats)
-    .map(({ feeAtoms }) => buildAndSignHtlcLockTx({
-      chain, network, utxos: [{ ...coin, valueSats: value }], htlcContract: p2pkhContractOf({ chain, network, address }),
-      amountSats: value - feeAtoms, senderSecretKey: secretKey, feeSats: feeAtoms,
-    }));
-  if (waitingTxid && !txs.some(({ txid }) => txid === waitingTxid)) return null;
-  return (await sender.offerLadder({ key, chain, txs, tipHeight, stepUpBlocks })).acceptedTxid;
+  const { steps } = computeFixedForeignFeeSteps({ chain, txKind: 'refund', coinValueSats: amountAtoms });
+  const htlcContract = p2pkhContractOf({ chain, network, address });
+  for (const coin of [...coins].sort((a, b) => Number(BigInt(b.valueAtoms) - BigInt(a.valueAtoms)))) {
+    const value = BigInt(coin.valueAtoms);
+    const txs = steps
+      .filter(({ feeAtoms }) => value - feeAtoms >= FOREIGN_TX_SPECS[chain].dustSats)
+      .map(({ feeAtoms }) => buildAndSignHtlcLockTx({
+        chain, network, utxos: [{ ...coin, valueSats: value }], htlcContract, amountSats: value - feeAtoms, senderSecretKey: secretKey, feeSats: feeAtoms,
+      }));
+    if (waitingTxid && !txs.some(({ txid }) => txid === waitingTxid)) return null;
+    const { acceptedTxid } = await sender.offerLadder({ key, chain, txs, tipHeight, stepUpBlocks });
+    if (acceptedTxid) return acceptedTxid;
+  }
+  return null;
 }

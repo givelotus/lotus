@@ -30,7 +30,7 @@ import {
 } from './cross-chain-swap.js';
 import {
   SWAP_LEDGER_STORAGE_KEY,
-  firstLockInput,
+  lockCoinsOf,
   isV2Parcel,
   listLegacySwaps,
   readAllSwapEntries,
@@ -40,8 +40,8 @@ import {
   writeRawMap,
 } from './swap-parcel.js';
 import { swapPair } from './open-swaps.js';
-import { BLOCKS_PER_DAY, CONTESTED_STEP_BLOCKS } from './swap-policy.js';
-import { isClaimSpend } from './swap-sender.js';
+import { CONTESTED_STEP_BLOCKS, refundStepBlocks } from './swap-policy.js';
+import { findLockSpend, isClaimSpend } from './swap-sender.js';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 /** The lock script of Vase until 2.8: SDK script without `OP_SIZE 32 OP_EQUALVERIFY`. */
@@ -204,14 +204,14 @@ export async function syncLegacySwaps({
 
     /** The own lock is on no chain after its refund time: see `takeBackLostLock`. True once it can never be mined. */
     const takeBack = async ({ readSpend, tipHeight }) => {
-      const coin = firstLockInput(swap.lockInputs);
-      if (!coin) return false;
-      const spend = await readSpend(coin);
+      const lockCoins = lockCoinsOf(swap.lockInputs);
+      if (lockCoins.length === 0) return false;
+      const { spend, free: coins } = await findLockSpend(lockCoins, readSpend);
       if (spend.spent && spend.lockVout !== null) return false;
       if (spend.confirmed) return meetsHtlcConfirmationDepth(lockChain, spend.confirmations, { finalized: Boolean(spend.finalized) });
       const { secretKey, address } = resolveLegacySigningKey(seed, lockChain, swapId, walletNetwork, swap.senderPubkeyHex);
       const txid = await takeBackLostLock({
-        key: legacyStepKey(swapId, 'takeBack'), chain: lockChain, network: walletNetwork, lockTxid, coin, amountAtoms: swap.amountAtoms,
+        key: legacyStepKey(swapId, 'takeBack'), chain: lockChain, network: walletNetwork, lockTxid, coins, amountAtoms: swap.amountAtoms,
         waitingTxid: spend.spendTxid, secretKey, address, getWallet, sender, tipHeight, stepUpBlocks: CONTESTED_STEP_BLOCKS,
       });
       if (txid) refunded.push({ swapId, chain: lockChain, txid, role, legacy: true });
@@ -301,7 +301,7 @@ export async function syncLegacySwaps({
                     chain: 'lotus',
                     txs,
                     tipHeight: tip.height,
-                    stepUpBlocks: role === 'responder' ? CONTESTED_STEP_BLOCKS : BLOCKS_PER_DAY.lotus,
+                    stepUpBlocks: refundStepBlocks('lotus', role === 'responder'),
                     mayBurnToken: true,
                   });
                   if (offered.acceptedTxid) {
@@ -402,7 +402,7 @@ export async function syncLegacySwaps({
                   chain: lockChain,
                   txs,
                   tipHeight: lockCheck.tipHeight,
-                  stepUpBlocks: role === 'responder' ? CONTESTED_STEP_BLOCKS : (BLOCKS_PER_DAY[lockChain] ?? 144),
+                  stepUpBlocks: refundStepBlocks(lockChain, role === 'responder'),
                   mayBurnToken: true,
                 });
                 if (offered.acceptedTxid) {

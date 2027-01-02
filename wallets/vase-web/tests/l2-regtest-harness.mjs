@@ -591,6 +591,11 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
 
       // ---- BLOCKCYPHER (Dogecoin) ----
       if (adapterKind === 'blockcypher') {
+        // Like the real one (checked on 2027-01-02): 20 outputs of a transaction, or up to 2,000 when asked.
+        const outputPage = (outputs, limitName) => {
+          const from = Number(u.searchParams.get('outstart') ?? 0);
+          return { vout_sz: outputs.length, outputs: outputs.slice(from, from + Math.min(2000, Number(u.searchParams.get(limitName) ?? 20))) };
+        };
         if (path === '/' || path === '') {
           return json({ height: effectiveHeight, time: new Date(snap.headers[effectiveHeight].time * 1000).toISOString() });
         }
@@ -609,10 +614,10 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
               block_height: confirmed ? blockHeight : -1,
               confirmations,
               inputs: (tx.vin ?? []).map((v) => ({ prev_hash: v.txid, output_index: v.vout, script_type: v.coinbase ? 'empty' : 'pay-to-pubkey-hash' })),
-              outputs: (tx.vout ?? []).map((o) => {
+              ...outputPage((tx.vout ?? []).map((o) => {
                 const sp = snap.spends.get(`${tx.txid}:${o.n}`);
                 return { value: Math.round(Number(o.value) * coinsPerUnit), script: String(o.scriptPubKey?.hex ?? '').toLowerCase(), spent_by: sp ? sp.spendTxid : undefined };
-              }),
+              }), 'txlimit'),
             }));
           return json({ txs });
         }
@@ -635,10 +640,10 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
             confirmations: e.confirmations,
             hex: e.rawHex,
             inputs: (e.tx.vin ?? []).map((v) => ({ prev_hash: v.txid, output_index: v.vout, script_type: v.coinbase ? 'empty' : 'pay-to-pubkey-hash' })),
-            outputs: (e.tx.vout ?? []).map((o) => {
+            ...outputPage((e.tx.vout ?? []).map((o) => {
               const sp = snap.spends.get(`${e.tx.txid}:${o.n}`);
               return { value: Math.round(Number(o.value) * coinsPerUnit), script: String(o.scriptPubKey?.hex ?? '').toLowerCase(), spent_by: sp ? sp.spendTxid : undefined };
-            }),
+            }), 'limit'),
           });
         }
         if (path === '/txs/push' && req.method === 'POST') {

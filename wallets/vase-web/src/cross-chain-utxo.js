@@ -60,7 +60,7 @@ import { CoreProto } from '@givelotus/chronik-client';
 import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoints } from './foreign-endpoints.js';
 import { isTooManyRequests, sharedServerPace } from './server-pace.js';
 import { BLOCKS_PER_DAY } from './swap-policy.js';
-import { hadTransaction } from './swap-sender.js';
+import { hadTransaction, isTransientOrQuorumError } from './swap-sender.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -1483,6 +1483,9 @@ export async function watchLotusHtlcSpend({
   // No txid hint, or one that is not on the chain (any more): scan spent records preferring one that reveals the expected preimage
   // (confirmed over unconfirmed) so a spent dust output cannot hide the real claim spend.
   const spentRecords = records.filter((rec) => Boolean(spendTxidOf(rec)));
+  // Without a txid nobody knows which of several coins is the lock: it is over only when all of them are spent.
+  const depthOf = (spendTxid, isConfirmed) =>
+    (spentRecords.length === records.length ? readSpendDepth(spendTxid, isConfirmed) : { confirmations: 0, finalized: false });
   if (spentRecords.length === 0) {
     return { spent: false, confirmed: false, spendTxid: null, preimageHex: null, spendTxRead: false };
   }
@@ -1498,6 +1501,7 @@ export async function watchLotusHtlcSpend({
         const res = {
           spent: true,
           confirmed: Boolean(confirmedId),
+          ...(await depthOf(spendTxid, Boolean(confirmedId))),
           spendTxid,
           preimageHex,
           spendTxRead: true,
@@ -1530,6 +1534,7 @@ export async function watchLotusHtlcSpend({
     return {
       spent: true,
       confirmed: Boolean(confirmedId),
+      ...(await depthOf(spendTxid, Boolean(confirmedId))),
       spendTxid,
       preimageHex: null,
       spendTxRead: allReadable,
@@ -2327,11 +2332,16 @@ export function createForeignChainClient({
     }
 
     if (mode === 'blockcypher') {
-      const res = await request(`/txs/${cleanTxid}?includeHex=true`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      const tx = await readResponseJson(res);
+      // BlockCypher gives 20 outputs of a transaction when it is not asked for more, and the rest in pages.
+      const readPage = async (from) => readResponseJson(await request(
+        `/txs/${cleanTxid}?includeHex=true&limit=2000${from ? `&outstart=${from}` : ''}`,
+        { method: 'GET', headers: { Accept: 'application/json' } },
+      ));
+      const tx = await readPage(0);
+      for (let size = -1; tx?.outputs && tx.outputs.length > size && tx.outputs.length < Number(tx.vout_sz ?? 0); ) {
+        size = tx.outputs.length;
+        tx.outputs.push(...((await readPage(size))?.outputs ?? []));
+      }
       const bh = Number(tx?.block_height ?? -1);
       const confirmations = Math.max(0, Number(tx?.confirmations ?? 0));
       return {
@@ -2532,7 +2542,7 @@ export function createForeignChainClient({
     } else if (mode === 'blockcypher') {
       let before = '';
       for (let guard = 0; guard < 100; guard += 1) {
-        const data = await get(`/addrs/${path}/full?limit=50${before ? `&before=${before}` : ''}`);
+        const data = await get(`/addrs/${path}/full?limit=50&txlimit=2000${before ? `&before=${before}` : ''}`);
         const txs = Array.isArray(data?.txs) ? data.txs : [];
         if (txs.length === 0) break;
         add(txs);
@@ -3420,7 +3430,8 @@ export function createQuorumForeignChainClient({
     if (firstOk) return firstOk.value;
     const reasons = settled.map((s) => s.reason);
     const isHad = reasons.some(hadTransaction);
-    const refuse = (err) => Object.assign(err, { hadTransaction: isHad });
+    const isPartial = reasons.some(isTransientOrQuorumError); // who was silent can still take it
+    const refuse = (err) => Object.assign(err, { hadTransaction: isHad, isPartial });
     const alreadyKnown = reasons.find((r) => /already in block|already in mempool|already-in-mempool|already-known|already known/i.test(String(r?.message ?? r)));
     if (alreadyKnown) throw refuse(alreadyKnown);
     const nodeRefusal = reasons.find((r) => Number(r?.status ?? 0) >= 400 && Number(r?.status ?? 0) < 500 && Number(r?.status) !== 408 && !isTooManyRequests(r?.status));
