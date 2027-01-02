@@ -102,7 +102,7 @@ import {
   signRefundLadder,
   takeBackLostLock,
 } from './swap-parcel.js';
-import { createSwapSender, hadTransaction, isTransientOrQuorumError, sendTx, sendingKey } from './swap-sender.js';
+import { TOO_LATE, assertInTime, createSwapSender, hadTransaction, isTransientOrQuorumError, sendTx, sendingKey, showUntilMs } from './swap-sender.js';
 import {
   EARLIER_LOCK_RE,
   legacyStepKey,
@@ -540,9 +540,10 @@ function createChainAdapter({ chain, getLotusChronik, makeForeignClient, lotusHt
         }
         return inspectLotusHtlcLock({ chronik, root, expectedAmountAtoms, txid, vout });
       },
-      async broadcastTx(rawTxHex) {
+      async broadcastTx(rawTxHex, { beforeSend } = {}) {
         const chronik = await getLotusChronik();
         if (!chronik) throw Object.assign(new Error('No Lotus Chronik server is available.'), { hadTransaction: false });
+        beforeSend?.();
         const res = await sendTx(() => chronik.broadcastTx(hexToBytes(rawTxHex)));
         return { txid: res?.txid ?? '' };
       },
@@ -605,6 +606,9 @@ async function findTheirLockClaim({ theirTerms, walletNetwork, getLotusChronik, 
  *   4. Enough time before `effectiveTB = min(TB, lotusCoinSafeUntil)` measured
  *      by the WORSE clock for the user: `max(chainB_MTP, nowUnix)`.
  *      `cutoffSeconds` is that time: another one only for swaps of before the update, which had their own.
+ * The answer is good until `sendUntilMs` of this computer's clock: whoever sends the claim looks at it again, because the
+ * computer can sleep in between. `mayBeOut`: nobody knows whether a server has the secret. Then only the refund time of
+ * the other side counts.
  * With a public secret nothing of this counts: `unsureCoins` are all coins that can be their lock, see
  * `findClaimableCoins`, or null when it is sure which one it is.
  */
@@ -618,6 +622,7 @@ export async function evaluateInitiatorRevealGate({
   lotusHtlcHandler = null,
   hintOutpoint = null,
   ignoreGateBecauseSecretPublic = false,
+  mayBeOut = false,
   cutoffSeconds: cutoff = UNCONFIRMED_SWAP_POLICY.secretRevealCutoffSeconds,
   now = Date.now,
 }) {
@@ -637,7 +642,8 @@ export async function evaluateInitiatorRevealGate({
   const findCoins = (client, address) => findClaimableCoins(client, {
     address, expectedAmountSats: amountAtoms, expectedHashLockHex: hashLockHex, named: [hintOutpoint, parcel.theirLockOutpoint],
   });
-  const nowUnix = Math.floor(now() / 1000);
+  const askedAtMs = now();
+  const nowUnix = Math.floor(askedAtMs / 1000);
 
   const isGoodLotus = (utxo, tip) => {
     if (Number(utxo.blocksUntilSpendable ?? 0) > 0) return false;
@@ -670,13 +676,15 @@ export async function evaluateInitiatorRevealGate({
       isGood: isGoodLotus,
     };
     const inspectLock = lotusHtlcHandler?.inspectLock?.bind(lotusHtlcHandler) ?? ((args) => inspectLotusHtlcLock({ chronik, ...args }));
-    const inspected = await inspectLock(ignoreGateBecauseSecretPublic ? { ...query, isGood: () => true } : query);
-    const found = ignoreGateBecauseSecretPublic ? await findCoins(lotusLockClient({ chronik, root: compiled.root, inspectLock })) : { coins: [inspected?.utxo], isSure: true };
+    const isOut = ignoreGateBecauseSecretPublic || mayBeOut;
+    const inspected = await inspectLock(isOut ? { ...query, isGood: () => true } : query);
+    const found = isOut ? await findCoins(lotusLockClient({ chronik, root: compiled.root, inspectLock })) : { coins: [inspected?.utxo], isSure: true };
     const [utxo] = found.coins;
     if (!utxo) {
       return { ok: false, reason: `Counterparty Lotus lock of ${formatChainAtoms('lotus', amountAtoms)} was not found unspent.` };
     }
-    if (!ignoreGateBecauseSecretPublic) {
+    let sendUntilMs = ignoreGateBecauseSecretPublic ? Infinity : showUntilMs({ refundUnix: refundTimeUnix, medianTimePast: inspected.medianTimePast, askedAtMs });
+    if (!isOut) {
       if (Number(utxo.blocksUntilSpendable ?? 0) > 0) {
         return { ok: false, reason: `Counterparty Lotus coin is immature (${utxo.blocksUntilSpendable} blocks left).` };
       }
@@ -688,13 +696,12 @@ export async function evaluateInitiatorRevealGate({
         return { ok: false, reason: 'Counterparty Lotus coin expires before the swap refund deadline.' };
       }
       const effectiveTB = coinSafe !== null ? Math.min(refundTimeUnix, coinSafe) : refundTimeUnix;
-      const worseClock = Math.max(Number(inspected.medianTimePast ?? 0), nowUnix);
-      if (effectiveTB - worseClock < cutoff) {
-        return { ok: false, reason: 'Too close to counterparty refund deadline to safely reveal the secret.' };
-      }
+      sendUntilMs = showUntilMs({ refundUnix: effectiveTB, cutoffSeconds: cutoff, medianTimePast: inspected.medianTimePast, askedAtMs });
     }
+    if (now() > sendUntilMs) return { ok: false, reason: TOO_LATE };
     return {
       ok: true,
+      sendUntilMs,
       chain: 'lotus',
       claimKey,
       compiled,
@@ -718,14 +725,18 @@ export async function evaluateInitiatorRevealGate({
     isEarlierScript: Boolean(theirTerms.isEarlierScript),
   });
 
-  if (ignoreGateBecauseSecretPublic) {
+  if (ignoreGateBecauseSecretPublic || mayBeOut) {
     try {
       const { coins, isSure } = await findCoins(client, htlc.address);
       if (coins.length > 0) {
         const tip = await withAnyServer(client).getTipInfo().catch(() => null); // without the height the fee waits, and the claim does not
         const withTokens = await Promise.all(coins.map((coin) => client.withToken(coin)));
+        const sendUntilMs = ignoreGateBecauseSecretPublic
+          ? Infinity
+          : showUntilMs({ refundUnix: refundTimeUnix, medianTimePast: tip?.minMedianTimePast ?? tip?.medianTimePast, askedAtMs });
+        if (now() > sendUntilMs) return { ok: false, reason: TOO_LATE };
         return {
-          ok: true, chain: theirTerms.chain, claimKey, htlc, utxo: withTokens[0], unsureCoins: isSure ? null : withTokens,
+          ok: true, sendUntilMs, chain: theirTerms.chain, claimKey, htlc, utxo: withTokens[0], unsureCoins: isSure ? null : withTokens,
           tipHeight: tip?.height ?? null, agreedHeight: tip?.agreedHeight, medianTimePast: tip?.medianTimePast ?? 0,
         };
       }
@@ -780,13 +791,12 @@ export async function evaluateInitiatorRevealGate({
   if (!meetsHtlcConfirmationDepth(theirTerms.chain, Number(utxo.confirmations ?? 0))) {
     return { ok: false, reason: `Counterparty ${theirTerms.chain} lock has ${utxo.confirmations ?? 0} confirmations (waiting for required depth).` };
   }
-  const worseClock = Math.max(Number(lockCheck.medianTimePast ?? 0), nowUnix);
-  if (refundTimeUnix - worseClock < cutoff) {
-    return { ok: false, reason: 'Too close to counterparty refund deadline to safely reveal the secret.' };
-  }
+  const sendUntilMs = showUntilMs({ refundUnix: refundTimeUnix, cutoffSeconds: cutoff, medianTimePast: lockCheck.medianTimePast, askedAtMs });
+  if (now() > sendUntilMs) return { ok: false, reason: TOO_LATE };
 
   return {
     ok: true,
+    sendUntilMs,
     chain: theirTerms.chain,
     claimKey,
     htlc,
@@ -840,7 +850,7 @@ async function signSaveAndOfferV2Claim({
   if (gate.unsureCoins && preimageHex) {
     const ladders = gate.unsureCoins.map((coin) => ({ coin, txs: sign(coin).txs }));
     const offered = !broadcast ? null : await sender.offerEveryClaim({
-      key: `${parcel.hashLockHex}:claim`, chain: theirTerms.chain, ladders, tipHeight: gate.tipHeight, agreedHeight: gate.agreedHeight,
+      key: `${parcel.hashLockHex}:claim`, chain: theirTerms.chain, ladders, tipHeight: gate.tipHeight, agreedHeight: gate.agreedHeight, sendUntilMs: gate.sendUntilMs,
     });
     return { parcel, offered, txid: offered?.acceptedTxid ?? ladders[0].txs[0]?.txid };
   }
@@ -886,6 +896,7 @@ async function signSaveAndOfferV2Claim({
     };
     // Before it is sent: the tab can close while a server has the secret and no answer came yet.
     const steps = feeSteps({ storage });
+    assertInTime(gate.sendUntilMs, now); // or it is noted that the secret may be out, and nothing was sent
     steps.set(sendingKey(parcel.hashLockHex), { sentAtMs: now() });
     offered = await sender.offerLadder({
       key: `${parcel.hashLockHex}:claim`,
@@ -895,6 +906,7 @@ async function signSaveAndOfferV2Claim({
       agreedHeight: gate.agreedHeight ?? null,
       stepUpBlocks: CONTESTED_STEP_BLOCKS,
       mayBurnToken: true,
+      sendUntilMs: gate.sendUntilMs,
     }).catch((err) => {
       noteLeft(err);
       steps.delete(sendingKey(parcel.hashLockHex));
@@ -2158,8 +2170,9 @@ export async function handleCrossChainRpcRequest(
       if (!preimageHex && legacy?.role === 'initiator') {
         const derived = deriveSwapSecret(seed, legacy.swapId);
         if (derived.hashLockHex === hashLockHex) preimageHex = derived.preimageHex;
-        isSecretOut = Boolean(legacy.claimMayBeOut || legacy.pendingClaimTxid);
+        isSecretOut = Boolean(legacy.claimTxid || legacy.pendingClaimTxid);
       }
+      const mayBeOut = !isSecretOut && Boolean(legacy?.claimMayBeOut);
       if (!preimageHex || !verifyHtlcPreimage(preimageHex, hashLockHex)) {
         throw new WalletConnectError('invalid_request', 'Valid 32-byte preimage matching hashLockHex is required.');
       }
@@ -2186,6 +2199,7 @@ export async function handleCrossChainRpcRequest(
           lotusHtlcHandler,
           hintOutpoint: hintTxid ? { txid: hintTxid, vout: hintVout ?? 0 } : null,
           ignoreGateBecauseSecretPublic: isSecretOut,
+          mayBeOut,
           cutoffSeconds: legacyClaimCutoffSeconds(legacy, cp),
           now,
         });
@@ -2210,7 +2224,7 @@ export async function handleCrossChainRpcRequest(
         broadcast: shouldBroadcast,
       });
 
-      const { utxo, unsureCoins, htlc, compiled, status, tipHeight } = await readGate();
+      const { utxo, unsureCoins, htlc, compiled, status, tipHeight, sendUntilMs } = await readGate();
       const ladders = (unsureCoins ?? [utxo]).map((coin) => ({ coin, txs: signClaimLadder({
         chain: cp.chain,
         network: walletNetwork,
@@ -2230,7 +2244,13 @@ export async function handleCrossChainRpcRequest(
         const claimKeyName = legacy
           ? noteLegacyClaim(askedId, { ...cp, amountAtoms: cp.amountAtoms.toString(), ...(unsureCoins ? {} : { txid: utxo.txid, vout: utxo.vout }), ...(cpRaw?.isEarlierScript ? { isEarlierScript: true } : {}) }, storage)
           : hashLockHex;
-        const offered = await sender.offerEveryClaim({ key: legacyStepKey(askedId, 'claim', claimKeyName), chain: cp.chain, ladders, isSure: !unsureCoins, tipHeight, agreedHeight: null });
+        const offered = await sender
+          .offerEveryClaim({ key: legacyStepKey(askedId, 'claim', claimKeyName), chain: cp.chain, ladders, isSure: !unsureCoins, tipHeight, agreedHeight: null, sendUntilMs })
+          .catch((err) => {
+            // Nothing left the computer: the secret is none that may be out.
+            if (legacy && !isSecretOut && !mayBeOut && !hadTransaction(err)) persistLegacyPatch(askedId, { claimMayBeOut: false }, storage);
+            throw err;
+          });
         txid = offered.acceptedTxid ?? txid;
         broadcasted = Boolean(offered.acceptedTxid);
         if (legacy && broadcasted) persistLegacyPatch(askedId, { pendingClaimTxid: txid }, storage);

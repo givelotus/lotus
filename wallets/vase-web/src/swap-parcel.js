@@ -315,7 +315,7 @@ export function mergeParcelPair(local, incoming) {
   const a = stripSecretFields(local);
   const b = stripSecretFields(incoming);
   // First-written facts stay fixed (lockTxid, lockInputs, lockTxHex, terms).
-  // Additive facts (theirTerms, theirLockOutpoint, claimTxs, refundTxs, actualLockTxid) are joined monotonically.
+  // Additive facts (theirTerms, claimTxs, refundTxs) are joined monotonically.
   const dedupeTxs = (first = [], second = []) => {
     const byTxid = new Map();
     for (const tx of [...(Array.isArray(first) ? first : []), ...(Array.isArray(second) ? second : [])]) {
@@ -337,8 +337,9 @@ export function mergeParcelPair(local, incoming) {
     lockVout: a.lockVout ?? b.lockVout ?? 0,
     lockTxHex: a.lockTxHex ?? b.lockTxHex,
     lockInputs: (Array.isArray(a.lockInputs) && a.lockInputs.length > 0) ? a.lockInputs : (b.lockInputs ?? []),
-    actualLockTxid: a.actualLockTxid ?? b.actualLockTxid ?? null,
-    actualLockVout: a.actualLockVout ?? b.actualLockVout ?? null,
+    // The newest look at the chain: a reorg can change the id of the lock again, also back to the first one.
+    actualLockTxid: b.actualLockTxid ?? a.actualLockTxid ?? null,
+    actualLockVout: (b.actualLockTxid ? b.actualLockVout : a.actualLockVout) ?? null,
     theirTerms: a.theirTerms ?? b.theirTerms ?? null,
     theirRefundUnix: a.theirRefundUnix ?? b.theirRefundUnix ?? null,
     theirAmountAtoms: a.theirAmountAtoms ?? b.theirAmountAtoms ?? null,

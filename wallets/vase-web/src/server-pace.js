@@ -31,10 +31,16 @@ export function createServerPace({ now = Date.now, wait = (ms) => new Promise((d
     return servers.get(server);
   };
 
-  /** `isFresh`: for what the user is doing right now, such as choosing the coins of a lock. */
-  return async function pacedFetch(server, url, init, fetchImpl, { isFresh = false } = {}) {
+  /**
+   * `isFresh`: for what the user is doing right now, such as choosing the coins of a lock. `beforeSend` runs after the
+   * wait in the line, at the moment in which the question leaves, and can stop it.
+   */
+  return async function pacedFetch(server, url, init, fetchImpl, { isFresh = false, beforeSend } = {}) {
     const plan = FREE_PLANS[server];
-    if (!plan) return fetchImpl(url, init);
+    if (!plan) {
+      beforeSend?.();
+      return fetchImpl(url, init);
+    }
     const state = stateOf(fetchImpl, server);
     for (const [key, { at }] of state.answers) if (now() - at >= MAX_AGE_MS) state.answers.delete(key);
     const key = `${init?.method ?? 'GET'} ${url} ${init?.body ?? ''}`;
@@ -51,6 +57,7 @@ export function createServerPace({ now = Date.now, wait = (ms) => new Promise((d
     state.line = new Promise((done) => { leave = done; });
     await turn;
     void wait(plan.gapMs).then(leave);
+    beforeSend?.();
     const res = await fetchImpl(url, init);
     if (!res) return res;
     if (isTooManyRequests(res.status)) {

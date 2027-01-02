@@ -1897,9 +1897,10 @@ export function createForeignChainClient({
   }
   const mode = adapter ?? detectAdapterForUrl(baseUrl, info.defaultAdapter);
 
-  async function request(path, init = {}) {
+  async function request(path, { beforeSend, ...init } = {}) {
     const url = `${baseUrl}${path}`;
-    const res = await (pace ? pace(mode, url, init, fetchImpl, { isFresh }) : fetchImpl(url, init));
+    if (!pace) beforeSend?.();
+    const res = await (pace ? pace(mode, url, init, fetchImpl, { isFresh, beforeSend }) : fetchImpl(url, init));
     if (!res || !res.ok) {
       let detail = 'no response';
       if (res) {
@@ -2179,8 +2180,9 @@ export function createForeignChainClient({
   /**
    * `mayBurnToken`: for a claim or refund of a lock. Whoever sends coins to a lock can put a token in the same output,
    * and Chronik sends no transaction that burns a token, unless it is told to. A lock of the user keeps that check.
+   * `beforeSend` runs at the moment in which the transaction leaves, and can stop it.
    */
-  async function broadcastTx(rawTxHex, { mayBurnToken = false } = {}) {
+  async function broadcastTx(rawTxHex, { mayBurnToken = false, beforeSend } = {}) {
     if (typeof rawTxHex !== 'string' || !/^[0-9a-fA-F]+$/.test(rawTxHex) || rawTxHex.length % 2 !== 0) {
       throw new TypeError('rawTxHex must be an even-length hex string.');
     }
@@ -2188,6 +2190,7 @@ export function createForeignChainClient({
     if (mode === 'esplora') {
       const res = await request('/tx', {
         method: 'POST',
+        beforeSend,
         headers: { 'Content-Type': 'text/plain' },
         body: rawTxHex,
       });
@@ -2203,6 +2206,7 @@ export function createForeignChainClient({
       }).finish();
       const resp = await requestProto('/broadcast-tx', (b) => CoreProto.BroadcastTxResponse.decode(b), {
         method: 'POST',
+        beforeSend,
         headers: { 'Content-Type': 'application/x-protobuf' },
         body,
       });
@@ -2213,6 +2217,7 @@ export function createForeignChainClient({
     if (mode === 'haskoin') {
       const res = await request('/transactions', {
         method: 'POST',
+        beforeSend,
         headers: { 'Content-Type': 'text/plain', Accept: 'application/json' },
         body: rawTxHex,
       });
@@ -2224,6 +2229,7 @@ export function createForeignChainClient({
     if (mode === 'blockchair') {
       const res = await request('/push/transaction', {
         method: 'POST',
+        beforeSend,
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ data: rawTxHex }),
       });
@@ -2235,6 +2241,7 @@ export function createForeignChainClient({
     if (mode === 'blockcypher') {
       const res = await request('/txs/push', {
         method: 'POST',
+        beforeSend,
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ tx: rawTxHex }),
       });
@@ -2246,6 +2253,7 @@ export function createForeignChainClient({
     if (mode === 'blockbook') {
       const res = await request('/api/v2/sendtx/', {
         method: 'POST',
+        beforeSend,
         headers: { 'Content-Type': 'text/plain', Accept: 'application/json' },
         body: rawTxHex,
       });

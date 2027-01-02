@@ -28,6 +28,7 @@
 //   blocks is over as well: a server that lies about the height must not make the user pay half of the coin.
 // - A step that one server refused while another one was silent may be good: the silent one can take it a moment later.
 //   Then the fee goes up by one step a minute (`isPartial`), and not through all steps at once.
+// - While the secret may still be one, the clock is read again right before each claim leaves (`showUntilMs`).
 // - Once the secret is out nothing holds the claims back: one server that answers is enough to send and to raise them.
 // - Never reads "claimed" from another party's transaction: only a spend whose
 //   txid matches one of Vase's own signed CLAIM transactions counts as claimed.
@@ -90,6 +91,22 @@ export function isTransientOrQuorumError(err) {
  * secret in it, so the answer is yes, unless `sendTx` knows better.
  */
 export const hadTransaction = (err) => err?.hadTransaction ?? true;
+
+export const TOO_LATE = 'Too close to counterparty refund deadline to safely reveal the secret.';
+
+/**
+ * Until when a claim may show a secret that nobody has seen yet, in milliseconds of this computer's clock. A computer that
+ * sleeps or a phone that freezes the page can lie between the questions to the servers and the claim, so the clock is
+ * read again right before each transaction leaves. `askedAtMs`: the clock from before the first question. The time that
+ * passes from there counts for the clock of the chain (`medianTimePast`) too: this computer's clock can be wrong.
+ */
+export const showUntilMs = ({ refundUnix, cutoffSeconds = 0, medianTimePast = 0, askedAtMs }) =>
+  askedAtMs + (Number(refundUnix) - cutoffSeconds - Math.max(Number(medianTimePast), Math.floor(askedAtMs / 1000))) * 1000;
+
+/** What `broadcastTx` runs at the very moment in which a transaction leaves: too late is an error of which no server heard. */
+export const assertInTime = (untilMs, now = Date.now) => {
+  if (now() > untilMs) throw Object.assign(new Error(TOO_LATE), { hadTransaction: false });
+};
 
 /** Runs `send`. When it fails, `hadTransaction` is false if the computer had no network before and after it. */
 export async function sendTx(send) {
@@ -161,7 +178,7 @@ export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
  *   - `inspectLock({ address, root, expectedAmountAtoms, txid, vout })`: `{ found }`
  *   - `watchOutpointSpend({ txid, vout, address, root, expectedAmountAtoms, expectedHashLockHex })`:
  *       `{ spent, confirmed, confirmations, finalized?, spendTxid, preimageHex, spendTxRead, spendLocktime }`
- *   - `broadcastTx(rawTxHex, { mayBurnToken? })`: `{ txid }`
+ *   - `broadcastTx(rawTxHex, { mayBurnToken?, beforeSend? })`: `{ txid }`; `beforeSend` throws when it is too late
  */
 export function createSwapSender({
   getAdapter,
@@ -184,8 +201,9 @@ export function createSwapSender({
    * Offer a signed fee ladder (`txs` ordered lowest fee to highest) to `chain`.
    * Stops at the first step the node accepts or already has. Goes one step up when the step that waits was not mined
    * for `stepUpBlocks` blocks. Never goes up on transient/quorum failure. `agreedHeight`: see `getTipInfo`.
+   * `sendUntilMs`: see `showUntilMs`.
    */
-  async function offerLadder({ key, chain, txs, tipHeight, agreedHeight = tipHeight, stepUpBlocks, mayBurnToken = true }) {
+  async function offerLadder({ key, chain, txs, tipHeight, agreedHeight = tipHeight, stepUpBlocks, mayBurnToken = true, sendUntilMs = Infinity }) {
     if (!Array.isArray(txs) || txs.length === 0) {
       return { offered: false, acceptedTxid: null, stepIndex: -1 };
     }
@@ -218,7 +236,9 @@ export function createSwapSender({
         if (steps.get(silentKey)) steps.delete(silentKey);
       };
       try {
-        await adapter.broadcastTx(candidate.rawTxHex, { mayBurnToken });
+        const beforeSend = () => assertInTime(sendUntilMs, now);
+        beforeSend();
+        await adapter.broadcastTx(candidate.rawTxHex, { mayBurnToken, beforeSend });
         isTaken();
         return { offered: true, acceptedTxid: candidate.txid, stepIndex: i };
       } catch (err) {
@@ -343,7 +363,7 @@ export function createSwapSender({
           if (Number.isInteger(inputSpend.lockVout)) {
             result.ownLockVout = inputSpend.lockVout;
           }
-          if (result.ownLockTxid !== parcel.lockTxid && typeof onLockTxidChanged === 'function') {
+          if (result.ownLockTxid !== (parcel.actualLockTxid || parcel.lockTxid) && typeof onLockTxidChanged === 'function') {
             const refreshed = await onLockTxidChanged(parcel, result.ownLockTxid, result.ownLockVout);
             if (refreshed && typeof refreshed === 'object') {
               parcel = refreshed;
@@ -459,8 +479,7 @@ export function createSwapSender({
     // (3b) Offer signed CLAIM transactions (if present) from lowest step up, when the secret is out.
     if (Array.isArray(parcel.claimTxs) && parcel.claimTxs.length > 0) {
       const theirAdapter = await getAdapter(parcel.theirChain);
-      const isBeforeTheirRefund = (unix) => unix < (parcel.theirRefundUnix ?? 0);
-      const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs || steps.get(sendingKey(hash))) && isBeforeTheirRefund(now() / 1000);
+      const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs || steps.get(sendingKey(hash))) && now() / 1000 < (parcel.theirRefundUnix ?? 0);
       if (!result.secretIsOut && !mayBeOut) {
         result.claimIsHeld = true;
       } else if (result.theirLockIsGone) {
@@ -468,11 +487,15 @@ export function createSwapSender({
         if (own) result.claimOffered = { offered: false, acceptedTxid: own.txid, confirmed: true };
       } else {
         try {
+          const askedAtMs = now();
           const theirTip = await theirAdapter.getTipInfo({ anyServer: true }).catch((err) => {
             report(err); // without the height the fee waits, and the claim does not
             return null;
           });
-          if (mayBeOut && !isBeforeTheirRefund(theirTip?.minMedianTimePast ?? theirTip?.medianTimePast ?? 0)) {
+          const sendUntilMs = mayBeOut
+            ? showUntilMs({ refundUnix: parcel.theirRefundUnix, medianTimePast: theirTip?.minMedianTimePast ?? theirTip?.medianTimePast, askedAtMs })
+            : Infinity;
+          if (now() > sendUntilMs) {
             result.claimIsHeld = true;
           } else {
             result.claimOffered = await offerLadder({
@@ -483,6 +506,7 @@ export function createSwapSender({
               agreedHeight: theirTip?.agreedHeight,
               stepUpBlocks: CONTESTED_STEP_BLOCKS,
               mayBurnToken: true,
+              sendUntilMs,
             });
             if (result.claimOffered.acceptedTxid) result.secretIsOut = true;
           }

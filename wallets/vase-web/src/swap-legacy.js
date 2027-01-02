@@ -43,7 +43,7 @@ import {
 } from './swap-parcel.js';
 import { swapPair } from './open-swaps.js';
 import { CONTESTED_STEP_BLOCKS, refundStepBlocks } from './swap-policy.js';
-import { findLockSpend, isClaimSpend } from './swap-sender.js';
+import { findLockSpend, isClaimSpend, showUntilMs } from './swap-sender.js';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 /** The lock script of Vase until 2.8: SDK script without `OP_SIZE 32 OP_EQUALVERIFY`. */
@@ -445,7 +445,9 @@ export async function syncLegacySwaps({
     // refund time or when the chain shows it: after that time a secret that nobody has seen must stay one.
     const isSurelyOut = Boolean(publicPreimageHex || swap.pendingClaimTxid || swap.claimTxid);
     const claimSecret = publicPreimageHex || (isSurelyOut || swap.claimMayBeOut ? initiatorDerivedSecret : null);
-    const isHeld = (cp, spend) => !isSurelyOut && !spend.preimageHex && now() / 1000 >= Number(cp.refundTimeUnix);
+    const claimUntilMs = (cp, spend, { askedAtMs, tip }) => (isSurelyOut || spend.preimageHex
+      ? Infinity
+      : showUntilMs({ refundUnix: cp.refundTimeUnix, medianTimePast: tip?.minMedianTimePast ?? tip?.medianTimePast, askedAtMs }));
 
     if (counterparties.length > 0 && claimSecret) {
       if (publicPreimageHex && !swap.publicPreimageHex) {
@@ -462,6 +464,7 @@ export async function syncLegacySwaps({
         const cpTxid = cp.txid ?? cpParsed.txid ?? null;
         const cpVout = cp.vout ?? cpParsed.vout ?? 0;
         const cpEarlier = Boolean(cp.isEarlierScript);
+        const askedAtMs = now();
         const findCoins = (client, address) => findClaimableCoins(client, {
           address, expectedAmountSats: cp.amountAtoms, expectedHashLockHex: hashLockHex, named: [{ txid: cpTxid, vout: cpVout }],
         });
@@ -495,7 +498,7 @@ export async function syncLegacySwaps({
               }
             } else {
               allCounterpartiesDeep = false;
-              if (isHeld(cp, spend)) continue;
+              if (now() > claimUntilMs(cp, spend, { askedAtMs })) continue;
               if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
               const { coins, isSure } = await findCoins(lotusLockClient({ chronik, root: compiled.root }));
               if (coins.length > 0) {
@@ -513,7 +516,9 @@ export async function syncLegacySwaps({
                   secretKey: key.secretKey,
                   destinationRoot,
                 }).txs }));
-                const offered = await sender.offerEveryClaim({ key: legacyStepKey(swapId, 'claim', cpKey), chain: 'lotus', ladders, isSure, tipHeight: tip.height });
+                const sendUntilMs = claimUntilMs(cp, spend, { askedAtMs, tip });
+                if (now() > sendUntilMs) continue;
+                const offered = await sender.offerEveryClaim({ key: legacyStepKey(swapId, 'claim', cpKey), chain: 'lotus', ladders, isSure, tipHeight: tip.height, sendUntilMs });
                 if (offered.acceptedTxid) {
                   claimed.push({ swapId, chain: 'lotus', txid: offered.acceptedTxid, role, legacy: true });
                 }
@@ -549,7 +554,7 @@ export async function syncLegacySwaps({
               }
             } else {
               allCounterpartiesDeep = false;
-              if (isHeld(cp, spend)) continue;
+              if (now() > claimUntilMs(cp, spend, { askedAtMs })) continue;
               if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
               const { coins, isSure } = await findCoins(client, htlc.address);
               if (coins.length > 0) {
@@ -566,8 +571,10 @@ export async function syncLegacySwaps({
                 }).txs })));
                 // The secret is public: one server that answers is enough. Without the height the fee waits, and the claim does not.
                 const tip = await (client.anyServer ?? client).getTipInfo().catch(() => null);
+                const sendUntilMs = claimUntilMs(cp, spend, { askedAtMs, tip });
+                if (now() > sendUntilMs) continue;
                 const offered = await sender.offerEveryClaim({
-                  key: legacyStepKey(swapId, 'claim', cpKey), chain: cpChain, ladders, isSure, tipHeight: tip?.height ?? null, agreedHeight: tip?.agreedHeight,
+                  key: legacyStepKey(swapId, 'claim', cpKey), chain: cpChain, ladders, isSure, tipHeight: tip?.height ?? null, agreedHeight: tip?.agreedHeight, sendUntilMs,
                 });
                 if (offered.acceptedTxid) {
                   claimed.push({ swapId, chain: cpChain, txid: offered.acceptedTxid, role, legacy: true });
