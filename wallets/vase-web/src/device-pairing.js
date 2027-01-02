@@ -56,6 +56,7 @@ import {
 } from './notes.js';
 import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
 import { listAllSwaps, mergeSwapRecords } from './cross-chain-swap.js';
+import { theirLocks } from './swap-locks.js';
 import { isV2Parcel } from './swap-parcel.js';
 import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
@@ -688,10 +689,11 @@ function sanitizePendingSwapRecords(records) {
   return clean;
 }
 
-const swapHasMoney = (swap) =>
-  (isV2Parcel(swap) && !swap.settledAtMs) ||
-  (swap.state === 'claimed' && swap.ownLockLeft === true) ||
-  /_locked$|^counterparty_claimed$/.test(String(swap.state ?? ''));
+/** A claimed swap has money while the own lock is still there, or when the other side has more than one lock. */
+const isClaimedInPart = (swap) => Boolean(swap.state === 'claimed' && (swap.ownLockLeft || swap.claimDeepAtMs || theirLocks(swap).length > 1));
+const swapHasMoney = (swap) => (isV2Parcel(swap)
+  ? !swap.settledAtMs
+  : !swap.legacySettledDeep && (isClaimedInPart(swap) || /_locked$|^counterparty_claimed$/.test(String(swap.state ?? ''))));
 const jsonSize = (records) => textEncoder.encode(JSON.stringify(records)).byteLength;
 
 /**

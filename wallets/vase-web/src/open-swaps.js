@@ -1,6 +1,7 @@
 // Plain-English notices and helpers for open cross-chain swaps.
 import { computeSwapDeadlines } from '@givelotus/browser-connect/wallet';
 import { isSwapOpen } from './cross-chain-swap.js';
+import { openLocks, theirLocks } from './swap-locks.js';
 import { isSecretHere, isV2Parcel } from './swap-parcel.js';
 import { UNCONFIRMED_SWAP_POLICY } from './swap-policy.js';
 
@@ -10,7 +11,7 @@ export function swapPair(swap) {
   if (isV2Parcel(swap)) {
     return [swap.ownChain, swap.theirChain].filter(Boolean).sort().join('|');
   }
-  const pair = [swap.lockChain ?? swap.foreignChain, swap.counterparty?.chain ?? ''];
+  const pair = [swap.lockChain ?? swap.foreignChain, ...theirLocks(swap).map(({ cp }) => cp.chain)];
   return [...new Set(pair.filter(Boolean))].sort().join('|');
 }
 
@@ -25,8 +26,11 @@ export const claimsUntil = (s) =>
 /** The payment whose coins the lock spends is on no chain and in no mempool any more, and without it there is no lock. */
 const isLockCoinGone = (s, nowUnix) => Boolean(s.lockCoinGone?.isGone) && !(isV2Parcel(s) ? isClaiming(s, nowUnix) : isLegacyClaiming(s));
 
+/** The other side took every lock back that could pay the user. */
+const isTakenBack = (s) => Boolean(s.counterpartyRefundTxid) && openLocks(s).length === 0;
+
 /** The other side has the coins of the user and took its own back too: nothing is left to claim or to take back. */
-const isLost = (s) => Boolean(s.counterpartyRefundTxid && s.counterpartyClaimTxid && !s.moreLocks);
+const isLost = (s) => isTakenBack(s) && Boolean(s.counterpartyClaimTxid);
 
 /** The other side has the coins of the user, and this Vase does not know the lock with the coins for the user. */
 const isTaken = (s) =>
@@ -40,9 +44,11 @@ const neverLocked = (s, nowUnix) => isV2Parcel(s)
 /** When the user of a swap from before the update can take their own coins back. */
 const legacyRefundUnix = (s) => (s.role === 'responder' ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
 
+const ownRefundUnix = (s) => (isV2Parcel(s) ? s.ownRefundUnix : legacyRefundUnix(s));
+
 /** The secret of a swap from before the update is out, and the other side did not take its coins back: Vase claims. */
 const isLegacyClaiming = (s) =>
-  !s.counterpartyRefundTxid && !isTaken(s) && Boolean(s.state === 'counterparty_claimed' || s.pendingClaimTxid || s.claimMayBeOut || s.publicPreimageHex);
+  !isTakenBack(s) && !isTaken(s) && Boolean(s.state === 'counterparty_claimed' || s.pendingClaimTxid || s.claimMayBeOut || s.publicPreimageHex);
 
 const legacyNeedsVaseNow = (s, nowUnix) => !isTaken(s) && (isLegacyClaiming(s) || Boolean(s.pendingRefundTxid) || legacyRefundUnix(s) <= nowUnix);
 
@@ -65,7 +71,7 @@ function legacyClaimCloses(s) {
 const isClaiming = (s, nowUnix) => Boolean(s.secretShownAtMs || (s.secretLeftAtMs && nowUnix < s.theirRefundUnix));
 
 /** The user has the coins of the other side, deep in the chain, and the other side did not take its own yet. */
-const isPaid = (s, nowUnix) => Boolean(isV2Parcel(s) && s.claimDeepAtMs && nowUnix < s.ownRefundUnix);
+const isPaid = (s, nowUnix) => Boolean(s.claimDeepAtMs && nowUnix < ownRefundUnix(s));
 
 /** Whether Vase needs to stay open right now (a signed claim is in flight, a refund is due, or a legacy responder swap is active). */
 export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
@@ -97,7 +103,7 @@ function takenNotice(taken, nowUnix) {
 
 const paidNotice = (paid) =>
   `You have the coins of ${paid.length === 1 ? 'your swap' : `${paid.length} swaps`}. The other side has not taken yours yet, and until ${
-    formatUtc(Math.min(...paid.map((s) => s.ownRefundUnix)))} there is nothing to do. If they are still there then, open Vase and it takes them back too.`;
+    formatUtc(Math.min(...paid.map(ownRefundUnix)))} there is nothing to do. If they are still there then, open Vase and it takes them back too.`;
 
 const stayOpen = (locked, lockMinutes) =>
   `${locked ? 'Unlock Vase now and keep' : 'Keep'} it open until this notice is gone.${
@@ -115,10 +121,10 @@ function legacyNotice(swaps, { locked, lockMinutes, nowUnix }) {
   const bySite = swaps.filter((s) => s.role !== 'responder' && !s.counterparty && !isLegacyClaiming(s) && s.state !== 'claimed' && legacyRefundUnix(s) > nowUnix);
   const closes = bySite.map(legacyClaimCloses).filter((t) => t === null || t > nowUnix);
   const ends = swaps
-    .filter((s) => !s.counterpartyRefundTxid && (s.role === 'responder' || isLegacyClaiming(s)))
+    .filter((s) => !isTakenBack(s) && (s.role === 'responder' || isLegacyClaiming(s)))
     .flatMap((s) => [
-      s.role === 'responder' ? s.initiatorRefundUnix : s.counterparty?.refundTimeUnix,
-      ...Object.values(s.moreLocks ?? {}).map((lock) => lock?.refundTimeUnix),
+      ...(s.role === 'responder' && !s.counterpartyRefundTxid ? [s.initiatorRefundUnix] : []),
+      ...openLocks(s).filter(({ key }) => key !== 'primary' || s.role !== 'responder').map(({ cp }) => cp.refundTimeUnix),
     ])
     .filter((t) => Number.isSafeInteger(t));
   const inTime = ends.filter((t) => t > nowUnix);
@@ -159,7 +165,7 @@ export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = D
     gone.length > 0 ? goneNotice(gone.length) : '',
     paid.length > 0 ? paidNotice(paid) : '',
     parcelNotice(parcels, { locked, lockMinutes, now, nowUnix, storage }),
-    legacyNotice(open.filter((s) => !isV2Parcel(s) && !isTaken(s)), { locked, lockMinutes, nowUnix }),
+    legacyNotice(open.filter((s) => !isV2Parcel(s) && !isTaken(s) && !paid.includes(s)), { locked, lockMinutes, nowUnix }),
   ].filter(Boolean).join(' ');
 }
 

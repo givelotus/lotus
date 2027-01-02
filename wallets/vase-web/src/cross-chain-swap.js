@@ -41,8 +41,9 @@ import {
   mergeParcelPair,
   readAllSwapEntries,
   stripSecretFields,
+  writeSwapEntries,
 } from './swap-parcel.js';
-import { notifyWalletStateDirty } from './state-sync-bus.js';
+import { mergeLegacyPair } from './swap-locks.js';
 
 export { SWAP_LEDGER_STORAGE_KEY };
 export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
@@ -199,10 +200,6 @@ export function assertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix
   return true;
 }
 
-/** The states of a pre-update record that has, or had, a lock. */
-const STATES_WITH_COINS = /_locked$|^(counterparty_)?claimed$|^refunded$/;
-const hasCoins = (swap) => Boolean(swap && (swap.lockTxid || swap.lockId) && STATES_WITH_COINS.test(swap.state));
-
 /** Whether a stored swap entry (v2 parcel or legacy record) still has open coins to watch. */
 export function isSwapOpen(swap) {
   if (!swap || typeof swap !== 'object') return false;
@@ -258,10 +255,7 @@ export function removePendingSwap(idOrHash, { storage = defaultStorage() } = {})
   }
   if (!keyToRemove) return false;
   delete entries[keyToRemove];
-  const plain = {};
-  for (const [k, v] of Object.entries(entries)) plain[k] = v;
-  storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
-  notifyWalletStateDirty();
+  writeSwapEntries(storage, entries);
   return true;
 }
 
@@ -293,10 +287,7 @@ export function savePendingSwap(record, { storage = defaultStorage() } = {}) {
   };
   if (storage) {
     entries[clean.swapId] = next;
-    const plain = {};
-    for (const [k, v] of Object.entries(entries)) plain[k] = v;
-    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
-    notifyWalletStateDirty();
+    writeSwapEntries(storage, entries);
   }
   return next;
 }
@@ -315,10 +306,7 @@ export function updateSwapState(swapId, state, patch = {}, { storage = defaultSt
   };
   if (storage) {
     entries[swapId] = next;
-    const plain = {};
-    for (const [k, v] of Object.entries(entries)) plain[k] = v;
-    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
-    notifyWalletStateDirty();
+    writeSwapEntries(storage, entries);
   }
   return next;
 }
@@ -346,44 +334,21 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
       imported += 1;
       continue;
     }
-    // Pre-update legacy record merge (monotonic: never overwrite a locked swap with an older copy).
     if (typeof raw.swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(raw.swapId)) continue;
     if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
     const local = entries[raw.swapId];
     if (isV2Parcel(local)) continue;
     const clean = stripSecretFields(raw);
-    const localTs = Number(local?.updatedAtMs ?? 0);
-    const incomingTs = Number(clean.updatedAtMs ?? 0);
-    let next;
-    if (local && incomingTs < localTs) {
-      next = {
-        ...clean,
-        ...local,
-        counterparty: local.counterparty ?? clean.counterparty,
-        moreLocks: local.moreLocks || clean.moreLocks ? { ...(clean.moreLocks ?? {}), ...(local.moreLocks ?? {}) } : undefined,
-      };
-    } else {
-      next = {
-        ...(local ?? {}),
-        ...clean,
-        counterparty: clean.counterparty ?? local?.counterparty,
-        lockTxid: clean.lockTxid ?? local?.lockTxid,
-        // A copy from before the lock never makes Vase forget the lock, whatever clock it was made with.
-        state: hasCoins(local) && !STATES_WITH_COINS.test(clean.state) ? local.state : clean.state,
-        createdAtMs: local?.createdAtMs ?? (Number(clean.createdAtMs) || Date.now()),
-        updatedAtMs: Math.max(localTs, incomingTs) || Date.now(),
-      };
-    }
+    const next = local
+      ? mergeLegacyPair(local, clean)
+      : { ...clean, createdAtMs: Number(clean.createdAtMs) || Date.now(), updatedAtMs: Number(clean.updatedAtMs) || Date.now() };
     if (local && JSON.stringify(local) === JSON.stringify(next)) continue;
     entries[raw.swapId] = next;
     imported += 1;
   }
 
   if (imported > 0) {
-    const plain = {};
-    for (const [k, v] of Object.entries(entries)) plain[k] = v;
-    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(plain));
-    notifyWalletStateDirty();
+    writeSwapEntries(storage, entries);
   }
   return imported;
 }

@@ -800,6 +800,18 @@ test('A3a: the copy of the wallet always has a claimed swap whose own lock nobod
   assert.deepEqual(copy.pendingSwaps, [swap], 'A3a copy: another device of the user does not know the lock, and cannot take the coins back');
 });
 
+test('A3b: the copy of the wallet always has a claimed swap with another lock of the other side', () => {
+  const checkpoint = 'ab'.repeat(32);
+  const txNotes = Array.from({ length: 1_000 }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 }));
+  const lock = (txid) => ({ chain: 'bitcoin', txid: txid.repeat(32), vout: 0, amountAtoms: '200000' });
+  const swap = { swapId: 'swap_1', foreignChain: 'bitcoin', state: 'claimed', createdAtMs: 1, lockTxid: 'cd'.repeat(32), counterparty: lock('01'), moreLocks: { second: lock('02') } };
+  const copyOf = (record) => parseVaseStateBundleBytes(buildVaseStateBundleBytes({ checkpoint, pendingSwaps: [record], txNotes }), checkpoint).pendingSwaps;
+  assert.deepEqual(copyOf(swap), [swap], 'A3b copy: another device of the user does not know the lock, and cannot claim it');
+  const { moreLocks: _more, ...paid } = { ...swap, claimDeepAtMs: 5 };
+  assert.deepEqual(copyOf(paid), [paid], 'A3a copy: nobody took the own lock yet, and another device cannot take it back');
+  assert.deepEqual(copyOf({ ...swap, legacySettledDeep: true }), [], 'a finished swap does not take the place of a note');
+});
+
 test('the copy of the wallet always has the swaps with locked money, and then the newest notes', () => {
   const checkpoint = 'ab'.repeat(32);
   const coins = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${i.toString(16).padStart(64, '0')}:0`, '5000']));

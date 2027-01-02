@@ -30,6 +30,7 @@ import {
   computeFixedForeignFeeSteps,
   computeFixedLotusFeeSteps,
 } from './swap-policy.js';
+import { mergeLegacyPair } from './swap-locks.js';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
@@ -267,9 +268,38 @@ export function isV2Parcel(record) {
   return Boolean(record && typeof record === 'object' && record.v === 2 && HEX_32_RE.test(String(record.hashLockHex ?? '')));
 }
 
+/** The swaps from before the update whose last change a full browser refused. Vase works with them while it is open. */
+const unsavedSwaps = new WeakMap();
+
 /** Read raw ledger entries (both v2 parcels and legacy pre-update records) safely without prototype pollution. */
 export function readAllSwapEntries({ storage = defaultStorage() } = {}) {
-  return readRawMap(storage, SWAP_LEDGER_STORAGE_KEY);
+  const entries = readRawMap(storage, SWAP_LEDGER_STORAGE_KEY);
+  for (const [swapId, unsaved] of unsavedSwaps.get(storage) ?? []) {
+    if (entries[swapId]) entries[swapId] = mergeLegacyPair(entries[swapId], unsaved); // another window can have saved it since
+  }
+  return entries;
+}
+
+export function writeSwapEntries(storage, entries) {
+  writeRawMap(storage, SWAP_LEDGER_STORAGE_KEY, entries);
+  unsavedSwaps.delete(storage);
+  notifyWalletStateDirty();
+}
+
+/** Writes a change to a swap from before the update down. A full browser never stops its claim or refund. */
+export function persistLegacyPatch(swapId, patch, storage = defaultStorage()) {
+  const entries = readAllSwapEntries({ storage });
+  const saved = entries[swapId];
+  if (!saved || isV2Parcel(saved)) return;
+  if (Object.entries(patch).every(([key, value]) => JSON.stringify(value) === JSON.stringify(saved[key]))) return;
+  entries[swapId] = { ...saved, ...patch, updatedAtMs: Date.now() };
+  try {
+    writeSwapEntries(storage, entries);
+  } catch (err) {
+    console.error('[vase] could not save the progress of a swap:', err);
+    unsavedSwaps.set(storage, new Map(unsavedSwaps.get(storage)).set(swapId, entries[swapId]));
+    notifyWalletStateDirty();
+  }
 }
 
 /** List all v2 parcels stored on this device. */

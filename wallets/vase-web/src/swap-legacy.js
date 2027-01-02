@@ -8,7 +8,7 @@
 //      block-height CLTV locktime (< 500_000_000), or missing `lockTxid` (looked
 //      up once by address).
 //   2. Pre-redesign Vase 2.8.x initiator records (`role: 'initiator'`), including
-//      `claimed` with `ownLockLeft: true`, `refunded` after a reorg, and `moreLocks`.
+//      `claimed` while the own lock is still there, `refunded` after a reorg, and `moreLocks` (`swap-locks.js`).
 //   3. Pre-redesign Vase 2.8.x RESPONDER records (`role: 'responder'`,
 //      `responder_locked` / `counterparty_claimed`): watches our responder lock
 //      for a spend revealing the secret S, then automatically claims the
@@ -31,20 +31,19 @@ import {
   deriveSwapSecret,
 } from './cross-chain-swap.js';
 import {
-  SWAP_LEDGER_STORAGE_KEY,
   lockCoinsOf,
   isV2Parcel,
   listLegacySwaps,
+  persistLegacyPatch,
   readAllSwapEntries,
   signClaimLadder,
   signRefundLadder,
   takeBackLostLock,
-  writeRawMap,
 } from './swap-parcel.js';
+import { isClaimOut, theirLocks, withLock } from './swap-locks.js';
 import { swapPair } from './open-swaps.js';
 import { CONTESTED_STEP_BLOCKS, refundStepBlocks } from './swap-policy.js';
 import { findLockSpend, isClaimSpend, showUntilMs } from './swap-sender.js';
-import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 /** The lock script of Vase until 2.8: SDK script without `OP_SIZE 32 OP_EQUALVERIFY`. */
 export const EARLIER_LOCK_RE =
@@ -103,31 +102,6 @@ function parseOutpoint(lockId) {
   return m ? { txid: m[1].toLowerCase(), vout: m[2] !== undefined ? Number(m[2]) : null } : { txid: null, vout: null };
 }
 
-function collectLegacyCounterparties(swap) {
-  const out = [];
-  if (swap.counterparty && typeof swap.counterparty === 'object') {
-    out.push({ key: 'primary', cp: swap.counterparty });
-  }
-  if (swap.moreLocks && typeof swap.moreLocks === 'object') {
-    for (const [k, cp] of Object.entries(swap.moreLocks)) {
-      if (cp && typeof cp === 'object') out.push({ key: k, cp });
-    }
-  }
-  return out;
-}
-
-export function persistLegacyPatch(swapId, patch, storage = undefined) {
-  try {
-    const entries = readAllSwapEntries({ storage });
-    if (!entries[swapId] || isV2Parcel(entries[swapId])) return;
-    entries[swapId] = { ...entries[swapId], ...patch, updatedAtMs: Date.now() };
-    writeRawMap(storage ?? globalThis.localStorage, SWAP_LEDGER_STORAGE_KEY, entries);
-    notifyWalletStateDirty();
-  } catch {
-    // Full browser storage must never stop a legacy claim or refund!
-  }
-}
-
 /**
  * The coin of a lock that the record names. A transaction that waits takes its coin out of every list of unspent coins,
  * and its fee has to go up all the same. A lock holds exactly the amount of the swap.
@@ -146,14 +120,11 @@ export const legacyStepKey = (swapId, kind, lockKey = '') => `legacy:${swapId}:$
 
 /**
  * The user who started this swap claims `cp` now: keep that lock, and that the secret may be out, before it is sent.
- * Returns the key of the lock in the record: 'primary', or its own when the record names another lock already.
+ * Returns the key of the lock in the record, see `theirLocks`.
  */
 export function noteLegacyClaim(swapId, cp, storage) {
-  const saved = readAllSwapEntries({ storage })[swapId]?.counterparty;
-  const outpointOf = (lock) => (lock?.txid ? `${lock.txid}:${lock.vout ?? 0}` : lock?.lockId);
-  const key = !saved || [undefined, outpointOf(cp)].includes(outpointOf(saved)) ? 'primary' : outpointOf(cp);
-  const moreLocks = { ...readAllSwapEntries({ storage })[swapId]?.moreLocks, [key]: cp };
-  persistLegacyPatch(swapId, { claimMayBeOut: true, ...(key === 'primary' ? { counterparty: cp } : { moreLocks }) }, storage);
+  const { key, swap } = withLock(readAllSwapEntries({ storage })[swapId] ?? {}, cp);
+  persistLegacyPatch(swapId, { claimMayBeOut: true, counterparty: swap.counterparty, moreLocks: swap.moreLocks }, storage);
   return key;
 }
 
@@ -209,12 +180,24 @@ export async function syncLegacySwaps({
     let isOwnSpendRead = false;
     let publicPreimageHex = swap.publicPreimageHex ?? null;
     let counterpartyClaimTxid = swap.counterpartyClaimTxid ?? null;
-    /** Keeps which coin is claimed: while the claim waits no list of unspent coins has it. */
-    const keepOutpoint = (cpKey, cp, { txid, vout }) => {
-      if (cp.txid === txid && cp.vout === vout) return;
-      const named = { ...cp, txid, vout };
-      persistLegacyPatch(swapId, cpKey === 'primary' ? { counterparty: named } : { moreLocks: { ...readAllSwapEntries({ storage })[swapId]?.moreLocks, [cpKey]: named } }, storage);
+    /** Writes down which coin this lock of the other side is, or what became of it. */
+    const noteLock = (key, facts) => {
+      const { counterparty, moreLocks } = readAllSwapEntries({ storage })[swapId] ?? swap;
+      persistLegacyPatch(swapId, key === 'primary'
+        ? { counterparty: { ...counterparty, ...facts } }
+        : { moreLocks: { ...moreLocks, [key]: { ...moreLocks?.[key], ...facts } } }, storage);
     };
+    const noteTakenBack = (key, counterpartyRefundTxid) =>
+      (key === 'primary' ? persistLegacyPatch(swapId, { counterpartyRefundTxid }, storage) : noteLock(key, { counterpartyRefundTxid }));
+    /** While a claim waits no list of unspent coins has its coin. */
+    const keepOutpoint = (key, { txid, vout }) => noteLock(key, { txid, vout });
+    /** Two locks on one address can lead to the same coin: one look claims it once. */
+    const claimedCoins = new Set();
+    const notClaimedYet = (chain, coins) => coins.filter(({ txid, vout }) => {
+      const coin = `${chain}:${txid}:${vout}`;
+      return !claimedCoins.has(coin) && claimedCoins.add(coin);
+    });
+    let isClaimDeep = false;
 
     /** The own lock is on no chain after its refund time: see `takeBackLostLock`. True once it can never be mined. */
     const takeBack = async ({ readSpend, listUnspent, tipHeight }) => {
@@ -442,7 +425,7 @@ export async function syncLegacySwaps({
     //         secret is public on chain or saved) and legacy initiator records
     //         whose claim was already started or whose secret is public.
     // ---------------------------------------------------------------------
-    const counterparties = collectLegacyCounterparties(swap);
+    const counterparties = theirLocks(swap);
     let allCounterpartiesDeep;
     const initiatorDerivedSecret =
       role === 'initiator' && hashLockHex
@@ -457,7 +440,7 @@ export async function syncLegacySwaps({
         : null;
     // A server took the claim: the secret is out. Without its answer it may be out, and that counts only until their
     // refund time or when the chain shows it: after that time a secret that nobody has seen must stay one.
-    const isSurelyOut = Boolean(publicPreimageHex || swap.pendingClaimTxid || swap.claimTxid);
+    const isSurelyOut = Boolean(publicPreimageHex || isClaimOut(swap));
     const claimSecret = publicPreimageHex || (isSurelyOut || swap.claimMayBeOut ? initiatorDerivedSecret : null);
     const claimUntilMs = (cp, spend, { askedAtMs, tip }) => (isSurelyOut || spend.preimageHex
       ? Infinity
@@ -506,19 +489,21 @@ export async function syncLegacySwaps({
                 finalized: Boolean(spend.finalized),
               });
               if (!deep) allCounterpartiesDeep = false;
+              else if (isClaimSpend(spend)) isClaimDeep = true;
               if (isClaimSpend(spend) && cpKey === 'primary') {
                 persistLegacyPatch(swapId, { state: 'claimed', claimTxid: spend.spendTxid, pendingClaimTxid: null }, storage);
-              } else if (spend.spendTxRead !== false && cpKey === 'primary') {
-                persistLegacyPatch(swapId, { counterpartyRefundTxid: spend.spendTxid }, storage);
+              } else if (spend.spendTxRead !== false && !isClaimSpend(spend)) {
+                noteTakenBack(cpKey, spend.spendTxid);
               }
             } else {
               allCounterpartiesDeep = false;
               if (now() > claimUntilMs(cp, spend, { askedAtMs })) continue;
-              if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
-              const { coins, isSure } = await findCoins(lotusLockClient({ chronik, root: compiled.root }));
+              if ((cpKey === 'primary' ? swap : cp).counterpartyRefundTxid) noteTakenBack(cpKey, null); // a reorg
+              const { coins: found, isSure } = await findCoins(lotusLockClient({ chronik, root: compiled.root }));
+              if (isSure) keepOutpoint(cpKey, found[0]);
+              const coins = notClaimedYet(cpChain, found);
               if (coins.length > 0) {
                 const tip = await readLotusTipInfo(chronik);
-                if (isSure) keepOutpoint(cpKey, cp, coins[0]);
                 const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, cp.recipientPubkeyHex);
                 const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork);
                 const ladders = coins.map((coin) => ({ coin, txs: signClaimLadder({
@@ -562,18 +547,20 @@ export async function syncLegacySwaps({
             if (spend.spent && spend.confirmed) {
               const deep = meetsHtlcConfirmationDepth(cpChain, Number(spend.confirmations ?? 0));
               if (!deep) allCounterpartiesDeep = false;
+              else if (isClaimSpend(spend)) isClaimDeep = true;
               if (isClaimSpend(spend) && cpKey === 'primary') {
                 persistLegacyPatch(swapId, { state: 'claimed', claimTxid: spend.spendTxid, pendingClaimTxid: null }, storage);
-              } else if (spend.spendTxRead !== false && cpKey === 'primary') {
-                persistLegacyPatch(swapId, { counterpartyRefundTxid: spend.spendTxid }, storage);
+              } else if (spend.spendTxRead !== false && !isClaimSpend(spend)) {
+                noteTakenBack(cpKey, spend.spendTxid);
               }
             } else {
               allCounterpartiesDeep = false;
               if (now() > claimUntilMs(cp, spend, { askedAtMs })) continue;
-              if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
-              const { coins, isSure } = await findCoins(client, htlc.address);
+              if ((cpKey === 'primary' ? swap : cp).counterpartyRefundTxid) noteTakenBack(cpKey, null); // a reorg
+              const { coins: found, isSure } = await findCoins(client, htlc.address);
+              if (isSure) keepOutpoint(cpKey, found[0]);
+              const coins = notClaimedYet(cpChain, found);
               if (coins.length > 0) {
-                if (isSure) keepOutpoint(cpKey, cp, coins[0]);
                 const key = resolveLegacySigningKey(seed, cpChain, swapId, walletNetwork, cp.recipientPubkeyHex);
                 const ladders = await Promise.all(coins.map(async (coin) => ({ coin, txs: signClaimLadder({
                   chain: cpChain,
@@ -608,6 +595,9 @@ export async function syncLegacySwaps({
       allCounterpartiesDeep = !publicPreimageHex || swap.state === 'claimed' || Boolean(swap.claimTxid);
     }
 
+    // The user has the other coins, and nothing is left to do but to take the own ones back if nobody comes for them.
+    const claimDeepAtMs = allCounterpartiesDeep && isClaimDeep && !counterpartyClaimTxid ? (swap.claimDeepAtMs ?? now()) : null;
+    if (claimDeepAtMs !== (swap.claimDeepAtMs ?? null)) persistLegacyPatch(swapId, { claimDeepAtMs }, storage);
     if (ownLockSpentDeep && isOwnSpendRead && allCounterpartiesDeep) {
       persistLegacyPatch(swapId, { legacySettledDeep: true }, storage);
     }

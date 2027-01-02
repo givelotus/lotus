@@ -95,6 +95,7 @@ import {
   loadActiveSecret,
   noteParcel,
   peekUnusedSecret,
+  persistLegacyPatch,
   prepareUnusedSecret,
   saveActiveSecret,
   saveParcel,
@@ -102,12 +103,12 @@ import {
   signRefundLadder,
   takeBackLostLock,
 } from './swap-parcel.js';
+import { isClaimOut, isSameLock, theirLocks } from './swap-locks.js';
 import { TOO_LATE, assertInTime, createSwapSender, hadTransaction, isTransientOrQuorumError, sendTx, sendingKey, showUntilMs } from './swap-sender.js';
 import {
   EARLIER_LOCK_RE,
   legacyStepKey,
   noteLegacyClaim,
-  persistLegacyPatch,
   resolveLegacySigningKey,
   syncLegacySwaps,
   withLegacyLockKeys,
@@ -2184,7 +2185,7 @@ export async function handleCrossChainRpcRequest(
       if (!preimageHex && legacy?.role === 'initiator') {
         const derived = deriveSwapSecret(seed, legacy.swapId);
         if (derived.hashLockHex === hashLockHex) preimageHex = derived.preimageHex;
-        isSecretOut = Boolean(legacy.claimTxid || legacy.pendingClaimTxid);
+        isSecretOut = isClaimOut(legacy);
       }
       const mayBeOut = !isSecretOut && Boolean(legacy?.claimMayBeOut);
       if (!preimageHex || !verifyHtlcPreimage(preimageHex, hashLockHex)) {
@@ -2495,11 +2496,14 @@ export async function handleCrossChainRpcRequest(
           expectedAmountAtoms = legacy.amountAtoms;
           lockTxid ??= legacy.lockTxid ?? null;
           if (!parsedLock.txid) lockVout = legacy.lockVout ?? 0;
-        } else if (legacy.counterparty && normalizeChainName(legacy.counterparty.chain) === chain) {
-          const cp = normalizeCounterpartyTerms(legacy.counterparty);
+        }
+        const theirs = isOwn ? [] : theirLocks(legacy).map((lock) => lock.cp).filter((cp) => normalizeChainName(cp.chain) === chain);
+        const asked = theirs.find((cp) => parsedLock.txid && isSameLock(cp, { ...cp, ...parsedLock })) ?? theirs[0];
+        if (asked) {
+          const cp = normalizeCounterpartyTerms(asked);
           expectedAmountAtoms = cp.amountAtoms;
           if (chain === 'lotus') root = compileLotusHtlcContract(cp).root;
-          else address = deriveHtlcContract({ ...cp, chain, network: walletNetwork, isEarlierScript: Boolean(legacy.counterparty.isEarlierScript) }).address;
+          else address = deriveHtlcContract({ ...cp, chain, network: walletNetwork, isEarlierScript: Boolean(asked.isEarlierScript) }).address;
           lockTxid ??= cp.txid ?? null;
           if (!parsedLock.txid) lockVout = cp.vout ?? 0;
         }
