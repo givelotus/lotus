@@ -160,7 +160,7 @@ output into `webui/` (`scripts/finalize-webui.mjs` moves Nuxt's inline boot scri
 file for the `script-src 'self'` CSP and adds the runtime-config markers the servers
 rewrite). Client routes are `/`, `/stats`, `/economics`, `/history`, `/blocks`,
 `/block/<height|id>`, `/transactions`, `/tx/<txid>`, `/output/<txid>/<n>`, `/tokens`,
-`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/nodes`, `/charts/<id>`, `/branches` and `/live`; both
+`/token/<id>`, `/address/<addr>`, `/watches`, `/status`, `/mining`, `/pool`, `/addresses`, `/nodes`, `/charts/<id>`, `/branches` and `/live`; both
 servers fall back to `index.html` for them, and old `#/...` links redirect. On `/stats` and `/economics` a new metric, range or date range changes only the query: [useAnalyticsPage](app/composables/useAnalyticsPage.ts) redraws the panels in place and the page's `keepScrollOnQuery` meta keeps the scroll position ([router.options.ts](app/router.options.ts)). The network overview (`/`) reads one `/blocks?page_size=100` page for its per-block block-time and transactions charts ([blockCharts](src/analytics.ts), drawn by the same chart renderer as `/stats`) and lists the first 12 of those blocks; each listed block's reward comes from its `/blocks/<id>` detail in the same snapshot. Its tiles use `/stats` and the last 24 hourly `/stats/history` buckets. Every chart's title links to its own page, `/charts/<id>` ([app/pages/charts/[id].vue](app/pages/charts/%5Bid%5D.vue), `chartDetail` in [src/analytics.ts](src/analytics.ts)), which shows a larger graph and all its values in an open table, newest first. The id is a metric's (`/charts/difficulty?range=30d`, with the same range parameters as `/stats`) or `block-time` or `block-transactions`, which cover the newest 100 blocks and reach further back with `?blocks=<count>`. Hashrate, difficulty and block interval are properties of blocks, so their charts read `/stats/history?interval=block` and put each point at a real block time ([Block series](../docs/lotus/explorer-api.md#block-series)); hour and day marks suit only counts per period, and a hashrate worked out inside one hour spikes when two blocks land seconds apart. Do not fold a chart's values under the chart: opening them there pushed the rest of the page around. `/live` is enabled
 when a server-configured upstream is present and can be disabled at runtime via
 `EXPLORER_LIVE_TRAFFIC=0` without rebuilding (returning `404` on `GET /api/v1/explorer/live-events`
@@ -184,6 +184,10 @@ node: the Go server reads `<POOL_ORIGIN>/pool/stats` (per network under `EXPLORE
 e.g. `MAINNET_POOL_ORIGIN=https://mainnet.lotus.net`), reuses a reading for 10 seconds and
 answers `GET /api/v1/explorer/pool` ([stats/pool.go](stats/pool.go)); without the setting the
 route answers `404`, and an unreachable pool `503`, which the page shows as Unavailable.
+`/addresses` lists the 100 addresses that hold the most, and who the last 100 blocks and all
+blocks paid, from `GET /api/v1/explorer/addresses/top` ([stats/addresses.go](stats/addresses.go),
+[how it is counted](stats/README.md#address-balances)). Keep it free of names and guesses about
+who owns an address; only the treasury has a label. Without statistics the route answers `404`.
 `/nodes` lists the nodes each network's seed knows with their full IP address, country and
 version, from `GET /api/v1/explorer/nodes` ([stats/nodes.go](stats/nodes.go)): the server asks the
 seed's node over RPC, at `<CHRONIK_ORIGIN>/rpc` on its private relay, with the login `explorer`
@@ -194,7 +198,7 @@ password the route answers `404` and the page says Unavailable. The server looks
 [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite) database (CC BY 4.0; the page
 must link to db-ip.com). It is kept here because the publisher deletes old months; to update it, replace
 it with a newer `dbip-country-lite-YYYY-MM.mmdb.gz`. Health
-and readiness never read the pool or the node list. The Node dev server does not serve the route. `npm test`
+and readiness never read the pool or the node list. The Node dev server does not serve these routes. `npm test`
 runs the Node suite (`tests/*.test.mjs`) and the vitest SPA suite (`tests/spa/`).
 
 Two Playwright checks drive the built pages and are not part of `npm test`; update them in the same change as any page they touch:

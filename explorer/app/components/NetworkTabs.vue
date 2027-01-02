@@ -8,6 +8,7 @@ const tabs = computed(() => [
   { to: '/', label: 'Overview' },
   { to: '/stats', label: 'Statistics' },
   ...(explorer.state.config.dailyStats ? [{ to: '/history', label: 'Daily history' }] : []),
+  { to: '/addresses', label: 'Addresses' },
   { to: '/pool', label: 'Pool' },
   { to: '/nodes', label: 'Nodes' },
 ]);

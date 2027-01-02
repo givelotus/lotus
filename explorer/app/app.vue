@@ -27,7 +27,7 @@ const section = computed(() => {
   return ['/charts/usd', '/charts/avu'].includes(path) ? '/economics' : '/';
 });
 const nav = computed(() => [
-  { to: '/', label: 'Network', match: ['/', '/stats', '/history'] },
+  { to: '/', label: 'Network', match: ['/', '/stats', '/history', '/addresses', '/pool', '/nodes'] },
   ...(config.value.liveTraffic ? [{ to: '/live', label: 'Live', match: ['/live'] }] : []),
   { to: '/economics', label: 'Economics', match: ['/economics'] },
   { to: '/blocks', label: 'Blocks', match: ['/blocks', '/block'] },
