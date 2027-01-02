@@ -167,6 +167,13 @@ const tradeSide = computed(() => {
 });
 
 const contractWalletChecks = computed(() => props.contractCall?.walletChecks ?? { total: 0, passed: 0, checks: [] });
+// The code was compared with an address on the network only for a contract that this call spends from.
+const contractGuarantee = computed(() => {
+  const { passed, total } = contractWalletChecks.value;
+  if (total > 0) return `✓ ${passed}/${total} wallet checks passed`;
+  const { contractRoot, branchRoots = [] } = props.contractCall ?? {};
+  return branchRoots.includes(contractRoot) ? '✓ Contract code matches its address' : '';
+});
 const contractProvenance = computed(() => props.contractCall?.provenance ?? null);
 const allowanceAllowedKindsText = computed(() => {
   if (!props.sessionAllowance || !Array.isArray(props.sessionAllowance.allowedKinds)) return '';
@@ -620,15 +627,9 @@ function submitApproval() {
         <span class="muted">Max fee</span>
         <span>{{ formatGroupedExactXpi(contractCall.maxFeeAtoms) }}</span>
       </div>
-      <div class="checkout-row checkout-row--total">
+      <div v-if="contractGuarantee" class="checkout-row checkout-row--total">
         <span class="muted">Contract guarantees</span>
-        <strong class="checkout-checks-badge">
-          {{
-            contractWalletChecks.total > 0
-              ? `✓ ${contractWalletChecks.passed}/${contractWalletChecks.total} wallet checks passed`
-              : '✓ Artifact source verified'
-          }}
-        </strong>
+        <strong class="checkout-checks-badge">{{ contractGuarantee }}</strong>
       </div>
       <details
         class="checkout-contract-details"

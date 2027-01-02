@@ -23,7 +23,6 @@ import { compileContract } from '../dist/generic.js';
 
 const key3 = schnorr.getPublicKey(unhex('00'.repeat(31) + '03'));
 const key4 = schnorr.getPublicKey(unhex('00'.repeat(31) + '04'));
-// Artifacts carry their source, and the runtime recompiles it, so the test compiles one.
 const source = `contract TwoKeys<a: PublicKey, b: PublicKey> {
   function spend0(signature: Signature) { require(checksig(signature, a)); }
   function spend1(signature: Signature) { require(checksig(signature, b)); } }`;

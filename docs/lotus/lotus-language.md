@@ -637,7 +637,7 @@ Compiled contracts emit JSON conforming to `lotus/contract-artifact/2` (`tools/l
 | `methods[]` | Ordered `args`, `invocation`, optional `mintAmountParam`, `scriptHex`, `leaf`, `proof`, `root`, UTF-8 `sourceMap` (with `expandedFrom` / `optimizedFrom`), and `staticResources` (`scriptBytes`, `opcodes`, `maxStackItems`, `helperExpansions`, `dynamicSignatureChecks`). |
 | `policy` | `{ branches: [root], paths: [[0]], root, treeRecipe }`. |
 | `compiler` | `{ name, version, edition, optimizerVersion }`. |
-| `source` | Exact source text + bindings (single-file) or linked program AST + bindings (package) so runtimes can recompile and verify every field (`verifyArtifactSource`) before planning a call. |
+| `source` | Exact source text + bindings (single-file) or linked program AST + bindings (package) so developers and CI can recompile and compare every field (`verifyArtifactSource`). Wallets and call runtimes do not need it. |
 | `semantics` | Optional `lotus/contract-semantics/1` provenance, assumption, invariant, and method `in`/`out` IR metadata emitted in Edition `"2026.3"`. Verified deterministically by `verifyArtifactSource`. |
 | `types` | Optional `Record<string, ArtifactTypeDescriptor>` layout table emitted in Edition `"2026.4"` for declared `struct`, `enum`, `SmallMap<K, V, MAX_N>`, and `MerkleMap<K, V>` types (omitted when unused so `"2026.2"` / `"2026.3"` artifacts stay byte-identical). Verified deterministically by `verifyArtifactSource`; see [Script and wallet ABI](script-abi.md#types-layout-table-in-lotuscontract-artifact2). |
 | `implements` | Optional array of verified interface conformance entries (`{ id, name, digest, methods, stateBindings? }`) emitted when a `contract` or `token` declares `implements`. Zero consensus impact; see §6.8 and [Script and wallet ABI](script-abi.md#interface-metadata-and-wallet-execution-rules). |
@@ -674,7 +674,7 @@ Package: `@givelotus/compiler` (`tools/lotus-compiler/`).
 
 `@givelotus/compiler/transaction-runtime` (and its Python peer `python/lotus_v2_transaction_runtime.py`) plans multi-input spend and mint transactions without performing RPC, signing, or VM execution:
 
-1. **`prepareTransactionCall(intent)`** verifies artifact provenance (recompiling `source`), validates canonical framing, proof roots, asset accounting (`MoneyRange` `0 .. 2^62`), stateful outputs (`flags` `4` native+state or `5` token+state with 32-byte `stateRoot`), and fee floors, returning a `TransactionPlan` with `signatureRequests` keyed by `inputIndex:witnessIndex:argumentName`.
+1. **`prepareTransactionCall(intent)`** recomputes the artifact's method leaves and policy root from its scripts, validates canonical framing, proof roots, asset accounting (`MoneyRange` `0 .. 2^62`), stateful outputs (`flags` `4` native+state or `5` token+state with 32-byte `stateRoot`), and fee floors, returning a `TransactionPlan` with `signatureRequests` keyed by `inputIndex:witnessIndex:argumentName`.
 2. **Signing modes:** Each `Signature` argument specifies `null`/`"FULL"` (mode `00`, 64B), `"OWN_INPUT_ALL_OUTPUTS"` (mode `01`, 65B, spend-only), `"OWN_INPUT_ONE_OUTPUT"` (mode `02`, 65B, spend-only), or `"ABSTAIN"` (an empty slot, no signature request, for $k$-of-$n$ counting; `checksig` reads it as `false`).
 3. **Fee calculation & change:** Enforces the relay fee, the token-output burn (`2 * DUST_LIMIT`), and the `cu-share` (default) or `consensus` rules using `FeeParameters`. Passing `intent.change = { output, index? }` sizes change automatically and drops sub-dust change into fees.
 4. **`finalizeTransactionCall(plan, signatures)`** attaches 64-byte BIP-340 signatures (appending mode bytes for `01`/`02`) and emits final serialized transaction bytes, `txid`, and `txhash`.
@@ -733,7 +733,7 @@ See [`tools/lotus-compiler/examples/gallery/vault-dbc.lotus`](../../tools/lotus-
 
 The standard covenant lifecycle across Lotus SDKs follows five deterministic steps:
 
-1. **Compile or load** the `lotus/contract-artifact/2` JSON and verify source provenance (`verifyArtifactSource` / `assertContractArtifact`).
+1. **Compile or load** the `lotus/contract-artifact/2` JSON and check that its scripts give its root (`assertContractArtifact`). To check that a file you did not build matches its source, run `verifyArtifactSource`.
 2. **Prepare** the spend or mint call (`prepareContractCall` for single-input calls, or `prepareTransactionCall` with `contractSpendIntent` / `contractMintIntent` for fee-planned multi-input transactions).
 3. **Run `walletChecks` locally** in the SDK VM before signing—rejecting any transaction that violates `wallet invariant`, `wallet in`, or `wallet out` clauses.
 4. **Sign** each BIP-340 Schnorr `SignatureRequest.digest` with the appropriate key.
@@ -1053,7 +1053,7 @@ contract Sale<seller: BranchRoot, price_num: Int, price_den: Int> {
 - **Inputs are parameters.** A view reads its parameters and the constructor values, nothing else. Pass what the wallet knows (the coin's value, its decoded state, the height or time the spend will lock to, a signed oracle message) as parameters. A view whose script would read the transaction, a coin, a signature, a lock or the clock is rejected (`E0427`); there is no network access.
 - **No consensus effect.** A view has no leaf and is in no branch. Adding, changing or removing one leaves every method script, the root and the address unchanged. `view` is recognised only as `view NAME (` among a contract's members, so the change needs no new edition and other uses of the word are unaffected.
 - **Interface file.** Each view is published in the artifact's `views` array with its parameters, result type and script ([Script and wallet ABI](script-abi.md#views-in-lotuscontract-artifact2)).
-- **Running one.** `runView(artifact, name, args)` from `@givelotus/compiler/views` (also exported by `@givelotus/compiler/browser`) recompiles the artifact's source, rejects it unless every field matches, and runs the view's script on an evaluator of the VM's stack, arithmetic, byte and hash opcodes, with the VM's integer widths and truncating division. It returns a `bigint`, `boolean` or bytes. A failed `require` in a view is an error, not a result.
+- **Running one.** `runView(artifact, name, args)` from `@givelotus/compiler/views` (also exported by `@givelotus/compiler/browser`) checks the artifact as the call runtimes do (`assertContractArtifact`) and runs the view's script on an evaluator of the VM's stack, arithmetic, byte and hash opcodes, with the VM's integer widths and truncating division. It returns a `bigint`, `boolean` or bytes. A failed `require` in a view is an error, not a result. The contract root does not cover view scripts; `verifyArtifactSource` compares them with the source.
 
 The gallery's [`vesting.lotus`](../../tools/lotus-compiler/examples/gallery/vesting.lotus) and [`fixed-price-sale.lotus`](../../tools/lotus-compiler/examples/gallery/fixed-price-sale.lotus) test each view result by running it through the compiled method in the reference VM, and check that the same spend one atom off is rejected.
 

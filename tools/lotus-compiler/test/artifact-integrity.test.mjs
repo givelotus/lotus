@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { schnorr } from "@noble/curves/secp256k1";
-import { compileContract } from "../dist/generic.js";
+import { COMPILER_VERSION } from "../dist/version.js";
+import { compileContract, verifyArtifactSource } from "../dist/generic.js";
 import { assertContractArtifact } from "../dist/call-runtime.js";
 import { hex, unhex } from "../dist/compiler.js";
 import { prepareTransactionCall } from "../dist/transaction-runtime.js";
@@ -40,30 +41,46 @@ const plan = (artifact) => prepareTransactionCall({
   outputs: [{ flags: 0, value: 98_000n, branches: [htlc.policy.root], paths: [[0]] }],
 });
 
-test("the evaluator's tampered artifacts are rejected (work/t-tamper.mjs)", () => {
+test("a changed script is refused at run time: it no longer gives the root the coin commits to", () => {
   plan(htlc);
   const script = structuredClone(htlc);
   script.methods[0].scriptHex = script.methods[0].scriptHex.replace(/b8/, "b9");
-  assert.throws(() => plan(script), /method proof or root mismatch|does not match its source/);
-  // The displayed recipient is a lie; the script still pays key(1).
-  const shown = structuredClone(htlc);
-  shown.bindings[0].value = key(3);
-  assert.throws(() => plan(shown), /artifact does not match its source: bindings/);
-  // Reordered ABI arguments would sign and push the wrong values.
-  const reordered = structuredClone(htlc);
-  reordered.methods.find((m) => m.name === "claim").args.reverse();
-  assert.throws(() => plan(reordered), /artifact does not match its source: methods/);
-  // Editing the embedded source or its bindings changes the scripts, so the root no longer matches.
-  const edited = structuredClone(htlc);
-  edited.source.bindings.Htlc.recipient = key(3);
-  edited.bindings[0].value = key(3);
-  assert.throws(() => plan(edited), /artifact does not match its source/);
-  // Metadata that would mislead a reader is checked too.
-  for (const mutate of [(a) => { a.compiler.optimizerVersion = "none"; }, (a) => { a.compiler.version = "9.9.9"; },
-    (a) => { a.constructor.reverse(); a.bindings.reverse(); }, (a) => { a.methods[0].staticResources.scriptBytes++; }]) {
-    const changed = structuredClone(htlc); mutate(changed);
-    assert.throws(() => assertContractArtifact(changed), /does not match its source|compiler|constructor/);
+  assert.throws(() => plan(script), /method proof or root mismatch/);
+  // With the tree made right again the file is consistent, but its root is not in the coin.
+  const other = compileContract(source, { contract: "Htlc", bindings: { Htlc: { ...bindings.Htlc, recipient: key(3) } } });
+  assert.notEqual(other.policy.root, htlc.policy.root);
+  assertContractArtifact(other);
+  assert.throws(() => plan(other), /branch|root/i);
+});
+
+test("the runtimes take a file of any compiler version, with or without source", () => {
+  const old = structuredClone(htlc);
+  old.compiler.version = "0.5.0";
+  plan(old);
+  verifyArtifactSource(old);
+  const bare = structuredClone(htlc);
+  delete bare.source;
+  plan(bare);
+  assert.throws(() => verifyArtifactSource(bare), /artifact has no source/);
+});
+
+test("verifyArtifactSource compares everything but the compiler version with the source", () => {
+  for (const [mutate, message] of [
+    [(a) => { a.bindings[0].value = key(3); }, /does not match its source: bindings$/],
+    [(a) => { a.methods.find((m) => m.name === "claim").args.reverse(); }, /does not match its source: methods$/],
+    [(a) => { a.source.bindings.Htlc.recipient = key(3); a.bindings[0].value = key(3); }, /does not match its source/],
+    [(a) => { a.compiler.optimizerVersion = "none"; }, /does not match its source/],
+    [(a) => { a.constructor.reverse(); a.bindings.reverse(); }, /does not match its source: constructor$/],
+    [(a) => { a.methods[0].staticResources.scriptBytes++; }, /does not match its source: methods$/],
+  ]) {
+    const changed = structuredClone(htlc);
+    mutate(changed);
+    assert.throws(() => verifyArtifactSource(changed), message);
   }
-  const bare = structuredClone(htlc); delete bare.source;
-  assert.throws(() => assertContractArtifact(bare), /artifact has no source/);
+  // When another compiler built the file, its version may be the reason.
+  const old = structuredClone(htlc);
+  old.compiler.version = "0.5.0";
+  old.methods[0].staticResources.scriptBytes++;
+  assert.throws(() => verifyArtifactSource(old), (error) =>
+    error.message === `artifact does not match its source: methods (built by compiler 0.5.0, checked with ${COMPILER_VERSION})`);
 });

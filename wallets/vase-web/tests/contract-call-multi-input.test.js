@@ -1825,7 +1825,7 @@ contract AnyoneSpend {
   });
 });
 
-test('PR #959 sighash safety: tampered artifact signs.sighash=2 on HolderWallet is rejected before approval prompt', async () => {
+test('The coin decides which script runs, and a Signature always covers the whole transaction, whatever the file says', async () => {
   await withViteModules(async (mods) => {
     const {
       compilerGenericMod: { compileContract },
@@ -1857,12 +1857,17 @@ contract HolderWallet<owner: PublicKey> {
       bindings: { HolderWallet: { owner: idPub } },
     });
     const holderRoot = holderArt.policy.root;
-    const tampered = JSON.parse(JSON.stringify(holderArt));
-    tampered.methods[0].args[0].signs = {
-      ...(tampered.methods[0].args[0].signs ?? {}),
-      sighash: 2,
-      key: 'owner',
-    };
+    // Same script. The file claims another compiler version, has no source and asks for a signature that
+    // covers one output only. CHECKSIG would take one, so a site could change the other outputs later.
+    const relabelled = structuredClone(holderArt);
+    relabelled.compiler.version = '0.5.0';
+    delete relabelled.source;
+    relabelled.methods[0].args[0].signs = { sighash: 2, key: 'owner' };
+    // Another script under the same names, with a tree that is right for it: the coin has another root.
+    const otherScript = compileContract(HOLDER_SRC.replace('checksig(signature, owner)', 'checksig(signature, owner) || true'), {
+      contract: 'HolderWallet',
+      bindings: { HolderWallet: { owner: idPub } },
+    });
 
     const coinDigestTxid = '0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1fc7';
     const coinDisplayTxid = rpcTxid(coinDigestTxid);
@@ -1874,8 +1879,8 @@ contract HolderWallet<owner: PublicKey> {
       sign: (d) => schnorr.sign(d, idSecret, new Uint8Array(32)),
     };
 
-    let approveCalled = false;
-    const resp = await handleFulfillIntentRequest(
+    let approval = null;
+    const call = (artifact) => handleFulfillIntentRequest(
       {
         protocol: BROWSER_CONNECT_PROTOCOL,
         id: 'poc-sighash2-regression',
@@ -1884,7 +1889,7 @@ contract HolderWallet<owner: PublicKey> {
         broadcast: false,
         intent: {
           kind: 'contractCall',
-          artifact: tampered,
+          artifact,
           method: 'spend',
           contractInputs: [
             {
@@ -1892,7 +1897,7 @@ contract HolderWallet<owner: PublicKey> {
               prevIndex: 0,
               spend: {
                 path: [0],
-                witnesses: [{ artifact: tampered, method: 'spend', args: { signature: null } }],
+                witnesses: [{ artifact, method: 'spend', args: { signature: null } }],
               },
             },
           ],
@@ -1907,17 +1912,24 @@ contract HolderWallet<owner: PublicKey> {
         expectedCaip2: LOTUS_REGTEST_CAIP2,
         getWallet: async () => ctx.wallet,
         getOriginSigner: async () => originSigner,
-        approve: async () => {
-          approveCalled = true;
+        approve: async (payload) => {
+          approval = payload;
           return { approved: true };
         },
       },
     );
-    idSecret.fill(0);
 
-    assert.equal(approveCalled, false, 'Tampered sighash artifact must be refused before approval prompt');
-    assert.equal(resp.error?.code, 'invalid_request');
-    assert.match(resp.error?.message ?? '', /artifact does not match its source: methods/i);
+    const resp = await call(relabelled);
+    assert.ok(resp.result, JSON.stringify(resp.error));
+    const signature = decodeLotusTransaction(LOTUS_REGTEST, resp.result.rawTx).inputs[0].witnesses[0].arguments[0];
+    assert.equal(signature.length, 64, 'no trailing mode byte: the signature covers every output');
+    assert.deepEqual(approval.contractCall.notFixedBySignature ?? [], []);
+
+    approval = null;
+    const otherResp = await call(otherScript);
+    assert.equal(approval, null);
+    assert.match(otherResp.error?.message ?? '', /does not match chain coin branch/);
+    idSecret.fill(0);
   });
 });
 

@@ -35,10 +35,10 @@ export function decodeViewResult(type: string, raw: Uint8Array): ViewResult {
  * Runs view `name` of `artifact` with named `args` and returns its result:
  * `bigint` for Int/Amount, `boolean` for Bool, bytes otherwise.
  *
- * The artifact is first checked the way the call runtimes check it: its
- * source is recompiled and every field, the view scripts included, must match.
- * Pass `{ verified: true }` only for an artifact this process compiled or
- * already checked.
+ * The artifact is first checked the way the call runtimes check it, with
+ * `assertContractArtifact`; `{ verified: true }` skips that. The contract root
+ * does not cover view scripts: `verifyArtifactSource` compares them with the
+ * source.
  */
 export function runView(
   artifact: ContractArtifact & { views?: ViewArtifact[] },

@@ -3561,7 +3561,7 @@ export interface ContractCallActionDerivationInput {
   readonly thirdPartyTokensOut?: readonly { readonly tokenId: string; readonly value: bigint }[]
   /** What this call mints and the user does not get, wherever it goes. */
   readonly mintedNotToUser?: readonly { readonly tokenId: string; readonly value: bigint }[]
-  /** Coins of inputs whose signature covers one output only: whoever has the transaction can send them elsewhere. */
+  /** Coins of inputs whose signature covers one output only: whoever has the transaction may be able to send them elsewhere. */
   readonly notFixedBySignature?: readonly { readonly tokenId?: string; readonly value: bigint }[]
   readonly tokenMetadataById?: Readonly<Record<string, VerifiedTokenMetadata>>
 }
@@ -5116,7 +5116,7 @@ export function deriveContractCallTerms(
     list.reduce((sum, o) => (o.tokenId ? sum : sum + o.value), 0n)
 
   const open = input.notFixedBySignature ?? []
-  addAmounts('Can still be sent to someone else after you approve', sumXpi(open), sumTokens(open))
+  addAmounts('May still be sent to someone else after you approve', sumXpi(open), sumTokens(open))
 
   // A named trade already says its whole price.
   const isNamedTrade =

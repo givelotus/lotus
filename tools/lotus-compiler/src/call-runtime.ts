@@ -2,7 +2,7 @@ import { schnorr } from '@noble/curves/secp256k1';
 import { bytes, commitmentHasher, concat, cs, hex, resolveCommitmentProfile, tagged, uint, unhex, type CommitmentProfile } from './compiler.js';
 import { assertMoneyRange, encodeOutputForProfile, type PaymentOutput } from './runtime.js';
 import { checkTransactionWireSize } from './limits.js';
-import { verifyArtifactSource, type ArtifactTypeDescriptor, type ContractArtifact as GenericArtifact, type ImplementsEntry } from './generic.js';
+import type { ArtifactTypeDescriptor, ImplementsEntry } from './generic.js';
 import type { ContractSemantics } from './contract-semantics.js';
 import { isMerkleMapType, isStringType, parseSmallMapType, stringBound } from './types-2026-4.js';
 import { encodePackedStruct, encodeSmallMap } from './vm.js';
@@ -69,6 +69,12 @@ export function methodRoot(scriptHex: string, proof: string[], hash = tagged): s
   for (const sibling of proof) result = node(result, unhex(sibling, 32), hash);
   return hex(result);
 }
+/**
+ * Check the form of an artifact and recompute its method leaves, proofs and root from `scriptHex`.
+ * A coin commits to that root, so a changed script matches no coin. Names, notices, views and the
+ * compiler version are the word of whoever wrote the file: the chain does not commit to them.
+ * `verifyArtifactSource` compares a file with its source.
+ */
 export function assertContractArtifact(a: ContractArtifact): void {
   if (a.schema !== 'lotus/contract-artifact/2' || a.target !== 'P01-P02-P03-candidate-2026-10-14' || !validName(a.contract)) throw new Error('unsupported artifact');
   if (a.kind !== undefined && a.kind !== 'contract' && a.kind !== 'token') throw new Error('unsupported artifact kind');
@@ -154,17 +160,6 @@ export function assertContractArtifact(a: ContractArtifact): void {
       }
     }
   }
-  authenticated(a);
-}
-// Recompiling is the only check that ties the ABI and the displayed bindings to the
-// scripts. Results are cached by the artifact's exact JSON, so a later edit is re-checked.
-const verified = new Set<string>();
-function authenticated(a: ContractArtifact): void {
-  const text = JSON.stringify(a);
-  if (verified.has(text)) return;
-  verifyArtifactSource(a as unknown as GenericArtifact);
-  if (verified.size >= 256) verified.clear();
-  verified.add(text);
 }
 function methodOf(a: ContractArtifact, name: string): ContractArtifact['methods'][number] {
   assertContractArtifact(a);

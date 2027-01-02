@@ -3226,7 +3226,7 @@ contract Savings<owner: Bytes(32)> {
     require(checkdatamultisig(signers, owner_sig, bytes32(sighash(${mode})), owner, 1, 0));
   }
 }`, { contract: 'Savings', bindings: { Savings: { owner: originPubHex } } });
-    const OPEN = 'Can still be sent to someone else after you approve';
+    const OPEN = 'May still be sent to someone else after you approve';
     const withdrawal = (artifact, count, outputs, value = 100_000_000n) => {
       const call = { artifact, method: 'withdraw', args: { signers: '01', owner_sig: null } };
       const coin = { value, branches: [artifact.policy.root], paths: [[0]] };

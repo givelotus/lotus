@@ -28,7 +28,7 @@ Building a real, non-hardcoded `GiftClaim` contract (`tools/lotus-compiler/examp
 
 ### DX-03 (High): `assertContractArtifact` Couples TypeScript Runtime to the Full Compiler
 - **Observed Friction:** In `tools/lotus-compiler/src/call-runtime.ts`, `assertContractArtifact` calls `verifyArtifactSource`, which invokes `compileContract` (parser, typechecker, Forth IR, optimizer) to recompile `artifact.source`. Consequently, importing `@givelotus/compiler/transaction-runtime` in a browser wallet (Vase PWA) pulls in the entire compiler bundle, whereas Python (`lotus_v2_call_runtime.py`) and Dart (`sdk/dart/lib/contract_runtime.dart`) perform structural + P02 Merkle verification without a compiler.
-- **Pre-Freeze Recommendation:** Offer a compiler-free runtime entry (or explicit opt-in verification mode) for browser/mobile wallets that ship audited, pinned `templateSlots` artifacts, while keeping `verifyArtifactSource` enabled by default for untrusted third-party artifacts.
+- **Resolved (2027-01-01):** `assertContractArtifact` checks the structure and recomputes the leaves, proofs and root, as Python and Dart do. `verifyArtifactSource` is for developers and CI. Recompiling proved nothing to a wallet: the coin commits to the scripts, and the source comes from the same site as the rest of the file.
 
 ### DX-04 (Medium): Static `check_lock` / `check_sequence` Bounds Are Not Exported in `templateSlots`
 - **Observed Friction:** At compile time, `lockProblem()` in `src/generic.ts` statically rejects out-of-range lock bounds (e.g., `refund_height < 0` or `refund_height > 0xffffffff` for `check_lock(1, refund_height)`). When instantiating on-device via `instantiateContractArtifact`, only the `Int` signed-128-bit range is enforced; an invalid height is only caught later by `verifyArtifactSource` (TS) or P03 VM execution.
@@ -64,7 +64,7 @@ Building a real, non-hardcoded `GiftClaim` contract (`tools/lotus-compiler/examp
 ## 4. Downstream Phase Findings (Appended)
 
 ### Phase 2 (`sdk/dart` — `@dart-contract-rt`)
-- **DX-08 (`call-runtime.ts` vs. mobile runtimes):** Confirms DX-03 — `authenticated()` in TS recompiles `source.text` via the full compiler (`verifyArtifactSource`), which Dart/Python/mobile runtimes cannot run without bundling the compiler.
+- **DX-08 (`call-runtime.ts` vs. mobile runtimes):** Confirmed DX-03: the TS runtime recompiled `source.text` with the full compiler, which Dart/Python/mobile runtimes cannot do. Resolved with DX-03.
 - **DX-09 (`fee_vectors.json` vs. `fees.ts` / `lotus_v2_fees.py`):** `tools/lotus-v2-reference/vectors/fee_vectors.json` uses `profile.index_tail` (rather than `genesis_tail`) and omits the `Q` concentration term from `cu_share.cu_share_atoms`, whereas `fees.ts` and `lotus_v2_fees.py` add `2 * (Q(block+C, up) - Q(block, down))` (+2 atoms at low cost).
 - **DX-10 (Base schema template support):** Confirms DX-01 — base `lotus/contract-artifact/2` lacked a native constructor-parameter relocation/template table for on-device instantiation (now addressed via `templateSlots`).
 - **DX-11 (Wire codec vs. C06 planner caps):** Minor bound divergence between `sdk/dart` wire codec (`maxScriptBytes = 10000`, `maxWitnessArguments = 65535`) and C06 planner caps (`8192`, `32`) until the network parameter manifest freezes.
