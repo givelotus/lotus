@@ -1152,8 +1152,8 @@ class RelayContractCallExecutor {
       } on BroadcastConfirmationException {
         throw const _ContractCallRejection(
           'Vase sent this, but the network did not answer. It may still go '
-          'through. A site often shows it only after the next block. Wait '
-          'for that and look there before you try again.',
+          'through. Look at your balance in Vase before you try again: if '
+          'the money left it, this was sent.',
           errorCode: -32603,
           dataCode: 'SUBMISSION_UNKNOWN',
         );

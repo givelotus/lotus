@@ -197,11 +197,12 @@ void main() {
   );
 
   /// A wallet with one coin, and what the site hears about a call for 3 XPI.
+  late Wallet wallet;
   Future<RelayRpcExecutionResult> lockOnBadNetwork() async {
     chronik.confirmed.add(
       coin(1, xpi * BigInt.from(5), keys.receiveKey.branchRoot),
     );
-    final wallet = open();
+    wallet = open();
     await balance(wallet);
     return lock(wallet, xpi * BigInt.from(3));
   }
@@ -237,9 +238,12 @@ void main() {
     expect(result.errorDataCode, 'SUBMISSION_UNKNOWN');
     expect(
       result.errorMessage,
-      matches('may still go through.*only after the next block'),
-      reason: 'A4 A5 FAIL: the user may look too early and pay twice',
+      matches('may still go through.*balance in Vase before you try again'),
+      reason:
+          'A4 A5 FAIL: the user looks where it may never show, and pays twice',
     );
+    // The node does not have it, and the balance says so.
+    expect(await balance(wallet), xpi * BigInt.from(5));
   });
 
   test('a call that the node refuses says why', () async {

@@ -41,7 +41,7 @@ function toProtocolError(error) {
   if (error?.name === 'NativeTransactionSubmissionError') {
     return new WalletConnectError(
       'disconnected',
-      'The network did not answer. The transaction may already be sent. A site often shows it only after the next block. Wait for that and look for it before you try again.',
+      'The network did not answer. The transaction may already be sent, or may still be sent. Look at your balance in Vase before you try again: if the money left it, the transaction was sent.',
     );
   }
   const message =
