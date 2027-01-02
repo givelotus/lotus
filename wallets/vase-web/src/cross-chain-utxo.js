@@ -2157,35 +2157,10 @@ export function createForeignChainClient({
     }
 
     if (mode === 'blockcypher') {
-      const refs = new Map();
-      for (let before = ''; ; ) { // the newest 2,000 coins at a time; `before` takes only blocks below it
-        const res = await request(`/addrs/${encodeURIComponent(address)}?unspentOnly=true&limit=2000${before && `&before=${before}`}`, {
-          method: 'GET',
-          headers: { Accept: 'application/json' },
-        });
-        const data = await readResponseJson(res);
-        const page = [...(data?.txrefs ?? []), ...(data?.unconfirmed_txrefs ?? [])];
-        const known = refs.size;
-        for (const ref of page) refs.set(`${ref.tx_hash}:${ref.tx_output_n}`, ref);
-        const oldest = Math.min(...page.map((ref) => Number(ref.block_height ?? -1)).filter((height) => height > 0));
-        if (!data?.hasMore || refs.size === known || !Number.isFinite(oldest)) break;
-        before = String(oldest + 1); // the page can end in the middle of a block
-      }
-      return [...refs.values()]
+      const { refs } = await readBlockcypherRefs(address, 'unspentOnly=true&');
+      return refs
         .filter((r) => Number(r.tx_output_n) >= 0 && r.spent !== true)
-        .map((r) => {
-          const bh = Number(r.block_height ?? -1);
-          const confirmations = Math.max(0, Number(r.confirmations ?? 0));
-          const confirmed = bh > 0 || confirmations > 0;
-          return {
-            txid: String(r.tx_hash ?? '').toLowerCase(),
-            vout: Number(r.tx_output_n),
-            valueSats: toBigIntSats(r.value ?? 0, 'utxo.value').toString(),
-            confirmed,
-            blockHeight: bh > 0 ? bh : 0,
-            confirmations,
-          };
-        })
+        .map(blockcypherCoin)
         .filter((u) => HEX_32_RE.test(u.txid) && Number.isInteger(u.vout) && u.vout >= 0);
     }
 
@@ -2514,6 +2489,7 @@ export function createForeignChainClient({
       }
     };
     const path = encodeURIComponent(address);
+    let isComplete = true;
     if (mode === 'esplora') {
       const lastOf = (txs) => txs.filter((tx) => tx.status?.confirmed).at(-1)?.txid;
       const first = await get(`/address/${path}/txs`);
@@ -2554,16 +2530,14 @@ export function createForeignChainClient({
         if (txHashes.length < 100) break;
       }
     } else if (mode === 'blockcypher') {
-      let before = '';
-      for (let guard = 0; guard < 100; guard += 1) {
-        const data = await get(`/addrs/${path}/full?limit=50&txlimit=2000${before ? `&before=${before}` : ''}`);
-        const txs = Array.isArray(data?.txs) ? data.txs : [];
-        if (txs.length === 0) break;
-        add(txs);
-        if (!data?.hasMore) break;
-        const oldestHeight = txs.map((t) => Number(t.block_height ?? 0)).filter((h) => h > 0).at(-1);
-        if (!oldestHeight || String(oldestHeight) === before) break;
-        before = String(oldestHeight);
+      // By coin and not by transaction: `/full` gives 50 at a time and can never show the rest of a block with more.
+      const { refs, isComplete: hasAll } = await readBlockcypherRefs(address);
+      isComplete = hasAll;
+      for (const ref of refs.filter((r) => Number(r.tx_output_n) >= 0)) {
+        const coin = blockcypherCoin(ref);
+        const id = `${coin.txid}:${coin.vout}`;
+        found.set(id, coin);
+        if (ref.spent === true || ref.spent_by) spent.add(id);
       }
     } else {
       for (let page = 0, pages = 1; page < pages; page += 1) {
@@ -2572,7 +2546,42 @@ export function createForeignChainClient({
         pages = Number(data?.numPages ?? data?.totalPages ?? 1);
       }
     }
-    return [...found].map(([id, coin]) => ({ ...coin, spent: spent.has(id) }));
+    return { coins: [...found].map(([id, coin]) => ({ ...coin, spent: spent.has(id) })), isComplete };
+  }
+
+  /**
+   * Every entry of an address at BlockCypher, the newest 2,000 at a time. `before` takes only blocks below it, and a
+   * page can end in the middle of a block. `isComplete` is false when one block alone has more than a page.
+   */
+  async function readBlockcypherRefs(address, filter = '') {
+    const refs = new Map();
+    for (let before = ''; ; ) {
+      const res = await request(`/addrs/${encodeURIComponent(address)}?${filter}limit=2000${before && `&before=${before}`}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      const data = await readResponseJson(res);
+      const page = [...(data?.txrefs ?? []), ...(data?.unconfirmed_txrefs ?? [])];
+      const known = refs.size;
+      for (const ref of page) refs.set(`${ref.tx_hash}:${ref.tx_output_n}:${ref.tx_input_n}`, ref);
+      if (!data?.hasMore) return { refs: [...refs.values()], isComplete: true };
+      const oldest = Math.min(...page.map((ref) => Number(ref.block_height ?? -1)).filter((height) => height > 0));
+      if (refs.size === known || !Number.isFinite(oldest)) return { refs: [...refs.values()], isComplete: false };
+      before = String(oldest + 1);
+    }
+  }
+
+  function blockcypherCoin(ref) {
+    const height = Number(ref.block_height ?? -1);
+    const confirmations = Math.max(0, Number(ref.confirmations ?? 0));
+    return {
+      txid: String(ref.tx_hash ?? '').toLowerCase(),
+      vout: Number(ref.tx_output_n),
+      valueSats: toBigIntSats(ref.value ?? 0, 'utxo.value').toString(),
+      confirmed: height > 0 || confirmations > 0,
+      blockHeight: height > 0 ? height : 0,
+      confirmations,
+    };
   }
 
   /** These servers give every coin of an address, page by page: the history has no other one, and it costs a question for each transaction. */
@@ -2588,10 +2597,10 @@ export function createForeignChainClient({
       return [];
     });
     if (sumOf(utxos) >= need || (listsEveryCoin && !listError)) return utxos;
-    const all = await readAddressOutputs(address).catch((err) => {
+    const { coins: all } = await readAddressOutputs(address).catch((err) => {
       if (listError) throw listError;
       console.error(`[vase] could not read the history of ${address}:`, err);
-      return [];
+      return { coins: [] };
     });
     const ids = new Set(utxos.map((u) => `${u.txid}:${u.vout}`));
     const more = all
@@ -2819,7 +2828,7 @@ export function createForeignChainClient({
     if (!good && exactSats !== null && targetTxid === null && !listOnly && (listError || !listsEveryCoin)) {
       const listed = new Set(matching.map((u) => `${u.txid}:${u.vout}`));
       const others = [];
-      for (const { txid: id, vout: idx, valueSats } of await readAddressOutputs(address).catch(() => [])) {
+      for (const { txid: id, vout: idx, valueSats } of (await readAddressOutputs(address).catch(() => ({ coins: [] }))).coins) {
         if (BigInt(valueSats) !== exactSats || listed.has(`${id}:${idx}`)) continue;
         const { utxo } = await lookupOutpoint({ address, txid: id, vout: idx, exactSats, minSats, tipHeight });
         if (utxo) others.push(utxo);
@@ -3126,7 +3135,10 @@ export function createForeignChainClient({
     let unread = null;
     let refunded = null;
     const exactSats = toBigIntSats(expectedAmountSats, 'expectedAmountSats');
-    for (const outpoint of (await readAddressOutputs(address)).filter((out) => BigInt(out.valueSats) === exactSats)) {
+    const { coins, isComplete } = await readAddressOutputs(address);
+    // Those in a block first: anyone can send a coin of this amount and replace it before a block takes it.
+    const sameAmount = coins.filter((out) => BigInt(out.valueSats) === exactSats).sort((a, b) => Number(b.confirmed) - Number(a.confirmed));
+    for (const outpoint of sameAmount) {
       const spend = await watchOutpointSpend({ ...lock, ...outpoint });
       if (isTheirs ? !spend.spent : spend.preimageHex) return spend;
       if (!spend.spent) unspent = spend;
@@ -3134,6 +3146,7 @@ export function createForeignChainClient({
       else if (spend.spendTxRead) refunded = spend;
       else unread = spend;
     }
+    if (!isComplete && !claimed) throw new Error(`This ${info.chain} server does not list every payment to ${address}.`);
     return (
       unread ?? unspent ?? claimed ?? refunded ?? { spent: false, confirmed: false, confirmations: 0, spendTxid: null, preimageHex: null, spendTxRead: false }
     );
@@ -3245,9 +3258,9 @@ export function createQuorumForeignChainClient({
   }
 
   /**
-   * `required`: 2 servers that agree. 1 only once the secret is public (`anyServer`): then the other side can take the
-   * user's coins, and a claim that waits for a second server can come too late. What ends the watch of a swap (a spend
-   * that is deep) always needs 2.
+   * `required`: 2 servers that agree. 1 only for the height of the chain once the secret is public (`anyServer`): then the
+   * other side can take the user's coins, and a claim that waits for a second server can come too late. Which coin is
+   * claimed then, see `findClaimableCoins`. What ends the watch of a swap (a spend that is deep) always needs 2.
    */
   const readsOf = (required) => {
     const queryAll = async (fn) => assertEnough(await askAll(fn), required);
@@ -3313,7 +3326,7 @@ export function createQuorumForeignChainClient({
       const fundedTrue = ok.filter((r) => r.value?.funded && r.value?.utxo);
       const fundedFalse = ok.filter((r) => !r.value?.funded);
 
-      if (fundedFalse.length >= required && (required > 1 || fundedTrue.length === 0)) {
+      if (fundedFalse.length >= required) {
         const heights = fundedFalse.map((r) => Number(r.value?.tipHeight ?? 0));
         const mtps = fundedFalse.map((r) => Number(r.value?.medianTimePast ?? 0));
         return {
@@ -3443,7 +3456,6 @@ export function createQuorumForeignChainClient({
 
   const required = 2;
   const { queryAll, ...reads } = readsOf(required);
-  const { queryAll: _any, ...anyReads } = readsOf(1);
 
   async function broadcastTx(rawTxHex, opts) {
     const settled = await Promise.allSettled(clients.map((c) => c.broadcastTx(rawTxHex, opts)));
@@ -3480,18 +3492,24 @@ export function createQuorumForeignChainClient({
   }
 
   /**
-   * The claim of a lock that only its address names, by what one server shows: a secret proves itself. Blockchair wants
-   * a question for each transaction of an address, which anyone can fill with dust, so it is asked only when it is alone.
+   * The claims of a lock that only its address names, by what each server shows: a secret proves itself. Blockchair wants
+   * a question for each transaction of an address, which anyone can fill with dust, so it is asked only when it is alone
+   * or when another one could not tell.
    */
-  async function findClaim(lock) {
-    const cheap = clients.filter((c) => c.adapter !== 'blockchair');
-    const answers = await Promise.allSettled((cheap.length > 0 ? cheap : clients).map((c) => c.watchHtlcSpend(lock)));
-    return answers.find(({ value }) => value?.preimageHex)?.value ?? null;
+  async function findClaims(lock) {
+    const isSlow = (c) => c.adapter === 'blockchair';
+    const ask = async (servers) => Promise.allSettled(servers.map((c) => c.watchHtlcSpend(lock)));
+    const claimsOf = (answers) => answers.map(({ value }) => value).filter((spend) => spend?.preimageHex);
+    const cheap = await ask(clients.filter((c) => !isSlow(c)));
+    const claims = claimsOf(cheap);
+    if (claims.length > 0 || (cheap.length > 0 && cheap.every(({ status }) => status === 'fulfilled'))) return claims;
+    return claimsOf(await ask(clients.filter(isSlow)));
   }
 
   const client = {
     ...clients[0],
-    findClaim,
+    findClaims,
+    servers: clients,
     endpoints: urls,
     isQuorum: true,
     ...reads,
@@ -3510,5 +3528,64 @@ export function createQuorumForeignChainClient({
       return utxo;
     },
   };
-  return Object.assign(client, { anyServer: { ...client, ...anyReads } });
+  return Object.assign(client, { anyServer: { getTipInfo: readsOf(1).getTipInfo } });
+}
+
+/** The questions of `findClaimableCoins` for the user's own Lotus server. */
+export function lotusLockClient({ chronik, root, inspectLock = (query) => inspectLotusHtlcLock({ chronik, ...query }) }) {
+  const watch = ({ txid, vout, expectedAmountSats, expectedHashLockHex }) =>
+    watchLotusHtlcSpend({ chronik, root, txid, vout, expectedHashLockHex, expectedAmountAtoms: expectedAmountSats });
+  return {
+    watchHtlcLock: ({ txid, vout, expectedAmountSats }) => inspectLock({ root, txid, vout, expectedAmountAtoms: expectedAmountSats }),
+    watchOutpointSpend: watch,
+    watchHtlcSpend: watch,
+    txState: async (txid) => ((await readLotusTxDepth(chronik, txid)) > 0 ? 'mined' : 'waiting'),
+  };
+}
+
+/**
+ * With a public secret: every coin that can be their lock, `{ coins, isSure }`. A list of coins proves nothing then. One
+ * server can lie or refuse a long list, a claim that waits takes its coin out of every list, and anyone can send a coin
+ * of the same amount and take it back before a block has it. So all of them are claimed: a claim of a coin that is not
+ * there costs nothing. `isSure`: two servers show this coin of the lock in a block. It is the only one then, and no other
+ * may be written down. `named`: the coins that the record or the site names.
+ */
+export async function findClaimableCoins(client, { address, expectedAmountSats, expectedHashLockHex, named = [] }) {
+  const servers = client.servers ?? [client];
+  const value = BigInt(expectedAmountSats);
+  const lock = { address, expectedAmountSats, expectedHashLockHex };
+  const idOf = ({ txid, vout }) => `${txid}:${vout}`;
+  const coinOf = (txid, vout) => ({ txid, vout: Number(vout ?? 0), valueSats: value, valueAtoms: value });
+  const isSure = async (coin) => {
+    const shown = await Promise.allSettled(servers.map(async (c) => {
+      const { utxo } = await c.watchHtlcLock({ ...lock, txid: coin.txid, vout: coin.vout, listOnly: true, includeTipInfo: false });
+      const isThere = (utxo && idOf(utxo) === idOf(coin)) || (await c.watchOutpointSpend({ ...lock, txid: coin.txid, vout: coin.vout })).spent;
+      return isThere && (await c.txState(coin.txid)) === 'mined';
+    }));
+    return shown.filter((answer) => answer.value === true).length >= Math.min(2, servers.length);
+  };
+
+  const coins = new Map(named.filter((coin) => coin?.txid).map(({ txid, vout }) => coinOf(txid, vout)).map((coin) => [idOf(coin), coin]));
+  for (const coin of coins.values()) if (await isSure(coin)) return { coins: [coin], isSure: true };
+
+  const [lists, claims] = await Promise.all([
+    // A server that refuses a long list is asked for the history.
+    Promise.allSettled(servers.map((c) => {
+      const read = (more) => c.watchHtlcLock({ ...lock, includeTipInfo: false, ...more });
+      return read({ listOnly: true }).catch(() => read());
+    })),
+    (client.findClaims ? client.findClaims(lock) : client.watchHtlcSpend(lock).then((spend) => (spend.preimageHex ? [spend] : []))).catch(() => []),
+  ]);
+  const found = [
+    ...claims.map(({ lockTxid, lockVout }) => coinOf(lockTxid, lockVout)),
+    ...lists.map((answer) => answer.value?.utxo).filter(Boolean), // the deepest one that it shows
+  ].filter((coin) => !coins.has(idOf(coin)));
+  for (const coin of found) {
+    if (coins.has(idOf(coin))) continue;
+    if (await isSure(coin)) return { coins: [coin], isSure: true };
+    coins.set(idOf(coin), coin);
+  }
+  const silent = lists.find(({ status }) => status === 'rejected');
+  if (coins.size === 0 && silent) throw silent.reason;
+  return { coins: [...coins.values()], isSure: false };
 }

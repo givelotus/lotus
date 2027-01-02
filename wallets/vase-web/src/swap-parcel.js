@@ -342,6 +342,7 @@ export function mergeParcelPair(local, incoming) {
     theirTerms: a.theirTerms ?? b.theirTerms ?? null,
     theirRefundUnix: a.theirRefundUnix ?? b.theirRefundUnix ?? null,
     theirAmountAtoms: a.theirAmountAtoms ?? b.theirAmountAtoms ?? null,
+    isTheirLockSure: Boolean(a.isTheirLockSure || b.isTheirLockSure),
     theirLockOutpoint: b.theirLockOutpoint ?? a.theirLockOutpoint ?? null, // the newest look at the chain
     secretShownAtMs: a.secretShownAtMs ?? b.secretShownAtMs ?? null,
     secretLeftAtMs: a.secretLeftAtMs ?? b.secretLeftAtMs ?? null,
@@ -439,6 +440,7 @@ export function feeSteps({ storage = defaultStorage() } = {}) {
     get: (key) => unsavedFeeSteps.get(key) ?? readRawMap(storage, FEE_STEPS_STORAGE_KEY)[key],
     set: change,
     delete: (key) => change(key, null),
+    keys: () => [...Object.keys(readRawMap(storage, FEE_STEPS_STORAGE_KEY)), ...unsavedFeeSteps.keys()],
     /** The transactions that wait, each of which the next fee step replaces. */
     waitingTxids: () => [...Object.values(readRawMap(storage, FEE_STEPS_STORAGE_KEY)), ...unsavedFeeSteps.values()].map((step) => step?.txid).filter(Boolean),
   };

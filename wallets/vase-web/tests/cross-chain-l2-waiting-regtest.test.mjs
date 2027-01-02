@@ -15,11 +15,7 @@ const notice = (storage) => w.M.O.openSwapNotice(w.M.S.listAllSwaps({ storage })
 const mined = async (txid, chain = 'bitcoin') => (await w.foreign[chain].node.rpc('getrawtransaction', [txid, true]).catch(() => ({}))).confirmations ?? 0;
 const pool = (chain = 'bitcoin') => w.foreign[chain].node.rpc('getrawmempool');
 
-/** The other device gets a copy of the swaps once, as with the QR code. */
-async function pair(from, to) {
-  const bundle = w.M.P.buildVaseStateBundleBytes({ checkpoint: w.checkpoint.hash, pendingSwaps: w.M.P.collectLocalWalletState(w.checkpoint.hash, from).pendingSwaps });
-  await w.M.P.applyVasePairingBundleData(w.checkpoint.hash, w.alice.seed, w.M.P.parseVaseStateBundleBytes(bundle, w.checkpoint.hash), to);
-}
+const { pair, emptyBitcoinOfAlice, lockBitcoin } = w;
 
 for (const order of ['before', 'after']) {
   check(`L2 A3b: a second device raises the claim of the first one (the other side takes the XPI ${order} their own coins)`, async () => {
@@ -118,30 +114,6 @@ check('L2 A3b: a second device raises the claim of a swap answered before the up
 });
 
 /** Nothing is left on the Bitcoin address of Alice, so the next swap is paid with what comes next. */
-async function emptyBitcoinOfAlice() {
-  const key = w.alice.keys.bitcoin;
-  const coins = (await f.node.rpc('scantxoutset', ['start', [`addr(${key.address})`]])).unspents.map((u) => ({ txid: u.txid, vout: u.vout, valueSats: String(Math.round(u.amount * 1e8)) }));
-  if (coins.length === 0) return;
-  const sum = coins.reduce((total, coin) => total + BigInt(coin.valueSats), 0n);
-  const away = w.M.U.buildAndSignHtlcLockTx({
-    chain: 'bitcoin', network: 'regtest', utxos: coins, htlcContract: w.M.U.p2pkhContractOf({ chain: 'bitcoin', network: 'regtest', address: w.mallory.keys.bitcoin.address }),
-    amountSats: sum - 20_000n, senderSecretKey: key.secretKey, feeSats: 20_000n,
-  });
-  await f.node.rpc('sendrawtransaction', [away.rawTxHex]);
-  await f.mine(1);
-}
-
-async function lockBitcoin(storage, amount, rest = {}) {
-  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
-  const { result: prepared } = await w.call('lotus_htlcPrepareSecret', { chain: 'bitcoin' }, { storage });
-  const lock = await w.call('lotus_htlcCreateLock', { terms: {
-    swapId: prepared.swapId, chain: 'bitcoin', hashLockHex: prepared.hashLockHex, amountAtoms: amount, recipientPubkeyHex: w.mallory.pub('bitcoin'), refundTimeUnix: tA,
-    responderChain: 'lotus', responderRefundTimeUnix: tB, counterpartyAmountAtoms: '5000000', counterpartySenderPubkeyHex: w.mallory.pub('lotus'),
-  } }, { storage, ...rest });
-  assert.ok(lock.result?.broadcasted, JSON.stringify(lock.error));
-  return { ...lock.result, hash: prepared.hashLockHex, tA, tB, chain: 'bitcoin', theirChain: 'lotus', amount, theirAmount: '5000000' };
-}
-
 check('L2 A3b: a swap paid with a claim that waits says so before the lock, and takes another coin when there is one', async () => {
   const storage = memoryStorage();
   await w.alice.wallet.sync();

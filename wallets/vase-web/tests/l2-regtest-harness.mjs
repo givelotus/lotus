@@ -619,13 +619,23 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
                 return { value: Math.round(Number(o.value) * coinsPerUnit), script: String(o.scriptPubKey?.hex ?? '').toLowerCase(), spent_by: sp ? sp.spendTxid : undefined };
               }), 'txlimit'),
             }));
-          return json({ txs });
+          // Like the real one (checked on 2027-01-01): the newest 50 at most, and `before` leaves out that height itself.
+          const before = Number(u.searchParams.get('before') ?? Infinity);
+          const heightOf = (tx) => (tx.block_height > 0 ? tx.block_height : Number.MAX_SAFE_INTEGER);
+          const older = txs.filter((tx) => before === Infinity || heightOf(tx) < before).sort((a, b) => heightOf(b) - heightOf(a));
+          const page = older.slice(0, Math.min(50, Number(u.searchParams.get('limit') ?? 10)));
+          return json({ txs: page, ...(page.length < older.length ? { hasMore: true } : {}) });
         }
         if ((m = /^\/addrs\/([^/]+)$/.exec(path))) {
           const addr = decodeURIComponent(m[1]);
           const target = addressToScriptHex(addr);
-          const all = [...snap.utxos.values()].filter((x) => matchesScript(x.scriptHex, target));
-          const toRef = (x) => ({ tx_hash: x.txid, tx_output_n: x.vout, value: Number(x.valueSats), block_height: x.confirmed ? x.blockHeight : -1, confirmations: x.confirmations, script: x.scriptHex });
+          // Without `unspentOnly` also the spent coins, with the transaction that took each.
+          const all = u.searchParams.get('unspentOnly') === 'true'
+            ? [...snap.utxos.values()].filter((x) => matchesScript(x.scriptHex, target))
+            : [...snap.txsById.values()].flatMap(({ tx, confirmed, blockHeight, confirmations }) => (tx.vout ?? [])
+              .map((o) => ({ txid: tx.txid, vout: o.n, valueSats: Math.round(Number(o.value) * coinsPerUnit), scriptHex: String(o.scriptPubKey?.hex ?? '').toLowerCase(), confirmed, blockHeight, confirmations, spentBy: snap.spends.get(`${tx.txid}:${o.n}`)?.spendTxid }))
+              .filter((x) => matchesScript(x.scriptHex, target)));
+          const toRef = (x) => ({ tx_input_n: -1, spent: Boolean(x.spentBy), ...(x.spentBy ? { spent_by: x.spentBy } : {}), tx_hash: x.txid, tx_output_n: x.vout, value: Number(x.valueSats), block_height: x.confirmed ? x.blockHeight : -1, confirmations: x.confirmations, script: x.scriptHex });
           const before = Number(u.searchParams.get('before') ?? Infinity);
           const older = all.filter((x) => x.confirmed && x.blockHeight < before).sort((a, b) => b.blockHeight - a.blockHeight);
           const page = older.slice(0, Math.min(Number(u.searchParams.get('limit') ?? 200), control.coinPageSize));
@@ -908,6 +918,35 @@ export async function startSwapWorld({ chains = ['bitcoin'], baseTime = 1_800_00
         const funded = await f.node.rpc('fundrawtransaction', [unsigned, ...(chain === 'bitcoin' ? [{ changePosition: values.length }, false] : [])], f.wallet);
         const signed = await f.node.rpc(chain === 'dogecoin' ? 'signrawtransaction' : 'signrawtransactionwithwallet', [funded.hex], f.wallet);
         return f.node.rpc('sendrawtransaction', [signed.hex], f.wallet);
+      },
+      /** The other device of Alice gets a copy of the swaps once, as with the QR code. */
+      async pair(from, to) {
+        const bundle = M.P.buildVaseStateBundleBytes({ checkpoint: checkpoint.hash, pendingSwaps: M.P.collectLocalWalletState(checkpoint.hash, from).pendingSwaps });
+        await M.P.applyVasePairingBundleData(checkpoint.hash, alice.seed, M.P.parseVaseStateBundleBytes(bundle, checkpoint.hash), to);
+      },
+      async emptyBitcoinOfAlice() {
+        const f = foreign.bitcoin;
+        const key = alice.keys.bitcoin;
+        const coins = (await f.node.rpc('scantxoutset', ['start', [`addr(${key.address})`]])).unspents.map((u) => ({ txid: u.txid, vout: u.vout, valueSats: String(Math.round(u.amount * 1e8)) }));
+        if (coins.length === 0) return;
+        const sum = coins.reduce((total, coin) => total + BigInt(coin.valueSats), 0n);
+        const away = M.U.buildAndSignHtlcLockTx({
+          chain: 'bitcoin', network: 'regtest', utxos: coins, htlcContract: M.U.p2pkhContractOf({ chain: 'bitcoin', network: 'regtest', address: mallory.keys.bitcoin.address }),
+          amountSats: sum - 20_000n, senderSecretKey: key.secretKey, feeSats: 20_000n,
+        });
+        await f.node.rpc('sendrawtransaction', [away.rawTxHex]);
+        await f.mine(1);
+      },
+      /** Alice locks BTC for XPI, and no block has it yet. */
+      async lockBitcoin(storage, amount, rest = {}) {
+        const tB = clock + 24 * 3600, tA = clock + 48 * 3600;
+        const { result: prepared } = await world.call('lotus_htlcPrepareSecret', { chain: 'bitcoin' }, { storage });
+        const lock = await world.call('lotus_htlcCreateLock', { terms: {
+          swapId: prepared.swapId, chain: 'bitcoin', hashLockHex: prepared.hashLockHex, amountAtoms: amount, recipientPubkeyHex: mallory.pub('bitcoin'), refundTimeUnix: tA,
+          responderChain: 'lotus', responderRefundTimeUnix: tB, counterpartyAmountAtoms: '5000000', counterpartySenderPubkeyHex: mallory.pub('lotus'),
+        } }, { storage, ...rest });
+        assert.ok(lock.result?.broadcasted, JSON.stringify(lock.error));
+        return { ...lock.result, hash: prepared.hashLockHex, tA, tB, chain: 'bitcoin', theirChain: 'lotus', amount, theirAmount: '5000000' };
       },
       /** Mallory locks their side, `deep` enough. */
       async malloryLocks(swap, { deep = true } = {}) {

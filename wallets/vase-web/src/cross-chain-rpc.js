@@ -68,8 +68,10 @@ import {
   createForeignChainClient,
   createQuorumForeignChainClient,
   deriveHtlcContract,
+  findClaimableCoins,
   findLotusCoinSpend,
   inspectLotusHtlcLock,
+  lotusLockClient,
   lotusCoinSafeUntil,
   planHtlcLock,
   readLotusTipInfo,
@@ -103,7 +105,6 @@ import { createSwapSender, hadTransaction, isTransientOrQuorumError, sendingKey 
 import {
   EARLIER_LOCK_RE,
   legacyStepKey,
-  namedCoin,
   noteLegacyClaim,
   persistLegacyPatch,
   resolveLegacySigningKey,
@@ -500,7 +501,7 @@ function legacyClaimCutoffSeconds(legacy, cp) {
   }
 }
 
-/** With a public secret one server that answers is enough to find their lock and to send the claim. */
+/** With a public secret one server that answers is enough to know the height, by which the fee of the claim goes up. */
 const withAnyServer = (client) => client.anyServer ?? client;
 
 /** Create the chain adapter interface expected by `swap-sender.js` for Lotus or any foreign UTXO chain. */
@@ -587,7 +588,8 @@ async function findTheirLockClaim({ theirTerms, walletNetwork, getLotusChronik, 
   }
   const { address } = deriveHtlcContract({ ...theirTerms, network: walletNetwork });
   const client = makeForeignClient(chain);
-  const spend = await (client.findClaim ?? client.watchHtlcSpend)({ address, expectedAmountSats: amountAtoms, expectedHashLockHex: hashLockHex }).catch(() => null);
+  const lock = { address, expectedAmountSats: amountAtoms, expectedHashLockHex: hashLockHex };
+  const [spend] = await (client.findClaims ? client.findClaims(lock) : client.watchHtlcSpend(lock).then((one) => [one])).catch(() => []);
   return spend?.preimageHex ? spend : null;
 }
 
@@ -601,6 +603,8 @@ async function findTheirLockClaim({ theirTerms, walletNetwork, getLotusChronik, 
  *   4. Enough time before `effectiveTB = min(TB, lotusCoinSafeUntil)` measured
  *      by the WORSE clock for the user: `max(chainB_MTP, nowUnix)`.
  *      `cutoffSeconds` is that time: another one only for swaps of before the update, which had their own.
+ * With a public secret nothing of this counts: `unsureCoins` are all coins that can be their lock, see
+ * `findClaimableCoins`, or null when it is sure which one it is.
  */
 export async function evaluateInitiatorRevealGate({
   parcel,
@@ -628,15 +632,12 @@ export async function evaluateInitiatorRevealGate({
   );
   const amountAtoms = parsePositiveAtoms(theirTerms.amountAtoms, 'counterparty.amountAtoms');
   const refundTimeUnix = normalizeRefundTime(theirTerms.refundTimeUnix, 'counterparty.refundTimeUnix');
-  /** With a public secret: the coin of a claim that waits, which another device sent. Its fee has to go up all the same. */
-  const readWaitingCoin = async () => {
-    const claim = ignoreGateBecauseSecretPublic ? await findTheirLockClaim({ theirTerms, walletNetwork, getLotusChronik, makeForeignClient }) : null;
-    return claim && namedCoin(claim.lockTxid, claim.lockVout, amountAtoms);
-  };
+  const findCoins = (client, address) => findClaimableCoins(client, {
+    address, expectedAmountSats: amountAtoms, expectedHashLockHex: hashLockHex, named: [hintOutpoint, parcel.theirLockOutpoint],
+  });
   const nowUnix = Math.floor(now() / 1000);
 
   const isGoodLotus = (utxo, tip) => {
-    if (ignoreGateBecauseSecretPublic) return true;
     if (Number(utxo.blocksUntilSpendable ?? 0) > 0) return false;
     if (!meetsHtlcConfirmationDepth('lotus', Number(utxo.confirmations ?? 0), { finalized: Boolean(utxo.finalized) })) {
       return false;
@@ -666,11 +667,10 @@ export async function evaluateInitiatorRevealGate({
       vout: hintOutpoint?.txid ? (hintOutpoint.vout ?? 0) : null,
       isGood: isGoodLotus,
     };
-    const inspected =
-      typeof lotusHtlcHandler?.inspectLock === 'function'
-        ? await lotusHtlcHandler.inspectLock(query)
-        : await inspectLotusHtlcLock({ chronik, ...query });
-    const utxo = inspected?.utxo ?? (await readWaitingCoin());
+    const inspectLock = lotusHtlcHandler?.inspectLock?.bind(lotusHtlcHandler) ?? ((args) => inspectLotusHtlcLock({ chronik, ...args }));
+    const inspected = await inspectLock(ignoreGateBecauseSecretPublic ? { ...query, isGood: () => true } : query);
+    const found = ignoreGateBecauseSecretPublic ? await findCoins(lotusLockClient({ chronik, root: compiled.root, inspectLock })) : { coins: [inspected?.utxo], isSure: true };
+    const [utxo] = found.coins;
     if (!utxo) {
       return { ok: false, reason: `Counterparty Lotus lock of ${formatChainAtoms('lotus', amountAtoms)} was not found unspent.` };
     }
@@ -697,6 +697,7 @@ export async function evaluateInitiatorRevealGate({
       claimKey,
       compiled,
       utxo,
+      unsureCoins: found.isSure ? null : found.coins,
       status: inspected.status,
       tipHeight: inspected.tipHeight,
       medianTimePast: inspected.medianTimePast,
@@ -704,8 +705,7 @@ export async function evaluateInitiatorRevealGate({
   }
 
   // Foreign UTXO chain (BTC / BCH / XEC / DOGE)
-  const everyServer = makeForeignClient(theirTerms.chain);
-  const client = ignoreGateBecauseSecretPublic ? withAnyServer(everyServer) : everyServer;
+  const client = makeForeignClient(theirTerms.chain);
   const htlc = deriveHtlcContract({
     chain: theirTerms.chain,
     network: walletNetwork,
@@ -716,8 +716,24 @@ export async function evaluateInitiatorRevealGate({
     isEarlierScript: Boolean(theirTerms.isEarlierScript),
   });
 
+  if (ignoreGateBecauseSecretPublic) {
+    try {
+      const { coins, isSure } = await findCoins(client, htlc.address);
+      if (coins.length > 0) {
+        const tip = await withAnyServer(client).getTipInfo().catch(() => null); // without the height the fee waits, and the claim does not
+        const withTokens = await Promise.all(coins.map((coin) => client.withToken(coin)));
+        return {
+          ok: true, chain: theirTerms.chain, claimKey, htlc, utxo: withTokens[0], unsureCoins: isSure ? null : withTokens,
+          tipHeight: tip?.height ?? null, agreedHeight: tip?.agreedHeight, medianTimePast: tip?.medianTimePast ?? 0,
+        };
+      }
+    } catch (err) {
+      return { ok: false, reason: err?.message ?? String(err), isQuorumWait: isTransientOrQuorumError(err), error: err };
+    }
+    return { ok: false, reason: `Counterparty ${theirTerms.chain} lock of ${formatChainAtoms(theirTerms.chain, amountAtoms)} was not found.` };
+  }
+
   const isGoodForeign = async (utxo) => {
-    if (ignoreGateBecauseSecretPublic) return true;
     if (!meetsHtlcConfirmationDepth(theirTerms.chain, Number(utxo.confirmations ?? 0))) return false;
     try {
       const blocksLeft = await client.blocksUntilSpendable(utxo.txid, Number(utxo.confirmations ?? 0));
@@ -747,27 +763,24 @@ export async function evaluateInitiatorRevealGate({
     };
   }
 
-  const coin = lockCheck.utxo ?? (await readWaitingCoin());
-  if (!coin) {
+  if (!lockCheck.utxo) {
     return {
       ok: false,
       reason: `Counterparty ${theirTerms.chain} lock of ${formatChainAtoms(theirTerms.chain, amountAtoms)} was not found unspent.`,
     };
   }
 
-  const utxo = await client.withToken(coin);
-  if (!ignoreGateBecauseSecretPublic) {
-    const blocksLeft = await client.blocksUntilSpendable(utxo.txid, Number(utxo.confirmations ?? 0));
-    if (blocksLeft > 0) {
-      return { ok: false, reason: `Counterparty ${theirTerms.chain} coin is immature (${blocksLeft} blocks left).` };
-    }
-    if (!meetsHtlcConfirmationDepth(theirTerms.chain, Number(utxo.confirmations ?? 0))) {
-      return { ok: false, reason: `Counterparty ${theirTerms.chain} lock has ${utxo.confirmations ?? 0} confirmations (waiting for required depth).` };
-    }
-    const worseClock = Math.max(Number(lockCheck.medianTimePast ?? 0), nowUnix);
-    if (refundTimeUnix - worseClock < cutoff) {
-      return { ok: false, reason: 'Too close to counterparty refund deadline to safely reveal the secret.' };
-    }
+  const utxo = await client.withToken(lockCheck.utxo);
+  const blocksLeft = await client.blocksUntilSpendable(utxo.txid, Number(utxo.confirmations ?? 0));
+  if (blocksLeft > 0) {
+    return { ok: false, reason: `Counterparty ${theirTerms.chain} coin is immature (${blocksLeft} blocks left).` };
+  }
+  if (!meetsHtlcConfirmationDepth(theirTerms.chain, Number(utxo.confirmations ?? 0))) {
+    return { ok: false, reason: `Counterparty ${theirTerms.chain} lock has ${utxo.confirmations ?? 0} confirmations (waiting for required depth).` };
+  }
+  const worseClock = Math.max(Number(lockCheck.medianTimePast ?? 0), nowUnix);
+  if (refundTimeUnix - worseClock < cutoff) {
+    return { ok: false, reason: 'Too close to counterparty refund deadline to safely reveal the secret.' };
   }
 
   return {
@@ -785,6 +798,8 @@ export async function evaluateInitiatorRevealGate({
  * Sign the fixed-fee CLAIM ladder for a v2 parcel, save it to the parcel with
  * read-back verification BEFORE broadcasting (so the secret is never shown
  * without a saved claim), and immediately offer it via `sender.offerLadder`.
+ * With a public secret, and while nobody is sure which coin their lock is, the claims of all of them are offered and
+ * none is saved: a saved one would end the search for the right coin.
  */
 async function signSaveAndOfferV2Claim({
   parcel,
@@ -807,14 +822,10 @@ async function signSaveAndOfferV2Claim({
     destinationRoot = dest.destinationRoot;
   }
 
-  // Claims for this very coin that are saved already stay the only ones, except when the coin has a token: they can be
-  // from a moment in which no server showed it, and a claim that does not sign the token too is never taken.
-  const mayLackToken = Boolean(preimageHex && gate.utxo.tokenPrefix);
-  const savedTxs = mayLackToken ? [] : (parcel.claimTxs ?? []).filter((tx) => tx.lockTxid === gate.utxo.txid);
-  const { txs: claimTxs, lotusFees } = savedTxs.length > 0 ? { txs: savedTxs, lotusFees: parcel.lotusClaimFees } : signClaimLadder({
+  const sign = (utxo) => signClaimLadder({
     chain: theirTerms.chain,
     network: walletNetwork,
-    utxo: gate.utxo,
+    utxo,
     htlcScript: gate.htlc?.redeemScript,
     compiled: gate.compiled,
     status: gate.status,
@@ -824,6 +835,19 @@ async function signSaveAndOfferV2Claim({
     destinationRoot,
     savedLotusFees: parcel.lotusClaimFees ?? null,
   });
+  if (gate.unsureCoins && preimageHex) {
+    const ladders = gate.unsureCoins.map((coin) => ({ coin, txs: sign(coin).txs }));
+    const offered = !broadcast ? null : await sender.offerEveryClaim({
+      key: `${parcel.hashLockHex}:claim`, chain: theirTerms.chain, ladders, tipHeight: gate.tipHeight, agreedHeight: gate.agreedHeight,
+    });
+    return { parcel, offered, txid: offered?.acceptedTxid ?? ladders[0].txs[0]?.txid };
+  }
+
+  // Claims for this very coin that are saved already stay the only ones, except when the coin has a token: they can be
+  // from a moment in which no server showed it, and a claim that does not sign the token too is never taken.
+  const mayLackToken = Boolean(preimageHex && gate.utxo.tokenPrefix);
+  const savedTxs = mayLackToken ? [] : (parcel.claimTxs ?? []).filter((tx) => tx.lockTxid === gate.utxo.txid);
+  const { txs: claimTxs, lotusFees } = savedTxs.length > 0 ? { txs: savedTxs, lotusFees: parcel.lotusClaimFees } : sign(gate.utxo);
   if (claimTxs.length === 0) {
     throw new WalletConnectError('invalid_request', 'Counterparty lock value is too small to cover the minimum network fee.');
   }
@@ -843,6 +867,7 @@ async function signSaveAndOfferV2Claim({
       theirAmountAtoms: String(theirTerms.amountAtoms),
       theirRefundUnix: theirTerms.refundTimeUnix,
       theirLockOutpoint: { txid: gate.utxo.txid, vout: gate.utxo.vout },
+      isTheirLockSure: !gate.unsureCoins,
       theirLockAddress: gate.htlc?.address ?? null,
       theirLockRoot: gate.compiled?.root ?? null,
       claimPayoutAddress: destinationAddress,
@@ -863,9 +888,9 @@ async function signSaveAndOfferV2Claim({
     offered = await sender.offerLadder({
       key: `${parcel.hashLockHex}:claim`,
       chain: theirTerms.chain,
-      txs: saved.claimTxs,
+      txs: claimTxs,
       tipHeight: gate.tipHeight,
-      agreedHeight: null,
+      agreedHeight: gate.agreedHeight ?? null,
       stepUpBlocks: CONTESTED_STEP_BLOCKS,
       mayBurnToken: true,
     }).catch((err) => {
@@ -877,7 +902,7 @@ async function signSaveAndOfferV2Claim({
     if (offered.acceptedTxid) noteParcel(parcel.hashLockHex, { secretShownAtMs: now() }, { storage });
     steps.delete(sendingKey(parcel.hashLockHex));
   }
-  return { parcel: saved, offered, txid: offered?.acceptedTxid ?? saved.claimTxs[0].txid };
+  return { parcel: saved, offered, txid: offered?.acceptedTxid ?? claimTxs[0].txid };
 }
 
 /**
@@ -1031,6 +1056,16 @@ export async function syncOpenSwaps({
     },
   });
 
+  /** The transaction that shows the secret can be replaced before a block has it, and the user has to claim all the same. */
+  const keepPublicSecret = (parcel, preimageHex) => {
+    if (!parcel.secretShownAtMs) noteParcel(parcel.hashLockHex, { secretShownAtMs: now() }, { storage });
+    try {
+      if (!loadActiveSecret({ seed, storage, hashLockHex: parcel.hashLockHex })) saveActiveSecret({ seed, storage, hashLockHex: parcel.hashLockHex, preimageHex });
+    } catch (err) {
+      console.error('[vase] could not save a secret that is public:', err); // full storage holds no claim back
+    }
+  };
+
   const parcels = listParcels({ storage }).filter((p) => {
     if (!isSwapOpen(p)) return false;
     if (onlyPair && swapPair(p) !== onlyPair) return false;
@@ -1070,19 +1105,20 @@ export async function syncOpenSwaps({
 
       // Automatic initiator claim (item A3b): as long as no claim is on its way and their lock is not gone, look for
       // their lock. With a public secret at once, otherwise when the live reveal gate says YES, also for claims that
-      // were signed and never sent.
-      const isOnItsWay = Boolean(tick.claimOffered?.acceptedTxid);
+      // were signed and never sent. An earlier Vase could save a claim of a coin that is not their lock, and one server
+      // that takes it proves nothing: then once more.
+      const isOnItsWay = Boolean(tick.claimOffered?.acceptedTxid && (parcel.isTheirLockSure || tick.claimOffered.confirmed));
       if (!tick.settled && parcel.theirTerms && !isOnItsWay && !tick.theirLockIsGone) {
         let secretToUse = tick.observedPreimageHex || loadActiveSecret({ seed, storage, hashLockHex: parcel.hashLockHex });
         let isSecretOut = tick.secretIsOut;
-        if (!parcel.claimTxs?.length && (!secretToUse || isSecretOut)) {
+        if (!secretToUse && (isSecretOut || !parcel.claimTxs?.length)) {
           const claim = await findTheirLockClaim({ theirTerms: parcel.theirTerms, walletNetwork, getLotusChronik, makeForeignClient });
           if (claim) {
             secretToUse = claim.preimageHex;
             isSecretOut = true;
-            noteParcel(parcel.hashLockHex, { theirLockOutpoint: { txid: claim.lockTxid, vout: claim.lockVout } }, { storage });
           }
         }
+        if (isSecretOut && secretToUse) keepPublicSecret(parcel, secretToUse);
 
         if (secretToUse || parcel.claimTxs?.length > 0) {
           const gate = await evaluateInitiatorRevealGate({
@@ -1552,21 +1588,21 @@ export async function handleCrossChainRpcRequest(
           foreignFeeRate = await foreignClient.getFeeRate().catch(() => undefined);
           /**
            * Which coins pay the lock: none that another open swap already spends, and none that Vase itself may still
-           * replace with a higher fee, as long as the others are enough.
+           * throw out, as long as the others are enough. `isJustTaken`: one of them pays a lock that was sent a moment
+           * ago, and the servers do not show that yet.
            */
-          chooseLockCoins = (coins) => {
-            const open = listParcels({ storage }).filter(isSwapOpen);
-            const taken = new Set(open.filter((p) => p.ownChain === chain).flatMap((p) => (p.lockInputs ?? []).map((i) => `${i.txid}:${i.vout}`)));
-            const replaceable = new Set(REPLACING_CHAINS.includes(chain)
-              ? [...feeSteps({ storage }).waitingTxids(), ...open.flatMap((p) => [...(p.claimTxs ?? []), ...(p.refundTxs ?? [])].map(({ txid }) => txid))]
-              : []);
+          chooseLockCoins = ({ coins, replaceable }) => {
+            const idsOf = (locks) => new Set(locks.flatMap((p) => (p.lockInputs ?? []).map((i) => `${i.txid}:${i.vout}`)));
+            const locks = listParcels({ storage }).filter((p) => isSwapOpen(p) && p.ownChain === chain);
+            const taken = idsOf(locks);
+            const justTaken = idsOf(locks.filter((p) => inFlightHashes.has(p.hashLockHex) || now() - (p.ownLockSeenAtMs ?? 0) < 60_000));
             const isReplaceable = (u) => u.confirmed === false && replaceable.has(u.txid);
             const free = coins.filter((u) => !taken.has(`${u.txid}:${u.vout}`));
             for (const utxos of [free.filter((u) => !isReplaceable(u)), free, coins]) {
               try {
                 const { feeSats, selected } = planHtlcLock({ chain, network: walletNetwork, utxos, amountSats: amountAtoms, feeRateSatPerVbyte: foreignFeeRate });
                 const chosen = new Set(selected.map((u) => `${u.txid}:${u.vout}`));
-                return { utxos, feeSats, isPaidByWaitingSwap: utxos.some((u) => chosen.has(`${u.txid}:${u.vout}`) && isReplaceable(u)) };
+                return { utxos, feeSats, isPaidByWaitingSwap: utxos.some((u) => chosen.has(`${u.txid}:${u.vout}`) && isReplaceable(u)), isJustTaken: [...chosen].some((coin) => justTaken.has(coin)) };
               } catch (err) {
                 if (utxos === coins) throw err;
               }
@@ -1574,6 +1610,19 @@ export async function handleCrossChainRpcRequest(
             return null;
           };
         }
+
+        /** What Vase may still throw out: each transaction that it replaces with a higher fee, and each lock that one of them pays. */
+        const readReplaceable = async () => {
+          if (!REPLACING_CHAINS.includes(chain)) return new Set();
+          const open = listParcels({ storage }).filter(isSwapOpen);
+          const txids = new Set([...feeSteps({ storage }).waitingTxids(), ...open.flatMap((p) => [...(p.claimTxs ?? []), ...(p.refundTxs ?? [])].map(({ txid }) => txid))]);
+          const isWaiting = (txid) => foreignClient.getTxConfirmations(txid).then(({ confirmed }) => !confirmed, () => true);
+          for (const { lockTxid, actualLockTxid, lockInputs } of open.filter((p) => p.ownChain === chain).sort((a, b) => a.createdAtMs - b.createdAtMs)) {
+            const payers = new Set((lockInputs ?? []).map(({ txid }) => txid).filter((txid) => txids.has(txid)));
+            if ((await Promise.all([...payers].map(isWaiting))).some(Boolean)) [lockTxid, actualLockTxid].forEach((txid) => txids.add(txid));
+          }
+          return txids;
+        };
 
         // Both locks have to be deep before the secret may be shown, and that is open until `openVaseBeforeUnix`.
         const isTooShort = () =>
@@ -1586,8 +1635,9 @@ export async function handleCrossChainRpcRequest(
           if (!Array.isArray(coins) || coins.length === 0) {
             throw new WalletConnectError('invalid_request', `No spendable ${chain} funding coins available at ${localKey.address}.`);
           }
-          const { feeSats, isPaidByWaitingSwap } = chooseLockCoins(coins);
-          return { isTooShort: isTooShort(), isPaidByWaitingSwap, feeSats, coins };
+          const found = { coins, replaceable: await readReplaceable() };
+          const { feeSats, isPaidByWaitingSwap } = chooseLockCoins(found);
+          return { isTooShort: isTooShort(), isPaidByWaitingSwap, feeSats, ...found };
         };
 
         // ONE approval screen showing normal gets, least gets, open-before deadline, and close-too-long warning.
@@ -1645,12 +1695,20 @@ export async function handleCrossChainRpcRequest(
           broadcast: shouldBroadcast,
         });
 
+        const currentWalletName = typeof getWalletName === 'function' ? (await getWalletName()) : '';
         // The user can leave the approval open for hours. When what it said is worse now, it is asked again and not kept.
+        // And another swap can have taken the coins in the meantime, which the servers show a moment later.
         let lockTerms = await readLockTerms();
-        for (let shown = null; !shown || (lockTerms.isTooShort && !shown.isTooShort) || (lockTerms.isPaidByWaitingSwap && !shown.isPaidByWaitingSwap) || lockTerms.feeSats > shown.feeSats; ) {
-          shown = lockTerms;
-          await askForLock(shown);
-          lockTerms = await readLockTerms();
+        for (let shown = null, looksLeft = 30; ; lockTerms = await readLockTerms()) {
+          if (!shown || (lockTerms.isTooShort && !shown.isTooShort) || (lockTerms.isPaidByWaitingSwap && !shown.isPaidByWaitingSwap) || lockTerms.feeSats > shown.feeSats) {
+            shown = lockTerms;
+            await askForLock(shown);
+          } else if (looksLeft > 0 && chooseLockCoins?.(lockTerms).isJustTaken) {
+            looksLeft -= 1;
+            await new Promise((done) => setTimeout(done, 2000));
+          } else {
+            break; // nothing waits between this look and the saved lock
+          }
         }
 
         // Re-check uniqueness & atomically remove secret from unused list + read back BEFORE signing LOCK!
@@ -1662,7 +1720,6 @@ export async function handleCrossChainRpcRequest(
           throw new WalletConnectError('invalid_request', 'This swap secret is no longer on this device\'s unused list.');
         }
 
-        const currentWalletName = typeof getWalletName === 'function' ? (await getWalletName()) : '';
         let txid = '';
         let vout = 0;
         let lockId = '';
@@ -1748,14 +1805,13 @@ export async function handleCrossChainRpcRequest(
             if (!savedBeforeBroadcast) await onSigned(sent);
           }
         } else {
-          // Foreign chain: sign LOCK + REFUND ladder at once, save & read back BEFORE broadcasting LOCK! The coins are
-          // chosen again without a wait in between: another swap can have taken one.
+          // Foreign chain: sign LOCK + REFUND ladder at once, save & read back BEFORE broadcasting LOCK!
           scriptHex = foreignHtlc.redeemScriptHex;
 
           const signed = buildAndSignHtlcLockTx({
             chain,
             network: walletNetwork,
-            utxos: chooseLockCoins(lockTerms.coins).utxos,
+            utxos: chooseLockCoins(lockTerms).utxos,
             htlcContract: foreignHtlc,
             amountSats: amountAtoms,
             senderSecretKey: localKey.secretKey,
@@ -2090,11 +2146,11 @@ export async function handleCrossChainRpcRequest(
         broadcast: shouldBroadcast,
       });
 
-      const { utxo, htlc, compiled, status, tipHeight } = await readGate();
-      const { txs } = signClaimLadder({
+      const { utxo, unsureCoins, htlc, compiled, status, tipHeight } = await readGate();
+      const ladders = (unsureCoins ?? [utxo]).map((coin) => ({ coin, txs: signClaimLadder({
         chain: cp.chain,
         network: walletNetwork,
-        utxo,
+        utxo: coin,
         htlcScript: htlc?.redeemScript,
         compiled,
         status,
@@ -2102,15 +2158,15 @@ export async function handleCrossChainRpcRequest(
         secretKey: claimKey.secretKey,
         destinationAddress: dest.destinationAddress,
         destinationRoot: dest.destinationRoot,
-      });
-      let txid = txs[0].txid;
+      }).txs }));
+      let txid = ladders[0].txs[0].txid;
       let broadcasted = false;
       if (shouldBroadcast) {
         // Written down before it is sent: from here on the open Vase raises the fee (`syncLegacySwaps`).
         const claimKeyName = legacy
-          ? noteLegacyClaim(askedId, { ...cp, amountAtoms: cp.amountAtoms.toString(), txid: utxo.txid, vout: utxo.vout, ...(cpRaw?.isEarlierScript ? { isEarlierScript: true } : {}) }, storage)
+          ? noteLegacyClaim(askedId, { ...cp, amountAtoms: cp.amountAtoms.toString(), ...(unsureCoins ? {} : { txid: utxo.txid, vout: utxo.vout }), ...(cpRaw?.isEarlierScript ? { isEarlierScript: true } : {}) }, storage)
           : hashLockHex;
-        const offered = await sender.offerLadder({ key: legacyStepKey(askedId, 'claim', claimKeyName), chain: cp.chain, txs, tipHeight, agreedHeight: null, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
+        const offered = await sender.offerEveryClaim({ key: legacyStepKey(askedId, 'claim', claimKeyName), chain: cp.chain, ladders, isSure: !unsureCoins, tipHeight, agreedHeight: null });
         txid = offered.acceptedTxid ?? txid;
         broadcasted = Boolean(offered.acceptedTxid);
         if (legacy && broadcasted) persistLegacyPatch(askedId, { pendingClaimTxid: txid }, storage);

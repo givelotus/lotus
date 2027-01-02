@@ -19,8 +19,10 @@ import { meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
 import {
   compileLotusHtlcContract,
   deriveHtlcContract,
+  findClaimableCoins,
   findLotusCoinSpend,
   inspectLotusHtlcLock,
+  lotusLockClient,
   readLotusTipInfo,
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
@@ -330,14 +332,15 @@ export async function syncLegacySwaps({
           const address = swap.htlcAddress ?? htlc?.address ?? null;
           const redeemScript = swap.redeemScriptHex ?? htlc?.redeemScriptHex ?? null;
 
-          // If Vase <= 2.8 record had no lockTxid, look it up by address first.
+          // If Vase <= 2.8 record had no lockTxid, look it up by address first. Only a coin in a block is written down:
+          // anyone can send one of the same amount, and it would hide who took the lock.
           if (!lockTxid && address) {
             const found = await client.watchHtlcLock({
               address,
               expectedAmountSats: swap.amountAtoms,
               includeTipInfo: true,
             });
-            if (found.funded && found.utxo) {
+            if (found.utxo?.confirmed) {
               lockTxid = found.utxo.txid;
               lockVout = found.utxo.vout;
               persistLegacyPatch(swapId, { lockTxid, lockVout, amountAtoms: found.utxo.valueSats }, storage);
@@ -458,6 +461,9 @@ export async function syncLegacySwaps({
         const cpTxid = cp.txid ?? cpParsed.txid ?? null;
         const cpVout = cp.vout ?? cpParsed.vout ?? 0;
         const cpEarlier = Boolean(cp.isEarlierScript);
+        const findCoins = (client, address) => findClaimableCoins(client, {
+          address, expectedAmountSats: cp.amountAtoms, expectedHashLockHex: hashLockHex, named: [{ txid: cpTxid, vout: cpVout }],
+        });
         try {
           if (cpChain === 'lotus') {
             const chronik = await getLotusChronik();
@@ -490,45 +496,30 @@ export async function syncLegacySwaps({
               allCounterpartiesDeep = false;
               if (isHeld(cp, spend)) continue;
               if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
-              const inspected = await inspectLotusHtlcLock({
-                chronik,
-                root: compiled.root,
-                expectedAmountAtoms: cp.amountAtoms,
-                txid: cpTxid,
-                vout: cpTxid ? cpVout : null,
-                includeTipInfo: true,
-              });
-              const coin = inspected.utxo ?? namedCoin(cpTxid ?? spend.lockTxid, cpTxid ? cpVout : spend.lockVout, cp.amountAtoms);
-              if (coin) {
-                keepOutpoint(cpKey, cp, coin);
+              const { coins, isSure } = await findCoins(lotusLockClient({ chronik, root: compiled.root }));
+              if (coins.length > 0) {
+                const tip = await readLotusTipInfo(chronik);
+                if (isSure) keepOutpoint(cpKey, cp, coins[0]);
                 const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, cp.recipientPubkeyHex);
                 const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork);
-                const { txs } = signClaimLadder({
+                const ladders = coins.map((coin) => ({ coin, txs: signClaimLadder({
                   chain: 'lotus',
                   network: walletNetwork,
                   utxo: coin,
                   compiled,
-                  status: inspected.status,
+                  status: tip.status,
                   preimageHex: claimSecret,
                   secretKey: key.secretKey,
                   destinationRoot,
-                });
-                const offered = await sender.offerLadder({
-                  key: legacyStepKey(swapId, 'claim', cpKey),
-                  chain: 'lotus',
-                  txs,
-                  tipHeight: inspected.tipHeight,
-                  stepUpBlocks: CONTESTED_STEP_BLOCKS,
-                  mayBurnToken: true,
-                });
+                }).txs }));
+                const offered = await sender.offerEveryClaim({ key: legacyStepKey(swapId, 'claim', cpKey), chain: 'lotus', ladders, isSure, tipHeight: tip.height });
                 if (offered.acceptedTxid) {
                   claimed.push({ swapId, chain: 'lotus', txid: offered.acceptedTxid, role, legacy: true });
                 }
               }
             }
           } else {
-            const everyServer = makeForeignClient(cpChain);
-            const client = everyServer.anyServer ?? everyServer; // the secret is public: one server that answers is enough
+            const client = makeForeignClient(cpChain);
             const htlc = deriveHtlcContract({
               chain: cpChain,
               network: walletNetwork,
@@ -538,7 +529,7 @@ export async function syncLegacySwaps({
               refundTimeUnix: Number(cp.refundTimeUnix),
               isEarlierScript: cpEarlier,
             });
-            const spend = await everyServer
+            const spend = await client
               .watchHtlcSpend({
                 txid: cpTxid,
                 vout: cpVout,
@@ -559,36 +550,23 @@ export async function syncLegacySwaps({
               allCounterpartiesDeep = false;
               if (isHeld(cp, spend)) continue;
               if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
-              const lockCheck = await client.watchHtlcLock({
-                address: htlc.address,
-                expectedAmountSats: cp.amountAtoms,
-                txid: cpTxid,
-                vout: cpTxid ? cpVout : null,
-                includeTipInfo: true,
-              });
-              const coin = lockCheck.utxo ?? namedCoin(cpTxid ?? spend.lockTxid, cpTxid ? cpVout : spend.lockVout, cp.amountAtoms);
-              if (coin) {
-                keepOutpoint(cpKey, cp, coin);
+              const { coins, isSure } = await findCoins(client, htlc.address);
+              if (coins.length > 0) {
+                if (isSure) keepOutpoint(cpKey, cp, coins[0]);
                 const key = resolveLegacySigningKey(seed, cpChain, swapId, walletNetwork, cp.recipientPubkeyHex);
-                const utxoWithToken = await client.withToken(coin);
-                const { txs } = signClaimLadder({
+                const ladders = await Promise.all(coins.map(async (coin) => ({ coin, txs: signClaimLadder({
                   chain: cpChain,
                   network: walletNetwork,
-                  utxo: utxoWithToken,
+                  utxo: await client.withToken(coin),
                   htlcScript: htlc.redeemScript,
                   preimageHex: claimSecret,
                   secretKey: key.secretKey,
                   destinationAddress: key.address,
-                });
-                const tip = await client.getTipInfo().catch(() => null); // without the height the fee waits, and the claim does not
-                const offered = await sender.offerLadder({
-                  key: legacyStepKey(swapId, 'claim', cpKey),
-                  chain: cpChain,
-                  txs,
-                  tipHeight: tip?.height ?? null,
-                  agreedHeight: tip?.agreedHeight,
-                  stepUpBlocks: CONTESTED_STEP_BLOCKS,
-                  mayBurnToken: true,
+                }).txs })));
+                // The secret is public: one server that answers is enough. Without the height the fee waits, and the claim does not.
+                const tip = await (client.anyServer ?? client).getTipInfo().catch(() => null);
+                const offered = await sender.offerEveryClaim({
+                  key: legacyStepKey(swapId, 'claim', cpKey), chain: cpChain, ladders, isSure, tipHeight: tip?.height ?? null, agreedHeight: tip?.agreedHeight,
                 });
                 if (offered.acceptedTxid) {
                   claimed.push({ swapId, chain: cpChain, txid: offered.acceptedTxid, role, legacy: true });

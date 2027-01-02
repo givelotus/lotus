@@ -131,6 +131,12 @@ export async function findLockSpend(coins, readSpend) {
   return { spend: unspent, free, isGone };
 }
 
+/** The transactions of a fee ladder that spend this very lock: a record can have those of another coin as well. */
+const forLock = (txs, lockTxid) => {
+  const own = txs.filter((tx) => !tx.lockTxid || tx.lockTxid === lockTxid);
+  return own.length > 0 ? own : txs;
+};
+
 /** In `steps` while the first claim of this swap is on its way to the servers and none has answered yet. */
 export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
 
@@ -226,6 +232,28 @@ export function createSwapSender({
     }
 
     return { offered: false, acceptedTxid: null, stepIndex: startIndex, hadTransaction: isHad };
+  }
+
+  /**
+   * The claims of their lock with a public secret, for each coin that it can be: `ladders` are `{ coin, txs }`. Each coin
+   * has its own fee steps while nobody is sure. A server that lies can name another coin every time, so those that
+   * nobody names any more are forgotten when they are many.
+   */
+  async function offerEveryClaim({ key, ladders, isSure = false, ...rest }) {
+    const keyOf = ({ txid, vout }) => `${key}:${txid}:${vout}`;
+    const offer = (stepKey, txs) => offerLadder({ ...rest, key: stepKey, txs, stepUpBlocks: CONTESTED_STEP_BLOCKS, mayBurnToken: true });
+    if (isSure) {
+      const [{ coin, txs }] = ladders;
+      const waiting = steps.get(keyOf(coin));
+      if (waiting && !steps.get(key)) steps.set(key, waiting);
+      return offer(key, txs);
+    }
+    const known = [...steps.keys()].filter((k) => k.startsWith(`${key}:`) && k !== `${key}:silent`);
+    if (known.length > 20) known.filter((k) => !ladders.some(({ coin }) => k.startsWith(keyOf(coin)))).forEach((k) => steps.delete(k));
+    const answers = await Promise.allSettled(ladders.map(({ coin, txs }) => offer(keyOf(coin), txs)));
+    const offered = answers.find(({ value }) => value?.acceptedTxid) ?? answers.find(({ status }) => status === 'rejected') ?? answers[0];
+    if (offered.status === 'rejected') throw offered.reason;
+    return offered.value;
   }
 
   const isDeep = (chain, spend) =>
@@ -440,7 +468,7 @@ export function createSwapSender({
             result.claimOffered = await offerLadder({
               key: `${hash}:claim`,
               chain: parcel.theirChain,
-              txs: parcel.claimTxs,
+              txs: forLock(parcel.claimTxs, parcel.theirLockOutpoint?.txid),
               tipHeight: theirTip?.height ?? null,
               agreedHeight: theirTip?.agreedHeight,
               stepUpBlocks: CONTESTED_STEP_BLOCKS,
@@ -460,16 +488,12 @@ export function createSwapSender({
     //      An uncontested initiator refund (secret never revealed) waits 1 day of
     //      blocks between fee steps instead of 2 blocks (Design part 4(3)).
     if (Array.isArray(parcel.refundTxs) && parcel.refundTxs.length > 0 && !ownLockIsGone && isRefundTime) {
-      const activeRefundTxs = parcel.refundTxs.filter(
-        (tx) => !tx.lockTxid || tx.lockTxid === result.ownLockTxid,
-      );
-      const refundLadder = activeRefundTxs.length > 0 ? activeRefundTxs : parcel.refundTxs;
       const stepUpBlocks = refundStepBlocks(parcel.ownChain, result.secretIsOut);
       try {
         result.refundOffered = await offerLadder({
           key: `${hash}:refund`,
           chain: parcel.ownChain,
-          txs: refundLadder,
+          txs: forLock(parcel.refundTxs, result.ownLockTxid),
           tipHeight: ownTip.height,
           stepUpBlocks,
           mayBurnToken: true,
@@ -488,8 +512,7 @@ export function createSwapSender({
     const hasNothingLeft = result.errors.length === 0 && isLockGone && !result.claimOffered?.acceptedTxid;
     if (allDeeplySpent || (isOld && hasNothingLeft)) {
       result.settled = true;
-      for (const kind of ['claim', 'claim:silent', 'refund', 'refund:silent']) steps.delete(`${hash}:${kind}`);
-      steps.delete(sendingKey(hash));
+      for (const key of [...steps.keys()]) if (key.startsWith(`${hash}:`)) steps.delete(key);
       await onParcelSettled?.(parcel, allDeeplySpent ? 'deeply_spent' : 'nothing_left_after_one_year');
     }
 
@@ -567,6 +590,7 @@ export function createSwapSender({
   return {
     tickParcel,
     offerLadder,
+    offerEveryClaim,
     deriveChainStatus,
   };
 }
