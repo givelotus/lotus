@@ -34,10 +34,10 @@ const strong = 'a-test-password-in-a-local-fixture'
 const token = 'A'.repeat(43)
 // Set SCREENSHOTS to a directory to keep pictures of the admin area.
 const shots = process.env.SCREENSHOTS
-const person = (email, more) => ({ email, verified: true, updates: true, updatesBy: 'us', updatesBlocked: '', address: null,
+const person = (email, more) => ({ email, verified: true, updates: true, updatesBy: 'us', updatesBlocked: '', address: null, roles: [],
   joined: '2026-12-22T09:00:00Z', lastSignIn: '2026-12-30T00:00:00Z', ...more })
 const adminPeople = [
-  person('ada@example.test', { updatesBy: 'member', address: 'xpi1p' + 'q'.repeat(60) }),
+  person('ada@example.test', { roles: ['admin'], updatesBy: 'member', address: 'xpi1p' + 'q'.repeat(60) }),
   person('=bob@example.test'),
   person('carol@example.test', { verified: false, updates: false, updatesBy: '', lastSignIn: null }),
   person('dan@example.test', { updates: false, updatesBlocked: 'unsubscribed' }),
@@ -140,9 +140,10 @@ try {
         const admin = await context.newPage()
         let asked = 0
         let isAdmin = false
+        let granted = { admin: true } // as the service said it before roles
         await context.route('**/api/**', r => r.fulfill({ status: 404, json: {} }))
         await context.route('**/api/member', r => r.fulfill({ json: {
-          email: 'owner@example.test', subscribed: true, newsletterDelivery: 'off', updatesSession: 'u', canLinkWallet: false, admin: isAdmin || undefined,
+          email: 'owner@example.test', subscribed: true, newsletterDelivery: 'off', updatesSession: 'u', canLinkWallet: false, ...(isAdmin && granted),
         } }))
         await context.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
         await context.route('**/api/v1/admin/posts', r => r.fulfill({ json: { posts: [], bouncesMissing: false } }))
@@ -159,12 +160,30 @@ try {
         assert.equal(await admin.getByText('No email (made with Vase)').count(), 1)
         assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page itself does not scroll sideways')
         if (shots) await admin.screenshot({ path: join(shots, `people-${engine}-${width}.png`) })
+        // Counts per role, which are also the filter.
+        const byRole = name => admin.getByRole('group', { name: 'Filter by role' }).getByRole('button', { name, exact: true })
+        assert.equal(await byRole('Everyone 5').getAttribute('aria-pressed'), 'true')
+        await byRole('Admin 1').click()
+        assert.equal(await admin.locator('tbody tr').count(), 1)
+        await byRole('Citizen 4').click()
+        assert.equal(await admin.locator('tbody tr').count(), 4)
         await admin.getByLabel('Search by email or address').fill('BOB')
         assert.equal(await admin.locator('tbody tr').count(), 1)
         const download = admin.waitForEvent('download')
         await admin.getByRole('button', { name: 'Export as CSV' }).click()
         const csv = await readFile(await (await download).path(), 'utf8')
-        assert.ok(csv.includes('"\'=bob@example.test"') && !csv.includes('ada@'), csv)
+        assert.ok(csv.includes('"\'=bob@example.test","Citizen"') && csv.includes('"Role"') && !csv.includes('ada@'), csv)
+
+        // Each role sees only its own part.
+        granted = { admin: true, permissions: ['people'] }
+        await admin.goto('about:blank')
+        await admin.goto(`${base}/citizens/#admin`)
+        await admin.getByText('ada@example.test').waitFor()
+        assert.equal(await admin.getByRole('tab', { name: 'Lotus Updates' }).count(), 0)
+        granted = { admin: true, permissions: ['people', 'roles', 'send', 'updates'] }
+        await admin.goto('about:blank')
+        await admin.goto(`${base}/citizens/#admin-people`)
+        await admin.getByText('ada@example.test').waitFor()
 
         // --- MemberUpdates.vue: write, preview, test, publish, send ---
         const posts = [{ id: '1', slug: 'older', date: '2026-12-05', title: 'An older post', summary: 'S', body: 'B', published: true, recipients: 0, deliveries: { sent: 12, skipped: 1 } }]
@@ -235,7 +254,12 @@ try {
         beforeSave = async () => {}
         await admin.getByRole('button', { name: 'Drop unsaved changes' }).click()
         assert.equal(await text.inputValue(), '- One [link](/downloads/).')
-        assert.equal(await admin.evaluate(() => localStorage.getItem('lotus-updates-unsaved')), '{}')
+        // Which posts have a draft. WebKit shows a tab what another wrote after a moment.
+        const kept = (ids, page = admin, words = '') => page.waitForFunction(([ids, words]) => {
+          const drafts = Object.entries(localStorage).filter(([key]) => key.startsWith('lotus-updates-unsaved'))
+          return drafts.map(([key]) => key.split(':')[1] || 'new').sort().join() === ids && drafts.every(([, draft]) => draft.includes(words))
+        }, [ids, words])
+        await kept('')
         await admin.getByRole('button', { name: 'Send me a test' }).click()
         const inView = async (found) => {
           await found.waitFor()
@@ -280,18 +304,17 @@ try {
         const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
         const summary = page => page.getByLabel('Summary', { exact: true })
         const title = 'Lotus v20: “Fees” & more!'
-        const kept = async () => Object.keys(await admin.evaluate(() => JSON.parse(localStorage.getItem('lotus-updates-unsaved')))).sort()
         await other.goto(`${base}/citizens/#admin`)
         await other.getByRole('button', { name: 'Write an update' }).waitFor()
         await summary(admin).fill('Typed in the first tab.')
         await press(other, 'An older post')
         await summary(other).fill('Typed in the second tab.')
-        assert.deepEqual(await kept(), ['1', '2'])
+        await kept('1,2')
         // The second tab saves. The first one's old text does not come back over it.
         await press(other, 'Save changes')
         await other.getByText('Saved.').waitFor()
         await summary(admin).fill('Typed in the first tab!')
-        assert.deepEqual(await kept(), ['2'])
+        await kept('2', other, 'Typed in the first tab!')
         await press(other, '← All updates')
         await press(other, title)
         assert.equal(await summary(other).inputValue(), 'Typed in the first tab!', 'a draft of the version that is saved')
@@ -316,25 +339,77 @@ try {
         await press(admin, title)
         await press(admin, 'Keep the saved version')
         assert.equal(await summary(admin).inputValue(), 'Saved on another computer.')
-        assert.deepEqual(await kept(), [])
+        await kept('')
         // Nothing typed here, but saved elsewhere since.
         posts.find(post => post.id === '2').summary = 'Saved there again.'
         await press(admin, 'Take down')
-        await admin.getByText('The form now shows that version.').waitFor()
+        await admin.getByText('Check what it says now, then press again.').waitFor()
         assert.equal(await summary(admin).inputValue(), 'Saved there again.')
         assert.equal(calls.length, puts)
-        // A draft of a post that is gone goes too.
-        await admin.evaluate(() => localStorage.setItem('lotus-updates-unsaved', '{"gone":{"from":"","text":{}}}'))
+        // Taken down elsewhere: saving here does not publish it again.
+        const stored = posts.find(post => post.id === '2')
+        stored.published = false
+        await summary(admin).fill('Typed while it was up.')
+        await press(admin, 'Save changes')
+        await admin.getByText('Check what it says now, then press again.').waitFor()
+        assert.equal(calls.length, puts)
+        assert.equal(await summary(admin).inputValue(), 'Typed while it was up.')
+        await admin.getByRole('button', { name: 'Publish', exact: true }).waitFor()
+        await press(admin, 'Drop unsaved changes')
+        // Nobody is sent a text that the admin has not seen.
+        Object.assign(stored, { published: true, recipients: 13 })
+        await press(admin, '← All updates')
+        await press(admin, title)
+        await press(admin, 'Send to everyone')
+        stored.summary = 'Changed just before sending.'
+        await press(admin, 'Send now')
+        await inView(admin.getByRole('alert').filter({ hasText: 'Check what it says now' }))
+        assert.equal(calls.length, puts)
+        assert.equal(await summary(admin).inputValue(), 'Changed just before sending.')
+        assert.equal(await admin.getByRole('button', { name: 'Send now' }).count(), 0)
+        // Deleted elsewhere: the text stays until it is dropped or saved as new.
+        for (const end of ['Save draft', 'Drop unsaved changes']) {
+          await summary(admin).fill(`Typed for a deleted post: ${end}.`)
+          posts.splice(posts.indexOf(posts.find(post => post.id === '2')), 1)
+          await admin.getByRole('button', { name: /^Save (changes|draft)$/ }).click()
+          await inView(admin.getByRole('alert').filter({ hasText: 'This update was deleted somewhere else.' }))
+          await admin.reload()
+          await press(admin, title)
+          assert.equal(await summary(admin).inputValue(), `Typed for a deleted post: ${end}.`)
+          await kept('2')
+          await press(admin, end)
+          if (end === 'Save draft') await admin.getByText('Saved.').waitFor()
+          else await admin.getByRole('button', { name: 'Write an update' }).waitFor()
+          await kept('')
+        }
+        assert.equal(await admin.getByRole('button', { name: title, exact: true }).count(), 0)
+        posts.unshift(stored)
+        await press(admin, 'An older post')
+        await press(admin, '← All updates')
+        await press(admin, title)
+        // Deleted elsewhere before anything was pressed here: the text stays
+        // too, and only an empty draft goes.
+        await admin.evaluate(() => localStorage.setItem('lotus-updates-unsaved', '{"empty":{"from":"","text":{}},"gone":{"from":"","text":{"slug":"gone","date":"2027-01-02","title":"Left behind","summary":"S","body":"B"}},"":{"from":"","text":{"title":"From the first version"}}}'))
         await other.reload()
         await other.getByRole('button', { name: 'Write an update' }).waitFor()
-        assert.deepEqual(await kept(), [])
+        await kept('gone,new', other)
+        await press(other, 'Write an update')
+        assert.equal(await other.getByLabel('Title', { exact: true }).inputValue(), 'From the first version')
+        await press(other, 'Drop unsaved changes')
+        await press(other, '← All updates')
+        await press(other, 'Left behind')
+        await other.getByText('This update was deleted somewhere else.').waitFor()
+        assert.equal(await summary(other).inputValue(), 'S')
+        await press(other, 'Drop unsaved changes')
+        await other.getByRole('button', { name: 'Write an update' }).waitFor()
+        await kept('')
         await other.close()
         await admin.getByRole('button', { name: 'Delete', exact: true }).click()
         await admin.getByRole('button', { name: 'Delete for good' }).click()
         await admin.getByRole('button', { name: 'An older post' }).waitFor()
         assert.equal(await admin.getByRole('button', { name: /Lotus v20/ }).count(), 0)
         if (shots) await admin.screenshot({ path: join(shots, `updates-list-${engine}-${width}.png`) })
-        assert.deepEqual(calls, ['POST/test', 'PUT', 'POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'PUT', 'PUT', 'DELETE'])
+        assert.deepEqual(calls, ['POST/test', 'PUT', 'POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'PUT', 'PUT', 'PUT', 'DELETE'])
         await context.close()
 
         // --- /updates/ and the unsubscribe page ---

@@ -176,10 +176,10 @@ func runMigrations(ctx context.Context) error {
 		{"login days trigger", loginDaysTriggerMigration},
 		{"login days backfill", loginDaysBackfillMigration},
 		{"newsletter default on", newsletterDefaultOnMigration},
-		{"admins", adminsMigration},
 		{"update posts", updatePostsMigration},
 		{"campaigns", campaignsMigration},
 		{"update blocks", updateBlocksMigration},
+		{"account roles", accountRolesMigration},
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},
@@ -251,9 +251,10 @@ func runMigrations(ctx context.Context) error {
 				return errors.New("Citizens runtime role sequence grant failed")
 			}
 		}
-		// The server reads who is an admin and can never make one.
+		// The server reads who has which role and can never give one.
 		for _, view := range []pgx.Identifier{
 			{"citizens", "genesis_best"},
+			{"citizens", "account_roles"},
 			{"citizens", "admins"},
 		} {
 			var exists bool

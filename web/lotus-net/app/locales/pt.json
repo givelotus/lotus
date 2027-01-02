@@ -4119,7 +4119,7 @@
     "networkHeading": "Consultas de rede e dados públicos da blockchain",
     "networkBody": "Para consultar saldos, buscar histórico de transações e transmitir transações assinadas, a Vase se conecta a indexadores Chronik e nós da rede Lotus (endpoints públicos por padrão ou seu próprio nó, se configurado). Transações transmitidas à rede Lotus são públicas e permanentes na blockchain. Os endpoints de rede podem processar temporariamente metadados de conexão, como endereços IP, para roteamento e prevenção de abusos.",
     "websiteHeading": "Site e contas opcionais",
-    "websiteBody": "O lotus.net armazena o idioma de interface escolhido localmente no seu navegador. Se você criar uma conta Lotusia Citizens, armazenamos as informações que você enviar explicitamente para operar esse serviço. No caso de uma conta, também registramos os dias em que você entra, para contar quantas pessoas voltam. A conta recebe as novidades do Lotus por e-mail, a menos que você as desative no cadastro ou depois, na sua conta. Um serviço de entrega de e-mail faz o envio. Registramos qual novidade foi enviada a cada conta, e todo e-mail traz um link para desativá-las sem precisar entrar. Quem administra o lotus.net pode ver o e-mail de cada conta e se ele foi verificado, o endereço XPI salvo, a escolha sobre receber novidades por e-mail, o dia em que ela foi criada e o último dia em que ela entrou.",
+    "websiteBody": "O lotus.net armazena o idioma de interface escolhido localmente no seu navegador. Se você criar uma conta Lotusia Citizens, armazenamos as informações que você enviar explicitamente para operar esse serviço. No caso de uma conta, também registramos os dias em que você entra, para contar quantas pessoas voltam. A conta recebe as novidades do Lotus por e-mail, a menos que você as desative no cadastro ou depois, na sua conta. Um serviço de entrega de e-mail faz o envio. Registramos qual novidade foi enviada a cada conta, e todo e-mail traz um link para desativá-las sem precisar entrar. Quem administra o lotus.net pode ver o e-mail de cada conta e se ele foi verificado, a função da conta, o endereço XPI salvo, a escolha sobre receber novidades por e-mail, o dia em que ela foi criada e o último dia em que ela entrou.",
     "contactHeading": "Dúvidas e solicitações de privacidade",
     "contactBody": "Se você tiver dúvidas sobre esta Política de Privacidade ou sobre como Lotus e Vase lidam com dados, entre em contato pelo e-mail {email} ou visite nossa {supportLink}.",
     "supportLinkLabel": "página de Suporte",
@@ -4568,7 +4568,8 @@
         "failed": "Não deu certo. Tente novamente.",
         "bouncesMissing": "Devoluções e reclamações ainda não chegam até nós: falta no serviço de contas o segredo para os avisos do provedor de e-mail (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Você pode enviar, mas, até ele ser configurado, os endereços que falham ou reclamam continuam recebendo novidades.",
         "tooLarge": "Esta novidade é longa demais para enviar por e-mail. Encurte-a.",
-        "savedElsewhere": "Enquanto isso, esta novidade foi salva em outro lugar. O formulário agora mostra essa versão."
+        "savedElsewhere": "Enquanto isso, esta novidade foi salva em outro lugar. Confira como ela está agora e pressione de novo.",
+        "deletedElsewhere": "Esta novidade foi excluída em outro lugar. Seu texto continua aqui. Ao salvar, ele vira uma nova novidade."
       },
       "unsaved": "Alterações não salvas",
       "discard": "Descartar alterações não salvas",
@@ -4576,6 +4577,13 @@
       "offer": "Esta novidade foi salva de novo depois que você escreveu seu texto não salvo. Você está vendo a versão salva.",
       "useDraft": "Usar meu texto",
       "keepSaved": "Manter a versão salva"
+    },
+    "roles": "Função",
+    "byRole": "Filtrar por função",
+    "everyone": "Todos",
+    "role": {
+      "admin": "Administrador",
+      "citizen": "Cidadão"
     }
   }
 }

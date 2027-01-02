@@ -4119,7 +4119,7 @@
     "networkHeading": "Netzwerkanfragen & öffentliche Blockchain-Daten",
     "networkBody": "Um Guthaben abzurufen, den Transaktionsverlauf anzuzeigen und signierte Transaktionen zu senden, verbindet sich Vase mit Chronik-Indexern und Lotus-Netzwerkknoten (standardmäßig öffentliche Endpunkte oder Ihr eigener konfigurierter Knoten). An das Lotus-Netzwerk gesendete Transaktionen sind auf der Blockchain öffentlich und dauerhaft sichtbar. Netzwerkendpunkte können Verbindungsmetadaten wie IP-Adressen vorübergehend für Routing und Missbrauchsschutz verarbeiten.",
     "websiteHeading": "Website & optionale Konten",
-    "websiteBody": "lotus.net speichert die von Ihnen gewählte Sprache lokal in Ihrem Browser. Wenn Sie ein Lotusia Citizens-Konto anlegen, speichern wir die Angaben, die Sie ausdrücklich für diesen Dienst übermitteln. Bei einem Konto halten wir außerdem fest, an welchen Tagen Sie sich anmelden, um zu zählen, wie viele Menschen wiederkommen. Ein Konto erhält die Lotus-Neuigkeiten per E-Mail, sofern Sie sie nicht bei der Anmeldung oder später im Konto abschalten. Ein E-Mail-Versanddienst stellt sie zu. Wir speichern, welche Neuigkeit an welches Konto ging, und jede E-Mail enthält einen Link, der sie ohne Anmeldung abschaltet. Die Betreiber von lotus.net können zu jedem Konto die E-Mail-Adresse und ob sie bestätigt ist, die gespeicherte XPI-Adresse, die Entscheidung über Neuigkeiten per E-Mail, den Tag der Erstellung und den Tag der letzten Anmeldung sehen.",
+    "websiteBody": "lotus.net speichert die von Ihnen gewählte Sprache lokal in Ihrem Browser. Wenn Sie ein Lotusia Citizens-Konto anlegen, speichern wir die Angaben, die Sie ausdrücklich für diesen Dienst übermitteln. Bei einem Konto halten wir außerdem fest, an welchen Tagen Sie sich anmelden, um zu zählen, wie viele Menschen wiederkommen. Ein Konto erhält die Lotus-Neuigkeiten per E-Mail, sofern Sie sie nicht bei der Anmeldung oder später im Konto abschalten. Ein E-Mail-Versanddienst stellt sie zu. Wir speichern, welche Neuigkeit an welches Konto ging, und jede E-Mail enthält einen Link, der sie ohne Anmeldung abschaltet. Die Betreiber von lotus.net können zu jedem Konto die E-Mail-Adresse und ob sie bestätigt ist, die Rolle, die gespeicherte XPI-Adresse, die Entscheidung über Neuigkeiten per E-Mail, den Tag der Erstellung und den Tag der letzten Anmeldung sehen.",
     "contactHeading": "Fragen & Datenschutzanfragen",
     "contactBody": "Wenn Sie Fragen zu dieser Datenschutzerklärung oder zum Umgang von Lotus und Vase mit Daten haben, kontaktieren Sie uns unter {email} oder besuchen Sie unsere {supportLink}.",
     "supportLinkLabel": "Support-Seite",
@@ -4568,7 +4568,8 @@
         "failed": "Das hat nicht geklappt. Versuche es erneut.",
         "bouncesMissing": "Unzustellbare E-Mails und Beschwerden erreichen uns noch nicht: Im Kontodienst fehlt das Geheimnis für die Berichte des Maildienstes (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Du kannst senden, aber bis es eingestellt ist, bekommen auch unzustellbare Adressen und Leute, die sich beschwert haben, weiter Neuigkeiten.",
         "tooLarge": "Diese Neuigkeit ist zu lang für eine E-Mail. Kürze sie.",
-        "savedElsewhere": "Diese Neuigkeit wurde inzwischen woanders gespeichert. Das Formular zeigt jetzt diese Fassung."
+        "savedElsewhere": "Diese Neuigkeit wurde inzwischen woanders gespeichert. Sieh dir an, was jetzt darin steht, und drücke noch einmal.",
+        "deletedElsewhere": "Diese Neuigkeit wurde woanders gelöscht. Dein Text bleibt hier erhalten. Beim Speichern wird daraus eine neue Neuigkeit."
       },
       "unsaved": "Nicht gespeicherte Änderungen",
       "discard": "Nicht gespeicherte Änderungen verwerfen",
@@ -4576,6 +4577,13 @@
       "offer": "Diese Neuigkeit wurde noch einmal gespeichert, nachdem du deinen ungespeicherten Text geschrieben hast. Du siehst die gespeicherte Fassung.",
       "useDraft": "Meinen Text nehmen",
       "keepSaved": "Gespeicherte Fassung behalten"
+    },
+    "roles": "Rolle",
+    "byRole": "Nach Rolle filtern",
+    "everyone": "Alle",
+    "role": {
+      "admin": "Administrator",
+      "citizen": "Bürger"
     }
   }
 }
