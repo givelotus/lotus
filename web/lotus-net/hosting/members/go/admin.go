@@ -19,7 +19,7 @@ const placeholderEmailSuffix = "@identity.lotus.invalid"
 
 type adminSession struct {
 	accountID, email string
-	signedInAt       time.Time
+	fresh            bool // signed in within the last 5 minutes
 }
 
 func (s *signup) registerAdmin(mux *http.ServeMux) {
@@ -34,13 +34,13 @@ func (s *signup) protectAdmin(method string, next func(http.ResponseWriter, *htt
 		err := pgx.ErrNoRows
 		if digest, ok := s.sessionDigest(r); ok {
 			err = s.pool.QueryRow(r.Context(), `
-				SELECT a.id::text, a.email, s.created_at
+				SELECT a.id::text, a.email, s.created_at > statement_timestamp() - interval '5 minutes'
 				FROM citizens.sessions s
 				JOIN citizens.accounts a ON a.id = s.account_id
 				JOIN citizens.admins USING (account_id)
 				WHERE s.token_digest = $1 AND s.expires_at > statement_timestamp()
 				  AND a.email_verified_at IS NOT NULL`, digest[:]).
-				Scan(&admin.accountID, &admin.email, &admin.signedInAt)
+				Scan(&admin.accountID, &admin.email, &admin.fresh)
 		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			authError(w, http.StatusNotFound, "Not found.")

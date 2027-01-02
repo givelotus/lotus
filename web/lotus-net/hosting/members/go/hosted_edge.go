@@ -93,6 +93,15 @@ func (edge *hostedEdge) configureDirectHosts(raw string) error {
 	return nil
 }
 
+// apiOrigin is where a program that is not our page, such as a mail provider,
+// reaches this service.
+func (edge *hostedEdge) apiOrigin() string {
+	for host := range edge.directHosts {
+		return "https://" + host
+	}
+	return edge.browserOrigin.String()
+}
+
 func (edge *hostedEdge) isDirectHost(host string) bool {
 	if edge == nil || len(edge.directHosts) == 0 {
 		return false

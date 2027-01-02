@@ -23,10 +23,13 @@ import (
 const resendEndpoint = "https://api.resend.com/emails"
 const mailLimit = 8 << 10
 
+// An update carries a whole post twice, as HTML and as text.
+const updateLimit = 4 << 20
+
 var apiKeyPattern = regexp.MustCompile(`^re_[A-Za-z0-9_-]{16,128}$`)
 var relayKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 var providerID = regexp.MustCompile("^[a-zA-Z0-9_-]{1,128}$")
-var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment|email-change|existing-account)/[a-f0-9]{64}$`)
+var idempotencyKey = regexp.MustCompile(`^citizens/(verification|password-reset|enrollment|email-change|existing-account|updates)/[a-f0-9]{64}$`)
 
 var accountMessage = map[string]struct{ subject, action, path string }{
 	"verification":     {"Verify your Lotus account", "Verify your email", "/api/auth/verify-email"},
@@ -56,12 +59,46 @@ type message struct {
 	From    string   `json:"from"`
 	To      []string `json:"to"`
 	Subject string   `json:"subject"`
+	HTML    string   `json:"html,omitempty"`
 	Text    string   `json:"text"`
+	Headers *headers `json:"headers,omitempty"`
+}
+
+type headers struct {
+	Unsubscribe     string `json:"List-Unsubscribe"`
+	UnsubscribePost string `json:"List-Unsubscribe-Post"`
+}
+
+var unsubscribePath = regexp.MustCompile(`^/api/v1/updates/unsubscribe/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// validateUpdate admits a message to one person who can stop it: our own
+// unsubscribe link is in the headers, in the HTML and in the text.
+func (s relay) validateUpdate(mail message) bool {
+	if mail.From != s.sender || len(mail.To) != 1 || mail.Headers == nil ||
+		strings.TrimSpace(mail.Subject) == "" || strings.ContainsAny(mail.Subject, "\r\n") {
+		return false
+	}
+	address, err := netmail(mail.To[0])
+	if err != nil || address != mail.To[0] {
+		return false
+	}
+	link, bracketed := strings.CutPrefix(mail.Headers.Unsubscribe, "<")
+	link, closed := strings.CutSuffix(link, ">")
+	path, ours := strings.CutPrefix(link, s.origin)
+	if !ours {
+		path, ours = strings.CutPrefix(link, strings.Replace(s.origin, "https://", "https://citizens.", 1))
+	}
+	return bracketed && closed && ours && unsubscribePath.MatchString(path) &&
+		mail.Headers.UnsubscribePost == "List-Unsubscribe=One-Click" &&
+		strings.Contains(mail.HTML, link) && strings.Contains(mail.Text, link)
 }
 
 func (s relay) validate(mail message, kind string) bool {
+	if kind == "updates" {
+		return s.validateUpdate(mail)
+	}
 	expected := accountMessage[kind]
-	if mail.From != s.sender || len(mail.To) != 1 || mail.Subject != expected.subject {
+	if mail.HTML != "" || mail.Headers != nil || mail.From != s.sender || len(mail.To) != 1 || mail.Subject != expected.subject {
 		return false
 	}
 	address, err := netmail(mail.To[0])
@@ -143,12 +180,16 @@ func (s relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Invalid mail request", http.StatusBadRequest)
 		return
 	}
-	input := http.MaxBytesReader(w, r.Body, mailLimit)
+	limit := int64(mailLimit)
+	if match[1] == "updates" {
+		limit = updateLimit
+	}
+	input := http.MaxBytesReader(w, r.Body, limit)
 	decoder := json.NewDecoder(input)
 	decoder.DisallowUnknownFields()
 	var mail message
 	if decoder.Decode(&mail) != nil || decoder.Decode(new(any)) != io.EOF || !s.validate(mail, match[1]) {
-		http.Error(w, "Invalid account email", http.StatusBadRequest)
+		http.Error(w, "Invalid email", http.StatusBadRequest)
 		return
 	}
 	wire, err := json.Marshal(mail)

@@ -52,8 +52,8 @@ function exportCsv() {
 </script>
 
 <template>
-  <section class="member-admin" aria-labelledby="admin">
-    <h2 id="admin" tabindex="-1">{{ t('adminArea.people') }}</h2>
+  <section class="member-admin" aria-labelledby="admin-people">
+    <h2 id="admin-people" tabindex="-1">{{ t('adminArea.people') }}</h2>
     <p v-if="failed" role="alert">{{ t('adminArea.loadFailed') }}
       <LotusButton variant="secondary" size="sm" @click="load">{{ t('adminArea.retry') }}</LotusButton>
     </p>

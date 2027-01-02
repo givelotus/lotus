@@ -166,32 +166,36 @@ func (m *resendAccountMail) Send(ctx context.Context, entry outboxEntry) error {
 			"\n\nIf you forgot your password, use Forgot password on the sign-in screen (note: resetting a forgotten password cannot unlock an existing cloud wallet backup without your Recovery Code). If you didn’t request this, you can ignore this email."
 	}
 
-	message := struct {
-		From    string   `json:"from"`
-		To      []string `json:"to"`
-		Subject string   `json:"subject"`
-		Text    string   `json:"text"`
-	}{
-		From:    m.sender,
-		To:      []string{entry.To},
-		Subject: subject,
-		Text:    bodyText,
-	}
+	// Keep the link token and recipient out of provider-facing key metadata.
+	key := sha256.Sum256([]byte(entry.To + "\x00" + entry.URL))
+	return m.post(ctx, resendMessage{To: []string{entry.To}, Subject: subject, Text: bodyText}, fmt.Sprintf("citizens/%s/%x", entry.Kind, key))
+}
+
+type resendMessage struct {
+	From    string            `json:"from"`
+	To      []string          `json:"to"`
+	Subject string            `json:"subject"`
+	HTML    string            `json:"html,omitempty"`
+	Text    string            `json:"text"`
+	Headers map[string]string `json:"headers,omitempty"`
+}
+
+// post submits one message. The provider sends it once per key, for 24 hours.
+func (m *resendAccountMail) post(ctx context.Context, message resendMessage, key string) error {
+	message.From = m.sender
 	payload, err := json.Marshal(message)
 	if err != nil {
-		return errors.New("could not encode Citizens account email")
+		return errors.New("could not encode Citizens email")
 	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.endpoint, bytes.NewReader(payload))
 	if err != nil {
-		return errors.New("could not create Citizens account email request")
+		return errors.New("could not create Citizens email request")
 	}
 	req.Header.Set("Authorization", "Bearer "+m.apiKey)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
-	// Keep the link token and recipient out of provider-facing key metadata.
-	key := sha256.Sum256([]byte(entry.To + "\x00" + entry.URL))
-	req.Header.Set("Idempotency-Key", fmt.Sprintf("citizens/%s/%x", entry.Kind, key))
+	req.Header.Set("Idempotency-Key", key)
 
 	resp, err := m.client.Do(req)
 	if err != nil {

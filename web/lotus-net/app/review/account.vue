@@ -19,6 +19,7 @@ import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
 import MemberDistributionAddress from './MemberDistributionAddress.vue'
 import MemberAdmin from './MemberAdmin.vue'
+import MemberUpdates from './MemberUpdates.vue'
 import MemberWalletAddress from './MemberWalletAddress.vue'
 import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
@@ -1525,7 +1526,10 @@ async function changeSponsorRecognition(show) {
       <MemberMining v-if="!hostedReview || (member.miningSession && (!publicCitizens || !member.canLinkWallet))" v-show="showPanel('mining')"
         ref="miningPanel" :key="member.miningSession ?? member.email" :session="member.miningSession" :active="showPanel('mining')"
         @session-changed="accountSessionChanged" @mining-active="setMiningActive" />
-      <MemberAdmin v-if="member.admin && showPanel('admin')" :key="member.email" />
+      <template v-if="member.admin && showPanel('admin')">
+        <MemberUpdates :key="member.email" @sign-in-again="signOut" />
+        <MemberAdmin :key="member.email" />
+      </template>
       <p v-if="!publicCitizens"><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
       </div>
     </div>

@@ -95,12 +95,10 @@ func main() {
 			err = runCardOrdersMigration(ctx)
 		case len(os.Args) == 2 && os.Args[1] == "migrate-backups":
 			err = runBackupMigration(ctx)
-		case len(os.Args) == 2 && os.Args[1] == "reconcile-newsletter":
-			err = runNewsletterWorker(ctx)
 		case len(os.Args) >= 2 && os.Args[1] == "genesis-open":
 			err = runGenesisOpen(ctx, os.Args[2:])
 		default:
-			err = errors.New("usage: citizens [--mode=all|public|account|backup|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|reconcile-newsletter|genesis-open|generate-opaque-setup <new-file>]")
+			err = errors.New("usage: citizens [--mode=all|public|account|backup|migrate|migrate-test-funds|migrate-patreon|migrate-profile|migrate-card-orders|migrate-backups|genesis-open|generate-opaque-setup <new-file>]")
 		}
 	}
 	if err != nil {
@@ -179,6 +177,9 @@ func runMigrations(ctx context.Context) error {
 		{"login days backfill", loginDaysBackfillMigration},
 		{"newsletter default on", newsletterDefaultOnMigration},
 		{"admins", adminsMigration},
+		{"update posts", updatePostsMigration},
+		{"campaigns", campaignsMigration},
+		{"update blocks", updateBlocksMigration},
 		{"push subscriptions", push.SchemaSQL},
 		{"payreq inbox", payreq.SchemaSQL},
 		{"oracle samples", oracle.SchemaSQL},
@@ -209,6 +210,10 @@ func runMigrations(ctx context.Context) error {
 			{"citizens", "handle_bindings"},
 			{"citizens", "login_days"},
 			{"citizens", "team_accounts"},
+			{"citizens", "update_posts"},
+			{"citizens", "campaigns"},
+			{"citizens", "campaign_deliveries"},
+			{"citizens", "unsubscribe_links"},
 			{"public", "push_subscriptions"},
 			{"public", "push_device_locations"},
 			{"public", "payreq_inbox"},
@@ -262,6 +267,9 @@ func runMigrations(ctx context.Context) error {
 			if _, err := pool.Exec(ctx, "GRANT SELECT ON "+view.Sanitize()+" TO "+roleIdent); err != nil {
 				return errors.New("Citizens runtime role view grant failed")
 			}
+		}
+		if _, err := pool.Exec(ctx, "GRANT EXECUTE ON FUNCTION citizens.newsletter_blocked_reason(uuid, text), citizens.block_updates(text, text, text, timestamptz) TO "+roleIdent); err != nil {
+			return errors.New("Citizens runtime role function grant failed")
 		}
 	}
 	return nil

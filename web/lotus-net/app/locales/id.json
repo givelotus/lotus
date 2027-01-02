@@ -1518,19 +1518,19 @@
   },
   "updatesPage": {
     "metaTitle": "Pembaruan Lotus",
-    "metaDescription": "Status testnet publik langsung dan catatan perubahan untuk Lotus, mencakup Vase Web, Lotus Compiler edisi 2026.2, Kontrak Standar, dan Chronik.",
+    "metaDescription": "Status mainnet dan catatan perubahan Lotus, mencakup Vase Web, Lotus Compiler edisi 2026.2, Kontrak Standar, dan Chronik.",
     "eyebrow": "Aktif di jaringan",
     "heading": "Pembaruan Lotus",
     "lead": "Kami membangun uang peer-to-peer secara terbuka. Inilah yang sedang berjalan di jaringan Lotus hari ini dan pembaruan yang paling baru diluncurkan.",
     "manageEmailUpdates": "Kelola pembaruan email",
     "milestone": {
       "label": "Tonggak Saat Ini",
-      "heading": "Testnet Publik",
+      "heading": "Mainnet Lotus",
       "livePill": "Aktif sekarang",
-      "intro": "Testnet publik Lotus terbuka untuk semua orang. Kirim XPI uji coba gratis atau kompilasi kontrak pada tumpukan pengembang saat ini, lalu periksa setiap blok yang terkonfirmasi:",
+      "intro": "Jaringan Lotus sudah berjalan dan terbuka untuk semua orang. Tambang, kirim, dan terima XPI, kompilasi kontrak dengan perangkat pengembang terkini, dan periksa setiap blok terkonfirmasi:",
       "vase": {
         "title": "Vase Web",
-        "body": "Dompet peramban untuk mengirim dan menerima XPI uji coba gratis, menampilkan output dan biaya secara tepat sebelum Anda menandatangani.",
+        "body": "Dompet di peramban untuk mengirim dan menerima XPI, menampilkan jumlah dan biaya persis sebelum Anda menandatangani.",
         "link": "Buka Vase Web"
       },
       "compiler": {
@@ -1555,10 +1555,18 @@
       "rssLink": "Ikuti pembaruan melalui RSS"
     },
     "cta": {
-      "heading": "Coba testnet publik",
-      "body": "Buka Vase Web di browser Anda untuk mencoba pembayaran, atau mampir ke Lotusia untuk mengikuti rilis mendatang dan memberi tahu kami apa yang ingin Anda bangun berikutnya.",
+      "heading": "Coba Lotus",
+      "body": "Buka Vase Web di peramban untuk melakukan pembayaran, atau mampir ke Lotusia untuk mengikuti rilis berikutnya dan memberi tahu kami apa yang sebaiknya dibuat selanjutnya.",
       "getStarted": "Mulai",
       "joinLotusia": "Gabung Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "Nonaktifkan Kabar Lotus",
+      "body": "Anda tidak akan menerima Kabar Lotus lewat email lagi. Email tentang akun Anda, seperti atur ulang kata sandi, tetap dikirim.",
+      "button": "Berhenti berlangganan",
+      "done": "Selesai. Kabar Lotus nonaktif. Anda bisa mengaktifkannya lagi di akun Anda.",
+      "invalid": "Tautan ini tidak valid. Buka email Kabar Lotus terbaru dan gunakan tautannya, atau nonaktifkan kabar di akun Anda.",
+      "failed": "Tidak berhasil. Coba lagi."
     }
   },
   "writingPage": {
@@ -4079,7 +4087,7 @@
     "networkHeading": "Kueri jaringan & data blockchain publik",
     "networkBody": "Untuk memeriksa saldo, mengambil riwayat transaksi, dan menyiarkan transaksi bertanda tangan, Vase terhubung ke pengindeks Chronik dan node jaringan Lotus (endpoint publik secara default, atau node Anda sendiri jika dikonfigurasi). Transaksi yang disiarkan ke jaringan Lotus bersifat publik dan permanen di blockchain. Endpoint jaringan dapat memproses metadata koneksi secara sementara seperti alamat IP untuk perutean dan pencegahan penyalahgunaan.",
     "websiteHeading": "Situs web & akun opsional",
-    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda membuat akun Lotusia Citizens, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali. Akun menerima kabar terbaru Lotus lewat email kecuali Anda mematikannya, saat mendaftar atau nanti di akun Anda. Pengelola lotus.net dapat melihat alamat email setiap akun, alamat XPI yang tersimpan, pilihannya tentang email kabar, dan hari terakhir akun itu masuk.",
+    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda membuat akun Lotusia Citizens, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali. Akun menerima kabar terbaru Lotus lewat email kecuali Anda mematikannya, saat mendaftar atau nanti di akun Anda. Layanan pengiriman email yang mengirimkannya. Kami mencatat kabar mana yang dikirim ke setiap akun, dan setiap email memuat tautan untuk menonaktifkannya tanpa masuk. Pengelola lotus.net dapat melihat alamat email setiap akun, alamat XPI yang tersimpan, pilihannya tentang email kabar, dan hari terakhir akun itu masuk.",
     "contactHeading": "Pertanyaan & permintaan privasi",
     "contactBody": "Jika Anda memiliki pertanyaan tentang Kebijakan Privasi ini atau cara Lotus dan Vase menangani data, hubungi kami di {email} atau kunjungi {supportLink} kami.",
     "supportLinkLabel": "halaman Dukungan",
@@ -4477,6 +4485,57 @@
     "noMatch": "Tidak ada yang cocok.",
     "loading": "Memuat…",
     "loadFailed": "Daftar tidak dapat dimuat.",
-    "retry": "Coba lagi"
+    "retry": "Coba lagi",
+    "post": {
+      "write": "Tulis kabar",
+      "all": "Semua kabar",
+      "draft": "Draf",
+      "published": "Terbit",
+      "title": "Judul",
+      "link": "Nama tautan",
+      "date": "Tanggal",
+      "summary": "Ringkasan",
+      "body": "Teks",
+      "markdown": "Ringkasan dan teks ditulis dalam Markdown:",
+      "save": "Simpan perubahan",
+      "saveDraft": "Simpan draf",
+      "publish": "Terbitkan",
+      "takeDown": "Turunkan",
+      "test": "Kirimi saya uji coba",
+      "delete": "Hapus",
+      "deleteForGood": "Hapus permanen",
+      "cancel": "Batal",
+      "saved": "Tersimpan.",
+      "testSent": "Email uji coba sedang dikirim ke {email}.",
+      "queued": "Pengiriman dimulai. Jumlah pesan: {count}.",
+      "sendHeading": "Kirim lewat email",
+      "recipients": "Orang yang akan menerimanya: {count}",
+      "send": "Kirim ke semua orang",
+      "sendAsk": "Email langsung terkirim dan tidak bisa ditarik kembali.",
+      "sendNow": "Kirim sekarang",
+      "saveFirst": "Simpan perubahan sebelum mengirim.",
+      "preview": "Pratinjau",
+      "signInAgain": "Masuk lagi",
+      "sent": "Terkirim",
+      "waiting": "Menunggu",
+      "skipped": "Dilewati (kabar nonaktif)",
+      "failed": "Ditolak",
+      "unknown": "Tidak jelas",
+      "view": {
+        "page": "Halaman",
+        "email": "Email",
+        "plain": "Teks biasa"
+      },
+      "problem": {
+        "incomplete": "Isi judul, nama tautan, tanggal, ringkasan, dan teks. Nama tautan hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
+        "slugTaken": "Kabar lain sudah memakai nama tautan ini.",
+        "signInAgain": "Untuk mengirim, Anda harus sudah masuk dalam 5 menit terakhir.",
+        "postalMissing": "Pengiriman belum disiapkan: alamat pos untuk bagian bawah email belum ada.",
+        "noEmail": "Akun Anda tidak punya alamat email untuk menerima uji coba.",
+        "mailRefused": "Layanan email tidak menerima pesan ini. Coba lagi.",
+        "nobodyLeft": "Semua orang yang mengaktifkan kabar sudah menerima ini.",
+        "failed": "Tidak berhasil. Coba lagi."
+      }
+    }
   }
 }

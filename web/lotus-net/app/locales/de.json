@@ -1518,19 +1518,19 @@
   },
   "updatesPage": {
     "metaTitle": "Lotus-Neuigkeiten",
-    "metaDescription": "Live-Status des öffentlichen Testnets und Changelog für Lotus – inklusive Vase Web, Lotus Compiler Edition 2026.2, Standard Contracts und Chronik.",
+    "metaDescription": "Stand des Mainnets und Änderungsprotokoll von Lotus: Vase Web, Lotus Compiler Edition 2026.2, Standardverträge und Chronik.",
     "eyebrow": "Live im Netzwerk",
     "heading": "Lotus-Neuigkeiten",
     "lead": "Wir entwickeln Peer-to-Peer-Geld offen und transparent. Hier siehst du, was heute im Lotus-Netzwerk läuft und was zuletzt live gegangen ist.",
     "manageEmailUpdates": "E-Mail-Updates verwalten",
     "milestone": {
       "label": "Aktueller Meilenstein",
-      "heading": "Öffentliches Testnet",
+      "heading": "Lotus-Mainnet",
       "livePill": "Jetzt live",
-      "intro": "Das öffentliche Lotus-Testnet steht allen offen. Sende kostenlose Test-XPI oder kompiliere Verträge auf dem aktuellen Entwickler-Stack und prüfe jeden bestätigten Block:",
+      "intro": "Das Lotus-Netzwerk läuft und steht allen offen. Schürfe, sende und empfange XPI, kompiliere Verträge mit den aktuellen Entwicklerwerkzeugen und sieh dir jeden bestätigten Block an:",
       "vase": {
         "title": "Vase Web",
-        "body": "Browser-Wallet zum Senden und Empfangen kostenloser Test-XPI, die vor dem Signieren exakte Outputs und Gebühren anzeigt.",
+        "body": "Browser-Wallet zum Senden und Empfangen von XPI, mit genauen Beträgen und Gebühren vor dem Signieren.",
         "link": "Vase Web öffnen"
       },
       "compiler": {
@@ -1555,10 +1555,18 @@
       "rssLink": "Neuigkeiten per RSS verfolgen"
     },
     "cta": {
-      "heading": "Probiere das öffentliche Testnet aus",
-      "body": "Öffne Vase Web im Browser, um eine Zahlung auszuprobieren, oder schau bei Lotusia vorbei, um kommende Releases zu verfolgen und uns zu sagen, was wir als Nächstes bauen sollen.",
+      "heading": "Probiere Lotus aus",
+      "body": "Öffne Vase Web im Browser und mache eine Zahlung, oder schau bei Lotusia vorbei, verfolge kommende Versionen und sag uns, was wir als Nächstes bauen sollen.",
       "getStarted": "Loslegen",
       "joinLotusia": "Lotusia beitreten"
+    },
+    "unsubscribe": {
+      "heading": "Lotus-Neuigkeiten abschalten",
+      "body": "Du bekommst keine Lotus-Neuigkeiten mehr per E-Mail. E-Mails zu deinem Konto, etwa zum Zurücksetzen des Passworts, kommen weiterhin an.",
+      "button": "Abmelden",
+      "done": "Erledigt. Die Lotus-Neuigkeiten sind aus. Du kannst sie in deinem Konto wieder einschalten.",
+      "invalid": "Dieser Link ist ungültig. Nimm den Link aus der neuesten E-Mail mit Lotus-Neuigkeiten oder schalte sie in deinem Konto aus.",
+      "failed": "Das hat nicht geklappt. Versuche es erneut."
     }
   },
   "writingPage": {
@@ -4079,7 +4087,7 @@
     "networkHeading": "Netzwerkanfragen & öffentliche Blockchain-Daten",
     "networkBody": "Um Guthaben abzurufen, den Transaktionsverlauf anzuzeigen und signierte Transaktionen zu senden, verbindet sich Vase mit Chronik-Indexern und Lotus-Netzwerkknoten (standardmäßig öffentliche Endpunkte oder Ihr eigener konfigurierter Knoten). An das Lotus-Netzwerk gesendete Transaktionen sind auf der Blockchain öffentlich und dauerhaft sichtbar. Netzwerkendpunkte können Verbindungsmetadaten wie IP-Adressen vorübergehend für Routing und Missbrauchsschutz verarbeiten.",
     "websiteHeading": "Website & optionale Konten",
-    "websiteBody": "lotus.net speichert die von Ihnen gewählte Sprache lokal in Ihrem Browser. Wenn Sie ein Lotusia Citizens-Konto anlegen, speichern wir die Angaben, die Sie ausdrücklich für diesen Dienst übermitteln. Bei einem Konto halten wir außerdem fest, an welchen Tagen Sie sich anmelden, um zu zählen, wie viele Menschen wiederkommen. Ein Konto erhält die Lotus-Neuigkeiten per E-Mail, sofern Sie sie nicht bei der Anmeldung oder später im Konto abschalten. Die Betreiber von lotus.net können zu jedem Konto die E-Mail-Adresse, die gespeicherte XPI-Adresse, die Entscheidung über Neuigkeiten per E-Mail und den Tag der letzten Anmeldung sehen.",
+    "websiteBody": "lotus.net speichert die von Ihnen gewählte Sprache lokal in Ihrem Browser. Wenn Sie ein Lotusia Citizens-Konto anlegen, speichern wir die Angaben, die Sie ausdrücklich für diesen Dienst übermitteln. Bei einem Konto halten wir außerdem fest, an welchen Tagen Sie sich anmelden, um zu zählen, wie viele Menschen wiederkommen. Ein Konto erhält die Lotus-Neuigkeiten per E-Mail, sofern Sie sie nicht bei der Anmeldung oder später im Konto abschalten. Ein E-Mail-Versanddienst stellt sie zu. Wir speichern, welche Neuigkeit an welches Konto ging, und jede E-Mail enthält einen Link, der sie ohne Anmeldung abschaltet. Die Betreiber von lotus.net können zu jedem Konto die E-Mail-Adresse, die gespeicherte XPI-Adresse, die Entscheidung über Neuigkeiten per E-Mail und den Tag der letzten Anmeldung sehen.",
     "contactHeading": "Fragen & Datenschutzanfragen",
     "contactBody": "Wenn Sie Fragen zu dieser Datenschutzerklärung oder zum Umgang von Lotus und Vase mit Daten haben, kontaktieren Sie uns unter {email} oder besuchen Sie unsere {supportLink}.",
     "supportLinkLabel": "Support-Seite",
@@ -4477,6 +4485,57 @@
     "noMatch": "Keine Treffer.",
     "loading": "Wird geladen…",
     "loadFailed": "Die Liste konnte nicht geladen werden.",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "post": {
+      "write": "Neuigkeit schreiben",
+      "all": "Alle Neuigkeiten",
+      "draft": "Entwurf",
+      "published": "Veröffentlicht",
+      "title": "Titel",
+      "link": "Linkname",
+      "date": "Datum",
+      "summary": "Zusammenfassung",
+      "body": "Text",
+      "markdown": "Zusammenfassung und Text werden in Markdown geschrieben:",
+      "save": "Änderungen speichern",
+      "saveDraft": "Entwurf speichern",
+      "publish": "Veröffentlichen",
+      "takeDown": "Zurückziehen",
+      "test": "Test an mich senden",
+      "delete": "Löschen",
+      "deleteForGood": "Endgültig löschen",
+      "cancel": "Abbrechen",
+      "saved": "Gespeichert.",
+      "testSent": "Ein Test ist unterwegs an {email}.",
+      "queued": "Der Versand läuft. Nachrichten: {count}.",
+      "sendHeading": "Per E-Mail senden",
+      "recipients": "Personen, die sie bekommen: {count}",
+      "send": "An alle senden",
+      "sendAsk": "Die E-Mails gehen sofort hinaus und lassen sich nicht zurückholen.",
+      "sendNow": "Jetzt senden",
+      "saveFirst": "Speichere deine Änderungen vor dem Senden.",
+      "preview": "Vorschau",
+      "signInAgain": "Erneut anmelden",
+      "sent": "Gesendet",
+      "waiting": "Wartend",
+      "skipped": "Übersprungen (Neuigkeiten aus)",
+      "failed": "Abgelehnt",
+      "unknown": "Unklar",
+      "view": {
+        "page": "Seite",
+        "email": "E-Mail",
+        "plain": "Nur Text"
+      },
+      "problem": {
+        "incomplete": "Fülle Titel, Linkname, Datum, Zusammenfassung und Text aus. Der Linkname besteht aus Kleinbuchstaben, Ziffern und Bindestrichen.",
+        "slugTaken": "Eine andere Neuigkeit hat diesen Linknamen schon.",
+        "signInAgain": "Zum Senden musst du dich in den letzten 5 Minuten angemeldet haben.",
+        "postalMissing": "Der Versand ist noch nicht eingerichtet: Die Postanschrift für den Fuß der E-Mail fehlt.",
+        "noEmail": "Dein Konto hat keine E-Mail-Adresse für einen Test.",
+        "mailRefused": "Der Maildienst hat die Nachricht nicht angenommen. Versuche es erneut.",
+        "nobodyLeft": "Alle mit eingeschalteten Neuigkeiten haben diese schon.",
+        "failed": "Das hat nicht geklappt. Versuche es erneut."
+      }
+    }
   }
 }

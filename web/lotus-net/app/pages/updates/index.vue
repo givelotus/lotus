@@ -1,45 +1,25 @@
 <script setup>
 const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
-import updates from '../data/updates.json'
-import LotusButton from '../components/ui/LotusButton.vue'
-import LotusCard from '../components/ui/LotusCard.vue'
+import { html as builtPosts } from '../../data/updates.json'
+import LotusButton from '../../components/ui/LotusButton.vue'
+import LotusCard from '../../components/ui/LotusCard.vue'
 
-const { t, locale } = useI18n({ useScope: 'global' })
-const hydrated = ref(false)
-onMounted(() => {
-  hydrated.value = true
-})
+const { t } = useI18n({ useScope: 'global' })
+const { url } = useCitizensApi()
 
-function formatIsoDate(iso) {
-  const raw = String(iso)
-  if (!hydrated.value) return raw
-  const [year, month, day] = raw.split('-').map(Number)
-  if (!year || !month || !day) return raw
+// The posts arrive as finished HTML: in the built page, newer from the edge,
+// and newest from the account service, which is the only one to read Markdown.
+const posts = ref(builtPosts)
+onMounted(async () => {
+  const target = decodeURIComponent(location.hash.slice(1))
+  const missing = target && !document.getElementById(target)
   try {
-    return new Intl.DateTimeFormat(locale.value, {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-      timeZone: 'UTC',
-    }).format(new Date(Date.UTC(year, month - 1, day)))
-  } catch {
-    return raw
-  }
-}
-
-const PACKAGE_VERSION_RE = /(\b[a-zA-Z0-9_-]+@\d+(?:\.\d+)+)/g
-
-function splitInlineCode(text) {
-  const parts = String(text ?? '').split(PACKAGE_VERSION_RE)
-  const out = []
-  for (let i = 0; i < parts.length; i += 1) {
-    const value = parts[i]
-    if (!value) continue
-    out.push({ code: i % 2 === 1, value })
-  }
-  return out
-}
+    posts.value = (await $fetch(url('/api/v1/updates'), { retry: 0 })).html
+  } catch { return /* The posts already on the page stay. */ }
+  await nextTick()
+  if (missing) document.getElementById(target)?.scrollIntoView()
+})
 
 const memberPilot = useRuntimeConfig().public.memberPilot
 const localReview = useLocalReview()
@@ -118,30 +98,7 @@ useSeoMeta({
         <h2 id="release-feed">{{ t('updatesPage.feed.heading') }}</h2>
         <a class="rss-link" href="/updates/feed.xml">{{ t('updatesPage.feed.rssLink') }}</a>
       </div>
-      <article
-        v-for="update in updates"
-        :id="update.id"
-        :key="update.id"
-        class="update-entry"
-        :lang="locale !== 'en' ? 'en' : undefined"
-      >
-        <h3>{{ update.title }}</h3>
-        <p class="date" :lang="locale !== 'en' ? locale : undefined"><time :datetime="update.date">{{ formatIsoDate(update.date) }}</time></p>
-        <p>
-          <template v-for="(seg, idx) in splitInlineCode(update.summary)" :key="idx">
-            <code v-if="seg.code">{{ seg.value }}</code>
-            <template v-else>{{ seg.value }}</template>
-          </template>
-        </p>
-        <ul>
-          <li v-for="item in update.items" :key="item.path">
-            <template v-for="(seg, idx) in splitInlineCode(item.text)" :key="idx">
-              <code v-if="seg.code">{{ seg.value }}</code>
-              <template v-else>{{ seg.value }}</template>
-            </template>{{ ' ' }}<NuxtLink :to="lp(item.path)">{{ item.label }}</NuxtLink>.
-          </li>
-        </ul>
-      </article>
+      <UpdatePosts :html="posts" />
     </section>
 
     <LotusCard as="section" tone="tinted" padding="spacious" class="updates-cta" aria-labelledby="updates-cta-heading">
@@ -247,24 +204,6 @@ useSeoMeta({
   border-top: 0;
   padding-top: 0;
   margin: 0;
-}
-.update-entry {
-  padding: 1.25rem 0;
-  border-top: 1px solid var(--line);
-}
-.update-entry h3 {
-  margin: 0 0 0.3rem;
-  font-size: 1.3rem;
-}
-.date {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  min-block-size: 1.65rem;
-  line-height: 1.5;
-  color: #655a65;
-  margin-top: 0;
-  font-size: 0.92rem;
 }
 .rss-link {
   font-weight: 650;

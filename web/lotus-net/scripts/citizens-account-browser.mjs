@@ -43,6 +43,7 @@ const adminPeople = [
   person('dan@example.test', { updates: false, updatesBlocked: 'unsubscribed' }),
   person(null, { updates: false, updatesBy: '' }),
 ]
+const updates = JSON.parse(readFileSync(join(here, '..', 'app', 'data', 'updates.json'), 'utf8'))
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 
 // Static guards that do not need a browser.
@@ -160,7 +161,104 @@ try {
         await admin.getByRole('button', { name: 'Export as CSV' }).click()
         const csv = await readFile(await (await download).path(), 'utf8')
         assert.ok(csv.includes('"\'=bob@example.test"') && !csv.includes('ada@'), csv)
+
+        // --- MemberUpdates.vue: write, preview, test, publish, send ---
+        const posts = [{ id: '1', slug: 'older', date: '2026-12-05', title: 'An older post', summary: 'S', body: 'B', published: true, recipients: 0, deliveries: { sent: 12, skipped: 1 } }]
+        const calls = []
+        let recentSignIn = false
+        await admin.unroute('**/api/v1/admin/people')
+        await admin.route('**/api/v1/admin/people', r => r.fulfill({ json: { people: adminPeople } }))
+        await admin.route('**/api/v1/admin/posts**', (r) => {
+          const method = r.request().method()
+          const action = new URL(r.request().url()).pathname.split('/posts')[1]
+          const body = r.request().postDataJSON()
+          if (action !== '/preview' && method !== 'GET') calls.push(method + action)
+          if (method === 'GET') return r.fulfill({ json: { posts } })
+          if (action === '/preview') return r.fulfill({ json: { page: updates.html.slice(0, updates.html.indexOf('</article>') + 10), email: `<h1>${body.title}</h1><script>parent.hacked = 1</script>`, plain: body.body } })
+          if (action === '/test') return r.fulfill({ json: { sentTo: 'owner@example.test' } })
+          if (action === '/send') {
+            if (!recentSignIn) return r.fulfill({ status: 403, json: { code: 'reauthentication_required' } })
+            Object.assign(posts.find(post => post.id === body.id), { recipients: 0, deliveries: { sent: 1, waiting: 12 } })
+            return r.fulfill({ json: { queued: 13 } })
+          }
+          if (method === 'DELETE') { posts.splice(posts.findIndex(post => post.id === body.id), 1); return r.fulfill({ json: {} }) }
+          const saved = { ...body, id: body.id || '2' }
+          const old = posts.find(post => post.id === saved.id)
+          if (old) Object.assign(old, saved)
+          else posts.unshift({ ...saved, recipients: 13, deliveries: {} })
+          return r.fulfill({ json: saved })
+        })
+        await admin.reload()
+        await admin.getByText('Sent: 12').waitFor()
+        await admin.getByRole('button', { name: 'Write an update' }).click()
+        await admin.getByLabel('Title', { exact: true }).fill('Lotus v20: “Fees” & more!')
+        assert.equal(await admin.getByLabel('Link name').inputValue(), 'lotus-v20-fees-more')
+        await admin.getByLabel('Summary', { exact: true }).fill('What changed this week.')
+        await admin.getByLabel('Text', { exact: true }).fill('- One [link](/downloads/).')
+        await admin.locator('.post-preview .update-entry').waitFor()
+        await admin.getByRole('button', { name: 'Send me a test' }).click()
+        await admin.getByText('A test is on its way to owner@example.test.').waitFor()
+        await admin.getByRole('button', { name: 'Save draft' }).click()
+        await admin.getByText('Saved.').waitFor()
+        assert.equal(await admin.getByText('People who will get it').count(), 0, 'a draft cannot be sent')
+        await admin.getByRole('button', { name: 'Publish' }).click()
+        await admin.getByText('People who will get it: 13').waitFor()
+        await admin.getByRole('button', { name: 'Send to everyone' }).click()
+        assert.equal(calls.at(-1), 'PUT', 'one press does not send')
+        await admin.getByText('cannot be taken back').waitFor()
+        await admin.evaluate(() => document.querySelector('.member-updates').scrollIntoView())
+        if (shots) await admin.screenshot({ path: join(shots, `updates-editor-${engine}-${width}.png`), fullPage: true })
+        await admin.getByRole('button', { name: 'Send now' }).click()
+        await admin.getByRole('button', { name: 'Sign in again' }).waitFor()
+        recentSignIn = true
+        await admin.getByRole('button', { name: 'Send to everyone' }).click()
+        await admin.getByRole('button', { name: 'Send now' }).click()
+        await admin.getByText('Sending started. Messages: 13.').waitFor()
+        await admin.getByText('Sent: 1 · Waiting: 12').waitFor()
+        posts[0].deliveries = { sent: 13 }
+        await admin.getByText('Sent: 13', { exact: true }).waitFor()
+        await admin.getByRole('tab', { name: 'Email', exact: true }).click()
+        await admin.frameLocator('.post-preview iframe').getByText('Lotus v20').waitFor()
+        assert.equal(await admin.evaluate(() => window.hacked), undefined, 'the email preview runs no scripts')
+        assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the editor does not scroll sideways')
+        await admin.getByRole('button', { name: 'Delete', exact: true }).click()
+        await admin.getByRole('button', { name: 'Delete for good' }).click()
+        await admin.getByRole('button', { name: 'An older post' }).waitFor()
+        assert.equal(await admin.getByRole('button', { name: /Lotus v20/ }).count(), 0)
+        if (shots) await admin.locator('.member-updates').screenshot({ path: join(shots, `updates-list-${engine}-${width}.png`) })
+        assert.deepEqual(calls, ['POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'DELETE'])
         await admin.close()
+
+        // --- /updates/ and the unsubscribe page ---
+        const reader = await browser.newPage({ viewport: { width, height: 900 } })
+        let status = 503
+        await reader.route('**/api/v1/updates', r => status === 200
+          ? r.fulfill({ json: { html: '<article id="fresh" class="update-entry"><h3>Fresh</h3><p class="date"><time datetime="2027-01-02">2027-01-02</time></p><p><a href="/downloads/">here</a></p></article>', feed: '' } })
+          : r.fulfill({ status, json: {} }))
+        await reader.goto(`${base}/ja/updates/`)
+        await reader.getByText('2026年12月5日').first().waitFor()
+        assert.ok(await reader.locator('article.update-entry').count() >= 4, 'the built posts stay when the service is down')
+        if (shots) await reader.screenshot({ path: join(shots, `updates-page-ja-${engine}-${width}.png`), fullPage: true })
+        status = 200
+        await reader.goto(`${base}/updates/#fresh`)
+        await heading(reader, 'Fresh').waitFor()
+        await reader.getByText('January 2, 2027').waitFor()
+        assert.equal(await reader.locator('article.update-entry').count(), 1)
+        let unsubscribed = ''
+        status = 404
+        await reader.route('**/api/v1/updates/unsubscribe/*', (r) => {
+          unsubscribed = `${r.request().method()} ${new URL(r.request().url()).pathname} ${r.request().postData()}`
+          return r.fulfill({ status, json: {} })
+        })
+        await reader.goto(`${base}/updates/unsubscribe/#e169aa45-1ecf-4183-9955-b1499d5701d3`)
+        await reader.getByRole('button', { name: 'Unsubscribe' }).click()
+        await reader.getByText('This link is not valid.').waitFor()
+        status = 200
+        if (shots) await reader.screenshot({ path: join(shots, `unsubscribe-${engine}-${width}.png`) })
+        await reader.getByRole('button', { name: 'Unsubscribe' }).click()
+        await reader.getByText('Lotus Updates are off.').waitFor()
+        assert.equal(unsubscribed, 'POST /api/v1/updates/unsubscribe/e169aa45-1ecf-4183-9955-b1499d5701d3 List-Unsubscribe=One-Click')
+        await reader.close()
       }
       console.log(`${engine} passed Citizens account and reset-password regression checks`)
     } finally {

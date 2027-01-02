@@ -1,0 +1,242 @@
+<script setup>
+import { useI18n } from 'vue-i18n'
+
+// Writing Lotus Updates and sending them. A post is saved as Markdown; the
+// account service makes the page, the feed and the email from it.
+const emit = defineEmits(['sign-in-again'])
+const { t, locale } = useI18n({ useScope: 'global' })
+const { fetch: citizensFetch } = useCitizensApi()
+const posts = ref(null)
+const post = ref(null) // the one being edited
+const slugFollowsTitle = ref(false)
+const busy = ref(false)
+const problem = ref('')
+const notice = ref('')
+const asking = ref('') // 'send' or 'delete', after the first press
+const preview = ref(null)
+const view = ref('page')
+
+const count = n => n.toLocaleString(locale.value)
+const day = value => new Date(value).toLocaleDateString(locale.value, { dateStyle: 'medium', timeZone: 'UTC' })
+const fields = ['id', 'slug', 'date', 'title', 'summary', 'body', 'published']
+const text = value => JSON.stringify(fields.map(key => value?.[key]))
+const saved = computed(() => posts.value?.find(({ id }) => id === post.value?.id))
+const changed = computed(() => text(saved.value) !== text(post.value))
+const complete = computed(() => ['slug', 'date', 'title', 'summary', 'body'].every(key => post.value?.[key].trim()))
+const progress = value => ['sent', 'waiting', 'skipped', 'failed', 'unknown'].filter(key => value?.deliveries[key])
+  .map(key => `${t(`adminArea.post.${key}`)}: ${count(value.deliveries[key])}`)
+const views = computed(() => ['page', 'email', 'plain'].map(value => ({ value, label: t(`adminArea.post.view.${value}`) })))
+
+const problems = {
+  post_incomplete: 'incomplete', slug_taken: 'slugTaken', reauthentication_required: 'signInAgain',
+  postal_address_missing: 'postalMissing', no_email: 'noEmail', mail_refused: 'mailRefused', nobody_left: 'nobodyLeft',
+}
+async function call(path, options = {}) {
+  return citizensFetch(`/api/v1/admin/posts${path}`, { retry: 0, ...options })
+}
+async function act(work) {
+  busy.value = true
+  problem.value = notice.value = asking.value = ''
+  try {
+    await work()
+  } catch (failure) {
+    problem.value = problems[failure.data?.code] ?? 'failed'
+  } finally {
+    busy.value = false
+  }
+}
+
+let timer
+async function load() {
+  clearTimeout(timer)
+  posts.value = (await call('')).posts
+  // While messages are going out, keep the numbers moving.
+  if (posts.value.some(({ deliveries }) => deliveries.waiting)) timer = setTimeout(() => load().catch(() => {}), 3000)
+}
+onMounted(() => act(load))
+onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(previewTimer) })
+
+function open(value) {
+  problem.value = notice.value = asking.value = ''
+  slugFollowsTitle.value = !value
+  post.value = value
+    ? Object.fromEntries(fields.map(key => [key, value[key]]))
+    : { id: '', slug: '', date: new Date().toISOString().slice(0, 10), title: '', summary: '', body: '', published: false }
+}
+watch(() => post.value?.title, (title) => {
+  if (title !== undefined && slugFollowsTitle.value) {
+    post.value.slug = title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+  }
+})
+
+const save = published => act(async () => {
+  Object.assign(post.value, await call('', { method: 'PUT', body: { ...post.value, published } }))
+  slugFollowsTitle.value = false
+  await load()
+  notice.value = t('adminArea.post.saved')
+})
+const remove = () => act(async () => {
+  await call('', { method: 'DELETE', body: { id: post.value.id } })
+  post.value = null
+  await load()
+})
+const sendTest = () => act(async () => {
+  const { sentTo } = await call('/test', { method: 'POST', body: post.value })
+  notice.value = t('adminArea.post.testSent', { email: sentTo })
+})
+const send = () => act(async () => {
+  const { queued } = await call('/send', { method: 'POST', body: { id: post.value.id } })
+  await load()
+  notice.value = t('adminArea.post.queued', { count: count(queued) })
+})
+
+let previewTimer
+watch([post, complete], () => {
+  clearTimeout(previewTimer)
+  if (!complete.value) { preview.value = null; return }
+  previewTimer = setTimeout(async () => {
+    const shown = text(post.value)
+    const answer = await call('/preview', { method: 'POST', body: post.value }).catch(() => null)
+    if (answer && shown === text(post.value)) preview.value = answer
+  }, 400)
+}, { deep: true })
+</script>
+
+<template>
+  <section class="member-updates" aria-labelledby="admin">
+    <h2 id="admin" tabindex="-1">{{ t('adminArea.updates') }}</h2>
+    <p v-if="problem" role="alert" class="post-note">{{ t(`adminArea.post.problem.${problem}`) }}
+      <LotusButton v-if="problem === 'signInAgain'" size="sm" @click="emit('sign-in-again')">{{ t('adminArea.post.signInAgain') }}</LotusButton>
+      <LotusButton v-else-if="!posts" size="sm" variant="secondary" @click="act(load)">{{ t('adminArea.retry') }}</LotusButton>
+    </p>
+    <p v-if="notice" role="status" class="post-note">{{ notice }}</p>
+
+    <template v-if="!post">
+      <p v-if="!posts && !problem" role="status">{{ t('adminArea.loading') }}</p>
+      <template v-if="posts">
+        <LotusButton @click="open(null)">{{ t('adminArea.post.write') }}</LotusButton>
+        <ul class="post-list">
+          <li v-for="item in posts" :key="item.id">
+            <button type="button" @click="open(item)">{{ item.title }}</button>
+            <span class="post-facts">
+              <LotusBadge :variant="item.published ? 'success' : 'neutral'" size="sm">{{ t(item.published ? 'adminArea.post.published' : 'adminArea.post.draft') }}</LotusBadge>
+              <span>{{ day(item.date) }}</span>
+              <span v-for="line in progress(item)" :key="line">{{ line }}</span>
+            </span>
+          </li>
+        </ul>
+      </template>
+    </template>
+
+    <template v-else>
+      <LotusButton variant="ghost" size="sm" :disabled="busy" @click="post = null">← {{ t('adminArea.post.all') }}</LotusButton>
+      <form class="post-form" @submit.prevent="save(post.published)">
+        <label>{{ t('adminArea.post.title') }}<input v-model="post.title" type="text" required></label>
+        <div class="post-row">
+          <label>{{ t('adminArea.post.link') }}<input v-model="post.slug" type="text" required pattern="[a-z0-9]+(-[a-z0-9]+)*" spellcheck="false" autocapitalize="none" @input="slugFollowsTitle = false"></label>
+          <label>{{ t('adminArea.post.date') }}<input v-model="post.date" type="date" required></label>
+        </div>
+        <label>{{ t('adminArea.post.summary') }}<textarea v-model="post.summary" rows="3" required /></label>
+        <label>{{ t('adminArea.post.body') }}<textarea v-model="post.body" rows="12" required /></label>
+        <p class="post-hint">{{ t('adminArea.post.markdown') }} <code>**bold**</code> <code>[text](/downloads/)</code> <code>- item</code></p>
+        <div class="post-actions">
+          <template v-if="post.published">
+            <LotusButton type="submit" :disabled="busy || !changed">{{ t('adminArea.post.save') }}</LotusButton>
+            <LotusButton variant="secondary" :disabled="busy" @click="save(false)">{{ t('adminArea.post.takeDown') }}</LotusButton>
+          </template>
+          <template v-else>
+            <LotusButton type="submit" variant="secondary" :disabled="busy || !changed">{{ t('adminArea.post.saveDraft') }}</LotusButton>
+            <LotusButton :disabled="busy || !complete" @click="save(true)">{{ t('adminArea.post.publish') }}</LotusButton>
+          </template>
+          <LotusButton variant="secondary" :disabled="busy || !complete" @click="sendTest">{{ t('adminArea.post.test') }}</LotusButton>
+          <template v-if="post.id">
+            <LotusButton v-if="asking !== 'delete'" variant="ghost" :disabled="busy" @click="asking = 'delete'">{{ t('adminArea.post.delete') }}</LotusButton>
+            <template v-else>
+              <LotusButton variant="danger" :disabled="busy" @click="remove">{{ t('adminArea.post.deleteForGood') }}</LotusButton>
+              <LotusButton variant="ghost" @click="asking = ''">{{ t('adminArea.post.cancel') }}</LotusButton>
+            </template>
+          </template>
+        </div>
+      </form>
+
+      <section v-if="saved?.published" class="post-send" aria-labelledby="post-send">
+        <h3 id="post-send">{{ t('adminArea.post.sendHeading') }}</h3>
+        <p v-if="progress(saved).length" role="status">{{ progress(saved).join(' · ') }}</p>
+        <p v-if="!saved.recipients">{{ t('adminArea.post.problem.nobodyLeft') }}</p>
+        <p v-else-if="changed">{{ t('adminArea.post.saveFirst') }}</p>
+        <template v-else>
+          <p><strong class="post-recipients">{{ t('adminArea.post.recipients', { count: count(saved.recipients) }) }}</strong></p>
+          <LotusButton v-if="asking !== 'send'" :disabled="busy" @click="asking = 'send'">{{ t('adminArea.post.send') }}</LotusButton>
+          <template v-else>
+            <p>{{ t('adminArea.post.sendAsk') }}</p>
+            <div class="post-actions">
+              <LotusButton :disabled="busy" @click="send">{{ t('adminArea.post.sendNow') }}</LotusButton>
+              <LotusButton variant="ghost" @click="asking = ''">{{ t('adminArea.post.cancel') }}</LotusButton>
+            </div>
+          </template>
+        </template>
+      </section>
+
+      <section v-if="preview" class="post-preview" aria-labelledby="post-preview">
+        <h3 id="post-preview">{{ t('adminArea.post.preview') }}</h3>
+        <LotusTabs v-model="view" :items="views" :aria-label="t('adminArea.post.preview')">
+          <template #tab-page><UpdatePosts :html="preview.page" /></template>
+          <template #tab-email><iframe :srcdoc="preview.email" sandbox="" :title="t('adminArea.post.view.email')" /></template>
+          <template #tab-plain><pre>{{ preview.plain }}</pre></template>
+        </LotusTabs>
+      </section>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.member-updates { display: grid; gap: 1rem; justify-items: start; }
+.member-updates > * { margin: 0; max-width: 100%; min-width: 0; }
+.post-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.post-list { width: 100%; padding: 0; list-style: none; }
+.post-list li { display: grid; gap: 0.35rem; padding: 0.85rem 0; border-top: 1px solid var(--lotus-border, #ddd5e0); }
+.post-list button {
+  min-height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--purple);
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  cursor: pointer;
+}
+.post-list button:hover { text-decoration: underline; }
+.post-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.9rem; font-size: 0.9rem; color: var(--lotus-ink-muted, #62586a); }
+.post-form { display: grid; gap: 1rem; width: 100%; }
+.post-form label { display: grid; gap: 0.3rem; font-weight: 600; min-width: 0; }
+.post-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.post-form input, .post-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.85rem;
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  border-radius: var(--lotus-radius-md, 0.625rem);
+  background: var(--lotus-surface, #fff);
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+}
+.post-form textarea { resize: vertical; line-height: 1.5; }
+.post-hint { margin: -0.5rem 0 0; font-size: 0.9rem; color: var(--lotus-ink-muted, #62586a); }
+.post-actions { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.post-send {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--lotus-border, #ddd5e0);
+  border-radius: var(--lotus-radius-lg, 0.875rem);
+  background: var(--lotus-surface, #fff);
+}
+.post-send > * { margin: 0 0 0.7rem; }
+.post-recipients { font-size: 1.25rem; }
+.post-preview { width: 100%; }
+.post-preview iframe { width: 100%; height: 42rem; border: 1px solid var(--lotus-border, #ddd5e0); border-radius: var(--lotus-radius-md, 0.625rem); }
+.post-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem; }
+</style>

@@ -1518,19 +1518,19 @@
   },
   "updatesPage": {
     "metaTitle": "Lotus Updates",
-    "metaDescription": "Live public testnet status and changelog for Lotus, covering Vase Web, Lotus Compiler edition 2026.2, Standard Contracts, and Chronik.",
+    "metaDescription": "Live mainnet status and changelog for Lotus, covering Vase Web, Lotus Compiler edition 2026.2, Standard Contracts, and Chronik.",
     "eyebrow": "Live on the network",
     "heading": "Lotus Updates",
     "lead": "We build peer-to-peer money in the open. Here is what is running on the Lotus network today and what went live most recently.",
     "manageEmailUpdates": "Manage email updates",
     "milestone": {
       "label": "Current Milestone",
-      "heading": "Public Testnet",
+      "heading": "Lotus Mainnet",
       "livePill": "Live now",
-      "intro": "The Lotus public testnet is open to everyone. Send free test XPI or compile contracts on the current developer stack, and inspect every confirmed block:",
+      "intro": "The Lotus network is live and open to everyone. Mine, send and receive XPI, compile contracts on the current developer stack, and inspect every confirmed block:",
       "vase": {
         "title": "Vase Web",
-        "body": "Browser wallet for sending and receiving free test XPI, showing exact outputs and fees before you sign.",
+        "body": "Browser wallet for sending and receiving XPI, showing exact outputs and fees before you sign.",
         "link": "Open Vase Web"
       },
       "compiler": {
@@ -1555,10 +1555,18 @@
       "rssLink": "Follow updates by RSS"
     },
     "cta": {
-      "heading": "Try the public testnet",
-      "body": "Open Vase Web in your browser to try a payment, or drop into Lotusia to follow upcoming releases and tell us what you want built next.",
+      "heading": "Try Lotus",
+      "body": "Open Vase Web in your browser to make a payment, or drop into Lotusia to follow upcoming releases and tell us what you want built next.",
       "getStarted": "Get started",
       "joinLotusia": "Join Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "Turn off Lotus Updates",
+      "body": "You will get no more Lotus Updates by email. Emails about your account, such as a password reset, still arrive.",
+      "button": "Unsubscribe",
+      "done": "Done. Lotus Updates are off. You can turn them on again in your account.",
+      "invalid": "This link is not valid. Open the newest Lotus Updates email and use its link, or turn updates off in your account.",
+      "failed": "That did not work. Try again."
     }
   },
   "writingPage": {
@@ -4079,7 +4087,7 @@
     "networkHeading": "Network queries & public blockchain data",
     "networkBody": "To check balances, fetch transaction history, and broadcast signed transactions, Vase connects to Chronik indexers and Lotus network nodes (public endpoints by default, or your own node if configured). Transactions broadcast to the Lotus network are public and permanent on the blockchain. Network endpoints may transiently process connection metadata such as IP addresses for routing and abuse prevention.",
     "websiteHeading": "Website & optional accounts",
-    "websiteBody": "lotus.net stores your selected interface language locally in your browser. If you create a Lotusia Citizens account, we store the information you explicitly submit to operate that service. For an account, we also record the days you sign in, to count how many people come back. An account receives Lotus Updates by email unless you turn them off, at sign-up or later in your account. The people who run lotus.net can see each account’s email address, its saved XPI address, its choice about update emails, and the last day it signed in.",
+    "websiteBody": "lotus.net stores your selected interface language locally in your browser. If you create a Lotusia Citizens account, we store the information you explicitly submit to operate that service. For an account, we also record the days you sign in, to count how many people come back. An account receives Lotus Updates by email unless you turn them off, at sign-up or later in your account. An email delivery service sends them. We record which update was sent to each account, and every one has a link that turns them off without signing in. The people who run lotus.net can see each account’s email address, its saved XPI address, its choice about update emails, and the last day it signed in.",
     "contactHeading": "Questions & privacy requests",
     "contactBody": "If you have questions about this Privacy Policy or how Lotus and Vase handle data, contact us at {email} or visit our {supportLink}.",
     "supportLinkLabel": "Support page",
@@ -4477,6 +4485,57 @@
     "noMatch": "Nobody matches.",
     "loading": "Loading…",
     "loadFailed": "The list could not be loaded.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "post": {
+      "write": "Write an update",
+      "all": "All updates",
+      "draft": "Draft",
+      "published": "Published",
+      "title": "Title",
+      "link": "Link name",
+      "date": "Date",
+      "summary": "Summary",
+      "body": "Text",
+      "markdown": "Summary and text are written in Markdown:",
+      "save": "Save changes",
+      "saveDraft": "Save draft",
+      "publish": "Publish",
+      "takeDown": "Take down",
+      "test": "Send me a test",
+      "delete": "Delete",
+      "deleteForGood": "Delete for good",
+      "cancel": "Cancel",
+      "saved": "Saved.",
+      "testSent": "A test is on its way to {email}.",
+      "queued": "Sending started. Messages: {count}.",
+      "sendHeading": "Send by email",
+      "recipients": "People who will get it: {count}",
+      "send": "Send to everyone",
+      "sendAsk": "The emails go out at once and cannot be taken back.",
+      "sendNow": "Send now",
+      "saveFirst": "Save your changes before sending.",
+      "preview": "Preview",
+      "signInAgain": "Sign in again",
+      "sent": "Sent",
+      "waiting": "Waiting",
+      "skipped": "Skipped (updates off)",
+      "failed": "Refused",
+      "unknown": "Unclear",
+      "view": {
+        "page": "Page",
+        "email": "Email",
+        "plain": "Plain text"
+      },
+      "problem": {
+        "incomplete": "Fill in the title, link name, date, summary and text. The link name takes small letters, digits and hyphens.",
+        "slugTaken": "Another update already has this link name.",
+        "signInAgain": "Sending needs a sign-in from the last 5 minutes.",
+        "postalMissing": "Sending is not set up yet: the postal address for the foot of the email is missing.",
+        "noEmail": "Your account has no email address to send a test to.",
+        "mailRefused": "The mail service did not take the message. Try again.",
+        "nobodyLeft": "Everyone with updates on already has this one.",
+        "failed": "That did not work. Try again."
+      }
+    }
   }
 }

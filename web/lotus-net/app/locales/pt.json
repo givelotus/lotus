@@ -1518,19 +1518,19 @@
   },
   "updatesPage": {
     "metaTitle": "Novidades do Lotus",
-    "metaDescription": "Status ao vivo da testnet pública e registro de mudanças do Lotus, cobrindo Vase Web, Lotus Compiler edição 2026.2, Contratos Padrão e Chronik.",
+    "metaDescription": "Status da rede principal e registro de mudanças da Lotus: Vase Web, Lotus Compiler edição 2026.2, contratos padrão e Chronik.",
     "eyebrow": "No ar na rede",
     "heading": "Novidades do Lotus",
     "lead": "Construímos dinheiro ponto a ponto de forma aberta. Veja o que está rodando hoje na rede Lotus e o que acabou de entrar no ar.",
     "manageEmailUpdates": "Gerenciar atualizações por e-mail",
     "milestone": {
       "label": "Marco atual",
-      "heading": "Testnet pública",
+      "heading": "Rede principal da Lotus",
       "livePill": "No ar agora",
-      "intro": "A testnet pública do Lotus está aberta a todos. Envie XPI de teste gratuitos ou compile contratos na pilha atual de desenvolvimento e inspecione cada bloco confirmado:",
+      "intro": "A rede Lotus está no ar e aberta a todos. Minere, envie e receba XPI, compile contratos com as ferramentas atuais e inspecione cada bloco confirmado:",
       "vase": {
         "title": "Vase Web",
-        "body": "Carteira de navegador para enviar e receber XPI de teste gratuitos, mostrando saídas exatas e taxas antes de você assinar.",
+        "body": "Carteira no navegador para enviar e receber XPI, com os valores e as taxas exatas antes de você assinar.",
         "link": "Abrir Vase Web"
       },
       "compiler": {
@@ -1555,10 +1555,18 @@
       "rssLink": "Acompanhar novidades por RSS"
     },
     "cta": {
-      "heading": "Experimente a testnet pública",
-      "body": "Abra o Vase Web no navegador para experimentar um pagamento, ou passe pela Lotusia para acompanhar os próximos lançamentos e nos dizer o que você quer ver construído a seguir.",
+      "heading": "Experimente a Lotus",
+      "body": "Abra a Vase Web no navegador para fazer um pagamento, ou apareça na Lotusia para acompanhar os próximos lançamentos e contar o que você quer ver construído.",
       "getStarted": "Começar",
       "joinLotusia": "Entrar na Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "Desativar as Novidades da Lotus",
+      "body": "Você não receberá mais as Novidades da Lotus por e-mail. Os e-mails sobre sua conta, como a redefinição de senha, continuam chegando.",
+      "button": "Cancelar o recebimento",
+      "done": "Pronto. As Novidades da Lotus estão desativadas. Você pode ativá-las de novo na sua conta.",
+      "invalid": "Este link não é válido. Abra o e-mail mais recente das Novidades da Lotus e use o link dele, ou desative as novidades na sua conta.",
+      "failed": "Não deu certo. Tente novamente."
     }
   },
   "writingPage": {
@@ -4079,7 +4087,7 @@
     "networkHeading": "Consultas de rede e dados públicos da blockchain",
     "networkBody": "Para consultar saldos, buscar histórico de transações e transmitir transações assinadas, a Vase se conecta a indexadores Chronik e nós da rede Lotus (endpoints públicos por padrão ou seu próprio nó, se configurado). Transações transmitidas à rede Lotus são públicas e permanentes na blockchain. Os endpoints de rede podem processar temporariamente metadados de conexão, como endereços IP, para roteamento e prevenção de abusos.",
     "websiteHeading": "Site e contas opcionais",
-    "websiteBody": "O lotus.net armazena o idioma de interface escolhido localmente no seu navegador. Se você criar uma conta Lotusia Citizens, armazenamos as informações que você enviar explicitamente para operar esse serviço. No caso de uma conta, também registramos os dias em que você entra, para contar quantas pessoas voltam. A conta recebe as novidades do Lotus por e-mail, a menos que você as desative no cadastro ou depois, na sua conta. Quem administra o lotus.net pode ver o e-mail de cada conta, o endereço XPI salvo, a escolha sobre receber novidades por e-mail e o último dia em que ela entrou.",
+    "websiteBody": "O lotus.net armazena o idioma de interface escolhido localmente no seu navegador. Se você criar uma conta Lotusia Citizens, armazenamos as informações que você enviar explicitamente para operar esse serviço. No caso de uma conta, também registramos os dias em que você entra, para contar quantas pessoas voltam. A conta recebe as novidades do Lotus por e-mail, a menos que você as desative no cadastro ou depois, na sua conta. Um serviço de entrega de e-mail faz o envio. Registramos qual novidade foi enviada a cada conta, e todo e-mail traz um link para desativá-las sem precisar entrar. Quem administra o lotus.net pode ver o e-mail de cada conta, o endereço XPI salvo, a escolha sobre receber novidades por e-mail e o último dia em que ela entrou.",
     "contactHeading": "Dúvidas e solicitações de privacidade",
     "contactBody": "Se você tiver dúvidas sobre esta Política de Privacidade ou sobre como Lotus e Vase lidam com dados, entre em contato pelo e-mail {email} ou visite nossa {supportLink}.",
     "supportLinkLabel": "página de Suporte",
@@ -4477,6 +4485,57 @@
     "noMatch": "Ninguém corresponde à busca.",
     "loading": "Carregando…",
     "loadFailed": "Não foi possível carregar a lista.",
-    "retry": "Tentar novamente"
+    "retry": "Tentar novamente",
+    "post": {
+      "write": "Escrever uma novidade",
+      "all": "Todas as novidades",
+      "draft": "Rascunho",
+      "published": "Publicada",
+      "title": "Título",
+      "link": "Nome do link",
+      "date": "Data",
+      "summary": "Resumo",
+      "body": "Texto",
+      "markdown": "O resumo e o texto são escritos em Markdown:",
+      "save": "Salvar alterações",
+      "saveDraft": "Salvar rascunho",
+      "publish": "Publicar",
+      "takeDown": "Tirar do ar",
+      "test": "Enviar um teste para mim",
+      "delete": "Excluir",
+      "deleteForGood": "Excluir de vez",
+      "cancel": "Cancelar",
+      "saved": "Salvo.",
+      "testSent": "Um teste está a caminho de {email}.",
+      "queued": "O envio começou. Mensagens: {count}.",
+      "sendHeading": "Enviar por e-mail",
+      "recipients": "Pessoas que vão receber: {count}",
+      "send": "Enviar para todos",
+      "sendAsk": "Os e-mails saem na hora e não podem ser recolhidos.",
+      "sendNow": "Enviar agora",
+      "saveFirst": "Salve as alterações antes de enviar.",
+      "preview": "Prévia",
+      "signInAgain": "Entrar novamente",
+      "sent": "Enviados",
+      "waiting": "Aguardando",
+      "skipped": "Pulados (novidades desativadas)",
+      "failed": "Recusados",
+      "unknown": "Incertos",
+      "view": {
+        "page": "Página",
+        "email": "E-mail",
+        "plain": "Texto simples"
+      },
+      "problem": {
+        "incomplete": "Preencha o título, o nome do link, a data, o resumo e o texto. O nome do link aceita letras minúsculas, números e hifens.",
+        "slugTaken": "Outra novidade já usa esse nome de link.",
+        "signInAgain": "Para enviar, você precisa ter entrado nos últimos 5 minutos.",
+        "postalMissing": "O envio ainda não está configurado: falta o endereço postal do rodapé do e-mail.",
+        "noEmail": "Sua conta não tem um e-mail para receber o teste.",
+        "mailRefused": "O serviço de e-mail não aceitou a mensagem. Tente novamente.",
+        "nobodyLeft": "Todos com as novidades ativadas já receberam esta.",
+        "failed": "Não deu certo. Tente novamente."
+      }
+    }
   }
 }

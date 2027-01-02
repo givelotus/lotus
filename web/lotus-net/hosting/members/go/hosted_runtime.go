@@ -6,6 +6,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -16,6 +18,7 @@ type hostedCitizens struct {
 	edge             *hostedEdge
 	mail             *resendAccountMail
 	queue            *accountMailQueue
+	postalAddress    string
 	resendWebhook    *svix.Webhook
 	walletChains     *walletChains
 	patreon          *patreonOAuthConfig
@@ -85,7 +88,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", walletChains: chains, patreon: patreon, edge: edge, queue: queue, mail: mail, resendWebhook: resendWebhook}, nil
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", walletChains: chains, patreon: patreon, edge: edge, queue: queue, mail: mail, postalAddress: strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_POSTAL_ADDRESS")), resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signup {
@@ -100,6 +103,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 	service.registerPatreon(mux, c.patreon)
 	service.registerProfile(mux)
 	service.registerAdmin(mux)
+	service.registerUpdates(mux, updatesMailer{mail: c.mail, postalAddress: c.postalAddress})
 	handleNetwork := ""
 	if c.walletChains != nil {
 		handleNetwork = c.walletChains.fallback
@@ -122,9 +126,8 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 	if c.resendWebhook != nil {
 		mux.HandleFunc(resendNewsletterWebhookPath, serveResendNewsletterWebhook(c.resendWebhook,
 			func(ctx context.Context, message string, block resendNewsletterBlock) error {
-				_, err := pool.Exec(ctx, `SELECT citizens.apply_resend_newsletter_block(
-					$1, $2, NULLIF($3::text, '')::uuid, $4, $5)`,
-					message, block.address, block.contact, block.reason, block.happenedAt)
+				_, err := pool.Exec(ctx, `SELECT citizens.block_updates($1, $2, $3, $4)`,
+					message, block.address, block.reason, block.happenedAt)
 				return err
 			}))
 	}
@@ -132,6 +135,9 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 }
 
 func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {
+	var campaigns sync.WaitGroup
+	campaigns.Go(func() { deliverCampaigns(ctx, pool, c.mail, c.edge.apiOrigin()) })
+	defer campaigns.Wait()
 	for ctx.Err() == nil {
 		work, err := c.queue.ProcessNext(ctx, pool, c.mail.Send)
 		if ctx.Err() != nil {

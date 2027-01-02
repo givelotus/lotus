@@ -129,3 +129,53 @@ func TestScopedEmailChangeRelay(t *testing.T) {
 		t.Fatal("relay forwarded an unqualified request")
 	}
 }
+
+func TestUpdateMailNeedsOurUnsubscribeLink(t *testing.T) {
+	const sender = `"Lotus" <accounts@lotus.net>`
+	const link = "https://citizens.lotus.net/api/v1/updates/unsubscribe/e169aa45-1ecf-4183-9955-b1499d5701d3"
+	calls := 0
+	server := relay{token: "internal", key: "provider", sender: sender, origin: "https://lotus.net",
+		client: &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
+			calls++
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"ok"}`))}, nil
+		})}}
+	for _, tc := range []struct {
+		name   string
+		change func(*message)
+		want   int
+	}{
+		{"an update larger than account mail", func(m *message) { m.HTML += strings.Repeat("x", 100<<10) }, 200},
+		{"link on the site's own origin", func(m *message) {
+			own := strings.Replace(link, "citizens.", "", 1)
+			m.HTML, m.Text, m.Headers.Unsubscribe = own, own, "<"+own+">"
+		}, 200},
+		{"no headers", func(m *message) { m.Headers = nil }, 400},
+		{"no one-click", func(m *message) { m.Headers.UnsubscribePost = "" }, 400},
+		{"no link in the text", func(m *message) { m.Text = "x" }, 400},
+		{"no link in the HTML", func(m *message) { m.HTML = "x" }, 400},
+		{"someone else's link", func(m *message) {
+			other := strings.Replace(link, "lotus.net", "lotus.net.example", 1)
+			m.HTML, m.Text, m.Headers.Unsubscribe = other, other, "<"+other+">"
+		}, 400},
+		{"two recipients", func(m *message) { m.To = append(m.To, "b@lotus.net") }, 400},
+		{"another sender", func(m *message) { m.From = "x@lotus.net" }, 400},
+		{"no subject", func(m *message) { m.Subject = " " }, 400},
+	} {
+		mail := message{From: sender, To: []string{"a@lotus.net"}, Subject: "News", HTML: link, Text: link,
+			Headers: &headers{Unsubscribe: "<" + link + ">", UnsubscribePost: "List-Unsubscribe=One-Click"}}
+		tc.change(&mail)
+		raw, _ := json.Marshal(mail)
+		req := httptest.NewRequest("POST", "/emails", bytes.NewReader(raw))
+		req.Header.Set("Authorization", "Bearer internal")
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "citizens/updates/"+strings.Repeat("a", 64))
+		resp := httptest.NewRecorder()
+		server.ServeHTTP(resp, req)
+		if resp.Code != tc.want {
+			t.Errorf("%s: status %d, want %d", tc.name, resp.Code, tc.want)
+		}
+	}
+	if calls != 2 {
+		t.Errorf("%d requests reached the provider, want 2", calls)
+	}
+}

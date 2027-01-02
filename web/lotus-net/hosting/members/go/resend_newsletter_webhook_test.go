@@ -45,7 +45,7 @@ func TestResendNewsletterWebhook(t *testing.T) {
 	var calls int
 	handler := serveResendNewsletterWebhook(verifier, func(_ context.Context, message string, block resendNewsletterBlock) error {
 		calls++
-		if message != "msg_fixture" || block.address != "test@example.test" || block.contact != testResendContactID ||
+		if message != "msg_fixture" || block.address != "test@example.test" ||
 			block.reason != "unsubscribed" || block.happenedAt.IsZero() {
 			t.Fatal("event identity or consent direction was lost")
 		}
@@ -77,6 +77,21 @@ func TestResendNewsletterWebhook(t *testing.T) {
 	check(signedResendEvent(t, "{", "msg_fixture", now), 400)
 	check(signedResendEvent(t, resendTestContactEvent("TEST@example.test", "contact.updated", "false"), "msg_fixture", now), 200)
 	check(signedResendEvent(t, resendTestContactEvent("TEST@example.test", "suppression.removed", "true"), "msg_fixture", now), 200)
+	mailEvent := func(kind, to, bounce string) string {
+		return `{"type":"` + kind + `","created_at":"2026-11-17T19:32:22.980Z","data":{"to":[` + to + `],"bounce":{"type":"` + bounce + `"}}}`
+	}
+	check(signedResendEvent(t, mailEvent("email.bounced", `"test@example.test"`, "Temporary"), "msg_fixture", now), 200)
+	check(signedResendEvent(t, mailEvent("email.bounced", `"test@example.test","b@example.test"`, "Permanent"), "msg_fixture", now), 200)
+	check(signedResendEvent(t, mailEvent("email.delivered", `"test@example.test"`, ""), "msg_fixture", now), 200)
+	for body, want := range map[string]string{
+		mailEvent("email.bounced", `"Test@example.test"`, "Permanent"): "suppressed",
+		mailEvent("email.suppressed", `"test@example.test"`, ""):       "suppressed",
+		mailEvent("email.complained", `"test@example.test"`, ""):       "unsubscribed",
+	} {
+		if block, err := parseResendNewsletterBlock([]byte(body)); err != nil || block.reason != want || block.address != "test@example.test" {
+			t.Errorf("%s: %+v, %v", body, block, err)
+		}
+	}
 	if calls != 0 {
 		t.Fatal("non-negative or invalid callback wrote provider state")
 	}
