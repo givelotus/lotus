@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
-        "body": "Vase Web berjalan di dalam browser modern mana pun tanpa perlu instalasi, dengan kunci tetap berada sepenuhnya di perangkat Anda. Vase Mobile (iOS dan Android) dan Rapture (desktop dan web) masih dalam pengembangan. Lihat halaman Dompet untuk perkembangan terbaru."
+        "body": "Vase berjalan di browser modern mana pun tanpa instalasi, dan kunci Anda tetap di perangkat Anda. Ada juga aplikasi untuk Android, Mac, Windows, dan Linux, dan di iPhone Anda bisa menambahkan Vase ke layar utama. Rapture, aplikasi perpesanan, juga punya dompet XPI. Halaman Dompet membandingkan semuanya."
       },
       "vsStablecoins": {
         "question": "Mengapa Lotus dibandingkan USDT atau USDC?",
@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Dompet Lotus (XPI)",
-    "metaDescription": "Buka Vase Web di browser untuk mengirim dan menerima Lotus (XPI), atau pantau perkembangan Vase Mobile dan Rapture.",
+    "metaDescription": "Buka Vase Web di browser untuk mengirim dan menerima Lotus (XPI), dapatkan Vase untuk ponsel dan komputer, atau coba dompet di Rapture.",
     "status": "Kustodi mandiri · dompet sumber terbuka",
     "heading": "Dompet Lotus",
     "lead": "Kunci Anda tetap berada di tangan Anda. Sebelum Anda menekan Kirim, dompet memeriksa aturan pengeluaran beserta output pasti dan batas biaya agar Anda benar-benar tahu apa yang Anda tanda tangani.",
@@ -1182,12 +1182,12 @@
       "previewLocal": "Buka pratinjau lokal Vase Web",
       "ctaLearnMore": "Pelajari cara kerja Vase →"
     },
-    "otherLabel": "Dompet tambahan dalam pengembangan",
+    "otherLabel": "Dompet lainnya",
     "mobile": {
-      "badge": "Dalam pengembangan aktif",
-      "heading": "Vase Mobile (iOS & Android)",
-      "body": "Kami sedang membangun dompet ponsel asli dengan Dart dan Flutter untuk iOS dan Android, menghadirkan penyimpanan kunci lokal dan pemeriksaan pra-tanda tangan yang sama ke perangkat seluler menjelang rilis di App Store dan Google Play.",
-      "install": "Pasang build pra-rilis →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase di ponsel Anda",
+      "body": "Pasang aplikasi native di Android hari ini. Di iPhone dan iPad, tambahkan Vase ke layar utama sampai aplikasinya hadir di App Store.",
+      "install": "Dapatkan aplikasinya →",
       "link": "Ikuti perkembangan di GitHub →"
     },
     "rapture": {
@@ -3445,7 +3445,7 @@
       "lead": "Bergabung berbiaya $0, tanpa pre-mine dan partisipasi terbuka sejak blok pertama. Tambang XPI pertama Anda di komputer sendiri, atau pilih cara Anda ingin mulai:",
       "citizensTitle": "Gabung Citizens",
       "vaseTitle": "Dapatkan Vase Wallet",
-      "vaseSub": "Dompet peramban (PWA desktop & seluler; aplikasi native dalam pengembangan)",
+      "vaseSub": "Dompet peramban (PWA desktop & seluler), plus aplikasi untuk Android, Mac, Windows, dan Linux",
       "gameplanTitle": "Baca Rencana Aksi Lengkap",
       "gameplanSub": "Peta jalan langkah demi langkah lokal & global",
       "devsTitle": "Audit Kode Terbuka",
@@ -3562,8 +3562,8 @@
       "gettingStarted": {
         "title": "Memulai dengan Vase (Web PWA & Seluler)",
         "body": "Vase adalah dompet Lotus (XPI) swakelola yang dirancang untuk belanja sehari-hari di web, ekstensi, dan ponsel.",
-        "webStep": "Web & Ekstensi: kunjungi wallet.lotus.net untuk membuat atau memulihkan dompet. Pasang Vase sebagai PWA mandiri atau tambahkan ekstensi Chrome, Firefox, atau Safari.",
-        "mobileStep": "Ponsel (iOS & Android): buka aplikasi untuk langsung masuk ke pemindai QR. Geser ke kiri untuk Kontak, atau geser ke kanan untuk Terima.",
+        "webStep": "Web & Ekstensi: kunjungi wallet.lotus.net untuk membuat atau memulihkan dompet. Pasang Vase sebagai PWA mandiri atau tambahkan ekstensi Chrome.",
+        "mobileStep": "Aplikasi Android: buka aplikasi untuk langsung masuk ke pemindai QR. Geser ke kiri untuk Kontak, atau geser ke kanan untuk Terima.",
         "securityStep": "Buka kunci dengan Passkey. Daftarkan Touch ID, Face ID, atau kunci keamanan perangkat keras berdampingan dengan kata sandi dompet lokal Anda."
       },
       "paymentCodes": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Mencoba mata uang baru biasanya berarti mendaftar di bursa dan menyerahkan kartu identitas. Vase melewati hambatan itu. Buka wallet.lotus.net di browser mana saja, pasang ekstensi, atau gunakan aplikasi seluler, lalu tambang XPI awal langsung di aplikasi web dengan biaya $0. Kunci tetap di perangkat Anda, dan setiap pembayaran kontrak diperiksa secara lokal sebelum Anda menyetujuinya.",
       "ctaExplore": "Lihat cara kerja Vase",
-      "ctaOpen": "Buka Vase ↗"
+      "ctaOpen": "Buka Vase ↗",
+      "ctaGet": "Dapatkan aplikasinya"
     },
     "rapture": {
       "badge": "Chat Terenkripsi & Forum",
@@ -4009,8 +4010,8 @@
     "platformsLabel": "Platform Vase yang didukung",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Ekstensi Chrome / Firefox / Safari",
-      "mobile": "iOS & Android"
+      "extension": "Ekstensi Chrome",
+      "mobile": "Aplikasi Android & layar utama iPhone"
     },
     "ctaOpen": "Buka Vase ↗",
     "ctaHelp": "Baca Panduan",
@@ -4056,6 +4057,18 @@
     "cta": {
       "heading": "Buka Vase di browser ini",
       "body": "Kunjungi wallet.lotus.net untuk membuat dompet di perangkat Anda sendiri dan menambang XPI pertama Anda. Ingin melihat cara kerja tiap layar lebih dulu? Mulai dari panduan."
+    },
+    "ctaGet": "Dapatkan aplikasinya",
+    "get": {
+      "heading": "Dapatkan Vase",
+      "intro": "Satu dompet, di mana pun Anda memakainya. Checksum setiap file ada di halaman unduhan.",
+      "androidBody": "Unduh file aplikasi lalu buka. Android akan meminta izin pemasangan karena aplikasi ini belum ada di Google Play.",
+      "iphoneHeading": "iPhone dan iPad",
+      "iphoneBody": "Aplikasi ini belum ada di App Store. Buka wallet.lotus.net di Safari, ketuk Bagikan, lalu {add}. Vase akan punya ikon sendiri dan terbuka seperti aplikasi. Buat dompet Anda di sana. Dompet yang dibuat di Safari mungkin tidak muncul, jadi pulihkan dengan Kode Pemulihan Anda.",
+      "computerHeading": "Mac, Windows, dan Linux",
+      "computerBody": "Dompet desktop, dengan penginstal untuk sistem Anda.",
+      "extensionHeading": "Ekstensi browser",
+      "extensionBody": "Tambahkan Vase ke Chrome dari Chrome Web Store. Firefox dan Safari menyusul setelah tersedia di toko masing-masing. Sementara itu, gunakan Vase Web."
     }
   },
   "privacyPage": {
@@ -4079,7 +4092,7 @@
     "networkHeading": "Kueri jaringan & data blockchain publik",
     "networkBody": "Untuk memeriksa saldo, mengambil riwayat transaksi, dan menyiarkan transaksi bertanda tangan, Vase terhubung ke pengindeks Chronik dan node jaringan Lotus (endpoint publik secara default, atau node Anda sendiri jika dikonfigurasi). Transaksi yang disiarkan ke jaringan Lotus bersifat publik dan permanen di blockchain. Endpoint jaringan dapat memproses metadata koneksi secara sementara seperti alamat IP untuk perutean dan pencegahan penyalahgunaan.",
     "websiteHeading": "Situs web & akun opsional",
-    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda memilih menggunakan akun Lotusia Citizens atau milis, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali.",
+    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda membuat akun Lotusia Citizens, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali. Akun menerima kabar terbaru Lotus lewat email kecuali Anda mematikannya, saat mendaftar atau nanti di akun Anda.",
     "contactHeading": "Pertanyaan & permintaan privasi",
     "contactBody": "Jika Anda memiliki pertanyaan tentang Kebijakan Privasi ini atau cara Lotus dan Vase menangani data, hubungi kami di {email} atau kunjungi {supportLink} kami.",
     "supportLinkLabel": "halaman Dukungan",
