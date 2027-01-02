@@ -191,6 +191,22 @@ func TestCitizensHostedEdgeDirectAPIAndCORS(t *testing.T) {
 		})
 	}
 
+	// Requests routed directly from Cloudflare -> GKE Gateway to citizens:80 with Host: wallet.lotus.net
+	// (no X-Lotus-Citizens-Edge header, CF-Connecting-IP present) must be authorized for /api/auth/*
+	// and /api/member/wallet-address, and rejected for other /api/member paths.
+	walletReq := httptest.NewRequest(http.MethodPut, walletOrigin+walletLinkPath, nil)
+	walletReq.Header.Set("Origin", walletOrigin)
+	walletReq.Header.Set(cloudflareVisitorHeader, "198.51.100.77")
+	if ip, ok := edge.authorize(walletReq); !ok || ip.String() != "198.51.100.77" {
+		t.Fatalf("direct wallet host PUT %s should be authorized, got ok=%v ip=%s", walletLinkPath, ok, ip)
+	}
+	walletMemberReq := httptest.NewRequest(http.MethodGet, walletOrigin+"/api/member", nil)
+	walletMemberReq.Header.Set("Origin", walletOrigin)
+	walletMemberReq.Header.Set(cloudflareVisitorHeader, "198.51.100.77")
+	if _, ok := edge.authorize(walletMemberReq); ok {
+		t.Fatal("direct wallet host GET /api/member must be rejected")
+	}
+
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	})
