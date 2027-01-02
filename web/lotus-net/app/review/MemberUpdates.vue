@@ -68,7 +68,7 @@ function moveDrafts() {
 }
 function keepText(value) {
   const differs = gone.value || (value.id ? words(value) !== base.value : typed.some(key => value[key].trim()))
-  keepDraft(value.id, differs && { from: base.value, text: textOf(value), gone: gone.value })
+  keepDraft(value.id, differs && { from: base.value, text: textOf(value) })
 }
 watch(post, value => value && !offer.value && keepText(value), { deep: true, flush: 'sync' })
 watch(offer, value => value && nextTick(() => offerBox.value?.focus()))
@@ -98,6 +98,7 @@ async function act(where, work) {
 }
 
 let timer
+const isSaved = id => posts.value.some(item => item.id === id)
 async function load() {
   clearTimeout(timer)
   const answer = await call('')
@@ -105,7 +106,8 @@ async function load() {
   bouncesMissing.value = answer.bouncesMissing
   readDrafts()
   for (const id of Object.keys(drafts.value)) {
-    if (id && !drafts.value[id].gone && id !== post.value?.id && !posts.value.some(item => item.id === id)) keepDraft(id)
+    // The text of a post that was deleted elsewhere stays, if there is any.
+    if (id && id !== post.value?.id && !isSaved(id) && !typed.some(key => drafts.value[id].text[key]?.trim())) keepDraft(id)
   }
   // While messages are going out, keep the numbers moving.
   if (posts.value.some(({ deliveries }) => deliveries.waiting)) timer = setTimeout(() => load().catch(() => {}), 3000)
@@ -124,7 +126,8 @@ function open(value) {
   const draft = drafts.value[from.id]
   base.value = value ? words(value) : ''
   offer.value = draft && draft.from !== base.value && words(draft.text) !== base.value ? draft.text : null
-  gone.value = Boolean(draft?.gone)
+  gone.value = Boolean(from.id) && !isSaved(from.id)
+  if (gone.value) { place.value = 'form'; problem.value = 'deletedElsewhere' }
   const opened = { ...Object.fromEntries(fields.map(key => [key, from[key]])), ...(!offer.value && draft?.text) }
   slugFollowsTitle.value = !value && opened.slug === slugOf(opened.title)
   post.value = opened
@@ -132,7 +135,7 @@ function open(value) {
 // The list may be older than what another tab or person has saved.
 const openSaved = id => act('list', async () => {
   await load()
-  const item = posts.value.find(item => item.id === id)
+  const item = [...posts.value, ...orphans.value].find(item => item.id === id)
   if (item) open(item)
 })
 function useDraft() {
@@ -145,7 +148,7 @@ function discard() {
   if (gone.value) post.value = null
   else open(saved.value)
 }
-const orphans = computed(() => Object.entries(drafts.value).filter(([, draft]) => draft.gone)
+const orphans = computed(() => Object.entries(drafts.value).filter(([id]) => id && posts.value && !isSaved(id))
   .map(([id, { text }]) => ({ ...text, id, published: false })))
 watch(() => post.value?.title, (title) => {
   if (title !== undefined && slugFollowsTitle.value) post.value.slug = slugOf(title)
@@ -231,7 +234,7 @@ watch([post, complete], () => {
         </div>
         <ul class="post-list">
           <li v-for="item in orphans" :key="item.id">
-            <button type="button" @click="open(item)">{{ item.title || item.slug }}</button>
+            <button type="button" @click="openSaved(item.id)">{{ item.title || item.slug }}</button>
             <span class="post-facts"><LotusBadge variant="warning" size="sm">{{ t('adminArea.post.unsaved') }}</LotusBadge></span>
           </li>
           <li v-for="item in posts" :key="item.id">

@@ -11,6 +11,11 @@ DO $$
 DECLARE
     readers text;
 BEGIN
+    -- The running server reads accounts, then admins. Locking in the same order
+    -- avoids a deadlock. Later deploys have nothing to move and skip this.
+    IF EXISTS (SELECT FROM pg_class WHERE oid = to_regclass('citizens.admins') AND relkind = 'r') THEN
+        LOCK TABLE citizens.accounts IN ACCESS EXCLUSIVE MODE;
+    END IF;
     CREATE TABLE IF NOT EXISTS citizens.account_roles (
         account_id uuid NOT NULL REFERENCES citizens.accounts(id) ON DELETE CASCADE,
         role text NOT NULL,
