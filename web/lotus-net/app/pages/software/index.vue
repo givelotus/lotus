@@ -29,6 +29,7 @@ useHead({
       <div class="card-actions">
         <NuxtLink class="btn-primary" :to="lp('/software/vase/')">{{ t("softwarePage.vase.ctaExplore") }}</NuxtLink>
         <a class="btn-secondary" :href="walletUrl" target="_blank" rel="noopener noreferrer">{{ t("softwarePage.vase.ctaOpen") }}</a>
+        <NuxtLink class="btn-secondary" :to="lp('/software/vase/') + '#get'">{{ t("softwarePage.vase.ctaGet") }}</NuxtLink>
       </div>
     </section>
 

@@ -13,7 +13,7 @@ const walletStructuredData = {
   '@type': 'SoftwareApplication',
   name: 'Vase Web Wallet',
   applicationCategory: 'FinanceApplication',
-  operatingSystem: 'Web, iOS, Android',
+  operatingSystem: 'Web, Android, macOS, Windows, Linux',
   url: 'https://wallet.lotus.net/',
   description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with two-minute blocks and human-readable transaction verification.',
   offers: {
@@ -84,7 +84,7 @@ useHead({
         <h2>{{ t('wallets.mobile.heading') }}</h2>
         <p>{{ t('wallets.mobile.body') }}</p>
         <p class="card-links">
-          <NuxtLink :to="lp('/downloads/') + '#release-vase'">{{ t('wallets.mobile.install') }}</NuxtLink> ·
+          <NuxtLink :to="lp('/software/vase/') + '#get'">{{ t('wallets.mobile.install') }}</NuxtLink> ·
           <a href="https://github.com/givelotus/lotus" target="_blank" rel="noopener noreferrer">{{ t('wallets.mobile.link') }}</a>
         </p>
       </article>

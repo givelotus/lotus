@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Anong wallet ang dapat kong gamitin para sa Lotus (XPI)?",
-        "body": "Gumagana ang Vase Web sa anumang modernong browser nang walang kailangang i-install, at pinapanatili ang mga susi sa iyong device lang. Kasalukuyan pang ginagawa ang Vase Mobile (iOS at Android) at Rapture (desktop at web). Tingnan ang pahina ng Mga Wallet para sa kasalukuyang usad."
+        "body": "Gumagana ang Vase sa anumang modernong browser nang walang ini-install, at nananatili sa device mo ang mga susi. May mga app din para sa Android, Mac, Windows at Linux, at sa iPhone puwede mong idagdag ang Vase sa home screen mo. May XPI wallet din ang Rapture, ang messenger. Ikinukumpara sila sa pahina ng Mga Wallet."
       },
       "vsStablecoins": {
         "question": "Bakit Lotus sa halip na USDT o USDC?",
@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Mga Wallet ng Lotus (XPI)",
-    "metaDescription": "Buksan ang Vase Web sa browser para magpadala at tumanggap ng Lotus (XPI), o subaybayan ang pag-usad ng Vase Mobile at Rapture.",
+    "metaDescription": "Buksan ang Vase Web sa browser para magpadala at tumanggap ng Lotus (XPI), kunin ang Vase para sa telepono at computer mo, o subukan ang wallet sa Rapture.",
     "status": "Sariling kustodiya · open-source na mga wallet",
     "heading": "Mga wallet ng Lotus",
     "lead": "Nananatili sa iyo ang mga susi mo. Bago ka pumindot ng Ipadala, sinusuri ng wallet ang mga panuntunan sa paggastos kasama ang eksaktong outputs at limitasyon sa bayarin para alam mo talaga ang pinipirmahan mo.",
@@ -1182,12 +1182,12 @@
       "previewLocal": "Buksan ang Vase Web local preview",
       "ctaLearnMore": "Alamin kung paano gumagana ang Vase →"
     },
-    "otherLabel": "Iba pang wallet na ginagawa pa",
+    "otherLabel": "Iba pang wallet",
     "mobile": {
-      "badge": "Aktibong binubuo",
-      "heading": "Vase Mobile (iOS at Android)",
-      "body": "Binubuo namin ang native na phone wallet gamit ang Dart at Flutter para sa iOS at Android, na nagdadala ng parehong lokal na pag-iingat ng susi at pre-sign checks sa mobile hardware bago ang paglabas sa App Store at Google Play.",
-      "install": "Mag-install ng pre-release build →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase sa telepono mo",
+      "body": "I-install ngayon ang native na app sa Android. Sa iPhone at iPad, idagdag ang Vase sa home screen mo hanggang mapunta ang app sa App Store.",
+      "install": "Kunin ang mga app →",
       "link": "Subaybayan ang progreso sa GitHub →"
     },
     "rapture": {
@@ -3453,7 +3453,7 @@
       "lead": "Ang pagsali ay $0 ang gastos, walang pre-mine at bukas ang pakikilahok mula pa sa unang block. Minahin ang unang XPI mo sa sarili mong computer, o pumili kung paano mo gustong magsimula:",
       "citizensTitle": "Sumali sa Citizens",
       "vaseTitle": "Kunin ang Vase Wallet",
-      "vaseSub": "Browser wallet (desktop at mobile PWA; ginagawa pa ang mga native app)",
+      "vaseSub": "Browser wallet (desktop at mobile PWA), may mga app din para sa Android, Mac, Windows at Linux",
       "gameplanTitle": "Basahin ang Buong Plano",
       "gameplanSub": "Hakbang-hakbang na lokal & pandaigdigang gabay",
       "devsTitle": "Suriin ang Bukas na Code",
@@ -3570,8 +3570,8 @@
       "gettingStarted": {
         "title": "Pagsisimula sa Vase (Web PWA at Mobile)",
         "body": "Ang Vase ay isang self-custodial na Lotus (XPI) wallet na ginawa para sa pang-araw-araw na paggastos sa web, mga extension, at mobile.",
-        "webStep": "Web at Extension: pumunta sa wallet.lotus.net para gumawa o mag-restore ng wallet. I-install ang Vase bilang standalone PWA o idagdag ang extension sa Chrome, Firefox, o Safari.",
-        "mobileStep": "Mobile (iOS at Android): buksan ang app para dumiretso agad sa QR scanner. Mag-swipe pakaliwa para sa Mga Kontak, o pakanan para sa Tumanggap.",
+        "webStep": "Web at Extension: pumunta sa wallet.lotus.net para gumawa o mag-restore ng wallet. I-install ang Vase bilang standalone PWA o idagdag ang extension sa Chrome.",
+        "mobileStep": "Android app: buksan ang app para dumiretso agad sa QR scanner. Mag-swipe pakaliwa para sa Mga Kontak, o pakanan para sa Tumanggap.",
         "securityStep": "Pag-unlock gamit ang Passkey. Irehistro ang Touch ID, Face ID, o hardware security key kasabay ng lokal mong password ng wallet."
       },
       "paymentCodes": {
@@ -3983,7 +3983,8 @@
       "heading": "Vase",
       "body": "Ang pagsubok ng bagong pera ay madalas nangangailangan ng account sa exchange at pagsusumite ng ID. Nilalampasan ng Vase iyon. Buksan ang wallet.lotus.net sa anumang browser, i-install ang extension, o gamitin ang mobile app, tapos magmina ng panimulang XPI sa loob mismo ng web app sa $0 na puhunan. Nasa device mo lang ang mga susi at lokal na sinusuri ang bawat payout ng kontrata bago ka mag-apruba.",
       "ctaExplore": "Tingnan kung paano gumagana ang Vase",
-      "ctaOpen": "Buksan ang Vase ↗"
+      "ctaOpen": "Buksan ang Vase ↗",
+      "ctaGet": "Kunin ang mga app"
     },
     "rapture": {
       "badge": "Naka-encrypt na Chat at Forum",
@@ -4017,8 +4018,8 @@
     "platformsLabel": "Mga suportadong platform ng Vase",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Extension sa Chrome / Firefox / Safari",
-      "mobile": "iOS at Android"
+      "extension": "Extension sa Chrome",
+      "mobile": "Android app at home screen ng iPhone"
     },
     "ctaOpen": "Buksan ang Vase ↗",
     "ctaHelp": "Basahin ang mga gabay",
@@ -4064,6 +4065,18 @@
     "cta": {
       "heading": "Buksan ang Vase sa browser na ito",
       "body": "Pumunta sa wallet.lotus.net para gumawa ng wallet sa sarili mong device at magmina ng unang XPI. Gusto mo munang makita ang bawat screen? Magsimula sa mga gabay."
+    },
+    "ctaGet": "Kunin ang mga app",
+    "get": {
+      "heading": "Kunin ang Vase",
+      "intro": "Isang wallet, saan mo man gamitin. May checksum ang bawat file sa pahina ng downloads.",
+      "androidBody": "I-download ang file ng app at buksan ito. Hihingi ang Android ng pahintulot sa pag-install dahil wala pa ang app sa Google Play.",
+      "iphoneHeading": "iPhone at iPad",
+      "iphoneBody": "Wala pa ang app sa App Store. Buksan ang wallet.lotus.net sa Safari, i-tap ang Share, tapos ang {add}. Magkakaroon ng sariling icon ang Vase at bubukas na parang app. Doon gumawa ng wallet mo. Maaaring hindi lumabas ang ginawa sa Safari, kaya i-restore ito gamit ang Recovery Code mo.",
+      "computerHeading": "Mac, Windows at Linux",
+      "computerBody": "Ang desktop wallet, may installer para sa system mo.",
+      "extensionHeading": "Extension sa browser",
+      "extensionBody": "Idagdag ang Vase sa Chrome mula sa Chrome Web Store. Susunod ang Firefox at Safari kapag nasa mga store na nila ito. Hanggang doon, gamitin ang Vase Web."
     }
   },
   "privacyPage": {
