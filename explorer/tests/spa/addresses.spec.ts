@@ -10,7 +10,7 @@ const [miner, treasury, mixed] = ['11', '22', '33'].map(byte => byte.repeat(32))
 const holding = (branch: string, atoms: string, mined: string, immature = '0') =>
   ({ branch, atoms, mined_atoms: mined, immature_atoms: immature, treasury: branch === treasury });
 const ranking = {
-  as_of: { block_id: 'a'.repeat(64), height: '1200' }, tip_height: '1200', stopped: false, complete: true, addresses: '5',
+  as_of: { block_id: 'a'.repeat(64), height: '1200' }, tip_height: '1200', replaced: false, stopped: false, complete: true, addresses: '5',
   total_atoms: '1000000000', other_atoms: '50000000', recent_blocks: 100, blocks: 1200,
   top: [holding(miner, '500000000', '500000000', '120000000'), holding(treasury, '250000000', '250000000'), holding(mixed, '100000000', '25000000')],
   finders: [
@@ -79,6 +79,12 @@ describe('addresses page', () => {
   it('says when the count has stopped', async () => {
     const { wrapper } = await mountAddresses(answer({ ...ranking, stopped: true, complete: false, top: [], finders: [] }));
     expect(wrapper.get('[data-testid="addresses-state"]').text()).toContain('the count has stopped');
+  });
+
+  it('says when the list counts blocks that are no longer in the chain', async () => {
+    const { wrapper } = await mountAddresses(answer({ ...ranking, tip_height: '1199', replaced: true }));
+    expect(wrapper.get('[data-testid="addresses-age"]').text()).toBe('This list still counts blocks that other blocks have replaced. It corrects itself soon.');
+    expect(wrapper.findAll('.addresses-holders tbody tr')).toHaveLength(3);
   });
 
   it('says how old the list is, and keeps it when a refresh fails', async () => {
