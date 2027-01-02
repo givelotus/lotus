@@ -7,7 +7,7 @@ import type { WatchEvents, WatchStatus } from './watch-events.js';
 export { DEFAULT_NODE_HASH_ORDER, nativeAddress, type NodeHashOrder };
 
 export type AddressEvent = {
-  direction: 'in' | 'out';
+  direction: 'in' | 'out' | 'burn';
   amount: bigint;
   txid: string;
   height: string | null;
@@ -21,6 +21,8 @@ export type AddressHistoryResult = {
   confirmedBalance: bigint;
   pendingDelta: bigint;
   totalReceived: bigint;
+  /** XPI in blocks that was burned under this root. Burned coins are never received or spendable. */
+  totalBurned: bigint;
   utxoCount: number;
   /** What `totalReceived` and `utxoCount` gain or lose once every waiting transaction is in a block. */
   pendingReceived: bigint;
@@ -38,6 +40,11 @@ function isDirectAddressOutput(output: ObjectValue, root: string): boolean {
     paths[0]?.length === 1 && paths[0][0] === '0';
 }
 
+/** An XPI burn that names the root. Burned tokens are left out, like token payments. */
+function isBurnOf(output: ObjectValue, root: string): boolean {
+  return output.is_burn === true && output.has_token === false && (output.branches as Json[]).includes(root);
+}
+
 /** The address of an ordinary payment output, or null for any other output. */
 export function outputAddress(output: ObjectValue, hrp: string, hashOrder: NodeHashOrder = DEFAULT_NODE_HASH_ORDER): string | null {
   const root = (output.branches as Json[])[0];
@@ -48,6 +55,7 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
   let confirmedBalance = 0n;
   let pendingDelta = 0n;
   let totalReceived = 0n;
+  let totalBurned = 0n;
   let utxoCount = 0;
   let pendingReceived = 0n;
   let pendingUtxos = 0;
@@ -59,12 +67,27 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
 
   for (let page = 0; page < maxPages; page++) {
     const response = await view.get('/branches/outputs', {
-      any_branch: [root], page_size: '64', ...(cursor ? { cursor } : {}),
+      any_branch: [root], page_size: '64', include_burn: true, ...(cursor ? { cursor } : {}),
     });
     const { data } = response;
     const pending = page === 0 ? (data.unconfirmed_items ?? []) as Json[] : [];
     for (const item of (data.items as Json[]).concat(pending)) {
       const output = object(object(item).record);
+      if (isBurnOf(output, root)) {
+        const amount = BigInt(decimal(output.value));
+        const creation = output.creation === null ? null : object(output.creation);
+        if (creation) totalBurned += amount;
+        events.push({
+          direction: 'burn',
+          amount,
+          txid: hash(output.txid),
+          height: creation && decimal(creation.height),
+          txIndex: creation && decimal(creation.tx_index),
+          outIdx: decimal(output.out_idx, 4294967295n),
+          status: creation ? 'confirmed' : pendingStatus(output.tx_status),
+        });
+        continue;
+      }
       if (!isDirectAddressOutput(output, root)) continue;
       const value = BigInt(decimal(output.value));
       const outIdx = decimal(output.out_idx, 4294967295n);
@@ -154,7 +177,7 @@ export async function addressHistory(view: PinnedView, root: string, maxPages = 
     return oDiff > 0n ? 1 : oDiff < 0n ? -1 : 0;
   });
 
-  return { confirmedBalance, pendingDelta, totalReceived, utxoCount, pendingReceived, pendingUtxos, pendingCount, truncated, events };
+  return { confirmedBalance, pendingDelta, totalReceived, totalBurned, utxoCount, pendingReceived, pendingUtxos, pendingCount, truncated, events };
 }
 
 type Activity = { txid: string; height: string; position: string; index: string };
