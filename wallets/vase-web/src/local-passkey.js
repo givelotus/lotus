@@ -1,4 +1,10 @@
-import { supportsPasskey as supportsWebAuthnPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
+import {
+  base64UrlToBytes,
+  bytesToBase64Url,
+  createPasskeyPrfCredential,
+  getPasskeyPrfAssertion,
+  supportsPasskeyPrf,
+} from '@givelotus/passkey-envelope/browser';
 import {
   desktopKeyringSlot,
   getDesktopKek,
@@ -18,7 +24,7 @@ export function isExtensionOriginProtocol(protocol = globalThis.location?.protoc
 export function supportsPasskey() {
   if (isExtensionOriginProtocol()) return false;
   if (isTauriOrigin()) return hasTauriIpc();
-  return supportsWebAuthnPasskey();
+  return supportsPasskeyPrf();
 }
 
 const MAX_LOCAL_PASSKEYS = 16;
@@ -35,19 +41,16 @@ function toBase64url(value) {
     : ArrayBuffer.isView(value)
       ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
       : new Uint8Array(value);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+  return bytesToBase64Url(bytes);
 }
 
 function fromBase64url(value, expectedLength) {
-  if (typeof value !== 'string' || !BASE64URL.test(value) || value.length % 4 === 1) {
+  let bytes;
+  try {
+    bytes = base64UrlToBytes(value);
+  } catch {
     throw new TypeError('Invalid base64url data.');
   }
-  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
-  const raw = atob(padded);
-  const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
-  if (toBase64url(bytes) !== value) throw new TypeError('Non-canonical base64url data.');
   if (expectedLength !== undefined && bytes.byteLength !== expectedLength) {
     throw new TypeError('Unexpected decoded byte length.');
   }
@@ -56,41 +59,6 @@ function fromBase64url(value, expectedLength) {
 
 function randomBytes(cryptoApi, length) {
   return cryptoApi.getRandomValues(new Uint8Array(length));
-}
-
-function extractCredentialId(credential) {
-  if (!credential || typeof credential !== 'object') return '';
-  if (credential.rawId instanceof ArrayBuffer || ArrayBuffer.isView(credential.rawId)) {
-    const id = toBase64url(credential.rawId);
-    if (id) return id;
-  }
-  if (typeof credential.id === 'string' && BASE64URL.test(credential.id)) {
-    return credential.id;
-  }
-  return '';
-}
-
-function extractPrfBytes(credential) {
-  const value = credential?.getClientExtensionResults?.()?.prf?.results?.first;
-  // Some password managers return a plain byte array instead of a BufferSource.
-  if (Array.isArray(value)) {
-    if (value.length !== 32) return undefined;
-    const bytes = new Uint8Array(32);
-    for (let index = 0; index < bytes.length; index += 1) {
-      const byte = Object.hasOwn(value, index) ? value[index] : undefined;
-      if (!Number.isInteger(byte) || byte < 0 || byte > 255) {
-        bytes.fill(0);
-        return undefined;
-      }
-      bytes[index] = byte;
-    }
-    return bytes;
-  }
-  if (!(value instanceof ArrayBuffer || ArrayBuffer.isView(value))) return undefined;
-  const bytes = value instanceof ArrayBuffer
-    ? new Uint8Array(value)
-    : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-  return bytes.byteLength === 32 ? new Uint8Array(bytes) : undefined;
 }
 
 function isValidRecord(item) {
@@ -268,68 +236,54 @@ export async function enrollLocalPasskey(
   const userId = randomBytes(cryptoImpl, 32);
   const salt = randomBytes(cryptoImpl, 32);
 
-  const excludeCredentials = existing.map(item => ({
-    id: fromBase64url(item.credentialId),
-    type: 'public-key',
-  }));
+  const excludeCredentialIds = existing.map(item => fromBase64url(item.credentialId));
 
-  let credential;
+  let created;
   try {
-    credential = await credentials.create({
-      publicKey: {
-        challenge,
-        rp: { id: rpId, name: 'Vase' },
-        user: {
-          id: userId,
-          name: walletName || 'Vase local wallet',
-          displayName: displayLabel,
-        },
-        pubKeyCredParams: [
-          { type: 'public-key', alg: -7 },
-          { type: 'public-key', alg: -257 },
-        ],
-        authenticatorSelection: {
-          residentKey: 'preferred',
-          userVerification: 'required',
-        },
-        ...(excludeCredentials.length ? { excludeCredentials } : {}),
-        timeout: 60_000,
-        extensions: {
-          prf: { eval: { first: salt } },
-        },
+    created = await createPasskeyPrfCredential({
+      rp: { id: rpId, name: 'Vase' },
+      user: {
+        id: userId,
+        name: walletName || 'Vase local wallet',
+        displayName: displayLabel,
       },
+      challenge,
+      prfSalt: salt,
+      residentKey: 'preferred',
+      userVerification: 'required',
+      ...(excludeCredentialIds.length ? { excludeCredentialIds } : {}),
+      timeout: 60_000,
+      credentials,
+      crypto: cryptoImpl,
     });
   } catch {
     throw new Error('Passkey setup was cancelled or could not be completed.');
   }
 
-  const credentialId = extractCredentialId(credential);
+  const credentialId = bytesToBase64Url(created.credentialId);
   if (!credentialId) {
     throw new Error('The browser did not return a valid passkey credential.');
   }
 
-  let prfBytes = extractPrfBytes(credential);
+  let prfBytes = created.prfOutput;
   // Some authenticators report prf.enabled=true on create() and require a get()
   // assertion to evaluate the PRF output.
-  if (!prfBytes && credential.getClientExtensionResults?.()?.prf?.enabled === true && credentials.get) {
+  if (!prfBytes && created.prfEnabled === true && credentials.get) {
     let assertion;
     try {
-      assertion = await credentials.get({
-        publicKey: {
-          challenge: randomBytes(cryptoImpl, 32),
-          rpId,
-          allowCredentials: [{ id: fromBase64url(credentialId), type: 'public-key' }],
-          userVerification: 'required',
-          timeout: 60_000,
-          extensions: {
-            prf: { eval: { first: salt } },
-          },
-        },
+      assertion = await getPasskeyPrfAssertion({
+        rpId,
+        prfSalt: salt,
+        allowCredentialIds: [created.credentialId],
+        userVerification: 'required',
+        timeout: 60_000,
+        credentials,
+        crypto: cryptoImpl,
       });
     } catch {
       throw new Error('Passkey verification was cancelled. Try setting up the passkey again.');
     }
-    prfBytes = extractPrfBytes(assertion);
+    prfBytes = assertion.prfOutput;
   }
 
   if (!prfBytes) {
@@ -454,42 +408,33 @@ export async function unlockWithLocalPasskey(
     throw new Error('No local passkey is enrolled for this wallet.');
   }
 
-  const prfExtension = targets.length === 1
-    ? { eval: { first: fromBase64url(targets[0].salt, 32) } }
-    : {
-        eval: { first: fromBase64url(targets[0].salt, 32) },
-        evalByCredential: Object.fromEntries(
-          targets.map(item => [item.credentialId, { first: fromBase64url(item.salt, 32) }]),
-        ),
-      };
+  const prfEvalByCredential = targets.length > 1
+    ? Object.fromEntries(targets.map(item => [item.credentialId, fromBase64url(item.salt, 32)]))
+    : undefined;
 
   let assertion;
   try {
-    assertion = await credentials.get({
-      publicKey: {
-        challenge: randomBytes(cryptoImpl, 32),
-        rpId,
-        allowCredentials: targets.map(item => ({
-          id: fromBase64url(item.credentialId),
-          type: 'public-key',
-        })),
-        userVerification: 'required',
-        timeout: 60_000,
-        extensions: { prf: prfExtension },
-      },
+    assertion = await getPasskeyPrfAssertion({
+      rpId,
+      prfSalt: fromBase64url(targets[0].salt, 32),
+      ...(prfEvalByCredential ? { prfEvalByCredential } : {}),
+      allowCredentialIds: targets.map(item => fromBase64url(item.credentialId)),
+      userVerification: 'required',
+      timeout: 60_000,
+      credentials,
+      crypto: cryptoImpl,
     });
   } catch {
     throw new Error('Passkey unlock was cancelled. Use your wallet password or try again.');
   }
 
-  const returnedId = extractCredentialId(assertion);
-  const matched = targets.find(item => item.credentialId === returnedId)
-    ?? (targets.length === 1 && !returnedId ? targets[0] : undefined);
+  const returnedId = bytesToBase64Url(assertion.credentialId);
+  const matched = targets.find(item => item.credentialId === returnedId);
   if (!matched) {
     throw new Error('This passkey is not enrolled for this wallet. Use your wallet password instead.');
   }
 
-  const prfBytes = extractPrfBytes(assertion);
+  const prfBytes = assertion.prfOutput;
   if (!prfBytes) {
     throw new Error(
       'This passkey did not return the required PRF encryption key. Use your wallet password instead.',
