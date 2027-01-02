@@ -38,21 +38,40 @@ accounts of the team and of tests, add them as the schema owner:
 INSERT INTO citizens.team_accounts SELECT id FROM citizens.accounts WHERE email IN ('...');
 ```
 
-## Admins
+## Roles
 
-An account listed in `citizens.admins` sees an Admin tab in Citizens and may
-call `/api/v1/admin/...`. Everyone else, signed in or not, gets
-a JSON 404 from them. That hides what the routes return, not that they exist: a
-method that a route does not have answers 405. No code adds a row, and the server's own role can only read the table.
-The schema owner makes an admin, who must have a verified account:
+`citizens.account_roles` says which roles an account has; one without a row is a
+citizen. `rolePermissions` in [`admin.go`](admin.go) says what each role may do:
+
+| Permission | Allows |
+| --- | --- |
+| `people` | See the list of accounts |
+| `roles` | See each account's roles in that list |
+| `updates` | Write, publish and delete Lotus Updates, and send a test to oneself |
+| `send` | Send an update to everyone (with `updates`) |
+
+Today there is one role besides citizen: `admin`, with all four. An account may
+have several roles; what they allow adds up. For a new role, add a line to
+`rolePermissions` and its name under `adminArea.role` in the site's languages.
+
+An account with any permission sees an Admin tab in Citizens. Each
+`/api/v1/admin/...` route asks for the permission it needs. Without it, signed
+in or not, the answer is a JSON 404. That hides what the routes return, not that
+they exist: a method that a route does not have answers 405.
+
+No code gives a role, and the server's own database role can only read the
+table. The schema owner does, to a verified account:
 
 ```sql
-INSERT INTO citizens.admins (account_id)
-SELECT id FROM citizens.accounts WHERE email = 'admin@example.com' AND email_verified_at IS NOT NULL;
+INSERT INTO citizens.account_roles (account_id, role)
+SELECT id, 'admin' FROM citizens.accounts WHERE email = 'admin@example.com' AND email_verified_at IS NOT NULL;
 ```
 
 Delete the row to take it back; the next request is refused. The privacy page
-says what an admin can see: keep the two in step.
+says what these people can see: keep the two in step.
+
+`citizens.admins` was the table before roles. It is now a view, for the version
+of the server that still reads it. Add nobody through it: that fails.
 
 ## Private signup review
 

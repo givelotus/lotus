@@ -4119,7 +4119,7 @@
     "networkHeading": "Kueri jaringan & data blockchain publik",
     "networkBody": "Untuk memeriksa saldo, mengambil riwayat transaksi, dan menyiarkan transaksi bertanda tangan, Vase terhubung ke pengindeks Chronik dan node jaringan Lotus (endpoint publik secara default, atau node Anda sendiri jika dikonfigurasi). Transaksi yang disiarkan ke jaringan Lotus bersifat publik dan permanen di blockchain. Endpoint jaringan dapat memproses metadata koneksi secara sementara seperti alamat IP untuk perutean dan pencegahan penyalahgunaan.",
     "websiteHeading": "Situs web & akun opsional",
-    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda membuat akun Lotusia Citizens, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali. Akun menerima kabar terbaru Lotus lewat email kecuali Anda mematikannya, saat mendaftar atau nanti di akun Anda. Layanan pengiriman email yang mengirimkannya. Kami mencatat kabar mana yang dikirim ke setiap akun, dan setiap email memuat tautan untuk menonaktifkannya tanpa masuk. Pengelola lotus.net dapat melihat alamat email setiap akun dan apakah sudah terverifikasi, alamat XPI yang tersimpan, pilihannya tentang email kabar, hari akun itu dibuat, dan hari terakhir akun itu masuk.",
+    "websiteBody": "lotus.net menyimpan bahasa antarmuka pilihan Anda secara lokal di browser. Jika Anda membuat akun Lotusia Citizens, kami menyimpan informasi yang secara eksplisit Anda kirimkan untuk menjalankan layanan tersebut. Untuk akun, kami juga mencatat hari-hari Anda masuk, untuk menghitung berapa banyak orang yang kembali. Akun menerima kabar terbaru Lotus lewat email kecuali Anda mematikannya, saat mendaftar atau nanti di akun Anda. Layanan pengiriman email yang mengirimkannya. Kami mencatat kabar mana yang dikirim ke setiap akun, dan setiap email memuat tautan untuk menonaktifkannya tanpa masuk. Pengelola lotus.net dapat melihat alamat email setiap akun dan apakah sudah terverifikasi, perannya, alamat XPI yang tersimpan, pilihannya tentang email kabar, hari akun itu dibuat, dan hari terakhir akun itu masuk.",
     "contactHeading": "Pertanyaan & permintaan privasi",
     "contactBody": "Jika Anda memiliki pertanyaan tentang Kebijakan Privasi ini atau cara Lotus dan Vase menangani data, hubungi kami di {email} atau kunjungi {supportLink} kami.",
     "supportLinkLabel": "halaman Dukungan",
@@ -4568,7 +4568,8 @@
         "failed": "Tidak berhasil. Coba lagi.",
         "bouncesMissing": "Email yang terpental dan keluhan belum sampai ke kita: kunci rahasia untuk laporan penyedia email belum ada di layanan akun (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Anda bisa mengirim, tetapi sebelum ini diatur, alamat yang gagal atau mengeluh tetap menerima kabar.",
         "tooLarge": "Kabar ini terlalu panjang untuk dikirim lewat email. Persingkat.",
-        "savedElsewhere": "Sementara itu, kabar ini disimpan dari tempat lain. Formulir kini menampilkan versi tersebut."
+        "savedElsewhere": "Sementara itu, kabar ini disimpan dari tempat lain. Periksa isinya sekarang, lalu tekan lagi.",
+        "deletedElsewhere": "Kabar ini dihapus dari tempat lain. Teks Anda tetap tersimpan di sini. Jika disimpan, teks itu menjadi kabar baru."
       },
       "unsaved": "Perubahan belum disimpan",
       "discard": "Buang perubahan yang belum disimpan",
@@ -4576,6 +4577,13 @@
       "offer": "Kabar ini disimpan lagi setelah Anda menulis teks yang belum disimpan. Yang tampil adalah versi tersimpan.",
       "useDraft": "Gunakan teks saya",
       "keepSaved": "Pertahankan versi tersimpan"
+    },
+    "roles": "Peran",
+    "byRole": "Saring menurut peran",
+    "everyone": "Semua",
+    "role": {
+      "admin": "Admin",
+      "citizen": "Warga"
     }
   }
 }

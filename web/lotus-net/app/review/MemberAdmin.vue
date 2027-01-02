@@ -2,8 +2,8 @@
 import { useI18n } from 'vue-i18n'
 import { toCsv } from '~/utils/csv.mjs'
 
-// The account service decides who is an admin; this page only shows its answers.
-const { t, locale } = useI18n({ useScope: 'global' })
+// The account service decides who may see this; this page only shows its answers.
+const { t, te, locale } = useI18n({ useScope: 'global' })
 const { fetch: citizensFetch } = useCitizensApi()
 const people = ref(null)
 const failed = ref(false)
@@ -16,7 +16,18 @@ const updatesText = ({ updates, updatesBy, updatesBlocked }) => {
   const state = t(updates ? 'adminArea.on' : 'adminArea.off')
   return updatesBy ? `${state} (${t(updatesBy === 'us' ? 'adminArea.byUs' : 'adminArea.byMember')})` : state
 }
-const columns = computed(() => ['email', 'updates', 'address', 'joined', 'lastSignIn']
+// Roles come only to those who may see them. No role at all is a citizen.
+const rolesOf = ({ roles }) => roles.length ? roles : ['citizen']
+const roleName = role => te(`adminArea.role.${role}`) ? t(`adminArea.role.${role}`) : role
+const roleText = person => rolesOf(person).map(roleName).join(', ')
+const showRoles = computed(() => people.value.some(({ roles }) => roles))
+const role = ref('') // '' is everyone
+const roleCounts = computed(() => {
+  const counts = new Map()
+  for (const key of people.value.flatMap(rolesOf).sort()) counts.set(key, (counts.get(key) ?? 0) + 1)
+  return [['', t('adminArea.everyone'), people.value.length], ...[...counts].map(([key, count]) => [key, roleName(key), count])]
+})
+const columns = computed(() => ['email', ...(showRoles.value ? ['roles'] : []), 'updates', 'address', 'joined', 'lastSignIn']
   .map(key => ({ key, label: t(`adminArea.${key}`) })))
 const totals = computed(() => [
   ['accounts', () => true],
@@ -26,7 +37,8 @@ const totals = computed(() => [
 ].map(([key, counts]) => [t(`adminArea.${key}`), people.value.filter(counts).length.toLocaleString(locale.value)]))
 const shown = computed(() => {
   const wanted = search.value.trim().toLowerCase()
-  return people.value.filter(({ email, address }) => !wanted || email?.includes(wanted) || address?.includes(wanted))
+  return people.value.filter(person => (!role.value || rolesOf(person).includes(role.value))
+    && (!wanted || person.email?.includes(wanted) || person.address?.includes(wanted)))
 })
 
 async function load() {
@@ -41,7 +53,7 @@ onMounted(load)
 
 function exportCsv() {
   const head = [...columns.value.map(({ label }) => label), t('adminArea.verified')]
-  const body = shown.value.map(person => [person.email, updatesText(person), person.address,
+  const body = shown.value.map(person => [person.email, ...(showRoles.value ? [roleText(person)] : []), updatesText(person), person.address,
     person.joined.slice(0, 10), person.lastSignIn?.slice(0, 10), person.verified])
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([toCsv([head, ...body])], { type: 'text/csv;charset=utf-8' }))
@@ -65,12 +77,17 @@ function exportCsv() {
         <label>{{ t('adminArea.search') }}<input v-model="search" type="search" autocomplete="off" spellcheck="false"></label>
         <LotusButton variant="secondary" @click="exportCsv">{{ t('adminArea.exportCsv') }}</LotusButton>
       </div>
+      <div v-if="showRoles" class="admin-roles" role="group" :aria-label="t('adminArea.byRole')">
+        <LotusButton v-for="[key, label, count] in roleCounts" :key="key" size="sm" :variant="role === key ? 'primary' : 'secondary'"
+          :aria-pressed="role === key" @click="role = key">{{ label }} {{ count.toLocaleString(locale) }}</LotusButton>
+      </div>
       <LotusTable :columns="columns" :rows="shown" :empty-text="t('adminArea.noMatch')">
         <template #cell-email="{ row }">
           <span v-if="row.email" class="admin-email">{{ row.email }}</span>
           <em v-else>{{ t('adminArea.noEmail') }}</em>
           <LotusBadge v-if="!row.verified" variant="warning" size="sm">{{ t('adminArea.notVerified') }}</LotusBadge>
         </template>
+        <template #cell-roles="{ row }">{{ roleText(row) }}</template>
         <template #cell-updates="{ row }">{{ updatesText(row) }}</template>
         <template #cell-address="{ row }">
           <code v-if="row.address">{{ row.address }}</code>
@@ -116,6 +133,7 @@ function exportCsv() {
   font: inherit;
   font-weight: 400;
 }
+.admin-roles { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 1rem; }
 .admin-email { display: inline-block; min-width: 11rem; overflow-wrap: anywhere; margin-right: 0.4rem; }
 .admin-day { white-space: nowrap; }
 code { display: inline-block; min-width: 17rem; font-size: 0.78rem; line-height: 1.4; overflow-wrap: anywhere; }

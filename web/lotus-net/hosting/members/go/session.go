@@ -220,13 +220,17 @@ func (s *signup) memberPreference(w http.ResponseWriter, r *http.Request) {
 		sessionUnavailable(w)
 		return
 	}
+	permissions := s.permissions(ctx, accountID)
 	authJSON(w, http.StatusOK, struct {
 		Email         string `json:"email"`
 		Sponsorship   any    `json:"sponsorship"`
 		CanLinkWallet bool   `json:"canLinkWallet,omitempty"`
-		Admin         bool   `json:"admin,omitempty"`
+		// What the account's roles allow in the Admin area.
+		Permissions []permission `json:"permissions,omitempty"`
+		// For a page from before the line above. Remove with the view citizens.admins.
+		Admin bool `json:"admin,omitempty"`
 		newsletterPreferenceFields
-	}{Email: email, CanLinkWallet: s.canLinkWallet, Admin: s.isAdmin(ctx, accountID), newsletterPreferenceFields: preference})
+	}{Email: email, CanLinkWallet: s.canLinkWallet, Permissions: permissions, Admin: len(permissions) > 0, newsletterPreferenceFields: preference})
 }
 
 func (s *signup) sessionDigest(r *http.Request) ([32]byte, bool) {
