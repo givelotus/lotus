@@ -224,8 +224,9 @@ func (s *signup) memberPreference(w http.ResponseWriter, r *http.Request) {
 		Email         string `json:"email"`
 		Sponsorship   any    `json:"sponsorship"`
 		CanLinkWallet bool   `json:"canLinkWallet,omitempty"`
+		Admin         bool   `json:"admin,omitempty"`
 		newsletterPreferenceFields
-	}{Email: email, CanLinkWallet: s.canLinkWallet, newsletterPreferenceFields: preference})
+	}{Email: email, CanLinkWallet: s.canLinkWallet, Admin: s.isAdmin(ctx, accountID), newsletterPreferenceFields: preference})
 }
 
 func (s *signup) sessionDigest(r *http.Request) ([32]byte, bool) {

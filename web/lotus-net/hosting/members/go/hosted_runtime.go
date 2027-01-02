@@ -99,6 +99,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 	}
 	service.registerPatreon(mux, c.patreon)
 	service.registerProfile(mux)
+	service.registerAdmin(mux)
 	handleNetwork := ""
 	if c.walletChains != nil {
 		handleNetwork = c.walletChains.fallback
