@@ -30,101 +30,6 @@ async function look(storage, rest) {
   return { ...result, errors, toOpen: open.map((e) => e.message).join(' '), notice: w.M.O.openSwapNotice(swaps, { now: w.now, storage }) };
 }
 
-/** Before the update the user answered a swap: 170,000 sats for 3,500,000 atoms of Mallory. */
-async function answeredSwap(storage, swapId) {
-  const { preimageHex, hashLockHex: hash } = w.M.S.deriveSwapSecret(w.mallory.seed, swapId);
-  const tB = w.clock + 24 * HOUR, tA = w.clock + 48 * HOUR;
-  const mine = w.htlc({ chain: 'bitcoin', hash, refundTimeUnix: tB, sender: w.alice, recipient: w.mallory });
-  const theirs = w.htlc({ chain: 'lotus', hash, refundTimeUnix: tA, sender: w.mallory, recipient: w.alice });
-  const txid = await w.payMany('bitcoin', mine, ['170000']);
-  await f.mine(6);
-  const sent = await w.mallory.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 3_500_000n, root: theirs.root }], broadcast: true });
-  await w.mineLotus(6);
-  w.M.S.savePendingSwap({
-    swapId, role: 'responder', foreignChain: 'bitcoin', lockChain: 'bitcoin', hashLockHex: hash, senderPubkeyHex: w.alice.pub('bitcoin'), recipientPubkeyHex: w.mallory.pub('bitcoin'),
-    htlcAddress: mine.address, redeemScriptHex: mine.redeemScriptHex, lockTxid: txid, lockVout: 0, amountAtoms: '170000', initiatorRefundUnix: tA, responderRefundUnix: tB,
-    state: 'responder_locked', walletName: 'Savings', network: 'regtest',
-    counterparty: { chain: 'lotus', hashLockHex: hash, amountAtoms: '3500000', senderPubkeyHex: w.mallory.pub('lotus'), recipientPubkeyHex: w.alice.pub('lotus'), refundTimeUnix: tA, txid: sent.txid, vout: 0 },
-  }, { storage });
-  return {
-    tA, hash, theirRoot: theirs.root,
-    async malloryClaims() {
-      const { secretKey, address } = w.mallory.keys.bitcoin;
-      const claim = w.M.U.buildAndSignHtlcClaimTx({
-        chain: 'bitcoin', network: 'regtest', utxo: { txid, vout: 0, valueSats: 170_000n }, htlcScript: mine.redeemScript, preimageHex, recipientSecretKey: secretKey, destinationAddress: address, feeSats: 2000n,
-      });
-      await f.node.rpc('sendrawtransaction', [claim.rawTxHex]);
-      await f.mine(6);
-    },
-    async malloryTakesHerXpiBack() {
-      const status = await w.lotus.chronik.status();
-      const tx = w.M.U.buildAndSignLotusHtlcSpendTx({
-        artifact: theirs.artifact, coin: { flags: 0, value: 3_500_000n, branches: [theirs.root], paths: [[0]] }, prevTxid: sent.txid, prevIndex: 0, methodName: 'refund', refundTimeUnix: tA,
-        secretKey: w.mallory.keys.lotus.secretKey, destinationRoot: theirs.root, chainId: status.binding.chainId, exactFeeAtoms: 400_000n,
-        feeParameters: { relayAtomsPerKcu: 1n, floorAtomsPerKcu: 1n, dustLimitAtoms: BigInt(status.dustLimitAtoms) },
-      });
-      await w.lotus.chronik.broadcastTx(Buffer.from(tx.rawTxHex, 'hex'));
-      await w.mineLotus(1);
-    },
-  };
-}
-
-/** Before the update the user started a swap: 5,000,000 atoms for 200,000 sats of Mallory. */
-async function startedSwap(storage, swapId) {
-  const { preimageHex, hashLockHex: hash } = w.M.S.deriveSwapSecret(w.alice.seed, swapId);
-  const tB = w.clock + 24 * HOUR, tA = w.clock + 48 * HOUR;
-  const own = w.htlc({ chain: 'lotus', hash, refundTimeUnix: tA, sender: w.alice, recipient: w.mallory });
-  const { txid } = await w.alice.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 5_000_000n, root: own.root }], broadcast: true });
-  await w.mineLotus(6);
-  w.M.S.savePendingSwap({
-    swapId, role: 'initiator', foreignChain: 'lotus', lockChain: 'lotus', initiatorChain: 'lotus', responderChain: 'bitcoin', hashLockHex: hash, senderPubkeyHex: w.alice.pub('lotus'),
-    recipientPubkeyHex: w.mallory.pub('lotus'), lotusHtlcRoot: own.root, lockTxid: txid, lockVout: 0, lockId: `${txid}:0`, amountAtoms: '5000000', initiatorRefundUnix: tA, responderRefundUnix: tB,
-    state: 'initiator_locked', walletName: 'Savings', network: 'regtest',
-  }, { storage });
-  return { swapId, hash, tA, tB, lockId: `${txid}:0`, amount: '5000000', theirChain: 'bitcoin', theirAmount: '200000', preimageHex };
-}
-
-check('L2 A3b: a swap answered before the update says which wallet to open and until when, and there the claim goes out', async () => {
-  const storage = memoryStorage();
-  const swap = await answeredSwap(storage, 'answered-other-wallet');
-  await swap.malloryClaims();
-  const before = storage.dump();
-  const other = await look(storage, anotherWallet);
-  assert.match(other.toOpen, /in your wallet "Savings"/, `the keys are in the wallet Savings, and Vase says: ${other.notice}`);
-  assert.ok(other.toOpen.includes(`before ${utc(swap.tA)}. After that the other side can take back its coins.`), other.toOpen);
-  assert.equal(other.notice, '');
-  assert.deepEqual(storage.dump(), before, 'a wallet that cannot finish the swap leaves its record alone');
-  const own = await look(storage);
-  assert.equal(own.toOpen, '');
-  assert.equal(own.claimed.length, 1);
-  await w.mineLotus(1);
-  assert.ok(own.claimed[0].txid && (await w.M.U.watchLotusHtlcSpend({ chronik: w.lotus.chronik, root: swap.theirRoot, expectedHashLockHex: swap.hash, expectedAmountAtoms: '3500000' })).confirmed, 'the claim is in a block');
-});
-
-check('L2 A3b: a swap from before the update says which network to open', async () => {
-  const storage = memoryStorage();
-  await (await answeredSwap(storage, 'answered-other-network')).malloryClaims();
-  const { toOpen, notice } = await look(storage, { network: 'testnet', endpoints: { bitcoin: { testnet: w.endpoints.bitcoin.regtest } } });
-  assert.match(toOpen, /on the regtest network/, `the coins are on another network, and Vase says: ${notice}`);
-  assert.equal(notice, '');
-});
-
-check('L2 A3b: a swap started before the update whose refund is due says which wallet to open, and one that is over says nothing', async () => {
-  const storage = memoryStorage();
-  const swap = await startedSwap(storage, 'started-other-wallet');
-  await w.at(swap.tA + 600);
-  const other = await look(storage, anotherWallet);
-  assert.match(other.toOpen, /in your wallet "Savings"/, `only the wallet Savings can take the coins back, and Vase says: ${other.notice}`);
-  assert.equal(other.notice, '');
-  const { refunded } = await look(storage);
-  assert.equal(refunded.length, 1);
-  await w.mineLotus(1);
-  await look(storage);
-  assert.equal(w.M.S.getSwapRecord(swap.swapId, { storage }).state, 'refunded');
-  const over = await look(storage, anotherWallet);
-  assert.equal(over.toOpen + over.notice, '', 'the user has the coins back, and another wallet still asks for something');
-});
-
 check('L2 A3b: a new swap in another wallet says until when that wallet has to be open', async () => {
   const storage = memoryStorage();
   const swap = await w.aliceLocks({ storage });
@@ -136,37 +41,28 @@ check('L2 A3b: a new swap in another wallet says until when that wallet has to b
   assert.ok(shown.toOpen.includes(`before ${utc(swap.tB)}. After that the other side can take back its coins.`), `the secret is out, and no time in: ${shown.toOpen}`);
 });
 
-check('L2 A3b: the other side took the coins of a swap started before the update, and the user is sent to the site to claim', async () => {
+check('L2 A3b: a new swap on another network says which network to open', async () => {
   const storage = memoryStorage();
-  const swap = await startedSwap(storage, 'started-taken');
+  const swap = await w.aliceLocks({ storage });
   await w.malloryLocks(swap);
-  await w.malloryTakesXpi(swap, swap.preimageHex);
-  await look(storage);
-  await w.mineLotus(10);
-  await look(storage);
-  const { notice } = await look(storage);
-  assert.match(notice, /The other side has taken your coins in a swap/, `200,000 sats of the user wait for a claim, and Vase says: "${notice}"`);
-  assert.ok(notice.includes(`Claim them on the site of the swap, before `), notice);
-  assert.doesNotMatch(notice, /finishing it automatically/);
-
-  const { result, error } = await w.call('lotus_htlcClaim', { swapId: swap.swapId, chain: 'bitcoin', hashLockHex: swap.hash, counterparty: {
-    chain: 'bitcoin', hashLockHex: swap.hash, amountAtoms: '200000', refundTimeUnix: swap.tB, senderPubkeyHex: w.mallory.pub('bitcoin'), recipientPubkeyHex: w.alice.pub('bitcoin'),
-  } }, { storage });
-  assert.ok(result?.txid, JSON.stringify(error));
-  await f.mine(7);
-  assert.equal(await mined(result.txid), 7);
-  await look(storage);
-  assert.equal((await look(storage)).notice, '', 'the user has the other coins, and the notice stays');
+  const { toOpen, notice } = await look(storage, { network: 'testnet', endpoints: { bitcoin: { testnet: w.endpoints.bitcoin.regtest } } });
+  assert.match(toOpen, /on the regtest network/, `the coins are on another network, and Vase says: ${notice}`);
+  assert.equal(notice, '');
 });
 
-check('L2 A3b: when the other side has both coins, Vase does not say that it finishes the swap', async () => {
+check('L2 A3b: when the other side takes their lock back deeply, Vase stops saying keep it open and tells the user to open after refund time', async () => {
   const storage = memoryStorage();
-  const swap = await answeredSwap(storage, 'answered-lost');
-  await swap.malloryClaims();
-  await w.at(swap.tA + 600);
-  await swap.malloryTakesHerXpiBack();
+  const swap = await w.aliceLocks({ storage });
+  const lock = await w.malloryLocks(swap);
+  const { claimed } = await w.check(storage);
+  assert.equal(claimed.length, 1);
+  await w.at(swap.tB + 600, { empty: true });
+  await f.node.rpc('generateblock', [f.miner, [w.malloryRefunds(swap, lock).rawTxHex]], f.wallet);
+  await f.mine(8);
   await look(storage);
-  assert.doesNotMatch((await look(storage)).notice, /finishing it automatically/, 'nothing is left to claim, and Vase says that it finishes the swap');
+  const { notice } = await look(storage);
+  assert.doesNotMatch(notice, /Keep it open/, `their lock was refunded deeply, and Vase still says: ${notice}`);
+  assert.match(notice, /Open Vase after/, `our own lock still waits for refund, got: ${notice}`);
 });
 
 /** The first Vase claimed at the lowest fee and is gone. This one has to raise the fee, or Mallory takes both coins. */

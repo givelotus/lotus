@@ -30,7 +30,6 @@ import {
   computeFixedForeignFeeSteps,
   computeFixedLotusFeeSteps,
 } from './swap-policy.js';
-import { mergeLegacyPair } from './swap-locks.js';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 export const SWAP_LEDGER_STORAGE_KEY = 'vase.crossChainSwaps.v1';
@@ -268,38 +267,184 @@ export function isV2Parcel(record) {
   return Boolean(record && typeof record === 'object' && record.v === 2 && HEX_32_RE.test(String(record.hashLockHex ?? '')));
 }
 
-/** The swaps from before the update whose last change a full browser refused. Vase works with them while it is open. */
-const unsavedSwaps = new WeakMap();
+/**
+ * Whether `record` is a stored swap from an older Vase version (origin/main, 2.8.11 and older).
+ * Left stored as-is and shown with one plain-English line; never finished, claimed, refunded, converted, or synced.
+ */
+export function isPreUpdateSwap(record) {
+  if (!record || typeof record !== 'object' || Array.isArray(record) || isV2Parcel(record)) return false;
+  if (typeof record.swapId !== 'string' || !record.swapId.trim()) return false;
+  if (record.state === 'failed') return false;
+  if (
+    record.state === 'created' &&
+    !record.lockTxid &&
+    !record.lockId &&
+    !record.htlcAddress &&
+    !record.lotusHtlcRoot &&
+    !record.redeemScriptHex &&
+    !record.counterparty
+  ) {
+    return false;
+  }
+  return true;
+}
 
-/** Read raw ledger entries (both v2 parcels and legacy pre-update records) safely without prototype pollution. */
+/** Changes to v2 parcels that a full browser refused to write. Kept in memory while Vase is open. */
+const unsavedParcels = new WeakMap();
+
+const LOCK_TERMS = ['chain', 'amountAtoms', 'refundTimeUnix', 'senderPubkeyHex', 'recipientPubkeyHex'];
+const lockTermsKey = (lock) => LOCK_TERMS.map((k) => String(lock?.[k] ?? '').toLowerCase()).join(':');
+export const isSameLockTerms = (a, b) => Boolean(a && b) && lockTermsKey(a) === lockTermsKey(b);
+export const lockCoinKey = (lock) =>
+  (lock?.txid ? `${String(lock.chain ?? '').toLowerCase()}:${String(lock.txid).toLowerCase()}:${Number(lock.vout ?? 0)}` : null);
+
+/** The fee-step key of a claim for a specific counterparty coin (order-independent across devices). */
+export const claimStepKey = (hashLockHex, lock) =>
+  `${String(hashLockHex).toLowerCase()}:claim:${String(lock.txid).toLowerCase()}:${Number(lock.vout ?? 0)}`;
+
+const minTimestamp = (a, b) => {
+  const x = Number.isFinite(a) && a > 0 ? a : null;
+  const y = Number.isFinite(b) && b > 0 ? b : null;
+  if (x && y) return Math.min(x, y);
+  return x ?? y;
+};
+
+/** Normalize one counterparty lock entry on a v2 parcel. */
+export function normalizeParcelLock(raw, fallbackHash = '') {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const chain = typeof raw.chain === 'string' ? raw.chain.trim().toLowerCase() : '';
+  if (!chain) return null;
+  const txid = typeof raw.txid === 'string' && HEX_32_RE.test(raw.txid.trim().toLowerCase()) ? raw.txid.trim().toLowerCase() : null;
+  const vout = txid ? (Number.isInteger(raw.vout) && raw.vout >= 0 ? raw.vout : 0) : null;
+  const hashLockHex = typeof raw.hashLockHex === 'string' && HEX_32_RE.test(raw.hashLockHex.trim().toLowerCase())
+    ? raw.hashLockHex.trim().toLowerCase()
+    : fallbackHash;
+  const refundNum = raw.refundTimeUnix !== undefined && raw.refundTimeUnix !== null ? Number(raw.refundTimeUnix) : null;
+  return {
+    chain,
+    hashLockHex,
+    amountAtoms: raw.amountAtoms !== undefined && raw.amountAtoms !== null ? String(raw.amountAtoms) : null,
+    refundTimeUnix: Number.isSafeInteger(refundNum) ? refundNum : null,
+    senderPubkeyHex: typeof raw.senderPubkeyHex === 'string' ? raw.senderPubkeyHex.trim().toLowerCase() : '',
+    recipientPubkeyHex: typeof raw.recipientPubkeyHex === 'string' ? raw.recipientPubkeyHex.trim().toLowerCase() : '',
+    ...(txid ? { txid, vout } : {}),
+    ...(raw.address ? { address: raw.address } : {}),
+    ...(raw.root ? { root: raw.root } : {}),
+    ...(raw.isSure ? { isSure: true } : {}),
+    ...(raw.claimPayoutAddress ? { claimPayoutAddress: raw.claimPayoutAddress } : {}),
+    ...(Array.isArray(raw.lotusClaimFees) ? { lotusClaimFees: raw.lotusClaimFees } : {}),
+    ...(raw.spentDeepAtMs ? { spentDeepAtMs: raw.spentDeepAtMs } : {}),
+    ...(raw.claimedDeep ? { claimedDeep: true } : {}),
+  };
+}
+
+/** Two counterparty locks are the same lock if both name the same coin; without a coin, matching terms decide. */
+export function isSameLock(a, b) {
+  const [one, two] = [lockCoinKey(a), lockCoinKey(b)];
+  return one && two ? one === two : lockTermsKey(a) === lockTermsKey(b);
+}
+
+function mergeOneLock(first, second) {
+  const hasCoinA = Boolean(first.txid);
+  const hasCoinB = Boolean(second.txid);
+  const sameCoin = hasCoinA && hasCoinB && lockCoinKey(first) === lockCoinKey(second);
+  const deepA = first.spentDeepAtMs;
+  const deepB = second.spentDeepAtMs;
+  const canKeepDeep = sameCoin || !hasCoinA || !hasCoinB;
+  return {
+    ...second,
+    ...first,
+    chain: first.chain || second.chain,
+    hashLockHex: first.hashLockHex || second.hashLockHex,
+    amountAtoms: first.amountAtoms ?? second.amountAtoms ?? null,
+    refundTimeUnix: first.refundTimeUnix ?? second.refundTimeUnix ?? null,
+    senderPubkeyHex: first.senderPubkeyHex || second.senderPubkeyHex || '',
+    recipientPubkeyHex: first.recipientPubkeyHex || second.recipientPubkeyHex || '',
+    ...(hasCoinA ? { txid: first.txid, vout: first.vout } : hasCoinB ? { txid: second.txid, vout: second.vout } : {}),
+    ...(first.address || second.address ? { address: first.address || second.address } : {}),
+    ...(first.root || second.root ? { root: first.root || second.root } : {}),
+    ...(first.isSure || second.isSure ? { isSure: true } : {}),
+    ...(first.claimPayoutAddress || second.claimPayoutAddress ? { claimPayoutAddress: first.claimPayoutAddress || second.claimPayoutAddress } : {}),
+    ...(first.lotusClaimFees || second.lotusClaimFees ? { lotusClaimFees: first.lotusClaimFees ?? second.lotusClaimFees } : {}),
+    ...(canKeepDeep && (deepA || deepB) ? { spentDeepAtMs: minTimestamp(deepA, deepB) } : {}),
+    ...(canKeepDeep && (first.claimedDeep || second.claimedDeep) ? { claimedDeep: true } : {}),
+  };
+}
+
+function joinTheirLocks(firstLocks, secondLocks, fallbackHash = '') {
+  const list = [];
+  const push = (raw) => {
+    const lock = normalizeParcelLock(raw, fallbackHash);
+    if (!lock) return;
+    const idx = list.findIndex((known) => isSameLock(known, lock));
+    if (idx >= 0) list[idx] = mergeOneLock(list[idx], lock);
+    else list.push(lock);
+  };
+  for (const raw of firstLocks) push(raw);
+  for (const raw of secondLocks) push(raw);
+  return list;
+}
+
+/** All counterparty locks known for a v2 parcel, deduplicated and normalized. */
+export function parcelTheirLocks(parcel) {
+  if (!parcel || typeof parcel !== 'object') return [];
+  const hash = String(parcel.hashLockHex ?? '').toLowerCase();
+  const base = Array.isArray(parcel.theirLocks) ? parcel.theirLocks : [];
+  const outKey = parcel.theirLockOutpoint?.txid
+    ? lockCoinKey({ chain: parcel.theirTerms?.chain ?? parcel.theirChain, txid: parcel.theirLockOutpoint.txid, vout: parcel.theirLockOutpoint.vout ?? 0 })
+    : null;
+  const outBelongsToOtherLock = Boolean(
+    outKey &&
+      parcel.theirTerms &&
+      base.some((lock) => lockCoinKey(lock) === outKey && !isSameLockTerms(lock, parcel.theirTerms)),
+  );
+  const primary = parcel.theirTerms && typeof parcel.theirTerms === 'object'
+    ? [{
+        ...parcel.theirTerms,
+        ...(!outBelongsToOtherLock && parcel.theirLockOutpoint?.txid
+          ? { txid: parcel.theirLockOutpoint.txid, vout: parcel.theirLockOutpoint.vout ?? 0 }
+          : {}),
+        ...(parcel.theirLockAddress ? { address: parcel.theirLockAddress } : {}),
+        ...(parcel.theirLockRoot ? { root: parcel.theirLockRoot } : {}),
+        ...(!outBelongsToOtherLock && parcel.isTheirLockSure ? { isSure: true } : {}),
+        ...(parcel.claimPayoutAddress ? { claimPayoutAddress: parcel.claimPayoutAddress } : {}),
+        ...(Array.isArray(parcel.lotusClaimFees) ? { lotusClaimFees: parcel.lotusClaimFees } : {}),
+      }]
+    : [];
+  return joinTheirLocks(base, primary, hash);
+}
+
+/** Return a copy of `parcel` with `lock` added/updated in `theirLocks` without forgetting any existing lock. */
+export function withParcelLock(parcel, lock) {
+  const hash = String(parcel.hashLockHex ?? '').toLowerCase();
+  const normalized = normalizeParcelLock(lock, hash);
+  if (!normalized) return parcel;
+  const nextLocks = joinTheirLocks(parcelTheirLocks(parcel), [normalized], hash);
+  return {
+    ...parcel,
+    theirLocks: nextLocks,
+  };
+}
+
+/** Whether every known counterparty lock on a v2 parcel has been confirmed deeply spent (claimed or refunded). */
+export function allTheirLocksDone(parcel) {
+  const locks = parcelTheirLocks(parcel);
+  return locks.length > 0 && locks.every((lock) => Boolean(lock.spentDeepAtMs));
+}
+
+/** Read raw ledger entries (both v2 parcels and stored pre-update records) safely without prototype pollution. */
 export function readAllSwapEntries({ storage = defaultStorage() } = {}) {
   const entries = readRawMap(storage, SWAP_LEDGER_STORAGE_KEY);
-  for (const [swapId, unsaved] of unsavedSwaps.get(storage) ?? []) {
-    if (entries[swapId]) entries[swapId] = mergeLegacyPair(entries[swapId], unsaved); // another window can have saved it since
+  for (const [hash, unsaved] of unsavedParcels.get(storage) ?? []) {
+    entries[hash] = isV2Parcel(entries[hash]) ? mergeParcelPair(entries[hash], unsaved) : unsaved;
   }
   return entries;
 }
 
 export function writeSwapEntries(storage, entries) {
   writeRawMap(storage, SWAP_LEDGER_STORAGE_KEY, entries);
-  unsavedSwaps.delete(storage);
+  unsavedParcels.delete(storage);
   notifyWalletStateDirty();
-}
-
-/** Writes a change to a swap from before the update down. A full browser never stops its claim or refund. */
-export function persistLegacyPatch(swapId, patch, storage = defaultStorage()) {
-  const entries = readAllSwapEntries({ storage });
-  const saved = entries[swapId];
-  if (!saved || isV2Parcel(saved)) return;
-  if (Object.entries(patch).every(([key, value]) => JSON.stringify(value) === JSON.stringify(saved[key]))) return;
-  entries[swapId] = { ...saved, ...patch, updatedAtMs: Date.now() };
-  try {
-    writeSwapEntries(storage, entries);
-  } catch (err) {
-    console.error('[vase] could not save the progress of a swap:', err);
-    unsavedSwaps.set(storage, new Map(unsavedSwaps.get(storage)).set(swapId, entries[swapId]));
-    notifyWalletStateDirty();
-  }
 }
 
 /** List all v2 parcels stored on this device. */
@@ -309,11 +454,18 @@ export function listParcels({ storage = defaultStorage() } = {}) {
     .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
 }
 
-/** List all pre-update legacy swap records (non-v2) stored on this device. */
-export function listLegacySwaps({ storage = defaultStorage() } = {}) {
-  return Object.values(readAllSwapEntries({ storage }))
-    .filter((rec) => rec && typeof rec === 'object' && !isV2Parcel(rec) && typeof rec.swapId === 'string')
-    .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
+/** Find a stored pre-update swap record (never modified or deleted). */
+export function findPreUpdateSwap({ swapId, hashLockHex } = {}, { storage = defaultStorage() } = {}) {
+  const entries = readAllSwapEntries({ storage });
+  const id = typeof swapId === 'string' ? swapId.trim() : '';
+  const hash = typeof hashLockHex === 'string' ? hashLockHex.trim().toLowerCase() : '';
+  if (id && isPreUpdateSwap(entries[id])) return stripSecretFields(entries[id]);
+  for (const rec of Object.values(entries)) {
+    if (!isPreUpdateSwap(rec)) continue;
+    if (id && rec.swapId === id) return stripSecretFields(rec);
+    if (HEX_32_RE.test(hash) && String(rec.hashLockHex ?? '').toLowerCase() === hash) return stripSecretFields(rec);
+  }
+  return null;
 }
 
 /**
@@ -340,12 +492,15 @@ export function findParcel({ hashLockHex, swapId, lockTxid } = {}, { storage = d
   return null;
 }
 
-/** Merge two copies of the same v2 parcel field-by-field: facts are written once and never erased. */
+/**
+ * Merge two copies of the same v2 parcel: join all locks and claims of both copies,
+ * never undo that the secret was shown or may be out, and never let "finished" or
+ * "all claimed" of one copy win over a claim that waits or a lock still open in the other.
+ */
 export function mergeParcelPair(local, incoming) {
   const a = stripSecretFields(local);
   const b = stripSecretFields(incoming);
-  // First-written facts stay fixed (lockTxid, lockInputs, lockTxHex, terms).
-  // Additive facts (theirTerms, claimTxs, refundTxs) are joined monotonically.
+  const hash = String(a.hashLockHex ?? b.hashLockHex ?? '').toLowerCase();
   const dedupeTxs = (first = [], second = []) => {
     const byTxid = new Map();
     for (const tx of [...(Array.isArray(first) ? first : []), ...(Array.isArray(second) ? second : [])]) {
@@ -355,12 +510,63 @@ export function mergeParcelPair(local, incoming) {
     }
     return [...byTxid.values()].sort((x, y) => Number(BigInt(x.feeAtoms ?? 0) - BigInt(y.feeAtoms ?? 0)));
   };
+
+  const joinedLocks = joinTheirLocks(parcelTheirLocks(a), parcelTheirLocks(b), hash);
+  const refundTxs = dedupeTxs(a.refundTxs, b.refundTxs);
+  const claimTxs = dedupeTxs(a.claimTxs, b.claimTxs);
+  const secretShownAtMs = minTimestamp(a.secretShownAtMs, b.secretShownAtMs);
+  const secretLeftAtMs = minTimestamp(a.secretLeftAtMs, b.secretLeftAtMs);
+  const ownLockSeenAtMs = minTimestamp(a.ownLockSeenAtMs, b.ownLockSeenAtMs);
+
+  const primaryLock = joinedLocks[0] ?? null;
+  const primaryTerms = a.theirTerms ?? b.theirTerms ?? (primaryLock
+    ? {
+        chain: primaryLock.chain,
+        hashLockHex: primaryLock.hashLockHex || hash,
+        amountAtoms: primaryLock.amountAtoms,
+        refundTimeUnix: primaryLock.refundTimeUnix,
+        senderPubkeyHex: primaryLock.senderPubkeyHex,
+        recipientPubkeyHex: primaryLock.recipientPubkeyHex,
+      }
+    : null);
+  const fitsPrimary = (out) => Boolean(
+    out?.txid &&
+      (!primaryTerms ||
+        !joinedLocks.some((lock) => lockCoinKey(lock) === lockCoinKey({ chain: primaryTerms.chain, txid: out.txid, vout: out.vout ?? 0 }) && !isSameLockTerms(lock, primaryTerms))),
+  );
+  const primaryMatchingLock = primaryTerms
+    ? joinedLocks.find((lock) => lock.txid && isSameLockTerms(lock, primaryTerms)) ?? null
+    : primaryLock;
+  const primaryOutpoint =
+    (fitsPrimary(b.theirLockOutpoint) ? b.theirLockOutpoint : null) ??
+    (fitsPrimary(a.theirLockOutpoint) ? a.theirLockOutpoint : null) ??
+    (primaryMatchingLock?.txid ? { txid: primaryMatchingLock.txid, vout: primaryMatchingLock.vout ?? 0 } : null);
+
+  // "Finished" or "all claimed" only counts from a copy that knows every lock, claim, and secret-out fact in the union.
+  const copyKnowsAll = (copy) => {
+    const known = parcelTheirLocks(copy);
+    if (!joinedLocks.every((lock) => known.some((k) => (lock.txid ? lockCoinKey(k) === lockCoinKey(lock) : isSameLock(k, lock))))) {
+      return false;
+    }
+    if (secretShownAtMs && !copy.secretShownAtMs) return false;
+    if (secretLeftAtMs && !copy.secretLeftAtMs && !copy.secretShownAtMs) return false;
+    const knownClaimLocks = new Set([
+      ...(Array.isArray(copy.claimTxs) ? copy.claimTxs.map((tx) => tx.lockTxid).filter(Boolean) : []),
+      ...known.map((lock) => lock.txid).filter(Boolean),
+    ]);
+    if (claimTxs.some((tx) => tx.lockTxid && !knownClaimLocks.has(tx.lockTxid))) return false;
+    return true;
+  };
+
+  const settledAtMs = [a, b].find((copy) => copy.settledAtMs && copyKnowsAll(copy))?.settledAtMs ?? null;
+  const claimDeepAtMs = [a, b].find((copy) => copy.claimDeepAtMs && copyKnowsAll(copy))?.claimDeepAtMs ?? null;
+
   return {
     ...b,
     ...a,
     v: 2,
     role: 'initiator',
-    hashLockHex: a.hashLockHex ?? b.hashLockHex,
+    hashLockHex: hash,
     swapId: a.swapId ?? b.swapId,
     createdAtMs: Math.min(a.createdAtMs || Infinity, b.createdAtMs || Infinity) || Date.now(),
     lockTxid: a.lockTxid ?? b.lockTxid,
@@ -370,22 +576,26 @@ export function mergeParcelPair(local, incoming) {
     // The newest look at the chain: a reorg can change the id of the lock again, also back to the first one.
     actualLockTxid: b.actualLockTxid ?? a.actualLockTxid ?? null,
     actualLockVout: (b.actualLockTxid ? b.actualLockVout : a.actualLockVout) ?? null,
-    theirTerms: a.theirTerms ?? b.theirTerms ?? null,
-    theirRefundUnix: a.theirRefundUnix ?? b.theirRefundUnix ?? null,
-    theirAmountAtoms: a.theirAmountAtoms ?? b.theirAmountAtoms ?? null,
+    theirTerms: primaryTerms,
+    theirLocks: joinedLocks,
+    theirRefundUnix: a.theirRefundUnix ?? b.theirRefundUnix ?? primaryLock?.refundTimeUnix ?? null,
+    theirAmountAtoms: a.theirAmountAtoms ?? b.theirAmountAtoms ?? primaryLock?.amountAtoms ?? null,
     isTheirLockSure: Boolean(a.isTheirLockSure || b.isTheirLockSure),
-    theirLockOutpoint: b.theirLockOutpoint ?? a.theirLockOutpoint ?? null, // the newest look at the chain
-    secretShownAtMs: a.secretShownAtMs ?? b.secretShownAtMs ?? null,
-    secretLeftAtMs: a.secretLeftAtMs ?? b.secretLeftAtMs ?? null,
-    ownLockSeenAtMs: a.ownLockSeenAtMs ?? b.ownLockSeenAtMs ?? null,
+    theirLockOutpoint: primaryOutpoint,
+    theirLockAddress: a.theirLockAddress ?? b.theirLockAddress ?? primaryLock?.address ?? null,
+    theirLockRoot: a.theirLockRoot ?? b.theirLockRoot ?? primaryLock?.root ?? null,
+    secretShownAtMs,
+    secretLeftAtMs,
+    ownLockSeenAtMs,
+    claimDeepAtMs,
     // The newest look: a payment that was gone can come back.
     lockCoinGone: (b.lockCoinGone?.atMs ?? 0) > (a.lockCoinGone?.atMs ?? 0) ? b.lockCoinGone : (a.lockCoinGone ?? null),
     claimPayoutAddress: a.claimPayoutAddress ?? b.claimPayoutAddress ?? null,
     lotusRefundFees: a.lotusRefundFees ?? b.lotusRefundFees ?? null,
     lotusClaimFees: a.lotusClaimFees ?? b.lotusClaimFees ?? null,
-    refundTxs: dedupeTxs(a.refundTxs, b.refundTxs),
-    claimTxs: dedupeTxs(a.claimTxs, b.claimTxs),
-    settledAtMs: a.settledAtMs ?? b.settledAtMs ?? null,
+    refundTxs,
+    claimTxs,
+    settledAtMs,
   };
 }
 
@@ -399,12 +609,15 @@ export function saveParcel(parcel, { storage = defaultStorage(), verifyReadBack 
   if (!isV2Parcel(parcel)) throw new TypeError('Valid v2 swap parcel with hashLockHex is required.');
   if (!storage) throw new Error('Browser storage is unavailable.');
   const hash = parcel.hashLockHex.toLowerCase();
-  const entries = readRawMap(storage, SWAP_LEDGER_STORAGE_KEY);
+  const entries = readAllSwapEntries({ storage });
   const existing = isV2Parcel(entries[hash]) ? entries[hash] : null;
-  const merged = existing ? mergeParcelPair(existing, { ...parcel, hashLockHex: hash }) : stripSecretFields({ ...parcel, hashLockHex: hash, v: 2, role: 'initiator' });
+  const merged = existing
+    ? mergeParcelPair(existing, { ...parcel, hashLockHex: hash })
+    : mergeParcelPair({ ...parcel, hashLockHex: hash, v: 2, role: 'initiator' }, { ...parcel, hashLockHex: hash, v: 2, role: 'initiator' });
 
   entries[hash] = merged;
   writeRawMap(storage, SWAP_LEDGER_STORAGE_KEY, entries);
+  unsavedParcels.get(storage)?.delete(hash);
 
   if (verifyReadBack) {
     const reread = readRawMap(storage, SWAP_LEDGER_STORAGE_KEY)[hash];
@@ -423,15 +636,21 @@ export function saveParcel(parcel, { storage = defaultStorage(), verifyReadBack 
   return merged;
 }
 
-/** Write a fact about a saved parcel down. Full storage must never stop the swap: the chain shows the same again. */
+/** Write a fact about a saved parcel down. Full storage keeps it in memory while Vase is open so nothing is forgotten. */
 export function noteParcel(hashLockHex, facts, { storage = defaultStorage() } = {}) {
   const parcel = findParcel({ hashLockHex }, { storage });
   if (!parcel) return null;
+  const hash = parcel.hashLockHex.toLowerCase();
+  const next = mergeParcelPair(parcel, { ...parcel, ...facts, hashLockHex: hash });
   try {
-    return saveParcel({ ...parcel, ...facts }, { storage, verifyReadBack: false });
+    return saveParcel(next, { storage, verifyReadBack: false });
   } catch (err) {
     console.error('[vase] could not save the progress of a swap:', err);
-    return { ...parcel, ...facts };
+    if (storage && typeof storage === 'object') {
+      unsavedParcels.set(storage, new Map(unsavedParcels.get(storage)).set(hash, next));
+    }
+    notifyWalletStateDirty();
+    return next;
   }
 }
 
@@ -648,6 +867,7 @@ export function signClaimLadder({
         feeAtoms: step.feeAtoms.toString(),
         outputValueAtoms: (value - step.feeAtoms).toString(),
         lockTxid: utxo.txid,
+        lockVout: utxo.vout ?? 0,
       });
     }
     return { txs, feeInfo: planInfo, lotusFees: txs.map((t) => t.feeAtoms) };
@@ -678,6 +898,7 @@ export function signClaimLadder({
       feeRate: step.feeRate.toString(),
       outputValueAtoms: signed.outputValueSats,
       lockTxid: utxo.txid,
+      lockVout: utxo.vout ?? 0,
     });
   }
   return { txs, feeInfo, lotusFees: null };

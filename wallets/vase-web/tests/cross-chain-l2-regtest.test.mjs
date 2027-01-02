@@ -30,7 +30,7 @@ import {
 // Main 5-Chain Real Regtest Suite
 // ---------------------------------------------------------------------------
 
-test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, restarts, attacks, multi-server quorum, two devices, old page, and legacy records', { timeout: 600_000 }, async () => {
+test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, restarts, attacks, multi-server quorum, two devices, old page, and pre-update records', { timeout: 600_000 }, async () => {
   let lotus = null;
   let btcNode = null;
   let bchNode = null;
@@ -76,6 +76,7 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       S: await vite.ssrLoadModule('/src/cross-chain-swap.js'),
       U: await vite.ssrLoadModule('/src/cross-chain-utxo.js'),
       P: await vite.ssrLoadModule('/src/device-pairing.js'),
+      O: await vite.ssrLoadModule('/src/open-swaps.js'),
       net: await vite.ssrLoadModule('/src/lotus-wallet/network.ts'),
       payChain: await vite.ssrLoadModule('/src/payment-chain.js'),
     });
@@ -560,93 +561,29 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       assert.ok(lockLost.result?.txid);
       await btcNode.rpc('generatetoaddress', [6, btcMiner], 'miner');
 
-      // Prepare pre-update legacy records of EVERY old kind:
-      // 1) Vase <= 2.8 record (earlier script, block-height CLTV 120, `.`/`:` swapId, missing lockTxid) -> refund
-      // 2) Pre-redesign old initiator record (`role: 'initiator'`, `initiator_locked`) -> refund
-      // 3) Pre-redesign old responder record (`role: 'responder'`, `responder_locked`) -> refund after TB
-      // 4) Pre-redesign old responder record whose own BTC lock is spent revealing S -> auto-claim Lotus lock!
+      // Owner's decision (2027-01-02): pre-update records from older Vase (<= 2.8 and 2.8.11)
+      // stay stored untouched, are NOT finished/claimed/refunded/synced, are refused by RPC, and show one plain line!
       const legacyStorage = memoryStorage();
-      const leg28Secret = M.S.deriveSwapSecret(seedMatcher, 'vase28.legacy:1');
-      const leg28Htlc = M.U.deriveHtlcContract({
-        chain: 'bitcoin', network: 'regtest', hashLockHex: leg28Secret.hashLockHex,
-        recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex, senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex,
-        refundTimeUnix: 120, isEarlierScript: true,
-      });
-      await btcNode.rpc('sendtoaddress', [leg28Htlc.address, 0.0014], 'miner');
-      M.S.savePendingSwap({
-        swapId: 'vase28.legacy:1', foreignChain: 'bitcoin', hashLockHex: leg28Secret.hashLockHex,
-        htlcAddress: leg28Htlc.address, redeemScriptHex: leg28Htlc.redeemScriptHex, locktime: 120, state: 'initiator_locked',
-      }, { storage: legacyStorage });
-
-      const legInitHtlc = M.U.deriveHtlcContract({
-        chain: 'bitcoin', network: 'regtest', hashLockHex: '77'.repeat(32),
-        recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex, senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex,
-        refundTimeUnix: T_A,
-      });
-      const legInitTxid = await btcNode.rpc('sendtoaddress', [legInitHtlc.address, 0.0015], 'miner');
-      const legInitRaw = await btcNode.rpc('getrawtransaction', [legInitTxid, true]);
-      const legInitVout = legInitRaw.vout.find((o) => o.scriptPubKey.hex === legInitHtlc.lockingScriptHex).n;
-      M.S.savePendingSwap({
-        swapId: 'legacy_initiator_regtest', role: 'initiator', foreignChain: 'bitcoin', lockChain: 'bitcoin',
-        hashLockHex: '77'.repeat(32), senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex, recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex,
-        htlcAddress: legInitHtlc.address, redeemScriptHex: legInitHtlc.redeemScriptHex,
-        lockTxid: legInitTxid, lockVout: legInitVout, amountAtoms: '150000',
-        initiatorRefundUnix: T_A, responderRefundUnix: T_B, state: 'initiator_locked',
-      }, { storage: legacyStorage });
-
-      const legRespHtlc = M.U.deriveHtlcContract({
-        chain: 'bitcoin', network: 'regtest', hashLockHex: '99'.repeat(32),
-        recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex, senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex,
-        refundTimeUnix: T_B,
-      });
-      const legRespTxid = await btcNode.rpc('sendtoaddress', [legRespHtlc.address, 0.0016], 'miner');
-      const legRespRaw = await btcNode.rpc('getrawtransaction', [legRespTxid, true]);
-      const legRespVout = legRespRaw.vout.find((o) => o.scriptPubKey.hex === legRespHtlc.lockingScriptHex).n;
-      M.S.savePendingSwap({
-        swapId: 'legacy_responder_regtest', role: 'responder', foreignChain: 'bitcoin', lockChain: 'bitcoin',
-        hashLockHex: '99'.repeat(32), senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex, recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex,
-        htlcAddress: legRespHtlc.address, redeemScriptHex: legRespHtlc.redeemScriptHex,
-        lockTxid: legRespTxid, lockVout: legRespVout, amountAtoms: '160000',
-        initiatorRefundUnix: T_A, responderRefundUnix: T_B, state: 'responder_locked',
-      }, { storage: legacyStorage });
-
-      // Legacy responder CLAIM: Alice was responder locking BTC; Matcher locked Lotus; Matcher takes Alice's BTC lock revealing S -> Alice auto-claims Lotus!
-      const legClaimSecret = M.S.deriveSwapSecret(seedMatcher, 'legacy_resp_claim_secret');
-      const legRespClaimBtcHtlc = M.U.deriveHtlcContract({
-        chain: 'bitcoin', network: 'regtest', hashLockHex: legClaimSecret.hashLockHex,
-        recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex, senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex,
-        refundTimeUnix: T_B,
-      });
-      const legRespClaimBtcTxid = await btcNode.rpc('sendtoaddress', [legRespClaimBtcHtlc.address, 0.0017], 'miner');
-      const legRespClaimBtcRaw = await btcNode.rpc('getrawtransaction', [legRespClaimBtcTxid, true]);
-      const legRespClaimBtcVout = legRespClaimBtcRaw.vout.find((o) => o.scriptPubKey.hex === legRespClaimBtcHtlc.lockingScriptHex).n;
-      const legRespClaimLotus = await matcherLockLotus(legClaimSecret.hashLockHex, '3500000', T_A);
-      await btcNode.rpc('generatetoaddress', [2, btcMiner], 'miner');
-      // Matcher claims Alice's legacy responder BTC lock, revealing legClaimSecret.preimageHex on real bitcoind!
-      const matcherBtcKey = M.S.deriveForeignSwapKey(seedMatcher, 'bitcoin', 'default-account', 'regtest');
-      const matcherClaimBtc = M.U.buildAndSignHtlcClaimTx({
-        chain: 'bitcoin', network: 'regtest',
-        utxo: { txid: legRespClaimBtcTxid, vout: legRespClaimBtcVout, valueSats: 170_000n },
-        htlcScript: legRespClaimBtcHtlc.redeemScript,
-        preimageHex: legClaimSecret.preimageHex,
-        recipientSecretKey: matcherBtcKey.secretKey,
-        destinationAddress: matcherBtcKey.address,
-        feeSats: 1500n,
-      });
-      await btcNode.rpc('sendrawtransaction', [matcherClaimBtc.rawTxHex]);
-      await btcNode.rpc('generatetoaddress', [6, btcMiner], 'miner');
-      M.S.savePendingSwap({
-        swapId: 'legacy_responder_claim_regtest', role: 'responder', foreignChain: 'bitcoin', lockChain: 'bitcoin',
-        hashLockHex: legClaimSecret.hashLockHex, senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex, recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex,
-        htlcAddress: legRespClaimBtcHtlc.address, redeemScriptHex: legRespClaimBtcHtlc.redeemScriptHex,
-        lockTxid: legRespClaimBtcTxid, lockVout: legRespClaimBtcVout, amountAtoms: '170000',
-        initiatorRefundUnix: T_A, responderRefundUnix: T_B, state: 'responder_locked',
-        counterparty: {
-          chain: 'lotus', hashLockHex: legClaimSecret.hashLockHex, amountAtoms: '3500000',
-          senderPubkeyHex: matcherAccts.lotus.publicKeyHex.slice(2), recipientPubkeyHex: aliceAccts.lotus.publicKeyHex.slice(2),
-          refundTimeUnix: T_A, txid: legRespClaimLotus.txid, vout: legRespClaimLotus.vout,
+      const preUpdateRecords = {
+        'vase28.legacy:1': {
+          swapId: 'vase28.legacy:1', foreignChain: 'bitcoin', hashLockHex: '76'.repeat(32),
+          htlcAddress: 'bcrt1qexamplevase28', redeemScriptHex: '630068', locktime: 120, state: 'initiator_locked',
         },
-      }, { storage: legacyStorage });
+        legacy_initiator_regtest: {
+          swapId: 'legacy_initiator_regtest', role: 'initiator', foreignChain: 'bitcoin', lockChain: 'bitcoin',
+          hashLockHex: '77'.repeat(32), senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex, recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex,
+          lockTxid: '78'.repeat(32), lockVout: 0, amountAtoms: '150000',
+          initiatorRefundUnix: T_A, responderRefundUnix: T_B, state: 'initiator_locked',
+        },
+        legacy_responder_regtest: {
+          swapId: 'legacy_responder_regtest', role: 'responder', foreignChain: 'bitcoin', lockChain: 'bitcoin',
+          hashLockHex: '99'.repeat(32), senderPubkeyHex: aliceAccts.bitcoin.publicKeyHex, recipientPubkeyHex: matcherAccts.bitcoin.publicKeyHex,
+          lockTxid: '9a'.repeat(32), lockVout: 0, amountAtoms: '160000',
+          initiatorRefundUnix: T_A, responderRefundUnix: T_B, state: 'responder_locked',
+        },
+      };
+      const rawLegacy = JSON.stringify(preUpdateRecords);
+      legacyStorage.setItem(M.S.SWAP_LEDGER_STORAGE_KEY, rawLegacy);
 
       // Advance real bitcoind MTP past T_A + 600!
       await btcNode.rpc('setmocktime', [T_A + 600]);
@@ -674,26 +611,27 @@ test('L2 5-chain regtest: A3a dust floods, A3b 4-chain bidirectional swaps, rest
       }, { storage: wipedStorage, now: () => (T_A + 600) * 1000 });
       assert.ok(lostRefund.result?.txid, `lost store refund failed: ${JSON.stringify(lostRefund.error)}`);
 
-      // 3) All 4 pre-update legacy records finish cleanly on real bitcoind + lotusd!
+      // 3) Pre-update records are NOT claimed, refunded, deleted, or synced, and show the one plain line!
       const legSync = await M.R.refundExpiredSwaps({
         seed: seedAlice, getWallet: async () => aliceWallet, network: 'regtest', storage: legacyStorage, lotusChronik: lotus.chronik, endpoints, now: () => (T_A + 600) * 1000,
       });
-      assert.equal(legSync.refunded.length, 3, `legacy Vase <= 2.8, old initiator, & old responder records must refund: ${JSON.stringify(legSync)}`);
-      assert.equal(legSync.claimed.length, 1, `legacy responder must auto-claim Lotus once secret appeared on BTC: ${JSON.stringify(legSync)}`);
-      await mineLotus(6);
-      const legClaimOut = await lotus.chronik.output(legSync.claimed[0].txid, 0);
-      assert.ok(legClaimOut?.output?.creation?.height !== undefined, 'legacy responder Lotus claim confirmed');
+      assert.equal(legSync.refunded.length, 0, `pre-update records must NOT be refunded: ${JSON.stringify(legSync)}`);
+      assert.equal(legSync.claimed.length, 0, `pre-update records must NOT be claimed: ${JSON.stringify(legSync)}`);
+      assert.equal(legacyStorage.getItem(M.S.SWAP_LEDGER_STORAGE_KEY), rawLegacy, 'pre-update records stay stored untouched');
+      assert.deepEqual(M.P.collectLocalWalletState(checkpoint.hash, legacyStorage).pendingSwaps, [], 'pre-update records are not synced');
+      const preNotice = M.O.openSwapNotice(M.S.listAllSwaps({ storage: legacyStorage }), { now: () => (T_A + 600) * 1000, storage: legacyStorage });
+      assert.match(preNotice, /3 swaps started in an older version of Vase/i, preNotice);
+      assert.doesNotMatch(preNotice, /finishing it automatically|finished/i, preNotice);
 
       await btcNode.rpc('generatetoaddress', [6, btcMiner], 'miner');
       for (const txid of [
         dev2Sync.refunded.find((r) => r.hashLockHex === prepDev.result.hashLockHex).txid,
         lostRefund.result.txid,
-        ...legSync.refunded.map((r) => r.txid),
       ]) {
         const mined = await btcNode.rpc('getrawtransaction', [txid, true]);
         assert.ok(mined.confirmations >= 6, `refund ${txid} must be confirmed on real bitcoind`);
       }
-      console.log('REGTEST PASS: two devices, lost browser store, Vase <= 2.8 legacy, and legacy responder all confirmed on real bitcoind');
+      console.log('REGTEST PASS: two devices, lost browser store, and pre-update record handling all confirmed on real bitcoind');
     }
   } finally {
     await vite?.close?.().catch(() => {});

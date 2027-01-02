@@ -1,7 +1,7 @@
 <script setup>
-// Watches open cross-chain swaps (v2 parcels and pre-update legacy records) while
-// Vase is open and unlocked, runs the reveal gate and swap-sender automatically,
-// and shows plain-English status or server-agreement notices.
+// Watches open cross-chain swaps (v2 parcels) while Vase is open and unlocked,
+// runs the reveal gate and swap-sender automatically, and shows plain-English
+// status, server-agreement, or pre-update manual-recovery notices.
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { UiBanner } from '@givelotus/ui';
 import { anySignal } from './any-signal.js';
@@ -86,8 +86,11 @@ function showSwaps() {
     );
   }
   crossChainRefundError.value = [...notes].filter(Boolean).join(' ');
-  const elsewhere = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.swapId));
-  openSwaps.value = openSwapNotice(listAllSwaps().filter((swap) => !elsewhere.has(swap.swapId)), props);
+  const elsewhere = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.hashLockHex || entry.swapId));
+  openSwaps.value = openSwapNotice(
+    listAllSwaps().filter((swap) => !(swap?.v === 2 ? elsewhere.has(swap.hashLockHex) || elsewhere.has(swap.swapId) : false)),
+    props,
+  );
 }
 
 async function checkSwapsOfPair(onlyPair) {

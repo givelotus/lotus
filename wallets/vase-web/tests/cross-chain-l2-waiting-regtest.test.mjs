@@ -83,36 +83,6 @@ check('L2 A3b: a second device raises a Dogecoin claim of the first one', async 
   assert.ok(waiting.length === 1 && waiting[0] !== first, `the claim of 900 DOGE stays at the lowest fee: ${waiting}`);
 });
 
-check('L2 A3b: a second device raises the claim of a swap answered before the update', async () => {
-  const one = memoryStorage();
-  const swapId = 'old-two-devices';
-  const { hashLockHex: hash, preimageHex } = w.M.S.deriveSwapSecret(w.mallory.seed, swapId);
-  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
-  const mine = w.htlc({ chain: 'lotus', hash, refundTimeUnix: tB, sender: w.alice, recipient: w.mallory });
-  await w.alice.wallet.sync();
-  const sent = await w.alice.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 5_000_000n, root: mine.root }], broadcast: true });
-  await w.mineLotus(6);
-  await w.alice.wallet.sync();
-  await w.malloryLocks({ hash, tB: tA, theirChain: 'bitcoin', theirAmount: '200000' });
-  // Vase until 2.8 did not write down which coin of the other side it claims.
-  w.M.S.savePendingSwap({
-    swapId, role: 'responder', foreignChain: 'bitcoin', lockChain: 'lotus', hashLockHex: hash, senderPubkeyHex: w.alice.pub('lotus'), recipientPubkeyHex: w.mallory.pub('lotus'),
-    lotusHtlcRoot: mine.root, lockTxid: sent.txid, lockVout: 0, lockId: `${sent.txid}:0`, amountAtoms: '5000000', initiatorRefundUnix: tA, responderRefundUnix: tB, state: 'responder_locked',
-    counterparty: { chain: 'bitcoin', hashLockHex: hash, amountAtoms: '200000', senderPubkeyHex: w.mallory.pub('bitcoin'), recipientPubkeyHex: w.alice.pub('bitcoin'), refundTimeUnix: tA },
-  }, { storage: one });
-  const two = memoryStorage(one.dump());
-  await w.malloryTakesXpi({ hash, tA: tB, lockId: `${sent.txid}:0`, amount: '5000000' }, preimageHex);
-  const first = (await w.check(one)).claimed[0].txid;
-  await w.check(two);
-  await f.mineEmpty(2);
-  w.clock += 1200;
-  await w.check(two);
-  const waiting = await w.secretInMempool('bitcoin', hash);
-  assert.notEqual(waiting.txid, first, 'the claim stays at the lowest fee, and the second device is open');
-  await f.mine(1);
-  assert.equal(await mined(waiting.txid), 1);
-});
-
 /** Nothing is left on the Bitcoin address of Alice, so the next swap is paid with what comes next. */
 check('L2 A3b: a swap paid with a claim that waits says so before the lock, and takes another coin when there is one', async () => {
   const storage = memoryStorage();
@@ -170,27 +140,23 @@ check('L2 A3b: an approval that was left open asks again when there is not enoug
   assert.equal(seen.length, 2, 'a quick answer is asked once');
 });
 
-check('L2 A3b: a new swap with the id of an old one does not stop the claim of the old one', async () => {
+check('L2 A3b: a stored pre-update swap with the same id does not stop a new swap from starting and claiming', async () => {
   const storage = memoryStorage();
   await w.alice.wallet.sync();
   const swapId = 'old-same-id';
-  const { hashLockHex: hash } = w.M.S.deriveSwapSecret(w.alice.seed, swapId);
-  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
-  const own = w.htlc({ chain: 'lotus', hash, refundTimeUnix: tA, sender: w.alice, recipient: w.mallory });
-  const sent = await w.alice.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 5_000_000n, root: own.root }], broadcast: true });
-  await w.mineLotus(6);
-  await w.alice.wallet.sync();
-  w.M.S.savePendingSwap({
-    swapId, role: 'initiator', foreignChain: 'lotus', lockChain: 'lotus', hashLockHex: hash, senderPubkeyHex: w.alice.pub('lotus'), recipientPubkeyHex: w.mallory.pub('lotus'),
-    lotusHtlcRoot: own.root, lockTxid: sent.txid, lockVout: 0, lockId: `${sent.txid}:0`, amountAtoms: '5000000', initiatorRefundUnix: tA, responderRefundUnix: tB, state: 'locked',
-  }, { storage });
-  await w.malloryLocks({ hash, tB, theirChain: 'bitcoin', theirAmount: '200000' });
-  await w.aliceLocks({ storage, terms: { swapId } });
-  const claim = await w.call('lotus_htlcClaim', { swapId, chain: 'bitcoin', hashLockHex: hash, counterparty: {
-    chain: 'bitcoin', hashLockHex: hash, amountAtoms: '200000', refundTimeUnix: tB, senderPubkeyHex: w.mallory.pub('bitcoin'), recipientPubkeyHex: w.alice.pub('bitcoin') } }, { storage });
-  assert.ok(claim.result?.broadcasted, `the old swap cannot be claimed any more: ${claim.error?.message}`);
+  const preUpdate = {
+    swapId, role: 'initiator', foreignChain: 'lotus', lockChain: 'lotus', hashLockHex: 'aa'.repeat(32),
+    lockTxid: 'bb'.repeat(32), lockVout: 0, amountAtoms: '5000000', initiatorRefundUnix: w.clock + 48 * 3600, responderRefundUnix: w.clock + 24 * 3600, state: 'locked',
+  };
+  storage.setItem(w.M.S.SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ [swapId]: preUpdate }));
+  const swap = await w.aliceLocks({ storage, terms: { swapId } });
+  await w.malloryLocks(swap);
+  const { claimed } = await w.check(storage);
+  assert.equal(claimed.length, 1, 'new swap with same swapId must start and claim normally');
   await f.mine(1);
-  assert.equal(await mined(claim.result.txid), 1);
+  assert.equal(await mined(claimed[0].txid), 1);
+  assert.deepEqual(JSON.parse(storage.getItem(w.M.S.SWAP_LEDGER_STORAGE_KEY))[swapId], preUpdate, 'pre-update record stays stored untouched');
+  assert.match(notice(storage), /started in an older version of Vase/i);
 });
 
 check('L2 A3b: a swap whose claim is deep does not ask to keep Vase open while the other side is away', async () => {

@@ -157,11 +157,94 @@ export async function findLockSpend(coins, readSpend, listUnspent = null) {
   return { spend: first, free, isGone };
 }
 
-/** The transactions of a fee ladder that spend this very lock: a record can have those of another coin as well. */
-const forLock = (txs, lockTxid) => {
+/** The refund transactions of a fee ladder that spend this very lock: a record can have those of another coin as well. */
+const forRefundLock = (txs, lockTxid) => {
   const own = txs.filter((tx) => !tx.lockTxid || tx.lockTxid === lockTxid);
   return own.length > 0 ? own : txs;
 };
+
+/** The claim transactions of a fee ladder that spend a specific counterparty coin (`lockTxid:lockVout`). */
+const forClaimLock = (txs, lockTxid, lockVout = null) => {
+  const id = lockTxid ? String(lockTxid).toLowerCase() : null;
+  if (!id) return [];
+  return txs.filter((tx) => {
+    if (!tx.lockTxid) return true;
+    if (String(tx.lockTxid).toLowerCase() !== id) return false;
+    return lockVout === null || tx.lockVout === undefined || Number(tx.lockVout) === Number(lockVout);
+  });
+};
+
+/** Counterparty locks tracked on a parcel (supports single-lock and multi-lock parcels uniformly). */
+function locksOfParcel(parcel) {
+  const hash = String(parcel.hashLockHex ?? '').toLowerCase();
+  const list = [];
+  const coinKey = (l) => (l.txid ? `${l.chain}:${l.txid.toLowerCase()}:${Number(l.vout ?? 0)}` : null);
+  const termsKey = (l) => `${l.chain}:${l.amountAtoms ?? ''}:${l.refundTimeUnix ?? ''}:${String(l.senderPubkeyHex ?? '').toLowerCase()}:${String(l.recipientPubkeyHex ?? '').toLowerCase()}`;
+  const add = (raw) => {
+    if (!raw || typeof raw !== 'object' || !raw.chain) return;
+    const norm = {
+      chain: String(raw.chain).toLowerCase(),
+      hashLockHex: String(raw.hashLockHex || hash).toLowerCase(),
+      txid: raw.txid ? String(raw.txid).toLowerCase() : null,
+      vout: raw.txid ? Number(raw.vout ?? 0) : null,
+      address: raw.address ?? null,
+      root: raw.root ?? null,
+      amountAtoms: raw.amountAtoms !== undefined && raw.amountAtoms !== null ? String(raw.amountAtoms) : null,
+      refundTimeUnix: raw.refundTimeUnix ?? parcel.theirRefundUnix ?? null,
+      senderPubkeyHex: String(raw.senderPubkeyHex ?? '').toLowerCase(),
+      recipientPubkeyHex: String(raw.recipientPubkeyHex ?? '').toLowerCase(),
+      isSure: Boolean(raw.isSure),
+      spentDeepAtMs: raw.spentDeepAtMs ?? null,
+      claimedDeep: Boolean(raw.claimedDeep),
+    };
+    const ck = coinKey(norm);
+    const idx = list.findIndex((existing) => {
+      const ek = coinKey(existing);
+      return ck && ek ? ck === ek : termsKey(existing) === termsKey(norm);
+    });
+    if (idx >= 0) {
+      const prev = list[idx];
+      list[idx] = {
+        ...prev,
+        ...norm,
+        txid: prev.txid || norm.txid,
+        vout: prev.txid ? prev.vout : norm.vout,
+        address: prev.address || norm.address,
+        root: prev.root || norm.root,
+        isSure: Boolean(prev.isSure || norm.isSure),
+        spentDeepAtMs: prev.spentDeepAtMs || norm.spentDeepAtMs || null,
+        claimedDeep: Boolean(prev.claimedDeep || norm.claimedDeep),
+      };
+    } else {
+      list.push(norm);
+    }
+  };
+  if (Array.isArray(parcel.theirLocks)) {
+    for (const l of parcel.theirLocks) add(l);
+  }
+  if (parcel.theirLockOutpoint?.txid || parcel.theirTerms) {
+    const primaryChain = String(parcel.theirTerms?.chain ?? parcel.theirChain ?? '').toLowerCase();
+    const outKey = parcel.theirLockOutpoint?.txid
+      ? coinKey({ chain: primaryChain, txid: parcel.theirLockOutpoint.txid, vout: Number(parcel.theirLockOutpoint.vout ?? 0) })
+      : null;
+    const primaryKey = parcel.theirTerms ? termsKey({ ...parcel.theirTerms, chain: primaryChain }) : null;
+    const outBelongsToOtherLock = Boolean(
+      outKey && primaryKey && list.some((existing) => coinKey(existing) === outKey && termsKey(existing) !== primaryKey),
+    );
+    add({
+      ...(parcel.theirTerms ?? {}),
+      chain: parcel.theirTerms?.chain ?? parcel.theirChain,
+      amountAtoms: parcel.theirTerms?.amountAtoms ?? parcel.theirAmountAtoms,
+      refundTimeUnix: parcel.theirTerms?.refundTimeUnix ?? parcel.theirRefundUnix,
+      txid: !outBelongsToOtherLock && parcel.theirLockOutpoint?.txid ? parcel.theirLockOutpoint.txid : null,
+      vout: !outBelongsToOtherLock && parcel.theirLockOutpoint?.txid ? Number(parcel.theirLockOutpoint.vout ?? 0) : null,
+      address: parcel.theirLockAddress ?? null,
+      root: parcel.theirLockRoot ?? null,
+      isSure: Boolean(!outBelongsToOtherLock && parcel.isTheirLockSure),
+    });
+  }
+  return list;
+}
 
 /** In `steps` while the first claim of this swap is on its way to the servers and none has answered yet. */
 export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
@@ -190,6 +273,7 @@ export function createSwapSender({
   onOwnLockSeen = null,
   onLockCoinGone = null,
   onClaimDeep = null,
+  onTheirLockSettled = null,
   takeBackLock = null,
   steps = new Map(),
 } = {}) {
@@ -309,8 +393,10 @@ export function createSwapSender({
       theirLockIsGone: false,
       theirLockSpentDeep: false,
       theirLockSpendTxid: null,
+      theirLockResults: [],
       observedPreimageHex: null,
       claimOffered: null,
+      claimsOffered: [],
       refundOffered: null,
       lockResent: false,
       settled: false,
@@ -446,75 +532,144 @@ export function createSwapSender({
 
     if (result.ownLockOnChain && !parcel.ownLockSeenAtMs) await onOwnLockSeen?.(parcel);
 
-    // (3a) Who spends their lock: also on a device that has no claim of its own, and found the one of another device.
-    const report = (err) =>
-      result.errors.push({ chain: parcel.theirChain, action: 'claim', error: err, message: err?.message ?? String(err) });
-    if (parcel.theirLockOutpoint?.txid) {
-      try {
-        const theirSpend = await (await getAdapter(parcel.theirChain)).watchOutpointSpend({
-          txid: parcel.theirLockOutpoint.txid,
-          vout: Number(parcel.theirLockOutpoint.vout ?? 0),
-          address: parcel.theirLockAddress,
-          root: parcel.theirLockRoot,
-          expectedAmountAtoms: parcel.theirTerms?.amountAtoms ?? parcel.theirAmountAtoms,
-          expectedHashLockHex: hash,
-        });
-        if (theirSpend?.spent) {
-          result.theirLockSpent = true;
-          result.theirLockSpendTxid = theirSpend.spendTxid ?? null;
-          result.theirLockIsGone = Boolean(theirSpend.confirmed);
-          result.theirLockSpentDeep = isDeep(parcel.theirChain, theirSpend);
-          if (theirSpend.preimageHex) {
-            result.secretIsOut = true;
-            result.observedPreimageHex ??= theirSpend.preimageHex;
+    // (3a) & (3b) Watch and offer/raise claims for EVERY counterparty lock tracked on this parcel.
+    const report = (chain, err) =>
+      result.errors.push({ chain, action: 'claim', error: err, message: err?.message ?? String(err) });
+    const locks = locksOfParcel(parcel);
+    for (const lock of locks) {
+      const lockChain = lock.chain || parcel.theirChain;
+      const lockTxs = lock.txid ? forClaimLock(parcel.claimTxs ?? [], lock.txid, lock.vout) : [];
+      const lockState = {
+        lock,
+        spent: false,
+        isGone: false,
+        spentDeep: false,
+        spendTxid: null,
+        claimedDeep: Boolean(lock.claimedDeep),
+        offered: null,
+        notOnChain: false,
+        hadError: false,
+      };
+      if (lock.txid) {
+        try {
+          const theirSpend = await (await getAdapter(lockChain)).watchOutpointSpend({
+            txid: lock.txid,
+            vout: Number(lock.vout ?? 0),
+            address: lock.address ?? (lockChain === parcel.theirChain ? parcel.theirLockAddress : null),
+            root: lock.root ?? (lockChain === parcel.theirChain ? parcel.theirLockRoot : null),
+            expectedAmountAtoms: lock.amountAtoms ?? parcel.theirTerms?.amountAtoms ?? parcel.theirAmountAtoms,
+            expectedHashLockHex: hash,
+          });
+          if (theirSpend?.spent) {
+            lockState.spent = true;
+            lockState.spendTxid = theirSpend.spendTxid ?? null;
+            lockState.isGone = Boolean(theirSpend.confirmed);
+            lockState.spentDeep = isDeep(lockChain, theirSpend);
+            if (theirSpend.preimageHex) {
+              result.secretIsOut = true;
+              result.observedPreimageHex ??= theirSpend.preimageHex;
+            }
+            if (lockState.spentDeep) {
+              lockState.claimedDeep = isClaimSpend(theirSpend) || lockTxs.some((tx) => tx.txid === lockState.spendTxid);
+              if (!lock.spentDeepAtMs || (lockState.claimedDeep && !lock.claimedDeep)) {
+                await onTheirLockSettled?.(parcel, lock, { spentDeepAtMs: now(), claimedDeep: lockState.claimedDeep });
+              }
+            }
           }
-          const isPaid = result.theirLockSpentDeep && isClaimSpend(theirSpend);
-          if (isPaid && !parcel.claimDeepAtMs) await onClaimDeep?.(parcel);
+        } catch (err) {
+          lockState.hadError = true;
+          report(lockChain, err); // not knowing who spends their lock is no reason to hold a claim back
         }
-      } catch (err) {
-        report(err); // not knowing who spends their lock is no reason to hold a claim back
+      }
+
+      if (lockTxs.length > 0) {
+        const theirAdapter = await getAdapter(lockChain);
+        const lockRefundUnix = lock.refundTimeUnix ?? parcel.theirRefundUnix ?? 0;
+        const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs || steps.get(sendingKey(hash))) && now() / 1000 < lockRefundUnix;
+        if (!result.secretIsOut && !mayBeOut) {
+          result.claimIsHeld = true;
+        } else if (lockState.isGone) {
+          const own = lockTxs.find((tx) => tx.txid === lockState.spendTxid);
+          if (own) lockState.offered = { offered: false, acceptedTxid: own.txid, confirmed: true, chain: lockChain };
+        } else {
+          try {
+            const askedAtMs = now();
+            const theirTip = await theirAdapter.getTipInfo({ anyServer: true }).catch((err) => {
+              report(lockChain, err); // without the height the fee waits, and the claim does not
+              return null;
+            });
+            const sendUntilMs = mayBeOut
+              ? showUntilMs({ refundUnix: lockRefundUnix, medianTimePast: theirTip?.minMedianTimePast ?? theirTip?.medianTimePast, askedAtMs })
+              : Infinity;
+            if (now() > sendUntilMs) {
+              result.claimIsHeld = true;
+            } else {
+              const offered = await offerLadder({
+                key: `${hash}:claim:${lock.txid}:${Number(lock.vout ?? 0)}`,
+                chain: lockChain,
+                txs: lockTxs,
+                tipHeight: theirTip?.height ?? null,
+                agreedHeight: theirTip?.agreedHeight,
+                stepUpBlocks: CONTESTED_STEP_BLOCKS,
+                mayBurnToken: true,
+                sendUntilMs,
+              });
+              lockState.offered = { ...offered, chain: lockChain };
+              if (offered.acceptedTxid) result.secretIsOut = true;
+            }
+          } catch (err) {
+            lockState.hadError = true;
+            report(lockChain, err);
+          }
+        }
+      }
+
+      if (lockState.offered?.acceptedTxid) {
+        result.claimsOffered.push({
+          chain: lockChain,
+          txid: lockState.offered.acceptedTxid,
+          lock,
+          confirmed: Boolean(lockState.offered.confirmed),
+        });
+        result.claimOffered ??= lockState.offered;
+      }
+      result.theirLockResults.push(lockState);
+    }
+
+    // If a reorg replaced a lock txid with another coin of the exact same terms that is already deeply spent,
+    // verify the vanished txid is neither spent nor unspent on chain so it does not keep a settled swap open forever.
+    if (result.secretIsOut) {
+      const sameTerms = (a, b) => a.chain === b.chain && a.amountAtoms === b.amountAtoms && a.refundTimeUnix === b.refundTimeUnix && a.senderPubkeyHex === b.senderPubkeyHex;
+      for (const ls of result.theirLockResults) {
+        if (!ls.lock.txid || ls.spent || ls.offered?.acceptedTxid || ls.hadError) continue;
+        const replacedByDeep = result.theirLockResults.some((other) => other !== ls && other.spentDeep && sameTerms(other.lock, ls.lock));
+        if (!replacedByDeep) continue;
+        try {
+          const adapter = await getAdapter(ls.lock.chain);
+          const check = typeof adapter.findCoinSpend === 'function'
+            ? await adapter.findCoinSpend({ txid: ls.lock.txid, vout: Number(ls.lock.vout ?? 0), address: ls.lock.address, root: ls.lock.root })
+            : { isGone: false };
+          if (check?.isGone && !check.spent) {
+            ls.notOnChain = true;
+            await onTheirLockSettled?.(parcel, ls.lock, { spentDeepAtMs: now(), claimedDeep: false });
+          }
+        } catch {
+          // Wait for servers to agree before concluding the old txid is gone.
+        }
       }
     }
 
-    // (3b) Offer signed CLAIM transactions (if present) from lowest step up, when the secret is out.
-    if (Array.isArray(parcel.claimTxs) && parcel.claimTxs.length > 0) {
-      const theirAdapter = await getAdapter(parcel.theirChain);
-      const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs || steps.get(sendingKey(hash))) && now() / 1000 < (parcel.theirRefundUnix ?? 0);
-      if (!result.secretIsOut && !mayBeOut) {
-        result.claimIsHeld = true;
-      } else if (result.theirLockIsGone) {
-        const own = parcel.claimTxs.find((tx) => tx.txid === result.theirLockSpendTxid);
-        if (own) result.claimOffered = { offered: false, acceptedTxid: own.txid, confirmed: true };
-      } else {
-        try {
-          const askedAtMs = now();
-          const theirTip = await theirAdapter.getTipInfo({ anyServer: true }).catch((err) => {
-            report(err); // without the height the fee waits, and the claim does not
-            return null;
-          });
-          const sendUntilMs = mayBeOut
-            ? showUntilMs({ refundUnix: parcel.theirRefundUnix, medianTimePast: theirTip?.minMedianTimePast ?? theirTip?.medianTimePast, askedAtMs })
-            : Infinity;
-          if (now() > sendUntilMs) {
-            result.claimIsHeld = true;
-          } else {
-            result.claimOffered = await offerLadder({
-              key: `${hash}:claim`,
-              chain: parcel.theirChain,
-              txs: forLock(parcel.claimTxs, parcel.theirLockOutpoint?.txid),
-              tipHeight: theirTip?.height ?? null,
-              agreedHeight: theirTip?.agreedHeight,
-              stepUpBlocks: CONTESTED_STEP_BLOCKS,
-              mayBurnToken: true,
-              sendUntilMs,
-            });
-            if (result.claimOffered.acceptedTxid) result.secretIsOut = true;
-          }
-        } catch (err) {
-          report(err);
-        }
-      }
-      if (result.secretIsOut && !parcel.secretShownAtMs) await onSecretShown?.(parcel);
+    const activeLocks = result.theirLockResults.filter((ls) => !ls.notOnChain);
+    result.theirLockSpent = activeLocks.some((ls) => ls.spent);
+    result.theirLockSpendTxid = activeLocks.find((ls) => ls.spendTxid)?.spendTxid ?? null;
+    result.theirLockIsGone = activeLocks.length > 0 && activeLocks.every((ls) => ls.isGone);
+    result.theirLockSpentDeep = activeLocks.length > 0 && activeLocks.every((ls) => ls.spentDeep);
+    const anyLockClaimedDeep = activeLocks.some((ls) => ls.spentDeep && ls.claimedDeep);
+    if (result.theirLockSpentDeep && anyLockClaimedDeep && !parcel.claimDeepAtMs) {
+      await onClaimDeep?.(parcel);
+    }
+    if (result.secretIsOut && !parcel.secretShownAtMs) {
+      await onSecretShown?.(parcel);
     }
 
     // (3c) Offer signed REFUND transactions from lowest step up, from TA on: before it every node refuses them, and
@@ -527,7 +682,7 @@ export function createSwapSender({
         result.refundOffered = await offerLadder({
           key: `${hash}:refund`,
           chain: parcel.ownChain,
-          txs: forLock(parcel.refundTxs, result.ownLockTxid),
+          txs: forRefundLock(parcel.refundTxs, result.ownLockTxid),
           tipHeight: ownTip.height,
           stepUpBlocks,
           mayBurnToken: true,
@@ -537,13 +692,13 @@ export function createSwapSender({
       }
     }
 
-    // (4) The swap is over when the user's lock is deeply spent and, if the secret is out, their lock too. Whoever took
-    //     the user's lock with the secret leaves a claim open, also on a device that has not signed one.
+    // (4) The swap is over when the user's lock is deeply spent and, if the secret is out, every lock of theirs too.
+    //     Whoever took the user's lock with the secret leaves a claim open, also on a device that has not signed one.
     const allDeeplySpent =
       result.ownLockSpentDeep && ownSpendIsRead && (!result.secretIsOut || result.theirLockSpentDeep);
     const isOld = parcel.createdAtMs && now() - parcel.createdAtMs >= PARCEL_MAX_AGE_MS;
     const isLockGone = result.ownLockSpentDeep || (Boolean(firstInput?.txid) && !result.ownLockOnChain);
-    const hasNothingLeft = result.errors.length === 0 && isLockGone && !result.claimOffered?.acceptedTxid;
+    const hasNothingLeft = result.errors.length === 0 && isLockGone && result.claimsOffered.length === 0;
     if (allDeeplySpent || (isOld && hasNothingLeft)) {
       result.settled = true;
       for (const key of [...steps.keys()]) if (key.startsWith(`${hash}:`)) steps.delete(key);

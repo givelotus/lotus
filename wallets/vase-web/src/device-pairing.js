@@ -55,9 +55,8 @@ import {
   savePaymentAnnotation,
 } from './notes.js';
 import { listPendingGifts, savePendingGift } from './pending-gifts-store.js';
-import { listAllSwaps, mergeSwapRecords } from './cross-chain-swap.js';
-import { theirLocks } from './swap-locks.js';
-import { isV2Parcel } from './swap-parcel.js';
+import { mergeSwapRecords } from './cross-chain-swap.js';
+import { isV2Parcel, listParcels } from './swap-parcel.js';
 import { blockSender, getBlockedSenders } from './payreq-inbox.js';
 import { getRawExtensionApi, sendRuntimeMessage } from '../extension/runtime-adapter.js';
 
@@ -614,7 +613,7 @@ export function collectLocalWalletState(checkpoint, storage, overrides = {}) {
   }));
 
   const pendingGifts = listPendingGifts(checkpoint, storage);
-  const pendingSwaps = listAllSwaps({ storage });
+  const pendingSwaps = listParcels({ storage });
   const blockedSenders = getBlockedSenders(checkpoint, storage);
   const customServerUrl = getVaseServerOrigin(storage);
   const passwordRecipesVault =
@@ -677,23 +676,13 @@ function sanitizePendingSwapRecords(records) {
   if (!Array.isArray(records) || records.length === 0) return [];
   const clean = [];
   for (const raw of records) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    if (isV2Parcel(raw)) {
-      clean.push(copySwapFields(raw, 3));
-      continue;
-    }
-    if (typeof raw.swapId !== 'string' || !raw.swapId.trim()) continue;
-    if (typeof raw.foreignChain !== 'string' || !raw.foreignChain.trim()) continue;
-    clean.push(copySwapFields(raw, 2));
+    if (!isV2Parcel(raw)) continue;
+    clean.push(copySwapFields(raw, 4));
   }
   return clean;
 }
 
-/** A claimed swap has money while the own lock is still there, or when the other side has more than one lock. */
-const isClaimedInPart = (swap) => Boolean(swap.state === 'claimed' && (swap.ownLockLeft || swap.claimDeepAtMs || theirLocks(swap).length > 1));
-const swapHasMoney = (swap) => (isV2Parcel(swap)
-  ? !swap.settledAtMs
-  : !swap.legacySettledDeep && (isClaimedInPart(swap) || /_locked$|^counterparty_claimed$/.test(String(swap.state ?? ''))));
+const swapHasMoney = (swap) => isV2Parcel(swap) && !swap.settledAtMs;
 const jsonSize = (records) => textEncoder.encode(JSON.stringify(records)).byteLength;
 
 /**

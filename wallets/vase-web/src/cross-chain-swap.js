@@ -1,13 +1,14 @@
 // Cross-chain UTXO swap key derivation and storage helpers.
 //
-// New swaps (v2 parcels) live in `swap-parcel.js`: one hash H = one swap = one
+// Swaps (v2 parcels) live in `swap-parcel.js`: one hash H = one swap = one
 // lock, secrets generated randomly on this device from an unused list, and
 // fixed-fee transactions pre-signed at lock time.
 //
 // Deterministic `deriveForeignSwapKey` derives the wallet's own payout and
 // lock keys from the 32-byte Lotus seed (keeping `lotus_getMultiChainAccounts`
-// addresses unchanged). `deriveSwapSecret` is retained ONLY for finishing
-// pre-update legacy swap records in `swap-legacy.js`.
+// addresses unchanged). Pre-update records from released Vase (2.8.11 and
+// older) stay stored untouched, are never synced or merged, and show one plain
+// notice in `open-swaps.js`.
 
 import { hmac } from '@noble/hashes/hmac';
 import { ripemd160 } from '@noble/hashes/ripemd160';
@@ -38,12 +39,12 @@ import {
   SWAP_LEDGER_STORAGE_KEY,
   findParcel,
   isV2Parcel,
+  listParcels,
   mergeParcelPair,
   readAllSwapEntries,
   stripSecretFields,
   writeSwapEntries,
 } from './swap-parcel.js';
-import { mergeLegacyPair } from './swap-locks.js';
 
 export { SWAP_LEDGER_STORAGE_KEY };
 export const SWAP_MIN_TIMELOCK_MARGIN_SECONDS = MIN_SWAP_TIMELOCK_MARGIN_SECONDS;
@@ -87,8 +88,6 @@ export const SWAP_CHAINS = Object.freeze({
 
 const enc = new TextEncoder();
 export const SWAP_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
-/** Pre-update Vase <= 2.8 allowed `.` and `:` in swapId. */
-const KNOWN_SWAP_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const CURVE_N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -107,8 +106,8 @@ function assertSeed(seed) {
 }
 
 export function assertSwapId(swapId) {
-  if (typeof swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(swapId)) {
-    throw new TypeError('swapId must be 1-128 characters of [A-Za-z0-9_.:-].');
+  if (typeof swapId !== 'string' || !SWAP_ID_RE.test(swapId)) {
+    throw new TypeError('swapId must be 1-128 characters of [A-Za-z0-9_-].');
   }
 }
 
@@ -133,18 +132,6 @@ function derive(seed, label) {
 /** Generate a fresh wallet-chosen random swap ID matching the SDK grammar. */
 export function generateSwapId() {
   return `swap_${toHex(randomBytes(16))}`;
-}
-
-/**
- * Legacy deterministic SHA-256 secret derivation. Retained ONLY for finishing
- * pre-update legacy swap records; new swaps draw random one-time secrets from
- * the device-local unused list in `swap-parcel.js`.
- */
-export function deriveSwapSecret(seed, swapId) {
-  assertSeed(seed);
-  assertSwapId(swapId);
-  const preimage = derive(seed, `secret/${swapId}`);
-  return { preimageHex: toHex(preimage), hashLockHex: toHex(sha256(preimage)) };
 }
 
 /**
@@ -200,22 +187,18 @@ export function assertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix
   return true;
 }
 
-/** Whether a stored swap entry (v2 parcel or legacy record) still has open coins to watch. */
+/** Whether a stored v2 parcel still has open coins to watch. Pre-update records are not finished by Vase. */
 export function isSwapOpen(swap) {
-  if (!swap || typeof swap !== 'object') return false;
-  if (isV2Parcel(swap)) return !swap.settledAtMs;
-  if (swap.legacySettledDeep === true) return false;
-  if (swap.state === 'failed' || swap.state === 'created') return false;
-  return Boolean(swap.lockTxid || swap.lockId || swap.lotusHtlcRoot || swap.htlcAddress || swap.redeemScriptHex || swap.counterparty);
+  return isV2Parcel(swap) && !swap.settledAtMs;
 }
 
-/** Return the stored swap record or v2 parcel for `idOrHash`, or null if unknown. */
+/** Return the stored v2 parcel (or read-only stored pre-update record) for `idOrHash`, or null if unknown. */
 export function getSwapRecord(idOrHash, { storage = defaultStorage() } = {}) {
   if (typeof idOrHash !== 'string' || !idOrHash) return null;
-  const entries = readAllSwapEntries({ storage });
-  if (Object.hasOwn(entries, idOrHash)) return stripSecretFields(entries[idOrHash]);
   const parcel = findParcel({ hashLockHex: idOrHash, swapId: idOrHash }, { storage });
   if (parcel) return parcel;
+  const entries = readAllSwapEntries({ storage });
+  if (Object.hasOwn(entries, idOrHash)) return stripSecretFields(entries[idOrHash]);
   for (const rec of Object.values(entries)) {
     if (rec && typeof rec === 'object' && rec.swapId === idOrHash) return stripSecretFields(rec);
   }
@@ -234,20 +217,16 @@ export function listAllSwaps({ storage = defaultStorage() } = {}) {
 }
 
 export function listPendingSwaps({ storage = defaultStorage() } = {}) {
-  return listAllSwaps({ storage }).filter((s) => {
-    if (isV2Parcel(s)) return !s.settledAtMs;
-    if (s.legacySettledDeep === true) return false;
-    return s.state !== 'claimed' && s.state !== 'refunded' && s.state !== 'failed';
-  });
+  return listParcels({ storage }).filter((s) => !s.settledAtMs);
 }
 
 export function removePendingSwap(idOrHash, { storage = defaultStorage() } = {}) {
   if (!storage || typeof idOrHash !== 'string') return false;
   const entries = readAllSwapEntries({ storage });
-  let keyToRemove = Object.hasOwn(entries, idOrHash) ? idOrHash : null;
+  let keyToRemove = Object.hasOwn(entries, idOrHash) && isV2Parcel(entries[idOrHash]) ? idOrHash : null;
   if (!keyToRemove) {
     for (const [k, rec] of Object.entries(entries)) {
-      if (rec?.swapId === idOrHash || rec?.hashLockHex === idOrHash.toLowerCase()) {
+      if (isV2Parcel(rec) && (rec.swapId === idOrHash || rec.hashLockHex === idOrHash.toLowerCase())) {
         keyToRemove = k;
         break;
       }
@@ -260,62 +239,10 @@ export function removePendingSwap(idOrHash, { storage = defaultStorage() } = {})
 }
 
 /**
- * Legacy pre-update record writer kept ONLY for testing/migrating pre-update
- * records; new swaps exclusively use v2 parcels in `swap-parcel.js`.
- */
-export function savePendingSwap(record, { storage = defaultStorage() } = {}) {
-  if (!record || typeof record !== 'object' || typeof record.swapId !== 'string') {
-    throw new TypeError('Legacy swap record requires swapId.');
-  }
-  assertSwapId(record.swapId);
-  if (record.initiatorRefundUnix !== undefined && record.responderRefundUnix !== undefined) {
-    assertSafeSwapTimelocks(record.initiatorRefundUnix, record.responderRefundUnix);
-  }
-  const clean = stripSecretFields(record);
-  const nowMs = Date.now();
-  const entries = readAllSwapEntries({ storage });
-  const existing = entries[clean.swapId];
-  // Never overwrite an already-locked legacy record with a record that has no lock.
-  if (existing && (existing.lockTxid || existing.lockId) && !clean.lockTxid && !clean.lockId) {
-    return stripSecretFields(existing);
-  }
-  const next = {
-    ...(existing ?? {}),
-    ...clean,
-    createdAtMs: existing?.createdAtMs ?? (Number(clean.createdAtMs) || nowMs),
-    updatedAtMs: nowMs,
-  };
-  if (storage) {
-    entries[clean.swapId] = next;
-    writeSwapEntries(storage, entries);
-  }
-  return next;
-}
-
-/** Legacy pre-update record patcher kept ONLY for pre-update record tests. */
-export function updateSwapState(swapId, state, patch = {}, { storage = defaultStorage() } = {}) {
-  assertSwapId(swapId);
-  const entries = readAllSwapEntries({ storage });
-  const existing = entries[swapId];
-  if (!existing || isV2Parcel(existing)) return null;
-  const next = {
-    ...existing,
-    ...stripSecretFields(patch),
-    state,
-    updatedAtMs: Date.now(),
-  };
-  if (storage) {
-    entries[swapId] = next;
-    writeSwapEntries(storage, entries);
-  }
-  return next;
-}
-
-/**
- * Merge swap parcels / legacy records restored from encrypted cloud state
- * (`StateCiphertext`) or device pairing. Two copies of a v2 parcel are joined
- * field by field; facts are written once and never erased. Secret fields are
- * stripped defensively.
+ * Merge v2 swap parcels restored from encrypted cloud state (`StateCiphertext`)
+ * or device pairing. Joins all locks and claims of both copies without letting
+ * "not claimed" or "finished" of one copy win over an open lock or waiting claim
+ * in the other. Pre-update records are ignored and local ones are left untouched.
  */
 export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
   if (!Array.isArray(records) || records.length === 0 || !storage) return 0;
@@ -323,27 +250,15 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
   let imported = 0;
 
   for (const raw of records) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue;
-    // First check if this exact parcel already exists and is unchanged.
-    if (isV2Parcel(raw)) {
-      const hash = raw.hashLockHex.toLowerCase();
-      const local = isV2Parcel(entries[hash]) ? entries[hash] : null;
-      const next = local ? mergeParcelPair(local, { ...raw, hashLockHex: hash }) : stripSecretFields({ ...raw, hashLockHex: hash, v: 2, role: 'initiator' });
-      if (local && JSON.stringify(local) === JSON.stringify(next)) continue;
-      entries[hash] = next;
-      imported += 1;
-      continue;
-    }
-    if (typeof raw.swapId !== 'string' || !KNOWN_SWAP_ID_RE.test(raw.swapId)) continue;
-    if (typeof raw.foreignChain !== 'string' || !Object.hasOwn(SWAP_CHAINS, raw.foreignChain)) continue;
-    const local = entries[raw.swapId];
-    if (isV2Parcel(local)) continue;
-    const clean = stripSecretFields(raw);
+    if (!isV2Parcel(raw)) continue;
+    const hash = raw.hashLockHex.toLowerCase();
+    const local = isV2Parcel(entries[hash]) ? entries[hash] : null;
+    const normalizedIncoming = { ...raw, hashLockHex: hash, v: 2, role: 'initiator' };
     const next = local
-      ? mergeLegacyPair(local, clean)
-      : { ...clean, createdAtMs: Number(clean.createdAtMs) || Date.now(), updatedAtMs: Number(clean.updatedAtMs) || Date.now() };
+      ? mergeParcelPair(local, normalizedIncoming)
+      : mergeParcelPair(normalizedIncoming, normalizedIncoming);
     if (local && JSON.stringify(local) === JSON.stringify(next)) continue;
-    entries[raw.swapId] = next;
+    entries[hash] = next;
     imported += 1;
   }
 

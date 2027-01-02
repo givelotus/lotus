@@ -26,8 +26,6 @@ import {
   BROWSER_CONNECT_PROTOCOL,
   CROSS_CHAIN_RPC_METHODS as SDK_CROSS_CHAIN_RPC_METHODS,
   buildBitcoinFamilyHtlcScript,
-  computeSwapDeadlines,
-  isSwapStepOpen,
   getMultiChainAccounts,
   htlcCreateLock,
   htlcPrepareSecret,
@@ -35,13 +33,10 @@ import {
 import {
   SWAP_LEDGER_STORAGE_KEY,
   deriveForeignSwapKey,
-  deriveSwapSecret,
   getSwapRecord,
   mergeSwapRecords,
   listAllSwaps,
   listPendingSwaps,
-  savePendingSwap,
-  updateSwapState,
 } from '../src/cross-chain-swap.js';
 import {
   DEFAULT_FOREIGN_ENDPOINTS,
@@ -157,6 +152,11 @@ const T_B = 1_900_000_000;
 const T_A = 1_900_086_400; // 24h after T_B (well above 4h minimum margin)
 const MTP_SAFE = T_B - 20_000; // well before responderLock (T_B - 8400) and initiatorClaim (T_B - 4200)
 const DUMMY_TXID = '11'.repeat(32);
+/** Test-only deterministic secret/hash pair for pure HTLC crypto & adapter fixtures. */
+function makeTestSecret(seed, label) {
+  const preimage = sha256(new Uint8Array([...seed, ...new TextEncoder().encode(`:${label}`)]));
+  return { preimageHex: bytesToHex(preimage), hashLockHex: bytesToHex(sha256(preimage)) };
+}
 /** The txid that a Bitcoin server answers for a raw transaction. */
 const txidOf = (rawHex) =>
   bytesToHex(Uint8Array.from(transactionId(parseTransaction(hexToBytes(rawHex), BTC_REGTEST).value, BTC_REGTEST).value).reverse());
@@ -263,7 +263,7 @@ test('headless HTLC lock, claim, refund signing and preimage extraction across B
 
   for (const c of cases) {
     const swapId = `swap_sign_${c.chain}`;
-    const secret = deriveSwapSecret(seedAlice, swapId);
+    const secret = makeTestSecret(seedAlice, swapId);
     const alice = deriveForeignSwapKey(seedAlice, c.chain, swapId);
     const bob = deriveForeignSwapKey(seedBob, c.chain, swapId);
 
@@ -410,7 +410,7 @@ test('A3a: coins that a server refuses to list, or lists only in part, come from
 });
 
 test('injectable foreign-chain HTTP adapters cover BTC Esplora, BCH/XEC Chronik, and DOGE Blockbook with tip MTP and confirmations', async () => {
-  const secret = deriveSwapSecret(seedAlice, 'watch_1');
+  const secret = makeTestSecret(seedAlice, 'watch_1');
   const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'watch_1');
   const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', 'watch_1');
   const btcHtlc = deriveHtlcContract({
@@ -753,22 +753,29 @@ test('startOpenerAuthSession & startExtensionApprovalSession advertise and route
 test('StateCiphertext bundle round-trips pending swaps without secrets and preserves backward compatibility', async () => {
   const checkpoint = 'aa'.repeat(32);
   const storageA = memoryStorage();
-  const secret = deriveSwapSecret(seedAlice, 'sync_swap_1');
+  const secret = makeTestSecret(seedAlice, 'sync_swap_1');
 
-  savePendingSwap(
-    {
+  mergeSwapRecords(
+    [{
+      v: 2,
+      role: 'initiator',
       swapId: 'sync_swap_1',
-      foreignChain: 'bitcoin',
-      network: 'mainnet',
-      protocol: 'htlc',
       hashLockHex: secret.hashLockHex,
       preimageHex: secret.preimageHex, // MUST be stripped!
-      htlcAddress: 'bc1qexamplehtlc',
-      locktime: T_B,
+      network: 'mainnet',
+      ownChain: 'bitcoin',
+      theirChain: 'lotus',
+      ownLockAddress: 'bc1qexamplehtlc',
+      ownRefundUnix: T_A,
+      theirRefundUnix: T_B,
+      lockTxid: '12'.repeat(32),
+      lockInputs: [],
+      refundTxs: [],
+      claimTxs: [],
+      createdAtMs: 10_000,
       evmRecipientAddress: '0xabcdefabcdefabcdefabcdefabcdefabcdefabcd',
-      state: 'initiator_locked',
-    },
-    { storage: storageA, now: () => 10_000 },
+    }],
+    { storage: storageA },
   );
 
   assert.ok(!storageA.getItem(SWAP_LEDGER_STORAGE_KEY).includes(secret.preimageHex));
@@ -800,12 +807,11 @@ test('StateCiphertext bundle round-trips pending swaps without secrets and prese
   const restored = listPendingSwaps({ storage: storageB });
   assert.equal(restored.length, 1);
   assert.equal(restored[0].hashLockHex, secret.hashLockHex);
-  assert.equal(restored[0].state, 'initiator_locked');
+  assert.equal(restored[0].ownChain, 'bitcoin');
 
-  updateSwapState('sync_swap_1', 'claimed', { claimTxid: '55'.repeat(32) }, { storage: storageB, now: () => 20_000 });
-  const reapplied = await applyVasePairingBundleData(checkpoint, seedAlice, parsed, storageB);
-  assert.equal(reapplied.pendingSwapsImported ?? 0, 0);
-  assert.equal(listAllSwaps({ storage: storageB })[0].state, 'claimed');
+  mergeSwapRecords([{ ...restored[0], settledAtMs: 20_000 }], { storage: storageB });
+  await applyVasePairingBundleData(checkpoint, seedAlice, parsed, storageB);
+  assert.equal(listAllSwaps({ storage: storageB })[0].settledAtMs, 20_000);
 
   const legacyBytes = buildVaseStateBundleBytes({
     checkpoint,
@@ -820,18 +826,28 @@ test('StateCiphertext bundle round-trips pending swaps without secrets and prese
 
 test('A3b: the copy of the swaps in the account keeps the other side\'s lock, the newest open swaps, and never erases what this browser knows', async () => {
   const checkpoint = 'aa'.repeat(32);
+  const hash0 = 'ab'.repeat(32);
   const counterparty = {
-    chain: 'lotus', hashLockHex: 'ab'.repeat(32), amountAtoms: '1000000', refundTimeUnix: T_A,
+    chain: 'lotus', hashLockHex: hash0, amountAtoms: '1000000', refundTimeUnix: T_B,
     senderPubkeyHex: `02${'11'.repeat(32)}`, recipientPubkeyHex: `02${'22'.repeat(32)}`, txid: '33'.repeat(32), vout: 0,
   };
   const storage = memoryStorage();
-  // Far more than fits, and a page can add "created" ones at will.
-  const swap = (i, state) => ({
-    swapId: `swap_${i}`, role: 'responder', foreignChain: 'bitcoin', state, createdAtMs: i, updatedAtMs: i,
-    counterparty: { ...counterparty, preimageHex: '55'.repeat(32) }, htlcAddress: 'x'.repeat(300),
-  });
-  const ledger = { swap_0: swap(0, 'responder_locked') };
-  for (let i = 1; i < 1_000; i += 1) ledger[`swap_${i}`] = swap(i, i % 2 ? 'claimed' : 'created');
+  const swap = (i, settledAtMs) => {
+    const hash = i === 0 ? hash0 : i.toString(16).padStart(64, '0');
+    return {
+      v: 2, role: 'initiator', swapId: `swap_${i}`, hashLockHex: hash, ownChain: 'bitcoin', theirChain: 'lotus',
+      ownRefundUnix: T_A, theirRefundUnix: T_B, lockTxid: '44'.repeat(32), createdAtMs: i + 1,
+      theirTerms: { ...counterparty, hashLockHex: hash, preimageHex: '55'.repeat(32) },
+      theirLocks: [{ ...counterparty, hashLockHex: hash, preimageHex: '55'.repeat(32) }],
+      ownLockAddress: 'x'.repeat(300),
+      ...(settledAtMs ? { settledAtMs } : {}),
+    };
+  };
+  const ledger = { [hash0]: swap(0, null) };
+  for (let i = 1; i < 1_000; i += 1) {
+    const row = swap(i, i + 10);
+    ledger[row.hashLockHex] = row;
+  }
   storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify(ledger));
 
   const bytes = buildVaseStateBundleBytes({ checkpoint, ...collectLocalWalletState(checkpoint, storage), walletName: '€'.repeat(64) });
@@ -841,25 +857,54 @@ test('A3b: the copy of the swaps in the account keeps the other side\'s lock, th
   assert.equal(parsed.walletName, '€'.repeat(64));
   assert.equal(parsed.pendingSwaps[0].swapId, 'swap_0', 'A3b copy: the swap with locked money comes first');
   assert.equal(parsed.pendingSwaps[1].swapId, 'swap_999', 'A3b copy: the newest swap is missing');
-  assert.ok(parsed.pendingSwaps.length > 200, `${parsed.pendingSwaps.length} swaps`);
-  assert.deepEqual(parsed.pendingSwaps[0].counterparty, counterparty);
+  assert.ok(parsed.pendingSwaps.length > 100, `${parsed.pendingSwaps.length} swaps`);
+  assert.deepEqual(parsed.pendingSwaps[0].theirLocks[0], counterparty);
 
   // An older Vase on another device sends the swap back without the other side's lock.
-  const { counterparty: _dropped, ...older } = parsed.pendingSwaps[0];
-  await applyVasePairingBundleData(checkpoint, seedAlice, { ...parsed, pendingSwaps: [{ ...older, updatedAtMs: 5 }] }, storage);
-  const kept = getSwapRecord('swap_0', { storage });
-  assert.equal(kept.updatedAtMs, 5);
-  assert.equal(kept.counterparty?.txid, counterparty.txid, 'A3b older copy: the terms of the other side\'s lock were erased');
+  const { theirTerms: _t, theirLocks: _l, ...older } = parsed.pendingSwaps[0];
+  await applyVasePairingBundleData(checkpoint, seedAlice, { ...parsed, pendingSwaps: [{ ...older, ownLockSeenAtMs: 5 }] }, storage);
+  const kept = getSwapRecord(hash0, { storage });
+  assert.equal(kept.ownLockSeenAtMs, 5);
+  assert.equal(kept.theirLocks?.[0]?.txid, counterparty.txid, 'A3b older copy: the terms of the other side\'s lock were erased');
 });
 
-test('A3a: a swap with a lock never goes back to "created", whatever clock the copy was made with', () => {
+test('A3a: when two device copies meet, every lock and waiting claim stays and "finished" never wins over an open lock', () => {
   const storage = memoryStorage();
-  savePendingSwap({ swapId: 'locked', role: 'initiator', foreignChain: 'bitcoin', lockTxid: 'cd'.repeat(32), state: 'initiator_locked' }, { storage });
-  const ahead = Date.now() + 86_400_000;
-  mergeSwapRecords([{ swapId: 'locked', foreignChain: 'bitcoin', state: 'created', updatedAtMs: ahead }], { storage });
-  assert.equal(getSwapRecord('locked', { storage }).state, 'initiator_locked', 'A3a clock ahead: Vase forgot the lock');
-  mergeSwapRecords([{ swapId: 'locked', foreignChain: 'bitcoin', state: 'refunded', updatedAtMs: ahead + 1 }], { storage });
-  assert.equal(getSwapRecord('locked', { storage }).state, 'refunded', 'news from another device still counts');
+  const hash = 'ab'.repeat(32);
+  const base = {
+    v: 2, role: 'initiator', swapId: 'two_locks', hashLockHex: hash,
+    ownChain: 'lotus', theirChain: 'bitcoin', ownRefundUnix: T_A, theirRefundUnix: T_B,
+    lockTxid: 'cd'.repeat(32), createdAtMs: 1_000, refundTxs: [],
+  };
+  const lockA = { chain: 'bitcoin', hashLockHex: hash, amountAtoms: '200000', refundTimeUnix: T_B, senderPubkeyHex: `02${'11'.repeat(32)}`, recipientPubkeyHex: `02${'22'.repeat(32)}`, txid: 'aa'.repeat(32), vout: 0 };
+  const lockB = { ...lockA, amountAtoms: '3000', txid: 'bb'.repeat(32) };
+  mergeSwapRecords([{
+    ...base,
+    theirTerms: lockA,
+    theirLockOutpoint: { txid: lockA.txid, vout: 0 },
+    theirLocks: [lockA],
+    claimTxs: [{ txid: '1a'.repeat(32), rawTxHex: '0200', feeAtoms: '300', lockTxid: lockA.txid, lockVout: 0 }],
+    secretShownAtMs: 1_500,
+    secretLeftAtMs: 1_400,
+  }], { storage });
+  // Another device knows only lock B and calls the swap settled/claimDeep without knowing lock A or secretLeftAtMs.
+  mergeSwapRecords([{
+    ...base,
+    theirTerms: lockB,
+    theirLockOutpoint: { txid: lockB.txid, vout: 0 },
+    theirLocks: [{ ...lockB, spentDeepAtMs: 1_900, claimedDeep: true }],
+    claimTxs: [{ txid: '1b'.repeat(32), rawTxHex: '0201', feeAtoms: '300', lockTxid: lockB.txid, lockVout: 0 }],
+    claimDeepAtMs: 1_900,
+    settledAtMs: 2_000,
+    secretShownAtMs: null,
+    secretLeftAtMs: null,
+  }], { storage });
+  const merged = getSwapRecord(hash, { storage });
+  assert.deepEqual(merged.theirLocks.map((l) => l.txid).sort(), [lockA.txid, lockB.txid], 'A3a merge: joining copies forgot one of the locks');
+  assert.equal(merged.secretShownAtMs, 1_500, 'A3a merge: offline copy undid secretShownAtMs');
+  assert.equal(merged.secretLeftAtMs, 1_400, 'A3a merge: offline copy undid secretLeftAtMs');
+  assert.equal(merged.settledAtMs, null, 'A3a merge: "finished" from one copy won over an open lock in the other');
+  assert.equal(merged.claimDeepAtMs, null, 'A3a merge: "claim deep" from one copy won over a waiting claim in the other');
 });
 
 test('A3b: a swap reaches the account although the approval window closes at once', async () => {
@@ -869,7 +914,7 @@ test('A3b: a swap reaches the account although the approval window closes at onc
   const flush = src.indexOf('async function flushAccountStateSync(');
   const code = `${src.slice(from, src.indexOf('\nlet lastCloudReconcileAt', from))}\n${src.slice(flush, src.indexOf('\nconst localPwCurrent', flush))}`;
   let copies = 0;
-  let open = [{ state: 'responder_locked' }];
+  let open = [{ v: 2, hashLockHex: 'aa'.repeat(32), ownChain: 'bitcoin', theirChain: 'lotus' }];
   const env = {
     seed: { value: seedAlice }, unlockedAccountSession: { value: {} }, clearUnlockedAccountSession() {}, inspectMode() {}, walletNameVersion: { value: 0 },
     SWAP_LEDGER_STORAGE_KEY, listPendingSwaps: () => open, swapLedgerVersion: { value: 0 },
@@ -912,7 +957,7 @@ test('A3b: a swap reaches the account although the approval window closes at onc
   main.onStorage({ key: SWAP_LEDGER_STORAGE_KEY });
   await new Promise((r) => setTimeout(r, 1_800));
   assert.equal(copies, 2, 'the open Vase page sends the swap');
-  open = [{ state: 'created' }];
+  open = [];
   main.onStorage({ key: SWAP_LEDGER_STORAGE_KEY });
   await new Promise((r) => setTimeout(r, 1_800));
   assert.equal(copies, 2, 'nothing is locked');
@@ -922,7 +967,8 @@ test('A3b: a swap reaches the account although the approval window closes at onc
 
 test('A3b: Vase shows which wallet to open, next to a failure of its own', async () => {
   const vase = openVasePage({
-    seed: seedAlice, lotusWallet: Promise.resolve({}), listAllSwaps: () => [{ swapId: 'a', state: 'responder_locked', lockTxid: 'cd'.repeat(32), foreignChain: 'bitcoin' }],
+    seed: seedAlice, lotusWallet: Promise.resolve({}),
+    listAllSwaps: () => [{ v: 2, role: 'initiator', swapId: 'a', hashLockHex: 'aa'.repeat(32), lockTxid: 'cd'.repeat(32), ownChain: 'bitcoin', theirChain: 'lotus', ownRefundUnix: T_A, theirRefundUnix: T_B }],
     rpc: { refundExpiredSwaps: async () => ({ refunded: [], errors: [
       { swapId: 'a', chain: 'bitcoin', action: 'claim', message: 'server down' },
       { swapId: 'b', chain: 'bitcoin', action: 'open', message: 'Open your wallet "Savings".' },
@@ -942,7 +988,7 @@ test('WalletAccess wires CrossChainApproval modal', async () => {
   }
 });
 
-test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked swaps, uses configured endpoints, and surfaces errors', async () => {
+test('B3: refundExpiredSwaps auto-refunds expired v2 parcels, uses configured endpoints, surfaces errors, and leaves pre-update records untouched', async () => {
   const rpcMod = await import('../src/cross-chain-rpc.js');
   assert.equal(typeof rpcMod.refundExpiredSwaps, 'function', 'refundExpiredSwaps must be exported');
 
@@ -952,12 +998,11 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
   const broadcasts = new Map();
 
   const initSwapId = 'swap_b3_initiator_only';
-  const respSwapId = 'swap_b3_responder_only';
   const failingSwapId = 'swap_b3_failing_endpoint';
 
   const aliceInitKey = deriveForeignSwapKey(seedAlice, 'bitcoin', initSwapId, 'regtest');
   const bobInitCounterparty = deriveForeignSwapKey(seedBob, 'bitcoin', initSwapId, 'regtest');
-  const initSecret = deriveSwapSecret(seedAlice, initSwapId);
+  const initSecret = makeTestSecret(seedAlice, initSwapId);
   const initHtlc = deriveHtlcContract({
     chain: 'bitcoin',
     network: 'regtest',
@@ -966,22 +1011,20 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     senderPubkeyHex: aliceInitKey.publicKeyHex,
     refundTimeUnix: T_A,
   });
-
-  const aliceRespKey = deriveForeignSwapKey(seedAlice, 'bitcoin', respSwapId, 'regtest');
-  const bobRespCounterparty = deriveForeignSwapKey(seedBob, 'bitcoin', respSwapId, 'regtest');
-  const respSecret = deriveSwapSecret(seedBob, respSwapId);
-  const respHtlc = deriveHtlcContract({
+  const initRefund = buildAndSignHtlcRefundTx({
     chain: 'bitcoin',
     network: 'regtest',
-    hashLockHex: respSecret.hashLockHex,
-    recipientPubkeyHex: bobRespCounterparty.publicKeyHex,
-    senderPubkeyHex: aliceRespKey.publicKeyHex,
-    refundTimeUnix: T_B,
+    utxo: { txid: 'a1'.repeat(32), vout: 0, valueSats: 100_000n },
+    htlcScript: initHtlc.redeemScript,
+    refundTimeUnix: T_A,
+    senderSecretKey: aliceInitKey.secretKey,
+    destinationAddress: aliceInitKey.address,
+    feeSats: 1_000n,
   });
 
   const aliceFailKey = deriveForeignSwapKey(seedAlice, 'bitcoin', failingSwapId, 'regtest');
   const bobFailCounterparty = deriveForeignSwapKey(seedBob, 'bitcoin', failingSwapId, 'regtest');
-  const failSecret = deriveSwapSecret(seedAlice, failingSwapId);
+  const failSecret = makeTestSecret(seedAlice, failingSwapId);
   const failHtlc = deriveHtlcContract({
     chain: 'bitcoin',
     network: 'regtest',
@@ -990,86 +1033,78 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     senderPubkeyHex: aliceFailKey.publicKeyHex,
     refundTimeUnix: T_A,
   });
+  const failRefund = buildAndSignHtlcRefundTx({
+    chain: 'bitcoin',
+    network: 'regtest',
+    utxo: { txid: 'c3'.repeat(32), vout: 0, valueSats: 100_000n },
+    htlcScript: failHtlc.redeemScript,
+    refundTimeUnix: T_A,
+    senderSecretKey: aliceFailKey.secretKey,
+    destinationAddress: aliceFailKey.address,
+    feeSats: 1_000n,
+  });
 
-  // Initiator locked first, counterparty NEVER locked (no responderRefundUnix stored!)
-  savePendingSwap(
-    {
-      swapId: initSwapId,
-      role: 'initiator',
-      foreignChain: 'bitcoin',
-      lockChain: 'bitcoin',
-      initiatorChain: 'bitcoin',
-      responderChain: 'lotus',
-      network: 'regtest',
-      protocol: 'htlc',
-      hashLockHex: initSecret.hashLockHex,
-      amountAtoms: '100000',
-      senderPubkeyHex: aliceInitKey.publicKeyHex,
-      recipientPubkeyHex: bobInitCounterparty.publicKeyHex,
-      htlcAddress: initHtlc.address,
-      redeemScriptHex: initHtlc.redeemScriptHex,
-      locktime: T_A,
-      initiatorRefundUnix: T_A,
-      lockTxid: 'a1'.repeat(32),
-      lockVout: 0,
-      lockId: `${'a1'.repeat(32)}:0`,
-      state: 'initiator_locked',
-    },
-    { storage },
-  );
+  const preUpdateRecord = {
+    swapId: 'swap_b3_pre_update',
+    role: 'responder',
+    foreignChain: 'bitcoin',
+    lockChain: 'bitcoin',
+    network: 'regtest',
+    hashLockHex: 'b2'.repeat(32),
+    lockTxid: 'b2'.repeat(32),
+    lockVout: 0,
+    amountAtoms: '100000',
+    initiatorRefundUnix: T_A,
+    responderRefundUnix: T_B,
+    state: 'responder_locked',
+  };
+  storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ [preUpdateRecord.swapId]: preUpdateRecord }));
 
-  // Responder locked
-  savePendingSwap(
-    {
-      swapId: respSwapId,
-      role: 'responder',
-      foreignChain: 'bitcoin',
-      lockChain: 'bitcoin',
-      initiatorChain: 'lotus',
-      responderChain: 'bitcoin',
-      network: 'regtest',
-      protocol: 'htlc',
-      hashLockHex: respSecret.hashLockHex,
-      amountAtoms: '100000',
-      senderPubkeyHex: aliceRespKey.publicKeyHex,
-      recipientPubkeyHex: bobRespCounterparty.publicKeyHex,
-      htlcAddress: respHtlc.address,
-      redeemScriptHex: respHtlc.redeemScriptHex,
-      locktime: T_B,
-      initiatorRefundUnix: T_A,
-      responderRefundUnix: T_B,
-      lockTxid: 'b2'.repeat(32),
-      lockVout: 0,
-      lockId: `${'b2'.repeat(32)}:0`,
-      state: 'responder_locked',
-    },
-    { storage },
-  );
-
-  // Another expired initiator swap whose Esplora UTXO lookup fails with 503
-  savePendingSwap(
-    {
-      swapId: failingSwapId,
-      role: 'initiator',
-      foreignChain: 'bitcoin',
-      lockChain: 'bitcoin',
-      initiatorChain: 'bitcoin',
-      responderChain: 'lotus',
-      network: 'regtest',
-      protocol: 'htlc',
-      hashLockHex: failSecret.hashLockHex,
-      amountAtoms: '100000',
-      senderPubkeyHex: aliceFailKey.publicKeyHex,
-      recipientPubkeyHex: bobFailCounterparty.publicKeyHex,
-      htlcAddress: failHtlc.address,
-      redeemScriptHex: failHtlc.redeemScriptHex,
-      locktime: T_A,
-      initiatorRefundUnix: T_A,
-      lockTxid: 'c3'.repeat(32),
-      lockVout: 0,
-      lockId: `${'c3'.repeat(32)}:0`,
-      state: 'initiator_locked',
-    },
+  mergeSwapRecords(
+    [
+      {
+        v: 2,
+        role: 'initiator',
+        swapId: initSwapId,
+        hashLockHex: initSecret.hashLockHex,
+        network: 'regtest',
+        createdAtMs: 1_000,
+        ownChain: 'bitcoin',
+        theirChain: 'lotus',
+        ownAmountAtoms: '100000',
+        ownRefundUnix: T_A,
+        ownSenderPubkeyHex: aliceInitKey.publicKeyHex,
+        ownRecipientPubkeyHex: bobInitCounterparty.publicKeyHex,
+        ownLockAddress: initHtlc.address,
+        ownPayoutAddress: aliceInitKey.address,
+        lockTxid: 'a1'.repeat(32),
+        lockVout: 0,
+        lockInputs: [],
+        refundTxs: [{ txid: initRefund.txid, rawTxHex: initRefund.rawTxHex, feeAtoms: '1000', lockTxid: 'a1'.repeat(32) }],
+        claimTxs: [],
+      },
+      {
+        v: 2,
+        role: 'initiator',
+        swapId: failingSwapId,
+        hashLockHex: failSecret.hashLockHex,
+        network: 'regtest',
+        createdAtMs: 2_000,
+        ownChain: 'bitcoin',
+        theirChain: 'lotus',
+        ownAmountAtoms: '100000',
+        ownRefundUnix: T_A,
+        ownSenderPubkeyHex: aliceFailKey.publicKeyHex,
+        ownRecipientPubkeyHex: bobFailCounterparty.publicKeyHex,
+        ownLockAddress: failHtlc.address,
+        ownPayoutAddress: aliceFailKey.address,
+        lockTxid: 'c3'.repeat(32),
+        lockVout: 0,
+        lockInputs: [],
+        refundTxs: [{ txid: failRefund.txid, rawTxHex: failRefund.rawTxHex, feeAtoms: '1000', lockTxid: 'c3'.repeat(32) }],
+        claimTxs: [],
+      },
+    ],
     { storage },
   );
 
@@ -1085,17 +1120,10 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     if (u.endsWith('/blocks')) {
       return new Response(JSON.stringify([{ height: 200, mediantime: T_A + 600, timestamp: T_A + 600 }]), { status: 200 });
     }
-    if (u.endsWith('/fee-estimates')) return new Response(JSON.stringify({ 2: 2 }), { status: 200 });
     if (u.includes(`/address/${initHtlc.address}/utxo`)) {
       const utxos = spentOutpoints.has(`${'a1'.repeat(32)}:0`)
         ? []
         : [{ txid: 'a1'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }];
-      return new Response(JSON.stringify(utxos), { status: 200 });
-    }
-    if (u.includes(`/address/${respHtlc.address}/utxo`)) {
-      const utxos = spentOutpoints.has(`${'b2'.repeat(32)}:0`)
-        ? []
-        : [{ txid: 'b2'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }];
       return new Response(JSON.stringify(utxos), { status: 200 });
     }
     if (u.includes(`/address/${failHtlc.address}/`) || u.includes(`/tx/${'c3'.repeat(32)}`)) {
@@ -1111,16 +1139,6 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
         { status: 200 },
       );
     }
-    if (u.endsWith(`/tx/${'b2'.repeat(32)}`)) {
-      return new Response(
-        JSON.stringify({
-          txid: 'b2'.repeat(32),
-          vout: [{ value: 100_000, scriptpubkey: respHtlc.lockingScriptHex, scriptpubkey_address: respHtlc.address }],
-          status: { confirmed: true, block_height: 190 },
-        }),
-        { status: 200 },
-      );
-    }
     const outspendMatch = /\/tx\/([0-9a-f]{64})\/outspend\/(\d+)$/.exec(u);
     if (outspendMatch) {
       const spendTxid = spentOutpoints.get(`${outspendMatch[1]}:${outspendMatch[2]}`);
@@ -1128,6 +1146,7 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     }
     if (u.endsWith('/tx') && init.method === 'POST') {
       const rawHex = String(init.body);
+      if (rawHex === failRefund.rawTxHex) return new Response('upstream esplora unavailable', { status: 503 });
       const parsed = parseTransaction(hexToBytes(rawHex), BTC_REGTEST);
       assert.equal(parsed.ok, true);
       const txid = txidOf(rawHex);
@@ -1149,13 +1168,9 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
     fetchImpl,
   });
 
-  // Both initiator_locked and responder_locked swaps refunded!
-  assert.equal(result.refunded.length, 2, `Expected 2 refunded swaps, got ${JSON.stringify(result)}`);
-  assert.deepEqual(
-    result.refunded.map((r) => r.swapId).sort(),
-    [initSwapId, respSwapId].sort(),
-  );
-  assert.ok(result.refunded.every((r) => broadcasts.has(r.txid)));
+  assert.equal(result.refunded.length, 1, `Expected 1 refunded v2 parcel, got ${JSON.stringify(result)}`);
+  assert.equal(result.refunded[0].swapId, initSwapId);
+  assert.ok(broadcasts.has(result.refunded[0].txid));
 
   // Configured custom endpoint was used (NOT DEFAULT_FOREIGN_ENDPOINTS)
   assert.ok(requestedUrls.length > 0);
@@ -1165,23 +1180,17 @@ test('B3: refundExpiredSwaps auto-refunds initiator_locked AND responder_locked 
   );
 
   // Failing swap error was surfaced (NEVER swallowed), and failing swap stays pending for retry
-  assert.equal(result.errors.length, 1);
-  assert.equal(result.errors[0].swapId, failingSwapId);
-  assert.equal(result.errors[0].role, 'initiator');
-  assert.match(result.errors[0].message, /503|HTTP/i);
-  assert.equal(getSwapRecord(failingSwapId, { storage }).state, 'initiator_locked');
-  // Both refunds are sent, and stay open swaps until they are in a block.
-  for (const [swapId, state] of [[initSwapId, 'initiator_locked'], [respSwapId, 'responder_locked']]) {
-    const record = getSwapRecord(swapId, { storage });
-    assert.equal(record.state, state);
-    assert.notEqual(swapPair(record), '', 'the next check looks at it again');
-  }
+  assert.ok(result.errors.some((e) => e.swapId === failingSwapId && /503|HTTP/i.test(e.message)));
+  assert.equal(getSwapRecord(failSecret.hashLockHex, { storage }).settledAtMs, null);
+  assert.notEqual(swapPair(getSwapRecord(initSecret.hashLockHex, { storage })), '', 'the next check looks at it again');
+  // Pre-update record was skipped and left stored untouched.
+  assert.deepEqual(JSON.parse(storage.getItem(SWAP_LEDGER_STORAGE_KEY))[preUpdateRecord.swapId], preUpdateRecord);
 });
 
 test('A3b: right after the unlock, on every page and before any server answers, Vase says that a swap is open and checks it', async () => {
-  const swap = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'responder', state: 'counterparty_claimed', lockChain: 'dogecoin', foreignChain: 'dogecoin', counterparty: { chain: 'bitcoin' }, responderRefundUnix: T_B, initiatorRefundUnix: T_A };
+  const swap = { v: 2, role: 'initiator', swapId: 'a', hashLockHex: 'aa'.repeat(32), lockTxid: 'cd'.repeat(32), ownChain: 'dogecoin', theirChain: 'bitcoin', ownRefundUnix: T_A, theirRefundUnix: T_B, secretShownAtMs: 1 };
   const vase = openVasePage({
-    seed: seedAlice, lotusWallet: new Promise(() => {}), listAllSwaps: () => [swap, { ...swap, swapId: 'b', lockChain: 'lotus' }], lockMinutes: 15,
+    seed: seedAlice, lotusWallet: new Promise(() => {}), listAllSwaps: () => [swap, { ...swap, swapId: 'b', hashLockHex: 'bb'.repeat(32), ownChain: 'lotus' }], lockMinutes: 15,
     rpc: { refundExpiredSwaps: async () => ({ refunded: [], errors: [] }) },
   });
   assert.match(vase.notice(), /2 open swaps/, 'A3b after the unlock: Vase says nothing about the open swaps');
@@ -1198,10 +1207,10 @@ test('A3b: right after the unlock, on every page and before any server answers, 
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   try {
     const storage = memoryStorage();
-    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ a: swap }));
+    storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ [swap.hashLockHex]: swap }));
     Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true });
     const { default: OpenSwaps } = await server.ssrLoadModule('/src/OpenSwaps.vue');
-    assert.match(await renderToString(createSSRApp(OpenSwaps, { seed: seedAlice, checkpoint: 'ab' })), /open-swap-notice[^>]*>You have an open swap /);
+    assert.match(await renderToString(createSSRApp(OpenSwaps, { seed: seedAlice, checkpoint: 'ab' })), /open-swap-notice[^>]*>You have an open swap\./);
   } finally {
     if (before) Object.defineProperty(globalThis, 'localStorage', before);
     else delete globalThis.localStorage;
@@ -1225,10 +1234,10 @@ test('A3b: a window that a site opened does not close itself while a claim or re
     new Function(...Object.keys(env), `(${onClose})({});`)(...Object.values(env));
     return closed;
   };
-  const swap = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'initiator_locked', initiatorRefundUnix: 4_000_000_000 };
+  const swap = { v: 2, role: 'initiator', swapId: 'a', hashLockHex: 'aa'.repeat(32), lockTxid: 'cd'.repeat(32), ownChain: 'bitcoin', theirChain: 'lotus', ownRefundUnix: 4_000_000_000, theirRefundUnix: 3_999_900_000 };
   for (const isOpenerFlow of [true, false]) {
-    assert.equal(closes([{ ...swap, pendingClaimTxid: 'ab'.repeat(32) }], isOpenerFlow), false, 'A3b window of a site: it closed itself with our claim not in a block');
-    assert.equal(closes([swap], isOpenerFlow), true, 'nothing is due yet');
+    assert.equal(closes([{ ...swap, secretShownAtMs: 1 }], isOpenerFlow), false, 'A3b window of a site: it closed itself with our claim not in a block');
+    assert.equal(closes([{ ...swap, claimDeepAtMs: 1 }], isOpenerFlow), true, 'nothing is due yet');
     assert.equal(closes([], isOpenerFlow), true);
   }
 });
@@ -1247,156 +1256,6 @@ test('B3: Vite configs share ONE std-sources plugin module (no duplicate virtual
   assert.doesNotMatch(liveViteSrc, /name:\s*'lotus-compiler-std-sources'/);
   assert.doesNotMatch(viteSrc, /htlc\.lotus/);
   assert.doesNotMatch(liveViteSrc, /htlc\.lotus/);
-});
-
-test('B3: responder claim uses stored responder timelock and refuses page-supplied fallback when responder record exists', async () => {
-  const storage = memoryStorage();
-  const origin = 'https://padmaswap.com';
-  const swapId = 'swap_b3_resp_timelock';
-  const secret = deriveSwapSecret(seedAlice, swapId);
-  const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', swapId, 'regtest');
-  const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', swapId, 'regtest');
-  const aliceHtlc = deriveHtlcContract({
-    chain: 'bitcoin',
-    network: 'regtest',
-    hashLockHex: secret.hashLockHex,
-    recipientPubkeyHex: bobBtc.publicKeyHex,
-    senderPubkeyHex: aliceBtc.publicKeyHex,
-    refundTimeUnix: T_A,
-  });
-
-  // Store a responder record with stored responderRefundUnix = T_B
-  savePendingSwap(
-    {
-      swapId,
-      role: 'responder',
-      foreignChain: 'bitcoin',
-      lockChain: 'lotus',
-      initiatorChain: 'bitcoin',
-      responderChain: 'lotus',
-      network: 'regtest',
-      protocol: 'htlc',
-      hashLockHex: secret.hashLockHex,
-      locktime: T_B,
-      initiatorRefundUnix: T_A,
-      responderRefundUnix: T_B,
-      state: 'responder_locked',
-    },
-    { storage },
-  );
-
-  const claimMtp = T_B - 7_200;
-  const fetchImpl = async (url, init = {}) => {
-    const u = String(url);
-    if (u.endsWith('/blocks/tip/height')) return new Response('200', { status: 200 });
-    if (u.endsWith('/blocks/tip/hash')) return new Response('88'.repeat(32), { status: 200 });
-    if (u.includes(`/block/${'88'.repeat(32)}`)) {
-      return new Response(JSON.stringify({ height: 200, mediantime: claimMtp, timestamp: claimMtp }), { status: 200 });
-    }
-    if (u.endsWith('/blocks')) {
-      return new Response(JSON.stringify([{ height: 200, mediantime: claimMtp, timestamp: claimMtp }]), { status: 200 });
-    }
-    if (u.endsWith('/fee-estimates')) return new Response(JSON.stringify({ 2: 2 }), { status: 200 });
-    if (u.includes(`/address/${aliceHtlc.address}/utxo`)) {
-      return new Response(
-        JSON.stringify([{ txid: 'd4'.repeat(32), vout: 0, value: 100_000, status: { confirmed: true, block_height: 190 } }]),
-        { status: 200 },
-      );
-    }
-    if (u.endsWith('/tx') && init.method === 'POST') {
-      const parsed = parseTransaction(hexToBytes(String(init.body)), BTC_REGTEST);
-      assert.equal(parsed.ok, true);
-      return new Response(bytesToHex(sha256(hexToBytes(String(init.body)))), { status: 200 });
-    }
-    return new Response('not found', { status: 404 });
-  };
-
-  // Even if the page passes a bogus responderRefundTimeUnix (T_A - 60, breaking the 4h margin),
-  // Bob's stored responderRefundUnix (T_B) is used, so the claim succeeds!
-  const claimRes = await handleCrossChainRpcRequest(
-    {
-      protocol: BROWSER_CONNECT_PROTOCOL,
-      id: 'req_b3_resp_claim',
-      method: 'lotus_htlcClaim',
-      params: {
-        swapId,
-        chain: 'bitcoin',
-        hashLockHex: secret.hashLockHex,
-        preimageHex: secret.preimageHex,
-        responderRefundTimeUnix: T_A - 60, // forged by page!
-        counterparty: {
-          chain: 'bitcoin',
-          hashLockHex: secret.hashLockHex,
-          amountAtoms: '100000',
-          senderPubkeyHex: aliceBtc.publicKeyHex,
-          recipientPubkeyHex: bobBtc.publicKeyHex,
-          refundTimeUnix: T_A,
-          lockId: `${'d4'.repeat(32)}:0`,
-        },
-        broadcast: true,
-      },
-    },
-    { verifiedOrigin: origin },
-    {
-      getSeed: () => seedBob,
-      network: 'regtest',
-      storage,
-      fetchImpl,
-      approve: async () => ({ approved: true }),
-    },
-  );
-  assert.ok('result' in claimRes, `Responder claim with stored timelock should succeed: ${JSON.stringify(claimRes)}`);
-
-  // If a stored responder record exists WITHOUT a stored timelock, it MUST NOT fall back to page-supplied params.responderRefundTimeUnix
-  const corruptSwapId = 'swap_b3_resp_corrupt';
-  savePendingSwap(
-    {
-      swapId: corruptSwapId,
-      role: 'responder',
-      foreignChain: 'bitcoin',
-      lockChain: 'lotus',
-      initiatorChain: 'bitcoin',
-      responderChain: 'lotus',
-      network: 'regtest',
-      protocol: 'htlc',
-      hashLockHex: secret.hashLockHex,
-      state: 'responder_locked',
-    },
-    { storage },
-  );
-  const corruptRes = await handleCrossChainRpcRequest(
-    {
-      protocol: BROWSER_CONNECT_PROTOCOL,
-      id: 'req_b3_resp_corrupt',
-      method: 'lotus_htlcClaim',
-      params: {
-        swapId: corruptSwapId,
-        chain: 'bitcoin',
-        hashLockHex: secret.hashLockHex,
-        preimageHex: secret.preimageHex,
-        responderRefundTimeUnix: T_B, // page tries to inject timelock for an existing responder record
-        counterparty: {
-          chain: 'bitcoin',
-          hashLockHex: secret.hashLockHex,
-          amountAtoms: '100000',
-          senderPubkeyHex: aliceBtc.publicKeyHex,
-          recipientPubkeyHex: bobBtc.publicKeyHex,
-          refundTimeUnix: T_A,
-          lockId: `${'d4'.repeat(32)}:0`,
-        },
-        broadcast: false,
-      },
-    },
-    { verifiedOrigin: origin },
-    {
-      getSeed: () => seedBob,
-      network: 'regtest',
-      storage,
-      fetchImpl,
-      approve: async () => ({ approved: true }),
-    },
-  );
-  assert.ok('error' in corruptRes, 'Must refuse page-supplied responderRefundTimeUnix when stored responder record lacks timelock');
 });
 
 test('extension background SUPPORTED_METHODS & validateBrowserConnectRequest accept all cross-chain methods and reject invalid params/unknown methods', () => {
@@ -1617,7 +1476,7 @@ test('A3a unit: Lotus HTLC inspection & spend watcher use direct outpoint lookup
   const lockTxid = 'cd'.repeat(32);
   const spendTxid = 'ef'.repeat(32);
   const dustSpendTxid = '12'.repeat(32);
-  const secret = deriveSwapSecret(seedAlice, 'swap_a3a_unit_pagination');
+  const secret = makeTestSecret(seedAlice, 'swap_a3a_unit_pagination');
   const ZERO_TOKEN = '00'.repeat(32);
   const mkRec = (txid, outIdx, value, extra = {}) => ({
     txid,
@@ -1789,7 +1648,7 @@ test('A3a unit: Lotus HTLC inspection & spend watcher use direct outpoint lookup
 });
 
 test('A3a unit: foreign-chain direct txid:vout lookup works past capped /utxo and rejects wrong locking script; lock funding picks largest UTXOs ahead of dust', async () => {
-  const secret = deriveSwapSecret(seedAlice, 'swap_a3a_btc_direct');
+  const secret = makeTestSecret(seedAlice, 'swap_a3a_btc_direct');
   const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'swap_a3a_btc_direct', 'regtest');
   const bobBtc = deriveForeignSwapKey(seedBob, 'bitcoin', 'swap_a3a_btc_direct', 'regtest');
   const htlc = deriveHtlcContract({
@@ -1874,12 +1733,18 @@ test('A3a unit: foreign-chain direct txid:vout lookup works past capped /utxo an
   assert.equal(parsed.value.inputs.length, 1, 'selected single large UTXO instead of 60 dust inputs');
 });
 
-test('A3b unit: a swap from before the update is checked in every state that has a lock', () => {
+test('A3b unit: pre-update swaps are not checked, and v2 parcels include every lock chain in swapPair', () => {
   for (const state of ['initiator_locked', 'responder_locked', 'counterparty_claimed', 'claimed', 'refunded']) {
-    const swap = { swapId: 'a', state, lockChain: 'dogecoin', counterparty: { chain: 'bitcoin' }, lockTxid: 'cd'.repeat(32) };
-    assert.equal(swapPair(swap), 'bitcoin|dogecoin', state);
-    assert.equal(swapPair({ ...swap, legacySettledDeep: true }), '', `${state}: finished`);
+    const old = { swapId: 'a', state, lockChain: 'dogecoin', counterparty: { chain: 'bitcoin' }, lockTxid: 'cd'.repeat(32) };
+    assert.equal(swapPair(old), '', `${state}: pre-update record is not checked`);
   }
+  const v2 = {
+    v: 2, role: 'initiator', swapId: 'b', hashLockHex: 'aa'.repeat(32),
+    ownChain: 'dogecoin', theirChain: 'bitcoin', lockTxid: 'cd'.repeat(32),
+    theirLocks: [{ chain: 'bitcoin', txid: '11'.repeat(32), vout: 0 }, { chain: 'lotus', txid: '22'.repeat(32), vout: 0 }],
+  };
+  assert.equal(swapPair(v2), 'bitcoin|dogecoin|lotus', 'swapPair includes every counterparty lock chain');
+  assert.equal(swapPair({ ...v2, settledAtMs: 5 }), '', 'settled v2 parcel is not checked');
 });
 
 test('A3a/A3b unit: watchLotusHtlcSpend and foreign watchHtlcSpend reject spoofed outpoints and report spendTxRead=false on 503', async () => {
@@ -1889,7 +1754,7 @@ test('A3a/A3b unit: watchLotusHtlcSpend and foreign watchHtlcSpend reject spoofe
   const otherTxid = '22'.repeat(32);
   const dustTxid = '33'.repeat(32);
   const spendTxid = '44'.repeat(32);
-  const secret = deriveSwapSecret(seedAlice, 'swap_unit_spoof_and_503');
+  const secret = makeTestSecret(seedAlice, 'swap_unit_spoof_and_503');
   const ZERO_TOKEN = '00'.repeat(32);
 
   const mkRec = (txid, outIdx, value, branchRoot, extra = {}) => ({
@@ -2068,7 +1933,7 @@ test('A3a/A3b unit: watchLotusHtlcSpend and foreign watchHtlcSpend reject spoofe
 });
 
 test('A3a: a lock under another txid is found on every page of the address history, on every kind of server', async () => {
-  const secret = deriveSwapSecret(seedAlice, 'swap-a3a-history');
+  const secret = makeTestSecret(seedAlice, 'swap-a3a-history');
   const [recipient, sender] = [seedBob, seedAlice].map((seed) => deriveForeignSwapKey(seed, 'bitcoin', 'default-account', 'mainnet').publicKeyHex);
   const lockTxid = '7a'.repeat(32);
   const savedTxid = '7b'.repeat(32);
@@ -2160,7 +2025,7 @@ test('A3a: 50 payments that wait never hide the mined transactions of an address
 });
 
 test('A3a: a Lotus lock under another txid than the saved one is found by its root and amount', async () => {
-  const secret = deriveSwapSecret(seedAlice, 'swap-a3a-lotus-txid');
+  const secret = makeTestSecret(seedAlice, 'swap-a3a-lotus-txid');
   const root = 'ab'.repeat(32);
   const lockTxid = '8a'.repeat(32);
   const savedTxid = '8b'.repeat(32);
@@ -2193,7 +2058,7 @@ test('A3a: a Lotus lock under another txid than the saved one is found by its ro
 test('A3b: a refund of the other side with the secret in it is a refund on every kind of server', async () => {
   const lockTxid = '3a'.repeat(32);
   const spendTxid = '4b'.repeat(32);
-  const secret = deriveSwapSecret(seedAlice, 'swap_refund_with_secret');
+  const secret = makeTestSecret(seedAlice, 'swap_refund_with_secret');
   const lockTimeHex = Buffer.from(Uint32Array.of(T_B).buffer).toString('hex'); // little-endian, at the end of the transaction
   for (const [chain, adapter] of [['bitcoin', 'esplora'], ['ecash', 'chronik'], ['dogecoin', 'blockbook']]) {
     const { address, lockingScriptHex } = deriveHtlcContract({
@@ -2224,57 +2089,29 @@ test('A3b: a refund of the other side with the secret in it is a refund on every
   }
 });
 
-test('A3b: who started a swap is told to claim on the site, because Vase does not do it', async () => {
-  const { openSwapNotice } = await import('../src/open-swaps.js');
-  const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
+test('A3b: swaps from an older version of Vase show one plain line, never look finished, and never ask to finish automatically', async () => {
+  const { openSwapNotice, swapNeedsVaseNow } = await import('../src/open-swaps.js');
   const early = { now: () => (T_B - 3600) * 1000 };
-  const started = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'initiator_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A };
-  // The user who started the swap has to claim on the site; Vase cannot know the lock of the other side.
-  const untilTb = openSwapNotice([started], early);
-  assert.ok(untilTb.includes(`claim them on the site where you started the swap, before ${at(T_B)} UTC`) && !/finish(es|ing) (it|the swap)/.test(untilTb), `A3b who started it is told that Vase does it: ${untilTb}`);
-  assert.doesNotMatch(openSwapNotice([started], { now: () => (T_B + 60) * 1000 }), /on the site/);
-});
-
-test('A3b: until the time that Vase names, it takes the claim of who started the swap', async () => {
-  const { openSwapNotice } = await import('../src/open-swaps.js');
-  for (const responderChain of ['bitcoin', 'dogecoin', 'lotus']) {
-    const initiatorChain = responderChain === 'lotus' ? 'bitcoin' : 'lotus';
-    const swap = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'initiator_locked', lockChain: initiatorChain, initiatorChain, responderChain, initiatorRefundUnix: T_A, responderRefundUnix: T_B };
-    const notice = openSwapNotice([swap], { now: () => (T_B - 86_400) * 1000 });
-    const named = Date.parse(`${/started the swap, before (.*?) UTC/.exec(notice)[1].replace(' ', 'T')}Z`) / 1000;
-    const { initiatorClaim } = computeSwapDeadlines({ initiatorChain, responderChain, initiatorRefundTimeUnix: T_A, responderRefundTimeUnix: T_B });
-    // The clock of a chain is never ahead of the clock on the wall.
-    assert.ok(isSwapStepOpen(initiatorClaim, named - 1), `A3b ${responderChain}: Vase says to claim before ${named} and refuses it from ${initiatorClaim.closesAt} on`);
-    assert.ok(initiatorClaim.closesAt - named < 60);
+  for (const old of [
+    { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'initiator_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A },
+    { swapId: 'b', lockTxid: 'cd'.repeat(32), role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A },
+    { swapId: 'c', lockTxid: 'cd'.repeat(32), role: 'responder', state: 'claimed', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A },
+    { swapId: 'd', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'refunded', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A },
+    { swapId: 'legacy.28:1', foreignChain: 'bitcoin', htlcAddress: 'bc1qold', locktime: 250 },
+  ]) {
+    const line = openSwapNotice([old], early);
+    assert.match(line, /started in an older version of Vase/i, `expected one plain line for ${old.swapId}, got: ${line}`);
+    assert.match(line, /does not finish|recover your coins by hand/i, line);
+    assert.doesNotMatch(line, /finishing it automatically|Keep it open|finished/i, line);
+    assert.equal(swapNeedsVaseNow([old], early), false);
   }
-});
-
-test('A3b: when the site did not say until when, Vase names no time to claim before', async () => {
-  const { openSwapNotice } = await import('../src/open-swaps.js');
-  const early = { now: () => (T_B - 86_400) * 1000 };
-  const silent = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'initiator_locked', lockChain: 'lotus', initiatorChain: 'lotus', responderChain: 'bitcoin', initiatorRefundUnix: T_A };
-  const known = { ...silent, swapId: 'b', responderRefundUnix: T_B };
-  // Our own refund time (T_A) is after the time from which the other side can take their coins back.
-  for (const swaps of [[silent], [known, silent], [{ ...silent, initiatorChain: undefined, responderChain: undefined }]]) {
-    const notice = openSwapNotice(swaps, early);
-    assert.ok(/claim them on the site .* as soon as you can: the site did not tell Vase until when/.test(notice) && !/, before \d/.test(notice), `A3b no time from the site: ${notice}`);
-  }
-  assert.match(openSwapNotice([known], early), /claim them on the site where you started the swap, before \d/);
-});
-
-test('A3b: who answered a swap is told to keep Vase open while the claim or the refund is still to come, whatever a server says', async () => {
-  const { openSwapNotice } = await import('../src/open-swaps.js');
-  const early = { now: () => (T_B - 3600) * 1000 };
-  // A server of our own lock that is behind: the lock looks unspent, but Vase saw the secret.
-  const seen = {
-    swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A,
-    publicPreimageHex: 'ab'.repeat(32), counterparty: { chain: 'lotus', refundTimeUnix: T_A },
-  };
-  assert.match(openSwapNotice([seen], early), /Keep it open until/, 'A3b secret seen: Vase has to claim now, and says that later is early enough');
-  // Their refund is in a block, and our own lock is still there: the coins of the user wait for our refund.
-  const back = { ...seen, counterpartyRefundTxid: 'cd'.repeat(32) };
-  assert.match(openSwapNotice([back], early), /Open and unlock Vase after/, 'A3b our lock is still there: the refund of the user needs Vase, and Vase says nothing');
-  assert.equal(openSwapNotice([{ ...back, legacySettledDeep: true }], early), '', 'both are gone: nothing is left to do');
+  const two = openSwapNotice([
+    { swapId: 'a', lockTxid: 'cd'.repeat(32), state: 'initiator_locked' },
+    { swapId: 'b', lockTxid: 'ef'.repeat(32), state: 'responder_locked' },
+  ], early);
+  assert.match(two, /2 swaps started in an older version of Vase/i);
+  assert.equal(openSwapNotice([{ swapId: 'empty', state: 'created' }], early), '', 'empty pre-lock created entry shows nothing');
+  assert.equal(openSwapNotice([{ swapId: 'bad', state: 'failed' }], early), '', 'failed entry shows nothing');
 });
 
 test('A3b: a clock that is put back never stops the reading of the account copy, nor the session of the extension', () => {
@@ -2289,35 +2126,41 @@ test('A3b: a clock that is put back never stops the reading of the account copy,
   assert.equal(touches(true, 4 * DAY_MS, 5 * DAY_MS, 1_000), true, 'A3b clock put back a day: the session of the extension ends');
 });
 
-test('A3b: with several open swaps Vase names a time that is right for all of them', async () => {
+test('A3b: with several open swaps Vase names the earliest deadline and keeps Vase open when a claim waits', async () => {
   const { openSwapNotice } = await import('../src/open-swaps.js');
   const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
   const HOUR = 3600;
-  const swap = (from, to, more) => ({ swapId: `${from}`, lockTxid: 'cd'.repeat(32), role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: from, initiatorRefundUnix: to, ...more });
-  const long = swap(T_B, T_B + 96 * HOUR);
-  const short = swap(T_B + 6 * HOUR, T_B + 12 * HOUR);
-  const early = { now: () => (T_B - HOUR) * 1000 };
+  const parcel = (id, tB, tA, more = {}) => ({
+    v: 2, role: 'initiator', swapId: id, hashLockHex: id.padStart(64, 'a'),
+    ownChain: 'lotus', theirChain: 'bitcoin', lockTxid: 'cd'.repeat(32),
+    ownRefundUnix: tA, theirRefundUnix: tB, theirTerms: { chain: 'bitcoin', amountAtoms: '200000', refundTimeUnix: tB },
+    ...more,
+  });
+  const long = parcel('1', T_B + 12 * HOUR, T_A + 12 * HOUR);
+  const short = parcel('2', T_B, T_A);
+  const early = { now: () => (T_B - 12 * HOUR) * 1000 };
   for (const swaps of [[long, short], [short, long]]) {
-    assert.ok(openSwapNotice(swaps, early).includes(`between ${at(T_B)} UTC and ${at(T_B + 12 * HOUR)} UTC`), `A3b several swaps: ${openSwapNotice(swaps, early)}`);
-    assert.ok(openSwapNotice(swaps, { ...early, locked: true }).includes(`After ${at(T_B + 12 * HOUR)} UTC the other side`));
+    const notice = openSwapNotice(swaps, early);
+    assert.ok(notice.includes('2 open swaps') && notice.includes(`before ${at(T_B - 6 * HOUR)} UTC`), `A3b several swaps: ${notice}`);
   }
-  // One is due now, and the time of the other one ends first.
-  assert.ok(openSwapNotice([long, short], { now: () => (T_B + HOUR) * 1000 }).includes(`After ${at(T_B + 12 * HOUR)} UTC the other side`));
-  // A swap of the user's own start has no such end; one whose end is over says nothing about the others.
-  const own = swap(0, 0, { role: 'initiator', state: 'initiator_locked', initiatorRefundUnix: T_B - 2 * HOUR, responderRefundUnix: T_B - 24 * HOUR });
-  const over = swap(T_B - 48 * HOUR, T_B - 24 * HOUR);
-  for (const swaps of [[own, short], [over, short]]) assert.ok(openSwapNotice(swaps, early).includes(`After ${at(T_B + 12 * HOUR)} UTC the other side`), openSwapNotice(swaps, early));
-  assert.ok(openSwapNotice([over], early).includes(`After ${at(T_B - 24 * HOUR)} UTC the other side`));
+  const claiming = parcel('3', T_B, T_A, { secretShownAtMs: 1 });
+  const both = openSwapNotice([long, claiming], early);
+  assert.ok(/2 open swaps/.test(both) && /Vase is finishing it automatically\. Keep it open until/.test(both), both);
 });
 
 test('A3b: Vase says that our coins are still locked when the other side took theirs back', async () => {
   const { openSwapNotice } = await import('../src/open-swaps.js');
   const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
   const early = { now: () => (T_B - 3600) * 1000 };
-  const started = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'initiator', state: 'initiator_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A };
-  // The other side took their coins back: ours still wait for the refund.
-  assert.match(openSwapNotice([{ ...started, counterpartyRefundTxid: 'ab'.repeat(32), pendingClaimTxid: 'cd'.repeat(32), counterparty: { chain: 'bitcoin', refundTimeUnix: T_B } }], early),
-    new RegExp(`Open and unlock Vase after ${at(T_A)} UTC`), 'A3b refunded by them: nothing says that our coins are still locked');
+  const swap = {
+    v: 2, role: 'initiator', swapId: 'a', hashLockHex: 'aa'.repeat(32),
+    ownChain: 'lotus', theirChain: 'bitcoin', lockTxid: 'cd'.repeat(32), ownLockSeenAtMs: 1,
+    ownRefundUnix: T_A, theirRefundUnix: T_B, secretShownAtMs: 1,
+    theirLocks: [{ chain: 'bitcoin', txid: '11'.repeat(32), vout: 0, spentDeepAtMs: 100, claimedDeep: false }],
+  };
+  // The other side took their coins back deeply: ours still wait for our refund.
+  assert.match(openSwapNotice([swap], early),
+    new RegExp(`Open Vase after ${at(T_A)} UTC`), 'A3b refunded by them: nothing says that our coins are still locked');
 });
 
 test('A3b: the lock screen says that an open swap needs Vase', async () => {
@@ -2325,20 +2168,14 @@ test('A3b: the lock screen says that an open swap needs Vase', async () => {
   const access = readFileSync(new URL('../src/WalletAccess.vue', import.meta.url), 'utf8');
   const prompt = /const openSwapPrompt = computed\((.*)\);\n/.exec(access)?.[1];
   assert.ok(prompt && /v-if="\(mode === 'unlock' \|\| mode === 'account-unlock'\) && openSwapPrompt"/.test(access), 'A3b lock screen: nothing says that a swap is open');
-  const swap = { swapId: 'a', lockTxid: 'cd'.repeat(32), role: 'responder', state: 'responder_locked', lockChain: 'bitcoin', responderRefundUnix: T_B, initiatorRefundUnix: T_A };
+  const swap = {
+    v: 2, role: 'initiator', swapId: 'a', hashLockHex: 'aa'.repeat(32), lockTxid: 'cd'.repeat(32),
+    ownChain: 'lotus', theirChain: 'bitcoin', ownRefundUnix: T_A, theirRefundUnix: T_B, theirTerms: { chain: 'bitcoin' },
+  };
   const lockScreen = (swaps, seed) => new Function('swapLedgerVersion', 'seed', 'openSwapNotice', 'listAllSwaps', `return (${prompt})();`)({ value: 0 }, { value: seed }, openSwapNotice, () => swaps);
-  assert.match(lockScreen([{ ...swap, state: 'counterparty_claimed' }]), /open swap.*Unlock Vase now/);
-  assert.equal(lockScreen([{ ...swap, state: 'counterparty_claimed' }], seedAlice), '');
-  assert.equal(lockScreen([{ ...swap, legacySettledDeep: true }, { ...swap, state: 'created' }]), '');
-
-  const at = (unix) => new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ');
-  const early = { now: () => (T_B - 3600) * 1000 };
-  assert.ok(openSwapNotice([swap], early).includes(`between ${at(T_B)} UTC and ${at(T_A)} UTC`), openSwapNotice([swap], early));
-  assert.match(openSwapNotice([{ ...swap, role: 'initiator', state: 'initiator_locked' }], early), new RegExp(`after ${at(T_A)} UTC, and keep it open`));
-  // The swap that needs Vase now comes before one that can wait.
-  const claim = { ...swap, role: 'initiator', state: 'initiator_locked', pendingClaimTxid: 'ab'.repeat(32), counterparty: { chain: 'lotus', refundTimeUnix: T_B } };
-  const both = openSwapNotice([swap, claim], early);
-  assert.ok(/2 open swaps/.test(both) && /Keep it open until/.test(both) && both.includes(`After ${at(T_B)} UTC the other side`), both);
+  assert.match(lockScreen([{ ...swap, secretShownAtMs: 1 }]), /open swap.*Unlock Vase now/);
+  assert.equal(lockScreen([{ ...swap, secretShownAtMs: 1 }], seedAlice), '');
+  assert.equal(lockScreen([{ ...swap, settledAtMs: 1 }]), '');
 });
 
 test('A3b: the approval of a lock says what can go wrong with it', async () => {

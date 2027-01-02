@@ -84,30 +84,6 @@ function saveAsTheirLock({ swap, lock, two, secret }, coin, facts = {}) {
   assert.equal(record(swap, two).claimTxs.length, 2);
 }
 
-/** A swap from before the update that Alice answered with XPI. Mallory has them, and Vase has to claim the BTC. */
-async function oldSwap(swapId, { isNamed = false, theirAmount = SAME, beforeLock } = {}) {
-  const storage = memoryStorage();
-  const { hashLockHex: hash, preimageHex } = w.M.S.deriveSwapSecret(w.mallory.seed, swapId);
-  const tXpi = w.clock + 24 * 3600, tB = w.clock + 48 * 3600;
-  const own = w.htlc({ chain: 'lotus', hash, refundTimeUnix: tXpi, sender: w.alice, recipient: w.mallory });
-  await w.alice.wallet.sync();
-  const { txid } = await w.alice.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 5_000_000n, root: own.root }], broadcast: true });
-  await w.mineLotus(6);
-  const swap = { hash, tB, theirChain: 'bitcoin', theirAmount };
-  await beforeLock?.(swap);
-  const lock = await w.malloryLocks(swap);
-  w.M.S.savePendingSwap({
-    swapId, role: 'responder', foreignChain: 'bitcoin', lockChain: 'lotus', hashLockHex: hash, senderPubkeyHex: w.alice.pub('lotus'), recipientPubkeyHex: w.mallory.pub('lotus'),
-    lotusHtlcRoot: own.root, lockTxid: txid, lockVout: 0, lockId: `${txid}:0`, amountAtoms: '5000000', initiatorRefundUnix: tB, responderRefundUnix: tXpi, state: 'responder_locked',
-    counterparty: {
-      chain: 'bitcoin', hashLockHex: hash, amountAtoms: theirAmount, senderPubkeyHex: w.mallory.pub('bitcoin'), recipientPubkeyHex: w.alice.pub('bitcoin'), refundTimeUnix: tB,
-      ...(isNamed ? { txid: lock.txid, vout: lock.vout } : {}),
-    },
-  }, { storage });
-  await w.malloryTakesXpi({ hash, tA: tXpi, lockId: `${txid}:0`, amount: '5000000' }, preimageHex);
-  return { swap, lock, storage };
-}
-
 /** Blocks ask for more than the lowest fee, `storage` is open all the time, and after their refund time Mallory takes the BTC back. */
 async function assertNoTheft(swap, lock, storage, { rest, beforeCheck, beforeRefund } = {}) {
   for (let i = 0; i < 4; i += 1) {
@@ -158,55 +134,6 @@ check('L2 A3b: a claim of a wrong coin that an earlier Vase saved does not end t
   const { swap, lock, two } = claimed;
   saveAsTheirLock(claimed, { txid: 'fa'.repeat(32), vout: 0 });
   await assertNoTheft(swap, lock, two, { rest: { fetchImpl: lyingServer(lock) } });
-});
-
-check('L2 A3b: 600 dust coins hide no lock of a swap answered before the update', async (t) => {
-  const { swap, lock, storage } = await oldSwap('coins-old-dust');
-  const two = memoryStorage(storage.dump());
-  await w.check(storage);
-  await w.payMany('bitcoin', lock.contract, Array(600).fill('600'));
-  limitServers(t);
-  await assertNoTheft(swap, lock, two);
-});
-
-check('L2 A3b: one lying server cannot replace the lock that a swap from before the update names', async () => {
-  const { swap, lock, storage } = await oldSwap('coins-old-denied', { isNamed: true });
-  const rest = { fetchImpl: lyingServer(lock, lock.txid) };
-  await w.check(storage, rest);
-  assert.ok((await pool()).length > 0, 'THEFT: Vase claims only the coin that the lying server made up, and never the real lock');
-  await assertNoTheft(swap, lock, storage, { rest });
-});
-
-for (const [name, amountOf, hide] of [
-  ['a coin of the same amount without a block', () => '300000', (own) => w.payMany('bitcoin', own, ['300000'])],
-  ['a mining reward', nextReward, ({ address }) => rewardTo(address)],
-]) check(`L2 A3b: ${name} does not hide who took the lock of a swap that names no lock`, async () => {
-  const storage = memoryStorage();
-  const swapId = `coins-old-unnamed-${name.length}`;
-  const amount = await amountOf();
-  const { hashLockHex: hash, preimageHex } = w.M.S.deriveSwapSecret(w.mallory.seed, swapId);
-  const tOwn = w.clock + 24 * 3600, tB = w.clock + 48 * 3600;
-  const own = w.htlc({ chain: 'bitcoin', hash, refundTimeUnix: tOwn, sender: w.alice, recipient: w.mallory });
-  const txid = await w.payMany('bitcoin', own, [amount]);
-  await f.mine(6);
-  const swap = { hash, tB, theirChain: 'dogecoin', theirAmount: '5000000000' };
-  await w.malloryLocks(swap);
-  w.M.S.savePendingSwap({
-    swapId, role: 'responder', foreignChain: 'bitcoin', lockChain: 'bitcoin', hashLockHex: hash, senderPubkeyHex: w.alice.pub('bitcoin'), recipientPubkeyHex: w.mallory.pub('bitcoin'),
-    htlcAddress: own.address, redeemScriptHex: own.redeemScriptHex, amountAtoms: amount, initiatorRefundUnix: tB, responderRefundUnix: tOwn, state: 'responder_locked',
-    counterparty: { chain: 'dogecoin', hashLockHex: hash, amountAtoms: swap.theirAmount, senderPubkeyHex: w.mallory.pub('dogecoin'), recipientPubkeyHex: w.alice.pub('dogecoin'), refundTimeUnix: tB },
-  }, { storage });
-  const { vout } = await f.node.rpc('getrawtransaction', [txid, true]);
-  const taken = w.M.U.buildAndSignHtlcClaimTx({
-    chain: 'bitcoin', network: 'regtest', utxo: { txid, vout: vout.find((out) => out.scriptPubKey.hex === own.lockingScriptHex).n, valueSats: BigInt(amount) }, htlcScript: own.redeemScript, preimageHex,
-    recipientSecretKey: w.mallory.keys.bitcoin.secretKey, destinationAddress: w.mallory.keys.bitcoin.address, feeSats: 20_000n,
-  });
-  await f.node.rpc('sendrawtransaction', [taken.rawTxHex]);
-  await f.mine(1);
-  await hide(own);
-  assert.equal((await w.check(storage)).claimed.length, 1, 'the other side has the BTC and the secret is in a block, but Vase looks at a coin that is not the lock and does not claim the DOGE');
-  await f.mine(1);
-  await w.foreign.dogecoin.mine(1);
 });
 
 check('L2 A3b: a second device finds a Dogecoin lock with 60 payments of dust in its block', async () => {
@@ -267,11 +194,6 @@ for (const [name, hide] of Object.entries({
     assert.equal(record(claimed.swap, claimed.two).theirLockOutpoint.txid, claimed.lock.txid);
   });
 }
-
-check('L2 A3a: a mining reward hides no lock of a swap answered before the update', async () => {
-  const { swap, lock, storage } = await oldSwap('coins-old-reward', { theirAmount: await nextReward(), beforeLock: (old) => rewardTo(lockAddress(old)) });
-  await assertNoTheft(swap, lock, storage);
-});
 
 check('L2 A3a: a mining reward that the site names hides no XPI lock from the second device', async () => {
   const mineTo = async (root) => {

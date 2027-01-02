@@ -375,44 +375,7 @@ export function htlcOfScript({ chain, network = 'mainnet', redeemScript }) {
   };
 }
 
-function encodeScriptNumMinimal(n) {
-  if (!Number.isSafeInteger(n) || n < 0 || n > 0xffffffff) throw new RangeError(`Invalid CLTV locktime: ${n}`);
-  if (n === 0) return Uint8Array.of(0x00);
-  if (n >= 1 && n <= 16) return Uint8Array.of(0x50 + n);
-  const bytes = [];
-  let v = n;
-  while (v > 0) {
-    bytes.push(v & 0xff);
-    v = Math.floor(v / 256);
-  }
-  if (bytes[bytes.length - 1] & 0x80) bytes.push(0x00);
-  return Uint8Array.of(bytes.length, ...bytes);
-}
-
-/**
- * The lock script of Vase until 2.8: the one of the SDK without `OP_SIZE <32> OP_EQUALVERIFY` after its first
- * byte, and optionally a block-height CLTV (< 500_000_000). Only for a claim or refund of pre-update records.
- */
-const withoutSecretSize = (script) => Uint8Array.of(script[0], ...script.slice(5));
-
-function buildEarlierHtlcScript({ hashLockHex, recipientPubkeyHex, senderPubkeyHex, locktime }) {
-  const hash = hexToBytes(hashLockHex.toLowerCase());
-  const rec = hexToBytes(recipientPubkeyHex.toLowerCase());
-  const snd = hexToBytes(senderPubkeyHex.toLowerCase());
-  if (hash.byteLength !== 32 || rec.byteLength !== 33 || snd.byteLength !== 33) {
-    throw new TypeError('Invalid HTLC hash or compressed pubkeys.');
-  }
-  const ltPush = encodeScriptNumMinimal(locktime);
-  return concatBytes(
-    Uint8Array.of(0x63, 0xa8, 0x20), hash,
-    Uint8Array.of(0x88, 0x21), rec,
-    Uint8Array.of(0xac, 0x67), ltPush,
-    Uint8Array.of(0xb1, 0x75, 0x21), snd,
-    Uint8Array.of(0xac, 0x68),
-  );
-}
-
-/** The lock of these terms, with the script of `@givelotus/browser-connect`. `isEarlierScript`: see `withoutSecretSize`. */
+/** The lock of these terms, with the script of `@givelotus/browser-connect`. */
 export function deriveHtlcContract({
   chain,
   network = 'mainnet',
@@ -421,21 +384,14 @@ export function deriveHtlcContract({
   senderPubkeyHex,
   refundTimeUnix,
   locktime,
-  isEarlierScript = false,
 }) {
   const effectiveRefundTime = refundTimeUnix ?? locktime;
-  const redeemScript =
-    isEarlierScript && Number.isSafeInteger(effectiveRefundTime) && effectiveRefundTime > 0 && effectiveRefundTime < 500_000_000
-      ? buildEarlierHtlcScript({ hashLockHex, recipientPubkeyHex, senderPubkeyHex, locktime: effectiveRefundTime })
-      : (() => {
-          const script = buildBitcoinFamilyHtlcScript({
-            hashLockHex,
-            recipientPubkeyHex,
-            senderPubkeyHex,
-            refundTimeUnix: effectiveRefundTime,
-          });
-          return isEarlierScript ? withoutSecretSize(script) : script;
-        })();
+  const redeemScript = buildBitcoinFamilyHtlcScript({
+    hashLockHex,
+    recipientPubkeyHex,
+    senderPubkeyHex,
+    refundTimeUnix: effectiveRefundTime,
+  });
   return {
     ...htlcOfScript({ chain, network, redeemScript }),
     hashLockHex: hashLockHex.toLowerCase(),

@@ -25,9 +25,7 @@ import { openVasePage } from './open-swaps-page.mjs';
 import {
   SWAP_LEDGER_STORAGE_KEY,
   deriveForeignSwapKey,
-  deriveSwapSecret,
   listAllSwaps,
-  savePendingSwap,
 } from '../src/cross-chain-swap.js';
 import {
   DEFAULT_FOREIGN_ENDPOINTS,
@@ -741,7 +739,7 @@ test('L2 Owner Decision 3: >= 2 independent public servers per chain, quorum wai
   assert.match(page.problem(), /Waiting for independent bitcoincash servers/i);
 });
 
-test('L2 two devices, old page compatibility, and pre-update legacy responder/Vase-2.8 recovery', async () => {
+test('L2 two devices, old page compatibility, and pre-update swaps left stored untouched', async () => {
   const storage1 = memoryStorage();
   const storage2 = memoryStorage();
   const aliceBtc = deriveForeignSwapKey(seedAlice, 'bitcoin', 'default-account', 'regtest');
@@ -847,45 +845,20 @@ test('L2 two devices, old page compatibility, and pre-update legacy responder/Va
   });
   assert.equal(dev2Refund.refunded.length, 1, 'Device 2 refunds using synced pre-signed refund ladder');
 
-  // 2. Pre-update legacy records (Vase <= 2.8 block-height + earlier script + `.` swapId, AND old responder record)!
+  // 2. Owner's decision (2027-01-02): pre-update swaps from older Vase (<= 2.8 and 2.8.11 responder)
+  // are left stored untouched, NOT finished/claimed/refunded/synced, refused by RPC, and shown with one plain line!
   const legacyStorage = memoryStorage();
-  const legSecret = deriveSwapSecret(seedBob, 'legacy.swap:28');
-  const legHtlc = deriveHtlcContract({
-    chain: 'bitcoin',
-    network: 'regtest',
-    hashLockHex: legSecret.hashLockHex,
-    recipientPubkeyHex: bobBtc.publicKeyHex,
-    senderPubkeyHex: aliceBtc.publicKeyHex,
-    refundTimeUnix: 250, // Vase <= 2.8 block-height CLTV!
-    isEarlierScript: true,
-  });
-  btc.addUtxo(legHtlc.address, { txid: '77'.repeat(32), vout: 0, valueSats: '150000', confirmed: true, confirmations: 20 });
-  // Save Vase <= 2.8 record WITHOUT keys, WITHOUT lockTxid, WITH block-height locktime & `.`/`:` swapId!
-  savePendingSwap(
-    {
+  const preUpdateRecords = {
+    'legacy.swap:28': {
       swapId: 'legacy.swap:28',
       foreignChain: 'bitcoin',
-      hashLockHex: legSecret.hashLockHex,
-      htlcAddress: legHtlc.address,
-      redeemScriptHex: legHtlc.redeemScriptHex,
+      hashLockHex: '77'.repeat(32),
+      htlcAddress: 'bcrt1qexamplelegacy28',
+      redeemScriptHex: '630068',
       locktime: 250,
       state: 'initiator_locked',
     },
-    { storage: legacyStorage },
-  );
-
-  // Also save a pre-update RESPONDER record (role: 'responder', responder_locked) that expired after TB!
-  const respHtlc = deriveHtlcContract({
-    chain: 'bitcoincash',
-    network: 'regtest',
-    hashLockHex: '88'.repeat(32),
-    recipientPubkeyHex: bobBch.publicKeyHex,
-    senderPubkeyHex: aliceBch.publicKeyHex,
-    refundTimeUnix: T_NOW - 600,
-  });
-  bch.addUtxo(respHtlc.address, { txid: '89'.repeat(32), vout: 0, valueSats: '250000', confirmed: true, confirmations: 20 });
-  savePendingSwap(
-    {
+    legacy_responder_1: {
       swapId: 'legacy_responder_1',
       role: 'responder',
       foreignChain: 'bitcoincash',
@@ -893,8 +866,8 @@ test('L2 two devices, old page compatibility, and pre-update legacy responder/Va
       hashLockHex: '88'.repeat(32),
       senderPubkeyHex: aliceBch.publicKeyHex,
       recipientPubkeyHex: bobBch.publicKeyHex,
-      htlcAddress: respHtlc.address,
-      redeemScriptHex: respHtlc.redeemScriptHex,
+      htlcAddress: 'bchreg:pexamplelegacyresp',
+      redeemScriptHex: '630068',
       lockTxid: '89'.repeat(32),
       lockVout: 0,
       amountAtoms: '250000',
@@ -902,13 +875,42 @@ test('L2 two devices, old page compatibility, and pre-update legacy responder/Va
       responderRefundUnix: T_NOW - 600,
       state: 'responder_locked',
     },
-    { storage: legacyStorage },
-  );
+  };
+  const rawLegacyJson = JSON.stringify(preUpdateRecords);
+  legacyStorage.setItem(SWAP_LEDGER_STORAGE_KEY, rawLegacyJson);
 
   const legSync = await refundExpiredSwaps({
     seed: seedAlice, storage: legacyStorage, network: 'regtest', endpoints, createClient, now: () => (T_A + 60) * 1000,
   });
-  assert.equal(legSync.refunded.length, 2, `both Vase <= 2.8 and legacy responder records must refund: ${JSON.stringify(legSync)}`);
+  assert.equal(legSync.refunded.length, 0, 'pre-update swaps must NOT be auto-refunded');
+  assert.equal(legSync.claimed.length, 0, 'pre-update swaps must NOT be auto-claimed');
+  assert.equal(legacyStorage.getItem(SWAP_LEDGER_STORAGE_KEY), rawLegacyJson, 'pre-update records stay stored untouched');
+  assert.deepEqual(collectLocalWalletState(checkpoint, legacyStorage).pendingSwaps, [], 'pre-update records are not synced to another device');
+
+  const preUpdateLine = openSwapNotice(listAllSwaps({ storage: legacyStorage }), { now: () => T_NOW * 1000, storage: legacyStorage });
+  assert.match(preUpdateLine, /started in an older version of Vase/i, 'shows the one plain line for pre-update records');
+  assert.match(preUpdateLine, /does not finish|recover your coins by hand/i);
+  assert.doesNotMatch(preUpdateLine, /finishing it automatically|finished/i);
+
+  const legOpts = { ...oldOpts, storage: legacyStorage };
+  const legClaim = await handleCrossChainRpcRequest(
+    { id: 'leg-c', method: 'lotus_htlcClaim', params: { swapId: 'legacy_responder_1', chain: 'bitcoincash', hashLockHex: '88'.repeat(32) } },
+    { verifiedOrigin: ORIGIN },
+    legOpts,
+  );
+  assert.ok(legClaim.error && /older version of Vase/i.test(legClaim.error.message), `pre-update claim refused cleanly: ${JSON.stringify(legClaim)}`);
+  const legRefund = await handleCrossChainRpcRequest(
+    { id: 'leg-r', method: 'lotus_htlcRefund', params: { swapId: 'legacy.swap:28', chain: 'bitcoin', hashLockHex: '77'.repeat(32) } },
+    { verifiedOrigin: ORIGIN },
+    legOpts,
+  );
+  assert.ok(legRefund.error && /older version of Vase/i.test(legRefund.error.message), `pre-update refund refused cleanly: ${JSON.stringify(legRefund)}`);
+  const legStatus = await handleCrossChainRpcRequest(
+    { id: 'leg-s', method: 'lotus_htlcGetStatus', params: { swapId: 'legacy_responder_1', chain: 'bitcoincash', hashLockHex: '88'.repeat(32) } },
+    { verifiedOrigin: ORIGIN },
+    legOpts,
+  );
+  assert.ok(legStatus.error && /older version of Vase/i.test(legStatus.error.message), `pre-update status refused cleanly: ${JSON.stringify(legStatus)}`);
 });
 
 test('L2 approval & notice UI: shows normal gets, least gets, open-before deadline, and close-too-long plain English wording', async () => {

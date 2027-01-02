@@ -1269,7 +1269,7 @@ async function sendPendingAccountState() {
 // A swap that another window of this browser locked, or whose copy never left it, is not in the
 // account yet. Without it no other device can claim.
 function sendOpenSwaps() {
-  if (listPendingSwaps().some((swap) => swap.state !== 'created')) scheduleAccountStateSync();
+  if (listPendingSwaps().length > 0) scheduleAccountStateSync();
 }
 function onLedgerChanged(event) {
   if (event.key !== SWAP_LEDGER_STORAGE_KEY) return;

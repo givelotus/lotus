@@ -7,12 +7,12 @@ import {
   SWAP_LEDGER_STORAGE_KEY,
   assertSafeSwapTimelocks,
   deriveForeignSwapKey,
-  deriveSwapSecret,
+  listAllSwaps,
   listPendingSwaps,
+  mergeSwapRecords,
   removePendingSwap,
-  savePendingSwap,
-  updateSwapState,
 } from '../src/cross-chain-swap.js';
+import { saveParcel } from '../src/swap-parcel.js';
 import { WALLET_STATE_DIRTY_EVENT } from '../src/state-sync-bus.js';
 import { createSessionAllowanceStore, evaluateContractCallScope } from '../src/session-allowance.js';
 
@@ -28,12 +28,7 @@ function memoryStorage() {
 const seed = Uint8Array.from({ length: 32 }, (_, i) => i + 1);
 const CHAINS = ['lotus', 'bitcoincash', 'bitcoin', 'ecash', 'dogecoin'];
 
-test('swap secrets and foreign keys are deterministic and domain separated', () => {
-  const a = deriveSwapSecret(seed, 'swap-1');
-  assert.deepEqual(a, deriveSwapSecret(seed, 'swap-1'));
-  assert.notEqual(a.preimageHex, deriveSwapSecret(seed, 'swap-2').preimageHex);
-  assert.match(a.hashLockHex, /^[0-9a-f]{64}$/);
-
+test('foreign swap keys are deterministic and domain separated', () => {
   const pubs = new Set();
   for (const chain of CHAINS) {
     const k = deriveForeignSwapKey(seed, chain, 'swap-1');
@@ -48,30 +43,43 @@ test('swap secrets and foreign keys are deterministic and domain separated', () 
   assert.throws(() => deriveForeignSwapKey(new Uint8Array(31), 'bitcoin', 'x'));
 });
 
-test('swap state is recoverable from the seed after wiping storage', () => {
+test('v2 swap parcels hold no secrets and foreign keys are recoverable from the seed', () => {
   const storage = memoryStorage();
-  const secret = deriveSwapSecret(seed, 'swap-r');
+  const hashLockHex = '11'.repeat(32);
+  const preimageHex = '22'.repeat(32);
   const key = deriveForeignSwapKey(seed, 'bitcoincash', 'swap-r');
-  savePendingSwap({ swapId: 'swap-r', foreignChain: 'bitcoincash', hashLockHex: secret.hashLockHex }, { storage });
+  saveParcel({
+    v: 2,
+    role: 'initiator',
+    swapId: 'swap-r',
+    hashLockHex,
+    preimageHex,
+    ownChain: 'lotus',
+    theirChain: 'bitcoincash',
+    lockTxid: 'aa'.repeat(32),
+    lockInputs: [{ txid: 'bb'.repeat(32), vout: 0, valueAtoms: '1000000' }],
+    refundTxs: [{ txid: 'cc'.repeat(32), rawTxHex: '0200', feeAtoms: '1000' }],
+    claimTxs: [],
+  }, { storage });
   assert.equal(listPendingSwaps({ storage }).length, 1);
-  assert.ok(!storage.getItem(SWAP_LEDGER_STORAGE_KEY).includes(secret.preimageHex), 'ledger holds no secrets');
+  assert.ok(!storage.getItem(SWAP_LEDGER_STORAGE_KEY).includes(preimageHex), 'ledger holds no secrets');
 
   const wiped = memoryStorage();
   assert.equal(listPendingSwaps({ storage: wiped }).length, 0);
-  assert.deepEqual(deriveSwapSecret(seed, 'swap-r'), secret);
   assert.equal(deriveForeignSwapKey(seed, 'bitcoincash', 'swap-r').publicKeyHex, key.publicKeyHex);
 });
 
-test('A3b: a claim or refund that belongs to no lock of the user never takes the place of a swap that has one', () => {
+test('pre-update swap records stay stored untouched and are ignored by pending list, merge, and remove', () => {
   const storage = memoryStorage();
-  const swap = { swapId: 'swap-l', foreignChain: 'bitcoin', state: 'responder_locked', lockTxid: 'ab'.repeat(32) };
-  savePendingSwap(swap, { storage });
-  for (const state of ['claimed', 'refunded']) {
-    assert.equal(savePendingSwap({ swapId: 'swap-l', foreignChain: 'bitcoin', state }, { storage }).state, 'responder_locked');
-    assert.deepEqual(listPendingSwaps({ storage }).map((row) => [row.state, row.lockTxid]), [['responder_locked', swap.lockTxid]]);
-  }
-  savePendingSwap({ ...swap, lockTxid: 'cd'.repeat(32) }, { storage });
-  assert.equal(listPendingSwaps({ storage })[0].lockTxid, 'cd'.repeat(32));
+  const preUpdate = { swapId: 'old-swap', foreignChain: 'bitcoin', state: 'responder_locked', lockTxid: 'ab'.repeat(32) };
+  storage.setItem(SWAP_LEDGER_STORAGE_KEY, JSON.stringify({ 'old-swap': preUpdate }));
+  assert.deepEqual(listPendingSwaps({ storage }), []);
+  assert.equal(listAllSwaps({ storage }).length, 1);
+  assert.equal(removePendingSwap('old-swap', { storage }), false);
+  assert.deepEqual(JSON.parse(storage.getItem(SWAP_LEDGER_STORAGE_KEY))['old-swap'], preUpdate);
+  const merged = mergeSwapRecords([{ ...preUpdate, state: 'claimed' }], { storage });
+  assert.equal(merged, 0);
+  assert.deepEqual(JSON.parse(storage.getItem(SWAP_LEDGER_STORAGE_KEY))['old-swap'], preUpdate);
 });
 
 test('timelock guard requires Unix timestamps and a 4h margin via SDK', () => {
@@ -79,10 +87,6 @@ test('timelock guard requires Unix timestamps and a 4h margin via SDK', () => {
   assert.equal(assertSafeSwapTimelocks(base + 14_400, base), true);
   assert.throws(() => assertSafeSwapTimelocks(base + 14_399, base), /UNSAFE_TIMELOCK|Unsafe swap timelock/i);
   assert.throws(() => assertSafeSwapTimelocks(499_999_999 + 14_400, 499_999_999), /Unix timestamp/i);
-  assert.throws(() => savePendingSwap(
-    { swapId: 's', foreignChain: 'bitcoin', initiatorRefundUnix: base, responderRefundUnix: base },
-    { storage: memoryStorage() },
-  ), /Unsafe swap timelock/i);
 });
 
 test('ledger mutations trigger the cloud-sync dirty bus', () => {
@@ -91,11 +95,23 @@ test('ledger mutations trigger the cloud-sync dirty bus', () => {
   const prev = globalThis.window;
   globalThis.window = { dispatchEvent: (e) => { if (e.type === WALLET_STATE_DIRTY_EVENT) dirty += 1; return true; } };
   try {
-    savePendingSwap({ swapId: 'd1', foreignChain: 'dogecoin' }, { storage });
+    const hash = 'dd'.repeat(32);
+    saveParcel({
+      v: 2,
+      role: 'initiator',
+      swapId: 'd1',
+      hashLockHex: hash,
+      ownChain: 'lotus',
+      theirChain: 'dogecoin',
+      lockTxid: 'ee'.repeat(32),
+      lockInputs: [],
+      refundTxs: [],
+      claimTxs: [],
+    }, { storage });
     assert.equal(dirty, 1);
-    assert.equal(updateSwapState('d1', 'initiator_locked', { txid: 'ab' }, { storage }).state, 'initiator_locked');
+    mergeSwapRecords([{ v: 2, role: 'initiator', swapId: 'd1', hashLockHex: hash, ownChain: 'lotus', theirChain: 'dogecoin', secretShownAtMs: 1234 }], { storage });
     assert.equal(dirty, 2);
-    assert.equal(removePendingSwap('d1', { storage }), true);
+    assert.equal(removePendingSwap(hash, { storage }), true);
     assert.equal(dirty, 3);
     assert.equal(listPendingSwaps({ storage }).length, 0);
   } finally {

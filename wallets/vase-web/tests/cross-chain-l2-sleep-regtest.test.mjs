@@ -62,20 +62,6 @@ async function newSwap(storage, terms) {
   const swap = await w.aliceLocks({ storage, terms });
   return { swap, lock: await w.malloryLocks(swap) };
 }
-async function oldSwap(storage, swapId) {
-  const secret = w.M.S.deriveSwapSecret(w.alice.seed, swapId);
-  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
-  const swap = { swapId, hash: secret.hashLockHex, tA, tB, chain: 'lotus', theirChain: 'bitcoin', amount: '5000000', theirAmount: '200000' };
-  const own = w.htlc({ chain: 'lotus', hash: swap.hash, refundTimeUnix: tA, sender: w.alice, recipient: w.mallory });
-  const sent = await w.alice.wallet.sendOutputs({ outputs: [{ kind: 'spendable', value: 5_000_000n, root: own.root }], broadcast: true });
-  await w.mineLotus(6);
-  swap.lockId = `${sent.txid}:0`;
-  w.M.S.savePendingSwap({
-    swapId, role: 'initiator', foreignChain: 'lotus', lockChain: 'lotus', hashLockHex: swap.hash, senderPubkeyHex: w.alice.pub('lotus'), recipientPubkeyHex: w.mallory.pub('lotus'),
-    lotusHtlcRoot: own.root, lockTxid: sent.txid, lockVout: 0, lockId: swap.lockId, amountAtoms: swap.amount, initiatorRefundUnix: tA, responderRefundUnix: tB, state: 'locked',
-  }, { storage });
-  return { swap, lock: await w.malloryLocks(swap) };
-}
 async function serversAreBusy(run, storage) {
   setBroadcast(503);
   await run(storage);
@@ -87,8 +73,6 @@ for (const [name, start, runOf, isTriedBefore] of [
   ['the site asks for the claim', newSwap, theSite, false],
   ['an old page asks for the claim, after the approval', (storage) => newSwap(storage, { counterpartySenderPubkeyHex: undefined }), theSite, false],
   ['a claim that busy servers did not take is sent again', newSwap, openVase, true],
-  ['the site claims a swap of before the update', (storage) => oldSwap(storage, 'sleep-1'), theSite, false],
-  ['a claim of a swap of before the update is sent again', (storage) => oldSwap(storage, 'sleep-2'), openVase, true],
 ]) {
   check(`L2 A3b: no secret is shown after a sleep while ${name}`, async () => {
     const storage = memoryStorage();
@@ -162,40 +146,6 @@ check('L2 A3b: no secret is shown after a sleep while Vase looks at a lock on Lo
   await w.check(storage, { lotusChronik: chronik(async () => { if ((count += 1) === last) await w.at(swap.tB + 7200); }, (send) => { shownAt = w.clock; return send(); }) });
   assert.ok(count >= last, 'the computer slept');
   assert.equal(shownAt, null, 'THEFT: Vase showed the secret two hours after the other side could take its XPI back');
-});
-
-check('L2 A3b: a claim of a swap of before the update that never left the computer shows no secret shortly before their refund time', async () => {
-  const storage = memoryStorage();
-  const { swap, lock } = await oldSwap(storage, 'sleep-3');
-  const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
-  try {
-    await theSite(swap)(storage, { fetchImpl: async (url, init) => { if (init?.method === 'POST') throw new TypeError('Failed to fetch'); return fetch(url, init); } });
-  } finally { Object.defineProperty(globalThis, 'navigator', real); }
-  await w.at(swap.tB - 1800);
-  await w.check(storage);
-  if (await w.secretInMempool('bitcoin', swap.hash)) await w.at(swap.tB + 7200, { empty: true });
-  await noTheft(swap, lock);
-});
-
-check('L2 A3b: a claim of a swap of before the update that no server took is not sent after their refund time when the site asks again', async () => {
-  const storage = memoryStorage();
-  const { swap, lock } = await oldSwap(storage, 'sleep-4');
-  await serversAreBusy(theSite(swap), storage);
-  await w.at(swap.tB + 7200);
-  const { error } = await theSite(swap)(storage);
-  await noTheft(swap, lock);
-  assert.match(error.message, /Too close/);
-});
-
-check('L2 A3b: a claim of a swap of before the update that a server can have is sent again when the site asks an hour before their refund time', async () => {
-  const storage = memoryStorage();
-  const { swap } = await oldSwap(storage, 'sleep-5');
-  await serversAreBusy(theSite(swap), storage);
-  await w.at(swap.tB - 3600);
-  const { result, error } = await theSite(swap)(storage);
-  assert.ok(result?.broadcasted, error?.message);
-  await f.mine(1);
 });
 
 check('L2 A3a: the site takes the coins back also when a reorg gave the lock its first id again', async () => {

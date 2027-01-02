@@ -795,27 +795,39 @@ test('WalletStateBundle round-trips encrypted walletName extension field and loc
 test('A3a: the copy of the wallet always has a claimed swap whose own lock nobody took', () => {
   const checkpoint = 'ab'.repeat(32);
   const txNotes = Array.from({ length: 1_000 }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 }));
-  const swap = { swapId: 'swap_1', foreignChain: 'bitcoin', state: 'claimed', ownLockLeft: true, createdAtMs: 1, lockTxid: 'cd'.repeat(32) };
+  const swap = {
+    v: 2, role: 'initiator', swapId: 'swap_1', hashLockHex: '11'.repeat(32),
+    ownChain: 'bitcoin', theirChain: 'lotus', createdAtMs: 1, lockTxid: 'cd'.repeat(32), claimDeepAtMs: 5,
+  };
   const copy = parseVaseStateBundleBytes(buildVaseStateBundleBytes({ checkpoint, pendingSwaps: [swap], txNotes }), checkpoint);
   assert.deepEqual(copy.pendingSwaps, [swap], 'A3a copy: another device of the user does not know the lock, and cannot take the coins back');
 });
 
-test('A3b: the copy of the wallet always has a claimed swap with another lock of the other side', () => {
+test('A3b: the copy of the wallet always has an open swap with two locks of the other side, and drops pre-update records', () => {
   const checkpoint = 'ab'.repeat(32);
   const txNotes = Array.from({ length: 1_000 }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 }));
-  const lock = (txid) => ({ chain: 'bitcoin', txid: txid.repeat(32), vout: 0, amountAtoms: '200000' });
-  const swap = { swapId: 'swap_1', foreignChain: 'bitcoin', state: 'claimed', createdAtMs: 1, lockTxid: 'cd'.repeat(32), counterparty: lock('01'), moreLocks: { second: lock('02') } };
+  const lock = (txid) => ({ chain: 'bitcoin', hashLockHex: '22'.repeat(32), txid: txid.repeat(32), vout: 0, amountAtoms: '200000' });
+  const swap = {
+    v: 2, role: 'initiator', swapId: 'swap_1', hashLockHex: '22'.repeat(32),
+    ownChain: 'lotus', theirChain: 'bitcoin', createdAtMs: 1, lockTxid: 'cd'.repeat(32),
+    theirLocks: [lock('01'), lock('02')],
+  };
   const copyOf = (record) => parseVaseStateBundleBytes(buildVaseStateBundleBytes({ checkpoint, pendingSwaps: [record], txNotes }), checkpoint).pendingSwaps;
   assert.deepEqual(copyOf(swap), [swap], 'A3b copy: another device of the user does not know the lock, and cannot claim it');
-  const { moreLocks: _more, ...paid } = { ...swap, claimDeepAtMs: 5 };
+  const paid = { ...swap, theirLocks: [lock('01')], claimDeepAtMs: 5 };
   assert.deepEqual(copyOf(paid), [paid], 'A3a copy: nobody took the own lock yet, and another device cannot take it back');
-  assert.deepEqual(copyOf({ ...swap, legacySettledDeep: true }), [], 'a finished swap does not take the place of a note');
+  assert.deepEqual(copyOf({ ...swap, settledAtMs: 10 }), [], 'a finished swap does not take the place of a note');
+  const preUpdate = { swapId: 'old_swap', foreignChain: 'bitcoin', state: 'responder_locked', createdAtMs: 1, lockTxid: 'cd'.repeat(32) };
+  assert.deepEqual(copyOf(preUpdate), [], 'pre-update swaps from older Vase are not synced to another device');
 });
 
 test('the copy of the wallet always has the swaps with locked money, and then the newest notes', () => {
   const checkpoint = 'ab'.repeat(32);
-  const coins = (n) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${i.toString(16).padStart(64, '0')}:0`, '5000']));
-  const swap = (i, n) => ({ swapId: `swap_${i}`, foreignChain: 'bitcoin', state: 'responder_locked', createdAtMs: i, lockInputs: coins(n) });
+  const coins = (n) => Array.from({ length: n }, (_, i) => ({ txid: i.toString(16).padStart(64, '0'), vout: 0, valueAtoms: '5000' }));
+  const swap = (i, n, extra = {}) => ({
+    v: 2, role: 'initiator', swapId: `swap_${i}`, hashLockHex: (i + 1).toString(16).padStart(64, '0'),
+    ownChain: 'bitcoin', theirChain: 'lotus', createdAtMs: i, lockTxid: 'cd'.repeat(32), lockInputs: coins(n), ...extra,
+  });
   const note = (i) => ({ txid: i.toString(16).padStart(64, '0'), note: 'n'.repeat(240), tags: ['shop'], updatedAtUnixMs: i + 1 });
   const copyOf = (pendingSwaps, notes) => parseVaseStateBundleBytes(
     buildVaseStateBundleBytes({ checkpoint, pendingSwaps, txNotes: Array.from({ length: notes }, (_, i) => note(i)) }), checkpoint);
@@ -824,7 +836,7 @@ test('the copy of the wallet always has the swaps with locked money, and then th
   for (const notes of [700, 760, 786, 800, 1_000]) {
     const copy = copyOf([swap(1, 1), swap(2, 300)], notes);
     assert.deepEqual(ids(copy), ['swap_1', 'swap_2'], `${notes} notes: a swap with locked money is missing in the copy`);
-    assert.equal(Object.keys(copy.pendingSwaps.find((row) => row.swapId === 'swap_2').lockInputs).length, 300);
+    assert.equal(copy.pendingSwaps.find((row) => row.swapId === 'swap_2').lockInputs.length, 300);
     assert.ok(copy.txNotes.length > 600, `${copy.txNotes.length} notes are in the copy`);
     assert.ok(copy.txNotes.some((row) => row.txid === note(notes - 1).txid), 'the newest note is in the copy');
   }
@@ -833,6 +845,6 @@ test('the copy of the wallet always has the swaps with locked money, and then th
   assert.equal(many.pendingSwaps.length, 20, 'every swap with locked money is in the copy');
   assert.equal(many.txNotes.length, 100);
   // A long finished swap never takes the place of a shorter one.
-  const done = copyOf([{ ...swap(3, 4_000), state: 'claimed' }, { ...swap(1, 1), state: 'claimed' }], 0);
+  const done = copyOf([swap(3, 4_000, { settledAtMs: 5 }), swap(1, 1, { settledAtMs: 5 })], 0);
   assert.deepEqual(ids(done), ['swap_1']);
 });
