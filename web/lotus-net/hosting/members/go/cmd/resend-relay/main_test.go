@@ -131,10 +131,10 @@ func TestScopedEmailChangeRelay(t *testing.T) {
 }
 
 func TestUpdateMailNeedsOurUnsubscribeLink(t *testing.T) {
-	const sender = `"Lotus" <accounts@lotus.net>`
+	const sender = `"Lotus" <updates@lotus.net>`
 	const link = "https://citizens.lotus.net/api/v1/updates/unsubscribe/e169aa45-1ecf-4183-9955-b1499d5701d3"
 	calls := 0
-	server := relay{token: "internal", key: "provider", sender: sender, origin: "https://lotus.net",
+	server := relay{token: "internal", key: "provider", sender: `"Lotus" <accounts@lotus.net>`, updatesSender: sender, origin: "https://lotus.net",
 		client: &http.Client{Transport: transport(func(*http.Request) (*http.Response, error) {
 			calls++
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":"ok"}`))}, nil
@@ -158,7 +158,7 @@ func TestUpdateMailNeedsOurUnsubscribeLink(t *testing.T) {
 			m.HTML, m.Text, m.Headers.Unsubscribe = other, other, "<"+other+">"
 		}, 400},
 		{"two recipients", func(m *message) { m.To = append(m.To, "b@lotus.net") }, 400},
-		{"another sender", func(m *message) { m.From = "x@lotus.net" }, 400},
+		{"another sender", func(m *message) { m.From = `"Lotus" <accounts@lotus.net>` }, 400},
 		{"no subject", func(m *message) { m.Subject = " " }, 400},
 	} {
 		mail := message{From: sender, To: []string{"a@lotus.net"}, Subject: "News", HTML: link, Text: link,

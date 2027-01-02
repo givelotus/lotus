@@ -214,6 +214,40 @@ func TestUpdatePostsPostgreSQL(t *testing.T) {
 	}
 }
 
+// Without a postal address the page says so and nobody can be sent anything,
+// while writing and a test to oneself work.
+func TestSendingWaitsForPostalAddressPostgreSQL(t *testing.T) {
+	f := newUpdatesFixture(t)
+	reader := f.reader("ann")
+	id := f.ask(200, "PUT", "", f.post)["id"]
+	if missing := f.ask(200, "GET", "", nil)["postalAddressMissing"]; missing != false {
+		t.Error("with an address:", missing)
+	}
+	from, err := f.mail.from("updates@example.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mux = http.NewServeMux()
+	f.service.registerUpdates(f.mux, updatesMailer{mail: from})
+	if missing := f.ask(200, "GET", "", nil)["postalAddressMissing"]; missing != true {
+		t.Error("without an address:", missing)
+	}
+	if code := f.ask(409, "POST", "/send", map[string]any{"id": id})["code"]; code != "postal_address_missing" {
+		t.Error("send:", code)
+	}
+	f.ask(200, "POST", "/test", f.post)
+	f.work()
+	if f.state(reader) != "none" || len(f.sent) != 1 || f.sent[0].From != `"Lotus" <updates@example.test>` {
+		t.Errorf("%s %+v", f.state(reader), f.sent)
+	}
+	if same, err := f.mail.from(""); err != nil || same.sender != f.mail.sender {
+		t.Error("no sender of its own must mean the account mail's:", err)
+	}
+	if _, err := f.mail.from("Lotus <updates@example.test>"); err == nil {
+		t.Error("a sender that is no bare address was accepted")
+	}
+}
+
 func TestCampaignPostgreSQL(t *testing.T) {
 	f := newUpdatesFixture(t)
 	ann, ben, cat, dan := f.reader("ann"), f.reader("ben"), f.reader("cat"), f.reader("dan")

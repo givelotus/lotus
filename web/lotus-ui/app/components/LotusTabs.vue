@@ -14,12 +14,15 @@ const props = withDefaults(
     defaultValue?: string;
     orientation?: "horizontal" | "vertical";
     ariaLabel?: string;
+    /** Keep hidden tabs in the page, so that what was typed in them stays. */
+    keepMounted?: boolean;
   }>(),
   {
     modelValue: undefined,
     defaultValue: undefined,
     orientation: "horizontal",
     ariaLabel: undefined,
+    keepMounted: false,
   },
 );
 
@@ -35,6 +38,7 @@ const fallbackDefault = props.defaultValue ?? props.items[0]?.value;
     :model-value="modelValue"
     :default-value="modelValue === undefined ? fallbackDefault : undefined"
     :orientation="orientation"
+    :unmount-on-hide="!keepMounted"
     class="lotus-tabs"
     :class="`lotus-tabs--${orientation}`"
     @update:model-value="(val) => emit('update:modelValue', String(val))"

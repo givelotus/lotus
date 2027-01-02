@@ -5,4 +5,5 @@ const cell = (value) => {
   return `"${(/^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`
 }
 
-export const toCsv = rows => rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'
+// The mark at the start tells Excel that the file is UTF-8.
+export const toCsv = rows => '\uFEFF' + rows.map(row => row.map(cell).join(',')).join('\r\n') + '\r\n'

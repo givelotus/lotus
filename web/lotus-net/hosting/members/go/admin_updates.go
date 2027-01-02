@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"net/http"
@@ -30,7 +31,7 @@ func (s *signup) registerUpdates(mux *http.ServeMux, mailer updatesMailer) {
 	mux.HandleFunc("GET /api/v1/updates", s.protect("GET", s.publicUpdates))
 	mux.HandleFunc("GET "+unsubscribePath+"{token}", s.unsubscribe)
 	mux.HandleFunc("POST "+unsubscribePath+"{token}", s.unsubscribe)
-	mux.HandleFunc("GET /api/v1/admin/posts", s.protectAdmin("GET", s.adminPosts))
+	mux.HandleFunc("GET /api/v1/admin/posts", s.protectAdmin("GET", mailer.list(s)))
 	mux.HandleFunc("PUT /api/v1/admin/posts", s.protectAdmin("PUT", s.adminSavePost))
 	mux.HandleFunc("DELETE /api/v1/admin/posts", s.protectAdmin("DELETE", s.adminDeletePost))
 	mux.HandleFunc("POST /api/v1/admin/posts/preview", s.protectAdmin("POST", mailer.preview(s)))
@@ -45,17 +46,27 @@ type adminPost struct {
 	Deliveries map[string]int `json:"deliveries"`
 }
 
-func (s *signup) adminPosts(w http.ResponseWriter, r *http.Request, _ adminSession) {
-	posts, err := s.readPosts(r.Context(), `ORDER BY posted_on DESC, created_at DESC`)
+func (m updatesMailer) list(s *signup) adminHandler {
+	return func(w http.ResponseWriter, r *http.Request, _ adminSession) {
+		posts, err := s.adminPosts(r.Context())
+		if err != nil {
+			sessionUnavailable(w)
+			return
+		}
+		authJSON(w, http.StatusOK, map[string]any{"posts": posts, "postalAddressMissing": m.postalAddress == ""})
+	}
+}
+
+func (s *signup) adminPosts(ctx context.Context) ([]adminPost, error) {
+	posts, err := s.readPosts(ctx, `ORDER BY posted_on DESC, created_at DESC`)
 	if err != nil {
-		sessionUnavailable(w)
-		return
+		return nil, err
 	}
 	type counts struct {
 		recipients int
 		deliveries map[string]int
 	}
-	rows, err := s.pool.Query(r.Context(), `
+	rows, err := s.pool.Query(ctx, `
 		WITH wanting AS MATERIALIZED (SELECT a.id FROM citizens.accounts a WHERE `+wantsUpdates+`),
 		deliveries AS (SELECT c.post_id, d.account_id, d.state FROM citizens.campaign_deliveries d JOIN citizens.campaigns c ON c.id = d.campaign_id)
 		SELECT u.id::text,
@@ -64,8 +75,7 @@ func (s *signup) adminPosts(w http.ResponseWriter, r *http.Request, _ adminSessi
 		       (SELECT COALESCE(jsonb_object_agg(state, n), '{}') FROM (SELECT state, count(*) AS n FROM deliveries d WHERE d.post_id = u.id GROUP BY state) x)
 		FROM citizens.update_posts u`)
 	if err != nil {
-		sessionUnavailable(w)
-		return
+		return nil, err
 	}
 	byPost := map[string]counts{}
 	var id string
@@ -75,14 +85,13 @@ func (s *signup) adminPosts(w http.ResponseWriter, r *http.Request, _ adminSessi
 		found.deliveries = nil
 		return nil
 	}); err != nil {
-		sessionUnavailable(w)
-		return
+		return nil, err
 	}
 	list := make([]adminPost, len(posts))
 	for i, post := range posts {
 		list[i] = adminPost{post, byPost[post.ID].recipients, byPost[post.ID].deliveries}
 	}
-	authJSON(w, http.StatusOK, map[string]any{"posts": list})
+	return list, nil
 }
 
 func readPost(w http.ResponseWriter, r *http.Request) (updatePost, bool) {

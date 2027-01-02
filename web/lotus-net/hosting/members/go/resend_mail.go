@@ -79,6 +79,18 @@ func newResendAccountMail(apiKey, sender, canonicalOrigin string) (*resendAccoun
 	}, nil
 }
 
+// from is the same mail service with another sender. An empty one changes nothing.
+func (m *resendAccountMail) from(sender string) (*resendAccountMail, error) {
+	updates := *m
+	if sender != "" {
+		if !bareMailAddress(sender) {
+			return nil, errors.New("configure a verified sender mailbox for Lotus Updates")
+		}
+		updates.sender = (&mail.Address{Name: "Lotus", Address: sender}).String()
+	}
+	return &updates, nil
+}
+
 func bareMailAddress(value string) bool {
 	address, err := mail.ParseAddress(value)
 	return err == nil && address.Name == "" && address.Address == value

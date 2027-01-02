@@ -51,8 +51,8 @@ var excludedIPv4 = []netip.Prefix{
 }
 
 type relay struct {
-	token, key, sender, origin, walletOrigin string
-	client                                   *http.Client
+	token, key, sender, updatesSender, origin, walletOrigin string
+	client                                                  *http.Client
 }
 
 type message struct {
@@ -74,7 +74,7 @@ var unsubscribePath = regexp.MustCompile(`^/api/v1/updates/unsubscribe/[0-9a-f]{
 // validateUpdate admits a message to one person who can stop it: our own
 // unsubscribe link is in the headers, in the HTML and in the text.
 func (s relay) validateUpdate(mail message) bool {
-	if mail.From != s.sender || len(mail.To) != 1 || mail.Headers == nil ||
+	if mail.From != s.updatesSender || len(mail.To) != 1 || mail.Headers == nil ||
 		strings.TrimSpace(mail.Subject) == "" || strings.ContainsAny(mail.Subject, "\r\n") {
 		return false
 	}
@@ -271,12 +271,17 @@ func main() {
 	key := os.Getenv("LOTUS_CITIZENS_RESEND_API_KEY")
 	token := os.Getenv("LOTUS_CITIZENS_RESEND_RELAY_TOKEN")
 	sender := os.Getenv("LOTUS_CITIZENS_RESEND_SENDER")
+	updatesSender := os.Getenv("LOTUS_CITIZENS_UPDATES_SENDER")
+	if updatesSender == "" {
+		updatesSender = sender
+	}
 	origin := os.Getenv("LOTUS_CITIZENS_ORIGIN")
 	walletOrigin := os.Getenv("LOTUS_CITIZENS_WALLET_ORIGIN")
 	addr, err := netmail(sender)
+	updatesAddr, updatesErr := netmail(updatesSender)
 	page, parseErr := url.Parse(origin)
 	if !apiKeyPattern.MatchString(key) || !relayKeyPattern.MatchString(token) ||
-		err != nil || addr != sender || parseErr != nil || page.Scheme != "https" ||
+		err != nil || addr != sender || updatesErr != nil || updatesAddr != updatesSender || parseErr != nil || page.Scheme != "https" ||
 		page.Hostname() == "" || origin != "https://"+page.Host {
 		log.Fatal("invalid Citizens mail relay configuration")
 	}
@@ -293,7 +298,7 @@ func main() {
 	transport.Proxy = nil
 	transport.DialContext = dialResend
 	handler := relay{
-		token: token, key: key, sender: (&mail.Address{Name: "Lotus", Address: sender}).String(), origin: origin, walletOrigin: walletOrigin,
+		token: token, key: key, sender: (&mail.Address{Name: "Lotus", Address: sender}).String(), updatesSender: (&mail.Address{Name: "Lotus", Address: updatesSender}).String(), origin: origin, walletOrigin: walletOrigin,
 		client: &http.Client{Transport: transport, Timeout: 4 * time.Second,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}

@@ -26,8 +26,8 @@ func (s *signup) registerAdmin(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/admin/people", s.protectAdmin("GET", s.adminPeople))
 }
 
-// protectAdmin answers everyone but a signed-in admin as if the route did not
-// exist.
+// protectAdmin answers everyone but a signed-in admin with the same 404,
+// whether they are signed in or not.
 func (s *signup) protectAdmin(method string, next func(http.ResponseWriter, *http.Request, adminSession)) http.HandlerFunc {
 	return s.protect(method, func(w http.ResponseWriter, r *http.Request) {
 		var admin adminSession

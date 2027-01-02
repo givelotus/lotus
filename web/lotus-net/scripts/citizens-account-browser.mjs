@@ -144,13 +144,16 @@ try {
           email: 'owner@example.test', subscribed: true, newsletterDelivery: 'off', updatesSession: 'u', canLinkWallet: false, admin: isAdmin || undefined,
         } }))
         await admin.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
-        await admin.goto(`${base}/citizens/#admin`)
+        await admin.route('**/api/v1/admin/posts', r => r.fulfill({ json: { posts: [], postalAddressMissing: false } }))
+        await admin.goto(`${base}/citizens/#admin-people`)
         await admin.getByText('Signed in as').waitFor()
         assert.equal(await admin.getByRole('link', { name: 'Admin' }).count(), 0, 'a member sees no Admin tab')
         assert.equal(asked, 0, 'a member never asks for the list')
         isAdmin = true
         await admin.reload()
-        await heading(admin, 'People').waitFor()
+        await heading(admin, 'Admin').waitFor()
+        const tab = name => admin.getByRole('tab', { name, exact: true })
+        assert.equal(await tab('People').getAttribute('aria-selected'), 'true', 'the address chooses the tab')
         await admin.getByText('ada@example.test').waitFor()
         assert.equal(await admin.getByText('No email (made with Vase)').count(), 1)
         assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page itself does not scroll sideways')
@@ -166,14 +169,13 @@ try {
         const posts = [{ id: '1', slug: 'older', date: '2026-12-05', title: 'An older post', summary: 'S', body: 'B', published: true, recipients: 0, deliveries: { sent: 12, skipped: 1 } }]
         const calls = []
         let recentSignIn = false
-        await admin.unroute('**/api/v1/admin/people')
-        await admin.route('**/api/v1/admin/people', r => r.fulfill({ json: { people: adminPeople } }))
+        let postalAddressMissing = true
         await admin.route('**/api/v1/admin/posts**', (r) => {
           const method = r.request().method()
           const action = new URL(r.request().url()).pathname.split('/posts')[1]
           const body = r.request().postDataJSON()
           if (action !== '/preview' && method !== 'GET') calls.push(method + action)
-          if (method === 'GET') return r.fulfill({ json: { posts } })
+          if (method === 'GET') return r.fulfill({ json: { posts, postalAddressMissing } })
           if (action === '/preview') return r.fulfill({ json: { page: updates.html.slice(0, updates.html.indexOf('</article>') + 10), email: `<h1>${body.title}</h1><script>parent.hacked = 1</script>`, plain: body.body } })
           if (action === '/test') return r.fulfill({ json: { sentTo: 'owner@example.test' } })
           if (action === '/send') {
@@ -189,7 +191,16 @@ try {
           return r.fulfill({ json: saved })
         })
         await admin.reload()
+        await admin.getByText('ada@example.test').waitFor()
+        // The arrow keys change the tab and the address, and the focus stays.
+        await tab('People').focus()
+        await admin.keyboard.press('ArrowLeft')
         await admin.getByText('Sent: 12').waitFor()
+        await admin.waitForFunction(() => location.pathname + location.hash === '/citizens/#admin')
+        assert.equal(await admin.getByText('ada@example.test').isVisible(), false, 'one tab is shown at a time')
+        await admin.waitForTimeout(100)
+        assert.equal(await admin.evaluate(() => document.activeElement.textContent), 'Lotus Updates', 'the focus stays on the tab')
+        assert.equal(await admin.getByRole('alert').count(), 0)
         await admin.getByRole('button', { name: 'Write an update' }).click()
         await admin.getByLabel('Title', { exact: true }).fill('Lotus v20: “Fees” & more!')
         assert.equal(await admin.getByLabel('Link name').inputValue(), 'lotus-v20-fees-more')
@@ -203,10 +214,24 @@ try {
         assert.equal(await admin.getByText('People who will get it').count(), 0, 'a draft cannot be sent')
         await admin.getByRole('button', { name: 'Publish' }).click()
         await admin.getByText('People who will get it: 13').waitFor()
+        await admin.getByText('Sending to everyone is switched off').waitFor()
+        assert.equal(await admin.getByRole('button', { name: 'Send to everyone' }).count(), 0, 'no sending without a postal address')
+        if (shots) await admin.locator('.post-send').screenshot({ path: join(shots, `updates-off-${engine}-${width}.png`) })
+        // What was typed is still there after a look at the other tab.
+        await admin.getByLabel('Summary', { exact: true }).fill('Unsaved.')
+        await tab('People').click()
+        await admin.getByText('ada@example.test').waitFor()
+        await admin.waitForFunction(() => location.pathname + location.hash === '/citizens/#admin-people')
+        await tab('Lotus Updates').click()
+        assert.equal(await admin.getByLabel('Summary', { exact: true }).inputValue(), 'Unsaved.')
+        await admin.getByLabel('Summary', { exact: true }).fill('What changed this week.')
+        postalAddressMissing = false
+        await admin.getByLabel('Text', { exact: true }).fill('- One [link](/downloads/)!')
+        await admin.getByRole('button', { name: 'Save changes' }).click()
         await admin.getByRole('button', { name: 'Send to everyone' }).click()
         assert.equal(calls.at(-1), 'PUT', 'one press does not send')
         await admin.getByText('cannot be taken back').waitFor()
-        await admin.evaluate(() => document.querySelector('.member-updates').scrollIntoView())
+        await admin.evaluate(() => scrollTo(0, 0))
         if (shots) await admin.screenshot({ path: join(shots, `updates-editor-${engine}-${width}.png`), fullPage: true })
         await admin.getByRole('button', { name: 'Send now' }).click()
         await admin.getByRole('button', { name: 'Sign in again' }).waitFor()
@@ -225,8 +250,8 @@ try {
         await admin.getByRole('button', { name: 'Delete for good' }).click()
         await admin.getByRole('button', { name: 'An older post' }).waitFor()
         assert.equal(await admin.getByRole('button', { name: /Lotus v20/ }).count(), 0)
-        if (shots) await admin.locator('.member-updates').screenshot({ path: join(shots, `updates-list-${engine}-${width}.png`) })
-        assert.deepEqual(calls, ['POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'DELETE'])
+        if (shots) await admin.screenshot({ path: join(shots, `updates-list-${engine}-${width}.png`) })
+        assert.deepEqual(calls, ['POST/test', 'PUT', 'PUT', 'PUT', 'POST/send', 'POST/send', 'DELETE'])
         await admin.close()
 
         // --- /updates/ and the unsubscribe page ---

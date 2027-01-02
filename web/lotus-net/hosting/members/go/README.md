@@ -41,8 +41,9 @@ INSERT INTO citizens.team_accounts SELECT id FROM citizens.accounts WHERE email 
 ## Admins
 
 An account listed in `citizens.admins` sees an Admin tab in Citizens and may
-call `/api/v1/admin/...`. Everyone else, signed in or not, gets 404 from those
-routes. No code adds a row, and the server's own role can only read the table.
+call `/api/v1/admin/...`. Everyone else, signed in or not, gets
+a JSON 404 from them. That hides what the routes return, not that they exist: a
+method that a route does not have answers 405. No code adds a row, and the server's own role can only read the table.
 The schema owner makes an admin, who must have a verified account:
 
 ```sql
@@ -162,7 +163,8 @@ Before the first send:
 
 | Setting | Purpose |
 | --- | --- |
-| `LOTUS_CITIZENS_POSTAL_ADDRESS` | Postal address at the foot of every update. Sending to everyone is refused without it; a test to yourself is not. |
+| `LOTUS_CITIZENS_POSTAL_ADDRESS` | Postal address at the foot of every update. Without it the Admin area says that sending is off, and sends only tests to yourself. |
+| `LOTUS_CITIZENS_UPDATES_SENDER` | Optional. Address that updates come from. Without it they come from `LOTUS_CITIZENS_RESEND_SENDER`, like account mail. Set it in `resend-relay` too, which accepts updates from that address only. The address must belong to a domain verified at the provider. |
 | `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` | Signing secret of the provider's webhook. Subscribe it to `email.bounced`, `email.complained`, `email.suppressed`, `suppression.added`, `contact.updated` and `contact.deleted`. |
 
 Where `LOTUS_CITIZENS_RESEND_RELAY_URL` is set, deploy `resend-relay` from the

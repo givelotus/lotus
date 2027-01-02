@@ -8,6 +8,7 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const { fetch: citizensFetch } = useCitizensApi()
 const posts = ref(null)
 const post = ref(null) // the one being edited
+const postalMissing = ref(false)
 const slugFollowsTitle = ref(false)
 const busy = ref(false)
 const problem = ref('')
@@ -49,7 +50,9 @@ async function act(work) {
 let timer
 async function load() {
   clearTimeout(timer)
-  posts.value = (await call('')).posts
+  const answer = await call('')
+  posts.value = answer.posts
+  postalMissing.value = answer.postalAddressMissing
   // While messages are going out, keep the numbers moving.
   if (posts.value.some(({ deliveries }) => deliveries.waiting)) timer = setTimeout(() => load().catch(() => {}), 3000)
 }
@@ -103,9 +106,8 @@ watch([post, complete], () => {
 </script>
 
 <template>
-  <section class="member-updates" aria-labelledby="admin">
-    <h2 id="admin" tabindex="-1">{{ t('adminArea.updates') }}</h2>
-    <p v-if="problem" role="alert" class="post-note">{{ t(`adminArea.post.problem.${problem}`) }}
+  <div class="member-updates">
+    <p v-if="problem" role="alert" class="post-note">{{ posts ? t(`adminArea.post.problem.${problem}`) : t('adminArea.loadFailed') }}
       <LotusButton v-if="problem === 'signInAgain'" size="sm" @click="emit('sign-in-again')">{{ t('adminArea.post.signInAgain') }}</LotusButton>
       <LotusButton v-else-if="!posts" size="sm" variant="secondary" @click="act(load)">{{ t('adminArea.retry') }}</LotusButton>
     </p>
@@ -114,6 +116,7 @@ watch([post, complete], () => {
     <template v-if="!post">
       <p v-if="!posts && !problem" role="status">{{ t('adminArea.loading') }}</p>
       <template v-if="posts">
+        <p v-if="postalMissing" class="post-off">{{ t('adminArea.post.problem.postalMissing') }}</p>
         <LotusButton @click="open(null)">{{ t('adminArea.post.write') }}</LotusButton>
         <ul class="post-list">
           <li v-for="item in posts" :key="item.id">
@@ -163,9 +166,10 @@ watch([post, complete], () => {
         <h3 id="post-send">{{ t('adminArea.post.sendHeading') }}</h3>
         <p v-if="progress(saved).length" role="status">{{ progress(saved).join(' · ') }}</p>
         <p v-if="!saved.recipients">{{ t('adminArea.post.problem.nobodyLeft') }}</p>
-        <p v-else-if="changed">{{ t('adminArea.post.saveFirst') }}</p>
-        <template v-else>
-          <p><strong class="post-recipients">{{ t('adminArea.post.recipients', { count: count(saved.recipients) }) }}</strong></p>
+        <p v-else><strong class="post-recipients">{{ t('adminArea.post.recipients', { count: count(saved.recipients) }) }}</strong></p>
+        <p v-if="postalMissing" class="post-off">{{ t('adminArea.post.problem.postalMissing') }}</p>
+        <p v-else-if="saved.recipients && changed">{{ t('adminArea.post.saveFirst') }}</p>
+        <template v-else-if="saved.recipients">
           <LotusButton v-if="asking !== 'send'" :disabled="busy" @click="asking = 'send'">{{ t('adminArea.post.send') }}</LotusButton>
           <template v-else>
             <p>{{ t('adminArea.post.sendAsk') }}</p>
@@ -186,12 +190,13 @@ watch([post, complete], () => {
         </LotusTabs>
       </section>
     </template>
-  </section>
+  </div>
 </template>
 
 <style scoped>
 .member-updates { display: grid; gap: 1rem; justify-items: start; }
 .member-updates > * { margin: 0; max-width: 100%; min-width: 0; }
+.post-off { overflow-wrap: anywhere; padding: 0.85rem 1rem; border: 1px solid var(--lotus-border, #ddd5e0); border-radius: var(--lotus-radius-md, 0.625rem); background: var(--lotus-surface-subtle, #f6f3f8); }
 .post-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .post-list { width: 100%; padding: 0; list-style: none; }
 .post-list li { display: grid; gap: 0.35rem; padding: 0.85rem 0; border-top: 1px solid var(--lotus-border, #ddd5e0); }

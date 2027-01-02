@@ -18,6 +18,7 @@ type hostedCitizens struct {
 	edge             *hostedEdge
 	mail             *resendAccountMail
 	queue            *accountMailQueue
+	updatesMail      *resendAccountMail
 	postalAddress    string
 	resendWebhook    *svix.Webhook
 	walletChains     *walletChains
@@ -66,6 +67,10 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
+	updatesMail, err := mail.from(os.Getenv("LOTUS_CITIZENS_UPDATES_SENDER"))
+	if err != nil {
+		return nil, err
+	}
 	var resendWebhook *svix.Webhook
 	if secret := os.Getenv("LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET"); secret != "" {
 		resendWebhook, err = newResendNewsletterVerifier(secret)
@@ -88,7 +93,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", walletChains: chains, patreon: patreon, edge: edge, queue: queue, mail: mail, postalAddress: strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_POSTAL_ADDRESS")), resendWebhook: resendWebhook}, nil
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", walletChains: chains, patreon: patreon, edge: edge, queue: queue, mail: mail, updatesMail: updatesMail, postalAddress: strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_POSTAL_ADDRESS")), resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signup {
@@ -103,7 +108,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 	service.registerPatreon(mux, c.patreon)
 	service.registerProfile(mux)
 	service.registerAdmin(mux)
-	service.registerUpdates(mux, updatesMailer{mail: c.mail, postalAddress: c.postalAddress})
+	service.registerUpdates(mux, updatesMailer{mail: c.updatesMail, postalAddress: c.postalAddress})
 	handleNetwork := ""
 	if c.walletChains != nil {
 		handleNetwork = c.walletChains.fallback
@@ -136,7 +141,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 
 func (c *hostedCitizens) deliver(ctx context.Context, pool *pgxpool.Pool) {
 	var campaigns sync.WaitGroup
-	campaigns.Go(func() { deliverCampaigns(ctx, pool, c.mail, c.edge.apiOrigin()) })
+	campaigns.Go(func() { deliverCampaigns(ctx, pool, c.updatesMail, c.edge.apiOrigin()) })
 	defer campaigns.Wait()
 	for ctx.Err() == nil {
 		work, err := c.queue.ProcessNext(ctx, pool, c.mail.Send)

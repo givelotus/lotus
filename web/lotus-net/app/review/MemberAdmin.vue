@@ -52,8 +52,7 @@ function exportCsv() {
 </script>
 
 <template>
-  <section class="member-admin" aria-labelledby="admin-people">
-    <h2 id="admin-people" tabindex="-1">{{ t('adminArea.people') }}</h2>
+  <div class="member-admin">
     <p v-if="failed" role="alert">{{ t('adminArea.loadFailed') }}
       <LotusButton variant="secondary" size="sm" @click="load">{{ t('adminArea.retry') }}</LotusButton>
     </p>
@@ -81,7 +80,7 @@ function exportCsv() {
         <template #cell-lastSignIn="{ row }"><span class="admin-day">{{ day(row.lastSignIn) || '—' }}</span></template>
       </LotusTable>
     </template>
-  </section>
+  </div>
 </template>
 
 <style scoped>

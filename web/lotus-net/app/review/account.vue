@@ -43,6 +43,8 @@ const firstFundsHash = '#distribution-heading'
 const miningHash = '#member-mining-heading'
 const walletAddressHash = '#vase-address'
 const adminHash = '#admin'
+const adminPeopleHash = '#admin-people'
+const adminHashes = [adminHash, adminPeopleHash]
 const miningDestination = computed(() => route.hash === miningHash)
 const walletAddressDestination = computed(() => route.hash === walletAddressHash)
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
@@ -50,14 +52,14 @@ const accountDestination = computed(() => sharedAccountAuth && (emailChangeToken
   : firstFundsDestination.value ? firstFundsHash
   : [walletAddressHash, miningHash].includes(route.hash) ? route.hash
   : sponsorshipDestination.value ? sponsorshipHash
-  : member.value?.admin && route.hash === adminHash ? adminHash : emailDestination.value)
+  : member.value?.admin && adminHashes.includes(route.hash) ? route.hash : emailDestination.value)
 const activePanel = computed(() => {
   if (sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security')) return 'security'
   if (route.hash === miningHash && publicCitizens) return 'mining'
   if (route.hash === walletAddressHash || route.hash === miningHash) return 'wallet'
   if (emailDestination.value) return 'email'
   if (sponsorshipDestination.value || route.hash === '#membership') return 'membership'
-  if (member.value?.admin && route.hash === adminHash) return 'admin'
+  if (member.value?.admin && adminHashes.includes(route.hash)) return 'admin'
   return 'overview'
 })
 const showPanel = panel => !publicCitizens || activePanel.value === panel
@@ -189,6 +191,16 @@ const sponsorship = computed(() => member.value?.sponsorship)
 const patreon = ref(null)
 const patreonMessage = ref('')
 const patreonError = ref('')
+const adminTab = computed({
+  get: () => route.hash === adminPeopleHash ? 'people' : 'updates',
+  // A plain string keeps /citizens/. An object would go to this page's own
+  // path, /review/account/, and load the page again.
+  set: (tab) => { void router.replace(tab === 'people' ? adminPeopleHash : adminHash) },
+})
+const adminTabs = computed(() => [
+  { value: 'updates', label: t('adminArea.updates') },
+  { value: 'people', label: t('adminArea.people') },
+])
 const membershipTab = ref('card')
 const membershipTabs = computed(() => [
   { value: 'card', label: t('citizensUi.membershipTabs.card') },
@@ -575,7 +587,9 @@ onNuxtReady(async () => {
 })
 
 function focusAccountDestination(destination = accountDestination.value) {
-  const heading = document.getElementById(destination.slice(1))
+  // Both tabs of the admin area start at its one title. Its id is no hash of a
+  // tab, or the router would move the focus there on each change of tab.
+  const heading = document.getElementById(adminHashes.includes(destination) ? 'admin-title' : destination.slice(1))
   if (!heading?.getClientRects().length) return
   heading.focus({ preventScroll: true })
   heading.scrollIntoView({ block: publicCitizens ? 'start' : 'center', behavior: 'instant' })
@@ -615,11 +629,12 @@ function closeDrawerFromKeyboard(event) {
   drawerButton.value.focus({ preventScroll: true })
 }
 
-const citizensPanelHashes = new Set(['', '#overview', '#membership', walletAddressHash, miningHash, sponsorshipHash, adminHash, ...emailHashes])
+const citizensPanelHashes = new Set(['', '#overview', '#membership', walletAddressHash, miningHash, sponsorshipHash, ...adminHashes, ...emailHashes])
 if (firstFundsPilot) citizensPanelHashes.add(firstFundsHash)
 if (sharedAccountAuth) citizensPanelHashes.add('#account-security')
-watch(() => route.hash, (hash) => {
+watch(() => route.hash, (hash, previous) => {
   if (!publicCitizens || !member.value) return
+  if (adminHashes.includes(hash) && adminHashes.includes(previous)) return // the focus stays on the tab
   drawerOpen.value = false
   if (!citizensPanelHashes.has(hash)) return
   focusSettledAccountDestination(hash)
@@ -1526,10 +1541,13 @@ async function changeSponsorRecognition(show) {
       <MemberMining v-if="!hostedReview || (member.miningSession && (!publicCitizens || !member.canLinkWallet))" v-show="showPanel('mining')"
         ref="miningPanel" :key="member.miningSession ?? member.email" :session="member.miningSession" :active="showPanel('mining')"
         @session-changed="accountSessionChanged" @mining-active="setMiningActive" />
-      <template v-if="member.admin && showPanel('admin')">
-        <MemberUpdates :key="member.email" @sign-in-again="signOut" />
-        <MemberAdmin :key="member.email" />
-      </template>
+      <section v-if="member.admin && showPanel('admin')" :key="member.email" class="membership-panel admin-panel" aria-labelledby="admin-title">
+        <h2 id="admin-title" tabindex="-1">{{ t('adminArea.tab') }}</h2>
+        <LotusTabs v-model="adminTab" :items="adminTabs" :aria-label="t('adminArea.tab')" keep-mounted>
+          <template #tab-updates><MemberUpdates @sign-in-again="signOut" /></template>
+          <template #tab-people><MemberAdmin /></template>
+        </LotusTabs>
+      </section>
       <p v-if="!publicCitizens"><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
       </div>
     </div>
@@ -2025,6 +2043,9 @@ async function changeSponsorRecognition(show) {
 .membership-tabs {
   justify-self: start;
 }
+.admin-panel > h2 { margin: 0; }
+.admin-panel :deep(.lotus-tabs__list) { align-self: start; }
+.admin-panel :deep(.lotus-tabs__content) { min-inline-size: 0; }
 .membership-tab-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
