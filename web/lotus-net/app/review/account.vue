@@ -253,7 +253,7 @@ async function connectPatreon() {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    const result = await citizensFetch('/api/member/patreon/connect', { method: 'POST', retry: 0 })
+    const result = await citizensFetch('/api/member/patreon/connect', { method: 'POST', body: {}, retry: 0 })
     if (result?.authorizeUrl) location.assign(result.authorizeUrl)
   } catch (failure) {
     patreonError.value = failure.data?.message || failure.data?.error || 'Could not start Patreon connection.'
@@ -289,7 +289,7 @@ async function disconnectPatreon() {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    patreon.value = await citizensFetch('/api/member/patreon/disconnect', { method: 'POST', retry: 0 })
+    patreon.value = await citizensFetch('/api/member/patreon/disconnect', { method: 'POST', body: {}, retry: 0 })
     patreonMessage.value = 'Patreon disconnected. Your Lotusia Citizens membership is unchanged.'
   } catch (failure) {
     patreonError.value = failure.data?.message || failure.data?.error || 'Could not disconnect Patreon.'
