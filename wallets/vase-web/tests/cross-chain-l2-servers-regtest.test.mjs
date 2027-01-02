@@ -1,0 +1,52 @@
+// Bitcoin Cash and Dogecoin with servers that list coins and history in pages and that answer a limited number of
+// questions, as the public ones do: a lock behind dust (A3a) and a swap that takes hours (A3b), on real nodes.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
+
+const w = await startSwapWorld({ chains: ['bitcoincash', 'dogecoin'], loadExtra: [['pace', '/src/server-pace.js']] });
+test.after(() => w.stop());
+const SET = { bitcoincash: { amount: '200000', dust: '600' }, dogecoin: { amount: '500000000', dust: '1000000' } };
+
+for (const chain of ['bitcoincash', 'dogecoin']) {
+  for (const [name, before, after, perTx] of [['150 dust coins before', 150, 0, 50], ['600 dust coins after', 0, 600, 50], ['150 dust transactions after', 0, 150, 1]]) {
+    test(`L2 A3a: ${chain} finds the lock with ${name} it`, { timeout: 250_000 }, async () => {
+      const f = w.foreign[chain];
+      const storage = memoryStorage();
+      const swap = await w.aliceLocks({ storage, theirChain: chain, theirAmount: SET[chain].amount });
+      const contract = w.htlc({ chain, hash: swap.hash, refundTimeUnix: swap.tB, sender: w.mallory, recipient: w.alice });
+      const dust = async (count) => {
+        for (let i = 0; i < count; i += perTx) {
+          await w.payMany(chain, contract, Array(perTx).fill(SET[chain].dust));
+          if (i % 20 === 19) await f.mine(1);
+        }
+        await f.mine(1);
+      };
+      await dust(before);
+      await w.malloryLocks(swap);
+      await dust(after);
+      const { claimed } = await w.check(storage);
+      assert.equal(claimed.length, 1, 'the lock is hidden behind dust');
+    });
+  }
+}
+
+test('L2 A3b: three hours of a Dogecoin swap fit into what its public servers answer for free', { timeout: 250_000 }, async () => {
+  const f = w.foreign.dogecoin;
+  const storage = memoryStorage();
+  const pace = w.M.pace.createServerPace?.({ now: w.now, wait: async () => {} });
+  const swap = await w.aliceLocks({ storage, theirChain: 'dogecoin', theirAmount: SET.dogecoin.amount });
+  let claimedAt = null;
+  const errors = [];
+  for (let minute = 0; minute < 180; minute += 1) {
+    if (minute % 60 === 0) for (const { control } of f.bridges) control.requestsLeft = 100; // BlockCypher: 100 an hour
+    if (minute === 70) await w.malloryLocks(swap);
+    w.clock += 60;
+    const result = await w.check(storage, { pace });
+    errors.push(...result.errors.map((err) => `minute ${minute}: ${err.message}`));
+    if (result.claimed.length > 0) claimedAt ??= minute;
+  }
+  for (const { control } of f.bridges) control.requestsLeft = Infinity;
+  assert.deepEqual(errors, [], 'a server stopped answering');
+  assert.ok(claimedAt !== null && claimedAt <= 100, `their lock came at minute 70 and was claimed at ${claimedAt}`);
+});

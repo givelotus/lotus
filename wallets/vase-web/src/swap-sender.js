@@ -17,12 +17,17 @@
 //   unmined (or 1 day of blocks for an uncontested initiator refund where the
 //   secret was never revealed). Never steps up when a server is unreachable or
 //   independent servers disagree.
+// - Signed claims are not a public secret. They are saved before they are sent, so Vase can hold them for a secret that
+//   nobody has seen. They are sent only when the secret is out: a server took one of them (`secretShownAtMs`), or the
+//   chain shows the secret. Otherwise `claimIsHeld` says that the reveal gate has to decide first.
+// - Once the secret is out nothing holds the claims back: one server that answers is enough to send and to raise them.
 // - Never reads "claimed" from another party's transaction: only a spend whose
 //   txid matches one of Vase's own signed CLAIM transactions counts as claimed.
 // - Drops a parcel only when every output it can spend is spent deeply
 //   (`HTLC_CHAIN_DEPTHS`) or after 1 year.
 
 import { meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
+import { isTooManyRequests } from './server-pace.js';
 import {
   BLOCKS_PER_DAY,
   CONTESTED_STEP_BLOCKS,
@@ -65,7 +70,7 @@ export function isTransientOrQuorumError(err) {
   if (!err) return false;
   if (err.code === 'server_quorum_wait' || err.isQuorumWait === true) return true;
   const status = Number(err.status ?? 0);
-  if (status >= 500 || status === 429 || status === 430 || status === 408) return true;
+  if (status >= 500 || status === 408 || isTooManyRequests(status)) return true;
   const name = String(err.name ?? '');
   if (name === 'AbortError' || name === 'TimeoutError') return true;
   const msg = String(err.message ?? '').toLowerCase();
@@ -85,16 +90,22 @@ export function isTransientOrQuorumError(err) {
 }
 
 /**
+ * Whether a spend of a lock went through its claim branch, which only the key of the recipient opens. A refund has to
+ * name the refund time as its lock time, and a claim names none. A secret in the transaction proves nothing: whoever
+ * takes their own coins back can put a public secret in there.
+ */
+export const isClaimSpend = (spend) => Boolean(spend?.spent) && spend.spendLocktime === 0;
+
+/**
  * Create a portable, key-free swap sender instance.
  *
  * `adapters`: function `(chain) => adapter` returning a chain adapter with:
- *   - `getTipInfo()`: `{ height, medianTimePast }`
+ *   - `getTipInfo({ anyServer? })`: `{ height, medianTimePast }`; `anyServer` takes the answer of a single server
  *   - `findCoinSpend({ txid, vout, address, root, expectedLockScriptHex, expectedAmountAtoms })`:
- *       `{ spent, confirmed, confirmations, finalized?, spendTxid, lockVout? }`
+ *       `{ spent, confirmed, confirmations, finalized?, spendTxid, lockVout }`, `lockVout: null` when it is no lock
  *   - `watchOutpointSpend({ txid, vout, address, root, expectedAmountAtoms, expectedHashLockHex })`:
- *       `{ spent, confirmed, confirmations, finalized?, spendTxid, preimageHex, spendTxRead }`
+ *       `{ spent, confirmed, confirmations, finalized?, spendTxid, preimageHex, spendTxRead, spendLocktime }`
  *   - `broadcastTx(rawTxHex, { mayBurnToken? })`: `{ txid }`
- *   - `getTxConfirmations(txid)`: `{ known, confirmed, confirmations, finalized? }`
  */
 export function createSwapSender({
   getAdapter,
@@ -102,6 +113,8 @@ export function createSwapSender({
   onSecretObserved = null,
   onLockTxidChanged = null,
   onParcelSettled = null,
+  onSecretShown = null,
+  onOwnLockSeen = null,
 } = {}) {
   if (typeof getAdapter !== 'function') {
     throw new TypeError('createSwapSender requires getAdapter(chain).');
@@ -121,19 +134,7 @@ export function createSwapSender({
       return { offered: false, acceptedTxid: null, stepIndex: -1 };
     }
     const adapter = await getAdapter(chain);
-    let mem = stepMemory.get(key) ?? { stepIndex: 0, sentAtHeight: null, txid: null };
-
-    // If a previously offered step is already mined, nothing to offer.
-    if (mem.txid && typeof adapter.getTxConfirmations === 'function') {
-      try {
-        const conf = await adapter.getTxConfirmations(mem.txid);
-        if (conf?.confirmed) {
-          return { offered: false, acceptedTxid: mem.txid, stepIndex: mem.stepIndex, confirmed: true };
-        }
-      } catch (err) {
-        if (isTransientOrQuorumError(err)) throw err;
-      }
-    }
+    const mem = stepMemory.get(key) ?? { stepIndex: 0, sentAtHeight: null, txid: null };
 
     // Check whether it is time to step up because enough blocks passed without confirmation.
     let startIndex = Math.min(mem.stepIndex, txs.length - 1);
@@ -149,35 +150,17 @@ export function createSwapSender({
     for (let i = startIndex; i < txs.length; i += 1) {
       const candidate = txs[i];
       if (!candidate?.rawTxHex) continue;
-      // First check if this exact txid is already in the mempool or in a block.
-      if (candidate.txid && typeof adapter.getTxConfirmations === 'function') {
-        try {
-          const conf = await adapter.getTxConfirmations(candidate.txid);
-          if (conf?.known) {
-            if (conf.confirmed) {
-              stepMemory.set(key, { stepIndex: i, sentAtHeight: mem.sentAtHeight ?? tipHeight, txid: candidate.txid });
-              return { offered: false, acceptedTxid: candidate.txid, stepIndex: i, confirmed: true };
-            }
-            // Waiting in mempool: if we are NOT stepping up past `i`, stop right here!
-            if (i >= startIndex) {
-              const sentAtHeight = mem.txid === candidate.txid && mem.sentAtHeight !== null ? mem.sentAtHeight : tipHeight;
-              stepMemory.set(key, { stepIndex: i, sentAtHeight, txid: candidate.txid });
-              return { offered: false, acceptedTxid: candidate.txid, stepIndex: i, alreadyWaiting: true };
-            }
-          }
-        } catch (err) {
-          if (isTransientOrQuorumError(err)) throw err;
-        }
-      }
-
+      // Always send it, also when a server says that it knows this transaction: that server can be wrong or lie, and a
+      // node that has it says so. The blocks count from the first time that this step was taken.
+      const isTaken = () =>
+        stepMemory.set(key, { stepIndex: i, sentAtHeight: (mem.txid === candidate.txid ? mem.sentAtHeight : null) ?? tipHeight, txid: candidate.txid });
       try {
         await adapter.broadcastTx(candidate.rawTxHex, { mayBurnToken });
-        stepMemory.set(key, { stepIndex: i, sentAtHeight: tipHeight, txid: candidate.txid });
+        isTaken();
         return { offered: true, acceptedTxid: candidate.txid, stepIndex: i };
       } catch (err) {
         if (isAlreadyKnownBroadcastError(err)) {
-          const sentAtHeight = mem.txid === candidate.txid && mem.sentAtHeight !== null ? mem.sentAtHeight : tipHeight;
-          stepMemory.set(key, { stepIndex: i, sentAtHeight, txid: candidate.txid });
+          isTaken();
           return { offered: false, acceptedTxid: candidate.txid, stepIndex: i, alreadyWaiting: true };
         }
         if (isTransientOrQuorumError(err)) {
@@ -191,6 +174,9 @@ export function createSwapSender({
 
     return { offered: false, acceptedTxid: null, stepIndex: startIndex };
   }
+
+  const isDeep = (chain, spend) =>
+    Boolean(spend.confirmed && meetsHtlcConfirmationDepth(chain, Number(spend.confirmations ?? 0), { finalized: Boolean(spend.finalized) }));
 
   /**
    * Run one tick of the sender rule (Design part 4) for a single parcel.
@@ -206,7 +192,10 @@ export function createSwapSender({
       ownLockSpent: false,
       ownLockSpentDeep: false,
       ownLockSpendTxid: null,
+      secretIsOut: Boolean(parcel.secretShownAtMs),
+      claimIsHeld: false,
       theirLockSpent: false,
+      theirLockIsGone: false,
       theirLockSpentDeep: false,
       theirLockSpendTxid: null,
       observedPreimageHex: null,
@@ -246,7 +235,15 @@ export function createSwapSender({
           expectedLockRoot: parcel.ownLockRoot,
           expectedAmountAtoms: parcel.ownAmountAtoms,
         });
-        if (inputSpend?.spent && inputSpend.spendTxid) {
+        if (inputSpend?.spent && inputSpend.lockVout === null) {
+          // The coin of the lock went into another transaction: this lock can never come, and nothing of it is open.
+          if (inputSpend.confirmed && isDeep(parcel.ownChain, inputSpend)) {
+            result.settled = true;
+            await onParcelSettled?.(parcel, 'never_locked');
+            return result;
+          }
+          result.ownLockTxid = null;
+        } else if (inputSpend?.spent && inputSpend.spendTxid) {
           result.ownLockOnChain = true;
           result.ownLockTxid = inputSpend.spendTxid;
           if (Number.isInteger(inputSpend.lockVout)) {
@@ -286,6 +283,8 @@ export function createSwapSender({
 
     // (2) Ask who spends the user's own lock (in blocks AND mempool) to catch
     //     any 32-byte secret S whose SHA-256 equals H.
+    let ownSpendIsRead = false;
+    let ownLockIsGone = false;
     if (result.ownLockTxid) {
       try {
         const ownSpend = await ownAdapter.watchOutpointSpend({
@@ -300,13 +299,14 @@ export function createSwapSender({
           result.ownLockOnChain = true;
           result.ownLockSpent = true;
           result.ownLockSpendTxid = ownSpend.spendTxid ?? null;
-          result.ownLockSpentDeep = Boolean(
-            ownSpend.confirmed &&
-              meetsHtlcConfirmationDepth(parcel.ownChain, Number(ownSpend.confirmations ?? 0), {
-                finalized: Boolean(ownSpend.finalized),
-              }),
-          );
+          ownLockIsGone = Boolean(ownSpend.confirmed);
+          if (ownLockIsGone && parcel.refundTxs?.some((tx) => tx.txid === ownSpend.spendTxid)) {
+            result.refundOffered = { offered: false, acceptedTxid: ownSpend.spendTxid, confirmed: true };
+          }
+          result.ownLockSpentDeep = isDeep(parcel.ownChain, ownSpend);
+          ownSpendIsRead = ownSpend.spendTxRead !== false;
           if (ownSpend.preimageHex) {
+            result.secretIsOut = true;
             result.observedPreimageHex = ownSpend.preimageHex;
             if (typeof onSecretObserved === 'function') {
               await onSecretObserved(parcel, ownSpend.preimageHex);
@@ -318,15 +318,16 @@ export function createSwapSender({
       }
     }
 
-    // (3a) Offer signed CLAIM transactions (if present) from lowest step up!
-    //      Once signed claims exist, the secret is public: NEVER hold them back.
+    if (result.ownLockOnChain && !parcel.ownLockSeenAtMs) await onOwnLockSeen?.(parcel);
+
+    // (3a) Offer signed CLAIM transactions (if present) from lowest step up, when the secret is out.
     if (Array.isArray(parcel.claimTxs) && parcel.claimTxs.length > 0) {
-      try {
-        const theirAdapter = await getAdapter(parcel.theirChain);
-        const theirTip = await theirAdapter.getTipInfo();
-        let theirSpend = null;
-        if (parcel.theirLockOutpoint?.txid) {
-          theirSpend = await theirAdapter.watchOutpointSpend({
+      const theirAdapter = await getAdapter(parcel.theirChain);
+      const report = (err) =>
+        result.errors.push({ chain: parcel.theirChain, action: 'claim', error: err, message: err?.message ?? String(err) });
+      if (parcel.theirLockOutpoint?.txid) {
+        try {
+          const theirSpend = await theirAdapter.watchOutpointSpend({
             txid: parcel.theirLockOutpoint.txid,
             vout: Number(parcel.theirLockOutpoint.vout ?? 0),
             address: parcel.theirLockAddress,
@@ -334,45 +335,53 @@ export function createSwapSender({
             expectedAmountAtoms: parcel.theirTerms?.amountAtoms ?? parcel.theirAmountAtoms,
             expectedHashLockHex: hash,
           });
+          if (theirSpend?.spent) {
+            result.theirLockSpent = true;
+            result.theirLockSpendTxid = theirSpend.spendTxid ?? null;
+            result.theirLockIsGone = Boolean(theirSpend.confirmed);
+            result.theirLockSpentDeep = isDeep(parcel.theirChain, theirSpend);
+            if (theirSpend.preimageHex) result.secretIsOut = true;
+          }
+        } catch (err) {
+          report(err); // not knowing who spends their lock is no reason to hold a claim back
         }
-        if (theirSpend?.spent) {
-          result.theirLockSpent = true;
-          result.theirLockSpendTxid = theirSpend.spendTxid ?? null;
-          result.theirLockSpentDeep = Boolean(
-            theirSpend.confirmed &&
-              meetsHtlcConfirmationDepth(parcel.theirChain, Number(theirSpend.confirmations ?? 0), {
-                finalized: Boolean(theirSpend.finalized),
-              }),
-          );
-        }
-        if (!result.theirLockSpentDeep) {
+      }
+      if (!result.secretIsOut) {
+        result.claimIsHeld = true;
+      } else if (result.theirLockIsGone) {
+        const own = parcel.claimTxs.find((tx) => tx.txid === result.theirLockSpendTxid);
+        if (own) result.claimOffered = { offered: false, acceptedTxid: own.txid, confirmed: true };
+      } else {
+        try {
+          const theirTip = await theirAdapter.getTipInfo({ anyServer: true }).catch((err) => {
+            report(err); // without the height the fee waits, and the claim does not
+            return null;
+          });
           result.claimOffered = await offerLadder({
             key: `${hash}:claim`,
             chain: parcel.theirChain,
             txs: parcel.claimTxs,
-            tipHeight: theirTip.height,
+            tipHeight: theirTip?.height ?? null,
             stepUpBlocks: CONTESTED_STEP_BLOCKS,
             mayBurnToken: true,
           });
+        } catch (err) {
+          report(err);
         }
-      } catch (err) {
-        result.errors.push({ chain: parcel.theirChain, action: 'claim', error: err, message: err?.message ?? String(err) });
       }
+      if (result.secretIsOut && !parcel.secretShownAtMs) await onSecretShown?.(parcel);
     }
 
-    // (3b) Offer signed REFUND transactions from lowest step up (only if own lock
-    //      is not already deeply spent). Before TA the node refuses them harmlessly.
+    // (3b) Offer signed REFUND transactions from lowest step up, from TA on: before it every node refuses them, and
+    //      each try counts against the free limit of a server. Not while a block has a spend of the lock.
     //      An uncontested initiator refund (secret never revealed) waits 1 day of
     //      blocks between fee steps instead of 2 blocks (Design part 4(3)).
-    if (Array.isArray(parcel.refundTxs) && parcel.refundTxs.length > 0 && !result.ownLockSpentDeep && ownTip) {
+    if (Array.isArray(parcel.refundTxs) && parcel.refundTxs.length > 0 && !ownLockIsGone && ownTip && ownTip.medianTimePast >= parcel.ownRefundUnix) {
       const activeRefundTxs = parcel.refundTxs.filter(
         (tx) => !tx.lockTxid || tx.lockTxid === result.ownLockTxid,
       );
       const refundLadder = activeRefundTxs.length > 0 ? activeRefundTxs : parcel.refundTxs;
-      const secretOut =
-        Boolean(result.observedPreimageHex) ||
-        (Array.isArray(parcel.claimTxs) && parcel.claimTxs.length > 0);
-      const stepUpBlocks = secretOut
+      const stepUpBlocks = result.secretIsOut
         ? CONTESTED_STEP_BLOCKS
         : (BLOCKS_PER_DAY[parcel.ownChain] ?? 144);
       try {
@@ -389,9 +398,10 @@ export function createSwapSender({
       }
     }
 
-    // (4) Drop/settle parcel when all outputs it can spend are deeply spent.
-    const hasClaims = Array.isArray(parcel.claimTxs) && parcel.claimTxs.length > 0;
-    const allDeeplySpent = result.ownLockSpentDeep && (!hasClaims || result.theirLockSpentDeep);
+    // (4) The swap is over when the user's lock is deeply spent and, if the secret is out, their lock too. Whoever took
+    //     the user's lock with the secret leaves a claim open, also on a device that has not signed one.
+    const allDeeplySpent =
+      result.ownLockSpentDeep && ownSpendIsRead && (!result.secretIsOut || result.theirLockSpentDeep);
     if (allDeeplySpent) {
       result.settled = true;
       stepMemory.delete(`${hash}:claim`);
@@ -403,7 +413,7 @@ export function createSwapSender({
   }
 
   /** Derive truthful status for `lotus_htlcGetStatus` strictly from live chain state and our signed txids. */
-  async function deriveChainStatus({ parcel, chain, lockTxid, lockVout = 0, address, root, expectedAmountAtoms }) {
+  async function deriveChainStatus({ parcel, hashLockHex = parcel?.hashLockHex, chain, lockTxid, lockVout = 0, address, root, expectedAmountAtoms }) {
     const adapter = await getAdapter(chain);
     const signedClaimTxids = new Set((parcel?.claimTxs ?? []).map((t) => String(t.txid).toLowerCase()));
     const signedRefundTxids = new Set((parcel?.refundTxs ?? []).map((t) => String(t.txid).toLowerCase()));
@@ -425,34 +435,23 @@ export function createSwapSender({
         address,
         root,
         expectedAmountAtoms,
-        expectedHashLockHex: parcel?.hashLockHex ?? null,
+        expectedHashLockHex: hashLockHex ?? null,
       });
       if (spend?.spent) {
         spendConfirmed = Boolean(spend.confirmed);
         const sTxid = spend.spendTxid?.toLowerCase();
-        if (isOwnLeg) {
-          if (sTxid && signedRefundTxids.has(sTxid)) {
-            state = 'refunded';
-            refundTxid = sTxid;
-          } else if (spend.preimageHex) {
-            state = 'claimed';
-            claimTxid = sTxid;
-            revealedPreimageHex = spend.preimageHex;
-          } else {
-            state = 'refunded';
-            refundTxid = sTxid;
-          }
+        // Their lock: our claim is the only one there can be. A secret in their own refund is not one (attack 10-11).
+        const isOurs = signedClaimTxids.has(sTxid) || signedRefundTxids.has(sTxid);
+        if (!isOurs && spend.spendTxRead === false) {
+          throw new Error(`Vase could not read the ${chain} transaction that spends this lock yet. It tries again.`);
+        }
+        if (signedClaimTxids.has(sTxid) || (!isOurs && (isClaimSpend(spend) || (isOwnLeg && spend.preimageHex)))) {
+          state = 'claimed';
+          claimTxid = sTxid;
+          revealedPreimageHex = spend.preimageHex ?? undefined;
         } else {
-          // Their lock: 'claimed' ONLY if spent by a transaction Vase itself signed!
-          // A secret placed in their own refund never counts as our claim (attack 10-11).
-          if (sTxid && signedClaimTxids.has(sTxid)) {
-            state = 'claimed';
-            claimTxid = sTxid;
-            revealedPreimageHex = spend.preimageHex ?? undefined;
-          } else {
-            state = 'refunded';
-            refundTxid = sTxid;
-          }
+          state = 'refunded';
+          refundTxid = sTxid;
         }
         return { state, confirmations: Number(spend.confirmations ?? 0), spendConfirmed, txid: targetTxid, claimTxid, refundTxid, revealedPreimageHex };
       }

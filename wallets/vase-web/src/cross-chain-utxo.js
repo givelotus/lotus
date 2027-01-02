@@ -26,6 +26,7 @@ import {
   finalizeTransactionCall,
   prepareTransactionCall,
 } from '@givelotus/compiler/transaction-runtime';
+import { anySignal } from './any-signal.js';
 import { readAgain } from './read-again.js';
 import {
   BCH_MAINNET,
@@ -57,6 +58,8 @@ import { LOTUS_SEQUENCE_FINAL } from '@givelotus/nakamoto/lotus';
 import { COIN_RENEWAL_POLICY, blocksToSeconds, coinExpiry, coinLifespanFromStatus } from '@givelotus/lotus-wallet';
 import { CoreProto } from '@givelotus/chronik-client';
 import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoints } from './foreign-endpoints.js';
+import { isTooManyRequests, sharedServerPace } from './server-pace.js';
+import { BLOCKS_PER_DAY } from './swap-policy.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -1342,6 +1345,7 @@ export async function watchLotusHtlcSpend({
       reversedId,
     ];
     let spendTxRead = false;
+    let spendLocktime;
     let lastError = null;
     for (const lookupId of new Set(candidates)) {
       try {
@@ -1354,14 +1358,15 @@ export async function watchLotusHtlcSpend({
         ) {
           spendTxRead = true;
           const wire = hexToBytes(raw.rawTx);
+          spendLocktime = Number(new DataView(wire.buffer, wire.byteOffset).getBigUint64(4, true) >> 8n); // version:u32 || lock:u64
           const found = extractPreimageFromLotusWire(wire, expectedHashLockHex);
-          if (found) return { preimageHex: found, spendTxRead: true, error: null };
+          if (found) return { preimageHex: found, spendTxRead: true, spendLocktime, error: null };
         }
       } catch (err) {
         lastError = err;
       }
     }
-    return { preimageHex: null, spendTxRead, error: spendTxRead ? null : lastError };
+    return { preimageHex: null, spendTxRead, spendLocktime, error: spendTxRead ? null : lastError };
   };
 
   const readSpendDepth = async (spendTxid, isConfirmed) => {
@@ -1399,7 +1404,7 @@ export async function watchLotusHtlcSpend({
       const confirmedId = confirmedSpendTxidOf(direct)?.toLowerCase() ?? null;
       const spendTxid = spendTxidOf(direct)?.toLowerCase() ?? null;
       if (spendTxid) {
-        const { preimageHex, spendTxRead, error } = await extractPreimageForSpend(spendTxid);
+        const { preimageHex, spendTxRead, spendLocktime, error } = await extractPreimageForSpend(spendTxid);
         const depth = await readSpendDepth(spendTxid, Boolean(confirmedId));
         return {
           spent: true,
@@ -1409,6 +1414,7 @@ export async function watchLotusHtlcSpend({
           spendTxid,
           preimageHex,
           spendTxRead,
+          spendLocktime,
           lockTxid: targetTxid,
           ...(error ? { spendTxError: error instanceof Error ? error.message : String(error) } : {}),
         };
@@ -1451,7 +1457,7 @@ export async function watchLotusHtlcSpend({
     }
     const confirmedId = confirmedSpendTxidOf(match)?.toLowerCase() ?? null;
     const spendTxid = spendTxidOf(match).toLowerCase();
-    const { preimageHex, spendTxRead, error } = await extractPreimageForSpend(spendTxid);
+    const { preimageHex, spendTxRead, spendLocktime, error } = await extractPreimageForSpend(spendTxid);
     const depth = await readSpendDepth(spendTxid, Boolean(confirmedId));
     return {
       spent: true,
@@ -1461,6 +1467,7 @@ export async function watchLotusHtlcSpend({
       spendTxid,
       preimageHex,
       spendTxRead,
+      spendLocktime,
       lockTxid: targetTxid,
       ...(error ? { spendTxError: error instanceof Error ? error.message : String(error) } : {}),
     };
@@ -1542,7 +1549,7 @@ export async function findLotusCoinSpend(chronik, { txid, vout = 0, root = null,
   if (!spend.spent || !spend.spendTxid) {
     return { spent: false, confirmed: false, confirmations: 0, finalized: false, spendTxid: null, lockVout: 0 };
   }
-  let lockVout = 0;
+  let lockVout = expectedLockRoot ? null : 0; // null: the coin went into something else, and this lock can never come
   if (expectedLockRoot) {
     const expectedRoot = expectedLockRoot.toLowerCase();
     const expectedVal = expectedAmountAtoms !== null && expectedAmountAtoms !== undefined ? BigInt(expectedAmountAtoms) : null;
@@ -1563,35 +1570,6 @@ export async function findLotusCoinSpend(chronik, { txid, vout = 0, root = null,
     spendTxid: spend.spendTxid,
     lockVout,
   };
-}
-
-/** Whether a Lotus transaction is known (mempool or mined) and how deep it is. */
-export async function getLotusTxConfirmations(chronik, txid) {
-  const clean = String(txid ?? '').toLowerCase();
-  const out0 = await fetchLotusOutputRecord(chronik, clean, 0);
-  if (out0?.creation?.height !== undefined) {
-    const st = await chronik.status();
-    const tipHeight = Number(st?.indexedAnchor?.height ?? 0);
-    const height = Number(out0.creation.height);
-    const confirmations = tipHeight >= height ? tipHeight - height + 1 : 1;
-    let finalized;
-    try {
-      finalized = Boolean((await chronik.block(height))?.blockInfo?.isFinal);
-    } catch {
-      finalized = false;
-    }
-    return { known: true, confirmed: true, confirmations, finalized };
-  }
-  try {
-    const lookupId = typeof chronik.coreHashFromDigest === 'function' ? chronik.coreHashFromDigest(clean) : clean;
-    const raw = await chronik.rawTx(lookupId);
-    if (typeof raw?.rawTx === 'string' && raw.rawTx.length > 0) {
-      return { known: true, confirmed: false, confirmations: 0, finalized: false };
-    }
-  } catch (err) {
-    if (!isNotFoundChronikError(err)) throw err;
-  }
-  return { known: false, confirmed: false, confirmations: 0, finalized: false };
 }
 
 /**
@@ -1859,6 +1837,12 @@ export class ServerQuorumError extends Error {
   }
 }
 
+/** A server that takes the question and never answers counts as silent after this, or it would hold up every swap. */
+const SERVER_ANSWER_MS = 30_000;
+/** One function for the whole page, so that all clients share one pace per server. */
+const pageFetch = (url, init = {}) =>
+  globalThis.fetch(url, { ...init, signal: anySignal([AbortSignal.timeout(SERVER_ANSWER_MS), init.signal].filter(Boolean)) });
+
 /**
  * Create a lightweight, offline-testable HTTP UTXO client for a foreign chain:
  *   - `esplora`: Bitcoin (mempool.space, blockstream.info)
@@ -1873,7 +1857,9 @@ export function createForeignChainClient({
   network = 'mainnet',
   endpoint,
   adapter,
-  fetchImpl = (...args) => globalThis.fetch(...args),
+  fetchImpl = pageFetch,
+  pace = network === 'mainnet' ? sharedServerPace : null,
+  isFresh = false,
 } = {}) {
   const info = resolveForeignChain(chain, network);
   const baseUrl = normalizeBaseUrl(
@@ -1886,7 +1872,7 @@ export function createForeignChainClient({
 
   async function request(path, init = {}) {
     const url = `${baseUrl}${path}`;
-    const res = await fetchImpl(url, init);
+    const res = await (pace ? pace(mode, url, init, fetchImpl, { isFresh }) : fetchImpl(url, init));
     if (!res || !res.ok) {
       let detail = 'no response';
       if (res) {
@@ -2990,6 +2976,7 @@ export function createForeignChainClient({
     let preimageHex = null;
     let spendTxRead = !wantsPreimage;
     let spendTxError = null;
+    let spendLocktime;
     if (spent && spendTxid && wantsPreimage) {
       try {
         const rawHex = await getRawTxHex(spendTxid);
@@ -3005,6 +2992,7 @@ export function createForeignChainClient({
             rawTxHex: rawHex,
             expectedHashLockHex,
           });
+          spendLocktime = new DataView(hexToBytes(rawHex.slice(-8)).buffer).getUint32(0, true);
           spendTxRead =
             preimageHex !== null || parseTransaction(hexToBytes(rawHex), info.descriptor).ok;
           if (!spendTxRead) {
@@ -3027,6 +3015,7 @@ export function createForeignChainClient({
       spendTxid,
       preimageHex,
       spendTxRead,
+      spendLocktime,
       lockTxid: cleanTxid,
       lockVout: voutNum,
       ...(spendTxError ? { spendTxError } : {}),
@@ -3036,7 +3025,7 @@ export function createForeignChainClient({
   /**
    * Find the transaction that spent funding coin `txid:vout` (whatever its txid
    * is — survives Dogecoin / legacy txid malleability) and locate the output
-   * paying `expectedLockAddress`.
+   * paying `expectedLockAddress` (`lockVout: null` when it has none).
    */
   async function findCoinSpend({ txid, vout = 0, expectedLockAddress = null, expectedAmountAtoms = null }) {
     const spend = await watchOutpointSpend({ txid, vout });
@@ -3045,17 +3034,13 @@ export function createForeignChainClient({
     }
     let lockVout = 0;
     if (expectedLockAddress) {
-      try {
-        const expectedScript = bytesToHex(decodeDestinationScript(expectedLockAddress, info.descriptor)).toLowerCase();
-        const expectedVal = expectedAmountAtoms !== null && expectedAmountAtoms !== undefined ? BigInt(expectedAmountAtoms) : null;
-        const { tx } = await readTx(spend.spendTxid);
-        const idx = tx.outputs.findIndex(
-          (o) => bytesToHex(o.scriptPubKey).toLowerCase() === expectedScript && (expectedVal === null || o.value === expectedVal),
-        );
-        if (idx >= 0) lockVout = idx;
-      } catch {
-        // fall back to vout 0 if raw tx temporarily unavailable
-      }
+      const expectedScript = bytesToHex(decodeDestinationScript(expectedLockAddress, info.descriptor)).toLowerCase();
+      const expectedVal = expectedAmountAtoms !== null && expectedAmountAtoms !== undefined ? BigInt(expectedAmountAtoms) : null;
+      const { tx } = await readTx(spend.spendTxid);
+      const idx = tx.outputs.findIndex(
+        (o) => bytesToHex(o.scriptPubKey).toLowerCase() === expectedScript && (expectedVal === null || o.value === expectedVal),
+      );
+      lockVout = idx >= 0 ? idx : null; // null: the coin went into something else, and this lock can never come
     }
     return {
       spent: true,
@@ -3162,8 +3147,10 @@ export function createQuorumForeignChainClient({
   chain,
   network = 'mainnet',
   endpoints,
-  fetchImpl = (...args) => globalThis.fetch(...args),
+  fetchImpl = pageFetch,
   createSingleClient = createForeignChainClient,
+  pace,
+  isFresh = false,
 } = {}) {
   const urls = Array.isArray(endpoints)
     ? endpoints.filter((u) => typeof u === 'string' && u.trim())
@@ -3175,13 +3162,14 @@ export function createQuorumForeignChainClient({
     throw new Error(`No endpoints configured for ${chain}/${network}.`);
   }
   if (urls.length === 1) {
-    return createSingleClient({ chain, network, endpoint: urls[0], fetchImpl });
+    return createSingleClient({ chain, network, endpoint: urls[0], fetchImpl, pace, isFresh });
   }
 
-  const clients = urls.map((url) => createSingleClient({ chain, network, endpoint: url, fetchImpl }));
-  const required = 2;
+  const clients = urls.map((url) => createSingleClient({ chain, network, endpoint: url, fetchImpl, pace, isFresh }));
+  /** Two servers that tell the time of a chain may be this many blocks apart: an hour. */
+  const maxSpread = Math.max(2, Math.ceil((BLOCKS_PER_DAY[chain] ?? 144) / 24));
 
-  async function queryAll(fn) {
+  async function askAll(fn) {
     const settled = await Promise.allSettled(clients.map((client) => fn(client)));
     const ok = [];
     const failed = [];
@@ -3189,175 +3177,182 @@ export function createQuorumForeignChainClient({
       if (s.status === 'fulfilled') ok.push({ url: urls[idx], value: s.value });
       else failed.push({ url: urls[idx], reason: s.reason?.message ?? String(s.reason) });
     });
-    if (ok.length < required) {
-      const detail = failed.map((f) => `${new URL(f.url).hostname}: ${f.reason}`).join('; ');
-      throw new ServerQuorumError(chain, `only ${ok.length} of ${required} required servers answered (${detail || 'server silent'})`);
-    }
-    return ok;
+    return { ok, failed };
   }
 
-  async function getTipInfo() {
-    const ok = await queryAll((c) => c.getTipInfo());
-    const heights = ok.map((r) => Number(r.value?.height ?? 0));
-    const spread = Math.max(...heights) - Math.min(...heights);
-    if (spread > 2) {
-      throw new ServerQuorumError(chain, `servers disagree on tip height (${heights.join(' vs ')})`);
-    }
-    const mtps = ok.map((r) => Number(r.value?.medianTimePast ?? 0)).filter((t) => t > 0);
-    return {
-      height: Math.min(...heights),
-      // Worse clock for the user's reveal deadline is the LATER MTP across agreeing servers.
-      medianTimePast: mtps.length > 0 ? Math.max(...mtps) : 0,
-      minMedianTimePast: mtps.length > 0 ? Math.min(...mtps) : 0,
-    };
+  function assertEnough({ ok, failed }, required) {
+    if (ok.length >= required) return ok;
+    const detail = failed.map((f) => `${new URL(f.url).hostname}: ${f.reason}`).join('; ');
+    throw new ServerQuorumError(chain, `only ${ok.length} of ${required} required servers answered (${detail || 'server silent'})`);
   }
 
-  async function watchHtlcLock(args) {
-    const ok = await queryAll((c) => c.watchHtlcLock(args));
-    const fundedFlags = ok.map((r) => Boolean(r.value?.funded));
-    const fundedTrue = ok.filter((r) => r.value?.funded && r.value?.utxo);
-    const fundedFalse = ok.filter((r) => !r.value?.funded);
+  /**
+   * `required`: 2 servers that agree. 1 only once the secret is public (`anyServer`): then the other side can take the
+   * user's coins, and a claim that waits for a second server can come too late. What ends the watch of a swap (a spend
+   * that is deep) always needs 2.
+   */
+  const readsOf = (required) => {
+    const queryAll = async (fn) => assertEnough(await askAll(fn), required);
 
-    if (fundedFalse.length >= required) {
-      const heights = fundedFalse.map((r) => Number(r.value?.tipHeight ?? 0));
-      const mtps = fundedFalse.map((r) => Number(r.value?.medianTimePast ?? 0));
-      return {
-        funded: false,
-        utxo: null,
-        utxos: [],
-        isGood: false,
-        tipHeight: Math.min(...heights),
-        medianTimePast: Math.max(...mtps),
-      };
-    }
-
-    // Group agreeing funded servers by outpoint `txid:vout:valueSats` across all matching UTXOs
-    // so differing sort orders across servers never cause a false disagreement.
-    const byOutpoint = new Map();
-    for (const r of fundedTrue) {
-      const list = Array.isArray(r.value.utxos) && r.value.utxos.length > 0 ? r.value.utxos : [r.value.utxo];
-      const seenInServer = new Set();
-      for (const u of list) {
-        if (!u) continue;
-        const key = `${u.txid}:${u.vout}:${u.valueSats}`;
-        if (seenInServer.has(key)) continue;
-        seenInServer.add(key);
-        const group = byOutpoint.get(key) ?? [];
-        group.push({ utxo: u, tipHeight: r.value.tipHeight, medianTimePast: r.value.medianTimePast, isGood: Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout });
-        byOutpoint.set(key, group);
+    async function getTipInfo() {
+      const ok = await queryAll((c) => c.getTipInfo());
+      const heights = ok.map((r) => Number(r.value?.height ?? 0));
+      const mtps = ok.map((r) => Number(r.value?.medianTimePast ?? 0)).filter((t) => t > 0);
+      // With a public secret the newest height counts: a server that stands still must not stop the fee from going up.
+      if (required > 1 && Math.max(...heights) - Math.min(...heights) > maxSpread) {
+        throw new ServerQuorumError(chain, `servers disagree on tip height (${heights.join(' vs ')})`);
       }
-    }
-    const agreedGroups = [...byOutpoint.values()].filter((group) => group.length >= required);
-    const agreed = agreedGroups.find((g) => g.every((e) => e.isGood)) ?? agreedGroups[0];
-    if (!agreed) {
-      throw new ServerQuorumError(
-        chain,
-        fundedFlags.some(Boolean) && fundedFlags.some((f) => !f)
-          ? 'servers disagree on whether the lock exists'
-          : 'servers disagree on lock outpoint or amount',
-      );
-    }
-    const first = agreed[0];
-    const minConf = Math.min(...agreed.map((g) => Number(g.utxo?.confirmations ?? 0)));
-    const allConfirmed = agreed.every((g) => Boolean(g.utxo?.confirmed));
-    const utxo = {
-      ...first.utxo,
-      confirmed: allConfirmed,
-      confirmations: minConf,
-    };
-    return {
-      funded: true,
-      utxo,
-      utxos: agreedGroups.map((g) => ({
-        ...g[0].utxo,
-        confirmed: g.every((e) => Boolean(e.utxo?.confirmed)),
-        confirmations: Math.min(...g.map((e) => Number(e.utxo?.confirmations ?? 0))),
-      })),
-      isGood: agreed.every((g) => Boolean(g.isGood)),
-      tipHeight: Math.min(...agreed.map((g) => Number(g.tipHeight ?? 0))),
-      medianTimePast: Math.max(...agreed.map((g) => Number(g.medianTimePast ?? 0))),
-    };
-  }
-
-  async function quorumSpendCheck(fn) {
-    const ok = await queryAll(fn);
-    // If ANY server sees a valid preimage matching expectedHashLockHex, that preimage
-    // is self-verifying (SHA-256(S) == H)! Never let a lagging server hide a public secret.
-    const withSecret = ok.find((r) => r.value?.preimageHex);
-    if (withSecret) {
-      const confirming = ok.filter((r) => r.value?.spent && r.value?.spendTxid === withSecret.value.spendTxid);
       return {
-        ...withSecret.value,
-        confirmed: confirming.length >= required && confirming.every((r) => r.value.confirmed),
-        confirmations: confirming.length >= required ? Math.min(...confirming.map((r) => Number(r.value.confirmations ?? 0))) : 0,
+        height: required > 1 ? Math.min(...heights) : Math.max(...heights),
+        // Worse clock for the user's reveal deadline is the LATER MTP across agreeing servers.
+        medianTimePast: mtps.length > 0 ? Math.max(...mtps) : 0,
+        minMedianTimePast: mtps.length > 0 ? Math.min(...mtps) : 0,
       };
     }
 
-    const unspent = ok.filter((r) => !r.value?.spent);
-    if (unspent.length >= required) return unspent[0].value;
+    async function watchHtlcLock(args) {
+      const ok = await queryAll((c) => c.watchHtlcLock(args));
+      const fundedFlags = ok.map((r) => Boolean(r.value?.funded));
+      const fundedTrue = ok.filter((r) => r.value?.funded && r.value?.utxo);
+      const fundedFalse = ok.filter((r) => !r.value?.funded);
 
-    const bySpend = new Map();
-    for (const r of ok.filter((x) => x.value?.spent)) {
-      const key = String(r.value.spendTxid ?? 'spent');
-      const group = bySpend.get(key) ?? [];
-      group.push(r.value);
-      bySpend.set(key, group);
-    }
-    const agreed = [...bySpend.values()].find((g) => g.length >= required);
-    if (!agreed) {
-      throw new ServerQuorumError(chain, 'servers disagree on whether the output is spent');
-    }
-    return {
-      ...agreed[0],
-      confirmed: agreed.every((g) => Boolean(g.confirmed)),
-      confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
-      spendTxRead: agreed.every((g) => Boolean(g.spendTxRead)),
-    };
-  }
+      if (fundedFalse.length >= required && (required > 1 || fundedTrue.length === 0)) {
+        const heights = fundedFalse.map((r) => Number(r.value?.tipHeight ?? 0));
+        const mtps = fundedFalse.map((r) => Number(r.value?.medianTimePast ?? 0));
+        return {
+          funded: false,
+          utxo: null,
+          utxos: [],
+          isGood: false,
+          tipHeight: Math.min(...heights),
+          medianTimePast: Math.max(...mtps),
+        };
+      }
 
-  async function watchOutpointSpend(args) {
-    return quorumSpendCheck((c) => c.watchOutpointSpend(args));
-  }
-
-  async function watchHtlcSpend(lock) {
-    return quorumSpendCheck((c) => c.watchHtlcSpend(lock));
-  }
-
-  async function findCoinSpend(args) {
-    const ok = await queryAll((c) => c.findCoinSpend(args));
-    const unspent = ok.filter((r) => !r.value?.spent);
-    if (unspent.length >= required) return unspent[0].value;
-    const bySpend = new Map();
-    for (const r of ok.filter((x) => x.value?.spent)) {
-      const key = `${r.value.spendTxid}:${r.value.lockVout}`;
-      const group = bySpend.get(key) ?? [];
-      group.push(r.value);
-      bySpend.set(key, group);
+      // Group agreeing funded servers by outpoint `txid:vout:valueSats` across all matching UTXOs
+      // so differing sort orders across servers never cause a false disagreement.
+      const byOutpoint = new Map();
+      for (const r of fundedTrue) {
+        const list = Array.isArray(r.value.utxos) && r.value.utxos.length > 0 ? r.value.utxos : [r.value.utxo];
+        const seenInServer = new Set();
+        for (const u of list) {
+          if (!u) continue;
+          const key = `${u.txid}:${u.vout}:${u.valueSats}`;
+          if (seenInServer.has(key)) continue;
+          seenInServer.add(key);
+          const group = byOutpoint.get(key) ?? [];
+          group.push({ utxo: u, tipHeight: r.value.tipHeight, medianTimePast: r.value.medianTimePast, isGood: Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout });
+          byOutpoint.set(key, group);
+        }
+      }
+      const agreedGroups = [...byOutpoint.values()]
+        .filter((group) => group.length >= required)
+        .sort((x, y) => y.length - x.length);
+      const agreed = agreedGroups.find((g) => g.every((e) => e.isGood)) ?? agreedGroups[0];
+      if (!agreed) {
+        throw new ServerQuorumError(
+          chain,
+          fundedFlags.some(Boolean) && fundedFlags.some((f) => !f)
+            ? 'servers disagree on whether the lock exists'
+            : 'servers disagree on lock outpoint or amount',
+        );
+      }
+      const first = agreed[0];
+      const minConf = Math.min(...agreed.map((g) => Number(g.utxo?.confirmations ?? 0)));
+      const allConfirmed = agreed.every((g) => Boolean(g.utxo?.confirmed));
+      const utxo = {
+        ...first.utxo,
+        confirmed: allConfirmed,
+        confirmations: minConf,
+      };
+      return {
+        funded: true,
+        utxo,
+        utxos: agreedGroups.map((g) => ({
+          ...g[0].utxo,
+          confirmed: g.every((e) => Boolean(e.utxo?.confirmed)),
+          confirmations: Math.min(...g.map((e) => Number(e.utxo?.confirmations ?? 0))),
+        })),
+        isGood: agreed.every((g) => Boolean(g.isGood)),
+        tipHeight: Math.min(...agreed.map((g) => Number(g.tipHeight ?? 0))),
+        medianTimePast: Math.max(...agreed.map((g) => Number(g.medianTimePast ?? 0))),
+      };
     }
-    const agreed = [...bySpend.values()].find((g) => g.length >= required);
-    if (!agreed) {
-      throw new ServerQuorumError(chain, 'servers disagree on the spend of the lock funding coin');
-    }
-    return {
-      ...agreed[0],
-      confirmed: agreed.every((g) => Boolean(g.confirmed)),
-      confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
-    };
-  }
 
-  async function getTxConfirmations(txid) {
-    const ok = await queryAll((c) => c.getTxConfirmations(txid));
-    const known = ok.filter((r) => r.value?.known);
-    if (known.length === 0) return { known: false, confirmed: false, confirmations: 0 };
-    if (known.length < required) {
-      return { known: true, confirmed: false, confirmations: 0 };
+    async function quorumSpendCheck(fn) {
+      const answers = await askAll(fn);
+      const { ok } = answers;
+      // If ANY server sees a valid preimage matching expectedHashLockHex, that preimage
+      // is self-verifying (SHA-256(S) == H)! Never let a lagging server hide a public secret.
+      const withSecret = ok.find((r) => r.value?.preimageHex);
+      if (withSecret) {
+        const confirming = ok.filter((r) => r.value?.spent && r.value?.spendTxid === withSecret.value.spendTxid);
+        return {
+          ...withSecret.value,
+          confirmed: confirming.length >= 2 && confirming.every((r) => r.value.confirmed),
+          confirmations: confirming.length >= 2 ? Math.min(...confirming.map((r) => Number(r.value.confirmations ?? 0))) : 0,
+        };
+      }
+
+      assertEnough(answers, required);
+      const unspent = ok.filter((r) => !r.value?.spent);
+      if (unspent.length >= required) return unspent[0].value;
+
+      const bySpend = new Map();
+      for (const r of ok.filter((x) => x.value?.spent)) {
+        const key = String(r.value.spendTxid ?? 'spent');
+        const group = bySpend.get(key) ?? [];
+        group.push(r.value);
+        bySpend.set(key, group);
+      }
+      const agreed = [...bySpend.values()].find((g) => g.length >= required);
+      if (!agreed) {
+        throw new ServerQuorumError(chain, 'servers disagree on whether the output is spent');
+      }
+      return {
+        ...agreed[0],
+        confirmed: agreed.every((g) => Boolean(g.confirmed)),
+        confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
+        spendTxRead: agreed.every((g) => Boolean(g.spendTxRead)),
+      };
     }
-    return {
-      known: true,
-      confirmed: known.every((r) => Boolean(r.value.confirmed)),
-      confirmations: Math.min(...known.map((r) => Number(r.value.confirmations ?? 0))),
-    };
-  }
+
+    async function watchOutpointSpend(args) {
+      return quorumSpendCheck((c) => c.watchOutpointSpend(args));
+    }
+
+    async function watchHtlcSpend(lock) {
+      return quorumSpendCheck((c) => c.watchHtlcSpend(lock));
+    }
+
+    async function findCoinSpend(args) {
+      const ok = await queryAll((c) => c.findCoinSpend(args));
+      const unspent = ok.filter((r) => !r.value?.spent);
+      if (unspent.length >= required) return unspent[0].value;
+      const bySpend = new Map();
+      for (const r of ok.filter((x) => x.value?.spent)) {
+        const key = `${r.value.spendTxid}:${r.value.lockVout}`;
+        const group = bySpend.get(key) ?? [];
+        group.push(r.value);
+        bySpend.set(key, group);
+      }
+      const agreed = [...bySpend.values()].find((g) => g.length >= required);
+      if (!agreed) {
+        throw new ServerQuorumError(chain, 'servers disagree on the spend of the lock funding coin');
+      }
+      return {
+        ...agreed[0],
+        confirmed: agreed.every((g) => Boolean(g.confirmed)),
+        confirmations: Math.min(...agreed.map((g) => Number(g.confirmations ?? 0))),
+      };
+    }
+
+    return { queryAll, getTipInfo, watchHtlcLock, watchOutpointSpend, watchHtlcSpend, findCoinSpend };
+  };
+
+  const required = 2;
+  const { queryAll, ...reads } = readsOf(required);
+  const { queryAll: _any, ...anyReads } = readsOf(1);
 
   async function broadcastTx(rawTxHex, opts) {
     const settled = await Promise.allSettled(clients.map((c) => c.broadcastTx(rawTxHex, opts)));
@@ -3366,7 +3361,7 @@ export function createQuorumForeignChainClient({
     const reasons = settled.map((s) => s.reason);
     const alreadyKnown = reasons.find((r) => /already in block|already in mempool|already-in-mempool|already-known|already known/i.test(String(r?.message ?? r)));
     if (alreadyKnown) throw alreadyKnown;
-    const nodeRefusal = reasons.find((r) => Number(r?.status ?? 0) >= 400 && Number(r?.status ?? 0) < 500 && Number(r?.status) !== 408 && Number(r?.status) !== 429);
+    const nodeRefusal = reasons.find((r) => Number(r?.status ?? 0) >= 400 && Number(r?.status ?? 0) < 500 && Number(r?.status) !== 408 && !isTooManyRequests(r?.status));
     if (nodeRefusal) throw nodeRefusal;
     throw new ServerQuorumError(chain, reasons.map((r) => r?.message ?? String(r)).join('; '));
   }
@@ -3390,16 +3385,11 @@ export function createQuorumForeignChainClient({
     return agreed;
   }
 
-  return {
+  const client = {
     ...clients[0],
     endpoints: urls,
     isQuorum: true,
-    getTipInfo,
-    watchHtlcLock,
-    watchOutpointSpend,
-    watchHtlcSpend,
-    findCoinSpend,
-    getTxConfirmations,
+    ...reads,
     broadcastTx,
     getFundingUtxos,
     blocksUntilSpendable: async (txid, confirmations) => {
@@ -3415,4 +3405,5 @@ export function createQuorumForeignChainClient({
       return utxo;
     },
   };
+  return Object.assign(client, { anyServer: { ...client, ...anyReads } });
 }

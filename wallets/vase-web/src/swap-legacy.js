@@ -36,6 +36,7 @@ import {
   signRefundLadder,
 } from './swap-parcel.js';
 import { BLOCKS_PER_DAY, CONTESTED_STEP_BLOCKS } from './swap-policy.js';
+import { isClaimSpend } from './swap-sender.js';
 import { notifyWalletStateDirty } from './state-sync-bus.js';
 
 /** The lock script of Vase until 2.8: SDK script without `OP_SIZE 32 OP_EQUALVERIFY`. */
@@ -160,6 +161,7 @@ export async function syncLegacySwaps({
     );
 
     let ownLockSpentDeep = false;
+    let isOwnSpendRead = false;
     let publicPreimageHex = swap.publicPreimageHex ?? null;
 
     // ---------------------------------------------------------------------
@@ -193,13 +195,14 @@ export async function syncLegacySwaps({
             });
             if (spend.spent) {
               if (spend.preimageHex) publicPreimageHex = spend.preimageHex;
+              isOwnSpendRead = spend.spendTxRead !== false;
               ownLockSpentDeep = Boolean(
                 spend.confirmed &&
                   meetsHtlcConfirmationDepth('lotus', Number(spend.confirmations ?? 0), {
                     finalized: Boolean(spend.finalized),
                   }),
               );
-              if (spend.confirmed && !spend.preimageHex) {
+              if (spend.confirmed && isOwnSpendRead && !spend.preimageHex) {
                 persistLegacyPatch(swapId, { state: 'refunded', refundTxid: spend.spendTxid }, storage);
               }
             } else {
@@ -287,11 +290,12 @@ export async function syncLegacySwaps({
           });
           if (spend.spent) {
             if (spend.preimageHex) publicPreimageHex = spend.preimageHex;
+            isOwnSpendRead = spend.spendTxRead !== false;
             ownLockSpentDeep = Boolean(
               spend.confirmed &&
                 meetsHtlcConfirmationDepth(lockChain, Number(spend.confirmations ?? 0)),
             );
-            if (spend.confirmed && !spend.preimageHex) {
+            if (spend.confirmed && isOwnSpendRead && !spend.preimageHex) {
               persistLegacyPatch(swapId, { state: 'refunded', refundTxid: spend.spendTxid }, storage);
             }
           } else if (address && redeemScript) {
@@ -351,7 +355,7 @@ export async function syncLegacySwaps({
     //         whose claim was already started or whose secret is public.
     // ---------------------------------------------------------------------
     const counterparties = collectLegacyCounterparties(swap);
-    let allCounterpartiesDeep = counterparties.length === 0;
+    let allCounterpartiesDeep;
     const initiatorDerivedSecret =
       role === 'initiator' && hashLockHex
         ? (() => {
@@ -403,11 +407,14 @@ export async function syncLegacySwaps({
                 finalized: Boolean(spend.finalized),
               });
               if (!deep) allCounterpartiesDeep = false;
-              if (spend.preimageHex && cpKey === 'primary') {
+              if (isClaimSpend(spend) && cpKey === 'primary') {
                 persistLegacyPatch(swapId, { state: 'claimed', claimTxid: spend.spendTxid, pendingClaimTxid: null }, storage);
+              } else if (spend.spendTxRead !== false && cpKey === 'primary') {
+                persistLegacyPatch(swapId, { counterpartyRefundTxid: spend.spendTxid }, storage);
               }
             } else {
               allCounterpartiesDeep = false;
+              if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
               const inspected = await inspectLotusHtlcLock({
                 chronik,
                 root: compiled.root,
@@ -443,7 +450,8 @@ export async function syncLegacySwaps({
               }
             }
           } else {
-            const client = makeForeignClient(cpChain);
+            const everyServer = makeForeignClient(cpChain);
+            const client = everyServer.anyServer ?? everyServer; // the secret is public: one server that answers is enough
             const htlc = deriveHtlcContract({
               chain: cpChain,
               network: walletNetwork,
@@ -453,21 +461,26 @@ export async function syncLegacySwaps({
               refundTimeUnix: Number(cp.refundTimeUnix),
               isEarlierScript: cpEarlier,
             });
-            const spend = await client.watchHtlcSpend({
-              txid: cpTxid,
-              vout: cpVout,
-              address: htlc.address,
-              expectedAmountSats: cp.amountAtoms,
-              expectedHashLockHex: hashLockHex,
-            });
+            const spend = await everyServer
+              .watchHtlcSpend({
+                txid: cpTxid,
+                vout: cpVout,
+                address: htlc.address,
+                expectedAmountSats: cp.amountAtoms,
+                expectedHashLockHex: hashLockHex,
+              })
+              .catch(() => ({ spent: false })); // not knowing who spends their lock holds no claim back
             if (spend.spent && spend.confirmed) {
               const deep = meetsHtlcConfirmationDepth(cpChain, Number(spend.confirmations ?? 0));
               if (!deep) allCounterpartiesDeep = false;
-              if (spend.preimageHex && cpKey === 'primary') {
+              if (isClaimSpend(spend) && cpKey === 'primary') {
                 persistLegacyPatch(swapId, { state: 'claimed', claimTxid: spend.spendTxid, pendingClaimTxid: null }, storage);
+              } else if (spend.spendTxRead !== false && cpKey === 'primary') {
+                persistLegacyPatch(swapId, { counterpartyRefundTxid: spend.spendTxid }, storage);
               }
             } else {
               allCounterpartiesDeep = false;
+              if (swap.counterpartyRefundTxid && cpKey === 'primary') persistLegacyPatch(swapId, { counterpartyRefundTxid: null }, storage); // a reorg
               const lockCheck = await client.watchHtlcLock({
                 address: htlc.address,
                 expectedAmountSats: cp.amountAtoms,
@@ -506,11 +519,11 @@ export async function syncLegacySwaps({
           errors.push({ swapId, chain: cpChain, role, action: 'claim', message: err?.message ?? String(err) });
         }
       }
-    } else if (counterparties.length > 0 && !ownLockSpentDeep) {
-      allCounterpartiesDeep = false;
+    } else {
+      allCounterpartiesDeep = true; // nobody showed the secret: there is nothing to claim
     }
 
-    if (ownLockSpentDeep && allCounterpartiesDeep) {
+    if (ownLockSpentDeep && isOwnSpendRead && allCounterpartiesDeep) {
       persistLegacyPatch(swapId, { legacySettledDeep: true }, storage);
     }
   }

@@ -1,4 +1,5 @@
 // Plain-English notices and helpers for open cross-chain swaps.
+import { computeSwapDeadlines } from '@givelotus/browser-connect/wallet';
 import { isSwapOpen } from './cross-chain-swap.js';
 import { isV2Parcel } from './swap-parcel.js';
 import { UNCONFIRMED_SWAP_POLICY } from './swap-policy.js';
@@ -17,23 +18,91 @@ function formatUtc(unix) {
   return `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
+/** Until when Vase shows the secret of a swap, or null for a swap that only the site can finish. */
+const claimsUntil = (s) =>
+  Number.isSafeInteger(s.theirRefundUnix) ? s.theirRefundUnix - UNCONFIRMED_SWAP_POLICY.secretRevealCutoffSeconds : null;
+
+/** No server ever had the lock of this swap, and Vase does not send it any more: there is nothing of the user in it. */
+const neverLocked = (s, nowUnix) => isV2Parcel(s) && !s.ownLockSeenAtMs && nowUnix >= (claimsUntil(s) ?? s.ownRefundUnix);
+
+/** When the user of a swap from before the update can take their own coins back. */
+const legacyRefundUnix = (s) => (s.role === 'responder' ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
+
+/** The secret of a swap from before the update is out, and the other side did not take its coins back: Vase claims. */
+const isLegacyClaiming = (s) =>
+  !s.counterpartyRefundTxid && Boolean(s.state === 'counterparty_claimed' || s.pendingClaimTxid || s.claimMayBeOut || s.publicPreimageHex);
+
+const legacyNeedsVaseNow = (s, nowUnix) => isLegacyClaiming(s) || Boolean(s.pendingRefundTxid) || legacyRefundUnix(s) <= nowUnix;
+
+/** Until when Vase takes the claim of a user who started a swap before the update, or null when the site never said it. */
+function legacyClaimCloses(s) {
+  try {
+    return computeSwapDeadlines({
+      initiatorChain: s.initiatorChain,
+      responderChain: s.responderChain,
+      initiatorRefundTimeUnix: s.initiatorRefundUnix,
+      responderRefundTimeUnix: s.responderRefundUnix,
+    }).initiatorClaim.closesAt;
+  } catch {
+    return s.responderRefundUnix ?? null;
+  }
+}
+
 /** Whether Vase needs to stay open right now (a signed claim is in flight, a refund is due, or a legacy responder swap is active). */
 export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
   const nowUnix = Math.floor(now() / 1000);
   for (const s of swaps) {
     if (!isSwapOpen(s)) continue;
     if (isV2Parcel(s)) {
-      if (Array.isArray(s.claimTxs) && s.claimTxs.length > 0) return true;
-      if (Number.isSafeInteger(s.ownRefundUnix) && nowUnix >= s.ownRefundUnix) return true;
+      if (s.secretShownAtMs) return true;
+      if (Number.isSafeInteger(s.ownRefundUnix) && nowUnix >= s.ownRefundUnix && !neverLocked(s, nowUnix)) return true;
       continue;
     }
-    // Pre-update legacy swap (including legacy responder)
-    const from = (s.role === 'responder' ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
-    if (s.state === 'counterparty_claimed' || s.pendingClaimTxid || s.pendingRefundTxid || s.publicPreimageHex || from <= nowUnix) {
-      return true;
-    }
+    if (legacyNeedsVaseNow(s, nowUnix)) return true;
   }
   return false;
+}
+
+const stayOpen = (locked, lockMinutes) =>
+  `${locked ? 'Unlock Vase now and keep' : 'Keep'} it open until this notice is gone.${
+    !locked && lockMinutes
+      ? ` Vase locks itself after ${lockMinutes} minutes without activity, so keep it active until the transaction confirms.`
+      : ''}`;
+
+/**
+ * What a user must know whose swap was open when Vase was updated. Who answered it must open Vase between both refund
+ * times, or the other side can have both coins. Who started it claims on the site: Vase knows no lock to claim.
+ */
+function legacyNotice(swaps, { locked, lockMinutes, nowUnix }) {
+  if (swaps.length === 0) return '';
+  const needsNow = swaps.some((s) => legacyNeedsVaseNow(s, nowUnix));
+  const bySite = swaps.filter((s) => s.role !== 'responder' && !s.counterparty && !isLegacyClaiming(s) && s.state !== 'claimed' && legacyRefundUnix(s) > nowUnix);
+  const closes = bySite.map(legacyClaimCloses).filter((t) => t === null || t > nowUnix);
+  const ends = swaps
+    .filter((s) => !s.counterpartyRefundTxid && (s.role === 'responder' || isLegacyClaiming(s)))
+    .flatMap((s) => [
+      s.role === 'responder' ? s.initiatorRefundUnix : s.counterparty?.refundTimeUnix,
+      ...Object.values(s.moreLocks ?? {}).map((lock) => lock?.refundTimeUnix),
+    ])
+    .filter((t) => Number.isSafeInteger(t));
+  const inTime = ends.filter((t) => t > nowUnix);
+  const end = ends.length > 0 ? Math.min(...(inTime.length > 0 ? inTime : ends)) : null;
+  const from = formatUtc(Math.min(...swaps.map(legacyRefundUnix)));
+
+  const parts = [`You have ${swaps.length === 1 ? 'an open swap' : `${swaps.length} open swaps`} from before the last update of Vase.`];
+  if (closes.length > 0) {
+    parts.push(`To get the other coins, claim them on the site where you started the swap, ${closes.includes(null)
+      ? 'as soon as you can: the site did not tell Vase until when, and the other side can take its coins back before you get yours back'
+      : `before ${formatUtc(Math.min(...closes))}`}. Vase does not do that for you.`);
+  }
+  if (needsNow) {
+    parts.push('Vase is finishing it automatically.', stayOpen(locked, lockMinutes));
+  } else {
+    parts.push(`Open and unlock Vase ${end ? `between ${from} and ${formatUtc(end)}` : `after ${from}`}, and keep it open until this notice is gone: ${
+      end ? 'it finishes the swap only while it is open' : 'if the swap did not finish, it takes your own coins back'}.`);
+  }
+  if (end) parts.push(`After ${formatUtc(end)} the other side can take back its coins, even if it already has yours.`);
+  return parts.join(' ');
 }
 
 /**
@@ -43,42 +112,41 @@ export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
  * closing Vase too long means they get their own coins back after `TA`, not the swap.
  */
 export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = Date.now } = {}) {
-  const open = swaps.filter(isSwapOpen);
-  if (open.length === 0) return '';
   const nowUnix = Math.floor(now() / 1000);
-  const needsNow = swapNeedsVaseNow(open, { now });
+  const open = swaps.filter((s) => isSwapOpen(s) && !neverLocked(s, nowUnix));
+  const parcels = open.filter(isV2Parcel);
+  return [
+    parcelNotice(parcels, { locked, lockMinutes, now, nowUnix }),
+    legacyNotice(open.filter((s) => !isV2Parcel(s)), { locked, lockMinutes, nowUnix }),
+  ].filter(Boolean).join(' ');
+}
 
-  const subject = open.length === 1 ? 'an open swap' : `${open.length} open swaps`;
-  const v2Open = open.filter(isV2Parcel);
-  const claiming = v2Open.some((s) => Array.isArray(s.claimTxs) && s.claimTxs.length > 0);
-  const openBeforeList = v2Open
-    .filter((s) => !(Array.isArray(s.claimTxs) && s.claimTxs.length > 0) && Number.isSafeInteger(s.theirRefundUnix))
-    .map((s) => s.theirRefundUnix - UNCONFIRMED_SWAP_POLICY.secretRevealCutoffSeconds)
-    .filter((t) => t > nowUnix);
-  const refundDates = open
-    .map((s) => (isV2Parcel(s) ? s.ownRefundUnix : (s.role === 'responder' ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime))
-    .filter((t) => Number.isSafeInteger(t) && t >= 500_000_000);
+function parcelNotice(open, { locked, lockMinutes, now, nowUnix }) {
+  if (open.length === 0) return '';
+  const waiting = open.filter((s) => !s.secretShownAtMs);
+  const inTime = waiting.filter((s) => (claimsUntil(s) ?? Infinity) > nowUnix);
+  const until = (list) => {
+    const times = list.map(claimsUntil).filter((t) => t !== null);
+    return times.length > 0 ? ` before ${formatUtc(Math.min(...times))}` : '';
+  };
+  const byItself = inTime.filter((s) => s.theirTerms);
+  const bySite = inTime.filter((s) => !s.theirTerms);
+  const refundDates = open.map((s) => s.ownRefundUnix).filter((t) => Number.isSafeInteger(t));
 
-  const parts = [`You have ${subject}.`];
-  if (claiming || needsNow) {
-    parts.push('Vase is finishing it automatically.');
-    parts.push(`${locked ? 'Unlock Vase now and keep' : 'Keep'} it open until this notice is gone.`);
-    if (!locked && lockMinutes) {
-      parts.push(`Vase locks itself after ${lockMinutes} minutes without activity, so keep it active until the transaction confirms.`);
-    }
-  } else if (openBeforeList.length > 0) {
-    const earliest = Math.min(...openBeforeList);
-    parts.push(`Open Vase again before ${formatUtc(earliest)} so it can finish the swap automatically.`);
-    if (refundDates.length > 0) {
-      parts.push(`If Vase stays closed past that time, you will get your own coins back after ${formatUtc(Math.min(...refundDates))} instead of the swap.`);
-    } else {
-      parts.push('If Vase stays closed too long, you will get your own coins back instead of the swap.');
-    }
+  const parts = [`You have ${open.length === 1 ? 'an open swap' : `${open.length} open swaps`}.`];
+  const goBack = bySite.length > 0
+    ? `Go back to the site${until(bySite)} to finish the swap: it did not give Vase what it needs to do that by itself.`
+    : '';
+  if (swapNeedsVaseNow(open, { now })) {
+    if (goBack) parts.push(goBack);
+    parts.push('Vase is finishing it automatically.', stayOpen(locked, lockMinutes));
+  } else if (inTime.length > 0) {
+    if (byItself.length > 0) parts.push(`Open Vase again${until(byItself)} so it can finish the swap automatically.`);
+    if (goBack) parts.push(goBack);
+    parts.push(`${byItself.length > 0 ? 'If Vase stays closed past that time' : 'If you do not'}, you will get your own coins back after ${formatUtc(Math.min(...refundDates))} instead of the swap.`);
   } else {
-    parts.push('Vase finishes open swaps automatically while it is open and unlocked.');
-    if (refundDates.length > 0) {
-      parts.push(`If a swap does not finish, your coins can be refunded after ${formatUtc(Math.min(...refundDates))}.`);
-    }
+    parts.push('It is too late to finish the swap safely, so you get your own coins back.');
+    parts.push(`Open Vase after ${formatUtc(Math.min(...refundDates))} and it takes them back automatically.`);
   }
   return parts.join(' ');
 }

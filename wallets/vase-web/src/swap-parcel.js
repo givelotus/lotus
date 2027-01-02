@@ -107,14 +107,30 @@ function readRawMap(storage, key) {
   return out;
 }
 
+/**
+ * When the browser has no room left, the oldest secrets that no swap uses give way, half of them at a time: any site can
+ * ask for them without a question to the user, and a claim or a refund must always find room. Whoever asked for one
+ * that is gone asks for a new one.
+ */
 function writeRawMap(storage, key, map) {
   if (!storage) throw new Error('Browser storage is unavailable.');
-  const plain = {};
-  for (const [k, v] of Object.entries(map)) {
-    if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue;
-    plain[k] = v;
+  let keys = Object.keys(map).filter((k) => k !== '__proto__' && k !== 'constructor' && k !== 'prototype');
+  for (;;) {
+    try {
+      storage.setItem(key, JSON.stringify(Object.fromEntries(keys.map((k) => [k, map[k]]))));
+      return;
+    } catch (err) {
+      if (key === UNUSED_SECRETS_STORAGE_KEY) {
+        if (keys.length < 2) throw err;
+        keys = keys.slice(Math.ceil(keys.length / 2)); // in the order in which they were made
+      } else {
+        const unused = Object.entries(readRawMap(storage, UNUSED_SECRETS_STORAGE_KEY));
+        if (unused.length === 0) throw err;
+        const rest = unused.slice(Math.ceil(unused.length / 2));
+        storage.setItem(UNUSED_SECRETS_STORAGE_KEY, JSON.stringify(Object.fromEntries(rest)));
+      }
+    }
   }
-  storage.setItem(key, JSON.stringify(plain));
 }
 
 // ---------------------------------------------------------------------------
@@ -311,7 +327,9 @@ export function mergeParcelPair(local, incoming) {
     theirTerms: a.theirTerms ?? b.theirTerms ?? null,
     theirRefundUnix: a.theirRefundUnix ?? b.theirRefundUnix ?? null,
     theirAmountAtoms: a.theirAmountAtoms ?? b.theirAmountAtoms ?? null,
-    theirLockOutpoint: a.theirLockOutpoint ?? b.theirLockOutpoint ?? null,
+    theirLockOutpoint: b.theirLockOutpoint ?? a.theirLockOutpoint ?? null, // the newest look at the chain
+    secretShownAtMs: a.secretShownAtMs ?? b.secretShownAtMs ?? null,
+    ownLockSeenAtMs: a.ownLockSeenAtMs ?? b.ownLockSeenAtMs ?? null,
     claimPayoutAddress: a.claimPayoutAddress ?? b.claimPayoutAddress ?? null,
     lotusRefundFees: a.lotusRefundFees ?? b.lotusRefundFees ?? null,
     lotusClaimFees: a.lotusClaimFees ?? b.lotusClaimFees ?? null,
@@ -353,6 +371,18 @@ export function saveParcel(parcel, { storage = defaultStorage(), verifyReadBack 
   }
   notifyWalletStateDirty();
   return merged;
+}
+
+/** Write a fact about a saved parcel down. Full storage must never stop the swap: the chain shows the same again. */
+export function noteParcel(hashLockHex, facts, { storage = defaultStorage() } = {}) {
+  const parcel = findParcel({ hashLockHex }, { storage });
+  if (!parcel) return null;
+  try {
+    return saveParcel({ ...parcel, ...facts }, { storage, verifyReadBack: false });
+  } catch (err) {
+    console.error('[vase] could not save the progress of a swap:', err);
+    return { ...parcel, ...facts };
+  }
 }
 
 /** Remove a parcel from storage (only when deeply settled or expired after 1 year). */

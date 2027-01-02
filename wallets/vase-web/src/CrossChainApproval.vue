@@ -18,6 +18,8 @@ const props = defineProps({
   hashLockHex: { type: String, default: '' },
   refundTimeUnix: { type: Number, default: null },
   openVaseBeforeUnix: { type: Number, default: null },
+  isTooShort: { type: Boolean, default: false },
+  claimsByItself: { type: Boolean, default: true },
   normallyGetsFormatted: { type: String, default: '' },
   leastGetsFormatted: { type: String, default: '' },
   refundNormallyGetsFormatted: { type: String, default: '' },
@@ -139,8 +141,12 @@ const plainRefundDuration = computed(() => formatPlainEnglishDurationFromNow(pro
             <span class="muted">Open Vase again before</span>
             <strong data-testid="cross-chain-open-before">{{ plainOpenBeforeDate }}</strong>
           </div>
+          <p v-if="isTooShort" role="alert" class="small error" data-testid="cross-chain-too-short">
+            There is not enough time for this swap. Most likely you only get your own {{ amountFormatted }} back<template v-if="plainRefundDate">, after <strong>{{ plainRefundDate }}</strong></template>, less the network fee. Ask the site for a swap with more time.
+          </p>
           <p v-if="plainOpenBeforeDate" class="small cc-notice" data-testid="cross-chain-close-too-long">
-            Keep Vase open or reopen it before <strong>{{ plainOpenBeforeDate }}</strong> so Vase can claim your coins automatically.
+            <template v-if="claimsByItself">Keep Vase open or reopen it before <strong>{{ plainOpenBeforeDate }}</strong> so Vase can claim your coins automatically.</template>
+            <template v-else>Go back to this site before <strong>{{ plainOpenBeforeDate }}</strong> to claim your coins: it did not give Vase what it needs to do that by itself.</template>
             If you leave Vase closed too long, you get your own {{ amountFormatted }} back instead of the swap<template v-if="plainRefundDate"> (after <strong>{{ plainRefundDate }}</strong>)</template>.
           </p>
           <p v-else-if="plainRefundDate" class="small cc-notice" data-testid="cross-chain-close-too-long">

@@ -199,6 +199,10 @@ export function assertSafeSwapTimelocks(initiatorRefundUnix, responderRefundUnix
   return true;
 }
 
+/** The states of a pre-update record that has, or had, a lock. */
+const STATES_WITH_COINS = /_locked$|^(counterparty_)?claimed$|^refunded$/;
+const hasCoins = (swap) => Boolean(swap && (swap.lockTxid || swap.lockId) && STATES_WITH_COINS.test(swap.state));
+
 /** Whether a stored swap entry (v2 parcel or legacy record) still has open coins to watch. */
 export function isSwapOpen(swap) {
   if (!swap || typeof swap !== 'object') return false;
@@ -364,6 +368,8 @@ export function mergeSwapRecords(records, { storage = defaultStorage() } = {}) {
         ...clean,
         counterparty: clean.counterparty ?? local?.counterparty,
         lockTxid: clean.lockTxid ?? local?.lockTxid,
+        // A copy from before the lock never makes Vase forget the lock, whatever clock it was made with.
+        state: hasCoins(local) && !STATES_WITH_COINS.test(clean.state) ? local.state : clean.state,
         createdAtMs: local?.createdAtMs ?? (Number(clean.createdAtMs) || Date.now()),
         updatedAtMs: Math.max(localTs, incomingTs) || Date.now(),
       };

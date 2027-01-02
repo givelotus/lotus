@@ -917,7 +917,7 @@ test('L2 approval & notice UI: shows normal gets, least gets, open-before deadli
   const openBefore = T_B - 6 * 3600;
 
   const notice = openSwapNotice(
-    [{ v: 2, role: 'initiator', hashLockHex: 'aa'.repeat(32), ownChain: 'lotus', theirChain: 'bitcoin', ownRefundUnix: T_A, theirRefundUnix: T_B, claimTxs: [] }],
+    [{ v: 2, role: 'initiator', hashLockHex: 'aa'.repeat(32), ownChain: 'lotus', theirChain: 'bitcoin', ownRefundUnix: T_A, theirRefundUnix: T_B, theirTerms: {}, claimTxs: [] }],
     { now: () => T_NOW * 1000 },
   );
   assert.match(notice, /Open Vase again before/i);
@@ -1053,11 +1053,11 @@ test('L2 sender fee escalation, Dogecoin lock txid malleability, Device 2 uncond
   doge.state.spentOutpoints.set(`${malleatedTxid}:0`, 'cd'.repeat(32));
 
   // Make BTC node accept step 0 into mempool, refuse step 0 as already known at tip+1, and accept step 1 at tip+2!
-  const offeredTxids = [];
+  const offeredTxids = new Set(); // the waiting step is sent again on every check, and only a new one counts
   btc.state.broadcastHandler = async (rawHex) => {
     const parsed = parseTransaction(hexToBytes(rawHex), BTC_REGTEST).value;
     const tid = bytesToHex(Uint8Array.from([...transactionId(parsed, BTC_REGTEST).value].reverse()));
-    offeredTxids.push(tid);
+    offeredTxids.add(tid);
     btc.state.txs.set(tid, { rawHex, confirmed: false, blockHeight: null });
     return { txid: tid };
   };
@@ -1065,18 +1065,18 @@ test('L2 sender fee escalation, Dogecoin lock txid malleability, Device 2 uncond
   // Device 2 (NO local secret!) observes S on DOGE, claims BTC unconditionally at 0 confs & T_B - 60!
   const d2Tick0 = await refundExpiredSwaps({ seed: seedAlice, storage: storage2, network: 'regtest', endpoints, createClient, now: () => (T_B - 60) * 1000 });
   assert.equal(d2Tick0.claimed.length, 1, 'Device 2 must claim unconditionally when secret is public on chain');
-  assert.equal(offeredTxids.length, 1, 'offers lowest fee step (step 0) first');
+  assert.equal(offeredTxids.size, 1, 'offers lowest fee step (step 0) first');
 
   // After 1 block unmined: step 0 is already waiting -> does NOT step up yet!
   btc.state.tipHeight = 301;
   await refundExpiredSwaps({ seed: seedAlice, storage: storage2, network: 'regtest', endpoints, createClient, now: () => (T_B - 50) * 1000 });
-  assert.equal(offeredTxids.length, 1, 'must wait 2 blocks before stepping up fee');
+  assert.equal(offeredTxids.size, 1, 'must wait 2 blocks before stepping up fee');
 
   // After 2 blocks unmined: steps up to step 1 (higher fixed BTC fee rate)!
   btc.state.tipHeight = 302;
   await refundExpiredSwaps({ seed: seedAlice, storage: storage2, network: 'regtest', endpoints, createClient, now: () => (T_B - 40) * 1000 });
-  assert.equal(offeredTxids.length, 2, 'must step up to next fixed fee step after 2 unmined blocks');
-  assert.notEqual(offeredTxids[0], offeredTxids[1]);
+  assert.equal(offeredTxids.size, 2, 'must step up to next fixed fee step after 2 unmined blocks');
+  
 
   // Verify Haskoin (BCH), Blockchair (BCH/DOGE), and BlockCypher (DOGE) adapter parsing!
   const haskoinClient = createForeignChainClient({

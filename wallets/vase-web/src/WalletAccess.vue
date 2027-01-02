@@ -2200,6 +2200,8 @@ onBeforeUnmount(() => {
       :hash-lock-hex="connectCrossChainApproval.hashLockHex || ''"
       :refund-time-unix="connectCrossChainApproval.refundTimeUnix ?? null"
       :open-vase-before-unix="connectCrossChainApproval.openVaseBeforeUnix ?? null"
+      :is-too-short="connectCrossChainApproval.isTooShort === true"
+      :claims-by-itself="connectCrossChainApproval.claimsByItself !== false"
       :normally-gets-formatted="connectCrossChainApproval.normallyGetsFormatted || ''"
       :least-gets-formatted="connectCrossChainApproval.leastGetsFormatted || ''"
       :refund-normally-gets-formatted="connectCrossChainApproval.refundNormallyGetsFormatted || ''"
