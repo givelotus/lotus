@@ -119,6 +119,21 @@ func run(ctx context.Context, args []string) error {
 			return err
 		}
 		upstream := source{base: base, http: sourceClient(), id: id, hashOrder: hashOrder}
+		// On its own, so that reading a large block never delays the statistics.
+		go func() {
+			poll := time.NewTicker(10 * time.Second)
+			defer poll.Stop()
+			for {
+				if err := followAddresses(ctx, db, upstream); err != nil && ctx.Err() == nil {
+					log.Printf("addresses: %v", err)
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-poll.C:
+				}
+			}
+		}()
 		poll := time.NewTicker(10 * time.Second)
 		defer poll.Stop()
 		for {

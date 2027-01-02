@@ -32,6 +32,7 @@ var (
 	errStalePin    = errors.New("source pin expired or changed")
 	errBudget      = errors.New("fork exceeds reconciliation budget")
 	errSourceBusy  = errors.New("native source HTTP 503")
+	errBodySize    = errors.New("oversized response")
 )
 
 type binding struct {
@@ -195,7 +196,12 @@ func pbSnapshot(sn *chronikpb.LotusSnapshot) (snapshot, bool) {
 }
 
 func (s source) get(ctx context.Context, route string, query url.Values, out proto.Message) error {
-	return retryWhileBusy(ctx, func() error { return s.getOnce(ctx, route, query, out) })
+	return s.getUpTo(ctx, route, query, out, maxBody)
+}
+
+// getUpTo fails with errBodySize when the response is longer than limit.
+func (s source) getUpTo(ctx context.Context, route string, query url.Values, out proto.Message, limit int64) error {
+	return retryWhileBusy(ctx, func() error { return s.getOnce(ctx, route, query, out, limit) })
 }
 
 // retryWhileBusy repeats a read the node refused with errSourceBusy. The node
@@ -217,7 +223,7 @@ func retryWhileBusy(ctx context.Context, read func() error) error {
 	}
 }
 
-func (s source) getOnce(ctx context.Context, route string, query url.Values, out proto.Message) error {
+func (s source) getOnce(ctx context.Context, route string, query url.Values, out proto.Message, limit int64) error {
 	u := s.base.ResolveReference(&url.URL{Path: route, RawQuery: query.Encode()})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -239,9 +245,12 @@ func (s source) getOnce(ctx context.Context, route string, query url.Values, out
 	default:
 		return fmt.Errorf("source %s returned HTTP %d", route, res.StatusCode)
 	}
-	body, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
-	if err != nil || len(body) > maxBody || proto.Unmarshal(body, out) != nil {
-		return fmt.Errorf("source %s returned an unreadable or oversized response", route)
+	body, err := io.ReadAll(io.LimitReader(res.Body, limit+1))
+	if int64(len(body)) > limit {
+		return fmt.Errorf("source %s: %w", route, errBodySize)
+	}
+	if err != nil || proto.Unmarshal(body, out) != nil {
+		return fmt.Errorf("source %s returned an unreadable response", route)
 	}
 	return nil
 }

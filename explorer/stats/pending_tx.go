@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"encoding/json"
@@ -363,7 +364,9 @@ func lotusOutputRecord(script []byte, sats int64, legacy bool) (*chronikpb.Lotus
 		}
 		return &chronikpb.LotusOutputRecord{Flags: flags, Value: uint64(sats), IsBurn: flags&2 != 0, IsLegacy: true, LegacyScript: script}, nil
 	}
-	rest, short := script, false
+	// The node marks a burn, which nobody can spend, with OP_RETURN in front.
+	rest, marked := bytes.CutPrefix(script, []byte{0x6a})
+	short := false
 	take := func(n int) []byte {
 		if short || n > len(rest) {
 			short = true
@@ -401,7 +404,7 @@ func lotusOutputRecord(script []byte, sats int64, legacy bool) (*chronikpb.Lotus
 		}
 		record.Paths = append(record.Paths, path)
 	}
-	if short || len(rest) != 0 || flags&0xf8 != 0 || branches == 0 || branches > 16 || paths > 16 {
+	if short || len(rest) != 0 || flags&0xf8 != 0 || marked && !record.IsBurn || branches == 0 || branches > 16 || paths > 16 {
 		return nil, errLotusOutput
 	}
 	return record, nil
