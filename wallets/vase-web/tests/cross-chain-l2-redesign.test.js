@@ -41,7 +41,6 @@ import {
 } from '../src/cross-chain-rpc.js';
 import * as foreignEndpointsMod from '../src/foreign-endpoints.js';
 import { openSwapNotice } from '../src/open-swaps.js';
-import { findLockSpend } from '../src/swap-sender.js';
 import {
   applyVasePairingBundleData,
   buildVaseStateBundleBytes,
@@ -1136,6 +1135,7 @@ test('L2 sender fee escalation, Dogecoin lock txid malleability, Device 2 uncond
 });
 
 test('L2 A3a: what became of the coins of a lock costs one list and one question for each coin that is not in it', async () => {
+  const { findLockSpend } = await import('../src/swap-sender.js'); // the other tests here also run on the code from before this file
   const coins = Array.from({ length: 150 }, (_, vout) => ({ txid: 'ab'.repeat(32), vout, valueAtoms: String(vout === 70 ? 9_000 : 1_000) }));
   const look = async ({ spent = null, list }) => {
     const asked = [];
