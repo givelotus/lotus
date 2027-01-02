@@ -43,6 +43,7 @@ const adminPeople = [
   person('dan@example.test', { updates: false, updatesBlocked: 'unsubscribed' }),
   person(null, { updates: false, updatesBy: '' }),
 ]
+const updates = JSON.parse(readFileSync(join(here, '..', 'app', 'data', 'updates.json'), 'utf8'))
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 
 // Static guards that do not need a browser.
@@ -135,21 +136,25 @@ try {
 
       // --- MemberAdmin.vue: the admin area exists only for an admin ---
       for (const width of [1440, 390]) {
-        const admin = await browser.newPage({ viewport: { width, height: 900 } })
+        const context = await browser.newContext({ viewport: { width, height: 900 } })
+        const admin = await context.newPage()
         let asked = 0
         let isAdmin = false
-        await admin.route('**/api/**', r => r.fulfill({ status: 404, json: {} }))
-        await admin.route('**/api/member', r => r.fulfill({ json: {
+        await context.route('**/api/**', r => r.fulfill({ status: 404, json: {} }))
+        await context.route('**/api/member', r => r.fulfill({ json: {
           email: 'owner@example.test', subscribed: true, newsletterDelivery: 'off', updatesSession: 'u', canLinkWallet: false, admin: isAdmin || undefined,
         } }))
-        await admin.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
-        await admin.goto(`${base}/citizens/#admin`)
+        await context.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
+        await context.route('**/api/v1/admin/posts', r => r.fulfill({ json: { posts: [], bouncesMissing: false } }))
+        await admin.goto(`${base}/citizens/#admin-people`)
         await admin.getByText('Signed in as').waitFor()
         assert.equal(await admin.getByRole('link', { name: 'Admin' }).count(), 0, 'a member sees no Admin tab')
         assert.equal(asked, 0, 'a member never asks for the list')
         isAdmin = true
         await admin.reload()
-        await heading(admin, 'People').waitFor()
+        await heading(admin, 'Admin').waitFor()
+        const tab = name => admin.getByRole('tab', { name, exact: true })
+        assert.equal(await tab('People').getAttribute('aria-selected'), 'true', 'the address chooses the tab')
         await admin.getByText('ada@example.test').waitFor()
         assert.equal(await admin.getByText('No email (made with Vase)').count(), 1)
         assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page itself does not scroll sideways')
@@ -160,7 +165,223 @@ try {
         await admin.getByRole('button', { name: 'Export as CSV' }).click()
         const csv = await readFile(await (await download).path(), 'utf8')
         assert.ok(csv.includes('"\'=bob@example.test"') && !csv.includes('ada@'), csv)
-        await admin.close()
+
+        // --- MemberUpdates.vue: write, preview, test, publish, send ---
+        const posts = [{ id: '1', slug: 'older', date: '2026-12-05', title: 'An older post', summary: 'S', body: 'B', published: true, recipients: 0, deliveries: { sent: 12, skipped: 1 } }]
+        const calls = []
+        let beforeSave = async () => {}
+        let recentSignIn = false
+        await context.route('**/api/v1/admin/posts**', async (r) => {
+          const method = r.request().method()
+          const action = new URL(r.request().url()).pathname.split('/posts')[1]
+          const body = r.request().postDataJSON()
+          if (action !== '/preview' && method !== 'GET') calls.push(method + action)
+          if (method === 'GET') return r.fulfill({ json: { posts, bouncesMissing: true } })
+          if (action === '/preview') return r.fulfill({ json: { page: updates.html.slice(0, updates.html.indexOf('</article>') + 10), droppedLinks: body.body.includes('http://') ? ['http://x.test'] : [], email: `<h1>${body.title}</h1><script>parent.hacked = 1</script>`, plain: body.body } })
+          if (action === '/test') return r.fulfill({ json: { sentTo: 'owner@example.test' } })
+          if (action === '/send') {
+            if (!recentSignIn) return r.fulfill({ status: 403, json: { code: 'reauthentication_required' } })
+            Object.assign(posts.find(post => post.id === body.id), { recipients: 0, deliveries: { sent: 1, waiting: 12 } })
+            return r.fulfill({ json: { queued: 13 } })
+          }
+          if (method === 'DELETE') { posts.splice(posts.findIndex(post => post.id === body.id), 1); return r.fulfill({ json: {} }) }
+          await beforeSave()
+          const saved = { ...body, id: body.id || '2' }
+          const old = posts.find(post => post.id === saved.id)
+          if (old) Object.assign(old, saved)
+          else posts.unshift({ ...saved, recipients: 13, deliveries: {} })
+          return r.fulfill({ json: saved })
+        })
+        await admin.reload()
+        await admin.getByText('ada@example.test').waitFor()
+        // The arrow keys change the tab and the address, and the focus stays.
+        await tab('People').focus()
+        await admin.keyboard.press('ArrowLeft')
+        await admin.getByText('Sent: 12').waitFor()
+        await admin.waitForFunction(() => location.pathname + location.hash === '/citizens/#admin')
+        assert.equal(await admin.getByText('ada@example.test').isVisible(), false, 'one tab is shown at a time')
+        await admin.waitForTimeout(100)
+        assert.equal(await admin.evaluate(() => document.activeElement.textContent), 'Lotus Updates', 'the focus stays on the tab')
+        assert.equal(await admin.getByRole('alert').count(), 0)
+        await admin.getByRole('button', { name: 'Write an update' }).click()
+        await admin.getByLabel('Title', { exact: true }).fill('Lotus v20: “Fees” & more!')
+        assert.equal(await admin.getByLabel('Link name').inputValue(), 'lotus-v20-fees-more')
+        await admin.getByLabel('Summary', { exact: true }).fill('What changed this week.')
+        await admin.getByLabel('Text', { exact: true }).fill('- One [link](/downloads/).')
+        await admin.locator('.post-preview .update-entry').waitFor()
+        await admin.getByRole('button', { name: 'Send me a test' }).click()
+        await admin.getByText('A test is on its way to owner@example.test.').waitFor()
+        // Unsaved text outlives the list, another section and a reload.
+        const text = admin.getByLabel('Text', { exact: true })
+        for (const leave of [
+          () => admin.getByRole('button', { name: 'All updates' }).click(),
+          async () => { await admin.evaluate(() => { location.hash = '#overview' }); await tab('People').waitFor({ state: 'detached' }); await admin.evaluate(() => { location.hash = '#admin' }) },
+          () => admin.reload(),
+        ]) {
+          await leave()
+          await admin.getByText('Unsaved changes', { exact: true }).waitFor()
+          await admin.getByRole('button', { name: 'Write an update' }).click()
+          assert.equal(await text.inputValue(), '- One [link](/downloads/).')
+        }
+        await text.fill('[a](http://x.test)')
+        await admin.getByText('Shown as plain words, not as links: http://x.test.').waitFor()
+        await text.fill('- One [link](/downloads/).')
+        await admin.getByText('Shown as plain words').waitFor({ state: 'detached' })
+        // Words typed while a save is running stay, and are still unsaved.
+        beforeSave = () => text.fill('- Typed meanwhile.')
+        await admin.getByRole('button', { name: 'Save draft' }).click()
+        await admin.getByText('Saved.').waitFor()
+        assert.equal(await text.inputValue(), '- Typed meanwhile.')
+        beforeSave = async () => {}
+        await admin.getByRole('button', { name: 'Drop unsaved changes' }).click()
+        assert.equal(await text.inputValue(), '- One [link](/downloads/).')
+        assert.equal(await admin.evaluate(() => localStorage.getItem('lotus-updates-unsaved')), '{}')
+        await admin.getByRole('button', { name: 'Send me a test' }).click()
+        const inView = async (found) => {
+          await found.waitFor()
+          assert.equal(await found.evaluate((el) => { const box = el.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight }), true, 'the answer is where the press was')
+        }
+        await inView(admin.getByRole('status').filter({ hasText: 'A test is on its way' }))
+        assert.equal(await admin.getByText('People who will get it').count(), 0, 'a draft cannot be sent')
+        await admin.getByRole('button', { name: 'Publish' }).click()
+        await admin.getByText('People who will get it: 13').waitFor()
+        await admin.getByText('Bounces and complaints do not reach us').waitFor()
+        if (shots) await admin.locator('.post-send').screenshot({ path: join(shots, `updates-send-${engine}-${width}.png`) })
+        // What was typed is still there after a look at the other tab.
+        await admin.getByLabel('Summary', { exact: true }).fill('Unsaved.')
+        await tab('People').click()
+        await admin.getByText('ada@example.test').waitFor()
+        await admin.waitForFunction(() => location.pathname + location.hash === '/citizens/#admin-people')
+        await tab('Lotus Updates').click()
+        assert.equal(await admin.getByLabel('Summary', { exact: true }).inputValue(), 'Unsaved.')
+        await admin.getByLabel('Summary', { exact: true }).fill('What changed this week.')
+        await admin.getByLabel('Text', { exact: true }).fill('- One [link](/downloads/)!')
+        await admin.getByRole('button', { name: 'Save changes' }).click()
+        await admin.getByRole('button', { name: 'Send to everyone' }).click()
+        assert.equal(calls.at(-1), 'PUT', 'one press does not send')
+        await admin.getByText('cannot be taken back').waitFor()
+        await admin.evaluate(() => scrollTo(0, 0))
+        if (shots) await admin.screenshot({ path: join(shots, `updates-editor-${engine}-${width}.png`), fullPage: true })
+        await admin.getByRole('button', { name: 'Send now' }).click()
+        await inView(admin.getByRole('alert').getByRole('button', { name: 'Sign in again' }))
+        recentSignIn = true
+        await admin.getByRole('button', { name: 'Send to everyone' }).click()
+        await admin.getByRole('button', { name: 'Send now' }).click()
+        await inView(admin.getByRole('status').filter({ hasText: 'Sending started. Messages: 13.' }))
+        await admin.getByText('Sent: 1 · Waiting: 12').waitFor()
+        posts[0].deliveries = { sent: 13 }
+        await admin.getByText('Sent: 13', { exact: true }).waitFor()
+        await admin.getByRole('tab', { name: 'Email', exact: true }).click()
+        await admin.frameLocator('.post-preview iframe').getByText('Lotus v20').waitFor()
+        assert.equal(await admin.evaluate(() => window.hacked), undefined, 'the email preview runs no scripts')
+        assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the editor does not scroll sideways')
+        // A second tab on the same drafts. Each keeps what the other typed.
+        const other = await context.newPage()
+        const press = (page, name) => page.getByRole('button', { name, exact: true }).click()
+        const summary = page => page.getByLabel('Summary', { exact: true })
+        const title = 'Lotus v20: “Fees” & more!'
+        const kept = async () => Object.keys(await admin.evaluate(() => JSON.parse(localStorage.getItem('lotus-updates-unsaved')))).sort()
+        await other.goto(`${base}/citizens/#admin`)
+        await other.getByRole('button', { name: 'Write an update' }).waitFor()
+        await summary(admin).fill('Typed in the first tab.')
+        await press(other, 'An older post')
+        await summary(other).fill('Typed in the second tab.')
+        assert.deepEqual(await kept(), ['1', '2'])
+        // The second tab saves. The first one's old text does not come back over it.
+        await press(other, 'Save changes')
+        await other.getByText('Saved.').waitFor()
+        await summary(admin).fill('Typed in the first tab!')
+        assert.deepEqual(await kept(), ['2'])
+        await press(other, '← All updates')
+        await press(other, title)
+        assert.equal(await summary(other).inputValue(), 'Typed in the first tab!', 'a draft of the version that is saved')
+        await summary(other).fill('Saved by the second tab.')
+        await press(other, 'Save changes')
+        await other.getByText('Saved.').waitFor()
+        const puts = calls.length
+        await press(admin, 'Save changes')
+        await admin.getByText('You see the saved version.').waitFor()
+        assert.equal(calls.length, puts, 'older text does not replace newer without a question')
+        assert.equal(await summary(admin).inputValue(), 'Saved by the second tab.')
+        assert.equal(await summary(admin).isDisabled(), true)
+        assert.equal(await admin.getByRole('button', { name: 'Send to everyone' }).count(), 0)
+        if (shots) await admin.screenshot({ path: join(shots, `updates-offer-${engine}-${width}.png`) })
+        // The offer is still there later, and either answer ends it.
+        await admin.reload()
+        await press(admin, title)
+        await press(admin, 'Use my text')
+        assert.equal(await summary(admin).inputValue(), 'Typed in the first tab!')
+        posts.find(post => post.id === '2').summary = 'Saved on another computer.'
+        await press(admin, '← All updates')
+        await press(admin, title)
+        await press(admin, 'Keep the saved version')
+        assert.equal(await summary(admin).inputValue(), 'Saved on another computer.')
+        assert.deepEqual(await kept(), [])
+        // Nothing typed here, but saved elsewhere since.
+        posts.find(post => post.id === '2').summary = 'Saved there again.'
+        await press(admin, 'Take down')
+        await admin.getByText('The form now shows that version.').waitFor()
+        assert.equal(await summary(admin).inputValue(), 'Saved there again.')
+        assert.equal(calls.length, puts)
+        // A draft of a post that is gone goes too.
+        await admin.evaluate(() => localStorage.setItem('lotus-updates-unsaved', '{"gone":{"from":"","text":{}}}'))
+        await other.reload()
+        await other.getByRole('button', { name: 'Write an update' }).waitFor()
+        assert.deepEqual(await kept(), [])
+        await other.close()
+        await admin.getByRole('button', { name: 'Delete', exact: true }).click()
+        await admin.getByRole('button', { name: 'Delete for good' }).click()
+        await admin.getByRole('button', { name: 'An older post' }).waitFor()
+        assert.equal(await admin.getByRole('button', { name: /Lotus v20/ }).count(), 0)
+        if (shots) await admin.screenshot({ path: join(shots, `updates-list-${engine}-${width}.png`) })
+        assert.deepEqual(calls, ['POST/test', 'PUT', 'POST/test', 'PUT', 'PUT', 'POST/send', 'POST/send', 'PUT', 'PUT', 'DELETE'])
+        await context.close()
+
+        // --- /updates/ and the unsubscribe page ---
+        const reader = await browser.newPage({ viewport: { width, height: 900 } })
+        let status = 503
+        await reader.route('**/api/v1/updates', r => status === 200
+          ? r.fulfill({ json: { html: '<article id="fresh" class="update-entry"><h3>Fresh</h3><p class="date"><time datetime="2027-01-02">2027-01-02</time></p><p><a href="/downloads/">here</a></p></article>', feed: '' } })
+          : r.fulfill({ status, json: {} }))
+        await reader.goto(`${base}/ja/updates/`)
+        await reader.getByText('2026年12月5日').first().waitFor()
+        assert.ok(await reader.locator('article.update-entry').count() >= 4, 'the built posts stay when the service is down')
+        if (shots) await reader.screenshot({ path: join(shots, `updates-page-ja-${engine}-${width}.png`), fullPage: true })
+        // A post that the edge put in, which the build does not have, stays while
+        // the page comes to life, also when the browser's own call fails.
+        await reader.route('**/updates/', async (r) => {
+          const page = await r.fetch()
+          const html = (await page.text()).replace(/(<div data-update-posts[^>]*>)/, '$1<article id="from-edge" class="update-entry"><h3>From the edge</h3><p class="date"><time datetime="2027-01-03">2027-01-03</time></p></article>')
+          assert.ok(html.includes('from-edge'))
+          return r.fulfill({ response: page, body: html })
+        })
+        await reader.goto(`${base}/updates/#from-edge`)
+        await reader.getByText('January 3, 2027').waitFor()
+        await reader.waitForTimeout(300)
+        assert.equal(await reader.locator('article.update-entry').count(), 5, 'the edge\'s posts stay')
+        assert.equal(await reader.locator('#from-edge').evaluate(el => el.getBoundingClientRect().top < innerHeight), true)
+        await reader.unroute('**/updates/')
+        status = 200
+        await reader.goto('about:blank')
+        await reader.goto(`${base}/updates/#fresh`)
+        await heading(reader, 'Fresh').waitFor()
+        await reader.getByText('January 2, 2027').waitFor()
+        assert.equal(await reader.locator('article.update-entry').count(), 1)
+        let unsubscribed = ''
+        status = 404
+        await reader.route('**/api/v1/updates/unsubscribe/*', (r) => {
+          unsubscribed = `${r.request().method()} ${new URL(r.request().url()).pathname} ${r.request().postData()}`
+          return r.fulfill({ status, json: {} })
+        })
+        await reader.goto(`${base}/updates/unsubscribe/#e169aa45-1ecf-4183-9955-b1499d5701d3`)
+        await reader.getByRole('button', { name: 'Unsubscribe' }).click()
+        await reader.getByText('This link is not valid.').waitFor()
+        status = 200
+        if (shots) await reader.screenshot({ path: join(shots, `unsubscribe-${engine}-${width}.png`) })
+        await reader.getByRole('button', { name: 'Unsubscribe' }).click()
+        await reader.getByText('Lotus Updates are off.').waitFor()
+        assert.equal(unsubscribed, 'POST /api/v1/updates/unsubscribe/e169aa45-1ecf-4183-9955-b1499d5701d3 List-Unsubscribe=One-Click')
+        await reader.close()
       }
       console.log(`${engine} passed Citizens account and reset-password regression checks`)
     } finally {

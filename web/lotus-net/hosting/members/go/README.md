@@ -41,8 +41,9 @@ INSERT INTO citizens.team_accounts SELECT id FROM citizens.accounts WHERE email 
 ## Admins
 
 An account listed in `citizens.admins` sees an Admin tab in Citizens and may
-call `/api/v1/admin/...`. Everyone else, signed in or not, gets 404 from those
-routes. No code adds a row, and the server's own role can only read the table.
+call `/api/v1/admin/...`. Everyone else, signed in or not, gets
+a JSON 404 from them. That hides what the routes return, not that they exist: a
+method that a route does not have answers 405. No code adds a row, and the server's own role can only read the table.
 The schema owner makes an admin, who must have a verified account:
 
 ```sql
@@ -111,57 +112,70 @@ are on by default: the sign-up forms of lotus.net, Vase Web and the phone app of
 decline there or turn them off later. The API itself subscribes only an account
 whose sign-up form sent `lotusUpdates: true`. Migration 026 switched on, once,
 the accounts that had them off on the day it first ran; their
-`consent_version` is `default-on/1`. Migration 009 records
-a pending reconciliation revision in the same transaction as an explicit
-preference change. Removing the approved address or deleting its account
-also queues reconciliation. Each normalized email has one row, which
-survives account deletion. Installing the migration does not queue a bulk
-import of earlier preferences.
+`consent_version` is `default-on/1`.
 
-The pending row is a request to reconcile. The delivery worker must check
-the address's current verified consent before using the Resend adapter
-and may acknowledge only its observed revision. An older acknowledgement
-leaves a newer revision pending. The runtime role requires read access to the
-projection health-check columns `revision`, `applied_revision` and
-`requested_at`. The trigger functions own the enqueue. A separate worker
-must hold acknowledgement authority.
+Migrations 009 and 010 keep what the mail provider reports about an address.
+Set `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` to register
+`POST /api/member/webhooks/resend`; the handler verifies the raw body and the
+Svix timestamp. A permanent bounce, a complaint, a suppression, and an
+unsubscribe or deletion at the provider each block the address and turn its
+choice off (`citizens.block_updates`, migration 030). A temporary bounce does
+not. Nothing the provider sends turns updates on.
 
-Migration 010 holds a negative Resend decision for a previously tracked
-address. Configure `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` to register
-`POST /api/member/webhooks/resend` in hosted mode. The handler verifies
-the raw body and Svix timestamp before reading the event. Contact
-unsubscribe and deletion events must match the stored Resend contact ID.
-A team delivery suppression is keyed by the tracked recipient address.
-A negative decision disables the current preference and leaves a new
-projection revision pending. Positive events and repeated deliveries
-do not restore consent.
+## Writing and sending Lotus Updates
 
-The staging API role needs EXECUTE on `citizens.newsletter_blocked_reason(uuid,text)`
-and `citizens.apply_resend_newsletter_block(text,text,uuid,text,timestamptz)`.
-It does not need direct writes to the queue or receipt table. Staging
-must separately allow the exact POST at the Pages edge and verify the
-signature on the forwarded raw body.
+Posts are rows of `citizens.update_posts` (migration 028), written in the Admin
+area. The summary and the body are Markdown. `update_posts.go` is the only
+program that reads it, and makes the page's HTML, the RSS feed, both halves of
+the email and the admin's preview. HTML inside a post is shown as text, and only
+`https:`, `mailto:` and site links (`/path/`) become links. The feed and the
+email get whole `https://lotus.net/...` links. The migration inserted the posts
+that the site had before; it does nothing once the table exists, so edits and
+deletions last.
 
-Migration 011 enables `citizens reconcile-newsletter` as a separate
-bounded worker command. It processes up to 16 attempts per invocation.
-Give it a dedicated database role with schema USAGE and EXECUTE on
-`citizens.newsletter_work(text)`, `citizens.block_newsletter_work(text,bigint)`,
-`citizens.arm_newsletter_admission(text,bigint)`, and
-`citizens.record_newsletter_work(text,bigint,boolean,uuid,uuid,boolean,integer,boolean)`.
-It does not need table grants. Configure its own `DATABASE_URL`,
-`LOTUS_CITIZENS_RESEND_NEWSLETTER_KEY` and
-`LOTUS_CITIZENS_RESEND_NEWSLETTER_SEGMENT`. Schedule one worker against
-the dedicated test segment. Concurrent invocations serialize their attempts
-with a PostgreSQL advisory lock. Contact discovery commits the immutable ID
-before a fresh provider read can lead to a segment mutation. The worker
-acknowledges its exact revision after confirmed readback. An import ID
-and retry time survive process exit. A provider suppression or unsubscribe
-blocks admission even if it was first seen by a poll. A replaced contact or
-an accepted import that never becomes visible stays pending for investigation.
-The worker commits an admission fence before making an add request. If that
-request has an unknown outcome, subsequent opt-outs keep checking and removing
-membership until the provider outcome can be resolved.
-Campaign delivery is a separate workflow.
+`GET /api/v1/updates` returns the published posts as `{html, feed}`.
+[The edge](../../../edge/README.md) puts them in `/updates/` and
+`/updates/feed.xml`, the page asks for them once more in the browser, and the
+site's build keeps a copy for when this service is down.
+
+Sending to many people is one mechanism, `campaign.go` and migration 029. A
+campaign holds the finished message; `campaign_deliveries` has one row for each
+person, with the person's own values in `fields` (`{{name}}` in the message).
+A worker in the serving process takes one row at a time:
+
+- Each message has a fixed idempotency key, which the provider honors for 24
+  hours. After a crash or a lost answer the row is tried again under that key.
+  Past 23 hours it becomes `unknown` instead, as another try could be a second
+  copy.
+- The person's choice, the block on the address and whether the post is still
+  published are read again just before each message. Turning updates off wins
+  over anything queued (`skipped`).
+- A refusal for good is `failed`, or `unknown` if an earlier try of that row may
+  have been delivered. Pressing Send again queues only people who have no
+  `sent`, `waiting` or `unknown` row for that post.
+- Each serving process sends up to 5 messages a second. The provider allows 10
+  for the whole team, and account mail shares them.
+
+Every message has an unsubscribe link that works without signing in, also as
+`List-Unsubscribe` with one-click `POST` (RFC 8058). Opening the link only shows
+a page with a button, since mail scanners open links.
+
+Settings:
+
+| Setting | Purpose |
+| --- | --- |
+| `LOTUS_CITIZENS_UPDATES_SENDER` | Optional. Address that updates come from. Without it they come from `LOTUS_CITIZENS_RESEND_SENDER`, like account mail. Set it in `resend-relay` too, which accepts updates from that address only. The address must belong to a domain verified at the provider. |
+| `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` | Signing secret of the provider's webhook. Without it sending works, and the Admin area warns that bounces and complaints do not reach us. |
+
+Set the webhook secret only once this version is out: an older one does not
+know these events. Point the provider's webhook at
+`https://citizens.lotus.net/api/member/webhooks/resend` for `email.bounced`,
+`email.complained`, `email.suppressed`, `suppression.added`, `contact.updated`
+and `contact.deleted`.
+
+Where `LOTUS_CITIZENS_RESEND_RELAY_URL` is set, deploy `resend-relay` from the
+same commit first: an older one refuses these messages. The relay takes only
+messages to one person that carry our own unsubscribe link.
 
 ## Receiving address
 

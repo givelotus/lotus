@@ -1,10 +1,11 @@
 <script setup>
 const lp = useLocalizedHref()
 import { useI18n } from 'vue-i18n'
+import gifting from '../data/gifting-rule.json'
 import LotusButton from '../components/ui/LotusButton.vue'
 import LotusCard from '../components/ui/LotusCard.vue'
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 const config = useRuntimeConfig().public
 const localReview = useLocalReview()
 const canJoin = computed(() => config.publicCitizens || (localReview.value && config.memberPilot))
@@ -21,6 +22,26 @@ const giftingTabItems = computed(() => [
   { value: 'heavy', label: t('gameplanPage.giftingRule.tabs.heavy') },
 ])
 const giftingScenarios = ['hoard', 'quarterly', 'monthly', 'heavy']
+// Written by scripts/economic-rapture-data.mjs. Two entries: the two ends of "1 to 2 a month".
+const giftingNumbers = computed(() => Object.fromEntries(giftingScenarios.map((name) => {
+  const ends = gifting[name]
+  const number = n => n.toLocaleString(locale.value, { maximumFractionDigits: 4 })
+  const range = values => [...new Set(values)].join('–')
+  const small = ends.every(end => end.year10Avu < 1e-4)
+  return [name, {
+    tipping: ends.every(end => end.year) ? `~${range(ends.map(end => end.year))}` : t('raptureInfographic.adoption.never', { year: 2087 }),
+    runs: range(ends.map(end => end.takeoffPct).sort((a, b) => a - b)),
+    yr10: small ? `< ${number(1e-4)} AVU` : `~${range(ends.map(end => end.year10Avu).sort((a, b) => a - b).map(number))} AVU`,
+  }]
+})))
+const giftingText = computed(() => ({
+  from: gifting.monthly[0].year,
+  to: gifting.monthly[1].year,
+  year: gifting.quarterly[0].year,
+  runs: gifting.quarterly[0].takeoffPct,
+  value: giftingNumbers.value.hoard.yr10,
+  years: (gifting.monthly[0].yearsFromLaunch - gifting.heavy[0].yearsFromLaunch).toLocaleString(locale.value, { maximumFractionDigits: 1 }),
+}))
 
 useHead({
   title: () => t('gameplanPage.meta.title'),
@@ -74,7 +95,7 @@ useHead({
       <p class="eyebrow">{{ t('gameplanPage.giftingRule.eyebrow') }}</p>
       <h2 id="gifting-rule-heading">{{ t('gameplanPage.giftingRule.heading') }}</h2>
       <p>{{ t('gameplanPage.giftingRule.intro') }}</p>
-      <p>{{ t('gameplanPage.giftingRule.whyItWorks') }}</p>
+      <p>{{ t('gameplanPage.giftingRule.whyItWorks', giftingText) }}</p>
 
       <LotusTabs
         v-model="giftingScenario"
@@ -87,19 +108,19 @@ useHead({
             <div class="gifting-kpis">
               <div class="gifting-kpi">
                 <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.tipping') }}</span>
-                <strong class="gifting-kpi-val">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.tipping`) }}</strong>
+                <strong class="gifting-kpi-val">{{ giftingNumbers[sc].tipping }}</strong>
               </div>
               <div class="gifting-kpi">
-                <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.saved') }}</span>
-                <strong class="gifting-kpi-val">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.saved`) }}</strong>
+                <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.runs') }}</span>
+                <strong class="gifting-kpi-val">{{ giftingNumbers[sc].runs }}</strong>
               </div>
               <div class="gifting-kpi">
                 <span class="gifting-kpi-label">{{ t('gameplanPage.giftingRule.kpi.yr10') }}</span>
-                <strong class="gifting-kpi-val">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.yr10`) }}</strong>
+                <strong class="gifting-kpi-val">{{ giftingNumbers[sc].yr10 }}</strong>
               </div>
             </div>
             <p class="gifting-panel-title">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.title`) }}</p>
-            <p class="gifting-panel-body">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.body`) }}</p>
+            <p class="gifting-panel-body">{{ t(`gameplanPage.giftingRule.scenarios.${sc}.body`, giftingText) }}</p>
           </LotusCard>
         </template>
       </LotusTabs>

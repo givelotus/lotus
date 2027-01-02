@@ -9,9 +9,11 @@ require (
 	github.com/givelotus/lotus/sdk/go/browserconnect v0.2.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/google/uuid v1.6.0
+	github.com/gorilla/websocket v1.5.3
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/stretchr/testify v1.12.1
 	github.com/svix/svix-webhooks v1.99.1
+	github.com/yuin/goldmark v1.8.8
 	github.com/zeebo/blake3 v0.2.4
 	go.temporal.io/api v1.64.4
 	go.temporal.io/sdk v1.53.0
@@ -37,7 +39,6 @@ require (
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/golang/mock v1.6.0 // indirect
 	github.com/google/go-tpm v0.9.8 // indirect
-	github.com/gorilla/websocket v1.5.3 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware/v2 v2.3.2 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.22.0 // indirect
 	github.com/gtank/ristretto255 v0.2.0 // indirect

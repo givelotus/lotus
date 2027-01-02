@@ -27,6 +27,11 @@ var newsletterProjectionMigration string
 //go:embed migrations/026_newsletter_default_on.sql
 var newsletterDefaultOnMigration string
 
+// Tracked history: migration 030 drops what it made.
+//
+//go:embed migrations/011_newsletter_worker.sql
+var newsletterWorkerMigration string
+
 const newsletterProjectionSchemaProbe = `
 	SELECT revision, applied_revision, requested_at FROM citizens.newsletter_projection LIMIT 0
 `
@@ -94,7 +99,7 @@ func (state newsletterPreferenceState) fields(accountID, email string, sessionDi
 	case state.blockedReason != "":
 		delivery = "suppressed"
 	case state.subscribed:
-		delivery = "unconfirmed"
+		delivery = "on"
 	}
 	return newsletterPreferenceFields{
 		Subscribed: state.subscribed && state.blockedReason == "", NewsletterDelivery: delivery,

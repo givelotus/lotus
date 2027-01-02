@@ -584,11 +584,14 @@ export function checkLinks(out, prefixes = [base, '/developers/docs/']) {
 // generated page or file, and its fragment an anchor on that page.
 export function checkAppLinks(out, appDir = path.join(project, 'app')) {
   const files = []
-  const generated = path.join(appDir, 'data/specs')
+  // Lotus Updates are written in Citizens and change without a build: a wrong
+  // link in a post must not keep the site from being built.
+  const skipped = ['data/specs', 'data/updates.json'].map(name => path.join(appDir, name))
   const walk = dir => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const abs = path.join(dir, entry.name)
-      if (entry.isDirectory()) { if (abs !== generated) walk(abs) }
+      if (skipped.includes(abs)) continue
+      if (entry.isDirectory()) walk(abs)
       else if (/\.(vue|js|mjs|ts|json)$/.test(entry.name)) files.push(abs)
     }
   }

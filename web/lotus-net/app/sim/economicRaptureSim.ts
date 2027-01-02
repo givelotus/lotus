@@ -199,6 +199,16 @@ function quantileSorted(sorted: number[], q: number): number {
   return sorted[lo]! + (pos - lo) * (sorted[hi]! - sorted[lo]!);
 }
 
+/** People the apps bring, by month from launch and flat after the last one (`drivers` in apps.json). */
+export interface AppDrivers {
+  /** people a year who get a first XPI */
+  seed: number[];
+  /** lasting users each user brings a year */
+  reach: number[];
+  /** share of baseline churn prevented */
+  keep: number[];
+}
+
 export interface RaptureSimOptions {
   regime?: RaptureRegime;
   shock?: RaptureShock;
@@ -208,11 +218,16 @@ export interface RaptureSimOptions {
   years?: number;
   paths?: number;
   seed?: number;
+  /** Active users at launch on every path (default: the 2,000 to 20,000 prior). */
+  startUsers?: number;
+  /** false: a rising price brings nobody in and a falling one drives nobody out. */
+  priceEffect?: boolean;
+  apps?: AppDrivers;
 }
 
 /**
  * Runs a coupled 60-year reflexive monetary ensemble (exact TS port of lotus_monetary_sim.py)
- * and groups tipping paths into Early / Typical / Late cohorts with p10..p90 error bands.
+ * and splits ALL paths into the fastest, middle and slowest third, takeoff or not, with p10..p90 bands.
  */
 export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): RaptureEnsembleOutput {
   const regime = options.regime ?? "modest";
@@ -234,6 +249,13 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
   const nRec = Math.floor(steps / recEvery);
 
   const p = drawLatinHypercube(n, regime, seed, minorityBoost);
+  if (options.startUsers) p.n0!.fill(options.startUsers);
+  if (options.priceEffect === false) {
+    p.elast!.fill(1e-9);
+    p.churn_dd!.fill(0);
+  }
+  const apps = options.apps;
+  const lastMonth = apps ? apps.seed.length - 1 : 0;
   const randn = makeNormal(mulberry32(seed ^ 0x9e3779b9));
 
   const N = new Float64Array(n);
@@ -297,6 +319,13 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
 
   for (let i = 0; i < steps; i += 1) {
     const t = i * dty;
+    const month = Math.min(lastMonth, t * 12);
+    const m0 = Math.floor(month);
+    const m1 = Math.min(lastMonth, m0 + 1);
+    const at = (v: number[]) => v[m0]! + (month - m0) * (v[m1]! - v[m0]!);
+    const appSeed = apps ? at(apps.seed) : 0;
+    const appReach = apps ? at(apps.reach) : 0;
+    const appKeep = apps ? at(apps.keep) : 0;
     for (let k = 0; k < n; k += 1) {
       // Hardware cost per hash (GPU -> FPGA -> ASIC)
       const tf = t_fpga[k]!;
@@ -408,9 +437,11 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
       let inflow =
         ((p.seed![k]! + N[k]! * p.gifts![k]!) * p.gift_conv![k]! * aGift + N[k]! * p.wom![k]! * util * A) *
         susceptible;
-      inflow = Math.min(inflow, p.seed![k]! * p.gift_conv![k]! + p.r_cap![k]! * N[k]!);
+      const fromApps = appSeed * p.gift_conv![k]!;
+      inflow += (fromApps + N[k]! * appReach) * susceptible;
+      inflow = Math.min(inflow, p.seed![k]! * p.gift_conv![k]! + fromApps + p.r_cap![k]! * N[k]!);
       const churn =
-        (p.churn0![k]! * (1.0 - 0.8 * Math.sqrt(dens)) +
+        (p.churn0![k]! * (1.0 - 0.8 * Math.sqrt(dens)) * (1.0 - appKeep) +
           p.churn_dd![k]! * p.loss_aversion![k]! * dd * dd * (1.0 - p.pay_stick![k]! * util)) *
         N[k]!;
       const back = hang[k]! / p.hangover_yr![k]!;
@@ -476,22 +507,20 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
         bestIdx = j;
       }
     }
-    if (bestIdx >= 0) tipYearPerPath[k] = recT[bestIdx]!;
+    // a peak in the last half-year is still rising: no takeoff seen yet
+    if (bestIdx >= 0 && bestIdx < rIdx - 2) tipYearPerPath[k] = recT[bestIdx]!;
   }
 
-  const tippedIndices = Array.from({ length: n }, (_, k) => k)
-    .filter(k => tipYearPerPath[k] !== null)
-    .sort((a, b) => tipYearPerPath[a]! - tipYearPerPath[b]!);
-
-  const tippingRatePct = Math.round((tippedIndices.length / n) * 100);
-  const allSorted = tippedIndices.length >= 3
-    ? tippedIndices
-    : Array.from({ length: n }, (_, k) => k).sort((a, b) => recN[rIdx - 1]![b]! - recN[rIdx - 1]![a]!);
-
-  const third = Math.max(1, Math.floor(allSorted.length / 3));
-  const earlyIds = allSorted.slice(0, third);
-  const typicalIds = allSorted.slice(third, Math.min(allSorted.length, third * 2));
-  const lateIds = allSorted.slice(Math.min(allSorted.length - 1, third * 2));
+  const tippingRatePct = Math.round((tipYearPerPath.filter(v => v !== null).length / n) * 100);
+  const end = recN[rIdx - 1]!;
+  const order = Array.from({ length: n }, (_, k) => k).sort((a, b) =>
+    (tipYearPerPath[a] ?? Infinity) === (tipYearPerPath[b] ?? Infinity)
+      ? end[b]! - end[a]!
+      : (tipYearPerPath[a] ?? Infinity) - (tipYearPerPath[b] ?? Infinity));
+  const third = Math.ceil(n / 3);
+  const earlyIds = order.slice(0, third);
+  const typicalIds = order.slice(third, third * 2);
+  const lateIds = order.slice(third * 2);
 
   const buildCohort = (ids: number[]): RaptureCohortCurve => {
     const low: number[] = [];
@@ -504,10 +533,10 @@ export function runEconomicRaptureEnsemble(options: RaptureSimOptions = {}): Rap
       low.push(quantileSorted(us, 0.1));
       median.push(quantileSorted(us, 0.5));
       high.push(quantileSorted(us, 0.9));
-      price.push(Math.max(1e-6, quantileSorted(ps, 0.5)));
+      price.push(quantileSorted(ps, 0.5));
     }
-    const tips = ids.map(k => tipYearPerPath[k]).filter((v): v is number => v !== null).sort((a, b) => a - b);
-    const tip = tips.length > 0 ? quantileSorted(tips, 0.5) : null;
+    // ids are in takeoff order, so the middle one is the median; null when that run never takes off
+    const tip = tipYearPerPath[ids[Math.floor((ids.length - 1) / 2)]!]!;
     return { t: recT.slice(0, rIdx), tip, users: { low, median, high }, price };
   };
 

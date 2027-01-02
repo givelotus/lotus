@@ -8,15 +8,23 @@ Lotusia Citizens traffic on `lotus.net`.
 
 The Worker intercepts `/`, the localized homepages (`/<locale>` and `/<locale>/`
 for all 14 supported locales, for fail-open Network Pulse SSR pre-seeding),
+`/updates/`, its 14 localized pages and `/updates/feed.xml` (the posts published
+now replace the built ones; see below),
 `/api/network-pulse`, `/citizens/@*` (for public profile OpenGraph metadata
 injection directly from `https://citizens.lotus.net`), and `/samples/games/*`.
 All Citizens browser API calls go directly to `https://citizens.lotus.net`, and
-all other static pages and assets (docs, specs, updates, images, `/_nuxt/*`)
+all other static pages and assets (docs, specs, images, `/_nuxt/*`)
 bypass the Worker completely and are served directly by Cloudflare Pages.
 
 `/api/member/vase-auth/verify` must stay in the list. Account traffic goes straight to
 `citizens.lotus.net`, but a wallet answering a Sign in with Vase QR code only posts to the
 origin that asked, which is `lotus.net`.
+
+`/updates/` is a built page with a copy of the posts in `[data-update-posts]`.
+The Worker asks the account service for the current ones
+(`GET /api/v1/updates`, kept for a minute) and writes them there, so search
+engines and feed readers see a post as soon as it is published. If the service
+does not answer within 1.2 seconds, the built page or feed is served as it is.
 
 ## Bundling into `.output/public/`
 

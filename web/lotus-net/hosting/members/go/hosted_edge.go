@@ -3,10 +3,12 @@ package main
 import (
 	"crypto/subtle"
 	"errors"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -91,6 +93,15 @@ func (edge *hostedEdge) configureDirectHosts(raw string) error {
 	}
 	edge.directHosts = hosts
 	return nil
+}
+
+// apiOrigin is where a program that is not our page, such as a mail provider,
+// reaches this service. Of several direct hosts it is the first by name.
+func (edge *hostedEdge) apiOrigin() string {
+	if len(edge.directHosts) > 0 {
+		return "https://" + slices.Min(slices.Collect(maps.Keys(edge.directHosts)))
+	}
+	return edge.browserOrigin.String()
 }
 
 func (edge *hostedEdge) isDirectHost(host string) bool {

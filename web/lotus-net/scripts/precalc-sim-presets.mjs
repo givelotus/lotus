@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 /**
  * Deterministically precalculates default preset simulation snapshots for:
- *   1. /economic-rapture/ (globalProxyAbm: slow / modest / fast, 1,024 cohorts, 15 seeds)
+ *   1. /economic-rapture/: the published forecast for slow / modest / fast, with the households
+ *      and miners along its typical path (raptureForecast)
  *   2. /currency-competition/ (currencyCompetitionAbm: all 5 presets, 11-seed ensemble x 600 months)
  *
  * Keeps mobile initial load and preset switches instant (0 ms) while custom slider
@@ -12,7 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { runGlobalProxyAbmEnsemble } from "../app/sim/globalProxyAbm.ts";
+import { withHouseholds } from "../app/sim/raptureForecast.ts";
 import {
   CURRENCY_COMP_PRESETS,
   runCurrencyCompEnsemble,
@@ -42,21 +43,17 @@ function compactValue(v) {
 
 const t0 = performance.now();
 
-// 1. /economic-rapture/ default 3 regimes (1,024 cohorts, 6% committed minority, 15 seeds)
-const rapturePresets = {};
-for (const regime of ["slow", "modest", "fast"]) {
-  const ens = runGlobalProxyAbmEnsemble({
-    regime,
-    committedMinorityPct: 6,
-    cohortCount: 1024,
-    years: 60,
-    seeds: 15,
-  });
-  rapturePresets[regime] = compactValue(ens);
+// 1. /economic-rapture/ forecasts, as written by scripts/economic-rapture-data.mjs
+const readData = name => JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8"));
+const { horizonYears, startUsers } = readData("economic-rapture.json");
+const forecastPresets = {};
+for (const [regime, forecast] of Object.entries(readData("economic-rapture-regimes.json"))) {
+  forecastPresets[regime] = compactValue(withHouseholds(forecast, {
+    regime, cohortCount: 1024, committedMinorityPct: 6, years: horizonYears, startUsers,
+  }));
 }
-
-const rapturePath = path.join(dataDir, "economic-rapture-presets.json");
-fs.writeFileSync(rapturePath, JSON.stringify(rapturePresets) + "\n", "utf8");
+const rapturePath = path.join(dataDir, "rapture-forecast-presets.json");
+fs.writeFileSync(rapturePath, JSON.stringify(forecastPresets) + "\n", "utf8");
 
 // 2. /currency-competition/ all 5 presets (11-seed ensemble x 600 months)
 const ENSEMBLE_SEEDS = [2026, 101, 202, 303, 404, 505, 606, 707, 808, 909, 1010];
@@ -74,5 +71,5 @@ const elapsedMs = (performance.now() - t0).toFixed(0);
 const raptureKb = (fs.statSync(rapturePath).size / 1024).toFixed(1);
 const currencyKb = (fs.statSync(currencyPath).size / 1024).toFixed(1);
 console.log(
-  `precalc-sim-presets: generated economic-rapture-presets.json (${raptureKb} KB) + currency-comp-presets.json (${currencyKb} KB) in ${elapsedMs}ms`,
+  `precalc-sim-presets: generated rapture-forecast-presets.json (${raptureKb} KB) + currency-comp-presets.json (${currencyKb} KB) in ${elapsedMs}ms`,
 );
