@@ -19,6 +19,7 @@ const props = defineProps({
   refundTimeUnix: { type: Number, default: null },
   openVaseBeforeUnix: { type: Number, default: null },
   isTooShort: { type: Boolean, default: false },
+  isPaidByWaitingSwap: { type: Boolean, default: false },
   claimsByItself: { type: Boolean, default: true },
   normallyGetsFormatted: { type: String, default: '' },
   leastGetsFormatted: { type: String, default: '' },
@@ -143,6 +144,9 @@ const plainRefundDuration = computed(() => formatPlainEnglishDurationFromNow(pro
           </div>
           <p v-if="isTooShort" role="alert" class="small error" data-testid="cross-chain-too-short">
             There is not enough time for this swap. Most likely you only get your own {{ amountFormatted }} back<template v-if="plainRefundDate">, after <strong>{{ plainRefundDate }}</strong></template>, less the network fee. Ask the site for a swap with more time.
+          </p>
+          <p v-if="isPaidByWaitingSwap" role="alert" class="small error" data-testid="cross-chain-waiting-coins">
+            This swap is paid with {{ asset }} of an earlier swap of yours that no block has yet. If Vase has to raise the network fee of that one, this swap never starts, and you keep your coins. To be sure, start this swap when the earlier payment is confirmed.
           </p>
           <p v-if="plainOpenBeforeDate" class="small cc-notice" data-testid="cross-chain-close-too-long">
             <template v-if="claimsByItself">Keep Vase open or reopen it before <strong>{{ plainOpenBeforeDate }}</strong> so Vase can claim your coins automatically.</template>

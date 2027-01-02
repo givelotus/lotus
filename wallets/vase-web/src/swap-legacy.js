@@ -130,7 +130,7 @@ export function persistLegacyPatch(swapId, patch, storage = undefined) {
  * The coin of a lock that the record names. A transaction that waits takes its coin out of every list of unspent coins,
  * and its fee has to go up all the same. A lock holds exactly the amount of the swap.
  */
-const namedCoin = (txid, vout, amountAtoms) =>
+export const namedCoin = (txid, vout, amountAtoms) =>
   (txid && amountAtoms ? { txid, vout, valueAtoms: BigInt(amountAtoms), valueSats: BigInt(amountAtoms) } : null);
 
 /** Only the user's key takes the user's lock back, so a spend that waits without the secret is their own refund. */
@@ -498,7 +498,7 @@ export async function syncLegacySwaps({
                 vout: cpTxid ? cpVout : null,
                 includeTipInfo: true,
               });
-              const coin = inspected.utxo ?? namedCoin(cpTxid, cpVout, cp.amountAtoms);
+              const coin = inspected.utxo ?? namedCoin(cpTxid ?? spend.lockTxid, cpTxid ? cpVout : spend.lockVout, cp.amountAtoms);
               if (coin) {
                 keepOutpoint(cpKey, cp, coin);
                 const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, cp.recipientPubkeyHex);
@@ -566,7 +566,7 @@ export async function syncLegacySwaps({
                 vout: cpTxid ? cpVout : null,
                 includeTipInfo: true,
               });
-              const coin = lockCheck.utxo ?? namedCoin(cpTxid, cpVout, cp.amountAtoms);
+              const coin = lockCheck.utxo ?? namedCoin(cpTxid ?? spend.lockTxid, cpTxid ? cpVout : spend.lockVout, cp.amountAtoms);
               if (coin) {
                 keepOutpoint(cpKey, cp, coin);
                 const key = resolveLegacySigningKey(seed, cpChain, swapId, walletNetwork, cp.recipientPubkeyHex);

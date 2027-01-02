@@ -927,6 +927,7 @@ test('L2 approval & notice UI: shows normal gets, least gets, open-before deadli
   assert.match(walletAccessSrc, /:open-vase-before-unix=/);
   assert.match(walletAccessSrc, /:normally-gets-formatted=/);
   assert.match(walletAccessSrc, /:least-gets-formatted=/);
+  assert.match(walletAccessSrc, /:is-paid-by-waiting-swap=/);
   assert.doesNotMatch(walletAccessSrc, /:already-locked=/, 'removed already-locked prop must stay gone');
   assert.doesNotMatch(walletAccessSrc, /:clock-lag-seconds=/, 'removed clock-lag-seconds prop must stay gone');
 
@@ -948,12 +949,14 @@ test('L2 approval & notice UI: shows normal gets, least gets, open-before deadli
         leastGetsFormatted: '0.00685072 BTC',
         refundNormallyGetsFormatted: '9.99 XPI',
         refundLeastGetsFormatted: '9.9 XPI',
+        isPaidByWaitingSwap: true,
         destinationAddress: encodeAddress({ kind: 'p2pkh', hash: new Uint8Array(20) }, BTC_REGTEST, 'base58check').value,
         ownPayoutAddress: 'xpi1qtest',
         counterparty: { chain: 'bitcoin', asset: 'BTC', amountFormatted: '0.01 BTC', claimCost: { never: false, belowMinRelay: false } },
       }),
     );
     assert.match(html, /You normally get/);
+    assert.match(html, /If Vase has to raise the network fee of that one, this swap never starts/);
     assert.match(html, /0\.00999568 BTC/);
     assert.match(html, /Least you can get/);
     assert.match(html, /0\.00685072 BTC/);

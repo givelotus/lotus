@@ -56,11 +56,15 @@ function legacyClaimCloses(s) {
 /** A claim of Vase is on its way, or a server got one and did not take it, and then Vase sends it until their refund time. */
 const isClaiming = (s, nowUnix) => Boolean(s.secretShownAtMs || (s.secretLeftAtMs && nowUnix < s.theirRefundUnix));
 
+/** The user has the coins of the other side, deep in the chain, and the other side did not take its own yet. */
+const isPaid = (s, nowUnix) => Boolean(isV2Parcel(s) && s.claimDeepAtMs && nowUnix < s.ownRefundUnix);
+
 /** Whether Vase needs to stay open right now (a signed claim is in flight, a refund is due, or a legacy responder swap is active). */
 export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
   const nowUnix = Math.floor(now() / 1000);
   for (const s of swaps) {
     if (!isSwapOpen(s)) continue;
+    if (isPaid(s, nowUnix)) continue;
     if (isV2Parcel(s)) {
       if (isClaiming(s, nowUnix)) return true;
       if (Number.isSafeInteger(s.ownRefundUnix) && nowUnix >= s.ownRefundUnix && !neverLocked(s, nowUnix)) return true;
@@ -73,8 +77,12 @@ export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
 
 /** What a user must know whose lock lost the payment it spends, as long as Vase still tries to send the lock. */
 const goneNotice = (count) =>
-  `The payment that should pay for ${count === 1 ? 'your swap' : `${count} of your swaps`} has disappeared from the network, for example because its sender replaced it. Nothing of yours is locked in ${
+  `The payment that should pay for ${count === 1 ? 'your swap' : `${count} of your swaps`} has disappeared from the network, for example because its sender replaced it, or Vase itself raised the fee of an earlier swap. Nothing of yours is locked in ${
     count === 1 ? 'it' : 'them'}, and nothing happens unless that payment comes back.`;
+
+const paidNotice = (paid) =>
+  `You have the coins of ${paid.length === 1 ? 'your swap' : `${paid.length} swaps`}. The other side has not taken yours yet, and until ${
+    formatUtc(Math.min(...paid.map((s) => s.ownRefundUnix)))} there is nothing to do. If they are still there then, open Vase and it takes them back too.`;
 
 const stayOpen = (locked, lockMinutes) =>
   `${locked ? 'Unlock Vase now and keep' : 'Keep'} it open until this notice is gone.${
@@ -128,9 +136,11 @@ export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = D
   const nowUnix = Math.floor(now() / 1000);
   const open = swaps.filter((s) => isSwapOpen(s) && !neverLocked(s, nowUnix));
   const gone = open.filter((s) => isLockCoinGone(s, nowUnix));
-  const parcels = open.filter((s) => isV2Parcel(s) && !gone.includes(s));
+  const paid = open.filter((s) => !gone.includes(s) && isPaid(s, nowUnix));
+  const parcels = open.filter((s) => isV2Parcel(s) && !gone.includes(s) && !paid.includes(s));
   return [
     gone.length > 0 ? goneNotice(gone.length) : '',
+    paid.length > 0 ? paidNotice(paid) : '',
     parcelNotice(parcels, { locked, lockMinutes, now, nowUnix, storage }),
     legacyNotice(open.filter((s) => !isV2Parcel(s)), { locked, lockMinutes, nowUnix }),
   ].filter(Boolean).join(' ');

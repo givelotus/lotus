@@ -29,6 +29,9 @@ export const UNCONFIRMED_SWAP_POLICY = Object.freeze({
   otherChainFeeMultipliers: Object.freeze([10n, 100n]),
 });
 
+/** On these chains a higher fee step replaces the transaction that waits, and with it whatever spends its coins. */
+export const REPLACING_CHAINS = Object.freeze(['bitcoin', 'dogecoin']);
+
 /** Approximate blocks per day per chain (used for uncontested initiator refund step-up). */
 export const BLOCKS_PER_DAY = Object.freeze({
   lotus: 720,

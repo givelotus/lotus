@@ -156,6 +156,7 @@ export function createSwapSender({
   onSecretShown = null,
   onOwnLockSeen = null,
   onLockCoinGone = null,
+  onClaimDeep = null,
   takeBackLock = null,
   steps = new Map(),
 } = {}) {
@@ -387,32 +388,39 @@ export function createSwapSender({
 
     if (result.ownLockOnChain && !parcel.ownLockSeenAtMs) await onOwnLockSeen?.(parcel);
 
-    // (3a) Offer signed CLAIM transactions (if present) from lowest step up, when the secret is out.
+    // (3a) Who spends their lock: also on a device that has no claim of its own, and found the one of another device.
+    const report = (err) =>
+      result.errors.push({ chain: parcel.theirChain, action: 'claim', error: err, message: err?.message ?? String(err) });
+    if (parcel.theirLockOutpoint?.txid) {
+      try {
+        const theirSpend = await (await getAdapter(parcel.theirChain)).watchOutpointSpend({
+          txid: parcel.theirLockOutpoint.txid,
+          vout: Number(parcel.theirLockOutpoint.vout ?? 0),
+          address: parcel.theirLockAddress,
+          root: parcel.theirLockRoot,
+          expectedAmountAtoms: parcel.theirTerms?.amountAtoms ?? parcel.theirAmountAtoms,
+          expectedHashLockHex: hash,
+        });
+        if (theirSpend?.spent) {
+          result.theirLockSpent = true;
+          result.theirLockSpendTxid = theirSpend.spendTxid ?? null;
+          result.theirLockIsGone = Boolean(theirSpend.confirmed);
+          result.theirLockSpentDeep = isDeep(parcel.theirChain, theirSpend);
+          if (theirSpend.preimageHex) {
+            result.secretIsOut = true;
+            result.observedPreimageHex ??= theirSpend.preimageHex;
+          }
+          const isPaid = result.theirLockSpentDeep && isClaimSpend(theirSpend);
+          if (isPaid && !parcel.claimDeepAtMs) await onClaimDeep?.(parcel);
+        }
+      } catch (err) {
+        report(err); // not knowing who spends their lock is no reason to hold a claim back
+      }
+    }
+
+    // (3b) Offer signed CLAIM transactions (if present) from lowest step up, when the secret is out.
     if (Array.isArray(parcel.claimTxs) && parcel.claimTxs.length > 0) {
       const theirAdapter = await getAdapter(parcel.theirChain);
-      const report = (err) =>
-        result.errors.push({ chain: parcel.theirChain, action: 'claim', error: err, message: err?.message ?? String(err) });
-      if (parcel.theirLockOutpoint?.txid) {
-        try {
-          const theirSpend = await theirAdapter.watchOutpointSpend({
-            txid: parcel.theirLockOutpoint.txid,
-            vout: Number(parcel.theirLockOutpoint.vout ?? 0),
-            address: parcel.theirLockAddress,
-            root: parcel.theirLockRoot,
-            expectedAmountAtoms: parcel.theirTerms?.amountAtoms ?? parcel.theirAmountAtoms,
-            expectedHashLockHex: hash,
-          });
-          if (theirSpend?.spent) {
-            result.theirLockSpent = true;
-            result.theirLockSpendTxid = theirSpend.spendTxid ?? null;
-            result.theirLockIsGone = Boolean(theirSpend.confirmed);
-            result.theirLockSpentDeep = isDeep(parcel.theirChain, theirSpend);
-            if (theirSpend.preimageHex) result.secretIsOut = true;
-          }
-        } catch (err) {
-          report(err); // not knowing who spends their lock is no reason to hold a claim back
-        }
-      }
       const isBeforeTheirRefund = (unix) => unix < (parcel.theirRefundUnix ?? 0);
       const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs || steps.get(sendingKey(hash))) && isBeforeTheirRefund(now() / 1000);
       if (!result.secretIsOut && !mayBeOut) {
@@ -447,7 +455,7 @@ export function createSwapSender({
       if (result.secretIsOut && !parcel.secretShownAtMs) await onSecretShown?.(parcel);
     }
 
-    // (3b) Offer signed REFUND transactions from lowest step up, from TA on: before it every node refuses them, and
+    // (3c) Offer signed REFUND transactions from lowest step up, from TA on: before it every node refuses them, and
     //      each try counts against the free limit of a server. Not while a block has a spend of the lock.
     //      An uncontested initiator refund (secret never revealed) waits 1 day of
     //      blocks between fee steps instead of 2 blocks (Design part 4(3)).

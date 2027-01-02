@@ -286,7 +286,10 @@ export function listLegacySwaps({ storage = defaultStorage() } = {}) {
     .sort((a, b) => (a.createdAtMs ?? 0) - (b.createdAtMs ?? 0));
 }
 
-/** Find a v2 parcel by hashLockHex, swapId alias, or lockTxid. */
+/**
+ * Find a v2 parcel by hashLockHex, or without one by swapId alias or lockTxid. A hash names one swap: a site can give
+ * two swaps the same id, and the other one is never the answer.
+ */
 export function findParcel({ hashLockHex, swapId, lockTxid } = {}, { storage = defaultStorage() } = {}) {
   const entries = readAllSwapEntries({ storage });
   const hash = typeof hashLockHex === 'string' ? hashLockHex.trim().toLowerCase() : '';
@@ -297,7 +300,10 @@ export function findParcel({ hashLockHex, swapId, lockTxid } = {}, { storage = d
   const cleanTxid = typeof lockTxid === 'string' ? lockTxid.trim().toLowerCase() : '';
   for (const rec of Object.values(entries)) {
     if (!isV2Parcel(rec)) continue;
-    if (hash && rec.hashLockHex === hash) return stripSecretFields(rec);
+    if (HEX_32_RE.test(hash)) {
+      if (rec.hashLockHex === hash) return stripSecretFields(rec);
+      continue;
+    }
     if (cleanSwapId && rec.swapId === cleanSwapId) return stripSecretFields(rec);
     if (cleanTxid && (rec.lockTxid === cleanTxid || rec.actualLockTxid === cleanTxid)) return stripSecretFields(rec);
   }
@@ -433,6 +439,8 @@ export function feeSteps({ storage = defaultStorage() } = {}) {
     get: (key) => unsavedFeeSteps.get(key) ?? readRawMap(storage, FEE_STEPS_STORAGE_KEY)[key],
     set: change,
     delete: (key) => change(key, null),
+    /** The transactions that wait, each of which the next fee step replaces. */
+    waitingTxids: () => [...Object.values(readRawMap(storage, FEE_STEPS_STORAGE_KEY)), ...unsavedFeeSteps.values()].map((step) => step?.txid).filter(Boolean),
   };
 }
 

@@ -3479,8 +3479,19 @@ export function createQuorumForeignChainClient({
     return agreed;
   }
 
+  /**
+   * The claim of a lock that only its address names, by what one server shows: a secret proves itself. Blockchair wants
+   * a question for each transaction of an address, which anyone can fill with dust, so it is asked only when it is alone.
+   */
+  async function findClaim(lock) {
+    const cheap = clients.filter((c) => c.adapter !== 'blockchair');
+    const answers = await Promise.allSettled((cheap.length > 0 ? cheap : clients).map((c) => c.watchHtlcSpend(lock)));
+    return answers.find(({ value }) => value?.preimageHex)?.value ?? null;
+  }
+
   const client = {
     ...clients[0],
+    findClaim,
     endpoints: urls,
     isQuorum: true,
     ...reads,
