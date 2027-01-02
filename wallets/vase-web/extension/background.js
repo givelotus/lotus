@@ -648,7 +648,7 @@ export function createBackgroundController(api, options = {}) {
   // ended: "declined" or "expired" would make the user pay a second time.
   const mayBeSent = {
     code: 'disconnected',
-    message: 'Vase closed before it could answer. The transaction may already be sent. Look for it before you try again.',
+    message: 'Vase closed before it could answer. The transaction may already be sent. A site often shows it only after the next block. Wait for that and look for it before you try again.',
   };
 
   function declineAllPending() {

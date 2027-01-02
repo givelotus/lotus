@@ -235,7 +235,11 @@ void main() {
     final result = await lockOnBadNetwork();
     expect(result.isOk, isFalse);
     expect(result.errorDataCode, 'SUBMISSION_UNKNOWN');
-    expect(result.errorMessage, contains('may still go through'));
+    expect(
+      result.errorMessage,
+      matches('may still go through.*only after the next block'),
+      reason: 'A4 A5 FAIL: the user may look too early and pay twice',
+    );
   });
 
   test('a call that the node refuses says why', () async {

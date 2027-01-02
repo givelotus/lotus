@@ -1172,7 +1172,7 @@ test('a request that may be sent is never answered as declined, expired or locke
     const closed = await paid({ send: never, during: async ({ sending, closeWindow }) => { await sending; await closeWindow(); } });
     assert.equal(closed.sent, 1);
     assert.equal(closed.got.error?.code, 'disconnected', `A4 A5 FAIL: window closed while it sends, the site is told ${say(closed.got)}`);
-    assert.match(closed.got.error.message, /may already be sent/);
+    assert.match(closed.got.error.message, /may already be sent\. .*only after the next block/, `A4 A5 FAIL: the user is told ${say(closed.got)}`);
 
     const slow = await paid({
       lifetimeMs: 300,
@@ -1189,7 +1189,7 @@ test('a request that may be sent is never answered as declined, expired or locke
 
     const offline = await paid({ send: async () => { throw new Error('socket hang up'); } });
     assert.equal(offline.got.error?.code, 'disconnected', `A4 A5 FAIL: the node did not answer, the site is told ${say(offline.got)}`);
-    assert.match(offline.got.error.message, /may already be sent/);
+    assert.match(offline.got.error.message, /may already be sent\. .*only after the next block/, `A4 A5 FAIL: the user is told ${say(offline.got)}`);
 
     // What was not sent is still refused in plain words.
     const unapproved = await paid({ approved: false, during: ({ closeWindow }) => closeWindow() });
