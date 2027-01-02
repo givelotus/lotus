@@ -972,7 +972,7 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · la conception monétaire en images",
     "title": "Modèle d’adoption et d’offre",
-    "sub": "Une monnaie ouverte que vous pouvez miner chez vous avant l’arrivée des gros acteurs. L’adoption rampe pendant des années, puis s’envole d’un coup.",
+    "sub": "Une monnaie ouverte que vous pouvez miner chez vous avant l’arrivée des gros acteurs. Dans beaucoup de simulations, l’adoption progresse lentement pendant des années, puis décolle. Dans d’autres, elle ne décolle jamais.",
     "open": "Afficher en plein écran",
     "highlight": {
       "free": "Minez sur votre propre ordinateur avant l’arrivée des ASIC dédiés.",
@@ -991,25 +991,27 @@
     },
     "stats": {
       "reserve": "XPI réservés aux premiers mineurs, dont la moitié versée au cours des onze premières années.",
-      "window": "le moment où la vague d’adoption démarre généralement dans les simulations.",
+      "window": "quand l’adoption décolle dans le tiers le plus rapide et dans le tiers médian des simulations.",
       "before": "à peu près ce que vaut un XPI avant qu’un million de personnes n’utilisent le réseau (< {usd} en USD de 2026).",
-      "after": "là où le pouvoir d’achat se stabilise en kilowattheures (≈ {usd} en USD de 2026, même si le chiffre en dollars continue de grimper avec l’inflation fiduciaire)."
+      "after": "ce qu’achète un XPI à la fin de la simulation médiane ({usd} en USD de 2026). C’est un résultat du modèle, pas une promesse."
     },
     "adoption": {
       "title": "Adoption : lentement, puis d’un seul coup",
       "early": "Précoce ({year})",
       "typical": "Typique ({year})",
       "late": "Tardif ({year})",
-      "note": "Les personnes que vous pouvez payer ou dont vous pouvez recevoir un paiement. Le point marque le décollage de l’adoption.",
-      "alt": "Graphique montrant le nombre d’utilisateurs de Lotus selon trois trajectoires simulées. Les trois courbes restent proches de zéro pendant des années avant de bondir vers {users} personnes, avec un décollage en {early}, {typical} ou {late}."
+      "note": "Les personnes que vous pouvez payer ou qui peuvent vous payer : le tiers le plus rapide, le tiers médian et le plus lent de toutes les simulations, avec les applications dans le cas de base. Le point marque le décollage.",
+      "alt": "Graphique du nombre d’utilisateurs de Lotus sur soixante ans dans le tiers le plus rapide, le tiers médian et le plus lent des simulations avec les applications. Décollage : {early}, {typical}, {late}. Le tiers médian finit vers {users} personnes avec les applications et vers {none} sans elles.",
+      "never": "pas de décollage d’ici {year}",
+      "noApps": "Typique, sans applications"
     },
     "price": {
       "title": "Valeur d’un XPI quand l’adoption décolle",
       "early": "Précoce",
       "typical": "Typique",
       "late": "Tardif",
-      "note": "Évalué en AVU (1 AVU = 1 kWh ≈ {rate} en USD de 2026). Inclut la destruction des frais ainsi que des destructions volontaires prudentes de 0 à 0,5 %/an, pour se stabiliser près de {avu} ({usd} en USD de 2026). À 1 à 2 %/an de destructions volontaires, l’émission nette approche zéro ou devient déflationniste. Chaque graduation multiplie par dix.",
-      "alt": "Graphique du pouvoir d’achat simulé du XPI en AVU sur une échelle logarithmique où chaque palier multiplie par dix. Un XPI démarre bien en dessous de {start} et atteint environ {tip} lors du basculement typique d’adoption. Il culmine ensuite près de {peak} avant de se stabiliser autour de {settle}."
+      "note": "En AVU (1 AVU = 1 kWh ≈ {rate} en USD de 2026). Comprend la destruction des frais et 0 à 0,5 % par an de destructions volontaires ; à 1 ou 2 % par an, l’émission nette approche zéro ou devient négative. La simulation typique finit vers {avu} ({usd} en USD de 2026). Chaque graduation multiplie par cent.",
+      "alt": "Graphique du pouvoir d’achat simulé du XPI en AVU, sur une échelle logarithmique où chaque graduation multiplie par cent. Un XPI part bien en dessous de {start}, et la simulation typique finit vers {end}."
     },
     "inflation": {
       "title": "Prix nominal en USD sous inflation et hyperinflation",
@@ -1017,15 +1019,15 @@
       "moderate": "3 %/an (USD historique)",
       "high": "8 %/an (forte inflation)",
       "hyper": "50 %/an (hyperinflation)",
-      "note": "Trajectoire typique exprimée en dollars américains nominaux. Le pouvoir d’achat reste stable près de {avu}, tandis que l’inflation du dollar pousse le prix nominal vers le haut et que l’hyperinflation le fait sortir du graphique.",
-      "alt": "Graphique du prix nominal typique en dollars américains d’un XPI selon quatre trajectoires d’inflation. À l’année 40, il atteint environ {real} à 0 %, {moderate} à 3 %, {high} à 8 % et {hyper} à 50 % par an, tandis que le pouvoir d’achat énergétique reste proche de {avu}."
+      "note": "La simulation typique en dollars américains, avec quatre taux d’inflation du dollar. À la fin de cette simulation, un XPI achète environ {avu}.",
+      "alt": "Graphique du prix en dollars d’un XPI dans la simulation typique avec quatre taux d’inflation. Après soixante ans, il vaut environ {real} à 0 %, {moderate} à 3 %, {high} à 8 % et {hyper} à 50 % par an, et achète dans tous les cas environ {avu} d’énergie."
     },
     "avu": {
       "title": "Qu’est-ce qu’un AVU ?",
       "eq": "1 AVU = 1 kWh d’électricité.",
       "def": "Une Arbitrary Value Unit (environ {rate} en USD de 2026) mesure la monnaie en kilowattheures d’électricité plutôt qu’en papier fiduciaire qui se déprécie. Tout produit physique demande de l’énergie à fabriquer, ce qui fait du kilowattheure une règle obstinément honnête.",
       "why": "Les banques centrales impriment des dollars dès que la politique l’exige, alors que personne ne peut imprimer un kilowattheure. Lotus ancre son offre adaptative Proof-of-Work à l’énergie physique en AVU. Même lorsque les monnaies fiduciaires subissent une forte inflation ou s’effondrent, le XPI garde son pouvoir d’achat en énergie tandis que son prix en dollars grimpe.",
-      "tableCaption": "Prix stabilisé par XPI à l’an 40 (2067)",
+      "tableCaption": "Prix d’un XPI après 60 ans (2086), simulation typique",
       "colScenario": "Inflation USD",
       "colAvu": "Réel (AVU)",
       "colUsd": "USD nominal",
@@ -1102,13 +1104,14 @@
       "settle": {
         "name": "Stabilisation",
         "when": "Les décennies suivantes",
-        "point1": "Le pouvoir d’achat se maintient près de {price} ({usd} en USD de 2026)",
+        "point1": "Un XPI achète environ {price} à la fin de la simulation typique ({usd} en USD de 2026)",
         "point2": "L’émission de démarrage s’amenuise tandis que la traîne maintient la valeur en AVU ancrée et finance la sécurité continue"
       }
     },
     "foot": {
       "lead": "Simulations illustratives, à vocation strictement pédagogique.",
-      "body": "Scénarios modélisés selon les règles d’émission adoptées le 5 décembre 2026. Environ la moitié des simulations à adoption modeste et un dixième des simulations rapides n’atteignent jamais le décollage. Ces trajectoires sans décollage sont exclues des graphiques."
+      "body": "Modélisé selon les règles d’émission acceptées le 5 décembre 2026, sans la croissance due à une hausse du prix. Avec les réglages affichés, {apps} simulations sur 100 décollent en 60 ans avec les applications et {none} sur 100 sans elles. Celles qui ne décollent jamais sont incluses dans les graphiques.",
+      "takeoff": "Une simulation décolle quand elle atteint 100 millions d’utilisateurs actifs et que sa croissance la plus rapide est passée."
     },
     "page": {
       "title": "Modèle d’adoption et d’offre",
@@ -1128,7 +1131,7 @@
       "body": "Quand le dollar américain glisse, les monnaies adossées à la dette comme l’euro, le yuan et le rouble glissent avec lui. Nous avons conçu Lotus comme une alternative Proof-of-Work hors de ce système de dette afin que chacun puisse détenir et dépenser son argent sans demander la permission."
     },
     "live": {
-      "title": "Simulation monétaire réflexive en direct à 21 trajectoires (survolez pour voir les valeurs)",
+      "title": "Simulation interactive (survolez un graphique pour voir les valeurs)",
       "play": "Lire",
       "pause": "Pause",
       "minorityLabel": "Minorité engagée XPI",
@@ -1138,7 +1141,6 @@
       "kpiTown": "Part du plafond de 1 Md",
       "townAria": "Grille d’adoption en direct de 150 agents de quartier simulés",
       "kpiGlobalShare": "Part des 7 Md mondiaux",
-      "noTipShort": "Pas de passage",
       "noTipBadge": "Aucun passage mondial en 60 ans",
       "regime_slow": "Lent",
       "regime_modest": "Modéré",
@@ -1148,17 +1150,46 @@
       "stratumDeveloped": "Développés",
       "pioneerZoom": "Pionniers (~250K · zoom 10 000×)",
       "minerFleet": "Flotte de mineurs discrets",
-      "provenance": "ABM proxy mondial stratifié · {cohorts} cohortes + 32 mineurs → 7,0 Md · {done}/{total} graines LHS · Modèle illustratif, pas une prévision."
+      "provenance": "Le même modèle que les graphiques : {runs} simulations, dont {apps} % décollent en 60 ans avec les applications et {none} % sans elles. {cohorts} groupes de foyers et 32 mineurs montrent qui l’utilise et qui mine. Les données d’entrée sont des hypothèses, pas des mesures."
     },
-    "firstYears": {
-      "title": "Les trois premières années, avec et sans les applications",
-      "lead": "Les graphiques à long terme partent d’au moins 2 000 utilisateurs actifs. Celui-ci part des {start} comptes recensés le 31 décembre 2026 et montre ce que les applications pourraient apporter.",
-      "high": "Avec les applications, cas haut",
-      "base": "Avec les applications, cas de base",
-      "none": "Sans les applications",
-      "note": "Médiane de 96 simulations avec un effort de promotion moyen. LearnGains verse aux apprenants leurs premiers XPI et Rapture touche les gens par e-mail ordinaire. La croissance liée à une hausse du prix est exclue. Le nombre de personnes amenées par les applications est notre hypothèse, faute de données d’inscription réelles pour l’instant.",
+    "forecast": {
+      "title": "Prévision principale : à partir de {start} comptes, avec les applications",
+      "lead": "Le 1er janvier 2027, il y avait {start} comptes Lotus vérifiés. Toutes les prévisions de cette page partent de là, avec un effort de diffusion moyen, et comptent les personnes que les applications pourraient amener. Chaque chiffre sur les applications est une hypothèse de notre part, pas une mesure.",
+      "levelsCaption": "Années avant que la moitié des simulations atteigne chaque taille, et part des simulations qui y arrivent en 30 ans.",
+      "users": "Utilisateurs actifs",
+      "share": "{pct} des simulations",
+      "chartTitle": "Les trois premières années",
+      "high": "Applications, cas haut",
+      "base": "Applications, cas de base",
+      "none": "Sans applications",
       "axis": "Mois à partir d’aujourd’hui",
-      "alt": "Courbes des utilisateurs actifs simulés sur trois ans. Après 36 mois, on en compte environ {none} sans les applications, {base} dans le cas de base et {high} dans le cas haut."
+      "alt": "Courbes des utilisateurs actifs simulés sur trois ans. Après 36 mois, il y en a environ {none} sans les applications, {base} dans le cas de base et {high} dans le cas haut.",
+      "note": "Chaque ligne est le milieu de {runs} simulations. La croissance due à une hausse du prix est exclue : avec si peu d’utilisateurs au départ, le prix du modèle est multiplié par des centaines, et la prévision reposerait là-dessus.",
+      "appsTitle": "Ce que nous supposons pour chaque application",
+      "appsLead": "Combien de personnes reçoivent leur premier XPI de chaque application les trois premières années. Une partie seulement reste. Dans le cas de base, nous supposons que 3 personnes sur 10 amenées par une petite application étaient déjà venues par une plus grande, donc personne n’est compté deux fois.",
+      "app": "Application",
+      "starts": "Début",
+      "caseLow": "Bas",
+      "caseBase": "Base",
+      "caseHigh": "Haut",
+      "startNow": "maintenant",
+      "startMonth": "mois {n}",
+      "wallet": "Portefeuille web et minage",
+      "raptureUnit": "Compté en nouveaux utilisateurs durables par an pour 100 utilisateurs.",
+      "keeperUnit": "Compté en baisse du nombre de départs.",
+      "why": {
+        "learngains": "Paie en XPI les gens qui apprennent. Le nombre d’apprenants vient de son plan d’affaires.",
+        "xpiwin": "Jeux et prédictions, pas encore vraiment lancé. Nous supposons qu’un visiteur sur 10 ouvre un portefeuille.",
+        "harold": "Un robot pour groupes de discussion. Nous supposons que 3 membres sur 100 ouvrent un portefeuille pour un pourboire.",
+        "fairclassifieds": "Achat et vente entre voisins. Les chiffres sont notre hypothèse : le XPI y est facultatif, donc peu de gens reçoivent leurs premiers XPI par ce biais.",
+        "walletWhy": "Les personnes qui trouvent le portefeuille par elles-mêmes. Nous supposons qu’une sur 20 mine un premier XPI dans le navigateur.",
+        "rapture": "Touche des personnes hors du réseau par e-mail ordinaire.",
+        "padmaswap": "Une plateforme d’échange. Elle n’amène personne de nouveau mais donne une raison de rester.",
+        "topup": "Recharges et cartes cadeaux. N’amène personne de nouveau mais donne une raison de rester."
+      },
+      "learngains": "LearnGains compte le plus. Sans elle, le cas de base a environ {without} utilisateurs après trois ans au lieu de {base}.",
+      "xpiwin": "xpi.win n’est pas encore vraiment lancé ; d’ici là, ses chiffres restent des suppositions. S’il démarre au mois 12, le cas de base a environ {later} utilisateurs après trois ans au lieu de {base}. S’il n’amène personne, {nobody}. S’il atteint son cas haut, {high}.",
+      "disclaimer": "Ceci est une prévision issue d’une simulation, pas un conseil en investissement ni une promesse sur le prix ou la croissance."
     }
   },
   "wallets": {
@@ -1787,7 +1818,7 @@
       "eyebrow": "Faire grandir le réseau",
       "heading": "La règle du don mensuel de 1 %",
       "intro": "Lotus fonctionne différemment de la plupart des actifs : offrir une petite part de vos XPI à vos amis et voisins aide concrètement les pièces que vous conservez. Chaque nouveau portefeuille ajoute une personne de plus que vous pouvez payer ou qui peut vous payer.",
-      "whyItWorks": "Dans notre simulation mondiale de 1 024 cohortes (mesurée en AVU, où 1 AVU vaut 1 kWh d’électricité), intégrer 1 ou 2 nouvelles personnes par mois avec environ 1 % de votre réserve touche le point d’équilibre idéal. Vous distribuez environ 10 à 20 % pendant l’amorçage tout en gardant 80 à 90 % de vos pièces, ce qui avance l’adoption large de plus de deux décennies.",
+      "whyItWorks": "Ce sont les simulations de notre prévision Economic Rapture, avec un seul changement : tous ceux qui ont déjà des XPI amènent de nouvelles personnes au rythme que vous choisissez. À 1 ou 2 nouvelles personnes par mois, la simulation médiane décolle entre {from} et {to}. Sans dons, presque aucune ne décolle. Donner 1 % par mois représente environ 11 % de vos pièces par an.",
       "tabsAria": "Scénarios de rythme de don",
       "recommendedBadge": "Optimal",
       "tabs": {
@@ -1798,40 +1829,28 @@
       },
       "kpi": {
         "tipping": "Passage typique",
-        "saved": "Gain vs thésauriser",
+        "runs": "Simulations qui décollent, sur 100",
         "yr10": "Valeur an 10 (AVU)"
       },
       "scenarios": {
         "hoard": {
-          "tipping": "~2056",
-          "saved": "0 an",
-          "yr10": "< 0,001 AVU",
-          "title": "Garder 100 % de ses pièces, attendre trois décennies",
-          "body": "Si les premiers détenteurs restent assis sur toutes leurs pièces en attendant que des inconnus découvrent Lotus tout seuls, l’adoption rampe. Vous gardez 100 % de votre réserve, mais en année 10 chaque XPI vaut encore moins de 0,001 AVU."
+          "title": "Gardez 100 % de vos pièces, et le réseau reste petit",
+          "body": "Si personne n’amène personne, seules les applications et la promotion ajoutent du monde. Presque aucune simulation ne décolle en 60 ans, et en année 10 un XPI vaut {value} dans le modèle."
         },
         "quarterly": {
-          "tipping": "~2043",
-          "saved": "13 ans plus tôt",
-          "yr10": "~0,005 AVU",
           "title": "Dons occasionnels (environ 3 ou 4 personnes par an)",
-          "body": "Intégrer un ami tous les quelques mois retire plus d’une décennie d’attente. Malgré tout, le réseau met jusqu’au début des années 2040 pour décoller, et les premiers détenteurs passent presque toute la première décennie sous 0,01 AVU."
+          "body": "Si chacun amène un ami tous les quelques mois, {runs} simulations sur 100 décollent. La médiane n’y arrive que vers {year}."
         },
         "monthly": {
-          "tipping": "~2031 à 2034",
-          "saved": "22 à 25 ans plus tôt",
-          "yr10": "~3,4 AVU",
           "title": "Offrez ~1 % de votre réserve chaque mois à 1 ou 2 nouvelles personnes",
-          "body": "Qui vous faites entrer compte bien plus que la taille de chaque don. Mettre de côté environ 1 % par mois (soit 10 à 20 % au total avant l’adoption de masse) vous laisse 80 à 90 % de vos pièces tout en ramenant l’essor mondial au début des années 2030, et le commerce local des décennies plus tôt."
+          "body": "La personne que vous amenez compte plus que la taille de chaque don. Si tout le monde garde un rythme de 1 ou 2 nouvelles personnes par mois, la simulation médiane décolle entre {from} et {to}, des décennies avant le rythme trimestriel."
         },
         "heavy": {
-          "tipping": "~2030",
-          "saved": "26 ans plus tôt",
-          "yr10": "~3,3 AVU",
           "title": "Rendements décroissants au-delà de 2 amis/mois",
-          "body": "Doubler le rythme de 2 à 4 nouvelles personnes par mois n’avance l’adoption que d’environ 1,5 an supplémentaire. Un rythme régulier d’un ou deux amis par mois apporte presque tout le gain sans vous épuiser ni vider votre réserve."
+          "body": "Passer de 2 à 4 nouvelles personnes par mois n’avance le décollage que d’environ {years} an. Un rythme régulier de 1 ou 2 amis par mois apporte l’essentiel du gain sans vous épuiser ni vider votre réserve."
         }
       },
-      "footnote": "Ces chiffres proviennent de simulations et ne constituent pas un conseil financier. Une seule personne qui donne ne peut pas embarquer 7 milliards d’habitants. Cela marche quand les premiers détenteurs font du don une habitude partagée.",
+      "footnote": "Ces chiffres viennent d’une simulation. Le rythme des dons et tous les chiffres des applications sont des hypothèses. C’est une prévision, pas un conseil financier ni une promesse sur le prix. Une personne seule ne peut pas amener un milliard de personnes. Cela marche quand les premiers détenteurs font du don une habitude partagée.",
       "simLink": "Explorer la simulation mondiale en direct"
     }
   },
@@ -3433,14 +3452,14 @@
       "eyebrow": "4 · Une monnaie honnête peut-elle vraiment gagner ?",
       "title": "Pas besoin que tout le monde bascule d’un coup",
       "lead": "Une minorité engagée, c’est simplement un petit cercle de voisins qui gagnent, minent et dépensent des XPI dès qu’ils le peuvent, en privilégiant les commerçants qui acceptent le XPI et en offrant un solde de départ à 1 ou 2 amis par mois. Les commerces souples ne refusent pas des clients réguliers : dès que quelques pourcents d’une ville demandent à payer en XPI, les marchands l’ajoutent et le reste de la ville suit.",
-      "prompt": "Adoption mondiale et valeur de 1 XPI au franchissement du seuil d’adoption (2027 → 2087)",
+      "prompt": "Prévision : personnes qui utilisent Lotus et valeur de 1 XPI (2027 → 2087)",
       "xpiAcceptLabel": "Adoption mondiale",
       "xpiAcceptSub": "Personnes pouvant payer ou être payées en XPI",
       "bilateralLabel": "Valeur de 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
       "argLabel": "Passage à l’adoption",
-      "argSub": "Lentement, puis d’un seul coup",
-      "citation": "Jeu de données exact d’Economic Rapture (app/data/economic-rapture-presets.json · équilibre AVU à 32 mineurs).",
+      "argSub": "{n} simulations sur 100 décollent en 60 ans",
+      "citation": "Les mêmes données que la page Economic Rapture : {runs} simulations à partir de {start} comptes, avec les applications. Tous les chiffres des applications sont des hypothèses. C’est une prévision, pas un conseil en investissement.",
       "takeaway": "Inutile de convaincre tout le pays d’abord. Si assez de gens ordinaires échangent ensemble avec une monnaie honnête, le reste de l’économie devra venir à notre rencontre.",
       "deepLink": "Explorer le modèle complet Economic Rapture →",
       "chenowethTitle": "Preuve historique : la règle des 3,5 %",

@@ -2,9 +2,9 @@
 import { useI18n } from "vue-i18n"
 import data from "../data/economic-rapture.json"
 
-// The economic-rapture infographic. Every figure comes from the monetary simulation
-// (scripts/economic-rapture-data.mjs); nothing here is a forecast, and the disclaimer
-// stays beside the highlight wherever the component is used.
+// The economic-rapture infographic. Every figure comes from the monetary simulation, from the
+// accounts that exist today and with the apps' base case (scripts/economic-rapture-data.mjs).
+// The disclaimer stays beside the highlight wherever the component is used.
 const props = defineProps({
   // Inside an article the figure links to its own full-viewport page.
   embedded: { type: Boolean, default: false },
@@ -15,7 +15,8 @@ const { t, locale } = useI18n({ useScope: "global" })
 const lp = useLocalizedHref()
 const k = key => t(`raptureInfographic.${key}`)
 
-// Live Stratified Global Proxy ABM (1,024 / 4,096 cohorts + 32 discrete miners -> 7.00B pop)
+// The interactive model is the same one (app/sim/raptureForecast.ts); 1,024 or 4,096 household groups
+// and 32 miners show who uses it and who mines along the typical path.
 // Progressive enhancement: SSR/no-JS renders full static SVG charts from economic-rapture.json.
 const isHydrated = ref(false)
 const playing = ref(false)
@@ -24,7 +25,7 @@ const playheadYear = ref(null)
 const abmMinorityPct = ref(6)
 const simRegime = ref("modest")
 const highResCohorts = ref(false)
-const liveProxyEnsemble = ref(null)
+const liveForecast = ref(null)
 const workerBusy = ref(false)
 let playTimer = null
 let startDelayTimer = null
@@ -33,10 +34,7 @@ let simWorker = null
 let runSeq = 0
 let firstLoadDone = false
 
-const targetSeeds = computed(() => {
-  if (typeof navigator !== "undefined" && (navigator.hardwareConcurrency || 8) <= 4) return 7
-  return 15
-})
+const targetRuns = () => (navigator.hardwareConcurrency || 8) <= 4 ? 96 : 192
 
 let precalcPresetsCache = null
 
@@ -53,7 +51,7 @@ function triggerInitialAutoplay() {
   }
 }
 
-async function runProxySimulation() {
+async function runSimulation() {
   if (typeof window === "undefined" || props.embedded) return
   runSeq += 1
   const myRunId = runSeq
@@ -62,19 +60,21 @@ async function runProxySimulation() {
     committedMinorityPct: abmMinorityPct.value,
     cohortCount: highResCohorts.value ? 4096 : 1024,
     years: data.horizonYears,
-    seeds: targetSeeds.value,
+    paths: targetRuns(),
+    startUsers: data.startUsers,
+    apps: data.drivers,
   }
 
   // Instant 0ms replay for default regime presets (slow / modest / fast at 1,024 cohorts & 6% minority)
   if (!highResCohorts.value && abmMinorityPct.value === 6) {
     try {
       if (!precalcPresetsCache) {
-        const mod = await import("../data/economic-rapture-presets.json")
+        const mod = await import("../data/rapture-forecast-presets.json")
         precalcPresetsCache = mod.default ?? mod
       }
       const presetSnap = precalcPresetsCache?.[simRegime.value]
       if (presetSnap && myRunId === runSeq) {
-        liveProxyEnsemble.value = presetSnap
+        liveForecast.value = presetSnap
         workerBusy.value = false
         triggerInitialAutoplay()
         return
@@ -88,13 +88,13 @@ async function runProxySimulation() {
 
   if (!simWorker && typeof Worker !== "undefined") {
     try {
-      const mod = await import("../sim/globalProxyAbm.worker?worker")
+      const mod = await import("../sim/raptureForecast.worker?worker")
       simWorker = new mod.default()
       simWorker.addEventListener("message", (ev) => {
-        const { runId, done, result } = ev.data || {}
+        const { runId, result } = ev.data || {}
         if (runId !== runSeq) return
-        liveProxyEnsemble.value = result
-        if (done) workerBusy.value = false
+        liveForecast.value = result
+        workerBusy.value = false
         triggerInitialAutoplay()
       })
     } catch {
@@ -108,9 +108,9 @@ async function runProxySimulation() {
   }
 
   // Graceful main-thread fallback if Web Worker is unavailable
-  const { runGlobalProxyAbmEnsemble } = await import("../sim/globalProxyAbm")
+  const { runForecast, withHouseholds } = await import("../sim/raptureForecast")
   if (myRunId !== runSeq) return
-  liveProxyEnsemble.value = runGlobalProxyAbmEnsemble({ ...opts, seeds: 3 })
+  liveForecast.value = withHouseholds(runForecast({ ...opts, paths: 48 }), opts)
   workerBusy.value = false
   triggerInitialAutoplay()
 }
@@ -120,7 +120,7 @@ function scheduleSimRun() {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     debounceTimer = null
-    void runProxySimulation()
+    void runSimulation()
   }, 120)
 }
 
@@ -128,44 +128,39 @@ watch([abmMinorityPct, simRegime, highResCohorts], () => {
   scheduleSimRun()
 })
 
-const liveRaptureEnsemble = computed(() => liveProxyEnsemble.value)
+// What every chart shows: the chosen setting, or the main forecast before the page is interactive
+const forecast = computed(() => liveForecast.value ?? data)
 
 const activeXMin = computed(() => xMin)
 const activeXMax = computed(() => xMax)
 const activeXAxis = computed(() => xAxis)
 
 const liveProxyFrame = computed(() => {
-  const frames = liveProxyEnsemble.value?.medianFrames
+  const frames = liveForecast.value?.frames
   if (!frames || frames.length === 0) return null
   const yr = playheadYear.value ?? activeXMax.value
   const idx = frames.findIndex(f => f.year >= yr)
   return frames[idx < 0 ? frames.length - 1 : idx]
 })
 
+// Below a thousandth of an AVU the digits say nothing
+const TINY_USD = 0.0001
+const atLeast = (usd, format) => usd < TINY_USD ? t("raptureInfographic.units.under", { value: format(TINY_USD) }) : format(usd)
 const liveMacroAtPlayhead = computed(() => {
   const frame = liveProxyFrame.value
   const yr = playheadYear.value ?? activeXMax.value
-  if (frame) {
-    return {
-      year: Math.floor(yr),
-      users: compactLong(Math.max(1000, Math.round(frame.activeUsers))),
-      priceAvu: avu(Math.max(1e-5, frame.priceUsd)),
-      priceUsd: cents(Math.max(1e-5, frame.priceUsd)),
-      globalPct: `${frame.globalAdoptionPct.toFixed(frame.globalAdoptionPct < 10 ? 1 : 0)}%`,
-    }
-  }
   const typ = activeTypical.value
   const idx = typ.t.findIndex(v => v >= yr)
   const i = idx < 0 ? typ.t.length - 1 : idx
-  const usersVal = Math.max(1000, Math.round(typ.users.median[i] ?? 1000))
-  const priceUsd = Math.max(1e-5, typ.price[i] ?? milestones.year40Price)
-  const adoptionPct = Math.min(100, (usersVal / 7e9) * 100)
+  const users = frame?.activeUsers ?? typ.users.median[i]
+  const priceUsd = frame?.priceUsd ?? typ.price[i]
+  const globalPct = (users / 7e9) * 100
   return {
     year: Math.floor(yr),
-    users: compactLong(usersVal),
-    priceAvu: avu(priceUsd),
-    priceUsd: cents(priceUsd),
-    globalPct: `${adoptionPct.toFixed(1)}%`,
+    users: compactLong(Math.round(users)),
+    priceAvu: atLeast(priceUsd, avu),
+    priceUsd: atLeast(priceUsd, cents),
+    globalPct: `${globalPct.toFixed(globalPct < 10 ? 1 : 0)}%`,
   }
 })
 
@@ -243,7 +238,7 @@ function onScrubYear(ev) {
 onMounted(() => {
   if (props.embedded) return
   isHydrated.value = true
-  void runProxySimulation()
+  void runSimulation()
 })
 
 onBeforeUnmount(() => {
@@ -307,31 +302,26 @@ function avu(usd, tick = false) {
 }
 const nominalAtYear = (realUsd, rate, years) => realUsd * Math.pow(1 + rate, years)
 
-const curves = data.curves
-const typical = curves.typical
+const typical = data.curves.typical
 const xMin = data.launch
 const xMax = Math.floor(data.launch) + data.horizonYears
 const decades = [2030, 2040, 2050, 2060, 2070, 2080].map(v => ({ v, label: String(v) }))
 const xAxis = { min: xMin, max: xMax, ticks: decades, narrowEvery: 2 }
 const tipIndex = typical.t.findIndex(value => value >= typical.tip)
-const tipYears = Object.fromEntries(ORDER.map(name => [name, year(curves[name].tip)]))
 const milestones = data.milestones
 
 const stats = computed(() => {
-  const tYrs = activeTipYears.value
-  const windowVal = activeCurves.value.early.tip && activeCurves.value.typical.tip
-    ? `${tYrs.early}–${year(activeCurves.value.typical.tip + 2)}`
-    : k("live.noTipShort")
+  const { early, typical: middle } = activeTipYears.value
   return [
     { value: compactLong(data.reserve), label: k("stats.reserve") },
-    { value: windowVal, label: k("stats.window") },
+    { value: `${early ?? "—"} / ${middle ?? "—"}`, label: k("stats.window") },
     {
       value: t("raptureInfographic.units.under", { value: avu(0.0001) }),
       label: t("raptureInfographic.stats.before", { usd: cents(0.0001) }),
     },
     {
-      value: t("raptureInfographic.units.about", { value: avu(activeYear40Price.value) }),
-      label: t("raptureInfographic.stats.after", { usd: cents(activeYear40Price.value) }),
+      value: t("raptureInfographic.units.about", { value: avu(endPrice.value) }),
+      label: t("raptureInfographic.stats.after", { usd: cents(endPrice.value) }),
     },
   ]
 })
@@ -348,14 +338,15 @@ const bootstrap = (() => {
 const leapYears = data.leap.fixed.map((_, i) => data.launch + i + 1)
 const leapEnd = { moving: data.leap.moving.at(-1), fixed: data.leap.fixed.at(-1) }
 
-const activeCurves = computed(() => liveRaptureEnsemble.value ? liveRaptureEnsemble.value.curves : curves)
+const activeCurves = computed(() => forecast.value.curves)
 const activeTypical = computed(() => activeCurves.value.typical)
-const activeYear40Price = computed(() => liveRaptureEnsemble.value ? liveRaptureEnsemble.value.medianYear40PriceUsd : milestones.year40Price)
+// The typical third at the end of the horizon
+const endPrice = computed(() => activeTypical.value.price.at(-1))
 const activeTipYears = computed(() =>
   Object.fromEntries(
     ORDER.map(name => [
       name,
-      activeCurves.value[name].tip ? year(activeCurves.value[name].tip) : "—",
+      activeCurves.value[name].tip ? year(activeCurves.value[name].tip) : null,
     ]),
   ),
 )
@@ -376,27 +367,37 @@ const inflationSeries = computed(() => INFLATION_SCENARIOS.map(scenario => {
   }
 }))
 
+// The dollar price at the end of the horizon; a million dollars and up is off the chart
+const atHorizon = (rate) => {
+  const usd = nominalAtYear(endPrice.value, rate, activeTypical.value.t.at(-1) - data.launch)
+  return usd >= 1e6 ? dollars(usd, true) : cents(usd)
+}
 const inflationTable = computed(() => [
   ...INFLATION_SCENARIOS.map(scenario => ({
     key: scenario.key,
     color: scenario.color,
     label: k(`avu.rows.${scenario.key}`),
-    avu: avu(activeYear40Price.value),
-    usd: cents(nominalAtYear(activeYear40Price.value, scenario.rate, 40)),
+    avu: avu(endPrice.value),
+    usd: atHorizon(scenario.rate),
   })),
   {
     key: "cagan",
     color: COLORS.hyper,
     label: k("avu.rows.cagan"),
-    avu: avu(activeYear40Price.value),
+    avu: avu(endPrice.value),
     usd: k("avu.caganValue"),
   },
 ])
+
+const takeoff = computed(() => ({
+  apps: number().format(forecast.value.takeoffPct), none: number().format(forecast.value.noAppsTakeoffPct),
+}))
 
 const charts = computed(() => {
   const c = activeCurves.value
   const typ = activeTypical.value
   const tYrs = activeTipYears.value
+  const tipLabel = name => tYrs[name] ?? t("raptureInfographic.adoption.never", { year: year(xMax) })
   const maxUsers = Math.max(1e9, ...ORDER.map(name => Math.max(...c[name].users.high)))
   const yUsersMax = maxUsers > 5e9 ? 7e9 : maxUsers > 2.5e9 ? 5e9 : maxUsers > 1.1e9 ? 2.5e9 : 1e9
   const yUsersTicks = yUsersMax >= 7e9
@@ -414,36 +415,42 @@ const charts = computed(() => {
     note: k("adoption.note"),
     label: t("raptureInfographic.adoption.alt", {
       users: compactLong(Number((typ.users.median.at(-1) || 1e6).toPrecision(2))),
-      early: tYrs.early, typical: tYrs.typical, late: tYrs.late,
+      early: tipLabel("early"), typical: tipLabel("typical"), late: tipLabel("late"),
+      none: compactLong(Number(forecast.value.noApps.users.median.at(-1).toPrecision(2))),
     }),
-    legend: ORDER.map(name => ({ color: COLORS[name], text: t(`raptureInfographic.adoption.${name}`, { year: tYrs[name] }) })),
+    legend: [
+      ...ORDER.map(name => ({ color: COLORS[name], text: t(`raptureInfographic.adoption.${name}`, { year: tipLabel(name) }) })),
+      { color: COLORS.fixed, dashed: true, text: k("adoption.noApps") },
+    ],
     x: activeXAxis.value,
     y: { min: 0, max: yUsersMax, ticks: yUsersTicks },
     areas: ORDER.map(name => ({ x: c[name].t, low: c[name].users.low, high: c[name].users.high, color: COLORS[name] })),
     formatY: v => compactShort(Math.round(v)),
-    series: ORDER.map(name => ({
+    series: [...ORDER.map(name => ({
       x: c[name].t, y: c[name].users.median, color: COLORS[name], name: k(`price.${name}`),
       mark: c[name].tip ? { x: c[name].tip, label: tYrs[name], side: name === "late" ? "left" : "right" } : undefined,
-    })),
+    })), {
+      x: forecast.value.noApps.t, y: forecast.value.noApps.users.median, color: COLORS.fixed, dash: "7 6",
+      name: k("adoption.noApps"),
+    }],
   },
   {
     id: "price",
     num: 2,
     title: k("price.title"),
     note: t("raptureInfographic.price.note", {
-      avu: avu(activeYear40Price.value),
-      usd: cents(activeYear40Price.value),
+      avu: avu(endPrice.value),
+      usd: cents(endPrice.value),
       rate: cents(USD_PER_AVU),
     }),
     label: t("raptureInfographic.price.alt", {
-      start: avu(0.0001), tip: avu(typ.price[Math.min(tipIndex, typ.price.length - 1)] ?? 0.001),
-      peak: avu(Math.max(...typ.price)), settle: avu(activeYear40Price.value),
+      start: avu(0.0001), end: avu(endPrice.value),
     }),
     legend: ORDER.map(name => ({ color: COLORS[name], text: k(`price.${name}`) })),
     x: activeXAxis.value,
     y: {
-      min: 1e-6, max: 10, log: true,
-      ticks: [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1, 10].map(v => ({ v, label: avu(v * USD_PER_AVU, true) })),
+      min: 1e-8, max: 1, log: true,
+      ticks: [1e-8, 1e-6, 1e-4, 1e-2, 1].map(v => ({ v, label: avu(v * USD_PER_AVU, true) })),
     },
     formatY: v => avu(v * USD_PER_AVU),
     series: ORDER.map(name => ({
@@ -458,19 +465,19 @@ const charts = computed(() => {
     id: "inflation",
     num: 3,
     title: k("inflation.title"),
-    note: t("raptureInfographic.inflation.note", { avu: avu(activeYear40Price.value) }),
+    note: t("raptureInfographic.inflation.note", { avu: avu(endPrice.value) }),
     label: t("raptureInfographic.inflation.alt", {
-      real: cents(nominalAtYear(activeYear40Price.value, 0, 40)),
-      moderate: cents(nominalAtYear(activeYear40Price.value, 0.03, 40)),
-      high: cents(nominalAtYear(activeYear40Price.value, 0.08, 40)),
-      hyper: cents(nominalAtYear(activeYear40Price.value, 0.50, 40)),
-      avu: avu(activeYear40Price.value),
+      real: atHorizon(0),
+      moderate: atHorizon(0.03),
+      high: atHorizon(0.08),
+      hyper: atHorizon(0.50),
+      avu: avu(endPrice.value),
     }),
     legend: INFLATION_SCENARIOS.map(s => ({ color: s.color, dashed: Boolean(s.dash), text: k(`inflation.${s.key}`) })),
     x: activeXAxis.value,
     y: {
-      min: 1e-4, max: 1e6, log: true,
-      ticks: [1e-4, 1e-2, 1, 1e2, 1e4, 1e6].map(v => ({ v, label: cents(v, true) })),
+      min: 1e-6, max: 1e6, log: true,
+      ticks: [1e-6, 1e-4, 1e-2, 1, 1e2, 1e4, 1e6].map(v => ({ v, label: cents(v, true) })),
     },
     formatY: v => cents(v),
     series: inflationSeries.value,
@@ -625,7 +632,7 @@ const phases = computed(() => [
   },
   {
     name: k("phases.rapture.name"),
-    when: t("raptureInfographic.phases.rapture.when", { year: tipYears.typical }),
+    when: t("raptureInfographic.phases.rapture.when", { year: year(typical.tip) }),
     hot: true,
     points: [
       t("raptureInfographic.phases.rapture.point1", { users: compactLong(typical.users.median[tipIndex]) }),
@@ -641,8 +648,8 @@ const phases = computed(() => [
     when: k("phases.settle.when"),
     points: [
       t("raptureInfographic.phases.settle.point1", {
-        price: avu(milestones.year40Price),
-        usd: cents(milestones.year40Price),
+        price: avu(typical.price.at(-1)),
+        usd: cents(typical.price.at(-1)),
       }),
       k("phases.settle.point2"),
     ],
@@ -699,7 +706,7 @@ const phases = computed(() => [
           </div>
         </section>
 
-        <p class="ri-foot"><strong>{{ k("foot.lead") }}</strong> {{ k("foot.body") }}</p>
+        <p class="ri-foot"><strong>{{ k("foot.lead") }}</strong> {{ t("raptureInfographic.foot.body", takeoff) }} {{ k("foot.takeoff") }}</p>
       </div>
 
       <div class="ri-col">
@@ -709,6 +716,8 @@ const phases = computed(() => [
             <span>{{ stat.label }}</span>
           </li>
         </ul>
+
+        <div v-if="$slots.default" class="ri-slot"><slot /></div>
 
         <!-- Progressive-enhanced Live Stratified Proxy ABM Playback Bar (SSR/no-JS hides cleanly) -->
         <section v-if="!embedded && isHydrated" class="ri-live-abm" :aria-label="k('live.title')">
@@ -796,7 +805,7 @@ const phases = computed(() => [
             <div class="ri-live-kpi ri-live-kpi--lotus">
               <span>{{ k("live.kpiGlobalShare") }}</span>
               <strong>{{ liveMacroAtPlayhead.globalPct }}</strong>
-              <small>{{ liveProxyEnsemble && liveProxyEnsemble.tippingRatePct === 0 ? k("live.noTipBadge") : "\u00A0" }}</small>
+              <small>{{ activeTypical.tip === null ? k("live.noTipBadge") : "\u00A0" }}</small>
             </div>
           </div>
 
@@ -836,9 +845,9 @@ const phases = computed(() => [
 
           <p class="ri-live-note">
             {{ t("raptureInfographic.live.provenance", {
-              cohorts: String(liveProxyEnsemble?.cohortCount ?? 1024),
-              done: String(liveProxyEnsemble?.seedsCompleted ?? 0),
-              total: String(liveProxyEnsemble?.seedsTarget ?? targetSeeds),
+              ...takeoff,
+              runs: number().format(forecast.runs),
+              cohorts: number().format(liveForecast?.cohortCount ?? 1024),
             }) }}
           </p>
         </section>
@@ -929,6 +938,7 @@ const phases = computed(() => [
 }
 .ri-intro { order: 1; }
 .ri-stats { order: 2; }
+.ri-slot { order: 2; }
 .ri-live-abm { order: 2; }
 .ri-charts { order: 3; }
 

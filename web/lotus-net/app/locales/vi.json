@@ -972,7 +972,7 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · thiết kế tiền tệ qua hình ảnh",
     "title": "Mô hình Chấp nhận & Nguồn cung",
-    "sub": "Đồng tiền mở mà bạn có thể đào ngay tại nhà trước khi các ông lớn nhập cuộc. Mức độ chấp nhận bò chậm suốt nhiều năm, rồi bùng nổ cùng lúc.",
+    "sub": "Đồng tiền mở mà bạn có thể đào tại nhà trước khi các tay chơi lớn xuất hiện. Trong nhiều lượt mô phỏng, mức độ sử dụng tăng chậm nhiều năm rồi bứt phá. Trong những lượt khác, điều đó không bao giờ xảy ra.",
     "open": "Xem toàn màn hình",
     "highlight": {
       "free": "Đào ngay trên máy tính cá nhân trước khi máy ASIC chuyên dụng xuất hiện.",
@@ -991,25 +991,27 @@
     },
     "stats": {
       "reserve": "XPI dành riêng cho thợ đào sớm, với một nửa được phát ra trong 11 năm đầu.",
-      "window": "thời điểm làn sóng chấp nhận thường bùng nổ trong các lần chạy mô phỏng.",
+      "window": "thời điểm bứt phá trong một phần ba lượt nhanh nhất và một phần ba ở giữa.",
       "before": "mức giá ước tính của một XPI trước khi có một triệu người dùng mạng lưới (< {usd} tính theo USD năm 2026).",
-      "after": "mức ổn định của sức mua tính theo kilowatt-giờ (≈ {usd} theo USD năm 2026, dù con số bằng đô la vẫn tiếp tục tăng khi tiền pháp định lạm phát)."
+      "after": "một XPI mua được gì ở cuối lượt mô phỏng ở giữa ({usd} theo USD năm 2026). Đây là kết quả của mô hình, không phải lời hứa."
     },
     "adoption": {
       "title": "Phổ cập: chậm rãi, rồi bùng nổ ngay lập tức",
       "early": "Sớm ({year})",
       "typical": "Điển hình ({year})",
       "late": "Muộn ({year})",
-      "note": "Những người bạn có thể trả tiền hoặc nhận tiền từ họ. Chấm tròn đánh dấu thời điểm mức độ chấp nhận bứt phá.",
-      "alt": "Biểu đồ thể hiện số người dùng Lotus theo ba kịch bản mô phỏng. Cả ba đường đều nằm gần mức 0 trong nhiều năm trước khi vọt lên hướng tới {users} người, bứt phá vào {early}, {typical}, hoặc {late}."
+      "note": "Những người bạn có thể trả tiền hoặc có thể trả tiền cho bạn: một phần ba nhanh nhất, ở giữa và chậm nhất của mọi lượt, có tính các ứng dụng ở kịch bản cơ sở. Dấu chấm là lúc bứt phá.",
+      "alt": "Biểu đồ số người dùng Lotus trong sáu mươi năm ở một phần ba lượt nhanh nhất, ở giữa và chậm nhất khi có các ứng dụng. Bứt phá: {early}, {typical}, {late}. Nhóm ở giữa kết thúc ở khoảng {users} người khi có ứng dụng và khoảng {none} khi không có.",
+      "never": "chưa bứt phá tính đến {year}",
+      "noApps": "Điển hình, không có ứng dụng"
     },
     "price": {
       "title": "Giá trị của một XPI khi mức độ phổ cập cất cánh",
       "early": "Sớm",
       "typical": "Điển hình",
       "late": "Muộn",
-      "note": "Định giá theo AVU (1 AVU = 1 kWh ≈ {rate} theo USD năm 2026). Bao gồm đốt phí cộng với mức đốt tự nguyện thận trọng 0 đến 0,5%/năm, ổn định gần {avu} ({usd} theo USD năm 2026). Ở mức đốt tự nguyện 1 đến 2%/năm, phát hành ròng tiến về 0 hoặc chuyển sang giảm phát. Mỗi vạch lưới nhân lên mười lần.",
-      "alt": "Biểu đồ sức mua mô phỏng của XPI theo AVU trên thang logarit, mỗi bậc nhân mười lần. Một XPI bắt đầu thấp hơn nhiều so với {start} và đạt khoảng {tip} trong giai đoạn chuyển đổi chấp nhận điển hình. Từ đó nó đạt đỉnh gần {peak} trước khi ổn định quanh {settle}."
+      "note": "Tính bằng AVU (1 AVU = 1 kWh ≈ {rate} theo USD năm 2026). Gồm phí bị đốt và 0 đến 0,5% đốt tự nguyện mỗi năm; ở mức 1 đến 2% mỗi năm, lượng phát hành ròng gần bằng không hoặc âm. Lượt điển hình kết thúc ở khoảng {avu} ({usd} theo USD năm 2026). Mỗi nấc lưới là một trăm lần.",
+      "alt": "Biểu đồ sức mua mô phỏng của XPI theo AVU trên thang log, mỗi nấc là một trăm lần. Một XPI bắt đầu thấp hơn nhiều so với {start}, và lượt điển hình kết thúc ở khoảng {end}."
     },
     "inflation": {
       "title": "Giá USD danh nghĩa dưới lạm phát & siêu lạm phát",
@@ -1017,15 +1019,15 @@
       "moderate": "3%/năm (USD lịch sử)",
       "high": "8%/năm (lạm phát cao)",
       "hyper": "50%/năm (siêu lạm phát)",
-      "note": "Kịch bản điển hình định giá theo đô la Mỹ danh nghĩa. Sức mua giữ ổn định gần {avu}, trong khi lạm phát đô la đẩy giá danh nghĩa lên cao và siêu lạm phát đẩy đường biểu đồ vượt khung.",
-      "alt": "Biểu đồ giá đô la Mỹ danh nghĩa điển hình của một XPI theo bốn kịch bản lạm phát. Đến năm thứ 40, giá đạt khoảng {real} ở mức 0%, {moderate} ở mức 3%, {high} ở mức 8%, và {hyper} ở mức 50% mỗi năm, trong khi sức mua theo năng lượng vẫn giữ gần {avu}."
+      "note": "Lượt điển hình tính bằng đô la Mỹ, với bốn mức lạm phát của đồng đô la. Ở cuối lượt đó, một XPI mua được khoảng {avu}.",
+      "alt": "Biểu đồ giá đô la Mỹ của một XPI trong lượt điển hình với bốn mức lạm phát. Sau sáu mươi năm, giá khoảng {real} ở mức 0%, {moderate} ở 3%, {high} ở 8% và {hyper} ở 50% mỗi năm, và trong mọi trường hợp đều mua được khoảng {avu} năng lượng."
     },
     "avu": {
       "title": "AVU là gì?",
       "eq": "1 AVU = 1 kWh điện năng.",
       "def": "Một Đơn vị Giá trị Quy ước (khoảng {rate} theo USD năm 2026) định giá tiền theo kilowatt-giờ điện năng thay vì tiền giấy pháp định mất giá. Mọi sản phẩm vật chất đều cần năng lượng để sản xuất, khiến kilowatt-giờ trở thành thước đo trung thực và bền bỉ.",
       "why": "Ngân hàng trung ương in đô la bất cứ khi nào chính trị cần, còn chẳng ai in được một kilowatt-giờ điện. Lotus neo nguồn cung Proof-of-Work thích ứng của mình vào năng lượng vật lý tính theo AVU. Ngay cả khi tiền pháp định lạm phát mạnh hay sụp đổ, XPI vẫn giữ nguyên sức mua theo năng lượng trong khi giá tính bằng đô la tăng lên.",
-      "tableCaption": "Giá ổn định mỗi XPI ở năm thứ 40 (2067)",
+      "tableCaption": "Giá mỗi XPI sau 60 năm (2086), lượt điển hình",
       "colScenario": "Lạm phát USD",
       "colAvu": "Thực (AVU)",
       "colUsd": "USD danh nghĩa",
@@ -1102,13 +1104,14 @@
       "settle": {
         "name": "Ổn định",
         "when": "Những thập kỷ sau đó",
-        "point1": "Sức mua ổn định quanh {price} ({usd} theo USD năm 2026)",
+        "point1": "Một XPI mua được khoảng {price} ở cuối lượt điển hình ({usd} theo USD năm 2026)",
         "point2": "Phát hành khởi tạo thu hẹp dần trong khi phần đuôi giữ giá trị AVU ổn định và tài trợ cho an ninh dài hạn"
       }
     },
     "foot": {
       "lead": "Mô phỏng minh họa, chỉ phục vụ mục đích giáo dục.",
-      "body": "Các kịch bản được mô hình hóa theo quy tắc phát hành chấp thuận ngày 5 tháng 12 năm 2026. Khoảng một nửa các lần chạy chấp nhận vừa phải và một phần mười các lần chạy nhanh không bao giờ cất cánh. Những lần không cất cánh đó không hiển thị trên biểu đồ."
+      "body": "Mô phỏng theo quy tắc phát hành được chấp nhận ngày 5 tháng 12 năm 2026, không tính tăng trưởng do giá tăng. Với thiết lập đang hiển thị, trong 60 năm có {apps} trên 100 lượt bứt phá khi có ứng dụng và {none} trên 100 khi không có. Những lượt không bao giờ bứt phá vẫn có trong biểu đồ.",
+      "takeoff": "Một lượt được coi là bứt phá khi đạt 100 triệu người dùng hoạt động và giai đoạn tăng nhanh nhất đã qua."
     },
     "page": {
       "title": "Mô hình Chấp nhận & Nguồn cung",
@@ -1128,7 +1131,7 @@
       "body": "Khi đô la Mỹ trượt giá, các đồng tiền bảo chứng bằng nợ như euro, nhân dân tệ và rúp cũng trượt theo. Chúng tôi xây dựng Lotus như một lựa chọn Proof-of-Work nằm ngoài hệ thống nợ đó để bất kỳ ai cũng có thể nắm giữ và chi tiêu mà không cần xin phép."
     },
     "live": {
-      "title": "Mô phỏng tiền tệ phản xạ trực tiếp 21 quỹ đạo (di chuột để xem giá trị)",
+      "title": "Mô phỏng tương tác (rê chuột lên biểu đồ để xem giá trị)",
       "play": "Phát",
       "pause": "Tạm dừng",
       "minorityLabel": "Nhóm thiểu số kiên định XPI",
@@ -1138,7 +1141,6 @@
       "kpiTown": "Tỷ lệ mục tiêu 1 tỷ",
       "townAria": "Lưới chấp nhận trực tiếp gồm 150 tác nhân khu phố mô phỏng",
       "kpiGlobalShare": "Tỷ lệ dân số 7 tỷ",
-      "noTipShort": "Chưa chuyển đổi",
       "noTipBadge": "Không chuyển đổi toàn cầu trong 60 năm",
       "regime_slow": "Chậm",
       "regime_modest": "Trung bình",
@@ -1148,17 +1150,46 @@
       "stratumDeveloped": "Phát triển",
       "pioneerZoom": "Tiên phong (~250K · phóng 10.000×)",
       "minerFleet": "Đội thợ đào độc lập",
-      "provenance": "ABM đại diện toàn cầu phân tầng · {cohorts} nhóm + 32 thợ đào → 7,0 tỷ · {done}/{total} mẫu LHS · Mô hình minh họa, không phải dự báo."
+      "provenance": "Cùng một mô hình với các biểu đồ: {runs} lượt, trong đó {apps}% bứt phá trong 60 năm khi có ứng dụng và {none}% khi không có. {cohorts} nhóm hộ gia đình và 32 thợ đào cho thấy ai sử dụng và ai đào. Dữ liệu đầu vào là giả định, không phải số đo."
     },
-    "firstYears": {
-      "title": "Ba năm đầu, có và không có các ứng dụng",
-      "lead": "Các biểu đồ dài hạn bắt đầu từ ít nhất 2.000 người dùng hoạt động. Biểu đồ này bắt đầu từ {start} tài khoản được đếm vào ngày 31 tháng 12 năm 2026 và cho thấy các ứng dụng có thể giúp được bao nhiêu.",
+    "forecast": {
+      "title": "Dự báo chính: từ {start} tài khoản, có các ứng dụng",
+      "lead": "Ngày 1 tháng 1 năm 2027 có {start} tài khoản Lotus đã xác minh. Mọi dự báo trên trang này bắt đầu từ đó, với mức quảng bá trung bình, và tính cả những người mà các ứng dụng có thể mang đến. Mọi con số về ứng dụng là giả định của chúng tôi, không phải số đo.",
+      "levelsCaption": "Số năm để một nửa số lượt đạt từng quy mô, và tỷ lệ lượt đạt được trong 30 năm.",
+      "users": "Người dùng hoạt động",
+      "share": "{pct} số lượt",
+      "chartTitle": "Ba năm đầu",
       "high": "Có ứng dụng, kịch bản cao",
       "base": "Có ứng dụng, kịch bản cơ sở",
       "none": "Không có ứng dụng",
-      "note": "Trung vị của 96 lần mô phỏng với mức quảng bá trung bình. LearnGains trả cho người học những XPI đầu tiên, còn Rapture tiếp cận mọi người qua email thông thường. Không tính tăng trưởng do giá tăng. Số người mà các ứng dụng mang lại là giả định của chúng tôi cho đến khi có dữ liệu đăng ký thực tế.",
       "axis": "Số tháng kể từ bây giờ",
-      "alt": "Biểu đồ đường về số người dùng hoạt động mô phỏng trong ba năm. Sau 36 tháng có khoảng {none} nếu không có ứng dụng, {base} ở kịch bản cơ sở và {high} ở kịch bản cao."
+      "alt": "Biểu đồ đường số người dùng hoạt động mô phỏng trong ba năm. Sau 36 tháng có khoảng {none} khi không có ứng dụng, {base} ở kịch bản cơ sở và {high} ở kịch bản cao.",
+      "note": "Mỗi đường là mức giữa của {runs} lượt mô phỏng. Không tính tăng trưởng do giá tăng: khởi đầu với quá ít người dùng, giá trong mô hình tăng hàng trăm lần và dự báo sẽ dựa vào điều đó.",
+      "appsTitle": "Giả định của chúng tôi về từng ứng dụng",
+      "appsLead": "Bao nhiêu người nhận XPI đầu tiên từ mỗi ứng dụng trong ba năm đầu. Chỉ một phần ở lại. Ở kịch bản cơ sở, chúng tôi giả định 3 trên 10 người do ứng dụng nhỏ hơn mang đến đã vào qua ứng dụng lớn hơn, nên không ai bị tính hai lần.",
+      "app": "Ứng dụng",
+      "starts": "Bắt đầu",
+      "caseLow": "Thấp",
+      "caseBase": "Cơ sở",
+      "caseHigh": "Cao",
+      "startNow": "bây giờ",
+      "startMonth": "tháng thứ {n}",
+      "wallet": "Ví web và đào",
+      "raptureUnit": "Tính theo số người dùng mới ở lại lâu dài mỗi năm trên 100 người dùng.",
+      "keeperUnit": "Tính theo mức giảm số người rời đi.",
+      "why": {
+        "learngains": "Trả XPI cho người học. Số người học lấy từ kế hoạch kinh doanh.",
+        "xpiwin": "Trò chơi và dự đoán, chưa thực sự ra mắt. Chúng tôi giả định 1 trên 10 khách mở ví.",
+        "harold": "Bot trò chuyện cho nhóm. Chúng tôi giả định 3 trên 100 thành viên mở ví để nhận tiền thưởng.",
+        "fairclassifieds": "Mua bán tại địa phương. Các con số là giả định của chúng tôi: XPI ở đó là tùy chọn, nên ít người có XPI đầu tiên qua cách này.",
+        "walletWhy": "Những người tự tìm đến ví. Chúng tôi giả định 1 trên 20 người đào XPI đầu tiên trong trình duyệt.",
+        "rapture": "Tiếp cận người ngoài mạng lưới bằng email thông thường.",
+        "padmaswap": "Sàn trao đổi. Không mang đến người mới nhưng cho người giữ XPI lý do ở lại.",
+        "topup": "Nạp điện thoại và thẻ quà tặng. Không mang đến người mới nhưng cho người giữ XPI lý do ở lại."
+      },
+      "learngains": "LearnGains có ảnh hưởng lớn nhất. Không có nó, kịch bản cơ sở có khoảng {without} người dùng sau ba năm thay vì {base}.",
+      "xpiwin": "xpi.win chưa thực sự ra mắt, nên đến lúc đó các con số chỉ là phỏng đoán. Nếu bắt đầu ở tháng thứ 12, kịch bản cơ sở có khoảng {later} người dùng sau ba năm thay vì {base}. Nếu không mang đến ai, {nobody}. Nếu đạt kịch bản cao, {high}.",
+      "disclaimer": "Đây là dự báo từ mô phỏng, không phải lời khuyên đầu tư và không phải lời hứa về giá hay tăng trưởng."
     }
   },
   "wallets": {
@@ -1787,7 +1818,7 @@
       "eyebrow": "Mở rộng mạng lưới",
       "heading": "Quy tắc tặng 1% mỗi tháng",
       "intro": "Lotus vận hành khác hẳn hầu hết tài sản khác: tặng một phần nhỏ XPI cho bạn bè và hàng xóm thực ra lại giúp số coin bạn giữ trở nên giá trị hơn. Mỗi chiếc ví mới là thêm một người bạn có thể trả tiền hoặc nhận tiền.",
-      "whyItWorks": "Trong mô phỏng toàn cầu 1.024 nhóm của chúng tôi (đo bằng AVU, với 1 AVU bằng 1 kWh điện), việc dẫn dắt 1 đến 2 người mới mỗi tháng bằng khoảng 1% số coin bạn có đạt đúng điểm ngọt. Bạn tặng ra khoảng 10 đến 20% trong giai đoạn khởi động mà vẫn giữ 80 đến 90% số coin, đồng thời kéo mốc phổ cập rộng rãi sớm hơn hơn hai thập kỷ.",
+      "whyItWorks": "Đây là các lượt mô phỏng của dự báo Economic Rapture, chỉ đổi một điều: mọi người đã có XPI đều đưa người mới vào theo nhịp bạn chọn. Với 1 đến 2 người mới mỗi tháng, lượt ở giữa cất cánh trong khoảng {from} đến {to}. Nếu không ai tặng, hầu như không lượt nào cất cánh. Tặng 1% mỗi tháng cộng lại khoảng 11% số coin của bạn mỗi năm.",
       "tabsAria": "Các kịch bản tốc độ tặng",
       "recommendedBadge": "Tối ưu",
       "tabs": {
@@ -1798,40 +1829,28 @@
       },
       "kpi": {
         "tipping": "Mốc chuyển đổi điển hình",
-        "saved": "Sớm hơn giữ 100%",
+        "runs": "Số lượt cất cánh trên 100",
         "yr10": "Giá trị năm 10 (AVU)"
       },
       "scenarios": {
         "hoard": {
-          "tipping": "~2056",
-          "saved": "0 năm",
-          "yr10": "< 0,001 AVU",
-          "title": "Giữ 100% số coin, chờ ba thập kỷ",
-          "body": "Nếu người nắm giữ sớm ôm khư khư từng đồng và chờ người lạ tự mày mò ra Lotus, tốc độ phổ cập sẽ lê lết. Bạn giữ nguyên 100% lượng coin, nhưng đến Năm thứ 10 mỗi XPI vẫn dưới 0,001 AVU."
+          "title": "Giữ 100% số coin, và mạng lưới vẫn nhỏ",
+          "body": "Nếu không ai đưa ai vào, chỉ có các ứng dụng và hoạt động quảng bá mang thêm người. Hầu như không lượt nào cất cánh trong 60 năm, và ở năm thứ 10 một XPI có giá {value} trong mô hình."
         },
         "quarterly": {
-          "tipping": "~2043",
-          "saved": "Sớm hơn 13 năm",
-          "yr10": "~0,005 AVU",
           "title": "Tặng thong thả (khoảng 3 đến 4 người mỗi năm)",
-          "body": "Cứ vài tháng dẫn thêm một người bạn giúp rút ngắn hơn một thập kỷ chờ đợi. Dù vậy, mạng lưới vẫn phải chờ đến đầu thập niên 2040 mới cất cánh, và người nắm giữ sớm trải qua phần lớn thập kỷ đầu dưới mức 0,01 AVU."
+          "body": "Nếu mỗi người cứ vài tháng đưa một người bạn vào, {runs} trên 100 lượt cất cánh. Lượt ở giữa phải đến khoảng năm {year}."
         },
         "monthly": {
-          "tipping": "~2031 đến 2034",
-          "saved": "Sớm hơn 22 đến 25 năm",
-          "yr10": "~3,4 AVU",
           "title": "Tặng ~1% số coin mỗi tháng cho 1 đến 2 người mới",
-          "body": "Bạn dẫn ai vào quan trọng hơn nhiều so với việc tặng thật lớn. Trích khoảng 1% mỗi tháng (tổng khoảng 10 đến 20% trước khi phổ cập đại trà) giúp bạn vẫn giữ 80 đến 90% số coin mà kéo đà lan tỏa toàn cầu về đầu thập niên 2030, đưa giao thương địa phương tới sớm hơn hàng chục năm."
+          "body": "Bạn đưa ai vào quan trọng hơn độ lớn của mỗi món quà. Nếu mọi người duy trì 1 đến 2 người mới mỗi tháng, lượt ở giữa cất cánh trong khoảng {from} đến {to}, sớm hơn hàng chục năm so với nhịp hàng quý."
         },
         "heavy": {
-          "tipping": "~2030",
-          "saved": "Sớm hơn 26 năm",
-          "yr10": "~3,3 AVU",
           "title": "Lợi ích giảm dần mạnh khi vượt 2 bạn/tháng",
-          "body": "Tăng gấp đôi nhịp độ từ 2 lên 4 người mới mỗi tháng chỉ kéo mốc phổ cập sớm hơn khoảng 1,5 năm. Nhịp đều đặn 1 đến 2 người bạn mỗi tháng đã mang lại gần như toàn bộ lợi ích mà không khiến bạn kiệt sức hay hao hụt kho coin."
+          "body": "Tăng từ 2 lên 4 người mới mỗi tháng chỉ giúp cất cánh sớm hơn khoảng {years} năm. Đều đặn 1 đến 2 người bạn mỗi tháng đã đạt phần lớn lợi ích mà không làm bạn kiệt sức hay hao hụt số coin."
         }
       },
-      "footnote": "Những con số này đến từ mô phỏng, không phải lời khuyên tài chính. Một mình một người tặng quà không thể đưa 7 tỷ người vào mạng lưới. Cách này chỉ phát huy khi những người đi trước cùng biến việc tặng quà thành thói quen chung.",
+      "footnote": "Những con số này đến từ mô phỏng. Nhịp tặng và mọi con số về ứng dụng đều là giả định. Đây là dự báo, không phải lời khuyên tài chính và không phải lời hứa về giá. Một người tặng một mình không thể đưa một tỷ người vào. Cách này hiệu quả khi những người đi trước cùng biến việc tặng thành thói quen chung.",
       "simLink": "Khám phá mô phỏng toàn cầu trực tiếp"
     }
   },
@@ -3433,14 +3452,14 @@
       "eyebrow": "4 · Tiền Trung Thực Có Thực Sự Thắng Được Không?",
       "title": "Bạn Không Cần Mọi Người Phải Đổi Cùng Một Lúc",
       "lead": "Một thiểu số kiên định đơn giản là một vòng tròn nhỏ những người hàng xóm cùng kiếm, đào và tiêu XPI bất cứ khi nào có thể, ưu tiên các cửa hàng nhận XPI và tặng số dư khởi đầu cho 1 đến 2 người bạn mỗi tháng. Những chủ tiệm linh hoạt sẽ không từ chối khách quen đều đặn, nên chỉ cần vài phần trăm cư dân trong thị trấn hỏi trả bằng XPI, các cửa hàng sẽ tích hợp nó và phần còn lại của thị trấn sẽ đi theo.",
-      "prompt": "Mức độ phổ cập toàn cầu & giá trị 1 XPI khi vượt ngưỡng chuyển đổi (2027 → 2087)",
+      "prompt": "Dự báo: số người dùng Lotus và giá trị của 1 XPI (2027 → 2087)",
       "xpiAcceptLabel": "Mức độ chấp nhận toàn cầu",
       "xpiAcceptSub": "Những người có thể trả hoặc nhận thanh toán bằng XPI",
       "bilateralLabel": "Giá trị của 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
       "argLabel": "Chuyển đổi chấp nhận",
-      "argSub": "Ban đầu chậm rãi, rồi bùng nổ đồng loạt",
-      "citation": "Bộ dữ liệu chính xác từ Economic Rapture (app/data/economic-rapture-presets.json · cân bằng AVU 32 thợ đào).",
+      "argSub": "{n} trên 100 lượt cất cánh trong vòng 60 năm",
+      "citation": "Cùng dữ liệu với trang Economic Rapture: {runs} lượt mô phỏng bắt đầu từ {start} tài khoản, có tính các ứng dụng. Mọi con số về ứng dụng đều là giả định. Đây là dự báo, không phải lời khuyên đầu tư.",
       "takeaway": "Chúng ta không cần thuyết phục cả đất nước trước. Chỉ cần đủ nhiều người bình thường cùng giao thương bằng đồng tiền trung thực, phần còn lại của nền kinh tế sẽ phải bước tới gặp chúng ta.",
       "deepLink": "Khám phá đầy đủ mô hình Economic Rapture →",
       "chenowethTitle": "Bằng chứng lịch sử: quy tắc 3,5%",

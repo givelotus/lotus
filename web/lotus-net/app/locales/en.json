@@ -972,7 +972,7 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · the monetary design in pictures",
     "title": "Adoption & Supply Model",
-    "sub": "Open money you can mine at home before big players show up. Adoption creeps along for years, then spikes all at once.",
+    "sub": "Open money you can mine at home before big players show up. In many runs adoption creeps along for years, then takes off. In others it never does.",
     "open": "View full screen",
     "highlight": {
       "free": "Mine on your own computer before dedicated ASICs arrive.",
@@ -991,25 +991,27 @@
     },
     "stats": {
       "reserve": "XPI set aside for early miners, with half paid out in the first eleven years.",
-      "window": "when the adoption surge usually kicks in across the simulated runs.",
+      "window": "when adoption takes off in the fastest third and in the middle third of the runs.",
       "before": "roughly what one XPI goes for before a million people use the network (< {usd} in 2026 USD).",
-      "after": "where purchasing power settles in kilowatt-hours (≈ {usd} in 2026 USD, though the dollar figure keeps climbing as fiat inflates)."
+      "after": "what one XPI buys at the end of the middle run ({usd} in 2026 USD). A model result, not a promise."
     },
     "adoption": {
       "title": "Adoption: slowly, then all at once",
       "early": "Early ({year})",
       "typical": "Typical ({year})",
       "late": "Late ({year})",
-      "note": "People you can pay or get paid by. The dot marks where adoption breaks out.",
-      "alt": "Chart plotting how many people use Lotus in three simulated paths. All three curves sit near zero for years before shooting up toward {users} people, breaking out in {early}, {typical}, or {late}."
+      "note": "People you can pay or get paid by: the fastest, middle and slowest third of all runs, with the apps in the base case. The dot marks where adoption takes off.",
+      "alt": "Chart of how many people use Lotus over sixty years in the fastest, middle and slowest third of the simulated runs with the apps. Takeoff: {early}, {typical}, {late}. The middle third ends near {users} people with the apps and near {none} without them.",
+      "never": "no takeoff by {year}",
+      "noApps": "Typical, no apps"
     },
     "price": {
       "title": "Value of one XPI as adoption takes off",
       "early": "Early",
       "typical": "Typical",
       "late": "Late",
-      "note": "Priced in AVU (1 AVU = 1 kWh ≈ {rate} in 2026 USD). Includes fee burns plus conservative 0 to 0.5%/yr voluntary burns, settling near {avu} ({usd} in 2026 USD). At 1 to 2%/yr voluntary burns, net issuance approaches zero or turns deflationary. Each grid step multiplies by ten.",
-      "alt": "Chart of simulated XPI purchasing power in AVU on a log scale where each step multiplies by ten. One XPI starts well below {start} and reaches about {tip} during the typical adoption shift. From there it peaks near {peak} before settling around {settle}."
+      "note": "Priced in AVU (1 AVU = 1 kWh ≈ {rate} in 2026 USD). Includes fee burns plus 0 to 0.5% a year of voluntary burns; at 1 to 2% a year, net issuance approaches zero or turns negative. The typical run ends near {avu} ({usd} in 2026 USD). Each grid step multiplies by a hundred.",
+      "alt": "Chart of simulated XPI purchasing power in AVU on a log scale where each step multiplies by a hundred. One XPI starts far below {start}, and the typical run ends near {end}."
     },
     "inflation": {
       "title": "Nominal USD price under dollar inflation & hyperinflation",
@@ -1017,15 +1019,15 @@
       "moderate": "3%/yr (historical USD)",
       "high": "8%/yr (high inflation)",
       "hyper": "50%/yr (hyperinflation)",
-      "note": "Typical path priced in nominal US dollars. Purchasing power holds steady near {avu}, while dollar inflation drives the nominal price higher and hyperinflation pushes it off the chart.",
-      "alt": "Chart of the typical nominal US dollar price of one XPI under four inflation paths. By year 40 it reaches about {real} at 0%, {moderate} at 3%, {high} at 8%, and {hyper} at 50% per year, while energy purchasing power holds near {avu}."
+      "note": "The typical run priced in US dollars, under four rates of dollar inflation. At the end of that run one XPI buys about {avu}.",
+      "alt": "Chart of the US dollar price of one XPI in the typical run under four inflation rates. After sixty years it is about {real} at 0%, {moderate} at 3%, {high} at 8% and {hyper} at 50% a year, while it buys about {avu} of energy in every case."
     },
     "avu": {
       "title": "What is an AVU?",
       "eq": "1 AVU = 1 kWh of electricity.",
       "def": "An Arbitrary Value Unit (about {rate} in 2026 USD) prices money in kilowatt-hours of electricity instead of depreciating fiat paper. Every physical product takes energy to make, which makes kilowatt-hours a stubbornly honest ruler.",
       "why": "Central banks print dollars whenever politics demands it, whereas nobody can print a kilowatt-hour. Lotus anchors its adaptive Proof-of-Work supply to physical energy in AVU. Even when fiat currencies inflate hard or collapse, XPI keeps its purchasing power in energy while its dollar price climbs.",
-      "tableCaption": "Year 40 (2067) settled price per XPI",
+      "tableCaption": "Price per XPI after 60 years (2086), typical run",
       "colScenario": "USD inflation",
       "colAvu": "Real (AVU)",
       "colUsd": "Nominal USD",
@@ -1102,13 +1104,14 @@
       "settle": {
         "name": "Settle",
         "when": "The decades after",
-        "point1": "Purchasing power holds near {price} ({usd} in 2026 USD)",
+        "point1": "One XPI buys about {price} at the end of the typical run ({usd} in 2026 USD)",
         "point2": "Bootstrap issuance tapers off while the tail keeps AVU value anchored and funds ongoing security"
       }
     },
     "foot": {
       "lead": "Illustrative simulations, for education only.",
-      "body": "Scenarios modeled under the issuance rules accepted on 5 December 2026. Roughly half of modest-adoption runs and a tenth of fast runs never reach takeoff. Those non-takeoff runs are omitted from the plots."
+      "body": "Modeled under the issuance rules accepted on 5 December 2026, with growth from a rising price left out. With the settings shown, {apps} of 100 runs take off within 60 years with the apps and {none} of 100 without them. Runs that never take off are included in the charts.",
+      "takeoff": "A run takes off when it reaches 100 million active users and its fastest growth is behind it."
     },
     "page": {
       "title": "Adoption & Supply Model",
@@ -1128,7 +1131,7 @@
       "body": "When the US dollar slips, debt-backed currencies like the euro, yuan, and ruble slip with it. We built Lotus as a Proof-of-Work alternative outside that debt system so anyone can hold and spend money without asking permission."
     },
     "live": {
-      "title": "Live 21-path reflexive monetary simulation (hover any chart for values)",
+      "title": "Interactive simulation (hover any chart for values)",
       "play": "Play",
       "pause": "Pause",
       "minorityLabel": "Committed XPI Minority",
@@ -1138,7 +1141,6 @@
       "kpiTown": "Share of 1B Target Ceiling",
       "townAria": "Live adoption grid of 150 simulated neighborhood agents",
       "kpiGlobalShare": "Share of 7B Global Pop",
-      "noTipShort": "No switch",
       "noTipBadge": "No global switch in 60y",
       "regime_slow": "Slow",
       "regime_modest": "Modest",
@@ -1148,17 +1150,46 @@
       "stratumDeveloped": "Developed",
       "pioneerZoom": "Pioneers (~250K · 10,000× zoom)",
       "minerFleet": "Discrete Miner Fleet",
-      "provenance": "Stratified global proxy ABM · {cohorts} weighted cohorts + 32 discrete miners → 7.0B pop · {done}/{total} LHS seeds · Illustrative model, not a forecast."
+      "provenance": "The same model as the charts: {runs} runs, of which {apps}% take off within 60 years with the apps and {none}% without them. {cohorts} household groups and 32 miners show who uses it and who mines. The inputs are assumptions, not measurements."
     },
-    "firstYears": {
-      "title": "The first three years, with and without the apps",
-      "lead": "The long-run charts start from at least 2,000 active users. This one starts from the {start} accounts counted on December 31, 2026, and shows how much the apps could help.",
+    "forecast": {
+      "title": "Main forecast: from {start} accounts, with the apps",
+      "lead": "On January 1, 2027 there were {start} verified Lotus accounts. Every forecast on this page starts from them, with a middling amount of outreach, and counts the people the apps could bring in. Every app number is our assumption, not a measurement.",
+      "levelsCaption": "Years until half of all simulated runs reach each size, and the share of runs that get there within 30 years.",
+      "users": "Active users",
+      "share": "{pct} of runs",
+      "chartTitle": "The first three years",
       "high": "Apps, high case",
       "base": "Apps, base case",
       "none": "No apps",
-      "note": "Median of 96 simulated runs with a middling amount of outreach. LearnGains pays learners their first XPI, and Rapture reaches people by ordinary email. Growth from a rising price is left out. How many people the apps bring in is our own assumption until there is real sign-up data.",
       "axis": "Months from now",
-      "alt": "Line chart of simulated active users over three years. After 36 months there are about {none} without the apps, {base} in the base case and {high} in the high case."
+      "alt": "Line chart of simulated active users over three years. After 36 months there are about {none} without the apps, {base} in the base case and {high} in the high case.",
+      "note": "Each line is the middle of {runs} simulated runs. Growth from a rising price is left out: starting from so few users, the modeled price rises hundreds of times over, and the forecast would rest on that.",
+      "appsTitle": "What we assume about each app",
+      "appsLead": "How many people each app gives their first XPI in the first three years. Only some of them stay. In the base case we assume that 3 in 10 of the people a smaller app brings already came through a bigger one, so nobody is counted twice.",
+      "app": "App",
+      "starts": "Starts",
+      "caseLow": "Low",
+      "caseBase": "Base",
+      "caseHigh": "High",
+      "startNow": "now",
+      "startMonth": "month {n}",
+      "wallet": "Web wallet and mining",
+      "raptureUnit": "Counted as lasting new users a year per 100 users.",
+      "keeperUnit": "Counted as how many fewer users leave.",
+      "why": {
+        "learngains": "Pays people in XPI for learning. Learner numbers come from its business plan.",
+        "xpiwin": "Games and predictions, not properly launched yet. We assume 1 in 10 visitors opens a wallet.",
+        "harold": "A chat bot for groups. We assume 3 in 100 group members open a wallet for a tip.",
+        "fairclassifieds": "Local buying and selling. The numbers are our assumption: XPI is optional there, so few people get their first one this way.",
+        "walletWhy": "People who find the wallet by themselves. We assume 1 in 20 mines a first XPI in the browser.",
+        "rapture": "Reaches people outside the network by ordinary email.",
+        "padmaswap": "An exchange. It finds nobody new but gives holders a reason to stay.",
+        "topup": "Airtime and gift cards. It finds nobody new but gives holders a reason to stay."
+      },
+      "learngains": "LearnGains matters most. Without it, the base case has about {without} users after three years instead of {base}.",
+      "xpiwin": "xpi.win has not properly launched, so its numbers stay guesses until it does. If it starts in month 12, the base case has about {later} users after three years instead of {base}. If it brings nobody, {nobody}. If it reaches its high case, {high}.",
+      "disclaimer": "This is a forecast from a simulation, not investment advice and not a promise about price or growth."
     }
   },
   "wallets": {
@@ -1787,7 +1818,7 @@
       "eyebrow": "Grow the Network",
       "heading": "The 1% monthly gifting rule",
       "intro": "Lotus works differently from most assets: giving a small slice of your XPI to friends and neighbors actually helps the coins you keep. Every new wallet adds someone else you can pay or get paid by.",
-      "whyItWorks": "In our 1,024-cohort global simulation (measured in AVU, where 1 AVU equals 1 kWh of electricity), onboarding 1 or 2 new people a month with roughly 1% of your stack hits the sweet spot. You hand out about 10 to 20% over the bootstrap while keeping 80 to 90% of your coins, pulling broad adoption forward by more than two decades.",
+      "whyItWorks": "These are the runs behind our Economic Rapture forecast, changed in one way: everyone who already has XPI brings in new people at the pace you pick. At 1 or 2 new people a month, the middle run takes off between {from} and {to}. With no gifting, almost no run ever does. Giving 1% a month adds up to about 11% of your coins a year.",
       "tabsAria": "Gifting pace scenarios",
       "recommendedBadge": "Sweet spot",
       "tabs": {
@@ -1798,40 +1829,28 @@
       },
       "kpi": {
         "tipping": "Typical switch",
-        "saved": "Earlier vs. hoarding",
+        "runs": "Runs that take off, of 100",
         "yr10": "Year-10 value (AVU)"
       },
       "scenarios": {
         "hoard": {
-          "tipping": "~2056",
-          "saved": "0 years",
-          "yr10": "< 0.001 AVU",
-          "title": "Keep 100% of your coins, wait three decades",
-          "body": "If early holders sit on every coin and wait for strangers to figure Lotus out on their own, adoption crawls. You keep 100% of your stack, yet in Year 10 each XPI is still worth under 0.001 AVU."
+          "title": "Keep 100% of your coins, and the network stays small",
+          "body": "If nobody brings anyone in, only the apps and outreach add people. Almost no run takes off within 60 years, and in year 10 one XPI is worth {value} in the model."
         },
         "quarterly": {
-          "tipping": "~2043",
-          "saved": "13 years earlier",
-          "yr10": "~0.005 AVU",
           "title": "Casual gifting (about 3 or 4 people a year)",
-          "body": "Onboarding one friend every few months shaves more than a decade off the wait. Even so, the network takes until the early 2040s to take off, and early holders spend most of the first decade below 0.01 AVU."
+          "body": "If everyone brings in a friend every few months, {runs} of 100 runs take off. The middle run takes until about {year}."
         },
         "monthly": {
-          "tipping": "~2031 to 2034",
-          "saved": "22 to 25 years earlier",
-          "yr10": "~3.4 AVU",
           "title": "Give ~1% of your stack each month to 1 or 2 new people",
-          "body": "Who you bring in matters way more than making each gift huge. Putting aside roughly 1% a month (about 10 to 20% total before mass adoption) leaves you holding 80 to 90% of your coins while pulling global uptake into the early 2030s, bringing local commerce decades sooner."
+          "body": "Who you bring in matters more than the size of each gift. If everyone keeps up 1 or 2 new people a month, the middle run takes off between {from} and {to}, decades before the quarterly pace."
         },
         "heavy": {
-          "tipping": "~2030",
-          "saved": "26 years earlier",
-          "yr10": "~3.3 AVU",
           "title": "Steep diminishing returns past 2 friends/month",
-          "body": "Doubling your pace from 2 to 4 new people a month only moves adoption forward by about 1.5 extra years. A steady 1 or 2 friends a month gets you nearly all the upside without burning out or draining your stack."
+          "body": "Going from 2 to 4 new people a month moves takeoff forward by only about {years} years. A steady 1 or 2 friends a month gets most of the gain without burning out or draining your stack."
         }
       },
-      "footnote": "These numbers come from simulations, not financial advice. One person gifting alone can't onboard 7 billion people. This works when early holders make gifting a shared habit.",
+      "footnote": "These numbers come from a simulation. The gifting pace and every app number are assumptions. This is a forecast, not financial advice and not a promise about price. One person gifting alone can't bring in a billion people. It works when early holders make gifting a shared habit.",
       "simLink": "Explore the live global simulation"
     }
   },
@@ -3433,14 +3452,14 @@
       "eyebrow": "4 · Can Honest Money Actually Win?",
       "title": "You Don't Need Everyone to Switch at Once",
       "lead": "A committed minority is simply a small circle of neighbors who earn, mine, and spend XPI whenever they can, favoring XPI merchants and gifting a starter balance to 1 or 2 friends a month. Flexible shops won’t turn away steady customers, so once even a few percent of a town asks to pay in XPI, merchants add it and the rest of the town follows.",
-      "prompt": "Global adoption & 1 XPI value across the adoption threshold (2027 → 2087)",
+      "prompt": "Forecast: people using Lotus and the value of 1 XPI (2027 → 2087)",
       "xpiAcceptLabel": "Global Adoption",
       "xpiAcceptSub": "People who can pay or be paid in XPI",
       "bilateralLabel": "Value of 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (2026 USD)",
       "argLabel": "Adoption Shift",
-      "argSub": "Slowly, then all at once",
-      "citation": "Exact dataset from Economic Rapture (app/data/economic-rapture-presets.json · 32-miner AVU equilibrium).",
+      "argSub": "{n} of 100 runs take off within 60 years",
+      "citation": "Same data as the Economic Rapture page: {runs} simulated runs from {start} accounts, with the apps. Every app number is an assumption. A forecast, not investment advice.",
       "takeaway": "We don’t need to convince the whole country first. If enough ordinary people trade in honest money together, the rest of the economy has to meet us there.",
       "deepLink": "Explore the full Economic Rapture model →",
       "chenowethTitle": "Historical evidence: the 3.5% rule",
