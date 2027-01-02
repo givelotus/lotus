@@ -229,6 +229,7 @@ export function createSwapSender({
     // (1) Find the user's own lock via the coin that LOCK spends (`lockInputs[0]`),
     //     whatever txid it has on chain.
     const firstInput = Array.isArray(parcel.lockInputs) ? parcel.lockInputs[0] : null;
+    let isNeverSent = false; // its coin is unspent: no server can know the lock, and some answer that with an error
     if (firstInput?.txid) {
       try {
         const inputSpend = await ownAdapter.findCoinSpend({
@@ -262,6 +263,7 @@ export function createSwapSender({
           }
         } else {
           // Coin not spent yet: check if lockTxid itself is known; if not and still safe to lock, resend LOCK.
+          isNeverSent = true;
           const nowUnix = Math.floor(now() / 1000);
           const worseClock = Math.max(ownTip?.medianTimePast ?? 0, nowUnix);
           const resendCutoff = Number.isSafeInteger(parcel.theirRefundUnix)
@@ -319,7 +321,7 @@ export function createSwapSender({
           }
         }
       } catch (err) {
-        result.errors.push({ chain: parcel.ownChain, action: 'watch_own_lock', error: err, message: err?.message ?? String(err) });
+        if (!isNeverSent) result.errors.push({ chain: parcel.ownChain, action: 'watch_own_lock', error: err, message: err?.message ?? String(err) });
       }
     }
 

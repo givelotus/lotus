@@ -440,8 +440,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           return e ? json({ confirmed: e.confirmed, block_height: e.confirmed ? e.blockHeight : undefined }) : text('not found', 404);
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})\/outspend\/(\d+)$/.exec(path))) {
-          if (!readTx(m[1])) return text('Transaction not found', 404);
-          const sp = snap.spends.get(`${m[1].toLowerCase()}:${m[2]}`);
+          const sp = readTx(m[1]) && snap.spends.get(`${m[1].toLowerCase()}:${m[2]}`); // an unknown one is not spent
           return json(sp ? { spent: true, txid: sp.spendTxid, status: { confirmed: sp.confirmed, block_height: sp.confirmed ? sp.blockHeight : undefined } } : { spent: false });
         }
         if ((m = /^\/tx\/([0-9a-fA-F]{64})\/outspends$/.exec(path))) {

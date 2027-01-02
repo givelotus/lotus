@@ -71,3 +71,22 @@ test('L2 A3b: three hours of a Dogecoin swap fit into what its public servers an
   assert.deepEqual(errors, [], 'a server stopped answering');
   assert.ok(claimedAt !== null && claimedAt <= 100, `their lock came at minute 70 and was claimed at ${claimedAt}`);
 });
+
+// The last one: it moves the clock by a year.
+test('L2 A3b: a swap that never got a lock is forgotten after a year, whatever its servers say to an unknown transaction', { timeout: 200_000 }, async () => {
+  const day = 86400, start = w.clock, swaps = [];
+  for (const chain of ['bitcoincash', 'dogecoin']) {
+    const storage = memoryStorage();
+    const { result } = await w.call('lotus_htlcPrepareSecret', { chain }, { storage });
+    for (const { control } of w.foreign[chain].bridges) control.failBroadcast = 400;
+    await w.call('lotus_htlcCreateLock', { terms: { swapId: result.swapId, chain, hashLockHex: result.hashLockHex, amountAtoms: SET[chain].amount, recipientPubkeyHex: w.mallory.pub(chain), refundTimeUnix: start + 2 * day, responderChain: 'lotus', responderRefundTimeUnix: start + day, counterpartyAmountAtoms: '5000000', counterpartySenderPubkeyHex: w.mallory.pub('lotus') } }, { storage });
+    for (const { control } of w.foreign[chain].bridges) control.failBroadcast = null;
+    assert.ok(w.M.S.getSwapRecord(result.hashLockHex, { storage }).lockTxHex, 'Vase signed a lock and kept it');
+    swaps.push({ chain, storage, hash: result.hashLockHex });
+  }
+  await w.at(start + 366 * day, { only: ['bitcoincash', 'dogecoin'] });
+  for (const { chain, storage, hash } of swaps) {
+    await w.check(storage);
+    assert.ok(w.M.S.getSwapRecord(hash, { storage }).settledAtMs, `Vase asks the servers of ${chain} about a lock that was never sent for ever`);
+  }
+});
