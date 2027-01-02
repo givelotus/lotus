@@ -186,6 +186,7 @@ const patreonError = ref('')
 const membershipTab = ref('card')
 const membershipTabs = computed(() => [
   { value: 'card', label: t('citizensUi.membershipTabs.card') },
+  { value: 'print', label: t('citizensUi.membershipTabs.print') },
   { value: 'support', label: t('citizensUi.membershipTabs.support') },
   { value: 'editions', label: t('citizensUi.membershipTabs.editions') },
 ])
@@ -1398,6 +1399,8 @@ async function changeSponsorRecognition(show) {
         >{{ ed.edition }}</button>
       </div>
       <CitizenProfileEditor :preferred-edition="displayedEdition" @updated="citizenProfile = $event" />
+      </div>
+      <div v-show="membershipTab === 'print'" class="membership-print-panel">
       <CitizenCardOrder
         :edition="displayedEdition"
         :display-name="citizenProfile.displayName"
@@ -1998,8 +2001,8 @@ async function changeSponsorRecognition(show) {
   border-block-start: 0;
   letter-spacing: -0.015em;
 }
-.citizens-panel:focus:not(:focus-visible),
-.membership-panel:focus:not(:focus-visible) {
+.citizens-panel:focus,
+.membership-panel:focus {
   outline: none;
 }
 .membership-panel {

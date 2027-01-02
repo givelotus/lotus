@@ -4264,7 +4264,8 @@
       "label": "メンバーシップ項目",
       "card": "カードとプロフィール",
       "support": "支援と Patreon",
-      "editions": "カードエディション"
+      "editions": "カードエディション",
+      "print": "カードの印刷・注文"
     }
   },
   "genesisPage": {
