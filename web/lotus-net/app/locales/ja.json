@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Lotus (XPI) にはどのウォレットを使えばよいですか？",
-        "body": "Vase Web はインストール不要で最新のあらゆるブラウザ上で動作し、鍵を端末内のみに保持します。Vase Mobile（iOS・Android）と Rapture（デスクトップ・Web）は現在開発中です。最新の進捗はウォレットページをご覧ください。"
+        "body": "Vase はインストール不要で最新のあらゆるブラウザで動作し、鍵は端末に残ります。Android、Mac、Windows、Linux 向けのアプリもあり、iPhone では Vase をホーム画面に追加できます。メッセンジャーの Rapture にも XPI ウォレットがあります。比較はウォレットページをご覧ください。"
       },
       "vsStablecoins": {
         "question": "USDT や USDC ではなく Lotus を選ぶ理由は？",
@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Lotus (XPI) ウォレット",
-    "metaDescription": "ブラウザで Vase Web を開いて Lotus (XPI) を送受信。開発が進む Vase Mobile と Rapture の進捗も確認できます。",
+    "metaDescription": "ブラウザで Vase Web を開いて Lotus (XPI) を送受信。スマートフォンやパソコン用の Vase、Rapture のウォレットもあります。",
     "status": "セルフカストディ · オープンソースウォレット",
     "heading": "Lotus ウォレット",
     "lead": "鍵は常にあなたの手元にあります。送信を押す前に、ウォレットが支出ルール、正確な出力、手数料上限をまとめて確認するため、何に署名するのかを本当に把握できます。",
@@ -1182,12 +1182,12 @@
       "previewLocal": "Vase Web ローカルプレビューを開く",
       "ctaLearnMore": "Vase の仕組みを見る →"
     },
-    "otherLabel": "開発中のその他のウォレット",
+    "otherLabel": "その他のウォレット",
     "mobile": {
-      "badge": "活発に開発中",
-      "heading": "Vase Mobile（iOS・Android）",
-      "body": "App Store と Google Play でのリリースに向けて、Dart と Flutter による iOS・Android 向けのネイティブスマホウォレットを開発しています。同じローカル自己管理と署名前の事前検証をモバイル端末へ届けます。",
-      "install": "プレリリース版をインストール →",
+      "badge": "Android・iPhone・iPad",
+      "heading": "スマートフォンで使う Vase",
+      "body": "Android ではネイティブアプリを今すぐインストールできます。iPhone と iPad では、App Store に公開されるまで Vase をホーム画面に追加してお使いください。",
+      "install": "アプリを入手 →",
       "link": "GitHub で進捗を見る →"
     },
     "rapture": {
@@ -3445,7 +3445,7 @@
       "lead": "参加費は 0 ドル。プレマインゼロで、最初のブロックから誰でも参加できます。自分のコンピュータで最初の XPI を掘るか、好きな入口から飛び込もう：",
       "citizensTitle": "Citizens に参加",
       "vaseTitle": "Vase ウォレットを入手",
-      "vaseSub": "ブラウザウォレット（デスクトップ＆モバイル PWA／ネイティブアプリ開発中）",
+      "vaseSub": "ブラウザウォレット（デスクトップ＆モバイル PWA）と Android・Mac・Windows・Linux 用アプリ",
       "gameplanTitle": "計画の全文を読む",
       "gameplanSub": "地域から世界への段階的ロードマップ",
       "devsTitle": "公開コードを監査する",
@@ -3562,8 +3562,8 @@
       "gettingStarted": {
         "title": "Vase の始め方（Web PWA ＆ モバイル）",
         "body": "Vase は、ウェブ、拡張機能、モバイルで日常の支払いに使えるセルフカストディ型 Lotus (XPI) ウォレットです。",
-        "webStep": "ウェブ＆拡張機能: wallet.lotus.net にアクセスしてウォレットを作成または復元します。Vase を独立した PWA としてインストールするか、Chrome・Firefox・Safari 拡張機能を追加できます。",
-        "mobileStep": "モバイル（iOS・Android）: アプリを開くとそのまま QR スキャナーが起動します。左スワイプで連絡先、右スワイプで受取画面へ移動します。",
+        "webStep": "ウェブ＆拡張機能: wallet.lotus.net にアクセスしてウォレットを作成または復元します。Vase を独立した PWA としてインストールするか、Chrome 拡張機能を追加できます。",
+        "mobileStep": "Android アプリ: アプリを開くとそのまま QR スキャナーが起動します。左スワイプで連絡先、右スワイプで受取画面へ移動します。",
         "securityStep": "パスキーロック解除。ローカルのウォレットパスワードと併せて、Touch ID、Face ID、またはハードウェアセキュリティキーを登録できます。"
       },
       "paymentCodes": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "新しい通貨を試すのに、取引所へ登録して本人確認書類を出すのは大きな障壁です。Vase はその手間を省きます。任意のブラウザで wallet.lotus.net を開くか、拡張機能やモバイルアプリを入れれば、購入費 $0 で Web アプリ内から最初の XPI をマイニングできます。鍵は端末にとどまり、コントラクトの支払いも承認前にローカルで検証されます。",
       "ctaExplore": "Vase の仕組みを見る",
-      "ctaOpen": "Vase を開く ↗"
+      "ctaOpen": "Vase を開く ↗",
+      "ctaGet": "アプリを入手"
     },
     "rapture": {
       "badge": "暗号化チャット＆フォーラム",
@@ -4009,8 +4010,8 @@
     "platformsLabel": "Vase 対応プラットフォーム",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Chrome / Firefox / Safari 拡張機能",
-      "mobile": "iOS & Android"
+      "extension": "Chrome 拡張機能",
+      "mobile": "Android アプリ・iPhone ホーム画面"
     },
     "ctaOpen": "Vase を開く ↗",
     "ctaHelp": "ガイドを読む",
@@ -4056,6 +4057,18 @@
     "cta": {
       "heading": "このブラウザで Vase を開く",
       "body": "wallet.lotus.net を開いて自分の端末上にウォレットを作り、最初の XPI をマイニングしてみましょう。先に各画面の流れを確認したい場合は、ガイドからご覧ください。"
+    },
+    "ctaGet": "アプリを入手",
+    "get": {
+      "heading": "Vase を入手",
+      "intro": "どこで使っても同じウォレットです。各ファイルのチェックサムはダウンロードページにあります。",
+      "androidBody": "アプリのファイルをダウンロードして開いてください。まだ Google Play にないため、Android がインストールの許可を求めます。",
+      "iphoneHeading": "iPhone・iPad",
+      "iphoneBody": "アプリはまだ App Store にありません。Safari で wallet.lotus.net を開き、共有から「{add}」を選んでください。専用アイコンができ、アプリのように開けます。ウォレットはその中で作成してください。Safari で作ったものは表示されないことがあるため、その場合はリカバリーコードで復元します。",
+      "computerHeading": "Mac・Windows・Linux",
+      "computerBody": "デスクトップ版ウォレットです。お使いの OS 用のインストーラーがあります。",
+      "extensionHeading": "ブラウザ拡張機能",
+      "extensionBody": "Chrome へは Chrome ウェブストアから追加できます。Firefox と Safari は各ストアに掲載され次第ご利用いただけます。それまでは Vase Web をお使いください。"
     }
   },
   "privacyPage": {

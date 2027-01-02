@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Quel portefeuille utiliser pour Lotus (XPI) ?",
-        "body": "Vase Web fonctionne dans tout navigateur moderne sans rien installer, en gardant les clés strictement sur votre appareil. Vase Mobile (iOS et Android) et Rapture (bureau et web) sont en cours de développement. Consultez la page Portefeuilles pour suivre l’avancement."
+        "body": "Vase fonctionne dans tout navigateur moderne sans rien installer, et vos clés restent sur votre appareil. Il existe aussi des applis pour Android, Mac, Windows et Linux, et sur iPhone vous pouvez ajouter Vase à l’écran d’accueil. Rapture, la messagerie, a aussi un portefeuille XPI. La page Portefeuilles les compare."
       },
       "vsStablecoins": {
         "question": "Pourquoi Lotus plutôt que USDT ou USDC ?",
@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Portefeuilles Lotus (XPI)",
-    "metaDescription": "Ouvrez Vase Web dans un navigateur pour envoyer et recevoir des Lotus (XPI), ou suivez l’avancement de Vase Mobile et Rapture.",
+    "metaDescription": "Ouvrez Vase Web dans un navigateur pour envoyer et recevoir des Lotus (XPI), installez Vase sur votre téléphone et votre ordinateur, ou essayez le portefeuille de Rapture.",
     "status": "Auto-conservation · portefeuilles open source",
     "heading": "Portefeuilles Lotus",
     "lead": "Vos clés restent chez vous. Avant de cliquer sur Envoyer, le portefeuille vérifie les règles de dépense ainsi que les sorties exactes et le plafond de frais afin que vous sachiez réellement ce que vous signez.",
@@ -1182,12 +1182,12 @@
       "previewLocal": "Ouvrir l’aperçu local de Vase Web",
       "ctaLearnMore": "Comment fonctionne Vase →"
     },
-    "otherLabel": "Autres portefeuilles en développement",
+    "otherLabel": "Autres portefeuilles",
     "mobile": {
-      "badge": "En développement actif",
-      "heading": "Vase Mobile (iOS et Android)",
-      "body": "Nous construisons le portefeuille mobile natif en Dart et Flutter pour iOS et Android, en portant la même garde locale et les mêmes vérifications avant signature sur smartphone avant la sortie sur App Store et Google Play.",
-      "install": "Installer une version préliminaire →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase sur votre téléphone",
+      "body": "Installez dès aujourd’hui l’appli native sur Android. Sur iPhone et iPad, ajoutez Vase à l’écran d’accueil en attendant son arrivée sur l’App Store.",
+      "install": "Obtenir les applis →",
       "link": "Suivre l’avancement sur GitHub →"
     },
     "rapture": {
@@ -3445,7 +3445,7 @@
       "lead": "Rejoindre coûte 0 $, sans préminage et avec une participation ouverte dès le premier bloc. Minez vos premiers XPI sur votre propre ordinateur ou choisissez comment vous lancer :",
       "citizensTitle": "Rejoindre Citizens",
       "vaseTitle": "Obtenir Vase Wallet",
-      "vaseSub": "Portefeuille navigateur (PWA ordinateur et mobile ; applis natives en cours)",
+      "vaseSub": "Portefeuille navigateur (PWA ordinateur et mobile) et applis pour Android, Mac, Windows et Linux",
       "gameplanTitle": "Lire la Feuille de route complète",
       "gameplanSub": "Plan étape par étape local & mondial",
       "devsTitle": "Auditer le code ouvert",
@@ -3562,8 +3562,8 @@
       "gettingStarted": {
         "title": "Démarrer avec Vase (Web PWA et Mobile)",
         "body": "Vase est un portefeuille Lotus (XPI) en garde autonome conçu pour les dépenses du quotidien sur le web, en extension et sur mobile.",
-        "webStep": "Web et extension : rendez-vous sur wallet.lotus.net pour créer ou restaurer un portefeuille. Installez Vase en PWA autonome ou ajoutez l’extension Chrome, Firefox ou Safari.",
-        "mobileStep": "Mobile (iOS et Android) : ouvrez l’appli pour arriver directement sur le scanner QR. Glissez vers la gauche pour Contacts ou vers la droite pour Recevoir.",
+        "webStep": "Web et extension : rendez-vous sur wallet.lotus.net pour créer ou restaurer un portefeuille. Installez Vase en PWA autonome ou ajoutez l’extension Chrome.",
+        "mobileStep": "Appli Android : ouvrez l’appli pour arriver directement sur le scanner QR. Glissez vers la gauche pour Contacts ou vers la droite pour Recevoir.",
         "securityStep": "Déverrouillage par passkey. Enregistrez Touch ID, Face ID ou une clé de sécurité matérielle en complément du mot de passe local de votre portefeuille."
       },
       "paymentCodes": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Essayer une nouvelle monnaie impose souvent de créer un compte sur une plateforme et d'envoyer une pièce d'identité. Vase contourne cet obstacle. Ouvrez wallet.lotus.net dans n'importe quel navigateur, installez l'extension ou l'application mobile, puis minez vos premiers XPI directement dans la web app avec 0 $ de mise de départ. Vos clés restent sur votre appareil et chaque paiement de contrat est vérifié en local avant validation.",
       "ctaExplore": "Découvrir Vase",
-      "ctaOpen": "Ouvrir Vase ↗"
+      "ctaOpen": "Ouvrir Vase ↗",
+      "ctaGet": "Obtenir les applis"
     },
     "rapture": {
       "badge": "Chat chiffré et forums",
@@ -4009,8 +4010,8 @@
     "platformsLabel": "Plateformes Vase prises en charge",
     "platforms": {
       "pwa": "Web PWA",
-      "extension": "Extension Chrome / Firefox / Safari",
-      "mobile": "iOS et Android"
+      "extension": "Extension Chrome",
+      "mobile": "Appli Android et écran d’accueil iPhone"
     },
     "ctaOpen": "Ouvrir Vase ↗",
     "ctaHelp": "Lire les guides",
@@ -4056,6 +4057,18 @@
     "cta": {
       "heading": "Ouvrir Vase dans ce navigateur",
       "body": "Rendez-vous sur wallet.lotus.net pour créer un portefeuille sur votre propre appareil et miner vos premiers XPI. Vous préférez voir chaque écran avant de commencer ? Consultez d'abord les guides."
+    },
+    "ctaGet": "Obtenir les applis",
+    "get": {
+      "heading": "Obtenir Vase",
+      "intro": "Un seul portefeuille, partout où vous l’utilisez. La somme de contrôle de chaque fichier figure sur la page de téléchargement.",
+      "androidBody": "Téléchargez le fichier de l’appli et ouvrez-le. Android vous demandera d’autoriser l’installation, car l’appli n’est pas encore sur Google Play.",
+      "iphoneHeading": "iPhone et iPad",
+      "iphoneBody": "L’appli n’est pas encore sur l’App Store. Ouvrez wallet.lotus.net dans Safari, touchez Partager, puis « {add} ». Vase aura sa propre icône et s’ouvrira comme une appli. Créez-y votre portefeuille. Un portefeuille créé dans Safari peut ne pas apparaître : restaurez-le avec votre code de récupération.",
+      "computerHeading": "Mac, Windows et Linux",
+      "computerBody": "Le portefeuille de bureau, avec un programme d’installation pour votre système.",
+      "extensionHeading": "Extension de navigateur",
+      "extensionBody": "Ajoutez Vase à Chrome depuis le Chrome Web Store. Firefox et Safari suivront dès leur publication dans leurs boutiques. D’ici là, utilisez-y Vase Web."
     }
   },
   "privacyPage": {
