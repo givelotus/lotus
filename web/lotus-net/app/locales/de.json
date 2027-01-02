@@ -1027,7 +1027,7 @@
       "eq": "1 AVU = 1 kWh Strom.",
       "def": "Eine Arbitrary Value Unit (etwa {rate} in 2026-USD) misst Geld in Kilowattstunden Strom statt in entwertendem Fiat-Papier. Jedes physische Produkt braucht Energie zur Herstellung — das macht die Kilowattstunde zu einem unbestechlichen Maßstab.",
       "why": "Zentralbanken drucken Dollar, wann immer die Politik es verlangt — eine Kilowattstunde kann niemand drucken. Lotus verankert sein adaptives Proof-of-Work-Angebot in AVU an physischer Energie. Selbst wenn Fiat-Währungen stark inflationieren oder kollabieren, behält XPI seine Kaufkraft in Energie, während der Dollarpreis steigt.",
-      "tableCaption": "Preis pro XPI nach 60 Jahren (2086), typischer Durchlauf",
+      "tableCaption": "Preis pro XPI nach 60 Jahren (2087), typischer Durchlauf",
       "colScenario": "USD-Inflation",
       "colAvu": "Real (AVU)",
       "colUsd": "Nominal-USD",

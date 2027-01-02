@@ -305,6 +305,8 @@ const nominalAtYear = (realUsd, rate, years) => realUsd * Math.pow(1 + rate, yea
 const typical = data.curves.typical
 const xMin = data.launch
 const xMax = Math.floor(data.launch) + data.horizonYears
+// Launch was ten days before 2027, so the runs end as 2087 begins.
+const lastYear = String(Math.round(data.launch) + data.horizonYears)
 const decades = [2030, 2040, 2050, 2060, 2070, 2080].map(v => ({ v, label: String(v) }))
 const xAxis = { min: xMin, max: xMax, ticks: decades, narrowEvery: 2 }
 const tipIndex = typical.t.findIndex(value => value >= typical.tip)
@@ -397,7 +399,7 @@ const charts = computed(() => {
   const c = activeCurves.value
   const typ = activeTypical.value
   const tYrs = activeTipYears.value
-  const tipLabel = name => tYrs[name] ?? t("raptureInfographic.adoption.never", { year: year(xMax) })
+  const tipLabel = name => tYrs[name] ?? t("raptureInfographic.adoption.never", { year: lastYear })
   const maxUsers = Math.max(1e9, ...ORDER.map(name => Math.max(...c[name].users.high)))
   const yUsersMax = maxUsers > 5e9 ? 7e9 : maxUsers > 2.5e9 ? 5e9 : maxUsers > 1.1e9 ? 2.5e9 : 1e9
   const yUsersTicks = yUsersMax >= 7e9

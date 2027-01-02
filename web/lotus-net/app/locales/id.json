@@ -1027,7 +1027,7 @@
       "eq": "1 AVU = 1 kWh listrik.",
       "def": "Arbitrary Value Unit (sekitar {rate} dalam USD 2026) mengukur nilai uang dalam kilowatt-jam listrik alih-alih kertas fiat yang terus tergerus. Setiap produk fisik butuh energi untuk dibuat, menjadikan kilowatt-jam penggaris yang jujur dan keras kepala.",
       "why": "Bank sentral mencetak dolar kapan pun politik menghendaki, padahal tak seorang pun bisa mencetak satu kilowatt-jam listrik. Lotus menambatkan suplai Proof-of-Work adaptifnya pada energi fisik dalam AVU. Sekalipun mata uang fiat dilanda inflasi berat atau runtuh, XPI menjaga daya belinya dalam energi sementara harga dolarnya menanjak.",
-      "tableCaption": "Harga per XPI setelah 60 tahun (2086), simulasi tipikal",
+      "tableCaption": "Harga per XPI setelah 60 tahun (2087), simulasi tipikal",
       "colScenario": "Inflasi USD",
       "colAvu": "Riil (AVU)",
       "colUsd": "USD nominal",
