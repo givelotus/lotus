@@ -21,7 +21,13 @@ test('a combined signal ends with the first of its signals, for the same reason'
 
   assert.equal(anySignal([]).aborted, false);
   const inTime = anySignal([AbortSignal.timeout(5), new AbortController().signal]);
-  await new Promise((done) => { inTime.addEventListener('abort', done); });
+  // AbortSignal.timeout() timers are unref'd in Node, so keep the event loop alive until it fires.
+  const keepAlive = setTimeout(() => {}, 1000);
+  try {
+    await new Promise((done) => { inTime.addEventListener('abort', done, { once: true }); });
+  } finally {
+    clearTimeout(keepAlive);
+  }
   assert.equal(inTime.reason.name, 'TimeoutError');
 }));
 
