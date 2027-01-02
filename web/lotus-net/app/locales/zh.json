@@ -4259,7 +4259,13 @@
     "close": "关闭",
     "more": "更多",
     "moreTitle": "更多栏目",
-    "sponsorPlaceholder": "每月金额"
+    "sponsorPlaceholder": "每月金额",
+    "membershipTabs": {
+      "label": "会员分区",
+      "card": "卡片与资料",
+      "support": "支持与 Patreon",
+      "editions": "卡片版本"
+    }
   },
   "genesisPage": {
     "entryLink": "助力启动 Lotus",

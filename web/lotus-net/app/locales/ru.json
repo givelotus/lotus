@@ -4259,7 +4259,13 @@
     "close": "Закрыть",
     "more": "Ещё",
     "moreTitle": "Другие разделы",
-    "sponsorPlaceholder": "Ежемесячная сумма"
+    "sponsorPlaceholder": "Ежемесячная сумма",
+    "membershipTabs": {
+      "label": "Разделы членства",
+      "card": "Карта и профиль",
+      "support": "Поддержка и Patreon",
+      "editions": "Издания карт"
+    }
   },
   "genesisPage": {
     "entryLink": "Помогите запустить Lotus",

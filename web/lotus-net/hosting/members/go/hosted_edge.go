@@ -105,7 +105,8 @@ func (edge *hostedEdge) originAllowedForPath(origin, path string) bool {
 	if origin == edge.browserOrigin.String() {
 		return true
 	}
-	return edge.walletOrigin != nil && origin == edge.walletOrigin.String() && strings.HasPrefix(path, "/api/auth/")
+	return edge.walletOrigin != nil && origin == edge.walletOrigin.String() &&
+		(strings.HasPrefix(path, "/api/auth/") || path == walletLinkPath)
 }
 
 func parseDirectVisitorIP(r *http.Request) (netip.Addr, bool) {

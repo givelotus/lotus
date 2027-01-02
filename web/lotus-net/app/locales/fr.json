@@ -4259,7 +4259,13 @@
     "close": "Fermer",
     "more": "Plus",
     "moreTitle": "Autres sections",
-    "sponsorPlaceholder": "Montant mensuel"
+    "sponsorPlaceholder": "Montant mensuel",
+    "membershipTabs": {
+      "label": "Sections d’adhésion",
+      "card": "Carte et profil",
+      "support": "Soutien et Patreon",
+      "editions": "Éditions de carte"
+    }
   },
   "genesisPage": {
     "entryLink": "Aidez à lancer Lotus",

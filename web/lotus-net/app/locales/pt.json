@@ -4259,7 +4259,13 @@
     "close": "Fechar",
     "more": "Mais",
     "moreTitle": "Mais seções",
-    "sponsorPlaceholder": "Valor mensal"
+    "sponsorPlaceholder": "Valor mensal",
+    "membershipTabs": {
+      "label": "Seções de associação",
+      "card": "Cartão e perfil",
+      "support": "Apoio e Patreon",
+      "editions": "Edições do cartão"
+    }
   },
   "genesisPage": {
     "entryLink": "Ajude a iniciar o Lotus",

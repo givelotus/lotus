@@ -4259,7 +4259,13 @@
     "close": "ปิด",
     "more": "เพิ่มเติม",
     "moreTitle": "ส่วนเพิ่มเติม",
-    "sponsorPlaceholder": "จำนวนต่อเดือน"
+    "sponsorPlaceholder": "จำนวนต่อเดือน",
+    "membershipTabs": {
+      "label": "ส่วนสมาชิก",
+      "card": "บัตรและโปรไฟล์",
+      "support": "สนับสนุนและ Patreon",
+      "editions": "รุ่นของบัตร"
+    }
   },
   "genesisPage": {
     "entryLink": "ร่วมเริ่มต้น Lotus",

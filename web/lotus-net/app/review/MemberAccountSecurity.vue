@@ -31,6 +31,20 @@ const sessionPassword = ref('')
 const sessions = ref(null)
 const sessionsNeedAuth = ref(false)
 const sessionToRevoke = ref('')
+const activeSecurityTab = ref(props.emailChangeToken ? 'email' : 'password')
+watch(() => props.emailChangeToken, (token) => {
+  if (token) activeSecurityTab.value = 'email'
+})
+const securityTabs = computed(() => [
+  { value: 'password', label: t('accountSecurity.passwordHeading') },
+  ...(account.value?.opaqueCredentialId
+    ? [
+        { value: 'email', label: t('accountSecurity.emailHeading') },
+        { value: 'passkeys', label: t('accountSecurity.passkeys') },
+        { value: 'sessions', label: t('accountSecurity.sessionsHeading') },
+      ]
+    : []),
+])
 const sessionSelection = computed(() => sessions.value?.find(item => item.sessionId === sessionToRevoke.value))
 function sessionDisambiguator(item) {
   return formatSessionDate(item.authenticatedAt) + ' · ' + item.sessionId.slice(-8)
@@ -197,14 +211,24 @@ async function confirmEmailChange() {
 
 <template>
   <section class="security-panel" aria-labelledby="account-security">
-    <h2 id="account-security" tabindex="-1">{{ t('accountSecurity.heading') }}</h2>
-    <p>{{ t('accountSecurity.sharedAccount') }}</p>
-    <p>{{ t('accountSecurity.walletWarning') }}</p>
+    <div class="security-header">
+      <h2 id="account-security" tabindex="-1">{{ t('accountSecurity.heading') }}</h2>
+      <p class="security-subtitle">{{ t('accountSecurity.sharedAccount') }} {{ t('accountSecurity.walletWarning') }}</p>
+    </div>
     <UiAlert v-if="status" tone="success" role="status">{{ status }}</UiAlert>
     <UiAlert v-if="error" tone="danger">{{ error }}</UiAlert>
     <UiAlert v-if="busy && !account" tone="info" role="status">{{ t('accountSecurity.loading') }}</UiAlert>
     <template v-if="account">
+      <LotusTabs
+        v-if="securityTabs.length > 1"
+        v-model="activeSecurityTab"
+        class="security-tabs"
+        :items="securityTabs"
+        :aria-label="t('accountSecurity.heading')"
+      />
+
       <UiCard
+        v-show="activeSecurityTab === 'password'"
         as="section"
         aria-labelledby="security-password"
         :title="t('accountSecurity.passwordHeading')"
@@ -221,6 +245,7 @@ async function confirmEmailChange() {
 
       <UiCard
         v-if="account.opaqueCredentialId"
+        v-show="activeSecurityTab === 'email'"
         as="section"
         aria-labelledby="security-email"
         :title="t('accountSecurity.emailHeading')"
@@ -301,6 +326,7 @@ async function confirmEmailChange() {
 
       <UiCard
         v-if="account.opaqueCredentialId"
+        v-show="activeSecurityTab === 'passkeys'"
         as="section"
         aria-labelledby="security-passkeys"
         :title="t('accountSecurity.passkeys')"
@@ -393,6 +419,7 @@ async function confirmEmailChange() {
 
       <UiCard
         v-if="account.opaqueCredentialId"
+        v-show="activeSecurityTab === 'sessions'"
         as="section"
         aria-labelledby="security-sessions"
         :title="t('accountSecurity.sessionsHeading')"
@@ -475,8 +502,30 @@ async function confirmEmailChange() {
 .security-panel {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 1rem;
-  max-inline-size: 42rem;
+  gap: 1.15rem;
+  max-inline-size: 56rem;
+}
+
+.security-header {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.security-header h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  letter-spacing: -0.015em;
+  line-height: 1.15;
+}
+
+.security-subtitle {
+  color: #54465a;
+  max-inline-size: 62ch;
+}
+
+.security-tabs {
+  justify-self: start;
 }
 
 .security-panel p {
