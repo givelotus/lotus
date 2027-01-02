@@ -1990,10 +1990,13 @@ function onPageHide() {
 const notices = ref(null);
 let noticeSizes;
 onMounted(() => {
-  if (!notices.value || typeof ResizeObserver !== 'function') return;
-  noticeSizes = new ResizeObserver(() => {
+  if (!notices.value) return;
+  const syncNoticeHeight = () => {
     document.documentElement.style.setProperty('--vase-notice-block', `${notices.value?.offsetHeight ?? 0}px`);
-  });
+  };
+  syncNoticeHeight();
+  if (typeof ResizeObserver !== 'function') return;
+  noticeSizes = new ResizeObserver(syncNoticeHeight);
   noticeSizes.observe(notices.value);
 });
 onBeforeUnmount(() => {
@@ -2049,12 +2052,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <aside v-if="showUpdateBanner" class="update-notice">
-    <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
-    <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
-      @click="updateWhenLocked">Update Vase</button>
-  </aside>
   <div ref="notices">
+    <aside v-if="showUpdateBanner" class="update-notice">
+      <p role="status">{{ updateError || (applying ? 'Updating Vase…' : updateReady ? 'A Vase update is ready.' : 'Vase is up to date.') }}</p>
+      <button v-if="updateReady" type="button" :disabled="applying || !online || busy || walletBusy || accountBusy"
+        @click="updateWhenLocked">Update Vase</button>
+    </aside>
     <OpenSwaps v-if="seed && checkpoint" :key="`${activeNetId}:${checkpoint}:${accountRecord?.scope?.WalletID || 'local'}`"
       :seed="seed" :checkpoint="checkpoint" :lock-minutes="isExtensionOrigin ? 0 : autoLockMinutes" />
   </div>
