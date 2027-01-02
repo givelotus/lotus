@@ -191,6 +191,7 @@ check('L2 A3b: one lock is taken back while the claim of the other one waits, an
   const big = await lockOf(swap, '200000'), early = await lockOf(swap, '100001', swap.tB - 6 * HOUR);
   await big.claim(storage);
   await early.claim(storage);
+  assert.notEqual(early.claimTxid, big.claimTxid, 'the second lock gets its own claim instead of returning the first one');
   await w.at(swap.tB - 5 * HOUR, { empty: true, only: ['lotus', 'bitcoin'] });
   await f.node.rpc('generateblock', [f.miner, [w.malloryRefunds(early.swap, early).rawTxHex]], f.wallet);
   await f.mineEmpty(7);
@@ -216,7 +217,7 @@ check('L2 A3b: a second lock in XPI is claimed in a new swap of two other chains
   const { error } = await w.call('lotus_htlcClaim', { swapId: swap.swapId, chain: 'lotus', hashLockHex: swap.hash, counterparty: {
     chain: 'lotus', hashLockHex: swap.hash, amountAtoms: '4000000', refundTimeUnix: swap.tB, senderPubkeyHex: w.mallory.pub('lotus'), recipientPubkeyHex: w.alice.pub('lotus'), txid: sent.txid, vout: 0,
   } }, { storage, lotusChronik: busy });
-  assert.ok(error);
+  assert.ok(error, 'Vase must attempt to claim the second lock in XPI instead of returning the earlier BCH claim');
   // As in OpenSwaps.vue: it opens the Lotus wallet for a pair with XPI only.
   const onlyPair = w.M.O.swapPair(record(swap, storage));
   const isWithLotus = onlyPair.split('|').includes('lotus');
