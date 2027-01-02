@@ -147,6 +147,9 @@ SELECT profile, genesis, signing_chain, index_profile, block_one, COALESCE(tip_h
 			return "", err
 		}
 	}
+	if err := resetAddresses(ctx, tx); err != nil {
+		return "", err
+	}
 	// Revision and attempt stay monotonic: clients cache by revision, and a
 	// writer that read the old row must fail its attempt guard.
 	if _, err := tx.Exec(ctx, `

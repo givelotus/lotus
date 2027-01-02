@@ -111,3 +111,51 @@ CREATE TABLE IF NOT EXISTS lotus_stats.economic_totals (
     difficulty_scaled numeric NOT NULL CHECK (difficulty_scaled >= 0),
     non_coinbase_txs numeric NOT NULL CHECK (non_coinbase_txs >= 0)
 );
+
+-- What each address holds and who found each block (addresses.go), for the
+-- served chain through address_state.height. A key is the one branch an output
+-- pays to, or 'other' for the coins of outputs that have no single address.
+CREATE TABLE IF NOT EXISTS lotus_stats.address_state (
+    singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+    height bigint NOT NULL DEFAULT -1,
+    hash text NOT NULL DEFAULT '',
+    addresses bigint NOT NULL DEFAULT 0 CHECK (addresses >= 0),
+    total_atoms numeric NOT NULL DEFAULT 0 CHECK (total_atoms >= 0),
+    complete boolean NOT NULL DEFAULT false, -- The count has reached the tip once since it began.
+    -- Set while the count repeats blocks whose balances did not match the
+    -- supply: up to which height, and under which rules (addressCountVersion).
+    mismatch_height bigint,
+    mismatch_version integer,
+    stopped boolean NOT NULL DEFAULT false -- It did not match the second time either.
+);
+INSERT INTO lotus_stats.address_state DEFAULT VALUES ON CONFLICT DO NOTHING;
+-- The finder is a key, 'shared' for a block that paid several addresses, or
+-- 'unknown' when the coinbase does not show it.
+CREATE TABLE IF NOT EXISTS lotus_stats.address_blocks (
+    height bigint PRIMARY KEY,
+    hash text NOT NULL,
+    coinbase_txid text NOT NULL UNIQUE,
+    finder text
+);
+CREATE TABLE IF NOT EXISTS lotus_stats.address_finders (
+    finder text PRIMARY KEY,
+    blocks bigint NOT NULL CHECK (blocks > 0)
+);
+CREATE INDEX IF NOT EXISTS address_finder_rank ON lotus_stats.address_finders (blocks DESC, finder);
+CREATE TABLE IF NOT EXISTS lotus_stats.address_balances (
+    key text PRIMARY KEY,
+    atoms numeric NOT NULL CHECK (atoms >= 0),
+    mined_atoms numeric NOT NULL CHECK (mined_atoms BETWEEN 0 AND atoms)
+);
+CREATE INDEX IF NOT EXISTS address_balance_rank ON lotus_stats.address_balances (atoms DESC, key);
+-- What the last blocks changed, to undo them. mined_in is the reward of the
+-- block itself, which cannot be spent at first.
+CREATE TABLE IF NOT EXISTS lotus_stats.address_changes (
+    height bigint NOT NULL,
+    key text NOT NULL,
+    atoms bigint NOT NULL,
+    mined_atoms bigint NOT NULL,
+    mined_in bigint NOT NULL,
+    PRIMARY KEY (height, key)
+);
+CREATE INDEX IF NOT EXISTS address_change_reward ON lotus_stats.address_changes (height) WHERE mined_in > 0;
