@@ -3267,6 +3267,11 @@ export function createQuorumForeignChainClient({
   const maxSpread = Math.max(2, Math.ceil((BLOCKS_PER_DAY[chain] ?? 144) / 24));
   /** The highest number that two servers reach: a third one that stands still or lies changes nothing. */
   const ofTwo = (values) => [...values].map(Number).sort((a, b) => b - a)[Math.min(values.length, 2) - 1] ?? 0;
+  /** The time of the chain, the later one of two servers: that is worse for showing a secret. Of three, one alone cannot stop a swap. */
+  const clockOf = (answers) => {
+    const times = answers.map((r) => Number(r.value?.medianTimePast ?? 0)).filter((t) => t > 0);
+    return times.length > 2 ? ofTwo(times) : Math.max(0, ...times);
+  };
 
   async function askAll(fn) {
     const settled = await Promise.allSettled(clients.map((client) => fn(client)));
@@ -3308,8 +3313,7 @@ export function createQuorumForeignChainClient({
       return {
         height: required > 1 ? ofTwo(heights) : Math.max(...heights),
         ...(required > 1 ? {} : { agreedHeight: heights.sort((a, b) => b - a)[1] ?? null }), // what two servers confirm
-        // Worse clock for the user's reveal deadline is the LATER MTP across agreeing servers.
-        medianTimePast: mtps.length > 0 ? Math.max(...mtps) : 0,
+        medianTimePast: clockOf(ok),
         minMedianTimePast: mtps.length > 0 ? Math.min(...mtps) : 0,
       };
     }
@@ -3356,14 +3360,13 @@ export function createQuorumForeignChainClient({
 
       if (fundedFalse.length >= required) {
         const heights = fundedFalse.map((r) => Number(r.value?.tipHeight ?? 0));
-        const mtps = fundedFalse.map((r) => Number(r.value?.medianTimePast ?? 0));
         return {
           funded: false,
           utxo: null,
           utxos: [],
           isGood: false,
           tipHeight: ofTwo(heights),
-          medianTimePast: Math.max(...mtps),
+          medianTimePast: clockOf(ok),
         };
       }
 
@@ -3379,7 +3382,7 @@ export function createQuorumForeignChainClient({
           if (seenInServer.has(key)) continue;
           seenInServer.add(key);
           const group = byOutpoint.get(key) ?? [];
-          group.push({ utxo: u, tipHeight: r.value.tipHeight, medianTimePast: r.value.medianTimePast, isGood: u.isNamed || (Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout) });
+          group.push({ utxo: u, tipHeight: r.value.tipHeight, isGood: u.isNamed || (Boolean(r.value.isGood) && u.txid === r.value.utxo?.txid && u.vout === r.value.utxo?.vout) });
           byOutpoint.set(key, group);
         }
       }
@@ -3407,7 +3410,7 @@ export function createQuorumForeignChainClient({
         utxos: agreedGroups.map(coinOf),
         isGood: isGoodGroup(agreed),
         tipHeight: ofTwo(agreed.map((g) => g.tipHeight ?? 0)),
-        medianTimePast: Math.max(...agreed.map((g) => Number(g.medianTimePast ?? 0))),
+        medianTimePast: clockOf(ok),
       };
     }
 

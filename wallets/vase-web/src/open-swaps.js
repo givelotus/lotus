@@ -14,33 +14,41 @@ export function swapPair(swap) {
   return [...new Set(pair.filter(Boolean))].sort().join('|');
 }
 
-function formatUtc(unix) {
+export function formatUtc(unix) {
   return `${new Date(unix * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
 /** Until when Vase shows the secret of a swap, or null for a swap that only the site can finish. */
-const claimsUntil = (s) =>
+export const claimsUntil = (s) =>
   Number.isSafeInteger(s.theirRefundUnix) ? s.theirRefundUnix - UNCONFIRMED_SWAP_POLICY.secretRevealCutoffSeconds : null;
 
 /** The payment whose coins the lock spends is on no chain and in no mempool any more, and without it there is no lock. */
 const isLockCoinGone = (s, nowUnix) => Boolean(s.lockCoinGone?.isGone) && !(isV2Parcel(s) ? isClaiming(s, nowUnix) : isLegacyClaiming(s));
 
+/** The other side has the coins of the user and took its own back too: nothing is left to claim or to take back. */
+const isLost = (s) => Boolean(s.counterpartyRefundTxid && s.counterpartyClaimTxid && !s.moreLocks);
+
+/** The other side has the coins of the user, and this Vase does not know the lock with the coins for the user. */
+const isTaken = (s) =>
+  !isV2Parcel(s) && Boolean(s.publicPreimageHex) && !s.counterparty && !s.moreLocks && s.state !== 'claimed' && !s.claimTxid;
+
 /** No server ever had the lock of this swap, or lost it, and Vase does not send it any more: there is nothing of the user in it. */
 const neverLocked = (s, nowUnix) => isV2Parcel(s)
   ? (!s.ownLockSeenAtMs || isLockCoinGone(s, nowUnix)) && nowUnix >= (claimsUntil(s) ?? s.ownRefundUnix)
-  : isLockCoinGone(s, nowUnix);
+  : isLockCoinGone(s, nowUnix) || isLost(s);
 
 /** When the user of a swap from before the update can take their own coins back. */
 const legacyRefundUnix = (s) => (s.role === 'responder' ? s.responderRefundUnix : s.initiatorRefundUnix) ?? s.locktime ?? 0;
 
 /** The secret of a swap from before the update is out, and the other side did not take its coins back: Vase claims. */
 const isLegacyClaiming = (s) =>
-  !s.counterpartyRefundTxid && Boolean(s.state === 'counterparty_claimed' || s.pendingClaimTxid || s.claimMayBeOut || s.publicPreimageHex);
+  !s.counterpartyRefundTxid && !isTaken(s) && Boolean(s.state === 'counterparty_claimed' || s.pendingClaimTxid || s.claimMayBeOut || s.publicPreimageHex);
 
-const legacyNeedsVaseNow = (s, nowUnix) => isLegacyClaiming(s) || Boolean(s.pendingRefundTxid) || legacyRefundUnix(s) <= nowUnix;
+const legacyNeedsVaseNow = (s, nowUnix) => !isTaken(s) && (isLegacyClaiming(s) || Boolean(s.pendingRefundTxid) || legacyRefundUnix(s) <= nowUnix);
 
-/** Until when Vase takes the claim of a user who started a swap before the update, or null when the site never said it. */
+/** Until when the user can claim the other coins of a swap from before the update, or null when the site never said it. */
 function legacyClaimCloses(s) {
+  if (s.role === 'responder') return s.initiatorRefundUnix ?? null;
   try {
     return computeSwapDeadlines({
       initiatorChain: s.initiatorChain,
@@ -79,6 +87,13 @@ export function swapNeedsVaseNow(swaps, { now = Date.now } = {}) {
 const goneNotice = (count) =>
   `The payment that should pay for ${count === 1 ? 'your swap' : `${count} of your swaps`} has disappeared from the network, for example because its sender replaced it, or Vase itself raised the fee of an earlier swap. Nothing of yours is locked in ${
     count === 1 ? 'it' : 'them'}, and nothing happens unless that payment comes back.`;
+
+/** Vase cannot finish these by itself. */
+function takenNotice(taken, nowUnix) {
+  const closes = taken.map(legacyClaimCloses);
+  return `The other side has taken your coins in ${taken.length === 1 ? 'a swap' : `${taken.length} swaps`}, and this Vase does not know whether you got the other coins. Claim them on the site of the swap, ${
+    closes.every((t) => t > nowUnix) ? `before ${formatUtc(Math.min(...closes))}` : 'as soon as you can: the other side may be able to take them back already'}.`;
+}
 
 const paidNotice = (paid) =>
   `You have the coins of ${paid.length === 1 ? 'your swap' : `${paid.length} swaps`}. The other side has not taken yours yet, and until ${
@@ -137,12 +152,14 @@ export function openSwapNotice(swaps, { locked = false, lockMinutes = 0, now = D
   const open = swaps.filter((s) => isSwapOpen(s) && !neverLocked(s, nowUnix));
   const gone = open.filter((s) => isLockCoinGone(s, nowUnix));
   const paid = open.filter((s) => !gone.includes(s) && isPaid(s, nowUnix));
+  const taken = open.filter(isTaken);
   const parcels = open.filter((s) => isV2Parcel(s) && !gone.includes(s) && !paid.includes(s));
   return [
+    taken.length > 0 ? takenNotice(taken, nowUnix) : '',
     gone.length > 0 ? goneNotice(gone.length) : '',
     paid.length > 0 ? paidNotice(paid) : '',
     parcelNotice(parcels, { locked, lockMinutes, now, nowUnix, storage }),
-    legacyNotice(open.filter((s) => !isV2Parcel(s)), { locked, lockMinutes, nowUnix }),
+    legacyNotice(open.filter((s) => !isV2Parcel(s) && !isTaken(s)), { locked, lockMinutes, nowUnix }),
   ].filter(Boolean).join(' ');
 }
 

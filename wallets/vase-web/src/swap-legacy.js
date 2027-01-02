@@ -138,6 +138,9 @@ export const namedCoin = (txid, vout, amountAtoms) =>
 /** Only the user's key takes the user's lock back, so a spend that waits without the secret is their own refund. */
 const isOwnRefundWaiting = (spend) => !spend.confirmed && spend.spendTxRead !== false && !spend.preimageHex;
 
+/** The transaction in a block with which the other side took the user's lock, or null. */
+const claimInBlock = (spend) => (spend.confirmed && spend.preimageHex ? spend.spendTxid : null);
+
 /** The name of a fee ladder of a swap from before the update, the same for the site's request and for the open Vase. */
 export const legacyStepKey = (swapId, kind, lockKey = '') => `legacy:${swapId}:${kind}${lockKey && `:${lockKey}`}`;
 
@@ -168,6 +171,7 @@ export async function syncLegacySwaps({
   sender,
   resolveLotusDestination,
   onlyPair = null,
+  needsAnother = () => null,
   now = Date.now,
 }) {
   const legacyList = listLegacySwaps({ storage })
@@ -182,6 +186,13 @@ export async function syncLegacySwaps({
     const swapId = swap.swapId;
     const role = swap.role ?? 'initiator';
     const lockChain = swap.lockChain ?? swap.foreignChain;
+    const other = needsAnother(swap);
+    if (other) {
+      // Of a swap that was over before the update there is nothing to say: who opens that wallet sees it off.
+      const isOver = swap.state === 'claimed' || swap.state === 'refunded';
+      errors.push({ swapId, chain: lockChain, role, action: 'open', message: isOver ? '' : other.message });
+      continue;
+    }
     const hashLockHex = String(swap.hashLockHex ?? '').toLowerCase();
     const parsedLock = parseOutpoint(swap.lockId);
     let lockTxid = swap.lockTxid ?? parsedLock.txid ?? null;
@@ -197,6 +208,7 @@ export async function syncLegacySwaps({
     let ownLockSpentDeep = false;
     let isOwnSpendRead = false;
     let publicPreimageHex = swap.publicPreimageHex ?? null;
+    let counterpartyClaimTxid = swap.counterpartyClaimTxid ?? null;
     /** Keeps which coin is claimed: while the claim waits no list of unspent coins has it. */
     const keepOutpoint = (cpKey, cp, { txid, vout }) => {
       if (cp.txid === txid && cp.vout === vout) return;
@@ -251,6 +263,7 @@ export async function syncLegacySwaps({
               expectedHashLockHex: hashLockHex || null,
               expectedAmountAtoms: swap.amountAtoms,
             });
+            counterpartyClaimTxid = claimInBlock(spend);
             if (spend.spent) {
               if (spend.preimageHex) publicPreimageHex = spend.preimageHex;
               isOwnSpendRead = spend.spendTxRead !== false;
@@ -354,6 +367,7 @@ export async function syncLegacySwaps({
             expectedAmountSats: swap.amountAtoms,
             expectedHashLockHex: hashLockHex || null,
           });
+          counterpartyClaimTxid = claimInBlock(spend);
           if (spend.spent) {
             if (spend.preimageHex) publicPreimageHex = spend.preimageHex;
             isOwnSpendRead = spend.spendTxRead !== false;
@@ -449,14 +463,15 @@ export async function syncLegacySwaps({
       ? Infinity
       : showUntilMs({ refundUnix: cp.refundTimeUnix, medianTimePast: tip?.minMedianTimePast ?? tip?.medianTimePast, askedAtMs }));
 
+    if (counterpartyClaimTxid !== (swap.counterpartyClaimTxid ?? null)) persistLegacyPatch(swapId, { counterpartyClaimTxid }, storage);
+    if (publicPreimageHex && !swap.publicPreimageHex) {
+      persistLegacyPatch(
+        swapId,
+        { publicPreimageHex, ...(role === 'responder' && swap.state === 'responder_locked' ? { state: 'counterparty_claimed' } : {}) },
+        storage,
+      );
+    }
     if (counterparties.length > 0 && claimSecret) {
-      if (publicPreimageHex && !swap.publicPreimageHex) {
-        persistLegacyPatch(
-          swapId,
-          { publicPreimageHex, ...(role === 'responder' && swap.state === 'responder_locked' ? { state: 'counterparty_claimed' } : {}) },
-          storage,
-        );
-      }
       allCounterpartiesDeep = true;
       for (const { key: cpKey, cp } of counterparties) {
         const cpChain = cp.chain;
@@ -588,7 +603,9 @@ export async function syncLegacySwaps({
         }
       }
     } else {
-      allCounterpartiesDeep = true; // nobody showed the secret: there is nothing to claim
+      // Nobody showed the secret: there is nothing to claim. If somebody did, the other side has the coins of the user, and
+      // only the site knows the lock with the coins for the user (`isTaken` in open-swaps.js).
+      allCounterpartiesDeep = !publicPreimageHex || swap.state === 'claimed' || Boolean(swap.claimTxid);
     }
 
     if (ownLockSpentDeep && isOwnSpendRead && allCounterpartiesDeep) {

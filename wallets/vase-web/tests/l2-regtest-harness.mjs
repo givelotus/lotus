@@ -686,6 +686,22 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
   };
 }
 
+/** The same transaction with the other valid S in its first signature. It has another id, and a miner can take it. */
+export function withOtherSignature(tx) {
+  const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+  const byte = (n) => n.toString(16).padStart(2, '0');
+  const at = (from) => parseInt(tx.slice(from, from + 2), 16) * 2;
+  const script = 8 + 2 + 72, der = script + 4; // version, count and coin; the length of the script and of its first push
+  const r = tx.slice(der + 4, der + 8 + at(der + 6));
+  const sAt = der + 4 + r.length;
+  const pubkey = tx.slice(sAt + 4 + at(sAt + 2) + 2, script + 2 + at(script));
+  const other = (N - BigInt(`0x${tx.slice(sAt + 4, sAt + 4 + at(sAt + 2))}`)).toString(16).padStart(64, '0');
+  const numbers = `${r}022100${other}`; // the other S is always the high one
+  const push = `30${byte(numbers.length / 2)}${numbers}01`;
+  const unlock = `${byte(push.length / 2)}${push}${pubkey}`;
+  return `${tx.slice(0, script)}${byte(unlock.length / 2)}${unlock}${tx.slice(script + 2 + at(script))}`;
+}
+
 // Helper: extract 32-byte secret matching H from a mined/mempool Lotus or foreign claim tx
 export function extractSecretFromHex(rawHex, hashLockHex) {
   const bytes = hexToBytes(rawHex);

@@ -85,7 +85,7 @@ function showSwaps() {
         : `${prefix} waiting for ${first.chain} swap (${first.message}). Vase will try again automatically.`,
     );
   }
-  crossChainRefundError.value = [...notes].join(' ');
+  crossChainRefundError.value = [...notes].filter(Boolean).join(' ');
   const elsewhere = new Set(errors.filter((entry) => entry.action === 'open').map((entry) => entry.swapId));
   openSwaps.value = openSwapNotice(listAllSwaps().filter((swap) => !elsewhere.has(swap.swapId)), props);
 }

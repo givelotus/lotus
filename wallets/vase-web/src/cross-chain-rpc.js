@@ -59,7 +59,7 @@ import {
   isSwapOpen,
   listAllSwaps,
 } from './cross-chain-swap.js';
-import { swapPair } from './open-swaps.js';
+import { claimsUntil, formatUtc, swapPair } from './open-swaps.js';
 import { foreignEndpoints, resolveConfiguredForeignEndpoints } from './foreign-endpoints.js';
 import {
   FOREIGN_UTXO_CHAINS,
@@ -431,12 +431,22 @@ function normalizeCounterpartyTerms(raw) {
   };
 }
 
-function swapNeedsAnother(swap, seed, walletNetwork) {
+/** Until when whoever has the keys of this swap has to open Vase, and what happens after that. '' when no time counts. */
+function openBefore(swap, nowUnix) {
+  const isOut = !isV2Parcel(swap) || Boolean(swap.secretShownAtMs);
+  const end = isV2Parcel(swap) ? (swap.claimDeepAtMs ? null : isOut ? swap.theirRefundUnix : claimsUntil(swap)) : swap.role === 'responder' ? swap.initiatorRefundUnix : null;
+  if (!Number.isSafeInteger(end) || end <= nowUnix) return '';
+  return ` before ${formatUtc(end)}. After that ${isOut ? 'the other side can take back its coins' : 'you get your own coins back instead of the swap'}`;
+}
+
+/** What the user has to open for a swap that this page cannot finish: its keys are in another wallet, or its coins on another network. */
+function swapNeedsAnother(swap, seed, walletNetwork, nowUnix) {
+  const until = openBefore(swap, nowUnix);
   const lockChain = isV2Parcel(swap) ? swap.ownChain : (swap.lockChain ?? swap.foreignChain);
   if (swap.network && swap.network !== walletNetwork) {
     return {
       code: 'other_network',
-      message: `You have an open swap on the ${swap.network} network. Vase cannot finish it from here. Open that network and keep it open.`,
+      message: `You have an open swap on the ${swap.network} network. Vase cannot finish it from here. Open that network and keep it open${until}.`,
     };
   }
   const [chain, key] = isV2Parcel(swap)
@@ -454,7 +464,7 @@ function swapNeedsAnother(swap, seed, walletNetwork) {
     const where = swap.walletName ? `in your wallet "${swap.walletName}"` : 'in another wallet of yours';
     return {
       code: 'other_wallet',
-      message: `You have an open swap ${where}. Vase cannot finish it from here. Open that wallet and keep it open.`,
+      message: `You have an open swap ${where}. Vase cannot finish it from here. Open that wallet and keep it open${until}.`,
     };
   }
   return null;
@@ -864,7 +874,11 @@ async function signSaveAndOfferV2Claim({
     throw new WalletConnectError('invalid_request', 'Counterparty lock value is too small to cover the minimum network fee.');
   }
 
-  const saved = saveParcel(
+  // A secret that is public cannot wait for storage that is full: the chain shows the same again at the next look.
+  const save = gate.sendUntilMs === Infinity
+    ? (facts) => noteParcel(parcel.hashLockHex, facts, { storage }) ?? facts
+    : (facts) => saveParcel(facts, { storage, verifyReadBack: true });
+  const saved = save(
     {
       ...parcel,
       theirTerms: {
@@ -886,7 +900,6 @@ async function signSaveAndOfferV2Claim({
       lotusClaimFees: lotusFees,
       claimTxs,
     },
-    { storage, verifyReadBack: true },
   );
 
   let offered = null;
@@ -1035,15 +1048,8 @@ export async function syncOpenSwaps({
           tokenPrefix: utxoWithToken.tokenPrefix,
         });
       }
-      return saveParcel(
-        {
-          ...parcel,
-          actualLockTxid: newTxid,
-          actualLockVout: newVout,
-          refundTxs: newRefunds.txs,
-        },
-        { storage, verifyReadBack: true },
-      );
+      // Full storage holds no refund back either: the next look finds the new id again.
+      return noteParcel(parcel.hashLockHex, { actualLockTxid: newTxid, actualLockVout: newVout, refundTxs: newRefunds.txs }, { storage });
     },
     takeBackLock(parcel, { coins, waitingTxid, tipHeight }) {
       const { ownChain: chain } = parcel;
@@ -1086,8 +1092,9 @@ export async function syncOpenSwaps({
     return true;
   });
 
+  const needsAnother = (swap) => swapNeedsAnother(swap, seed, walletNetwork, Math.floor(now() / 1000));
   for (const rawParcel of parcels) {
-    const other = swapNeedsAnother(rawParcel, seed, walletNetwork);
+    const other = needsAnother(rawParcel);
     if (other) {
       errors.push({ swapId: rawParcel.swapId, chain: rawParcel.ownChain, action: 'open', message: other.message });
       continue;
@@ -1125,17 +1132,18 @@ export async function syncOpenSwaps({
       if (!tick.settled && parcel.theirTerms && !isOnItsWay && !tick.theirLockIsGone) {
         let secretToUse = tick.observedPreimageHex || loadActiveSecret({ seed, storage, hashLockHex: parcel.hashLockHex });
         let isSecretOut = tick.secretIsOut;
-        if (!secretToUse && (isSecretOut || !parcel.claimTxs?.length)) {
+        const findClaim = async () => {
           const claim = await findTheirLockClaim({ theirTerms: parcel.theirTerms, walletNetwork, getLotusChronik, makeForeignClient });
           if (claim) {
             secretToUse = claim.preimageHex;
             isSecretOut = true;
           }
-        }
-        if (isSecretOut && secretToUse) keepPublicSecret(parcel, secretToUse);
+          return Boolean(claim);
+        };
+        if (!secretToUse && (isSecretOut || !parcel.claimTxs?.length)) await findClaim();
 
         if (secretToUse || parcel.claimTxs?.length > 0) {
-          const gate = await evaluateInitiatorRevealGate({
+          const askGate = () => evaluateInitiatorRevealGate({
             parcel,
             theirTerms: parcel.theirTerms,
             seed,
@@ -1146,6 +1154,11 @@ export async function syncOpenSwaps({
             ignoreGateBecauseSecretPublic: isSecretOut,
             now,
           });
+          let gate = await askGate();
+          // No lock to claim can mean that a claim of the user has it already, from a browser profile that this one is an
+          // older copy of. Then the secret is public, and only this Vase is left to raise the fee.
+          if (!gate.ok && !isSecretOut && await findClaim()) gate = await askGate();
+          if (isSecretOut && secretToUse) keepPublicSecret(parcel, secretToUse);
           const isSigned = parcel.claimTxs?.some((tx) => tx.lockTxid === gate.utxo?.txid);
           if (gate.ok && (secretToUse || isSigned)) {
             const wallet = parcel.theirTerms.chain === 'lotus' ? await loadWallet().catch(() => null) : null;
@@ -1196,6 +1209,7 @@ export async function syncOpenSwaps({
     sender,
     resolveLotusDestination: resolveWalletLotusDestination,
     onlyPair,
+    needsAnother,
     now,
   });
   refunded.push(...legacyRes.refunded);

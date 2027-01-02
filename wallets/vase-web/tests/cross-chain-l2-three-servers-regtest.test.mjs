@@ -1,7 +1,8 @@
 // eCash has three public servers, and Vase acts on what two of them say. Here one of the three is a real node of its own
-// that stands still, while the two others, before another real bitcoin-abc, go on.
+// that stands still, while the two others, before another real bitcoin-abc, go on, or it tells a wrong time.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { CoreProto } from '@givelotus/chronik-client';
 import { extractSecretFromHex, memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
 
 const w = await startSwapWorld({ chains: ['ecash'] });
@@ -86,4 +87,26 @@ check('L2 A3a: an eCash lock whose only coin is gone is not called an open swap 
   const { errors } = await w.check(storage);
   assert.deepEqual(errors, [], 'nothing of the user is locked, but Vase reports an error at every check');
   assert.equal(notice(storage), '');
+});
+
+check('L2 A3a: one eCash server with a wrong clock does not stop the claim that two others allow', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage, theirChain: 'ecash', theirAmount: '20000000' });
+  await w.malloryLocks(swap);
+  await x.feed();
+  const isBlock = (url) => String(url).startsWith(w.endpoints.ecash.regtest[2]) && /\/block\/\d+$/.test(String(url));
+  let lies = 0;
+  const fetchImpl = async (url, init) => {
+    const res = await fetch(url, init);
+    if (!isBlock(url)) return res;
+    const block = CoreProto.Block.decode(new Uint8Array(await res.arrayBuffer()));
+    block.blockInfo.timestamp = BigInt(w.clock + 5 * 86400);
+    lies += 1;
+    return new Response(CoreProto.Block.encode(block).finish(), { status: 200 });
+  };
+  const { claimed } = await w.check(storage, { fetchImpl });
+  assert.ok(lies > 0, 'the server was asked for the time');
+  assert.equal(claimed.length, 1, 'two of three servers agree, and the claim is not sent');
+  await x.mine(1);
+  assert.equal(await mined(claimed[0].txid), 1);
 });

@@ -3,7 +3,7 @@
 // and bitcoind. A theft is only one when both sides are in blocks: `noTheft` mines it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
+import { memoryStorage, startSwapWorld, withOtherSignature } from './l2-regtest-harness.mjs';
 
 const w = await startSwapWorld({ chains: ['bitcoin'], loadExtra: [['pace', '/src/server-pace.js']] });
 const f = w.foreign.bitcoin;
@@ -202,20 +202,7 @@ check('L2 A3a: the site takes the coins back also when a reorg gave the lock its
   const storage = memoryStorage();
   const swap = await w.lockBitcoin(storage, '150000');
   const saved = () => w.M.S.getSwapRecord(swap.hash, { storage });
-  // The same lock with the other valid S in its first signature has another id, and a miner can take it.
-  const N = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
-  const byte = (n) => n.toString(16).padStart(2, '0');
-  const tx = saved().lockTxHex;
-  const at = (from) => parseInt(tx.slice(from, from + 2), 16) * 2;
-  const script = 8 + 2 + 72, der = script + 4; // version, count and coin; the length of the script and of its first push
-  const r = tx.slice(der + 4, der + 8 + at(der + 6));
-  const sAt = der + 4 + r.length;
-  const pubkey = tx.slice(sAt + 4 + at(sAt + 2) + 2, script + 2 + at(script));
-  const other = (N - BigInt(`0x${tx.slice(sAt + 4, sAt + 4 + at(sAt + 2))}`)).toString(16).padStart(64, '0');
-  const numbers = `${r}022100${other}`; // the other S is always the high one
-  const push = `30${byte(numbers.length / 2)}${numbers}01`;
-  const unlock = `${byte(push.length / 2)}${push}${pubkey}`;
-  const changed = `${tx.slice(0, script)}${byte(unlock.length / 2)}${unlock}${tx.slice(script + 2 + at(script))}`;
+  const changed = withOtherSignature(saved().lockTxHex);
   assert.notEqual(changed, saved().lockTxHex);
   const height = await f.node.rpc('getblockcount');
   await f.node.rpc('generateblock', [f.miner, [changed]], f.wallet);
