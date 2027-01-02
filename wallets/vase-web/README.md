@@ -59,7 +59,7 @@ The wallet imports [the shared regtest profile](../../sdk/fixtures/vase-v2-regte
 | Origin and frame | The isolated script checks the browser’s event origin, top frame and transient activation. The extension background checks Chromium's sender origin, URL and frame ID. Only `http://127.0.0.1:4180/merchant.html` can obtain a grant. |
 | Handshake | Accepts one requested CAIP-2 chain. Returns `handshake-ack` with the single chain, chain ID, fixture profile and supported method. |
 | Method | `wallet_fulfillIntent` with an explicit string ID, CAIP-2 chain, `broadcast: false`, and the fixture intent below. |
-| Consent | One pending request per tab, one decision on the extension approval surface and a 90-second lifetime. Decline, closing the window, navigating away or expiry ends the request. |
+| Consent | One pending request per tab, one decision on the extension approval surface and a 90-second lifetime. Decline, closing the window, navigating away or expiry ends the request. Once the approval page starts to send (`{ sending: id }` to the background), neither expiry nor a closed window is answered as a refusal: the site gets the transaction, or `disconnected` with "may already be sent" (`tests/intent-fulfillment.test.js`). |
 | Scope | The only response capability is a simulated receipt. Session requests, message signing, transaction intents, PSBTs and other chains are unsupported. |
 
 The subset follows the candidate [Browser Connect transport](../../docs/lotus/browser-connect.md), with a fixture-specific intent. The merchant sends:

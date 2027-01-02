@@ -344,16 +344,21 @@ export function startExtensionApprovalSession({
     try {
       const options = getOptions();
       let interactiveRequired = false;
-      const fulfillOptions =
-        silentOnly && options.fulfillIntent
-          ? {
-              ...options.fulfillIntent,
-              approve: async () => {
-                interactiveRequired = true;
-                return { approved: false };
-              },
-            }
-          : options.fulfillIntent;
+      // The background must not answer "declined" or "expired" once the money may be on its way.
+      // It has no `id`: that is for the one answer.
+      const onSending = () => {
+        if (!closed) runtimePort.postMessage(serializeRuntimePayload({ sending: item.id }));
+      };
+      const fulfillOptions = options.fulfillIntent && {
+        ...options.fulfillIntent,
+        onSending,
+        ...(silentOnly && {
+          approve: async () => {
+            interactiveRequired = true;
+            return { approved: false };
+          },
+        }),
+      };
       const response =
         isCouponDropRpcMethod(item.request?.method)
           ? await handleCouponDropRpcRequest(
@@ -416,6 +421,11 @@ export function startExtensionApprovalSession({
                         walletName: 'Vase',
                         assertLive: options.assertLive,
                         ...options.crossChain,
+                        approve: async (...asked) => {
+                          const decision = await options.crossChain.approve?.(...asked);
+                          if (decision?.approved === true) onSending();
+                          return decision;
+                        },
                         getWallet: options.crossChain.getWallet ?? options.fulfillIntent?.getWallet,
                       },
                     )

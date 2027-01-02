@@ -8,7 +8,7 @@ import {
   LOTUS_TESTNET_CAIP2,
   formatLotusTokenCaip19,
 } from '@givelotus/browser-connect';
-import { validateBrowserConnectRequest } from '../extension/background.js';
+import { createBackgroundController, validateBrowserConnectRequest } from '../extension/background.js';
 import { buildShareablePaymentRequestUrl } from '../src/pay-request.js';
 
 const hexToUint8 = (hex) => Uint8Array.from(Buffer.from(hex, 'hex'));
@@ -25,7 +25,7 @@ async function withViteModules(fn) {
     const intentMod = await server.ssrLoadModule('/src/intent-fulfillment.js');
     const sdkMod = await server.ssrLoadModule('@givelotus/nakamoto/lotus');
     const compilerGenericMod = await server.ssrLoadModule('@givelotus/compiler/generic');
-    await fn({ walletMod, networkMod, intentMod, sdkMod, compilerGenericMod });
+    await fn({ server, walletMod, networkMod, intentMod, sdkMod, compilerGenericMod });
   } finally {
     await server.close();
   }
@@ -1019,4 +1019,228 @@ contract ChessStub<owner: PublicKey, stake: Amount> {
     assert.equal(highFeeResp.error?.code, 'invalid_request');
     assert.match(highFeeResp.error?.message ?? '', /maxFeeAtoms/);
   });
+});
+
+/** Two ends of an extension port. Like Chrome, it delivers what was posted before it closed. */
+function makePortPair(name, sender) {
+  const end = () => ({ name, sender, message: [], disconnect: [], open: true });
+  const [background, page] = [end(), end()];
+  const port = (own, other) => ({
+    name,
+    sender: own.sender,
+    onMessage: { addListener: (fn) => own.message.push(fn) },
+    onDisconnect: { addListener: (fn) => own.disconnect.push(fn) },
+    postMessage(message) {
+      if (!own.open) throw new Error('Attempting to use a disconnected port object');
+      setImmediate(() => other.message.forEach((fn) => fn(message)));
+    },
+    disconnect() {
+      if (!own.open) return;
+      own.open = false;
+      other.open = false;
+      setImmediate(() => other.disconnect.forEach((fn) => fn()));
+    },
+  });
+  return [port(background, page), port(page, background)];
+}
+
+/**
+ * The background and the approval window of the extension, joined as in a browser, with one request of
+ * a site. `during` runs while the approval page asks or sends. Returns what the site is answered.
+ */
+async function askExtension({ startExtensionApprovalSession }, { request, options, during, lifetimeMs = 10_000 }) {
+  const ID = 'vase-sending-test';
+  const connected = [];
+  const windowRemoved = [];
+  const storageArea = { get: async () => ({}), set: async () => {}, remove: async () => {} };
+  const event = { addListener: () => {} };
+  const controller = createBackgroundController(
+    {
+      runtime: { id: ID, getURL: (path) => `chrome-extension://${ID}/${path}`, onConnect: { addListener: (fn) => connected.push(fn) } },
+      storage: { session: storageArea, local: storageArea },
+      alarms: { create: () => {}, onAlarm: event },
+      windows: {
+        create: async () => ({ id: 7 }),
+        update: async () => {},
+        remove: async () => {},
+        onRemoved: { addListener: (fn) => windowRemoved.push(fn) },
+      },
+      tabs: { onRemoved: event, onUpdated: event, onReplaced: event },
+    },
+    { lifetimeMs },
+  );
+  await controller.restored;
+
+  const connect = (name, sender) => {
+    const [background, page] = makePortPair(name, { id: ID, frameId: 0, ...sender });
+    connected.forEach((fn) => fn(background));
+    return page;
+  };
+  const site = connect('vase-browser-connect', {
+    origin: 'https://padma.lotus.net',
+    documentLifecycle: 'active',
+    tab: { id: 3 },
+  });
+  const answer = new Promise((resolve) => {
+    site.onMessage.addListener((message) => message.id === request.id && resolve(message));
+  });
+  site.postMessage({
+    type: 'handshake-init',
+    protocol: BROWSER_CONNECT_PROTOCOL,
+    origin: 'https://padma.lotus.net',
+    isTopFrame: true,
+  });
+  site.postMessage({ type: 'request', request });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+
+  let page;
+  const approval = startExtensionApprovalSession({
+    api: {
+      runtime: {
+        connect: ({ name }) => (page = connect(name, { tab: { id: 99, windowId: 7 } })),
+      },
+    },
+    getOptions: () => options,
+  });
+  await during({
+    // The user closes the window of Vase: its page stops, then the browser reports it.
+    closeWindow: async () => {
+      page.disconnect();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      windowRemoved.forEach((fn) => fn(7));
+    },
+  });
+  const got = await Promise.race([
+    answer,
+    new Promise((resolve) => setTimeout(() => resolve({ error: { code: 'no answer' } }), 2_000)),
+  ]);
+  approval.close();
+  site.disconnect();
+  return got;
+}
+
+// On regtest the user approved an offer or a bid and closed the window of Vase, or Vase locked. The
+// transaction was mined, the site said "declined", "expired" or "locked, try again", the user tried
+// again and had 16 XPI locked instead of 8.
+test('a request that may be sent is never answered as declined, expired or locked', async () => {
+  await withViteModules(async ({ server, walletMod, networkMod, intentMod }) => {
+    const session = await server.ssrLoadModule('/src/connect-session.js');
+    const { LotusBroadcastRefused } = await server.ssrLoadModule('/src/lotus-wallet/chronik.ts');
+    const paid = async ({ broadcast = true, approved = true, send, assertLive, during, lifetimeMs } = {}) => {
+      const ctx = await createFundedTestWallet({ walletMod, networkMod }, { nativeCoins: [5_000_000n] });
+      let announce;
+      const sending = new Promise((resolve) => (announce = resolve));
+      ctx.indexer.broadcast = async (rawHex) => {
+        ctx.indexer.broadcasted.push(rawHex);
+        announce();
+        await send?.();
+      };
+      const request = {
+        protocol: BROWSER_CONNECT_PROTOCOL,
+        id: 'offer-1',
+        method: 'wallet_fulfillIntent',
+        caip2: LOTUS_REGTEST_CAIP2,
+        broadcast,
+        intent: { kind: 'payment', recipient: ctx.recipientAddress, amountAtoms: '100000' },
+      };
+      const fulfillIntent = {
+        expectedCaip2: LOTUS_REGTEST_CAIP2,
+        getWallet: async () => ctx.wallet,
+        approve: async () => (approved ? { approved: true } : new Promise(() => {})),
+      };
+      const live = () => assertLive?.(ctx.indexer.broadcasted.length);
+      const got = during
+        ? await askExtension(session, {
+            request,
+            lifetimeMs,
+            options: { keys: { isUnlocked: async () => true }, assertLive: live, fulfillIntent },
+            during: (user) => during({ ...user, sending }),
+          })
+        : await intentMod.handleFulfillIntentRequest(
+            request,
+            { verifiedOrigin: 'https://padma.lotus.net' },
+            { ...fulfillIntent, assertLive: live },
+          );
+      return { got, sent: ctx.indexer.broadcasted.length };
+    };
+    const say = (got) => JSON.stringify(got.error ?? got.result);
+    const never = () => new Promise(() => {});
+    const lockedAfter = (count) => (sent) => {
+      if (sent >= count) throw new Error('wallet_locked');
+    };
+
+    const closed = await paid({ send: never, during: async ({ sending, closeWindow }) => { await sending; await closeWindow(); } });
+    assert.equal(closed.sent, 1);
+    assert.equal(closed.got.error?.code, 'disconnected', `A4 A5 FAIL: window closed while it sends, the site is told ${say(closed.got)}`);
+    assert.match(closed.got.error.message, /may already be sent/);
+
+    const slow = await paid({
+      lifetimeMs: 300,
+      send: () => new Promise((resolve) => setTimeout(resolve, 700)),
+      during: ({ sending }) => sending,
+    });
+    assert.match(slow.got.result?.txid ?? '', /^[0-9a-f]{64}$/, `A4 A5 FAIL: time ran out while it sends, the site is told ${say(slow.got)}`);
+
+    for (const during of [undefined, ({ sending }) => sending]) {
+      const locked = await paid({ assertLive: lockedAfter(1), during });
+      assert.equal(locked.sent, 1);
+      assert.match(locked.got.result?.txid ?? '', /^[0-9a-f]{64}$/, `A4 A5 FAIL: Vase locks after it sent, the site is told ${say(locked.got)}`);
+    }
+
+    const offline = await paid({ send: async () => { throw new Error('socket hang up'); } });
+    assert.equal(offline.got.error?.code, 'disconnected', `A4 A5 FAIL: the node did not answer, the site is told ${say(offline.got)}`);
+    assert.match(offline.got.error.message, /may already be sent/);
+
+    // What was not sent is still refused in plain words.
+    const unapproved = await paid({ approved: false, during: ({ closeWindow }) => closeWindow() });
+    assert.deepEqual([unapproved.sent, unapproved.got.error.code], [0, 'user_rejected']);
+    const late = await paid({ approved: false, lifetimeMs: 300, during: async () => {} });
+    assert.deepEqual([late.sent, late.got.error.code], [0, 'expired']);
+    const refused = await paid({ send: async () => { throw new LotusBroadcastRefused('bad-txns'); } });
+    assert.match(refused.got.error.message, /refused/);
+    let checks = 0;
+    const signedOnly = await paid({
+      broadcast: false,
+      assertLive: () => { if ((checks += 1) > 2) throw new Error('wallet_locked'); },
+    });
+    assert.equal(signedOnly.sent, 0);
+    assert.ok('error' in signedOnly.got, 'a locked wallet hands out no signed transaction');
+  });
+});
+
+test('a swap step that may be sent is not answered as declined when the window closes', async () => {
+  const server = await startVite();
+  try {
+    const session = await server.ssrLoadModule('/src/connect-session.js');
+    for (const approved of [true, false]) {
+      let reached;
+      const working = new Promise((resolve) => (reached = resolve));
+      const got = await askExtension(session, {
+        request: {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: 'swap-1',
+          method: 'lotus_adaptorPreSign',
+          caip2: LOTUS_REGTEST_CAIP2,
+          params: { swapId: 'swap-1', chain: 'bitcoin', amountAtoms: '1000' },
+        },
+        options: {
+          keys: { isUnlocked: async () => true },
+          crossChain: {
+            network: 'regtest',
+            endpoints: {},
+            getSeed: () => new Uint8Array(32).fill(5),
+            approve: async () => (approved ? { approved } : (reached(), new Promise(() => {}))),
+            adaptorHandler: () => (reached(), new Promise(() => {})),
+          },
+        },
+        during: async ({ closeWindow }) => {
+          await working;
+          await closeWindow();
+        },
+      });
+      assert.equal(got.error.code, approved ? 'disconnected' : 'user_rejected', `SWAP FAIL: the site is told ${JSON.stringify(got.error)}`);
+    }
+  } finally {
+    await server.close();
+  }
 });

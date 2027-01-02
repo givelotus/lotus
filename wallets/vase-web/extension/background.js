@@ -644,11 +644,27 @@ export function createBackgroundController(api, options = {}) {
     }
   }
 
+  // Set once the approval page starts to send. From then on only that page knows how the request
+  // ended: "declined" or "expired" would make the user pay a second time.
+  const mayBeSent = {
+    code: 'disconnected',
+    message: 'Vase closed before it could answer. The transaction may already be sent. Look for it before you try again.',
+  };
+
   function declineAllPending() {
     for (const item of [...pendingById.values()]) {
-      finishSession(item.session, declinedError(item.request, 'Vase'));
+      finishSession(item.session, item.session.sending ? mayBeSent : declinedError(item.request, 'Vase'));
     }
   }
+
+  /** The page that was sending `mode` requests is gone. Asking again could pay twice. */
+  function endSending(mode) {
+    for (const item of [...pendingById.values()]) {
+      if (item.mode === mode && item.session.sending) finishSession(item.session, mayBeSent);
+    }
+  }
+
+  const isExpired = ({ session, createdAt }) => !session.sending && now() - createdAt >= lifetimeMs;
 
   const approvalWindow = createApprovalWindow({
     api,
@@ -665,9 +681,8 @@ export function createBackgroundController(api, options = {}) {
   });
 
   function sweepExpired() {
-    const current = now();
     for (const item of [...pendingById.values()]) {
-      if (current - item.createdAt >= lifetimeMs) {
+      if (isExpired(item)) {
         finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
       }
     }
@@ -991,7 +1006,9 @@ export function createBackgroundController(api, options = {}) {
         disconnected: false,
       };
       session.timer = setTimeout(
-        () => finishSession(session, { code: 'expired', message: VASE_MESSAGES.expired }),
+        () => {
+          if (!session.sending) finishSession(session, { code: 'expired', message: VASE_MESSAGES.expired });
+        },
         lifetimeMs,
       );
       activeByTab.set(session.tabId, session);
@@ -1134,10 +1151,14 @@ export function createBackgroundController(api, options = {}) {
 
       const handleDecision = (rawDecision) => {
         const decision = deserializeRuntimePayload(rawDecision);
-        const item = pendingById.get(decision?.id);
+        const item = pendingById.get(decision?.sending ?? decision?.id);
         if (!item || item.session.finished) return;
-        if (now() - item.createdAt >= lifetimeMs) {
+        if (isExpired(item)) {
           finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
+          return;
+        }
+        if (decision.sending) {
+          item.session.sending = true;
           return;
         }
         if (decision.approved !== true) {
@@ -1153,7 +1174,9 @@ export function createBackgroundController(api, options = {}) {
       handler = {
         onMessage: handleDecision,
         onDisconnect: () => {
-          if (approvalPort === port) approvalPort = null;
+          if (approvalPort !== port) return;
+          approvalPort = null;
+          endSending('interactive');
         },
       };
 
@@ -1214,13 +1237,18 @@ export function createBackgroundController(api, options = {}) {
 
       const handleDecision = async (rawDecision) => {
         const decision = deserializeRuntimePayload(rawDecision);
-        const item = pendingById.get(decision?.id);
+        const item = pendingById.get(decision?.sending ?? decision?.id);
         if (!item || item.session.finished || item.mode !== 'silent' || item.finalizing) return;
-        if (now() - item.createdAt >= lifetimeMs) {
+        if (isExpired(item)) {
           finishSession(item.session, { code: 'expired', message: VASE_MESSAGES.expired });
           return;
         }
+        if (decision.sending) {
+          item.session.sending = true;
+          return;
+        }
         if (decision.requiresInteractive === true) {
+          item.session.sending = false;
           void fallbackToInteractive(item);
           return;
         }
@@ -1245,6 +1273,7 @@ export function createBackgroundController(api, options = {}) {
         },
         onDisconnect: () => {
           if (silentPort === port) silentPort = null;
+          endSending('silent');
           // Fail closed: any silent item still pending when offscreen closes falls back to interactive popup.
           for (const item of [...pendingById.values()]) {
             if (item.mode === 'silent' && !item.session.finished && !item.finalizing) {

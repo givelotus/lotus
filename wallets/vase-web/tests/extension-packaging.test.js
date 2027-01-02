@@ -1139,6 +1139,40 @@ contract Chess {
     assert.equal(h.stats().windowsCreated, 1, 'Interactive popup must open immediately on fallback');
   }
 
+  // 5b. The silent page is gone: a request it was sending is not put to the user again, which could
+  // pay twice. One it had not begun to send still is.
+  for (const sending of [true, false]) {
+    const h = makeHarness({ hasOffscreen: true });
+    await h.controller.restored;
+    const pagePort = makePort('vase-browser-connect', {
+      id: 'vase-silent-test',
+      origin: GAME_ORIGIN,
+      frameId: 0,
+      documentLifecycle: 'active',
+      tab: { id: 16 },
+    });
+    h.connect(pagePort);
+    pagePort.emitMessage({ type: 'handshake-init', protocol: PROTOCOL, origin: GAME_ORIGIN, isTopFrame: true });
+    await new Promise((r) => setTimeout(r, 10));
+    pagePort.emitMessage({ type: 'request', request: makeContractCallRequest('silent-gone', { method: 'move' }) });
+    await new Promise((r) => setTimeout(r, 15));
+    const silentPort = makePort('vase-silent', {
+      id: 'vase-silent-test',
+      url: `chrome-extension://vase-silent-test/${SILENT_OFFSCREEN_PATH}`,
+    });
+    h.connect(silentPort);
+    await new Promise((r) => setTimeout(r, 10));
+    if (sending) silentPort.emitMessage({ sending: 'silent-gone' });
+    silentPort.disconnect();
+    await new Promise((r) => setTimeout(r, 15));
+    const answer = pagePort.sent.find((m) => m.id === 'silent-gone');
+    assert.deepEqual(
+      [answer?.error?.code, h.stats().windowsCreated],
+      sending ? ['disconnected', 0] : [undefined, 1],
+      `A4 A5 FAIL: a silent page that ${sending ? 'was sending' : 'had sent nothing'} is gone`,
+    );
+  }
+
   // 6. Firefox/Safari (no chrome.offscreen) falls back cleanly to interactive popup
   {
     const h = makeHarness({ hasOffscreen: false });

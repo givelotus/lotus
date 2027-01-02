@@ -38,6 +38,12 @@ function extractRequestId(request) {
 
 function toProtocolError(error) {
   if (error instanceof WalletConnectError) return error;
+  if (error?.name === 'NativeTransactionSubmissionError') {
+    return new WalletConnectError(
+      'disconnected',
+      'The network did not answer. The transaction may already be sent. Look for it before you try again.',
+    );
+  }
   const message =
     error instanceof Error && error.message.trim()
       ? error.message.trim()
@@ -66,6 +72,7 @@ export async function handleFulfillIntentRequest(
     allowanceStore = defaultSessionAllowanceStore,
     couponStore = defaultCouponDropStore,
     assertLive,
+    onSending,
     now = () => Date.now(),
   } = {},
 ) {
@@ -504,6 +511,8 @@ export async function handleFulfillIntentRequest(
     }
 
     await assertLive?.();
+    // From here on the transaction may reach the network, whatever happens to this window.
+    if (validated.broadcast !== false) onSending?.();
     let tx;
     try {
       if (intent.kind === 'payment') {
@@ -542,20 +551,25 @@ export async function handleFulfillIntentRequest(
       throw execError;
     }
 
-    await assertLive?.();
     let grantedSessionAllowance;
-    if (effectiveCompoundAllowance && allowanceStore && (allowanceOrigin || isUnverifiedRelayed)) {
-      await allowanceStore.ready?.();
-      grantedSessionAllowance = allowanceStore.grantAllowance(
-        allowanceOrigin,
-        effectiveCompoundAllowance,
-        now(),
-        {
-          ...(validAttestation ? { attestation: validAttestation } : {}),
-          ...(dappPub ? { dappPub } : {}),
-        },
-      );
-      await allowanceStore.flush?.();
+    try {
+      await assertLive?.();
+      if (effectiveCompoundAllowance && allowanceStore && (allowanceOrigin || isUnverifiedRelayed)) {
+        await allowanceStore.ready?.();
+        grantedSessionAllowance = allowanceStore.grantAllowance(
+          allowanceOrigin,
+          effectiveCompoundAllowance,
+          now(),
+          {
+            ...(validAttestation ? { attestation: validAttestation } : {}),
+            ...(dappPub ? { dappPub } : {}),
+          },
+        );
+        await allowanceStore.flush?.();
+      }
+    } catch (error) {
+      // The money is sent. "Vase is locked, try again" would make the user pay a second time.
+      if (tx.broadcast === false) throw error;
     }
 
     const isLotusCaip2 = validated.caip2.startsWith('bip122:');
