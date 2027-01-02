@@ -12,8 +12,8 @@ const hosted = process.env.VITE_VASE_HOSTED_TESTNET === '1';
 if (hosted || testnetReview) {
   selectVaseTestnetProfile(profileId, hosted);
 }
-manifest.name = hostedPaymentBuildMarker(process.env) ? 'Vase · Testnet wallet' : hosted ? 'Vase · Testnet status' : testnetReview ? 'Vase · Private testnet status' : 'Vase · Local regtest';
-manifest.short_name = testnetReview ? 'Vase testnet' : 'Vase regtest';
+manifest.name = hostedPaymentBuildMarker(process.env) ? 'Vase · Lotus wallet' : hosted ? 'Vase · Testnet status' : testnetReview ? 'Vase · Private testnet status' : 'Vase · Local regtest';
+manifest.short_name = hostedPaymentBuildMarker(process.env) ? 'Vase' : testnetReview ? 'Vase testnet' : 'Vase regtest';
 await writeFile(`${output}/wallet.webmanifest`, JSON.stringify(manifest, null, 2));
 for (const icon of manifest.icons) await copyFile('public/' + icon.src, output + '/' + icon.src);
 await writeShell(output, 'index.html', './', { statusUpdates: testnetReview, aliases: ['live.html'] });
