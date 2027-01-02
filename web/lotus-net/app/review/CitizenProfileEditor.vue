@@ -603,6 +603,7 @@ onMounted(loadProfile)
   font: inherit;
   font-size: 0.82rem;
   font-weight: 700;
+  cursor: pointer;
 }
 .cpe-link-actions {
   display: flex;
@@ -613,8 +614,6 @@ onMounted(loadProfile)
 .cpe-preset {
   border-style: dashed;
   color: #5a376c;
-}
-  cursor: pointer;
 }
 .cpe-actions {
   display: flex;
