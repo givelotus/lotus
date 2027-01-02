@@ -72,28 +72,51 @@ build_ios() {
 }
 
 build_android() {
-  if [[ -z "${ANDROID_NDK_HOME:-}" ]]; then
-    echo "ANDROID_NDK_HOME is not set; skipping Android build." >&2
+  local ndk_home="${ANDROID_NDK_HOME:-}"
+  if [[ -z "$ndk_home" ]]; then
+    local sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+    if [[ -n "$sdk_root" && -d "$sdk_root/ndk" ]]; then
+      ndk_home="$(find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -V | tail -n 1 || true)"
+    fi
+  fi
+  if [[ -z "$ndk_home" || ! -d "$ndk_home" ]]; then
+    echo "ANDROID_NDK_HOME is not set (and no NDK found under ANDROID_HOME/ndk); skipping Android build." >&2
     exit 1
   fi
   local host_tag="darwin-x86_64"
   [[ "$(uname -s)" == "Linux" ]] && host_tag="linux-x86_64"
-  local toolchain="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$host_tag/bin"
+  local toolchain="$ndk_home/toolchains/llvm/prebuilt/$host_tag/bin"
   local api="${ANDROID_API_LEVEL:-24}"
 
-  declare -A abi_arch=( ["arm64-v8a"]="arm64" ["armeabi-v7a"]="arm" ["x86_64"]="amd64" )
-  declare -A abi_cc=(
-    ["arm64-v8a"]="$toolchain/aarch64-linux-android${api}-clang"
-    ["armeabi-v7a"]="$toolchain/armv7a-linux-androideabi${api}-clang"
-    ["x86_64"]="$toolchain/x86_64-linux-android${api}-clang"
-  )
-
+  local abi goarch cc extra_env
   for abi in arm64-v8a armeabi-v7a x86_64; do
+    extra_env=""
+    case "$abi" in
+      arm64-v8a)
+        goarch="arm64"
+        cc="$toolchain/aarch64-linux-android${api}-clang"
+        ;;
+      armeabi-v7a)
+        goarch="arm"
+        cc="$toolchain/armv7a-linux-androideabi${api}-clang"
+        extra_env="GOARM=7"
+        ;;
+      x86_64)
+        goarch="amd64"
+        cc="$toolchain/x86_64-linux-android${api}-clang"
+        ;;
+    esac
+    if [[ ! -x "$cc" ]]; then
+      echo "Missing Android NDK compiler for $abi: $cc" >&2
+      exit 1
+    fi
     mkdir -p "$OUT_DIR/android/$abi"
     echo "Building Android $abi liblotus_opaque.so..."
     (cd "$SCRIPT_DIR" && \
-      CGO_ENABLED=1 GOOS=android GOARCH="${abi_arch[$abi]}" CC="${abi_cc[$abi]}" \
-      go build -buildmode=c-shared -o "$OUT_DIR/android/$abi/liblotus_opaque.so" .)
+      env CGO_ENABLED=1 GOOS=android GOARCH="$goarch" ${extra_env:+"$extra_env"} CC="$cc" \
+      go build -buildmode=c-shared \
+        -ldflags="-extldflags=-Wl,-z,max-page-size=16384" \
+        -o "$OUT_DIR/android/$abi/liblotus_opaque.so" .)
   done
 }
 
