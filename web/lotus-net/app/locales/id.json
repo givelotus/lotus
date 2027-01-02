@@ -4259,7 +4259,13 @@
     "close": "Tutup",
     "more": "Lainnya",
     "moreTitle": "Bagian lainnya",
-    "sponsorPlaceholder": "Jumlah bulanan"
+    "sponsorPlaceholder": "Jumlah bulanan",
+    "membershipTabs": {
+      "label": "Bagian keanggotaan",
+      "card": "Kartu & profil",
+      "support": "Dukungan & Patreon",
+      "editions": "Edisi kartu"
+    }
   },
   "genesisPage": {
     "entryLink": "Bantu mulai Lotus",

@@ -4259,7 +4259,13 @@
     "close": "बंद करें",
     "more": "और",
     "moreTitle": "अन्य अनुभाग",
-    "sponsorPlaceholder": "मासिक राशि"
+    "sponsorPlaceholder": "मासिक राशि",
+    "membershipTabs": {
+      "label": "सदस्यता अनुभाग",
+      "card": "कार्ड और प्रोफ़ाइल",
+      "support": "समर्थन और Patreon",
+      "editions": "कार्ड संस्करण"
+    }
   },
   "genesisPage": {
     "entryLink": "Lotus शुरू करने में मदद करें",

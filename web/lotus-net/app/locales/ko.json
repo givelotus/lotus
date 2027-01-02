@@ -4259,7 +4259,13 @@
     "close": "닫기",
     "more": "더보기",
     "moreTitle": "더 많은 섹션",
-    "sponsorPlaceholder": "월 금액"
+    "sponsorPlaceholder": "월 금액",
+    "membershipTabs": {
+      "label": "멤버십 섹션",
+      "card": "카드 및 프로필",
+      "support": "후원 및 Patreon",
+      "editions": "카드 에디션"
+    }
   },
   "genesisPage": {
     "entryLink": "Lotus 시작 돕기",

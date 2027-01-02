@@ -4259,7 +4259,13 @@
     "close": "Isara",
     "more": "Higit pa",
     "moreTitle": "Higit pang seksyon",
-    "sponsorPlaceholder": "Buwanang halaga"
+    "sponsorPlaceholder": "Buwanang halaga",
+    "membershipTabs": {
+      "label": "Mga seksyon ng membership",
+      "card": "Card at profile",
+      "support": "Suporta at Patreon",
+      "editions": "Mga edisyon ng card"
+    }
   },
   "genesisPage": {
     "entryLink": "Tumulong simulan ang Lotus",

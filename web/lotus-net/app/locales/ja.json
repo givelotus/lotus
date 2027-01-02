@@ -4259,7 +4259,13 @@
     "close": "閉じる",
     "more": "その他",
     "moreTitle": "その他のセクション",
-    "sponsorPlaceholder": "月額"
+    "sponsorPlaceholder": "月額",
+    "membershipTabs": {
+      "label": "メンバーシップ項目",
+      "card": "カードとプロフィール",
+      "support": "支援と Patreon",
+      "editions": "カードエディション"
+    }
   },
   "genesisPage": {
     "entryLink": "Lotus の始動を手伝う",

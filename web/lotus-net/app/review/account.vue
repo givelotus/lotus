@@ -183,6 +183,15 @@ const sponsorship = computed(() => member.value?.sponsorship)
 const patreon = ref(null)
 const patreonMessage = ref('')
 const patreonError = ref('')
+const membershipTab = ref('card')
+const membershipTabs = computed(() => [
+  { value: 'card', label: t('citizensUi.membershipTabs.card') },
+  { value: 'support', label: t('citizensUi.membershipTabs.support') },
+  { value: 'editions', label: t('citizensUi.membershipTabs.editions') },
+])
+watch(sponsorshipDestination, (isSponsor) => {
+  if (isSponsor) membershipTab.value = 'support'
+}, { immediate: true })
 const cardRecognition = computed(() => patreon.value?.cardTitle || sponsorship.value?.title || '')
 const cardEntitledCents = computed(() => patreon.value?.patronStatus === 'active_patron' ? (patreon.value?.entitledCents || 0) : 0)
 const cardShowTitle = computed(() => {
@@ -366,11 +375,13 @@ function showMember(value) {
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
     customSponsorship.value = ''
+    patreon.value = null
   }
   member.value = value
   if (value) {
     serviceUnavailable.value = false
     signupEmail.value = ''
+    if (patreon.value === null) void loadPatreon()
   }
   subscribed.value = value?.subscribed ?? false
 }
@@ -483,6 +494,7 @@ onNuxtReady(async () => {
   } catch { /* Keep the link usable when storage is unavailable. */ }
   const patreonReturn = entry.searchParams.get('patreon')
   if (!fromEnrollmentLink && patreonReturn) {
+    membershipTab.value = 'support'
     entry.searchParams.delete('patreon')
     history.replaceState(history.state, '', entry.pathname + entry.search + entry.hash)
     if (patreonReturn === 'linked') patreonMessage.value = 'Patreon connected and membership tier synced.'
@@ -1349,7 +1361,14 @@ async function changeSponsorRecognition(show) {
       </section>
       <p v-if="!publicCitizens"><NuxtLink to="/review/account/#email-preferences" @click="focusAccountLink($event, '#email-preferences')">Manage email preferences</NuxtLink></p>
       </div>
-      <div v-show="showPanel('membership')" id="membership" tabindex="-1">
+      <div v-show="showPanel('membership')" id="membership" class="membership-panel" tabindex="-1">
+      <LotusTabs
+        v-model="membershipTab"
+        class="membership-tabs"
+        :items="membershipTabs"
+        :aria-label="t('citizensUi.membershipTabs.label')"
+      />
+      <div v-show="membershipTab === 'card'" class="membership-tab-body">
       <LotusiaCard
         :recognition="cardRecognition"
         :entitled-cents="cardEntitledCents"
@@ -1384,7 +1403,8 @@ async function changeSponsorRecognition(show) {
         :display-name="citizenProfile.displayName"
         :card-city="citizenProfile.city"
       />
-      <section class="member-form" aria-labelledby="support-title">
+      </div>
+      <section v-show="membershipTab === 'support'" class="membership-support-panel" aria-labelledby="support-title">
         <div ref="sponsorSummary" class="sponsor-summary">
           <h2 id="support-title" ref="sponsorHeading" tabindex="-1">Help fund Lotus development</h2>
           <p v-if="sponsorship && stripeCheck !== 'unavailable'">{{ sponsorshipStatus }}</p>
@@ -1454,8 +1474,10 @@ async function changeSponsorRecognition(show) {
             <a class="patreon-support-cta" href="https://www.patreon.com/c/lotusnet" target="_blank" rel="noopener noreferrer">Support Lotus on Patreon ↗</a>
           </p>
         </div>
-        <CitizenTierGallery :active-tier-id="activeMemberTier.id" :initial-tier="activeMemberTier.id === 'citizen' ? 'patron' : activeMemberTier.id" />
       </section>
+      <div v-show="membershipTab === 'editions'" class="membership-editions-panel">
+        <CitizenTierGallery :active-tier-id="activeMemberTier.id" :initial-tier="activeMemberTier.id === 'citizen' ? 'patron' : activeMemberTier.id" />
+      </div>
       </div>
       <MemberMeetupInbox v-if="canUseMeetups" v-show="showPanel('overview')" :key="member.meetupSession ?? member.email" :session="member.meetupSession"
         @session-changed="accountSessionChanged" @summary="showMeetupSummary" />
@@ -1969,7 +1991,43 @@ async function changeSponsorRecognition(show) {
 }
 .citizen-task:is(:hover, :focus-visible) { border-color: #884a8b; background: #f1e5f2; }
 .citizen-task span { color: #413644; font-size: .92em; line-height: 1.45; }
-.citizens-panel :deep(h2[id]) { scroll-margin-block-start: 1rem; }
+.citizens-panel :deep(h2[id]) {
+  scroll-margin-block-start: 1rem;
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+  letter-spacing: -0.015em;
+}
+.citizens-panel:focus:not(:focus-visible),
+.membership-panel:focus:not(:focus-visible) {
+  outline: none;
+}
+.membership-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+  max-inline-size: 72rem;
+}
+.membership-tabs {
+  justify-self: start;
+}
+.membership-tab-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+.membership-support-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  max-inline-size: 56rem;
+}
+.membership-support-panel > :is(h2, h3, p) {
+  margin: 0;
+}
+.membership-editions-panel {
+  min-inline-size: 0;
+}
 .citizens-panel > .member-form {
   margin-block-start: 0;
 }

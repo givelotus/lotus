@@ -102,6 +102,7 @@ func TestCitizensHostedEdgeTransitionAllowlistAndUnifiedWalletOrigin(t *testing.
 		{"old upstream member", oldUpstream, "/api/member", browserOrigin, secret, "192.0.2.10", true},
 		{"new upstream member", newUpstream, "/api/member", browserOrigin, secret, "192.0.2.10", true},
 		{"new upstream auth from wallet origin", newUpstream, "/api/auth/session", walletOrigin, secret, "192.0.2.10", true},
+		{"new upstream wallet-address from wallet origin", newUpstream, walletLinkPath, walletOrigin, secret, "192.0.2.10", true},
 		{"new upstream member from wallet origin rejected", newUpstream, "/api/member", walletOrigin, secret, "192.0.2.10", false},
 		{"direct call to wallet upstream without edge secret", newUpstream, "/api/member", browserOrigin, "", "192.0.2.10", false},
 		{"direct call to wallet upstream with wrong edge secret", newUpstream, "/api/member", browserOrigin, tokenEncoding.EncodeToString([]byte(strings.Repeat("x", 32))), "192.0.2.10", false},
@@ -168,6 +169,7 @@ func TestCitizensHostedEdgeDirectAPIAndCORS(t *testing.T) {
 		{"direct POST without Origin rejected", http.MethodPost, "/api/v1/citizens/genesis/shares", "", "198.51.100.9", false, ""},
 		{"direct POST with evil Origin rejected", http.MethodPost, "/api/v1/citizens/genesis/shares", "https://evil.example", "198.51.100.9", false, ""},
 		{"direct POST auth from wallet Origin allowed", http.MethodPost, "/api/auth/opaque/login/start", walletOrigin, "198.51.100.9", true, "198.51.100.9"},
+		{"direct PUT wallet-address from wallet Origin allowed", http.MethodPut, walletLinkPath, walletOrigin, "198.51.100.9", true, "198.51.100.9"},
 		{"direct POST member from wallet Origin rejected", http.MethodPost, "/api/member", walletOrigin, "198.51.100.9", false, ""},
 		{"direct invalid CF IP rejected", http.MethodGet, "/api/member", browserOrigin, "not-an-ip", false, ""},
 	} {
