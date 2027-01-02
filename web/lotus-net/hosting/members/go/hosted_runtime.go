@@ -6,7 +6,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"strings"
 	"sync"
 	"time"
 
@@ -19,7 +18,6 @@ type hostedCitizens struct {
 	mail             *resendAccountMail
 	queue            *accountMailQueue
 	updatesMail      *resendAccountMail
-	postalAddress    string
 	resendWebhook    *svix.Webhook
 	walletChains     *walletChains
 	patreon          *patreonOAuthConfig
@@ -93,7 +91,7 @@ func hostedCitizensFromEnvironment() (*hostedCitizens, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &hostedCitizens{testFundsEnabled: testFunds == "1", walletChains: chains, patreon: patreon, edge: edge, queue: queue, mail: mail, updatesMail: updatesMail, postalAddress: strings.TrimSpace(os.Getenv("LOTUS_CITIZENS_POSTAL_ADDRESS")), resendWebhook: resendWebhook}, nil
+	return &hostedCitizens{testFundsEnabled: testFunds == "1", walletChains: chains, patreon: patreon, edge: edge, queue: queue, mail: mail, updatesMail: updatesMail, resendWebhook: resendWebhook}, nil
 }
 
 func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signup {
@@ -108,7 +106,7 @@ func (c *hostedCitizens) register(mux *http.ServeMux, pool *pgxpool.Pool) *signu
 	service.registerPatreon(mux, c.patreon)
 	service.registerProfile(mux)
 	service.registerAdmin(mux)
-	service.registerUpdates(mux, updatesMailer{mail: c.updatesMail, postalAddress: c.postalAddress})
+	service.registerUpdates(mux, updatesMailer{mail: c.updatesMail, hearsBounces: c.resendWebhook != nil})
 	handleNetwork := ""
 	if c.walletChains != nil {
 		handleNetwork = c.walletChains.fallback

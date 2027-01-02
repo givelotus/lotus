@@ -10,7 +10,10 @@ const { url } = useCitizensApi()
 
 // The posts arrive as finished HTML: in the built page, newer from the edge,
 // and newest from the account service, which is the only one to read Markdown.
-const posts = ref(builtPosts)
+// While the page comes to life, its own posts may be newer than the built ones.
+const inPage = import.meta.client && useNuxtApp().isHydrating
+  ? document.querySelector('[data-update-posts]')?.innerHTML : undefined
+const posts = ref(inPage ?? builtPosts)
 onMounted(async () => {
   const target = decodeURIComponent(location.hash.slice(1))
   const missing = target && !document.getElementById(target)

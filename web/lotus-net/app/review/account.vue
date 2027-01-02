@@ -126,7 +126,7 @@ const meetupInboxLabel = computed(() => {
   return 'Meetup notifications · ' + meetupSummary.value.unread + ' unread' + (meetupSummary.value.limited ? ' shown' : '')
 })
 const subscribed = ref(false)
-const newsletterStatus = computed(() => ({
+const newsletterStatus = computed(() => (localMemberPilot ? { // it copies the choice to a mailing list
   local: 'Email delivery is paused in this preview. You can still save your choice.',
   off: 'Email updates are off.',
   pending: 'Your choice is saved. The mailing list update is pending. Reload to check again.',
@@ -134,7 +134,12 @@ const newsletterStatus = computed(() => ({
   unsubscribed: 'The mailing list confirmed your last opt-out.',
   suppressed: 'The mailing list kept email updates off for this address.',
   unconfirmed: 'Your choice is saved. Mailing list confirmation is unavailable.',
-}[member.value?.newsletterDelivery]))
+} : {
+  on: 'Email updates are on.',
+  off: 'Email updates are off.',
+  unsubscribed: 'Email updates are off: you unsubscribed through your mail program.',
+  suppressed: 'Email updates are off: the mail service reported that mail to this address came back or was marked as unwanted.',
+})[member.value?.newsletterDelivery])
 const loading = ref(true)
 const authHeading = ref(null)
 const citizensRail = ref(null)

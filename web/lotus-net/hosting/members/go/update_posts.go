@@ -70,28 +70,33 @@ func postLink(raw []byte, base string) ([]byte, bool) {
 	return nil, false
 }
 
-func parsePost(source []byte, base string) ast.Node {
+// parsePost also returns the targets of the links it turned into plain words.
+func parsePost(source []byte, base string) (ast.Node, []string) {
 	root := markdown.Parser().Parse(text.NewReader(source))
 	var refused []ast.Node
+	var targets []string
 	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
 			return ast.WalkContinue, nil
 		}
-		ok := true
+		ok, target := true, ""
 		switch n := node.(type) {
 		case *ast.Heading:
 			n.Level = min(n.Level+3, 6) // a post's own title is an h3
 		case *ast.Link:
+			target = string(n.Destination)
 			n.Destination, ok = postLink(n.Destination, base)
 		case *ast.Image:
+			target = string(n.Destination)
 			n.Destination, ok = postLink(n.Destination, base)
 		case *ast.AutoLink:
 			if n.AutoLinkType == ast.AutoLinkURL {
+				target = string(n.URL(source))
 				_, ok = postLink(n.URL(source), "")
 			}
 		}
 		if !ok {
-			refused = append(refused, node)
+			refused, targets = append(refused, node), append(targets, target)
 		}
 		return ast.WalkContinue, nil
 	})
@@ -105,12 +110,13 @@ func parsePost(source []byte, base string) ast.Node {
 		}
 		parent.RemoveChild(parent, node)
 	}
-	return root
+	return root, targets
 }
 
 func postHTML(source, base string) string {
 	var out bytes.Buffer
-	if err := markdown.Renderer().Render(&out, []byte(source), parsePost([]byte(source), base)); err != nil {
+	root, _ := parsePost([]byte(source), base)
+	if err := markdown.Renderer().Render(&out, []byte(source), root); err != nil {
 		return "" // only a failing writer can cause this
 	}
 	return out.String()
@@ -127,7 +133,8 @@ func postPlain(source, base string) string {
 		}
 		out.WriteString("\n")
 	}
-	_ = ast.Walk(parsePost(raw, base), func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+	root, _ := parsePost(raw, base)
+	_ = ast.Walk(root, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
 		switch n := node.(type) {
 		case *ast.Text:
 			if entering {
@@ -231,12 +238,23 @@ var feedTemplate = template.Must(template.New("feed").Funcs(postFuncs).Parse(
 </rss>
 `))
 
+// readable drops the characters that XML 1.0 does not allow in any form. One of
+// them, pasted or written as &#8;, would make the whole feed unreadable.
+func readable(text string) string {
+	return strings.Map(func(r rune) rune {
+		if r < ' ' && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF {
+			return -1
+		}
+		return r
+	}, text)
+}
+
 func render(t *template.Template, data any) string {
 	var out strings.Builder
 	if err := t.Execute(&out, data); err != nil {
 		panic(err) // the templates are constants and the tests run each of them
 	}
-	return out.String()
+	return readable(out.String())
 }
 
 const selectUpdatePosts = `SELECT id::text, slug, posted_on::text, title, summary, body, published FROM citizens.update_posts `

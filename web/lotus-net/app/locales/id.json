@@ -4543,12 +4543,16 @@
         "incomplete": "Isi judul, nama tautan, tanggal, ringkasan, dan teks. Nama tautan hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
         "slugTaken": "Kabar lain sudah memakai nama tautan ini.",
         "signInAgain": "Untuk mengirim, Anda harus sudah masuk dalam 5 menit terakhir.",
-        "postalMissing": "Pengiriman ke semua orang dimatikan: alamat pos untuk bagian bawah setiap email belum ada. Setelah diatur di layanan akun (LOTUS_CITIZENS_POSTAL_ADDRESS), Anda bisa mengirim. Menulis, menerbitkan, dan mengirim uji coba ke diri sendiri sudah bisa.",
         "noEmail": "Akun Anda tidak punya alamat email untuk menerima uji coba.",
         "mailRefused": "Layanan email tidak menerima pesan ini. Coba lagi.",
         "nobodyLeft": "Semua orang yang mengaktifkan kabar sudah menerima ini.",
-        "failed": "Tidak berhasil. Coba lagi."
-      }
+        "failed": "Tidak berhasil. Coba lagi.",
+        "bouncesMissing": "Email yang terpental dan keluhan belum sampai ke kita: kunci rahasia untuk laporan penyedia email belum ada di layanan akun (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Anda bisa mengirim, tetapi sebelum ini diatur, alamat yang gagal atau mengeluh tetap menerima kabar.",
+        "tooLarge": "Kabar ini terlalu panjang untuk dikirim lewat email. Persingkat."
+      },
+      "unsaved": "Perubahan belum disimpan",
+      "discard": "Buang perubahan yang belum disimpan",
+      "linksDropped": "Tampil sebagai teks biasa, bukan tautan: {links}. Tautan diawali https://, mailto: atau /."
     }
   }
 }

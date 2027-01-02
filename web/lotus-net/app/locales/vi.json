@@ -4543,12 +4543,16 @@
         "incomplete": "Hãy điền tiêu đề, tên liên kết, ngày, tóm tắt và nội dung. Tên liên kết chỉ gồm chữ thường không dấu, chữ số và dấu gạch nối.",
         "slugTaken": "Một bản tin khác đã dùng tên liên kết này.",
         "signInAgain": "Muốn gửi, bạn phải đăng nhập trong vòng 5 phút gần đây.",
-        "postalMissing": "Chức năng gửi cho mọi người đang tắt: còn thiếu địa chỉ bưu chính ở cuối mỗi email. Khi địa chỉ được đặt trong dịch vụ tài khoản (LOTUS_CITIZENS_POSTAL_ADDRESS), bạn có thể gửi. Việc viết, đăng và gửi thử cho chính bạn đã dùng được.",
         "noEmail": "Tài khoản của bạn không có email để gửi thử.",
         "mailRefused": "Dịch vụ thư không nhận thư này. Hãy thử lại.",
         "nobodyLeft": "Mọi người đang bật tin tức đều đã có bản tin này.",
-        "failed": "Không thực hiện được. Hãy thử lại."
-      }
+        "failed": "Không thực hiện được. Hãy thử lại.",
+        "bouncesMissing": "Thư bị trả lại và khiếu nại chưa tới được chúng ta: dịch vụ tài khoản còn thiếu khóa bí mật cho báo cáo của nhà cung cấp thư (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Bạn vẫn gửi được, nhưng cho tới khi đặt khóa, những địa chỉ lỗi hoặc khiếu nại vẫn tiếp tục nhận tin.",
+        "tooLarge": "Bản tin này quá dài để gửi qua email. Hãy rút ngắn."
+      },
+      "unsaved": "Thay đổi chưa lưu",
+      "discard": "Bỏ các thay đổi chưa lưu",
+      "linksDropped": "Hiện dưới dạng chữ thường, không phải liên kết: {links}. Liên kết bắt đầu bằng https://, mailto: hoặc /."
     }
   }
 }

@@ -150,22 +150,28 @@ A worker in the serving process takes one row at a time:
 - The person's choice, the block on the address and whether the post is still
   published are read again just before each message. Turning updates off wins
   over anything queued (`skipped`).
-- A refusal for good is `failed`. Pressing Send again queues only people who
-  have no `sent`, `waiting` or `unknown` row for that post.
-- Each serving process sends up to 5 messages a second. The provider allows 10 for the whole team,
-  and account mail shares them.
+- A refusal for good is `failed`, or `unknown` if an earlier try of that row may
+  have been delivered. Pressing Send again queues only people who have no
+  `sent`, `waiting` or `unknown` row for that post.
+- Each serving process sends up to 5 messages a second. The provider allows 10
+  for the whole team, and account mail shares them.
 
 Every message has an unsubscribe link that works without signing in, also as
 `List-Unsubscribe` with one-click `POST` (RFC 8058). Opening the link only shows
 a page with a button, since mail scanners open links.
 
-Before the first send:
+Settings:
 
 | Setting | Purpose |
 | --- | --- |
-| `LOTUS_CITIZENS_POSTAL_ADDRESS` | Postal address at the foot of every update. Without it the Admin area says that sending is off, and sends only tests to yourself. |
 | `LOTUS_CITIZENS_UPDATES_SENDER` | Optional. Address that updates come from. Without it they come from `LOTUS_CITIZENS_RESEND_SENDER`, like account mail. Set it in `resend-relay` too, which accepts updates from that address only. The address must belong to a domain verified at the provider. |
-| `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` | Signing secret of the provider's webhook. Subscribe it to `email.bounced`, `email.complained`, `email.suppressed`, `suppression.added`, `contact.updated` and `contact.deleted`. |
+| `LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET` | Signing secret of the provider's webhook. Without it sending works, and the Admin area warns that bounces and complaints do not reach us. |
+
+Set the webhook secret only once this version is out: an older one does not
+know these events. Point the provider's webhook at
+`https://citizens.lotus.net/api/member/webhooks/resend` for `email.bounced`,
+`email.complained`, `email.suppressed`, `suppression.added`, `contact.updated`
+and `contact.deleted`.
 
 Where `LOTUS_CITIZENS_RESEND_RELAY_URL` is set, deploy `resend-relay` from the
 same commit first: an older one refuses these messages. The relay takes only

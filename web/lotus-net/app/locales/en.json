@@ -4543,12 +4543,16 @@
         "incomplete": "Fill in the title, link name, date, summary and text. The link name takes small letters, digits and hyphens.",
         "slugTaken": "Another update already has this link name.",
         "signInAgain": "Sending needs a sign-in from the last 5 minutes.",
-        "postalMissing": "Sending to everyone is switched off: the postal address for the foot of every email is missing. Once it is set in the account service (LOTUS_CITIZENS_POSTAL_ADDRESS), you can send. Writing, publishing and a test to yourself already work.",
         "noEmail": "Your account has no email address to send a test to.",
         "mailRefused": "The mail service did not take the message. Try again.",
         "nobodyLeft": "Everyone with updates on already has this one.",
-        "failed": "That did not work. Try again."
-      }
+        "failed": "That did not work. Try again.",
+        "bouncesMissing": "Bounces and complaints do not reach us yet: the secret for the mail provider's reports is missing in the account service (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). You can send, but addresses that fail or complain keep getting updates until it is set.",
+        "tooLarge": "This post is too long to send as an email. Shorten it."
+      },
+      "unsaved": "Unsaved changes",
+      "discard": "Drop unsaved changes",
+      "linksDropped": "Shown as plain words, not as links: {links}. A link starts with https://, mailto: or /."
     }
   }
 }

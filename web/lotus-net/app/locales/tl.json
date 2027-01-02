@@ -4543,12 +4543,16 @@
         "incomplete": "Punan ang pamagat, pangalan ng link, petsa, buod, at teksto. Maliliit na letra, numero, at gitling lang ang puwede sa pangalan ng link.",
         "slugTaken": "May ibang update na gumagamit na ng pangalan ng link na ito.",
         "signInAgain": "Para makapagpadala, dapat nag-sign in ka sa loob ng huling 5 minuto.",
-        "postalMissing": "Naka-off ang pagpapadala sa lahat: kulang ang postal address para sa dulo ng bawat email. Kapag naitakda na ito sa account service (LOTUS_CITIZENS_POSTAL_ADDRESS), makakapagpadala ka na. Gumagana na ang pagsusulat, paglalathala, at pagpapadala ng test sa sarili mo.",
         "noEmail": "Walang email address ang account mo na mapapadalhan ng test.",
         "mailRefused": "Hindi tinanggap ng mail service ang mensahe. Subukan muli.",
         "nobodyLeft": "Natanggap na ito ng lahat ng may naka-on na updates.",
-        "failed": "Hindi iyon gumana. Subukan muli."
-      }
+        "failed": "Hindi iyon gumana. Subukan muli.",
+        "bouncesMissing": "Hindi pa nakakarating sa atin ang mga bounce at reklamo: kulang sa account service ang secret para sa mga ulat ng mail provider (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Makakapagpadala ka, pero hangga't hindi ito naitatakda, patuloy na makakatanggap ng updates ang mga address na pumapalya o nagrereklamo.",
+        "tooLarge": "Masyadong mahaba ang update na ito para ipadala sa email. Paikliin ito."
+      },
+      "unsaved": "May hindi pa nai-save",
+      "discard": "Itapon ang hindi pa nai-save",
+      "linksDropped": "Ipinapakita bilang simpleng teksto, hindi link: {links}. Nagsisimula ang link sa https://, mailto: o /."
     }
   }
 }

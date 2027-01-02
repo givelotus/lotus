@@ -4543,12 +4543,16 @@
         "incomplete": "Fülle Titel, Linkname, Datum, Zusammenfassung und Text aus. Der Linkname besteht aus Kleinbuchstaben, Ziffern und Bindestrichen.",
         "slugTaken": "Eine andere Neuigkeit hat diesen Linknamen schon.",
         "signInAgain": "Zum Senden musst du dich in den letzten 5 Minuten angemeldet haben.",
-        "postalMissing": "Der Versand an alle ist ausgeschaltet: Die Postanschrift für den Fuß jeder E-Mail fehlt. Sobald sie im Kontodienst eingestellt ist (LOTUS_CITIZENS_POSTAL_ADDRESS), kannst du senden. Schreiben, Veröffentlichen und ein Test an dich selbst gehen schon.",
         "noEmail": "Dein Konto hat keine E-Mail-Adresse für einen Test.",
         "mailRefused": "Der Maildienst hat die Nachricht nicht angenommen. Versuche es erneut.",
         "nobodyLeft": "Alle mit eingeschalteten Neuigkeiten haben diese schon.",
-        "failed": "Das hat nicht geklappt. Versuche es erneut."
-      }
+        "failed": "Das hat nicht geklappt. Versuche es erneut.",
+        "bouncesMissing": "Unzustellbare E-Mails und Beschwerden erreichen uns noch nicht: Im Kontodienst fehlt das Geheimnis für die Berichte des Maildienstes (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Du kannst senden, aber bis es eingestellt ist, bekommen auch unzustellbare Adressen und Leute, die sich beschwert haben, weiter Neuigkeiten.",
+        "tooLarge": "Diese Neuigkeit ist zu lang für eine E-Mail. Kürze sie."
+      },
+      "unsaved": "Nicht gespeicherte Änderungen",
+      "discard": "Nicht gespeicherte Änderungen verwerfen",
+      "linksDropped": "Erscheint als Text, nicht als Link: {links}. Ein Link beginnt mit https://, mailto: oder /."
     }
   }
 }

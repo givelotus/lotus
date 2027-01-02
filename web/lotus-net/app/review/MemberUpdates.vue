@@ -1,5 +1,6 @@
 <script setup>
 import { useI18n } from 'vue-i18n'
+import MemberUpdatesNote from './MemberUpdatesNote.vue'
 
 // Writing Lotus Updates and sending them. A post is saved as Markdown; the
 // account service makes the page, the feed and the email from it.
@@ -8,7 +9,8 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const { fetch: citizensFetch } = useCitizensApi()
 const posts = ref(null)
 const post = ref(null) // the one being edited
-const postalMissing = ref(false)
+const bouncesMissing = ref(false)
+const place = ref('list') // where the last press was: 'list', 'form' or 'send'
 const slugFollowsTitle = ref(false)
 const busy = ref(false)
 const problem = ref('')
@@ -22,7 +24,20 @@ const day = value => new Date(value).toLocaleDateString(locale.value, { dateStyl
 const fields = ['id', 'slug', 'date', 'title', 'summary', 'body', 'published']
 const text = value => JSON.stringify(fields.map(key => value?.[key]))
 const saved = computed(() => posts.value?.find(({ id }) => id === post.value?.id))
-const changed = computed(() => text(saved.value) !== text(post.value))
+const changed = computed(() => saved.value ? text(saved.value) !== text(post.value) : typed.some(key => post.value?.[key].trim()))
+
+// Text that is not saved yet stays in this browser until it is, so that
+// nothing is lost by leaving the editor, the page or the browser.
+const typed = ['title', 'summary', 'body']
+const draftsKey = 'lotus-updates-unsaved'
+const drafts = ref({})
+function keepDraft(id, value) {
+  drafts.value = { ...drafts.value, [id]: value || undefined } // JSON leaves out undefined
+  try { localStorage.setItem(draftsKey, JSON.stringify(drafts.value)) } catch { /* Then it lives as long as this page. */ }
+}
+const keepText = value => keepDraft(value.id, changed.value
+  && Object.fromEntries(['slug', 'date', ...typed].map(key => [key, value[key]])))
+watch(post, value => value && keepText(value), { deep: true, flush: 'sync' })
 const complete = computed(() => ['slug', 'date', 'title', 'summary', 'body'].every(key => post.value?.[key].trim()))
 const progress = value => ['sent', 'waiting', 'skipped', 'failed', 'unknown'].filter(key => value?.deliveries[key])
   .map(key => `${t(`adminArea.post.${key}`)}: ${count(value.deliveries[key])}`)
@@ -30,18 +45,19 @@ const views = computed(() => ['page', 'email', 'plain'].map(value => ({ value, l
 
 const problems = {
   post_incomplete: 'incomplete', slug_taken: 'slugTaken', reauthentication_required: 'signInAgain',
-  postal_address_missing: 'postalMissing', no_email: 'noEmail', mail_refused: 'mailRefused', nobody_left: 'nobodyLeft',
+  no_email: 'noEmail', mail_refused: 'mailRefused', nobody_left: 'nobodyLeft',
 }
 async function call(path, options = {}) {
   return citizensFetch(`/api/v1/admin/posts${path}`, { retry: 0, ...options })
 }
-async function act(work) {
+async function act(where, work) {
   busy.value = true
+  place.value = where
   problem.value = notice.value = asking.value = ''
   try {
     await work()
   } catch (failure) {
-    problem.value = problems[failure.data?.code] ?? 'failed'
+    problem.value = failure.statusCode === 413 ? 'tooLarge' : problems[failure.data?.code] ?? 'failed'
   } finally {
     busy.value = false
   }
@@ -52,42 +68,56 @@ async function load() {
   clearTimeout(timer)
   const answer = await call('')
   posts.value = answer.posts
-  postalMissing.value = answer.postalAddressMissing
+  bouncesMissing.value = answer.bouncesMissing
   // While messages are going out, keep the numbers moving.
   if (posts.value.some(({ deliveries }) => deliveries.waiting)) timer = setTimeout(() => load().catch(() => {}), 3000)
 }
-onMounted(() => act(load))
+onMounted(() => {
+  try { drafts.value = JSON.parse(localStorage.getItem(draftsKey)) ?? {} } catch { /* Nothing was kept. */ }
+  void act('list', load)
+})
 onBeforeUnmount(() => { clearTimeout(timer); clearTimeout(previewTimer) })
 
+const slugOf = title => title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 function open(value) {
   problem.value = notice.value = asking.value = ''
-  slugFollowsTitle.value = !value
-  post.value = value
-    ? Object.fromEntries(fields.map(key => [key, value[key]]))
-    : { id: '', slug: '', date: new Date().toISOString().slice(0, 10), title: '', summary: '', body: '', published: false }
+  const base = value ?? { id: '', slug: '', date: new Date().toISOString().slice(0, 10), title: '', summary: '', body: '', published: false }
+  const opened = { ...Object.fromEntries(fields.map(key => [key, base[key]])), ...drafts.value[base.id] }
+  slugFollowsTitle.value = !value && opened.slug === slugOf(opened.title)
+  post.value = opened
+}
+function discard() {
+  keepDraft(post.value.id)
+  open(saved.value)
 }
 watch(() => post.value?.title, (title) => {
-  if (title !== undefined && slugFollowsTitle.value) {
-    post.value.slug = title.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  }
+  if (title !== undefined && slugFollowsTitle.value) post.value.slug = slugOf(title)
 })
 
-const save = published => act(async () => {
-  Object.assign(post.value, await call('', { method: 'PUT', body: { ...post.value, published } }))
+const save = published => act('form', async () => {
+  const editing = post.value
+  const sent = { ...editing, published }
+  const answer = await call('', { method: 'PUT', body: sent })
   slugFollowsTitle.value = false
+  if (!sent.id) keepDraft('')
+  // Words typed in the meantime are newer than the answer.
+  for (const key of fields) if (editing[key] === sent[key] || key === 'published') editing[key] = answer[key]
   await load()
+  keepText(editing) // the watcher is gone if the section was left meanwhile
   notice.value = t('adminArea.post.saved')
 })
-const remove = () => act(async () => {
-  await call('', { method: 'DELETE', body: { id: post.value.id } })
+const remove = () => act('form', async () => {
+  const { id } = post.value
+  await call('', { method: 'DELETE', body: { id } })
   post.value = null
+  keepDraft(id)
   await load()
 })
-const sendTest = () => act(async () => {
+const sendTest = () => act('form', async () => {
   const { sentTo } = await call('/test', { method: 'POST', body: post.value })
   notice.value = t('adminArea.post.testSent', { email: sentTo })
 })
-const send = () => act(async () => {
+const send = () => act('send', async () => {
   const { queued } = await call('/send', { method: 'POST', body: { id: post.value.id } })
   await load()
   notice.value = t('adminArea.post.queued', { count: count(queued) })
@@ -107,22 +137,24 @@ watch([post, complete], () => {
 
 <template>
   <div class="member-updates">
-    <p v-if="problem" role="alert" class="post-note">{{ posts ? t(`adminArea.post.problem.${problem}`) : t('adminArea.loadFailed') }}
-      <LotusButton v-if="problem === 'signInAgain'" size="sm" @click="emit('sign-in-again')">{{ t('adminArea.post.signInAgain') }}</LotusButton>
-      <LotusButton v-else-if="!posts" size="sm" variant="secondary" @click="act(load)">{{ t('adminArea.retry') }}</LotusButton>
+    <p v-if="problem && !post" role="alert">{{ t('adminArea.loadFailed') }}
+      <LotusButton size="sm" variant="secondary" @click="act('list', load)">{{ t('adminArea.retry') }}</LotusButton>
     </p>
-    <p v-if="notice" role="status" class="post-note">{{ notice }}</p>
 
     <template v-if="!post">
       <p v-if="!posts && !problem" role="status">{{ t('adminArea.loading') }}</p>
       <template v-if="posts">
-        <p v-if="postalMissing" class="post-off">{{ t('adminArea.post.problem.postalMissing') }}</p>
-        <LotusButton @click="open(null)">{{ t('adminArea.post.write') }}</LotusButton>
+        <p v-if="bouncesMissing" class="post-off">{{ t('adminArea.post.problem.bouncesMissing') }}</p>
+        <div class="post-facts">
+          <LotusButton @click="open(null)">{{ t('adminArea.post.write') }}</LotusButton>
+          <LotusBadge v-if="drafts['']" variant="warning" size="sm">{{ t('adminArea.post.unsaved') }}</LotusBadge>
+        </div>
         <ul class="post-list">
           <li v-for="item in posts" :key="item.id">
             <button type="button" @click="open(item)">{{ item.title }}</button>
             <span class="post-facts">
               <LotusBadge :variant="item.published ? 'success' : 'neutral'" size="sm">{{ t(item.published ? 'adminArea.post.published' : 'adminArea.post.draft') }}</LotusBadge>
+              <LotusBadge v-if="drafts[item.id]" variant="warning" size="sm">{{ t('adminArea.post.unsaved') }}</LotusBadge>
               <span>{{ day(item.date) }}</span>
               <span v-for="line in progress(item)" :key="line">{{ line }}</span>
             </span>
@@ -152,6 +184,7 @@ watch([post, complete], () => {
             <LotusButton :disabled="busy || !complete" @click="save(true)">{{ t('adminArea.post.publish') }}</LotusButton>
           </template>
           <LotusButton variant="secondary" :disabled="busy || !complete" @click="sendTest">{{ t('adminArea.post.test') }}</LotusButton>
+          <LotusButton v-if="changed" variant="ghost" :disabled="busy" @click="discard">{{ t('adminArea.post.discard') }}</LotusButton>
           <template v-if="post.id">
             <LotusButton v-if="asking !== 'delete'" variant="ghost" :disabled="busy" @click="asking = 'delete'">{{ t('adminArea.post.delete') }}</LotusButton>
             <template v-else>
@@ -160,6 +193,8 @@ watch([post, complete], () => {
             </template>
           </template>
         </div>
+        <p v-if="preview?.droppedLinks?.length" role="status" class="post-off">{{ t('adminArea.post.linksDropped', { links: preview.droppedLinks.join(', ') }) }}</p>
+        <MemberUpdatesNote v-bind="place === 'form' ? { problem, notice } : {}" />
       </form>
 
       <section v-if="saved?.published" class="post-send" aria-labelledby="post-send">
@@ -167,8 +202,8 @@ watch([post, complete], () => {
         <p v-if="progress(saved).length" role="status">{{ progress(saved).join(' · ') }}</p>
         <p v-if="!saved.recipients">{{ t('adminArea.post.problem.nobodyLeft') }}</p>
         <p v-else><strong class="post-recipients">{{ t('adminArea.post.recipients', { count: count(saved.recipients) }) }}</strong></p>
-        <p v-if="postalMissing" class="post-off">{{ t('adminArea.post.problem.postalMissing') }}</p>
-        <p v-else-if="saved.recipients && changed">{{ t('adminArea.post.saveFirst') }}</p>
+        <p v-if="bouncesMissing" class="post-off">{{ t('adminArea.post.problem.bouncesMissing') }}</p>
+        <p v-if="saved.recipients && changed">{{ t('adminArea.post.saveFirst') }}</p>
         <template v-else-if="saved.recipients">
           <LotusButton v-if="asking !== 'send'" :disabled="busy" @click="asking = 'send'">{{ t('adminArea.post.send') }}</LotusButton>
           <template v-else>
@@ -179,6 +214,7 @@ watch([post, complete], () => {
             </div>
           </template>
         </template>
+        <MemberUpdatesNote v-bind="place === 'send' ? { problem, notice } : {}" @sign-in-again="emit('sign-in-again')" />
       </section>
 
       <section v-if="preview" class="post-preview" aria-labelledby="post-preview">
@@ -197,7 +233,6 @@ watch([post, complete], () => {
 .member-updates { display: grid; gap: 1rem; justify-items: start; }
 .member-updates > * { margin: 0; max-width: 100%; min-width: 0; }
 .post-off { overflow-wrap: anywhere; padding: 0.85rem 1rem; border: 1px solid var(--lotus-border, #ddd5e0); border-radius: var(--lotus-radius-md, 0.625rem); background: var(--lotus-surface-subtle, #f6f3f8); }
-.post-note { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
 .post-list { width: 100%; padding: 0; list-style: none; }
 .post-list li { display: grid; gap: 0.35rem; padding: 0.85rem 0; border-top: 1px solid var(--lotus-border, #ddd5e0); }
 .post-list button {

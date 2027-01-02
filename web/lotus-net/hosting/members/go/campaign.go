@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"html"
@@ -49,6 +50,17 @@ func (m *resendAccountMail) sendBulk(ctx context.Context, to string, mail bulkMa
 		To: []string{to}, Subject: mail.Subject, HTML: mail.HTML, Text: mail.Plain,
 		Headers: map[string]string{"List-Unsubscribe": "<" + unsubscribe + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"},
 	}, fmt.Sprintf("citizens/updates/%x", sha256.Sum256([]byte(key))))
+}
+
+// resend-relay takes updates up to 4 MiB. The rest is room for the recipient
+// and the unsubscribe link, which is in the message three times.
+const bulkMailLimit = 4<<20 - 16<<10
+
+// fits reports whether the message is small enough to send. Encoding makes it
+// larger: a "<" takes nine bytes in the HTML and six in the text.
+func (mail bulkMail) fits() bool {
+	raw, err := json.Marshal(mail)
+	return err == nil && len(raw) <= bulkMailLimit
 }
 
 // Tables and inline colors, because mail programs drop much of the rest. It
@@ -98,7 +110,7 @@ img { max-width: 100%; height: auto; }
 </td></tr>
 <tr><td class="quiet" style="padding:16px 4px 0;font:13px/1.6 Arial,Helvetica,sans-serif;color:#62586a;">
 You get Lotus Updates because you have a Lotus account with updates turned on.
-<a href="{{"{{unsubscribe}}"}}" style="color:#62586a;">Unsubscribe</a>{{with .Postal}}<br>{{html .}}{{end}}
+<a href="{{"{{unsubscribe}}"}}" style="color:#62586a;">Unsubscribe</a>
 </td></tr>
 </table>
 </td></tr>
@@ -118,13 +130,12 @@ Read it on lotus.net: {{.Link}}
 
 --
 You get Lotus Updates because you have a Lotus account with updates turned on.
-Unsubscribe: {{"{{unsubscribe}}"}}{{with .Postal}}
-{{.}}{{end}}
+Unsubscribe: {{"{{unsubscribe}}"}}
 `))
 
-func updateMail(post updatePost, site, postal string) bulkMail {
+func updateMail(post updatePost, site string) bulkMail {
 	day, _ := time.Parse(time.DateOnly, post.Date)
-	data := map[string]any{"Post": post, "Site": site, "Postal": postal,
+	data := map[string]any{"Post": post, "Site": site,
 		"Day": day.Format("January 2, 2006"), "Link": site + "/updates/#" + post.Slug}
 	return bulkMail{post.Title, render(mailTemplate, data), render(mailPlainTemplate, data)}
 }
@@ -242,6 +253,11 @@ func sendNextDelivery(ctx context.Context, pool *pgxpool.Pool, mail *resendAccou
 	var refusal *resendMailError
 	if errors.As(err, &refusal) && !refusal.retryable {
 		state = "failed"
+		if unsureBefore != nil {
+			// This try was refused, but an earlier one may have been delivered.
+			// "failed" would let the next Send mail the person again.
+			state = "unknown"
+		}
 	} else if err != nil {
 		state, delay = "waiting", 15<<min(attempts-1, 6)
 	}

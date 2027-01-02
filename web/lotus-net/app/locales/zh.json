@@ -4543,12 +4543,16 @@
         "incomplete": "请填写标题、链接名称、日期、摘要和正文。链接名称只能使用小写字母、数字和连字符。",
         "slugTaken": "已有另一条动态使用此链接名称。",
         "signInAgain": "发送需要在最近 5 分钟内登录过。",
-        "postalMissing": "向所有人发送的功能已关闭：缺少每封邮件底部的邮寄地址。在账户服务中设置好（LOTUS_CITIZENS_POSTAL_ADDRESS）后即可发送。撰写、发布和给自己发测试邮件现在就可以使用。",
         "noEmail": "你的账户没有可接收测试邮件的邮箱。",
         "mailRefused": "邮件服务没有接受这封邮件。请重试。",
         "nobodyLeft": "所有开启动态邮件的人都已收到这一条。",
-        "failed": "操作未成功。请重试。"
-      }
+        "failed": "操作未成功。请重试。",
+        "bouncesMissing": "我们还收不到退信和投诉：账户服务中缺少接收邮件服务商报告所需的密钥（LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET）。你可以发送，但在设置好之前，退信或投诉的地址会继续收到动态。",
+        "tooLarge": "这条动态太长，无法通过邮件发送。请缩短。"
+      },
+      "unsaved": "有未保存的修改",
+      "discard": "放弃未保存的修改",
+      "linksDropped": "以下内容显示为普通文字而非链接：{links}。链接须以 https://、mailto: 或 / 开头。"
     }
   }
 }

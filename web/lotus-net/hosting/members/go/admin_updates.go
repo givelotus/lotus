@@ -23,8 +23,8 @@ var (
 
 type updatesMailer struct {
 	mail *resendAccountMail
-	// Shown at the foot of every update. The law asks it of mail to a list.
-	postalAddress string
+	// Whether the provider can tell us of bounces and complaints.
+	hearsBounces bool
 }
 
 func (s *signup) registerUpdates(mux *http.ServeMux, mailer updatesMailer) {
@@ -34,7 +34,7 @@ func (s *signup) registerUpdates(mux *http.ServeMux, mailer updatesMailer) {
 	mux.HandleFunc("GET /api/v1/admin/posts", s.protectAdmin("GET", mailer.list(s)))
 	mux.HandleFunc("PUT /api/v1/admin/posts", s.protectAdmin("PUT", s.adminSavePost))
 	mux.HandleFunc("DELETE /api/v1/admin/posts", s.protectAdmin("DELETE", s.adminDeletePost))
-	mux.HandleFunc("POST /api/v1/admin/posts/preview", s.protectAdmin("POST", mailer.preview(s)))
+	mux.HandleFunc("POST /api/v1/admin/posts/preview", s.protectAdmin("POST", s.adminPreview))
 	mux.HandleFunc("POST /api/v1/admin/posts/test", s.protectAdmin("POST", mailer.test(s)))
 	mux.HandleFunc("POST /api/v1/admin/posts/send", s.protectAdmin("POST", mailer.send(s)))
 }
@@ -53,7 +53,7 @@ func (m updatesMailer) list(s *signup) adminHandler {
 			sessionUnavailable(w)
 			return
 		}
-		authJSON(w, http.StatusOK, map[string]any{"posts": posts, "postalAddressMissing": m.postalAddress == ""})
+		authJSON(w, http.StatusOK, map[string]any{"posts": posts, "bouncesMissing": !m.hearsBounces})
 	}
 }
 
@@ -100,7 +100,8 @@ func readPost(w http.ResponseWriter, r *http.Request) (updatePost, bool) {
 	if !readLimitedJSON(w, r, &post, 1<<20, "The post could not be read.") {
 		return post, false
 	}
-	post.Title = strings.TrimSpace(post.Title)
+	post.Title = strings.TrimSpace(readable(post.Title))
+	post.Summary, post.Body = readable(post.Summary), readable(post.Body)
 	_, dateErr := time.Parse(time.DateOnly, post.Date)
 	if post.Title == "" || strings.ContainsAny(post.Title, "\r\n") || !postSlug.MatchString(post.Slug) || dateErr != nil ||
 		strings.TrimSpace(post.Summary) == "" || strings.TrimSpace(post.Body) == "" {
@@ -110,10 +111,23 @@ func readPost(w http.ResponseWriter, r *http.Request) (updatePost, bool) {
 	return post, true
 }
 
+// mailOf renders the post's email, or says that it is too large to send.
+func mailOf(w http.ResponseWriter, post updatePost, site string) (bulkMail, bool) {
+	mail := updateMail(post, site)
+	if !mail.fits() {
+		authJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"code": "post_too_large", "error": "The email of this post would be too large to send."})
+		return mail, false
+	}
+	return mail, true
+}
+
 // adminSavePost adds a post, or changes the one with the given id.
 func (s *signup) adminSavePost(w http.ResponseWriter, r *http.Request, _ adminSession) {
 	post, ok := readPost(w, r)
 	if !ok {
+		return
+	}
+	if _, ok := mailOf(w, post, s.origin.String()); !ok {
 		return
 	}
 	query := `INSERT INTO citizens.update_posts (slug, posted_on, title, summary, body, published)
@@ -152,17 +166,18 @@ func (s *signup) adminDeletePost(w http.ResponseWriter, r *http.Request, _ admin
 
 type adminHandler = func(http.ResponseWriter, *http.Request, adminSession)
 
-func (m updatesMailer) preview(s *signup) adminHandler {
-	return func(w http.ResponseWriter, r *http.Request, _ adminSession) {
-		post, ok := readPost(w, r)
-		if !ok {
-			return
-		}
-		mail := updateMail(post, s.origin.String(), m.postalAddress).fill(map[string]string{"unsubscribe": s.origin.String() + "/updates/unsubscribe/"})
-		authJSON(w, http.StatusOK, map[string]string{
-			"page": render(pageTemplate, []updatePost{post}), "email": mail.HTML, "plain": mail.Plain,
-		})
+func (s *signup) adminPreview(w http.ResponseWriter, r *http.Request, _ adminSession) {
+	post, ok := readPost(w, r)
+	if !ok {
+		return
 	}
+	_, inSummary := parsePost([]byte(post.Summary), "")
+	_, inBody := parsePost([]byte(post.Body), "")
+	mail := updateMail(post, s.origin.String()).fill(map[string]string{"unsubscribe": s.origin.String() + "/updates/unsubscribe/"})
+	authJSON(w, http.StatusOK, map[string]any{
+		"page": render(pageTemplate, []updatePost{post}), "email": mail.HTML, "plain": mail.Plain,
+		"droppedLinks": append(inSummary, inBody...),
+	})
 }
 
 // test sends the post as it is in the editor to the signed-in admin alone.
@@ -181,7 +196,11 @@ func (m updatesMailer) test(s *signup) adminHandler {
 			sessionUnavailable(w)
 			return
 		}
-		mail := updateMail(post, s.origin.String(), m.postalAddress).fill(map[string]string{"unsubscribe": link})
+		content, ok := mailOf(w, post, s.origin.String())
+		if !ok {
+			return
+		}
+		mail := content.fill(map[string]string{"unsubscribe": link})
 		if err := m.mail.sendBulk(r.Context(), admin.email, mail, link, rand.Text()); err != nil {
 			authJSON(w, http.StatusBadGateway, map[string]string{"code": "mail_refused", "error": "The mail service did not take the message."})
 			return
@@ -200,10 +219,6 @@ func (m updatesMailer) send(s *signup) adminHandler {
 		}
 		if !admin.fresh {
 			authJSON(w, http.StatusForbidden, map[string]string{"code": "reauthentication_required", "error": "Sign in again to send."})
-			return
-		}
-		if m.postalAddress == "" {
-			authJSON(w, http.StatusConflict, map[string]string{"code": "postal_address_missing", "error": "Set LOTUS_CITIZENS_POSTAL_ADDRESS first."})
 			return
 		}
 		ctx := r.Context()
@@ -228,7 +243,7 @@ func (m updatesMailer) send(s *signup) adminHandler {
 				WHERE c.id = d.campaign_id AND c.post_id::text = $1 AND d.state IN ('failed', 'skipped')`, post.ID); err != nil {
 				return err
 			}
-			mail := updateMail(post, s.origin.String(), m.postalAddress)
+			mail := updateMail(post, s.origin.String())
 			campaign := uuid.NewString()
 			if _, err := tx.Exec(ctx, `INSERT INTO citizens.campaigns (id, post_id, subject, html, plain)
 				VALUES ($1::text::uuid, $2::text::uuid, $3, $4, $5)`, campaign, post.ID, mail.Subject, mail.HTML, mail.Plain); err != nil {

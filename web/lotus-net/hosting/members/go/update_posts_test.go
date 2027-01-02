@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -41,14 +44,14 @@ func TestPostMarkdown(t *testing.T) {
 
 func TestUpdateMail(t *testing.T) {
 	post := updatePost{Slug: "a-post", Date: "2027-01-02", Title: `Fees & "more"`, Summary: "Short.", Body: "- [Read](/updates/)."}
-	mail := updateMail(post, "https://lotus.net", "Lotus <x>, 1 Street").fill(map[string]string{"unsubscribe": "https://api.test/u?a=1&b=2"})
+	mail := updateMail(post, "https://lotus.net").fill(map[string]string{"unsubscribe": "https://api.test/u?a=1&b=2"})
 	for _, want := range []string{"Fees &amp; &#34;more&#34;", "January 2, 2027", `href="https://lotus.net/updates/#a-post"`, `href="https://lotus.net/updates/"`,
-		`href="https://api.test/u?a=1&amp;b=2"`, "Lotus &lt;x&gt;, 1 Street", "prefers-color-scheme: dark"} {
+		`href="https://api.test/u?a=1&amp;b=2"`, "prefers-color-scheme: dark"} {
 		if !strings.Contains(mail.HTML, want) {
 			t.Error("the HTML has no", want)
 		}
 	}
-	for _, want := range []string{"https://lotus.net/updates/#a-post", "https://api.test/u?a=1&b=2", "Lotus <x>, 1 Street", "Read (https://lotus.net/updates/)"} {
+	for _, want := range []string{"https://lotus.net/updates/#a-post", "https://api.test/u?a=1&b=2", "Read (https://lotus.net/updates/)"} {
 		if !strings.Contains(mail.Plain, want) {
 			t.Error("the text has no", want)
 		}
@@ -90,7 +93,7 @@ func newUpdatesFixture(t *testing.T) *updatesFixture {
 		return httpReply(200, `{"id":"taken"}`), nil
 	})
 	f.mail = mail
-	f.service.registerUpdates(f.mux, updatesMailer{mail: mail, postalAddress: "1 Street"})
+	f.service.registerUpdates(f.mux, updatesMailer{mail: mail, hearsBounces: true})
 	f.exec("DELETE FROM citizens.update_posts")
 	f.exec("DELETE FROM citizens.accounts")
 	_, f.token = f.admin("owner-" + uuid.NewString()[:8] + "@example.test")
@@ -202,6 +205,30 @@ func TestUpdatePostsPostgreSQL(t *testing.T) {
 	if preview["page"] != answer["html"] || !strings.Contains(preview["email"].(string), "Read it on lotus.net") || !strings.Contains(preview["plain"].(string), "Body") {
 		t.Error("the preview is not what gets published")
 	}
+	// Characters that XML forbids, as they are and as references.
+	odd := maps.Clone(f.post)
+	odd["title"], odd["summary"], odd["body"] = "A\x01 & B", "S\x0b\uffff", "&#8;Body [a](http://x.test) [b](downloads/) [c](/ok/)\x1b"
+	f.ask(200, "PUT", "", odd)
+	if err := xml.Unmarshal([]byte(public()["feed"]), new(struct{})); err != nil {
+		t.Error("the feed cannot be read:", err)
+	}
+	if dropped := fmt.Sprint(f.ask(200, "POST", "/preview", odd)["droppedLinks"]); dropped != "[http://x.test downloads/]" {
+		t.Error("links that became plain words:", dropped)
+	}
+	f.ask(200, "PUT", "", f.post)
+
+	// Small enough to receive, but not to send once it is an email.
+	large := maps.Clone(f.post)
+	large["body"] = strings.Repeat(`"`, 400<<10)
+	for _, route := range []string{"PUT ", "POST /test"} {
+		method, rest, _ := strings.Cut(route, " ")
+		if code := f.ask(413, method, rest, large)["code"]; code != "post_too_large" {
+			t.Errorf("%s: %v", route, code)
+		}
+	}
+	large["body"] = strings.Repeat("words ", 100<<10)
+	f.ask(200, "PUT", "", large)
+	f.ask(200, "PUT", "", f.post)
 	f.post["id"] = uuid.NewString()
 	f.post["slug"] = "other"
 	f.ask(404, "PUT", "", f.post)
@@ -214,36 +241,33 @@ func TestUpdatePostsPostgreSQL(t *testing.T) {
 	}
 }
 
-// Without a postal address the page says so and nobody can be sent anything,
-// while writing and a test to oneself work.
-func TestSendingWaitsForPostalAddressPostgreSQL(t *testing.T) {
+// Updates can have a sender of their own, and sending works without the
+// provider's reports: the page only says that they are missing.
+func TestUpdatesSenderAndMissingReportsPostgreSQL(t *testing.T) {
 	f := newUpdatesFixture(t)
 	reader := f.reader("ann")
 	id := f.ask(200, "PUT", "", f.post)["id"]
-	if missing := f.ask(200, "GET", "", nil)["postalAddressMissing"]; missing != false {
-		t.Error("with an address:", missing)
+	if missing := f.ask(200, "GET", "", nil)["bouncesMissing"]; missing != false {
+		t.Error("with the webhook:", missing)
 	}
 	from, err := f.mail.from("updates@example.test")
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.mux = http.NewServeMux()
+	f.mail, f.mux = from, http.NewServeMux()
 	f.service.registerUpdates(f.mux, updatesMailer{mail: from})
-	if missing := f.ask(200, "GET", "", nil)["postalAddressMissing"]; missing != true {
-		t.Error("without an address:", missing)
+	if missing := f.ask(200, "GET", "", nil)["bouncesMissing"]; missing != true {
+		t.Error("without the webhook:", missing)
 	}
-	if code := f.ask(409, "POST", "/send", map[string]any{"id": id})["code"]; code != "postal_address_missing" {
-		t.Error("send:", code)
-	}
-	f.ask(200, "POST", "/test", f.post)
+	f.ask(200, "POST", "/send", map[string]any{"id": id})
 	f.work()
-	if f.state(reader) != "none" || len(f.sent) != 1 || f.sent[0].From != `"Lotus" <updates@example.test>` {
+	if f.state(reader) != "sent" || len(f.sent) != 1 || f.sent[0].From != `"Lotus" <updates@example.test>` {
 		t.Errorf("%s %+v", f.state(reader), f.sent)
 	}
-	if same, err := f.mail.from(""); err != nil || same.sender != f.mail.sender {
+	if same, err := from.from(""); err != nil || same.sender != from.sender {
 		t.Error("no sender of its own must mean the account mail's:", err)
 	}
-	if _, err := f.mail.from("Lotus <updates@example.test>"); err == nil {
+	if _, err := from.from("Lotus <updates@example.test>"); err == nil {
 		t.Error("a sender that is no bare address was accepted")
 	}
 }
@@ -391,6 +415,25 @@ func TestCampaignPostgreSQL(t *testing.T) {
 	f.work()
 	if f.state(hal) != "sent" {
 		t.Error("sent again:", f.state(hal))
+	}
+
+	// Refused for good, but only after a try whose answer was lost: that one
+	// may have arrived, so nobody is to be mailed again.
+	for _, status := range []int{400, 401, 403, 409, 422} {
+		name := fmt.Sprintf("lost-%d", status)
+		person := next(name)
+		f.answer = timeout
+		f.work()
+		due()
+		f.answer = func() (*http.Response, error) { return httpReply(status, `{"name":"invalid_idempotent_request"}`), nil }
+		f.work()
+		if f.state(person) != "unknown" || len(f.sent) != 2 {
+			t.Errorf("HTTP %d after a lost answer: %s, %d requests", status, f.state(person), len(f.sent))
+		}
+		f.answer = nil
+		if code := f.ask(409, "POST", "/send", send)["code"]; code != "nobody_left" {
+			t.Errorf("HTTP %d after a lost answer: Send again: %v", status, code)
+		}
 	}
 
 	// Taking the post down stops what is still waiting.
