@@ -324,6 +324,7 @@ class CloudBackupService {
     required String password,
     required Uint8List seed,
     Uint8List? stateBytes,
+    bool lotusUpdates = true,
   }) async {
     final cleanToken = extractEnrollmentToken(token);
     if (cleanToken.isEmpty) {
@@ -351,6 +352,7 @@ class CloudBackupService {
         password,
         purpose: 'enroll',
         token: cleanToken,
+        lotusUpdates: lotusUpdates,
       );
       final walletId = deriveAccountWalletId(
         accountId: auth.accountId,

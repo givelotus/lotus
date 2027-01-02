@@ -4079,7 +4079,7 @@
     "networkHeading": "Network queries & public blockchain data",
     "networkBody": "To check balances, fetch transaction history, and broadcast signed transactions, Vase connects to Chronik indexers and Lotus network nodes (public endpoints by default, or your own node if configured). Transactions broadcast to the Lotus network are public and permanent on the blockchain. Network endpoints may transiently process connection metadata such as IP addresses for routing and abuse prevention.",
     "websiteHeading": "Website & optional accounts",
-    "websiteBody": "lotus.net stores your selected interface language locally in your browser. If you opt in to a Lotusia Citizens account or mailing list, we store the information you explicitly submit to operate that service. For an account, we also record the days you sign in, to count how many people come back.",
+    "websiteBody": "lotus.net stores your selected interface language locally in your browser. If you create a Lotusia Citizens account, we store the information you explicitly submit to operate that service. For an account, we also record the days you sign in, to count how many people come back. An account receives Lotus Updates by email unless you turn them off, at sign-up or later in your account.",
     "contactHeading": "Questions & privacy requests",
     "contactBody": "If you have questions about this Privacy Policy or how Lotus and Vase handle data, contact us at {email} or visit our {supportLink}.",
     "supportLinkLabel": "Support page",

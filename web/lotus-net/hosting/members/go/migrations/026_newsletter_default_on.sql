@@ -19,6 +19,10 @@ BEGIN
         RETURN;
     END IF;
 
+    -- Live requests lock the account before its preference. Take the same
+    -- order, or each could wait for the other.
+    PERFORM 1 FROM citizens.accounts ORDER BY id FOR UPDATE;
+
     INSERT INTO citizens.newsletter_preferences AS p
         (account_id, consent_email, email_verified_at, subscribed, consent_version, changed_at, revision)
     SELECT a.id, a.email, a.email_verified_at, true, 'default-on/1', statement_timestamp(), 1

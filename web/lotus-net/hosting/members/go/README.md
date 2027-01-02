@@ -92,7 +92,7 @@ preview forwarding `/api/auth/` and `/api/member` to Go.
 ## Newsletter consent
 
 Citizens stores Lotus Updates consent separately from account mail. Updates
-are on by default: both sign-up forms offer them switched on, and a member can
+are on by default: the sign-up forms of lotus.net, Vase Web and the phone app offer them switched on, and a member can
 decline there or turn them off later. The API itself subscribes only an account
 whose sign-up form sent `lotusUpdates: true`. Migration 026 switched on, once,
 the accounts that had them off on the day it first ran; their
