@@ -18,6 +18,7 @@ import MemberMeetupInbox from './MemberMeetupInbox.vue'
 import MemberMeetupEmail from './MemberMeetupEmail.vue'
 import MemberMining from './MemberMining.vue'
 import MemberDistributionAddress from './MemberDistributionAddress.vue'
+import MemberAdmin from './MemberAdmin.vue'
 import MemberWalletAddress from './MemberWalletAddress.vue'
 import { pendingTradeInvitationKey, tradeInvitationFromHash } from './trade-invitation.js'
 
@@ -40,19 +41,22 @@ const sponsorshipDestination = computed(() => route.hash === sponsorshipHash)
 const firstFundsHash = '#distribution-heading'
 const miningHash = '#member-mining-heading'
 const walletAddressHash = '#vase-address'
+const adminHash = '#admin'
 const miningDestination = computed(() => route.hash === miningHash)
 const walletAddressDestination = computed(() => route.hash === walletAddressHash)
 const firstFundsDestination = computed(() => firstFundsPilot && route.hash === firstFundsHash)
 const accountDestination = computed(() => sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security') ? '#account-security'
   : firstFundsDestination.value ? firstFundsHash
   : [walletAddressHash, miningHash].includes(route.hash) ? route.hash
-  : sponsorshipDestination.value ? sponsorshipHash : emailDestination.value)
+  : sponsorshipDestination.value ? sponsorshipHash
+  : member.value?.admin && route.hash === adminHash ? adminHash : emailDestination.value)
 const activePanel = computed(() => {
   if (sharedAccountAuth && (emailChangeToken.value || route.hash === '#account-security')) return 'security'
   if (route.hash === miningHash && publicCitizens) return 'mining'
   if (route.hash === walletAddressHash || route.hash === miningHash) return 'wallet'
   if (emailDestination.value) return 'email'
   if (sponsorshipDestination.value || route.hash === '#membership') return 'membership'
+  if (member.value?.admin && route.hash === adminHash) return 'admin'
   return 'overview'
 })
 const showPanel = panel => !publicCitizens || activePanel.value === panel
@@ -64,6 +68,7 @@ const sections = computed(() => [
   ['email', '#email-preferences', 'Email', 'Email'],
   ['membership', '#membership', 'Membership', 'Membership'],
   ...(sharedAccountAuth ? [['security', '#account-security', t('accountSecurity.heading'), 'Security']] : []),
+  ...(member.value?.admin ? [['admin', adminHash, t('adminArea.tab'), t('adminArea.tab')]] : []),
 ])
 const primarySectionIds = new Set(['overview', 'wallet', 'security'])
 const primarySections = computed(() => sections.value.filter(([panel]) => primarySectionIds.has(panel)))
@@ -609,7 +614,7 @@ function closeDrawerFromKeyboard(event) {
   drawerButton.value.focus({ preventScroll: true })
 }
 
-const citizensPanelHashes = new Set(['', '#overview', '#membership', walletAddressHash, miningHash, sponsorshipHash, ...emailHashes])
+const citizensPanelHashes = new Set(['', '#overview', '#membership', walletAddressHash, miningHash, sponsorshipHash, adminHash, ...emailHashes])
 if (firstFundsPilot) citizensPanelHashes.add(firstFundsHash)
 if (sharedAccountAuth) citizensPanelHashes.add('#account-security')
 watch(() => route.hash, (hash) => {
@@ -1217,6 +1222,7 @@ async function changeSponsorRecognition(show) {
             <span class="nav-icon" aria-hidden="true">
               <svg v-if="panel === 'email'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg>
               <svg v-else-if="panel === 'membership'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <svg v-else-if="panel === 'admin'" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 4.8a3.5 3.5 0 0 1 0 6.4"/><path d="M18 14.6c2.1.8 3.5 2.7 3.5 5.4"/></svg>
             </span>
             <span class="nav-label-full">{{ label }}</span>
           </NuxtLink>
@@ -1519,6 +1525,7 @@ async function changeSponsorRecognition(show) {
       <MemberMining v-if="!hostedReview || (member.miningSession && (!publicCitizens || !member.canLinkWallet))" v-show="showPanel('mining')"
         ref="miningPanel" :key="member.miningSession ?? member.email" :session="member.miningSession" :active="showPanel('mining')"
         @session-changed="accountSessionChanged" @mining-active="setMiningActive" />
+      <MemberAdmin v-if="member.admin && showPanel('admin')" :key="member.email" />
       <p v-if="!publicCitizens"><button class="secondary-action" type="button" :disabled="busy" @click="signOut">Sign out</button></p>
       </div>
     </div>

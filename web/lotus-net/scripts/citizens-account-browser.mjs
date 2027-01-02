@@ -1,5 +1,5 @@
 // Regression test for the Citizens account + reset-password pages.
-// Serves a `LOTUS_PUBLIC_BUILD=1 LOTUS_PUBLIC_CITIZENS=1 npm run generate` output
+// Serves a `LOTUS_PUBLIC_BUILD=1 LOTUS_PUBLIC_CITIZENS=1 LOTUS_CITIZENS_API_ORIGIN= npm run generate` output
 // (.output/public) and mocks the account API. Usage:
 //   node scripts/citizens-account-browser.mjs [path-to-public-dir]
 // Set PLAYWRIGHT_MODULE to override the playwright import path.
@@ -32,6 +32,17 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
 const base = `http://127.0.0.1:${server.address().port}`
 const strong = 'a-test-password-in-a-local-fixture'
 const token = 'A'.repeat(43)
+// Set SCREENSHOTS to a directory to keep pictures of the admin area.
+const shots = process.env.SCREENSHOTS
+const person = (email, more) => ({ email, verified: true, updates: true, updatesBy: 'us', updatesBlocked: '', address: null,
+  joined: '2026-12-22T09:00:00Z', lastSignIn: '2026-12-30T00:00:00Z', ...more })
+const adminPeople = [
+  person('ada@example.test', { updatesBy: 'member', address: 'xpi1p' + 'q'.repeat(60) }),
+  person('=bob@example.test'),
+  person('carol@example.test', { verified: false, updates: false, updatesBy: '', lastSignIn: null }),
+  person('dan@example.test', { updates: false, updatesBlocked: 'unsubscribed' }),
+  person(null, { updates: false, updatesBy: '' }),
+]
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
 
 // Static guards that do not need a browser.
@@ -42,7 +53,7 @@ const accountSource = readFileSync(join(here, '..', 'app', 'review', 'account.vu
 for (const source of [resetSource, accountSource]) {
   assert.ok(!source.includes('PasswordEntropyBar'), 'legacy PasswordEntropyBar is gone')
   assert.ok(source.includes('<UiPasswordStrength'), 'uses @givelotus/ui UiPasswordStrength')
-  assert.ok(source.includes('data-ui-theme="lotus-dark"'), 'Citizens shell uses lotus-dark')
+  assert.ok(/data-ui-theme="[^"]*lotus-dark/.test(source), 'Citizens shell uses lotus-dark')
 }
 assert.ok(resetSource.includes("content: 'no-referrer'"), 'reset page keeps no-referrer')
 assert.ok(resetSource.includes("code === 'INVALID_TOKEN'"), 'reset keeps INVALID_TOKEN handling')
@@ -121,6 +132,36 @@ try {
       const [hi, lo] = [luminance(fill), luminance(ink)].sort((a, b) => b - a)
       assert.ok((hi + 0.05) / (lo + 0.05) >= 4.5, `Go to sign in contrast ${fill} / ${ink}`)
       await reset.close()
+
+      // --- MemberAdmin.vue: the admin area exists only for an admin ---
+      for (const width of [1440, 390]) {
+        const admin = await browser.newPage({ viewport: { width, height: 900 } })
+        let asked = 0
+        let isAdmin = false
+        await admin.route('**/api/**', r => r.fulfill({ status: 404, json: {} }))
+        await admin.route('**/api/member', r => r.fulfill({ json: {
+          email: 'owner@example.test', subscribed: true, newsletterDelivery: 'off', updatesSession: 'u', canLinkWallet: false, admin: isAdmin || undefined,
+        } }))
+        await admin.route('**/api/v1/admin/people', r => { asked++; return r.fulfill({ json: { people: adminPeople } }) })
+        await admin.goto(`${base}/citizens/#admin`)
+        await admin.getByText('Signed in as').waitFor()
+        assert.equal(await admin.getByRole('link', { name: 'Admin' }).count(), 0, 'a member sees no Admin tab')
+        assert.equal(asked, 0, 'a member never asks for the list')
+        isAdmin = true
+        await admin.reload()
+        await heading(admin, 'People').waitFor()
+        await admin.getByText('ada@example.test').waitFor()
+        assert.equal(await admin.getByText('No email (made with Vase)').count(), 1)
+        assert.equal(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, 'the page itself does not scroll sideways')
+        if (shots) await admin.screenshot({ path: join(shots, `people-${engine}-${width}.png`) })
+        await admin.getByLabel('Search by email or address').fill('BOB')
+        assert.equal(await admin.locator('tbody tr').count(), 1)
+        const download = admin.waitForEvent('download')
+        await admin.getByRole('button', { name: 'Export as CSV' }).click()
+        const csv = await readFile(await (await download).path(), 'utf8')
+        assert.ok(csv.includes('"\'=bob@example.test"') && !csv.includes('ada@'), csv)
+        await admin.close()
+      }
       console.log(`${engine} passed Citizens account and reset-password regression checks`)
     } finally {
       await browser.close()

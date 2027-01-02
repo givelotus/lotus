@@ -40,3 +40,6 @@ app.*.symbols
 
 # Obfuscation related
 app.*.map.json
+
+# Built native OPAQUE FFI libraries (compiled during mobile release builds)
+android/app/src/main/jniLibs/*/liblotus_opaque.so
