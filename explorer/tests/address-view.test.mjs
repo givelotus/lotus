@@ -225,15 +225,16 @@ test('addressHistory lists XPI burns under their own total, never as a balance',
           burn({ txid: txIn1, creation: { block_id: h, height: '436', tx_index: '1', txid: txIn1, txhash: '01'.repeat(32) } }),
           burn({ flags: '3', has_token: true }),
         ],
-        unconfirmed_items: [burn({ txid: txPending, branches: ['ab'.repeat(32), branchRoot], value: '7', creation: null, tx_status: 'unconfirmed' })],
+        unconfirmed_items: [{ record: makeOutput({ txid: txPending, out_idx: '5', value: '3', creation: null, tx_status: 'unconfirmed' }) },
+          burn({ txid: txPending, branches: ['ab'.repeat(32), branchRoot], value: '7', creation: null, tx_status: 'unconfirmed' })],
         exhausted: true, next_cursor: null,
       });
     },
   };
   const history = await addressHistory(new PinnedView(fakeClient, new AbortController().signal), branchRoot);
   assert.equal(history.totalBurned, 100_000n);
-  assert.deepEqual([history.confirmedBalance, history.totalReceived, history.utxoCount, history.pendingDelta, history.pendingCount], [0n, 0n, 0, 0n, 0]);
+  assert.deepEqual([history.confirmedBalance, history.totalReceived, history.utxoCount, history.pendingDelta, history.pendingCount], [0n, 0n, 0, 3n, 1]);
   assert.deepEqual(history.events.map(e => [e.direction, e.txid, e.height, e.amount, e.status]), [
-    ['burn', txPending, null, 7n, 'unconfirmed'], ['burn', txIn1, '436', 100_000n, 'confirmed'],
+    ['burn', txPending, null, 7n, 'unconfirmed'], ['in', txPending, null, 3n, 'unconfirmed'], ['burn', txIn1, '436', 100_000n, 'confirmed'],
   ]);
 });

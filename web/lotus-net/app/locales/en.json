@@ -1027,7 +1027,7 @@
       "eq": "1 AVU = 1 kWh of electricity.",
       "def": "An Arbitrary Value Unit (about {rate} in 2026 USD) prices money in kilowatt-hours of electricity instead of depreciating fiat paper. Every physical product takes energy to make, which makes kilowatt-hours a stubbornly honest ruler.",
       "why": "Central banks print dollars whenever politics demands it, whereas nobody can print a kilowatt-hour. Lotus anchors its adaptive Proof-of-Work supply to physical energy in AVU. Even when fiat currencies inflate hard or collapse, XPI keeps its purchasing power in energy while its dollar price climbs.",
-      "tableCaption": "Price per XPI after 60 years (2086), typical run",
+      "tableCaption": "Price per XPI after 60 years (2087), typical run",
       "colScenario": "USD inflation",
       "colAvu": "Real (AVU)",
       "colUsd": "Nominal USD",

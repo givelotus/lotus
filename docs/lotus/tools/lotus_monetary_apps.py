@@ -51,7 +51,7 @@ SOURCES = {
     # app: start, leave a month, reach at months 3/12/24, share who get a first XPI, reason
     "LearnGains": dict(start=0, leave=0.18, share=(0.75, 0.75, 0.75),
                        reach=((250, 2_000, 8_000), (1_200, 12_000, 50_000), (4_000, 45_000, 180_000)),
-                       why="Monthly learners and the 18% who leave each month are the published targets; 75% choose to "
+                       why="Monthly learners and the 18% who leave each month are from its business plan; 75% choose to "
                            "be paid in XPI (assumed)."),
     "FairClassifieds": dict(start=6, first=((1, 2, 4, 10), (10, 30, 100, 330), (100, 250, 750, 2_300)),
                             why="People a month who get a first XPI, in months 0, 6, 12 and 24: round numbers of "

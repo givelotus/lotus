@@ -1027,7 +1027,7 @@
       "eq": "1 AVU = 1 kWh điện năng.",
       "def": "Một Đơn vị Giá trị Quy ước (khoảng {rate} theo USD năm 2026) định giá tiền theo kilowatt-giờ điện năng thay vì tiền giấy pháp định mất giá. Mọi sản phẩm vật chất đều cần năng lượng để sản xuất, khiến kilowatt-giờ trở thành thước đo trung thực và bền bỉ.",
       "why": "Ngân hàng trung ương in đô la bất cứ khi nào chính trị cần, còn chẳng ai in được một kilowatt-giờ điện. Lotus neo nguồn cung Proof-of-Work thích ứng của mình vào năng lượng vật lý tính theo AVU. Ngay cả khi tiền pháp định lạm phát mạnh hay sụp đổ, XPI vẫn giữ nguyên sức mua theo năng lượng trong khi giá tính bằng đô la tăng lên.",
-      "tableCaption": "Giá mỗi XPI sau 60 năm (2086), lượt điển hình",
+      "tableCaption": "Giá mỗi XPI sau 60 năm (2087), lượt điển hình",
       "colScenario": "Lạm phát USD",
       "colAvu": "Thực (AVU)",
       "colUsd": "USD danh nghĩa",
