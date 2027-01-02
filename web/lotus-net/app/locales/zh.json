@@ -1549,19 +1549,19 @@
   },
   "updatesPage": {
     "metaTitle": "Lotus 动态",
-    "metaDescription": "Lotus 公开测试网实时状态与更新日志，涵盖 Vase Web、Lotus Compiler 2026.2 版、标准合约与 Chronik。",
+    "metaDescription": "Lotus 主网的实时状态与更新日志，涵盖 Vase Web、Lotus Compiler 2026.2 版、标准合约和 Chronik。",
     "eyebrow": "网络实时动态",
     "heading": "Lotus 动态",
     "lead": "我们公开打造点对点货币。这里汇总了 Lotus 网络当前正在运行的服务，以及最新上线的进展。",
     "manageEmailUpdates": "管理邮件订阅更新",
     "milestone": {
       "label": "当前里程碑",
-      "heading": "公开测试网",
+      "heading": "Lotus 主网",
       "livePill": "现已上线",
-      "intro": "Lotus 公开测试网已向所有人开放。你可以免费收发测试 XPI、基于当前开发者工具栈编译合约，并实时检视每一个已确认区块：",
+      "intro": "Lotus 网络已上线，向所有人开放。你可以挖矿、收发 XPI，用当前的开发工具编译合约，并查看每一个已确认的区块：",
       "vase": {
         "title": "Vase Web",
-        "body": "浏览器钱包，免费收发测试 XPI，签名前清晰展示精确输出与手续费。",
+        "body": "用于收发 XPI 的浏览器钱包，签名前会显示准确的金额和手续费。",
         "link": "打开 Vase Web"
       },
       "compiler": {
@@ -1586,10 +1586,18 @@
       "rssLink": "通过 RSS 订阅动态"
     },
     "cta": {
-      "heading": "体验公开测试网",
-      "body": "在浏览器打开 Vase Web 试一笔支付，或加入 Lotusia 追踪后续版本，告诉我们你最想让我们接下来做什么。",
+      "heading": "试用 Lotus",
+      "body": "在浏览器中打开 Vase Web 完成一笔付款，或来 Lotusia 关注即将发布的版本，并告诉我们你希望接下来开发什么。",
       "getStarted": "快速开始",
       "joinLotusia": "加入 Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "关闭 Lotus 动态邮件",
+      "body": "你将不再收到 Lotus 动态邮件。与账户有关的邮件（例如重置密码）仍会送达。",
+      "button": "退订",
+      "done": "已完成。Lotus 动态邮件已关闭。你可以在账户中重新开启。",
+      "invalid": "此链接无效。请打开最新的 Lotus 动态邮件并使用其中的链接，或在账户中关闭。",
+      "failed": "操作未成功。请重试。"
     }
   },
   "writingPage": {
@@ -4111,7 +4119,7 @@
     "networkHeading": "网络查询与公开区块链数据",
     "networkBody": "为了查询余额、获取交易记录并广播已签名的交易，Vase 会连接至 Chronik 索引器和 Lotus 网络节点（默认使用公共端点，或您自行配置的节点）。广播到 Lotus 网络的交易在区块链上公开且永久可见。网络端点可能会为路由和防滥用目的临时处理 IP 地址等连接元数据。",
     "websiteHeading": "网站与可选账户",
-    "websiteBody": "lotus.net 仅在您的浏览器本地保存您选择的界面语言。如果您创建 Lotusia Citizens 账户，我们会保存您为使用该服务而明确提交的信息。对于账户，我们还会记录您登录的日期，用于统计有多少人再次回来。账户会通过电子邮件收到 Lotus 动态，您可以在注册时或之后在账户中关闭。lotus.net 的运营人员可以看到每个账户的邮箱地址、保存的 XPI 地址、是否接收动态邮件，以及最近一次登录的日期。",
+    "websiteBody": "lotus.net 仅在您的浏览器本地保存您选择的界面语言。如果您创建 Lotusia Citizens 账户，我们会保存您为使用该服务而明确提交的信息。对于账户，我们还会记录您登录的日期，用于统计有多少人再次回来。账户会通过电子邮件收到 Lotus 动态，您可以在注册时或之后在账户中关闭。动态邮件由邮件投递服务发送。我们会记录向每个账户发送了哪些动态，每封邮件都附有无需登录即可关闭的链接。lotus.net 的运营人员可以看到每个账户的邮箱地址及其是否已验证、保存的 XPI 地址、是否接收动态邮件、账户的创建日期，以及最近一次登录的日期。",
     "contactHeading": "疑问与隐私请求",
     "contactBody": "如果您对本隐私政策或 Lotus 与 Vase 处理数据的方式有任何疑问，请通过 {email} 联系我们，或访问我们的{supportLink}。",
     "supportLinkLabel": "支持页面",
@@ -4509,6 +4517,65 @@
     "noMatch": "没有匹配的用户。",
     "loading": "加载中…",
     "loadFailed": "无法加载列表。",
-    "retry": "重试"
+    "retry": "重试",
+    "post": {
+      "write": "撰写动态",
+      "all": "全部动态",
+      "draft": "草稿",
+      "published": "已发布",
+      "title": "标题",
+      "link": "链接名称",
+      "date": "日期",
+      "summary": "摘要",
+      "body": "正文",
+      "markdown": "摘要和正文使用 Markdown 书写：",
+      "save": "保存修改",
+      "saveDraft": "保存草稿",
+      "publish": "发布",
+      "takeDown": "下线",
+      "test": "给我发一封测试邮件",
+      "delete": "删除",
+      "deleteForGood": "永久删除",
+      "cancel": "取消",
+      "saved": "已保存。",
+      "testSent": "测试邮件正在发往 {email}。",
+      "queued": "已开始发送。邮件数：{count}。",
+      "sendHeading": "通过邮件发送",
+      "recipients": "将收到的人数：{count}",
+      "send": "发送给所有人",
+      "sendAsk": "邮件会立即发出，无法撤回。",
+      "sendNow": "立即发送",
+      "saveFirst": "请先保存修改再发送。",
+      "preview": "预览",
+      "signInAgain": "重新登录",
+      "sent": "已发送",
+      "waiting": "等待中",
+      "skipped": "已跳过（已关闭动态邮件）",
+      "failed": "被拒收",
+      "unknown": "结果不明",
+      "view": {
+        "page": "网页",
+        "email": "邮件",
+        "plain": "纯文本"
+      },
+      "problem": {
+        "incomplete": "请填写标题、链接名称、日期、摘要和正文。链接名称只能使用小写字母、数字和连字符。",
+        "slugTaken": "已有另一条动态使用此链接名称。",
+        "signInAgain": "发送需要在最近 5 分钟内登录过。",
+        "noEmail": "你的账户没有可接收测试邮件的邮箱。",
+        "mailRefused": "邮件服务没有接受这封邮件。请重试。",
+        "nobodyLeft": "所有开启动态邮件的人都已收到这一条。",
+        "failed": "操作未成功。请重试。",
+        "bouncesMissing": "我们还收不到退信和投诉：账户服务中缺少接收邮件服务商报告所需的密钥（LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET）。你可以发送，但在设置好之前，退信或投诉的地址会继续收到动态。",
+        "tooLarge": "这条动态太长，无法通过邮件发送。请缩短。",
+        "savedElsewhere": "这条动态刚才已在别处保存。表单现在显示那个版本。"
+      },
+      "unsaved": "有未保存的修改",
+      "discard": "放弃未保存的修改",
+      "linksDropped": "以下内容显示为普通文字而非链接：{links}。链接须以 https://、mailto: 或 / 开头。",
+      "offer": "在你写下未保存的文字之后，这条动态又被保存过。现在显示的是已保存的版本。",
+      "useDraft": "使用我的文字",
+      "keepSaved": "保留已保存的版本"
+    }
   }
 }

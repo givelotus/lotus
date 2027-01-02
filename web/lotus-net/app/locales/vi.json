@@ -1549,19 +1549,19 @@
   },
   "updatesPage": {
     "metaTitle": "Cập nhật Lotus",
-    "metaDescription": "Trạng thái mạng thử nghiệm công khai và nhật ký thay đổi của Lotus, bao gồm Vase Web, Lotus Compiler phiên bản 2026.2, Hợp đồng Chuẩn và Chronik.",
+    "metaDescription": "Trạng thái mạng chính và nhật ký thay đổi của Lotus, gồm Vase Web, Lotus Compiler phiên bản 2026.2, hợp đồng chuẩn và Chronik.",
     "eyebrow": "Đang chạy trên mạng",
     "heading": "Cập nhật Lotus",
     "lead": "Chúng tôi xây dựng tiền ngang hàng một cách công khai. Dưới đây là những gì đang vận hành trên mạng Lotus hôm nay và các cập nhật vừa lên sóng.",
     "manageEmailUpdates": "Quản lý cập nhật qua email",
     "milestone": {
       "label": "Cột mốc hiện tại",
-      "heading": "Testnet công khai",
+      "heading": "Mạng chính Lotus",
       "livePill": "Đang hoạt động",
-      "intro": "Mạng thử nghiệm công khai Lotus mở cửa cho mọi người. Hãy gửi XPI thử nghiệm miễn phí hoặc biên dịch hợp đồng trên bộ công cụ phát triển hiện tại, và kiểm tra từng khối đã xác nhận:",
+      "intro": "Mạng Lotus đang hoạt động và mở cho mọi người. Hãy đào, gửi và nhận XPI, biên dịch hợp đồng bằng bộ công cụ hiện tại và xem từng khối đã xác nhận:",
       "vase": {
         "title": "Vase Web",
-        "body": "Ví trình duyệt để gửi và nhận XPI thử nghiệm miễn phí, hiển thị rõ ràng đầu ra và phí trước khi bạn ký.",
+        "body": "Ví trên trình duyệt để gửi và nhận XPI, hiển thị chính xác số tiền và phí trước khi bạn ký.",
         "link": "Mở Vase Web"
       },
       "compiler": {
@@ -1586,10 +1586,18 @@
       "rssLink": "Theo dõi cập nhật qua RSS"
     },
     "cta": {
-      "heading": "Trải nghiệm testnet công khai",
-      "body": "Mở Vase Web trên trình duyệt để thử một khoản thanh toán, hoặc ghé Lotusia để theo dõi các bản phát hành sắp tới và cho chúng tôi biết bạn muốn xây dựng gì tiếp theo.",
+      "heading": "Dùng thử Lotus",
+      "body": "Mở Vase Web trên trình duyệt để thực hiện một khoản thanh toán, hoặc ghé Lotusia để theo dõi các bản phát hành sắp tới và cho chúng tôi biết bạn muốn xây dựng gì tiếp theo.",
       "getStarted": "Bắt đầu",
       "joinLotusia": "Tham gia Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "Tắt Tin tức Lotus",
+      "body": "Bạn sẽ không nhận Tin tức Lotus qua email nữa. Email về tài khoản, như đặt lại mật khẩu, vẫn được gửi.",
+      "button": "Hủy đăng ký",
+      "done": "Xong. Tin tức Lotus đã tắt. Bạn có thể bật lại trong tài khoản.",
+      "invalid": "Liên kết này không hợp lệ. Hãy mở email Tin tức Lotus mới nhất và dùng liên kết trong đó, hoặc tắt tin tức trong tài khoản.",
+      "failed": "Không thực hiện được. Hãy thử lại."
     }
   },
   "writingPage": {
@@ -4111,7 +4119,7 @@
     "networkHeading": "Truy vấn mạng & dữ liệu blockchain công khai",
     "networkBody": "Để kiểm tra số dư, lấy lịch sử giao dịch và phát đi giao dịch đã ký, Vase kết nối với bộ chỉ mục Chronik và các nút mạng Lotus (mặc định là điểm cuối công khai, hoặc nút của riêng bạn nếu được cấu hình). Các giao dịch phát lên mạng Lotus là công khai và vĩnh viễn trên blockchain. Các điểm cuối mạng có thể xử lý tạm thời siêu dữ liệu kết nối như địa chỉ IP để định tuyến và chống lạm dụng.",
     "websiteHeading": "Trang web & tài khoản tùy chọn",
-    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn tạo tài khoản Lotusia Citizens, chúng tôi lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó. Với tài khoản, chúng tôi cũng ghi lại những ngày bạn đăng nhập, để đếm có bao nhiêu người quay lại. Tài khoản sẽ nhận tin cập nhật Lotus qua email, trừ khi bạn tắt khi đăng ký hoặc sau đó trong tài khoản. Những người vận hành lotus.net có thể xem địa chỉ email của từng tài khoản, địa chỉ XPI đã lưu, lựa chọn nhận email tin tức và ngày đăng nhập gần nhất.",
+    "websiteBody": "lotus.net lưu ngôn ngữ giao diện bạn chọn cục bộ trong trình duyệt. Nếu bạn tạo tài khoản Lotusia Citizens, chúng tôi lưu thông tin bạn chủ động cung cấp để vận hành dịch vụ đó. Với tài khoản, chúng tôi cũng ghi lại những ngày bạn đăng nhập, để đếm có bao nhiêu người quay lại. Tài khoản sẽ nhận tin cập nhật Lotus qua email, trừ khi bạn tắt khi đăng ký hoặc sau đó trong tài khoản. Một dịch vụ gửi email chuyển các thư này. Chúng tôi ghi lại bản tin nào đã được gửi tới từng tài khoản, và thư nào cũng có liên kết để tắt mà không cần đăng nhập. Những người vận hành lotus.net có thể xem địa chỉ email của từng tài khoản và email đó đã được xác minh hay chưa, địa chỉ XPI đã lưu, lựa chọn nhận email tin tức, ngày tạo tài khoản và ngày đăng nhập gần nhất.",
     "contactHeading": "Câu hỏi & yêu cầu về quyền riêng tư",
     "contactBody": "Nếu bạn có câu hỏi về Chính sách quyền riêng tư này hoặc cách Lotus và Vase xử lý dữ liệu, hãy liên hệ với chúng tôi qua {email} hoặc truy cập {supportLink}.",
     "supportLinkLabel": "trang Hỗ trợ",
@@ -4509,6 +4517,65 @@
     "noMatch": "Không tìm thấy ai.",
     "loading": "Đang tải…",
     "loadFailed": "Không tải được danh sách.",
-    "retry": "Thử lại"
+    "retry": "Thử lại",
+    "post": {
+      "write": "Viết bản tin",
+      "all": "Tất cả bản tin",
+      "draft": "Bản nháp",
+      "published": "Đã đăng",
+      "title": "Tiêu đề",
+      "link": "Tên liên kết",
+      "date": "Ngày",
+      "summary": "Tóm tắt",
+      "body": "Nội dung",
+      "markdown": "Tóm tắt và nội dung viết bằng Markdown:",
+      "save": "Lưu thay đổi",
+      "saveDraft": "Lưu bản nháp",
+      "publish": "Đăng",
+      "takeDown": "Gỡ xuống",
+      "test": "Gửi thử cho tôi",
+      "delete": "Xóa",
+      "deleteForGood": "Xóa vĩnh viễn",
+      "cancel": "Hủy",
+      "saved": "Đã lưu.",
+      "testSent": "Thư thử đang được gửi tới {email}.",
+      "queued": "Đã bắt đầu gửi. Số thư: {count}.",
+      "sendHeading": "Gửi qua email",
+      "recipients": "Số người sẽ nhận: {count}",
+      "send": "Gửi cho mọi người",
+      "sendAsk": "Thư được gửi đi ngay và không thể thu hồi.",
+      "sendNow": "Gửi ngay",
+      "saveFirst": "Hãy lưu thay đổi trước khi gửi.",
+      "preview": "Xem trước",
+      "signInAgain": "Đăng nhập lại",
+      "sent": "Đã gửi",
+      "waiting": "Đang chờ",
+      "skipped": "Bỏ qua (đã tắt tin tức)",
+      "failed": "Bị từ chối",
+      "unknown": "Chưa rõ",
+      "view": {
+        "page": "Trang",
+        "email": "Email",
+        "plain": "Văn bản thuần"
+      },
+      "problem": {
+        "incomplete": "Hãy điền tiêu đề, tên liên kết, ngày, tóm tắt và nội dung. Tên liên kết chỉ gồm chữ thường không dấu, chữ số và dấu gạch nối.",
+        "slugTaken": "Một bản tin khác đã dùng tên liên kết này.",
+        "signInAgain": "Muốn gửi, bạn phải đăng nhập trong vòng 5 phút gần đây.",
+        "noEmail": "Tài khoản của bạn không có email để gửi thử.",
+        "mailRefused": "Dịch vụ thư không nhận thư này. Hãy thử lại.",
+        "nobodyLeft": "Mọi người đang bật tin tức đều đã có bản tin này.",
+        "failed": "Không thực hiện được. Hãy thử lại.",
+        "bouncesMissing": "Thư bị trả lại và khiếu nại chưa tới được chúng ta: dịch vụ tài khoản còn thiếu khóa bí mật cho báo cáo của nhà cung cấp thư (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Bạn vẫn gửi được, nhưng cho tới khi đặt khóa, những địa chỉ lỗi hoặc khiếu nại vẫn tiếp tục nhận tin.",
+        "tooLarge": "Bản tin này quá dài để gửi qua email. Hãy rút ngắn.",
+        "savedElsewhere": "Trong lúc đó, bản tin này đã được lưu từ nơi khác. Biểu mẫu hiện hiển thị bản đó."
+      },
+      "unsaved": "Thay đổi chưa lưu",
+      "discard": "Bỏ các thay đổi chưa lưu",
+      "linksDropped": "Hiện dưới dạng chữ thường, không phải liên kết: {links}. Liên kết bắt đầu bằng https://, mailto: hoặc /.",
+      "offer": "Bản tin này đã được lưu lại sau khi bạn viết phần chưa lưu. Bạn đang xem bản đã lưu.",
+      "useDraft": "Dùng nội dung của tôi",
+      "keepSaved": "Giữ bản đã lưu"
+    }
   }
 }

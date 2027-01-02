@@ -174,7 +174,11 @@ type signupBody struct {
 }
 
 func readSignupJSON(w http.ResponseWriter, r *http.Request, body any) bool {
-	r.Body = http.MaxBytesReader(w, r.Body, 8<<10)
+	return readLimitedJSON(w, r, body, 8<<10, "Enter valid account details.")
+}
+
+func readLimitedJSON(w http.ResponseWriter, r *http.Request, body any, limit int64, invalid string) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	raw, err := io.ReadAll(r.Body)
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
@@ -182,7 +186,7 @@ func readSignupJSON(w http.ResponseWriter, r *http.Request, body any) bool {
 		return false
 	}
 	if err != nil || !utf8.Valid(raw) || json.Unmarshal(raw, body) != nil {
-		authError(w, http.StatusBadRequest, "Enter valid account details.")
+		authError(w, http.StatusBadRequest, invalid)
 		return false
 	}
 	return true

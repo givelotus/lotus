@@ -1,34 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { createBrevoDraft, findUpdate, renderCampaign, renderFeed } from './updates.mjs'
+import updates from '../app/data/updates.json' with { type: 'json' }
+import { collect } from './updates.mjs'
 
-const update = findUpdate('a-gameplan-for-the-first-meetup')
-
-test('An update has the same canonical link in its feed and email', () => {
-  const archive = 'https://lotus.net/updates/#' + update.id
-  assert.ok(renderFeed().includes('<guid isPermaLink="true">' + archive + '</guid>'))
-  const email = renderCampaign(update)
-  assert.ok(email.includes('href="' + archive + '"'))
-  assert.ok(email.includes('href="https://lotus.net/gameplan/"'))
-  assert.ok(email.includes('href="{{ unsubscribe }}"'))
+test('The committed copy has the same posts on the page and in the feed', () => {
+  const page = [...updates.html.matchAll(/<article id="([a-z0-9-]+)"/g)].map(match => match[1])
+  const feed = [...updates.feed.matchAll(/<guid isPermaLink="true">https:\/\/lotus\.net\/updates\/#([a-z0-9-]+)<\/guid>/g)].map(match => match[1])
+  assert.ok(page.length)
+  assert.deepEqual(feed, page)
 })
 
-test('Creating a campaign only asks Brevo for an unscheduled draft without recipients', async () => {
-  const calls = []
-  const request = async (url, options) => {
-    calls.push(url)
-    assert.equal(url, 'https://api.brevo.com/v3/emailCampaigns')
-    assert.equal(options.method, 'POST')
-    assert.equal(options.redirect, 'error')
-    assert.deepEqual(JSON.parse(options.body), {
-      name: 'Lotus Updates · ' + update.id,
-      subject: update.title,
-      sender: { id: 2 },
-      htmlContent: renderCampaign(update),
-    })
-    return Response.json({ id: 42 }, { status: 201 })
+test('Only a whole answer of the account service replaces the copy', async () => {
+  assert.deepEqual(await collect(async () => Response.json({ ...updates, more: 1 })), updates)
+  for (const answer of [Response.json({ html: '' }), Response.json({ html: '', feed: 'x' }), Response.json(updates, { status: 503 }), new Response('<html>')]) {
+    await assert.rejects(collect(async () => answer))
   }
-  assert.equal(await createBrevoDraft(update, { senderId: 2, apiKey: 'test-key' }, request), 42)
-  await assert.rejects(createBrevoDraft(update, {}, request), /Set LOTUS_BREVO_SENDER_ID/)
-  assert.equal(calls.length, 1)
 })

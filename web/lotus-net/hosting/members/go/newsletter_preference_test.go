@@ -71,7 +71,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		for _, statement := range []string{
 			"CREATE SCHEMA citizens", signupMigration, string(sessionFixtureMigration),
-			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterResendEventsMigration, newsletterPreferenceSchemaProbe,
+			newsletterPreferenceMigration, newsletterProjectionMigration, newsletterResendEventsMigration, updateBlocksMigration, updateBlocksMigration, newsletterPreferenceSchemaProbe,
 		} {
 			if _, err := tx.Exec(ctx, statement); err != nil {
 				return err
@@ -226,7 +226,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	if _, err := pool.Exec(ctx, "UPDATE citizens.newsletter_projection SET applied_revision = 1 WHERE email = $1", email); err != nil {
 		t.Fatal(err)
 	}
-	if !enabled.Subscribed || enabled.NewsletterDelivery != "unconfirmed" || enabled.UpdatesSession == initial.UpdatesSession {
+	if !enabled.Subscribed || enabled.NewsletterDelivery != "on" || enabled.UpdatesSession == initial.UpdatesSession {
 		t.Fatalf("unexpected saved preference: %#v", enabled)
 	}
 	pool.Close()
@@ -314,7 +314,7 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	callbackDone := make(chan error, 1)
 	go func() {
 		_, err := callback.Exec(ctx, `
-			SELECT citizens.apply_resend_newsletter_block('reenrollment', $1, NULL, 'suppressed', now())
+			SELECT citizens.block_updates('reenrollment', $1, 'suppressed', now())
 		`, email)
 		callbackDone <- err
 	}()
@@ -356,5 +356,5 @@ func TestNewsletterPreferencePostgreSQL(t *testing.T) {
 	`, accountID).Scan(&preferences); err != nil || preferences != 0 {
 		t.Fatalf("refused opt-in persisted a preference: %d, err=%v", preferences, err)
 	}
-	checkProjection(7, 1)
+	checkProjection(6, 1)
 }

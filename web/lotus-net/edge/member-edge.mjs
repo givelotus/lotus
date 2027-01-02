@@ -6,6 +6,8 @@ const DEFAULT_SAMPLES_ORIGIN = 'https://samples.lotus.net'
 const NETWORK_PULSE_TIMEOUT_MS = 2500
 const NETWORK_PULSE_SSR_TIMEOUT_MS = 1200
 const NETWORK_PULSE_CACHE_SECONDS = 20
+const UPDATES_TIMEOUT_MS = 1200
+const UPDATES_FEED_PATH = '/updates/feed.xml'
 const HOUR_MS = 3_600_000
 const SUPPORTED_HOMEPAGE_LOCALES = new Set([
   'en',
@@ -112,6 +114,12 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
 
   // Citizens admin area. The account service answers 404 to everyone else.
   'GET /api/v1/admin/people',
+  'GET /api/v1/admin/posts',
+  'PUT /api/v1/admin/posts',
+  'DELETE /api/v1/admin/posts',
+  'POST /api/v1/admin/posts/preview',
+  'POST /api/v1/admin/posts/test',
+  'POST /api/v1/admin/posts/send',
 ])
 
 const SCOPE_HEADER_BY_ROUTE = new Map([
@@ -339,6 +347,42 @@ async function handleNetworkPulse(request, env, url, ctx) {
     timeoutMs: NETWORK_PULSE_TIMEOUT_MS,
   })
   return networkPulseResponse(payload)
+}
+
+// The built page and feed carry the posts of the last build. Put the posts that
+// are published now in their place, so that search engines, feed readers and
+// visitors without scripts see them too. Whatever goes wrong, the built one is
+// the answer.
+async function handleUpdates(request, env, url) {
+  // Asked without the reader's own conditions: "not modified" would be about
+  // the built file, and not about the posts.
+  const asset = await env.ASSETS.fetch(new Request(request.url))
+  const isFeed = url.pathname === UPDATES_FEED_PATH
+  if (asset.status !== 200 || (!isFeed && typeof HTMLRewriter !== 'function')) return asset
+  try {
+    const upstream = citizensOgRequest(env, parseExactHttpsOrigin(env.LOTUS_SITE_ORIGIN ?? DEFAULT_SITE_ORIGIN), request.headers.get('cf-connecting-ip')?.trim() ?? '')
+    const reply = await fetch(`${upstream.origin}/api/v1/updates`, {
+      headers: upstream.headers,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(UPDATES_TIMEOUT_MS),
+      cf: { cacheEverything: true }, // for as long as the service's own header says
+    })
+    const updates = reply.ok ? await reply.json() : null
+    if (typeof updates?.html !== 'string' || typeof updates.feed !== 'string') return asset
+    const headers = new Headers(asset.headers)
+    headers.set('cache-control', 'public, max-age=60')
+    headers.delete('content-length')
+    headers.delete('etag')
+    if (isFeed) {
+      headers.set('content-type', 'application/rss+xml; charset=utf-8')
+      return new Response(updates.feed, { headers })
+    }
+    return new HTMLRewriter()
+      .on('[data-update-posts]', { element(el) { el.setInnerContent(updates.html, { html: true }) } })
+      .transform(new Response(asset.body, { headers }))
+  } catch {
+    return asset
+  }
 }
 
 async function handleHomepagePulseSsr(request, env, ctx, locale) {
@@ -1105,6 +1149,10 @@ async function handleRequest(request, env, ctx, url) {
     const homepageLocale = matchHomepageLocale(url.pathname)
     if (homepageLocale && request.method === 'GET') {
       return handleHomepagePulseSsr(request, env, ctx, homepageLocale)
+    }
+    const section = url.pathname.match(/^(?:\/([a-z]{2}))?\/updates\/$/)
+    if (request.method === 'GET' && (url.pathname === UPDATES_FEED_PATH || (section && (!section[1] || SUPPORTED_HOMEPAGE_LOCALES.has(section[1]))))) {
+      return handleUpdates(request, env, url)
     }
     return env.ASSETS.fetch(request)
   }

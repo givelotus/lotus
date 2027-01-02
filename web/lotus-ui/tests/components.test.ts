@@ -201,6 +201,22 @@ describe("@lotus/ui components", () => {
     expect(triggers[0].attributes("data-state")).toBe("active");
   });
 
+  it("keeps the hidden tabs of LotusTabs in the page with keepMounted", () => {
+    const wrapper = mount(LotusTabs, {
+      props: {
+        items: [
+          { value: "a", label: "A" },
+          { value: "b", label: "B" },
+        ],
+        keepMounted: true,
+      },
+      slots: { "tab-a": "<p>Content A</p>", "tab-b": "<p>Content B</p>" },
+    });
+    const panels = wrapper.findAll('[role="tabpanel"]');
+    expect(panels[1]!.text()).toBe("Content B");
+    expect(panels.map((panel) => panel.attributes("hidden") !== undefined)).toEqual([false, true]);
+  });
+
   it("toggles LotusAccordion (Reka Accordion) with chevron", async () => {
     const wrapper = mount(LotusAccordion, {
       props: {

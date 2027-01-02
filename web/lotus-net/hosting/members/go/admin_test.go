@@ -20,10 +20,11 @@ const adminTestUpstream = "citizens-origin.example.test"
 // adminFixture is the hosted account service on a disposable database, with
 // helpers to add accounts and to call it as the site does.
 type adminFixture struct {
-	t    *testing.T
-	ctx  context.Context
-	pool *pgxpool.Pool
-	mux  *http.ServeMux
+	t       *testing.T
+	ctx     context.Context
+	pool    *pgxpool.Pool
+	mux     *http.ServeMux
+	service *signup
 }
 
 func newAdminFixture(t *testing.T) *adminFixture {
@@ -45,7 +46,7 @@ func newAdminFixture(t *testing.T) *adminFixture {
 	f := &adminFixture{t: t, ctx: ctx, pool: pool, mux: http.NewServeMux()}
 	// Twice: every deploy runs these again.
 	for range 2 {
-		for _, migration := range []string{walletLinkNetworksMigration, vaseAuthMigration, loginDaysMigration, loginDaysTriggerMigration, adminsMigration} {
+		for _, migration := range []string{walletLinkNetworksMigration, vaseAuthMigration, loginDaysMigration, loginDaysTriggerMigration, adminsMigration, updatePostsMigration, campaignsMigration, updateBlocksMigration} {
 			f.exec(migration)
 		}
 	}
@@ -56,6 +57,10 @@ func newAdminFixture(t *testing.T) *adminFixture {
 	service := &signup{pool: pool, edge: edge, origin: edge.browserOrigin, hashes: make(chan struct{}, 2)}
 	service.registerSessions(f.mux)
 	service.registerAdmin(f.mux)
+	if err := edge.configureDirectHosts("api.example.test"); err != nil {
+		t.Fatal(err)
+	}
+	f.service = service
 	return f
 }
 

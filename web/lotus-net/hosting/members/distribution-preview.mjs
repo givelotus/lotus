@@ -16,8 +16,11 @@ const usage = [
   '       distribution-preview.mjs <issue-id> --submit <prepared-txid>',
 ].join('\n')
 
+// The archive is the HTML that the account service made of the posts.
+const issues = [...updates.html.matchAll(/<article id="([a-z0-9-]+)"[\s\S]*?<h3>([^<]*)<\/h3>/g)].map(([, id, title]) => ({ id, title }))
+
 function findIssue(issueId) {
-  const issue = updates.find(update => update.id === issueId)
+  const issue = issues.find(issue => issue.id === issueId)
   if (!issue) throw new Error('Choose an issue ID from the Lotus Updates archive.')
   return issue
 }
