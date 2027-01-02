@@ -219,12 +219,13 @@ the circulating supply at that block, which `supply.go` works out from other
 facts. A block whose supply is not known yet waits for it, because nothing could
 check its balances.
 
-If the sums differ, nothing of the batch is stored and the count begins again at
-genesis, once (`address_state.mismatch_height` and `mismatch_version`). If that
+If the sums differ, or the database refuses a balance below zero, nothing of the
+batch is stored and the count begins again at genesis, once (`address_state.mismatch_height` and `mismatch_version`). If that
 does not get past the same height either, the count stops: the log and the
 metric below say so, and the page shows no list. Both counts start from the same
 blocks, so find out which of `addresses.go` and `supply.go` is wrong, correct it
-and raise `addressCountVersion`. The next `ingest` then counts again by itself.
+and raise `addressCountVersion`. The next `ingest` then counts again by itself,
+also where the count had not stopped (`address_state.count_version`).
 If the fault was in the stored supply and the code is right, set
 `mismatch_version = 0` in `lotus_stats.address_state` instead.
 
@@ -239,6 +240,11 @@ ingesters in one pod need two ports. Both gauges carry the chain's `profile`:
 
 - `lotus_explorer_address_count_blocks_behind`: blocks not counted yet.
 - `lotus_explorer_address_count_stopped`: 1 after the second mismatch.
+
+After a reorganization the list counts the replaced blocks until `ingest` has
+undone them, which waits for the supply of the block it goes back to. `replaced`
+marks such a list if it is level with the tip or above it, and the page says so.
+A list below the tip shows how many blocks it is behind.
 
 The ranking is read at most once in 10 seconds, however many pages ask for it.
 

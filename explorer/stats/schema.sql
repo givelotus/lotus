@@ -129,6 +129,9 @@ CREATE TABLE IF NOT EXISTS lotus_stats.address_state (
     stopped boolean NOT NULL DEFAULT false -- It did not match the second time either.
 );
 INSERT INTO lotus_stats.address_state DEFAULT VALUES ON CONFLICT DO NOTHING;
+-- The rules that made the count (addressCountVersion). Counts older than this
+-- column were made under version 1.
+ALTER TABLE lotus_stats.address_state ADD COLUMN IF NOT EXISTS count_version integer NOT NULL DEFAULT 1;
 -- The finder is a key, 'shared' for a block that paid several addresses, or
 -- 'unknown' when the coinbase does not show it.
 CREATE TABLE IF NOT EXISTS lotus_stats.address_blocks (

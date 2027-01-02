@@ -17,6 +17,7 @@ import (
 
 	"github.com/givelotus/lotus/explorer/stats/chronikpb"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 )
@@ -55,7 +56,7 @@ const (
 )
 
 // addressCountVersion names the rules by which coins are counted. Raise it with
-// every change to them: a count that had stopped then begins again by itself.
+// every change to them: the count, stopped or not, then begins again by itself.
 const addressCountVersion = 1
 
 var (
@@ -269,6 +270,7 @@ func (s source) blockAddresses(ctx context.Context, b block) (*addressBlock, err
 type addressPosition struct {
 	height int64
 	hash   string
+	rules  int // The addressCountVersion that counted it.
 }
 
 // addressWork finds where the balances stand, the last of their blocks that is
@@ -282,8 +284,8 @@ func (s store) addressWork(ctx context.Context, budget int) (at addressPosition,
 			return err
 		}
 		var stoppedBy int
-		if err := tx.QueryRow(ctx, `SELECT height, hash, CASE WHEN stopped THEN COALESCE(mismatch_version, 0) ELSE -1 END FROM lotus_stats.address_state`).
-			Scan(&at.height, &at.hash, &stoppedBy); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT height, hash, count_version, CASE WHEN stopped THEN COALESCE(mismatch_version, 0) ELSE -1 END FROM lotus_stats.address_state`).
+			Scan(&at.height, &at.hash, &at.rules, &stoppedBy); err != nil {
 			return err
 		}
 		if stoppedBy == addressCountVersion {
@@ -292,8 +294,8 @@ func (s store) addressWork(ctx context.Context, budget int) (at addressPosition,
 		if ancestor = at.height; v.tipHeight < 0 {
 			return nil
 		}
-		if stoppedBy >= 0 {
-			ancestor = -1 // Stopped under other rules: count again.
+		if stoppedBy >= 0 || at.rules != addressCountVersion {
+			ancestor = -1 // Stopped or counted under other rules: count again.
 		} else if err := tx.QueryRow(ctx, `
 SELECT COALESCE(max(a.height), -1) FROM lotus_stats.address_blocks a
 JOIN lotus_stats.blocks b ON b.slot = $1 AND b.height = a.height AND b.hash = a.hash
@@ -391,7 +393,7 @@ func (s store) mismatchedAddresses(ctx context.Context, at addressPosition, heig
 	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		var now addressPosition
 		var version int
-		if err := tx.QueryRow(ctx, `SELECT height, hash, COALESCE(mismatch_version, 0) FROM lotus_stats.address_state FOR UPDATE`).Scan(&now.height, &now.hash, &version); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT height, hash, count_version, COALESCE(mismatch_version, 0) FROM lotus_stats.address_state FOR UPDATE`).Scan(&now.height, &now.hash, &now.rules, &version); err != nil {
 			return err
 		}
 		if now != at {
@@ -415,13 +417,13 @@ func (s store) mismatchedAddresses(ctx context.Context, at addressPosition, heig
 }
 
 func (s store) storeAddresses(ctx context.Context, at addressPosition, ancestor int64, blocks []*addressBlock) error {
-	return pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, s.db, func(tx pgx.Tx) error {
 		v, err := s.load(ctx, tx, false)
 		if err != nil {
 			return err
 		}
 		var now addressPosition
-		if err := tx.QueryRow(ctx, `SELECT height, hash FROM lotus_stats.address_state FOR UPDATE`).Scan(&now.height, &now.hash); err != nil {
+		if err := tx.QueryRow(ctx, `SELECT height, hash, count_version FROM lotus_stats.address_state FOR UPDATE`).Scan(&now.height, &now.hash, &now.rules); err != nil {
 			return err
 		}
 		if now != at {
@@ -449,10 +451,10 @@ func (s store) storeAddresses(ctx context.Context, at addressPosition, ancestor 
 			return err
 		}
 		if _, err := tx.Exec(ctx, `
-UPDATE lotus_stats.address_state SET height = $1, complete = complete OR $2, stopped = false,
+UPDATE lotus_stats.address_state SET height = $1, complete = complete OR $2, stopped = false, count_version = $3,
     mismatch_version = CASE WHEN $1 < mismatch_height THEN mismatch_version END,
     mismatch_height = CASE WHEN $1 < mismatch_height THEN mismatch_height END,
-    hash = (SELECT hash FROM lotus_stats.address_blocks WHERE height = $1)`, height, v.freshness == "current" && height >= v.tipHeight); err != nil {
+    hash = (SELECT hash FROM lotus_stats.address_blocks WHERE height = $1)`, height, v.freshness == "current" && height >= v.tipHeight, addressCountVersion); err != nil {
 			return err
 		}
 		// The supply of the same block is counted from other facts (supply.go).
@@ -469,6 +471,13 @@ WHERE b.issued_total_atoms IS NOT NULL`, v.activeSlot).Scan(&agrees)
 		}
 		return err
 	})
+	// The CHECKs of these tables refuse what no right count can reach, such as a
+	// balance below zero.
+	var refused *pgconn.PgError
+	if errors.As(err, &refused) && refused.Code == "23514" {
+		return fmt.Errorf("%w: %w", errAddressSupply, err)
+	}
+	return err
 }
 
 // resetAddresses begins again at genesis.
@@ -612,6 +621,9 @@ type addressRanking struct {
 	Binding   binding `json:"binding"`
 	AsOf      anchor  `json:"as_of"`
 	TipHeight string  `json:"tip_height"`
+	// The count still holds blocks that another branch has replaced, and is not
+	// below the tip. It goes back once the supply of the block before them is known.
+	Replaced bool `json:"replaced"`
 	// The count disagreed with the supply twice and waits for a repair.
 	Stopped bool `json:"stopped"`
 	// Until the count has reached the tip, only the fields above are set.
@@ -646,6 +658,7 @@ FROM lotus_stats.address_state`, otherCoins).Scan(&at.height, &at.hash, &result.
 		}
 		result.AsOf = anchor{convertNodeHash(at.hash, order), strconv.FormatInt(at.height, 10)}
 		result.TipHeight = strconv.FormatInt(v.tipHeight, 10)
+		result.Replaced = at.height > v.tipHeight || at.height == v.tipHeight && at.hash != v.tipHash
 		if !result.Complete {
 			return nil
 		}

@@ -13,6 +13,7 @@ interface Finder { kind: 'address' | 'shared' | 'unknown' | 'others'; branch?: s
 interface Ranking {
   as_of: { block_id: string; height: string };
   tip_height: string;
+  replaced: boolean;
   stopped: boolean;
   complete: boolean;
   addresses: string;
@@ -43,6 +44,7 @@ const age = computed(() => {
   const behind = Number(r.tip_height) - Number(r.as_of.height);
   return [
     ...(behind > 0 ? ['This list is ' + grouped(behind) + (behind === 1 ? ' block' : ' blocks') + ' behind.'] : []),
+    ...(r.replaced ? ['This list still counts blocks that other blocks have replaced. It corrects itself soon.'] : []),
     ...(state.value === 'unavailable' ? ['It could not be refreshed just now.'] : []),
   ].join(' ');
 });

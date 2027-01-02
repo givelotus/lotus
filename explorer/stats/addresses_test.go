@@ -285,6 +285,71 @@ func TestPostgresAddresses(t *testing.T) {
 	follow(old)
 	checkOld("after the shorter chain")
 
+	// Until the count follows, the list keeps a block that was replaced, and says
+	// so: level with the tip, and above it.
+	replaced := func(subject, height string, want bool) {
+		t.Helper()
+		if got, err := reader.topAddresses(ctx); err != nil || got.AsOf.Height != height || got.Replaced != want {
+			t.Fatalf("%s: %+v %v", subject, got, err)
+		}
+	}
+	replaced("the served chain", "102", false)
+	serve(fork[:103])
+	replaced("another block at the same height", "102", true)
+	serve(chain)
+	replaced("a shorter chain", "102", true)
+	// It waits while the supply of the block it goes back to is not known.
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.blocks SET issued_total_atoms = NULL WHERE height = 101`); err != nil {
+		t.Fatal(err)
+	}
+	if err := count.follow(ctx); !errors.Is(err, errAddressUnchecked) {
+		t.Fatalf("unknown supply after a shorter chain: %v", err)
+	}
+	replaced("a shorter chain without its supply", "102", true)
+	follow(chain)
+	replaced("after the count followed", "101", false)
+	follow(old)
+
+	// A balance that would go below zero is a mismatch too. Here the undone block
+	// takes back more than B is said to hold.
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_balances SET atoms = 0, mined_atoms = 0 WHERE key = $1`, branchOf(walletB)); err != nil {
+		t.Fatal(err)
+	}
+	serve(chain)
+	if err := count.follow(ctx); !errors.Is(err, errAddressSupply) || errors.Is(err, errAddressStopped) {
+		t.Fatalf("balance below zero: %v", err)
+	}
+	follow(old)
+	checkOld("counted again after a balance below zero")
+
+	// Another version of the rules counts again even if nothing looks wrong. A
+	// database older than count_version was counted under version 1.
+	if _, err := admin.Exec(ctx, `ALTER TABLE lotus_stats.address_state DROP COLUMN count_version`); err != nil {
+		t.Fatal(err)
+	}
+	if err := (store{db: pg.open(t, fixtureOwner), id: id}).initManaged(ctx, "stage"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_balances SET atoms = atoms + CASE key WHEN $1 THEN 1 ELSE -1 END WHERE key IN ($1, 'other')`, branchOf(walletA)); err != nil {
+		t.Fatal(err)
+	}
+	countVersion := func(change int) (version int) {
+		t.Helper()
+		if err := admin.QueryRow(ctx, `UPDATE lotus_stats.address_state SET count_version = count_version + $1 RETURNING count_version`, change).Scan(&version); err != nil {
+			t.Fatal(err)
+		}
+		return version
+	}
+	if got := countVersion(0); got != 1 {
+		t.Fatalf("version of an older count: %d", got)
+	}
+	countVersion(addressCountVersion - 2)
+	follow(nil)
+	checkOld("counted again under new rules")
+	if got := countVersion(0); got != addressCountVersion {
+		t.Fatalf("version after counting again: %d", got)
+	}
+
 	// None of the kept blocks is in the served chain: it counts from genesis.
 	if _, err := admin.Exec(ctx, `UPDATE lotus_stats.address_blocks SET hash = reverse(hash)`); err != nil {
 		t.Fatal(err)
