@@ -271,7 +271,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           const val = BigInt(Math.round(Number(out.value) * coinsPerUnit));
           const scriptHex = String(out.scriptPubKey?.hex ?? '').toLowerCase();
           utxos.set(`${tx.txid}:${out.n}`, {
-            txid: tx.txid, vout: out.n, valueSats: val, scriptHex,
+            txid: tx.txid, vout: out.n, valueSats: val, scriptHex, token: out.tokenData,
             confirmed: true, blockHeight: h, confirmations, isCoinbase,
           });
         }
@@ -293,7 +293,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
         const val = BigInt(Math.round(Number(out.value) * coinsPerUnit));
         const scriptHex = String(out.scriptPubKey?.hex ?? '').toLowerCase();
         utxos.set(`${tx.txid}:${out.n}`, {
-          txid: tx.txid, vout: out.n, valueSats: val, scriptHex,
+          txid: tx.txid, vout: out.n, valueSats: val, scriptHex, token: out.tokenData,
           confirmed: false, blockHeight: 0, confirmations: 0, isCoinbase: false,
         });
       }
@@ -486,7 +486,7 @@ export async function startChainBridge({ chain, descriptor, node, adapterKind, c
           const offset = Number(u.searchParams.get('offset') ?? 0);
           const list = [...snap.utxos.values()]
             .filter((x) => matchesScript(x.scriptHex, target))
-            .map((x) => ({ txid: x.txid, index: x.vout, value: Number(x.valueSats), block: x.confirmed ? { height: x.blockHeight } : { mempool: true } }));
+            .map((x) => ({ txid: x.txid, index: x.vout, pkscript: x.scriptHex, value: Number(x.valueSats), ...(x.token ? { token: x.token } : {}), block: x.confirmed ? { height: x.blockHeight } : { mempool: true } }));
           return json(list.slice(offset, offset + 200));
         }
         if ((m = /^\/address\/([^/]+)\/transactions\/full$/.exec(path))) {

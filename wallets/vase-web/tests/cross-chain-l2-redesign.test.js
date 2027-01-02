@@ -131,6 +131,7 @@ function makeFakeForeignServer({ chain = 'bitcoin', network = 'regtest', tipHeig
     },
     getFundingUtxos: async (address) => state.utxosByAddress.get(address) ?? [],
     withToken: async (u) => u,
+    readTx: async (txid) => ({ raw: hexToBytes(state.txs.get(txid)?.isCoinbase ? `0100000001${'00'.repeat(35)}` : '01'.repeat(40)), tx: { outputs: [] } }),
     blocksUntilSpendable: async (txid, confs) => {
       const entry = state.txs.get(txid);
       if (entry?.isCoinbase && confs < 100) return 100 - confs;

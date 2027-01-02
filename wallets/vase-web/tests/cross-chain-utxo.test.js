@@ -603,7 +603,11 @@ test('a lock and a refund ignore every server, network, fee and address that the
   };
   const { fee } = paid(lock.result.txid, 500_000n);
   assert.ok(fee > 0n && fee <= 10_000n, `the fee is that of the wallet, got ${fee}`);
-  await assert.rejects(htlcCreateLock(session, { terms: { ...terms, senderAddress: alice.address, recipientAddress: bob.address } }), /already been used/i);
+  const asks = approvals.length;
+  const again = { ...terms, senderAddress: alice.address, recipientAddress: bob.address };
+  assert.equal((await htlcCreateLock(session, { terms: again })).lockId, lock.result.lockId, 'who asks again gets the same lock');
+  assert.deepEqual([approvals.length, sent.size], [asks, 1], 'and nothing is asked or sent for it');
+  await assert.rejects(htlcCreateLock(session, { terms: { ...again, amountAtoms: '100001' } }), /already been used/i);
 
   const refundParams = { swapId: prep.swapId, chain: 'bitcoin', lockId: lock.result.lockId, refundAddress: attacker.address, ...poison };
   assert.ok((await call('lotus_htlcRefund', refundParams)).error, 'a refund before its time is refused');

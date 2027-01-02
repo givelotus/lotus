@@ -152,7 +152,7 @@ const CHAIN_DESCRIPTORS = Object.freeze({
 });
 
 /** A coin straight out of a mined block can be spent only after this many confirmations. */
-const COINBASE_MATURITY = Object.freeze({ lotus: 100, bitcoin: 100, bitcoincash: 100, ecash: 100, dogecoin: 240 });
+export const COINBASE_MATURITY = Object.freeze({ lotus: 100, bitcoin: 100, bitcoincash: 100, ecash: 100, dogecoin: 240 });
 
 function concatBytes(...chunks) {
   let total = 0;
@@ -2121,7 +2121,7 @@ export function createForeignChainClient({
             valueSats: toBigIntSats(u.value ?? 0, 'utxo.value').toString(),
             confirmed: bh > 0,
             blockHeight: bh > 0 ? bh : 0,
-            ...(u.token ? { hasToken: true } : {}),
+            ...(u.pkscript || u.token ? { hasToken: Boolean(u.token) || u.pkscript.startsWith('ef') } : {}), // it shows the script with the token
           });
         }
         if (page.length < 200) break;
@@ -2430,29 +2430,12 @@ export function createForeignChainClient({
   async function readTx(txid) {
     const raw = hexToBytes((await getRawTxHex(txid)) ?? '');
     const { ok, value: tx } = parseTransaction(raw, info.descriptor);
-    if (!ok) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
+    const hash = ok && transactionId(tx, info.descriptor);
+    if (!hash?.ok || internalToDisplayTxid(hash.value) !== txid.toLowerCase()) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
     return { raw, tx };
   }
 
-  /**
-   * This coin with the CashToken that is in the same output, when it has one (`tokenPrefix`). On Bitcoin Cash the
-   * signature of whoever spends the coin covers it too. Without an answer of the server it is the coin alone: nearly
-   * no coin has a token, and a claim or refund cannot wait.
-   */
-  async function withToken(utxo) {
-    if (info.chain !== 'bitcoincash') return utxo;
-    const script = await readTx(utxo.txid).then(({ tx }) => tx.outputs[utxo.vout]?.scriptPubKey, () => null);
-    if (script?.[0] !== CASH_TOKEN_PREFIX) return utxo;
-    return { ...utxo, hasToken: true, tokenPrefix: script.slice(0, -P2SH_SCRIPT_BYTES) };
-  }
-
-  async function blocksUntilSpendable(txid, confirmations) {
-    const blocksLeft = COINBASE_MATURITY[info.chain] - confirmations;
-    if (blocksLeft <= 0) return 0;
-    const rawHex = await getRawTxHex(txid);
-    if (!/^[0-9a-f]{20,}$/.test(rawHex ?? '')) throw new Error(`Failed to read ${info.chain} transaction ${txid}.`);
-    return /^.{8}(0001)?010{64}/.test(rawHex) ? blocksLeft : 0;
-  }
+  const { withToken, blocksUntilSpendable } = coinFacts(info.chain, readTx);
 
   /** Anyone who mines can pay a reward to the address of a lock, and nobody can spend it yet. Not knowing it holds nothing back. */
   const canBeSpent = ({ txid, confirmations }) => blocksUntilSpendable(txid, Number(confirmations ?? 0)).then((left) => left === 0, () => true);
@@ -2595,7 +2578,7 @@ export function createForeignChainClient({
     const need = BigInt(amountSats) + info.maxFeeSats;
     const sumOf = (coins) => coins.reduce((sum, u) => sum + BigInt(u.valueSats), 0n);
     let listError = null;
-    const withoutToken = async (coins) => (await Promise.all(coins.map(withToken))).filter((u) => !u.hasToken);
+    const withoutToken = (coins) => coins.filter((u) => !u.hasToken);
     const utxos = await getUtxos(address).then(withoutToken).catch((err) => {
       listError = err;
       return [];
@@ -2612,7 +2595,7 @@ export function createForeignChainClient({
       .sort((a, b) => Number(b.confirmed) - Number(a.confirmed) || Number(BigInt(b.valueSats) - BigInt(a.valueSats)));
     for (const coin of more) {
       if (sumOf(utxos) >= need) break;
-      if (!(await watchOutpointSpend(coin)).spent) utxos.push(...(await withoutToken([coin])));
+      if (!(await watchOutpointSpend(coin)).spent) utxos.push(...withoutToken([coin]));
     }
     return utxos;
   }
@@ -3192,6 +3175,7 @@ export function createForeignChainClient({
     broadcastTx,
     getTx,
     getRawTxHex,
+    readTx,
     getTxConfirmations,
     blocksUntilSpendable,
     txState,
@@ -3200,6 +3184,37 @@ export function createForeignChainClient({
     watchOutpointSpend,
     watchHtlcSpend,
     findCoinSpend,
+  };
+}
+
+/**
+ * What only the transaction that paid a coin tells about it. `readTx` checks the hash, so one server that answers is
+ * enough, and a transaction never changes, so each is asked once.
+ */
+function coinFacts(chain, readTx) {
+  const known = new Map();
+  const readOnce = (txid) => {
+    if (!known.has(txid)) known.set(txid, readTx(txid).catch((err) => { known.delete(txid); throw err; }));
+    return known.get(txid);
+  };
+  return {
+    /**
+     * This coin with the CashToken that is in the same output, when it has one (`tokenPrefix`). On Bitcoin Cash the
+     * signature of whoever spends the coin covers it too. Without an answer of the server it is the coin alone: nearly
+     * no coin has a token, and a claim or refund cannot wait.
+     */
+    async withToken(utxo) {
+      if (chain !== 'bitcoincash') return utxo;
+      const script = await readOnce(utxo.txid).then(({ tx }) => tx.outputs[utxo.vout]?.scriptPubKey, () => null);
+      if (script?.[0] !== CASH_TOKEN_PREFIX) return utxo;
+      return { ...utxo, hasToken: true, tokenPrefix: script.slice(0, -P2SH_SCRIPT_BYTES) };
+    },
+    async blocksUntilSpendable(txid, confirmations) {
+      const blocksLeft = COINBASE_MATURITY[chain] - confirmations;
+      if (blocksLeft <= 0) return 0;
+      const { raw } = await readOnce(txid);
+      return /^.{8}(0001)?010{64}/.test(bytesToHex(raw.slice(0, 40))) ? blocksLeft : 0;
+    },
   };
 }
 
@@ -3510,6 +3525,21 @@ export function createQuorumForeignChainClient({
     return claimsOf(await ask(clients.filter(isSlow)));
   }
 
+  /** From the first server that has it. One that does not answer is asked last from then on. */
+  const readers = [...clients];
+  async function readTx(txid) {
+    let failure;
+    for (const c of [...readers]) {
+      try {
+        return await c.readTx(txid);
+      } catch (err) {
+        failure = err;
+        readers.push(...readers.splice(readers.indexOf(c), 1));
+      }
+    }
+    throw failure;
+  }
+
   const client = {
     ...clients[0],
     findClaims,
@@ -3519,18 +3549,7 @@ export function createQuorumForeignChainClient({
     ...reads,
     broadcastTx,
     getFundingUtxos,
-    blocksUntilSpendable: async (txid, confirmations) => {
-      const ok = await queryAll((c) => c.blocksUntilSpendable(txid, confirmations));
-      return -ofTwo(ok.map((r) => -Number(r.value ?? 0)));
-    },
-    withToken: async (utxo) => {
-      if (chain !== 'bitcoincash') return utxo;
-      for (const c of clients) {
-        const res = await c.withToken(utxo).catch(() => null);
-        if (res?.hasToken) return res;
-      }
-      return utxo;
-    },
+    ...coinFacts(chain, readTx),
   };
   return Object.assign(client, { anyServer: { getTipInfo: readsOf(1).getTipInfo } });
 }
