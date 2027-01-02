@@ -89,7 +89,8 @@ build_android() {
   local api="${ANDROID_API_LEVEL:-24}"
 
   local abi goarch cc extra_env
-  for abi in arm64-v8a armeabi-v7a x86_64; do
+  local abis="${ANDROID_ABIS:-arm64-v8a x86_64}"
+  for abi in $abis; do
     extra_env=""
     case "$abi" in
       arm64-v8a)
@@ -114,7 +115,7 @@ build_android() {
     echo "Building Android $abi liblotus_opaque.so..."
     (cd "$SCRIPT_DIR" && \
       env CGO_ENABLED=1 GOOS=android GOARCH="$goarch" ${extra_env:+"$extra_env"} CC="$cc" \
-      go build -buildmode=c-shared \
+      go build -buildvcs=false -buildmode=c-shared \
         -ldflags="-extldflags=-Wl,-z,max-page-size=16384" \
         -o "$OUT_DIR/android/$abi/liblotus_opaque.so" .)
   done

@@ -1,3 +1,23 @@
+# Vase 2.8.11
+
+## What's new since 2.8.9
+
+Version 2.8.10 was not published to GitHub because a browser-extension test flaked on an unref'd timer in Node. This release replaces it with the complete set of packages.
+
+A change is in the web wallet, the desktop apps and the browser extension unless its line names an app.
+
+### New
+
+- **Phone app (Android and iOS): encrypted cloud backups work on-device.** The mobile release builds now bundle the native RFC 9807 OPAQUE crypto library (`liblotus_opaque`), so you can sign in with your Lotus account and back up or restore your wallet directly from Android and iOS.
+- **Contract approvals show payments to others.** When a site asks you to sign a contract call that pays another address, Vase shows who is being paid and how much instead of refusing the call.
+
+### Fixed
+
+- **Payment links work before their first confirmation.** Unconfirmed payment links can now be claimed right away instead of showing "This gift has already been claimed", and already-claimed links no longer show the claim controls.
+- **No double scrollbars or clipped Lock button.** The update banner is now included in the layout measurement so the sidebar Lock button stays visible.
+- **Contract calls no longer recompile artifacts sent by sites.** Sites that pass compiled Lotus contract artifacts execute faster and more reliably.
+- **Lotus account receiving address auto-link works reliably.** Signing in with your Lotus account links your receiving address without edge-auth errors.
+
 # Vase 2.8.10
 
 ## What's new since 2.8.9
