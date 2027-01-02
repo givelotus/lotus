@@ -109,6 +109,9 @@ const ALLOWED_NO_QUERY_ROUTES = new Set([
   'POST /api/v1/citizens/handles/me/challenge',
   'POST /api/v1/citizens/handles/me/bind',
   'DELETE /api/v1/citizens/handles/me/bind',
+
+  // Citizens admin area. The account service answers 404 to everyone else.
+  'GET /api/v1/admin/people',
 ])
 
 const SCOPE_HEADER_BY_ROUTE = new Map([

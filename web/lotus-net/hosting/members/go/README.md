@@ -38,6 +38,21 @@ accounts of the team and of tests, add them as the schema owner:
 INSERT INTO citizens.team_accounts SELECT id FROM citizens.accounts WHERE email IN ('...');
 ```
 
+## Admins
+
+An account listed in `citizens.admins` sees an Admin tab in Citizens and may
+call `/api/v1/admin/...`. Everyone else, signed in or not, gets 404 from those
+routes. No code adds a row, and the server's own role can only read the table.
+The schema owner makes an admin, who must have a verified account:
+
+```sql
+INSERT INTO citizens.admins (account_id)
+SELECT id FROM citizens.accounts WHERE email = 'admin@example.com' AND email_verified_at IS NOT NULL;
+```
+
+Delete the row to take it back; the next request is refused. The privacy page
+says what an admin can see: keep the two in step.
+
 ## Private signup review
 
 Point `DATABASE_URL` to a **disposable** PostgreSQL database over an absolute

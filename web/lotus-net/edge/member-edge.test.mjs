@@ -1816,6 +1816,10 @@ test('rejects malformed or write @handle lookups and keeps /me private', async (
     ['DELETE', '/api/v1/citizens/handles/alice'],
     ['HEAD', '/api/v1/citizens/handles/alice'],
     ['POST', '/api/v1/citizens/handles/me/other'],
+    ['GET', '/api/v1/admin'],
+    ['GET', '/api/v1/admin/people?search=a'],
+    ['POST', '/api/v1/admin/people'],
+    ['GET', '/api/v1/admin/people/extra'],
   ]
   await withMockFetch(async () => {
     throw new Error('must not reach the account service')
@@ -1834,13 +1838,14 @@ test('rejects malformed or write @handle lookups and keeps /me private', async (
   })
 })
 
-test('forwards signed-in @handle binding routes with Safari Origin: null support', async () => {
+test('forwards signed-in @handle binding and admin routes with Safari Origin: null support', async () => {
   const env = configuredEnv()
   const routes = [
     ['GET', '/api/v1/citizens/handles/me'],
     ['POST', '/api/v1/citizens/handles/me/challenge'],
     ['POST', '/api/v1/citizens/handles/me/bind'],
     ['DELETE', '/api/v1/citizens/handles/me/bind'],
+    ['GET', '/api/v1/admin/people'],
   ]
   for (const [method, path] of routes) {
     let captured
