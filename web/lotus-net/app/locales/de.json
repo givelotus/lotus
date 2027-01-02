@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Welche Wallet sollte ich für Lotus (XPI) verwenden?",
-        "body": "Vase Web läuft in jedem modernen Browser ohne Installation und hält deine Schlüssel strikt auf deinem Gerät. Vase Mobile (iOS und Android) und Rapture (Desktop und Web) sind noch in Arbeit. Auf der Wallets-Seite siehst du den aktuellen Stand."
+        "body": "Vase läuft in jedem modernen Browser ohne Installation, und deine Schlüssel bleiben auf deinem Gerät. Außerdem gibt es Apps für Android, Mac, Windows und Linux, und auf dem iPhone kannst du Vase auf den Home-Bildschirm legen. Der Messenger Rapture hat ebenfalls eine XPI-Wallet. Die Wallets-Seite vergleicht sie."
       },
       "vsStablecoins": {
         "question": "Warum Lotus statt USDT oder USDC?",
@@ -1184,10 +1184,10 @@
     },
     "otherLabel": "Weitere Wallets in Entwicklung",
     "mobile": {
-      "badge": "In aktiver Entwicklung",
-      "heading": "Vase Mobile (iOS & Android)",
-      "body": "Wir entwickeln die native Handy-Wallet in Dart und Flutter für iOS und Android und bringen dieselbe lokale Verwahrung und Vorab-Prüfung auf mobile Geräte, bevor sie im App Store und bei Google Play erscheint.",
-      "install": "Vorabversion installieren →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase auf deinem Handy",
+      "body": "Installiere die native App schon heute auf Android. Auf iPhone und iPad legst du Vase auf den Home-Bildschirm, bis die App im App Store ist.",
+      "install": "Apps herunterladen →",
       "link": "Fortschritt auf GitHub verfolgen →"
     },
     "rapture": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Eine neue Währung auszuprobieren bedeutet meist ein Börsenkonto samt Ausweisprüfung. Vase spart dir diese Hürde. Öffne wallet.lotus.net im Browser, installiere die Erweiterung oder nutze die mobile App und mine deine ersten XPI direkt in der Web-App für 0 $ Einsatz. Deine Schlüssel bleiben auf deinem Gerät, und jede Vertragsauszahlung wird vor der Freigabe lokal geprüft.",
       "ctaExplore": "So funktioniert Vase",
-      "ctaOpen": "Vase öffnen ↗"
+      "ctaOpen": "Vase öffnen ↗",
+      "ctaGet": "Apps herunterladen"
     },
     "rapture": {
       "badge": "Verschlüsselter Chat & Foren",
@@ -4010,7 +4011,7 @@
     "platforms": {
       "pwa": "Web-PWA",
       "extension": "Chrome- / Firefox- / Safari-Erweiterung",
-      "mobile": "iOS & Android"
+      "mobile": "Android-App & iPhone-Home-Bildschirm"
     },
     "ctaOpen": "Vase öffnen ↗",
     "ctaHelp": "Anleitungen lesen",
@@ -4056,6 +4057,19 @@
     "cta": {
       "heading": "Vase in diesem Browser öffnen",
       "body": "Geh auf wallet.lotus.net, erstelle eine Wallet auf deinem eigenen Gerät und mine deine ersten XPI. Möchtest du dir erst jeden Bildschirm ansehen? Starte mit den Anleitungen."
+    },
+    "ctaGet": "Apps herunterladen",
+    "get": {
+      "heading": "Vase installieren",
+      "intro": "Eine Wallet, egal wo du sie nutzt. Die Prüfsumme jeder Datei findest du auf der Download-Seite.",
+      "androidBody": "Lade die App-Datei herunter und öffne sie. Android fragt, ob du die Installation erlaubst, weil die App noch nicht bei Google Play ist.",
+      "iphoneHeading": "iPhone und iPad",
+      "iphoneBody": "Die App ist noch nicht im App Store. Öffne wallet.lotus.net in Safari, tippe auf „Teilen“ und dann auf „{add}“. Vase bekommt ein eigenes Symbol und öffnet sich wie eine App.",
+      "computerHeading": "Mac, Windows und Linux",
+      "computerBody": "Die Desktop-Wallet mit Installationsdatei für dein System.",
+      "extensionHeading": "Browser-Erweiterung",
+      "extensionBody": "Füge Vase über den Chrome Web Store zu Chrome hinzu. Für Firefox und Safari installierst du die Erweiterung von Hand über die Download-Seite, bis sie in deren Stores steht.",
+      "extensionCta": "Dateien für Firefox und Safari"
     }
   },
   "privacyPage": {

@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Quel portefeuille utiliser pour Lotus (XPI) ?",
-        "body": "Vase Web fonctionne dans tout navigateur moderne sans rien installer, en gardant les clés strictement sur votre appareil. Vase Mobile (iOS et Android) et Rapture (bureau et web) sont en cours de développement. Consultez la page Portefeuilles pour suivre l’avancement."
+        "body": "Vase fonctionne dans tout navigateur moderne sans rien installer, et vos clés restent sur votre appareil. Il existe aussi des applis pour Android, Mac, Windows et Linux, et sur iPhone vous pouvez ajouter Vase à l’écran d’accueil. Rapture, la messagerie, a aussi un portefeuille XPI. La page Portefeuilles les compare."
       },
       "vsStablecoins": {
         "question": "Pourquoi Lotus plutôt que USDT ou USDC ?",
@@ -1184,10 +1184,10 @@
     },
     "otherLabel": "Autres portefeuilles en développement",
     "mobile": {
-      "badge": "En développement actif",
-      "heading": "Vase Mobile (iOS et Android)",
-      "body": "Nous construisons le portefeuille mobile natif en Dart et Flutter pour iOS et Android, en portant la même garde locale et les mêmes vérifications avant signature sur smartphone avant la sortie sur App Store et Google Play.",
-      "install": "Installer une version préliminaire →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase sur votre téléphone",
+      "body": "Installez dès aujourd’hui l’appli native sur Android. Sur iPhone et iPad, ajoutez Vase à l’écran d’accueil en attendant son arrivée sur l’App Store.",
+      "install": "Obtenir les applis →",
       "link": "Suivre l’avancement sur GitHub →"
     },
     "rapture": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Essayer une nouvelle monnaie impose souvent de créer un compte sur une plateforme et d'envoyer une pièce d'identité. Vase contourne cet obstacle. Ouvrez wallet.lotus.net dans n'importe quel navigateur, installez l'extension ou l'application mobile, puis minez vos premiers XPI directement dans la web app avec 0 $ de mise de départ. Vos clés restent sur votre appareil et chaque paiement de contrat est vérifié en local avant validation.",
       "ctaExplore": "Découvrir Vase",
-      "ctaOpen": "Ouvrir Vase ↗"
+      "ctaOpen": "Ouvrir Vase ↗",
+      "ctaGet": "Obtenir les applis"
     },
     "rapture": {
       "badge": "Chat chiffré et forums",
@@ -4010,7 +4011,7 @@
     "platforms": {
       "pwa": "Web PWA",
       "extension": "Extension Chrome / Firefox / Safari",
-      "mobile": "iOS et Android"
+      "mobile": "Appli Android et écran d’accueil iPhone"
     },
     "ctaOpen": "Ouvrir Vase ↗",
     "ctaHelp": "Lire les guides",
@@ -4056,6 +4057,19 @@
     "cta": {
       "heading": "Ouvrir Vase dans ce navigateur",
       "body": "Rendez-vous sur wallet.lotus.net pour créer un portefeuille sur votre propre appareil et miner vos premiers XPI. Vous préférez voir chaque écran avant de commencer ? Consultez d'abord les guides."
+    },
+    "ctaGet": "Obtenir les applis",
+    "get": {
+      "heading": "Obtenir Vase",
+      "intro": "Un seul portefeuille, partout où vous l’utilisez. La somme de contrôle de chaque fichier figure sur la page de téléchargement.",
+      "androidBody": "Téléchargez le fichier de l’appli et ouvrez-le. Android vous demandera d’autoriser l’installation, car l’appli n’est pas encore sur Google Play.",
+      "iphoneHeading": "iPhone et iPad",
+      "iphoneBody": "L’appli n’est pas encore sur l’App Store. Ouvrez wallet.lotus.net dans Safari, touchez Partager, puis « {add} ». Vase aura sa propre icône et s’ouvrira comme une appli.",
+      "computerHeading": "Mac, Windows et Linux",
+      "computerBody": "Le portefeuille de bureau, avec un programme d’installation pour votre système.",
+      "extensionHeading": "Extension de navigateur",
+      "extensionBody": "Ajoutez Vase à Chrome depuis le Chrome Web Store. Pour Firefox et Safari, installez-la à la main depuis la page de téléchargement en attendant sa publication dans leurs boutiques.",
+      "extensionCta": "Fichiers pour Firefox et Safari"
     }
   },
   "privacyPage": {

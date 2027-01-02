@@ -1,12 +1,20 @@
 <script setup>
 const lp = useLocalizedHref()
 import { useI18n } from "vue-i18n"
+import releaseData from "~/data/releases.json"
 import LotusAccordion from "../../components/ui/LotusAccordion.vue"
+import { platformFiles, platformLabel } from "../../utils/downloads"
 
 const { t } = useI18n({ useScope: "global" })
 const config = useRuntimeConfig().public
 const walletUrl = computed(() => config.publicWallet || "https://wallet.lotus.net/")
 const walletMineUrl = computed(() => `${walletUrl.value.replace(/\/$/, "")}/#mine`)
+
+const chromeStoreUrl = "https://chromewebstore.google.com/detail/vase/pmnddhflcfmiagjihjdedlgkioecpmoo"
+const downloadsUrl = computed(() => lp("/downloads/") + "#release-vase")
+const files = platformFiles(releaseData.products.vase?.files ?? [])
+const androidFile = files.find(file => file.platform === "Android")
+const desktopFiles = files.filter(file => file.platform !== "Android")
 
 const securityItems = computed(() => [
   { id: "opaque", question: t("vasePage.security.opaqueHeading") },
@@ -32,7 +40,7 @@ const vaseStructuredData = {
   "@type": "SoftwareApplication",
   name: "Vase Wallet",
   applicationCategory: "FinanceApplication",
-  operatingSystem: "Web, Chrome, Firefox, Safari, iOS, Android",
+  operatingSystem: "Web, Android, macOS, Windows, Linux, Chrome, Firefox, Safari",
   url: "https://wallet.lotus.net/",
   description: "Self-custodial Lotus (XPI) wallet with built-in browser PWA mining, OPAQUE passwords, WebAuthn passkeys, LRC-1 Recovery Codes, Payment Codes, Gift Links, and local covenant checks.",
   offers: {
@@ -76,8 +84,46 @@ useHead({
 
     <div class="hero-actions">
       <a class="btn-primary" :href="walletUrl" target="_blank" rel="noopener noreferrer">{{ t("vasePage.ctaOpen") }}</a>
+      <a class="btn-secondary" href="#get">{{ t("vasePage.ctaGet") }}</a>
       <NuxtLink class="btn-secondary" :to="lp('/help/')">{{ t("vasePage.ctaHelp") }}</NuxtLink>
     </div>
+
+    <section id="get" class="feature-section" aria-labelledby="vase-get-heading">
+      <h2 id="vase-get-heading">{{ t("vasePage.get.heading") }}</h2>
+      <p class="section-intro">{{ t("vasePage.get.intro") }}</p>
+      <div class="get-grid">
+        <article class="get-card">
+          <h3>Android</h3>
+          <p>{{ t("vasePage.get.androidBody") }}</p>
+          <p class="get-actions">
+            <a class="btn-secondary" :href="androidFile?.url ?? downloadsUrl">{{ t("downloads.ctaPlatform", { platform: "Android" }) }}</a>
+          </p>
+        </article>
+        <article class="get-card">
+          <h3>{{ t("vasePage.get.iphoneHeading") }}</h3>
+          <p>{{ t("vasePage.get.iphoneBody", { add: t("wallets.vase.pwaAddToHome") }) }}</p>
+          <p class="get-actions">
+            <a class="btn-secondary" :href="walletUrl" target="_blank" rel="noopener noreferrer">{{ t("vasePage.ctaOpen") }}</a>
+          </p>
+        </article>
+        <article class="get-card">
+          <h3>{{ t("vasePage.get.computerHeading") }}</h3>
+          <p>{{ t("vasePage.get.computerBody") }}</p>
+          <p class="get-actions">
+            <a v-for="file in desktopFiles" :key="file.name" class="btn-secondary" :href="file.url">{{ platformLabel(file.platform) }}</a>
+            <NuxtLink v-if="!desktopFiles.length" class="btn-secondary" :to="downloadsUrl">{{ t("vasePage.ctaGet") }}</NuxtLink>
+          </p>
+        </article>
+        <article class="get-card">
+          <h3>{{ t("vasePage.get.extensionHeading") }}</h3>
+          <p>{{ t("vasePage.get.extensionBody") }}</p>
+          <p class="get-actions">
+            <a class="btn-secondary" :href="chromeStoreUrl" target="_blank" rel="noopener noreferrer">Chrome Web Store ↗</a>
+            <NuxtLink :to="downloadsUrl">{{ t("vasePage.get.extensionCta") }}</NuxtLink>
+          </p>
+        </article>
+      </div>
+    </section>
 
     <section class="mining-band" aria-labelledby="vase-mining-heading">
       <p class="badge">{{ t("vasePage.mining.badge") }}</p>
@@ -293,6 +339,41 @@ useHead({
   margin: 0;
   max-width: 64ch;
   line-height: 1.62;
+}
+
+#get {
+  scroll-margin-top: 6rem;
+}
+
+.get-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+
+.get-card {
+  display: flex;
+  flex-direction: column;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.get-card h3 {
+  margin: 0 0 0.5rem;
+}
+
+.get-card p {
+  margin: 0;
+}
+
+.get-card .get-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: auto;
+  padding-top: 1rem;
 }
 
 .cta-band {

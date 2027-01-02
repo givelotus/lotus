@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Tôi nên dùng ví nào cho Lotus (XPI)?",
-        "body": "Vase Web chạy ngay trong mọi trình duyệt hiện đại mà không cần cài đặt, giữ khóa hoàn toàn trên thiết bị của bạn. Vase Mobile (iOS và Android) cùng Rapture (máy tính và web) vẫn đang được phát triển. Xem trang Ví để theo dõi tiến độ hiện tại."
+        "body": "Vase chạy trong mọi trình duyệt hiện đại mà không cần cài đặt, và khóa luôn nằm trên thiết bị của bạn. Ngoài ra còn có ứng dụng cho Android, Mac, Windows và Linux; trên iPhone, bạn có thể thêm Vase vào màn hình chính. Ứng dụng nhắn tin Rapture cũng có ví XPI. Trang Ví so sánh các lựa chọn này."
       },
       "vsStablecoins": {
         "question": "Tại sao chọn Lotus thay vì USDT hay USDC?",
@@ -1184,10 +1184,10 @@
     },
     "otherLabel": "Các ví khác đang được phát triển",
     "mobile": {
-      "badge": "Đang phát triển tích cực",
-      "heading": "Vase Mobile (iOS & Android)",
-      "body": "Chúng tôi đang xây dựng ví điện thoại gốc bằng Dart và Flutter cho iOS và Android, đưa trọn vẹn cơ chế tự lưu ký cục bộ và kiểm tra trước khi ký lên thiết bị di động trước ngày phát hành trên App Store và Google Play.",
-      "install": "Cài bản phát hành trước →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase trên điện thoại",
+      "body": "Cài ứng dụng gốc trên Android ngay hôm nay. Trên iPhone và iPad, hãy thêm Vase vào màn hình chính cho đến khi ứng dụng có trên App Store.",
+      "install": "Tải ứng dụng →",
       "link": "Theo dõi tiến độ trên GitHub →"
     },
     "rapture": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Muốn thử một đồng tiền mới thường phải đăng ký sàn giao dịch và nộp giấy tờ tùy thân. Vase bỏ qua rào cản đó. Mở wallet.lotus.net trên bất kỳ trình duyệt nào, cài tiện ích mở rộng hoặc dùng ứng dụng di động, rồi đào số XPI đầu tiên ngay trong ứng dụng web với chi phí $0. Khóa luôn nằm trên máy bạn và mọi khoản chi của hợp đồng đều được kiểm tra cục bộ trước khi bạn duyệt.",
       "ctaExplore": "Xem Vase hoạt động thế nào",
-      "ctaOpen": "Mở Vase ↗"
+      "ctaOpen": "Mở Vase ↗",
+      "ctaGet": "Tải ứng dụng"
     },
     "rapture": {
       "badge": "Nhắn tin mã hóa & Diễn đàn",
@@ -4010,7 +4011,7 @@
     "platforms": {
       "pwa": "Web PWA",
       "extension": "Tiện ích Chrome / Firefox / Safari",
-      "mobile": "iOS & Android"
+      "mobile": "Ứng dụng Android & màn hình chính iPhone"
     },
     "ctaOpen": "Mở Vase ↗",
     "ctaHelp": "Đọc hướng dẫn",
@@ -4056,6 +4057,19 @@
     "cta": {
       "heading": "Mở Vase ngay trên trình duyệt này",
       "body": "Vào wallet.lotus.net để tạo ví trên chính thiết bị của bạn và đào những XPI đầu tiên. Muốn xem từng màn hình hoạt động ra sao trước? Hãy bắt đầu với phần hướng dẫn."
+    },
+    "ctaGet": "Tải ứng dụng",
+    "get": {
+      "heading": "Tải Vase",
+      "intro": "Một chiếc ví, dùng ở đâu cũng được. Mỗi tệp đều có mã kiểm tra trên trang tải xuống.",
+      "androidBody": "Tải tệp ứng dụng về rồi mở ra. Android sẽ hỏi bạn có cho phép cài đặt không, vì ứng dụng chưa có trên Google Play.",
+      "iphoneHeading": "iPhone và iPad",
+      "iphoneBody": "Ứng dụng chưa có trên App Store. Mở wallet.lotus.net trong Safari, chạm Chia sẻ rồi chọn {add}. Vase sẽ có biểu tượng riêng và mở như một ứng dụng.",
+      "computerHeading": "Mac, Windows và Linux",
+      "computerBody": "Ví dành cho máy tính, có bộ cài cho hệ điều hành của bạn.",
+      "extensionHeading": "Tiện ích trình duyệt",
+      "extensionBody": "Thêm Vase vào Chrome từ Chrome Web Store. Với Firefox và Safari, hãy tự cài từ trang tải xuống trong lúc chờ cửa hàng của họ đăng.",
+      "extensionCta": "Tệp cho Firefox và Safari"
     }
   },
   "privacyPage": {

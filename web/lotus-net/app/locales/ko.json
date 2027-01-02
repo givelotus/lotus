@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Lotus (XPI)에는 어떤 지갑을 사용해야 하나요?",
-        "body": "Vase Web은 설치 없이 모든 최신 브라우저에서 실행되며 키를 기기에만 보관합니다. Vase Mobile(iOS·Android)과 Rapture(데스크톱·웹)는 현재 개발 중입니다. 최신 진행 상황은 지갑 페이지에서 확인하세요."
+        "body": "Vase는 설치 없이 모든 최신 브라우저에서 실행되며 키는 기기에 남습니다. Android, Mac, Windows, Linux용 앱도 있고, iPhone에서는 Vase를 홈 화면에 추가할 수 있습니다. 메신저 Rapture에도 XPI 지갑이 있습니다. 지갑 페이지에서 비교해 보세요."
       },
       "vsStablecoins": {
         "question": "USDT나 USDC 대신 왜 Lotus인가요?",
@@ -1184,10 +1184,10 @@
     },
     "otherLabel": "개발 중인 추가 지갑",
     "mobile": {
-      "badge": "활발히 개발 중",
-      "heading": "Vase Mobile (iOS 및 Android)",
-      "body": "App Store와 Google Play 출시에 앞서, 동일한 로컬 자체 보관과 서명 전 검증 기능을 모바일 하드웨어에 담기 위해 iOS와 Android용 네이티브 폰 지갑을 Dart와 Flutter로 개발하고 있습니다.",
-      "install": "사전 출시 빌드 설치 →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "휴대폰에서 쓰는 Vase",
+      "body": "Android에서는 지금 바로 네이티브 앱을 설치할 수 있습니다. iPhone과 iPad에서는 App Store에 올라올 때까지 Vase를 홈 화면에 추가해 사용하세요.",
+      "install": "앱 받기 →",
       "link": "GitHub에서 진행 상황 보기 →"
     },
     "rapture": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "새 화폐를 써 보려면 보통 거래소에 가입해 신분증을 제출해야 합니다. Vase는 그 문턱을 건너뜁니다. 어떤 브라우저에서든 wallet.lotus.net을 열거나 확장 프로그램·모바일 앱을 설치해 $0 비용으로 웹 앱 안에서 첫 XPI를 채굴하세요. 키는 기기에 남으며 모든 컨트랙트 지급 내역은 승인 전에 로컬에서 확인합니다.",
       "ctaExplore": "Vase 작동 방식 보기",
-      "ctaOpen": "Vase 열기 ↗"
+      "ctaOpen": "Vase 열기 ↗",
+      "ctaGet": "앱 받기"
     },
     "rapture": {
       "badge": "암호화 채팅 및 포럼",
@@ -4010,7 +4011,7 @@
     "platforms": {
       "pwa": "웹 PWA",
       "extension": "Chrome / Firefox / Safari 확장 프로그램",
-      "mobile": "iOS 및 Android"
+      "mobile": "Android 앱 및 iPhone 홈 화면"
     },
     "ctaOpen": "Vase 열기 ↗",
     "ctaHelp": "가이드 읽기",
@@ -4056,6 +4057,19 @@
     "cta": {
       "heading": "이 브라우저에서 Vase 열기",
       "body": "wallet.lotus.net으로 이동해 내 기기에서 지갑을 만들고 첫 XPI를 채굴해 보세요. 각 화면이 어떻게 작동하는지 먼저 보고 싶다면 가이드부터 확인하세요."
+    },
+    "ctaGet": "앱 받기",
+    "get": {
+      "heading": "Vase 받기",
+      "intro": "어디서 쓰든 하나의 지갑입니다. 모든 파일의 체크섬은 다운로드 페이지에 있습니다.",
+      "androidBody": "앱 파일을 내려받아 여세요. 아직 Google Play에 없어서 Android가 설치 허용 여부를 묻습니다.",
+      "iphoneHeading": "iPhone 및 iPad",
+      "iphoneBody": "앱은 아직 App Store에 없습니다. Safari에서 wallet.lotus.net을 열고 공유를 누른 뒤 ‘{add}’를 선택하세요. Vase 전용 아이콘이 생기고 앱처럼 열립니다.",
+      "computerHeading": "Mac, Windows, Linux",
+      "computerBody": "사용 중인 시스템에 맞는 설치 파일로 제공되는 데스크톱 지갑입니다.",
+      "extensionHeading": "브라우저 확장 프로그램",
+      "extensionBody": "Chrome 웹 스토어에서 Vase를 Chrome에 추가하세요. Firefox와 Safari는 각 스토어에 등록되기 전까지 다운로드 페이지에서 직접 설치합니다.",
+      "extensionCta": "Firefox 및 Safari 파일"
     }
   },
   "privacyPage": {

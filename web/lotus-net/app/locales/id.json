@@ -857,7 +857,7 @@
       },
       "whichWallet": {
         "question": "Dompet apa yang sebaiknya saya gunakan untuk Lotus (XPI)?",
-        "body": "Vase Web berjalan di dalam browser modern mana pun tanpa perlu instalasi, dengan kunci tetap berada sepenuhnya di perangkat Anda. Vase Mobile (iOS dan Android) dan Rapture (desktop dan web) masih dalam pengembangan. Lihat halaman Dompet untuk perkembangan terbaru."
+        "body": "Vase berjalan di browser modern mana pun tanpa instalasi, dan kunci Anda tetap di perangkat Anda. Ada juga aplikasi untuk Android, Mac, Windows, dan Linux, dan di iPhone Anda bisa menambahkan Vase ke layar utama. Rapture, aplikasi perpesanan, juga punya dompet XPI. Halaman Dompet membandingkan semuanya."
       },
       "vsStablecoins": {
         "question": "Mengapa Lotus dibandingkan USDT atau USDC?",
@@ -1184,10 +1184,10 @@
     },
     "otherLabel": "Dompet tambahan dalam pengembangan",
     "mobile": {
-      "badge": "Dalam pengembangan aktif",
-      "heading": "Vase Mobile (iOS & Android)",
-      "body": "Kami sedang membangun dompet ponsel asli dengan Dart dan Flutter untuk iOS dan Android, menghadirkan penyimpanan kunci lokal dan pemeriksaan pra-tanda tangan yang sama ke perangkat seluler menjelang rilis di App Store dan Google Play.",
-      "install": "Pasang build pra-rilis →",
+      "badge": "Android · iPhone · iPad",
+      "heading": "Vase di ponsel Anda",
+      "body": "Pasang aplikasi native di Android hari ini. Di iPhone dan iPad, tambahkan Vase ke layar utama sampai aplikasinya hadir di App Store.",
+      "install": "Dapatkan aplikasinya →",
       "link": "Ikuti perkembangan di GitHub →"
     },
     "rapture": {
@@ -3975,7 +3975,8 @@
       "heading": "Vase",
       "body": "Mencoba mata uang baru biasanya berarti mendaftar di bursa dan menyerahkan kartu identitas. Vase melewati hambatan itu. Buka wallet.lotus.net di browser mana saja, pasang ekstensi, atau gunakan aplikasi seluler, lalu tambang XPI awal langsung di aplikasi web dengan biaya $0. Kunci tetap di perangkat Anda, dan setiap pembayaran kontrak diperiksa secara lokal sebelum Anda menyetujuinya.",
       "ctaExplore": "Lihat cara kerja Vase",
-      "ctaOpen": "Buka Vase ↗"
+      "ctaOpen": "Buka Vase ↗",
+      "ctaGet": "Dapatkan aplikasinya"
     },
     "rapture": {
       "badge": "Chat Terenkripsi & Forum",
@@ -4010,7 +4011,7 @@
     "platforms": {
       "pwa": "Web PWA",
       "extension": "Ekstensi Chrome / Firefox / Safari",
-      "mobile": "iOS & Android"
+      "mobile": "Aplikasi Android & layar utama iPhone"
     },
     "ctaOpen": "Buka Vase ↗",
     "ctaHelp": "Baca Panduan",
@@ -4056,6 +4057,19 @@
     "cta": {
       "heading": "Buka Vase di browser ini",
       "body": "Kunjungi wallet.lotus.net untuk membuat dompet di perangkat Anda sendiri dan menambang XPI pertama Anda. Ingin melihat cara kerja tiap layar lebih dulu? Mulai dari panduan."
+    },
+    "ctaGet": "Dapatkan aplikasinya",
+    "get": {
+      "heading": "Dapatkan Vase",
+      "intro": "Satu dompet, di mana pun Anda memakainya. Checksum setiap file ada di halaman unduhan.",
+      "androidBody": "Unduh file aplikasi lalu buka. Android akan meminta izin pemasangan karena aplikasi ini belum ada di Google Play.",
+      "iphoneHeading": "iPhone dan iPad",
+      "iphoneBody": "Aplikasi ini belum ada di App Store. Buka wallet.lotus.net di Safari, ketuk Bagikan, lalu {add}. Vase akan punya ikon sendiri dan terbuka seperti aplikasi.",
+      "computerHeading": "Mac, Windows, dan Linux",
+      "computerBody": "Dompet desktop, dengan penginstal untuk sistem Anda.",
+      "extensionHeading": "Ekstensi browser",
+      "extensionBody": "Tambahkan Vase ke Chrome dari Chrome Web Store. Untuk Firefox dan Safari, pasang secara manual dari halaman unduhan sampai tersedia di toko masing-masing.",
+      "extensionCta": "File untuk Firefox dan Safari"
     }
   },
   "privacyPage": {
