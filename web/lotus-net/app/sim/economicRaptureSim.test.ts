@@ -15,9 +15,10 @@ describe("economicRaptureSim (TS port of lotus_monetary_sim.py)", () => {
   it("orders Early <= Typical <= Late tipping years and reaches S-curve scale", () => {
     const res = runEconomicRaptureEnsemble({ regime: "modest", committedMinorityPct: 6 });
     const { early, typical, late } = res.curves;
-    assert.ok(early.tip !== null && typical.tip !== null && late.tip !== null);
-    assert.ok(early.tip! <= typical.tip!, `early ${early.tip} <= typical ${typical.tip}`);
-    assert.ok(typical.tip! <= late.tip!, `typical ${typical.tip} <= late ${late.tip}`);
+    assert.ok(early.tip !== null && typical.tip !== null);
+    assert.ok(early.tip <= typical.tip, `early ${early.tip} <= typical ${typical.tip}`);
+    // the slowest third counts too, and it may never take off
+    assert.ok(late.tip === null || typical.tip <= late.tip, `typical ${typical.tip} <= late ${late.tip}`);
     assert.ok(typical.users.median.at(-1)! > 1e8, "typical reaches >100M users over 60y");
     assert.ok(res.medianYear40PriceUsd > 1e-4 && res.medianYear40PriceUsd < 10, `realistic settled price: ${res.medianYear40PriceUsd}`);
   });
@@ -25,6 +26,7 @@ describe("economicRaptureSim (TS port of lotus_monetary_sim.py)", () => {
   it("accelerates tipping when committed minority / grassroots gifting increases", () => {
     const low = runEconomicRaptureEnsemble({ regime: "modest", committedMinorityPct: 2 });
     const high = runEconomicRaptureEnsemble({ regime: "modest", committedMinorityPct: 12 });
-    assert.ok(high.curves.typical.tip! < low.curves.typical.tip!, `high ${high.curves.typical.tip} < low ${low.curves.typical.tip}`);
+    // null: the typical run never takes off
+    assert.ok((high.curves.typical.tip ?? Infinity) < (low.curves.typical.tip ?? Infinity), `high ${high.curves.typical.tip} < low ${low.curves.typical.tip}`);
   });
 });

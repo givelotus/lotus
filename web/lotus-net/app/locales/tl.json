@@ -972,7 +972,7 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · ang disenyo ng pananalapi sa mga larawan",
     "title": "Modelo ng Adopsyon at Suplay",
-    "sub": "Bukas na perang puwede mong minahin sa bahay bago pa pumasok ang malalaking manlalaro. Mabagal ang pag-usad ng paggamit nang ilang taon, tapos sabay-sabay na sumisirit.",
+    "sub": "Bukas na perang puwede mong i-mine sa bahay bago dumating ang malalaking player. Sa maraming simulation, mabagal ang paglago nang ilang taon, saka biglang aangat. Sa iba naman, hindi ito kailanman nangyayari.",
     "open": "Tingnan nang full screen",
     "highlight": {
       "free": "Magmina sa sarili mong computer bago dumating ang mga dedikadong ASIC.",
@@ -991,25 +991,27 @@
     },
     "stats": {
       "reserve": "XPI na nakalaan para sa mga maagang minero, kung saan kalahati ang ibinabayad sa unang labing-isang taon.",
-      "window": "kung kailan karaniwang nagsisimula ang bugso ng paggamit sa mga ginawang simulasyon.",
+      "window": "kung kailan umaangat ang paggamit sa pinakamabilis at sa gitnang ikatlong bahagi ng mga simulation.",
       "before": "tinatayang halaga ng isang XPI bago umabot sa isang milyong tao ang gumagamit ng network (< {usd} sa 2026 USD).",
-      "after": "kung saan pumapantay ang lakas ng pagbili sa kilowatt-hours (≈ {usd} sa 2026 USD, bagama't patuloy na tumataas ang halaga sa dolyar habang bumabagsak ang halaga ng fiat)."
+      "after": "ang mabibili ng isang XPI sa dulo ng gitnang simulation ({usd} sa 2026 USD). Resulta ito ng modelo, hindi pangako."
     },
     "adoption": {
       "title": "Paggamit: dahan-dahan, saka sabay-sabay",
       "early": "Maaga ({year})",
       "typical": "Karaniwan ({year})",
       "late": "Huli ({year})",
-      "note": "Mga taong puwede mong bayaran o puwedeng magbayad sa iyo. Ipinapakita ng tuldok kung saan sumisirit ang paggamit.",
-      "alt": "Tsart na nagpapakita kung ilang tao ang gumagamit ng Lotus sa tatlong simuladong landas. Nananatiling malapit sa zero ang tatlong kurba sa loob ng maraming taon bago sumirit patungong {users} tao, na pumipitik sa {early}, {typical}, o {late}."
+      "note": "Mga taong puwede mong bayaran o puwedeng magbayad sa iyo: ang pinakamabilis, gitna, at pinakamabagal na ikatlong bahagi ng lahat ng simulation, kasama ang mga app sa base case. Ang tuldok ay kung kailan umaangat ang paggamit.",
+      "alt": "Chart ng bilang ng gumagamit ng Lotus sa loob ng animnapung taon sa pinakamabilis, gitna, at pinakamabagal na ikatlong bahagi ng mga simulation na may mga app. Pag-angat: {early}, {typical}, {late}. Nagtatapos ang gitnang bahagi sa humigit-kumulang {users} tao kapag may mga app at {none} kapag wala.",
+      "never": "walang pag-angat hanggang {year}",
+      "noApps": "Karaniwan, walang app"
     },
     "price": {
       "title": "Halaga ng isang XPI habang lumilipad ang paggamit",
       "early": "Maaga",
       "typical": "Karaniwan",
       "late": "Huli",
-      "note": "Nakapresyo sa AVU (1 AVU = 1 kWh ≈ {rate} sa 2026 USD). Kasama rito ang pagsunog ng bayarin at konserbatibong 0 hanggang 0.5%/taon na boluntaryong pagsunog, na pumapantay malapit sa {avu} ({usd} sa 2026 USD). Sa 1 hanggang 2%/taon na boluntaryong pagsunog, lumalapit sa zero o nagiging deflationary ang netong pag-isyu. Bawat hakbang ng grid ay dumodoble ng sampung beses.",
-      "alt": "Tsart ng simulated na lakas ng pagbili ng XPI sa AVU sa log scale kung saan bawat hakbang ay nagmumultiply nang sampu. Nagsisimula ang isang XPI nang mas mababa sa {start} at umaabot sa humigit-kumulang {tip} sa karaniwang paglipat ng pagtanggap. Mula roon ay umaakyat ito sa rurok malapit sa {peak} bago maging matatag sa paligid ng {settle}."
+      "note": "Nasa AVU (1 AVU = 1 kWh ≈ {rate} sa 2026 USD). Kasama ang sinusunog na fee at 0 hanggang 0.5% kada taon na kusang-loob na pagsunog; sa 1 hanggang 2% kada taon, halos sero o negatibo na ang netong paglabas. Nagtatapos ang karaniwang simulation sa humigit-kumulang {avu} ({usd} sa 2026 USD). Sandaang ulit ang bawat hakbang ng grid.",
+      "alt": "Chart ng simulated na purchasing power ng XPI sa AVU sa log scale kung saan sandaang ulit ang bawat hakbang. Nagsisimula ang isang XPI nang malayong mas mababa sa {start}, at nagtatapos ang karaniwang simulation sa humigit-kumulang {end}."
     },
     "inflation": {
       "title": "Nominal na presyo sa USD sa implasyon at hyperinflation",
@@ -1017,15 +1019,15 @@
       "moderate": "3%/taon (makasaysayang USD)",
       "high": "8%/taon (mataas na implasyon)",
       "hyper": "50%/taon (hyperinflation)",
-      "note": "Karaniwang landas na nakapresyo sa nominal na US dollars. Matatag ang lakas ng pagbili malapit sa {avu}, habang itinutulak pataas ng implasyon ng dolyar ang nominal na presyo at inilalampas ito ng hyperinflation sa tsart.",
-      "alt": "Tsart ng karaniwang nominal na presyo sa US dollar ng isang XPI sa apat na landas ng implasyon. Pagsapit ng taon 40, umaabot ito sa halos {real} sa 0%, {moderate} sa 3%, {high} sa 8%, at {hyper} sa 50% bawat taon, habang nananatiling malapit sa {avu} ang lakas ng pagbili sa enerhiya."
+      "note": "Ang karaniwang simulation sa US dollars, sa apat na antas ng inflation ng dolyar. Sa dulo nito, humigit-kumulang {avu} ang mabibili ng isang XPI.",
+      "alt": "Chart ng presyo sa US dollar ng isang XPI sa karaniwang simulation sa apat na antas ng inflation. Pagkaraan ng animnapung taon, humigit-kumulang {real} ito sa 0%, {moderate} sa 3%, {high} sa 8%, at {hyper} sa 50% kada taon, at {avu} na enerhiya ang mabibili nito sa lahat ng kaso."
     },
     "avu": {
       "title": "Ano ang AVU?",
       "eq": "1 AVU = 1 kWh ng kuryente.",
       "def": "Ang Arbitrary Value Unit (halos {rate} sa 2026 USD) ay nagpepresyo ng pera sa kilowatt-hours ng kuryente sa halip na sa bumababang papel na fiat. Bawat pisikal na produkto ay nangangailangan ng enerhiya upang gawin, kaya ang kilowatt-hours ay isang tapat at matigas na panukat.",
       "why": "Nag-iimprenta ng dolyar ang mga sentral na bangko tuwing hinihingi ng pulitika, pero walang makapag-iimprenta ng isang kilowatt-hour. Ikinakabit ng Lotus ang adaptive Proof-of-Work supply nito sa pisikal na enerhiya sa AVU. Kahit lumala ang implasyon o bumagsak ang mga fiat currency, pinapanatili ng XPI ang lakas ng pagbili nito sa enerhiya habang tumataas ang presyo nito sa dolyar.",
-      "tableCaption": "Pumapanatag na presyo bawat XPI sa Taon 40 (2067)",
+      "tableCaption": "Presyo kada XPI pagkaraan ng 60 taon (2086), karaniwang simulation",
       "colScenario": "Implasyon ng USD",
       "colAvu": "Tunay (AVU)",
       "colUsd": "Nominal na USD",
@@ -1102,13 +1104,14 @@
       "settle": {
         "name": "Pagpirmi",
         "when": "Ang mga sumunod na dekada",
-        "point1": "Pumapantay ang lakas ng pagbili malapit sa {price} ({usd} sa 2026 USD)",
+        "point1": "Humigit-kumulang {price} ang mabibili ng isang XPI sa dulo ng karaniwang simulation ({usd} sa 2026 USD)",
         "point2": "Unti-unting humuhupa ang bootstrap issuance habang pinapanatili ng tail ang halagang AVU at pinopondohan ang tuloy-tuloy na seguridad"
       }
     },
     "foot": {
       "lead": "Mga simulasyong pang-ilustrasyon, para sa edukasyon lamang.",
-      "body": "Mga senaryong hinubog sa ilalim ng mga patakaran sa pag-isyu na tinanggap noong 5 Disyembre 2026. Halos kalahati ng mga banayad na takbo at ikasampung bahagi ng mga mabilis na takbo ay hindi kailanman nakakalipad. Hindi isinama sa mga tsart ang mga takbong hindi lumipad."
+      "body": "Nakabatay sa mga panuntunan sa paglabas na tinanggap noong 5 Disyembre 2026, at hindi kasama ang paglago mula sa pagtaas ng presyo. Sa ipinapakitang setting, {apps} sa 100 simulation ang umaangat sa loob ng 60 taon kapag may mga app at {none} sa 100 kapag wala. Kasama sa mga chart ang mga simulation na hindi kailanman umaangat.",
+      "takeoff": "Umaangat ang isang simulation kapag umabot ito sa 100 milyong aktibong user at lampas na ang pinakamabilis na paglago nito."
     },
     "page": {
       "title": "Modelo ng Adopsyon at Suplay",
@@ -1128,7 +1131,7 @@
       "body": "Kapag dumulas ang US dollar, nadudulas din ang mga salaping nakaangkla sa utang tulad ng euro, yuan, at ruble. Binuo namin ang Lotus bilang alternatibong Proof-of-Work sa labas ng sistemang iyon ng utang upang makapag-ipon at makagastos ang kahit sino nang hindi humihingi ng pahintulot."
     },
     "live": {
-      "title": "Live 21-path reflexive monetary simulation (i-hover ang chart para sa mga halaga)",
+      "title": "Interactive na simulation (itapat ang cursor sa chart para makita ang halaga)",
       "play": "I-play",
       "pause": "I-pause",
       "minorityLabel": "Nakatuong XPI Minority",
@@ -1138,7 +1141,6 @@
       "kpiTown": "Bahagi ng 1B Target",
       "townAria": "Live na grid ng paggamit ng 150 simuladong ahente sa kapitbahayan",
       "kpiGlobalShare": "Bahagi ng 7B Populasyon",
-      "noTipShort": "Walang paglipat",
       "noTipBadge": "Walang pandaigdigang paglipat sa 60 taon",
       "regime_slow": "Mabagal",
       "regime_modest": "Katamtaman",
@@ -1148,17 +1150,46 @@
       "stratumDeveloped": "Developed",
       "pioneerZoom": "Pioneers (~250K · 10,000× zoom)",
       "minerFleet": "Discrete Miner Fleet",
-      "provenance": "Stratified global proxy ABM · {cohorts} cohort + 32 miner → 7.0B pop · {done}/{total} LHS seeds · Modelo lamang, hindi hula."
+      "provenance": "Parehong modelo ng mga chart: {runs} simulation, {apps}% ang umaangat sa loob ng 60 taon kapag may mga app at {none}% kapag wala. Ipinapakita ng {cohorts} grupo ng sambahayan at 32 miner kung sino ang gumagamit at sino ang nagma-mine. Palagay ang mga input, hindi sukat."
     },
-    "firstYears": {
-      "title": "Ang unang tatlong taon, may mga app at wala",
-      "lead": "Nagsisimula ang mga pangmatagalang tsart sa hindi bababa sa 2,000 aktibong user. Ang tsart na ito ay nagsisimula sa {start} account na nabilang noong Disyembre 31, 2026, at ipinapakita kung gaano kalaki ang maitutulong ng mga app.",
-      "high": "May mga app, mataas na senaryo",
-      "base": "May mga app, batayang senaryo",
+    "forecast": {
+      "title": "Pangunahing forecast: mula sa {start} account, kasama ang mga app",
+      "lead": "Noong 1 Enero 2027, may {start} beripikadong Lotus account. Doon nagsisimula ang lahat ng forecast sa page na ito, na may katamtamang pag-abot sa mga tao, at binibilang ang mga taong maaaring dalhin ng mga app. Palagay namin ang bawat numero ng app, hindi sukat.",
+      "levelsCaption": "Ilang taon bago maabot ng kalahati ng mga simulation ang bawat laki, at ang bahagi ng mga simulation na nakakaabot dito sa loob ng 30 taon.",
+      "users": "Aktibong user",
+      "share": "{pct} ng mga simulation",
+      "chartTitle": "Ang unang tatlong taon",
+      "high": "May mga app, mataas na kaso",
+      "base": "May mga app, base case",
       "none": "Walang app",
-      "note": "Median ng 96 na simulation na may katamtamang pagpapakilala sa publiko. Binabayaran ng LearnGains ang mga nag-aaral ng una nilang XPI, at naaabot ng Rapture ang mga tao sa ordinaryong email. Hindi kasama ang paglago dahil sa pagtaas ng presyo. Sarili naming palagay kung ilang tao ang madadala ng mga app hangga't wala pang totoong datos ng pag-sign up.",
-      "axis": "Mga buwan mula ngayon",
-      "alt": "Line chart ng mga simulated na aktibong user sa loob ng tatlong taon. Pagkalipas ng 36 na buwan, may humigit-kumulang {none} kung walang app, {base} sa batayang senaryo, at {high} sa mataas na senaryo."
+      "axis": "Buwan mula ngayon",
+      "alt": "Line chart ng simulated na aktibong user sa loob ng tatlong taon. Pagkaraan ng 36 buwan, humigit-kumulang {none} kapag walang app, {base} sa base case, at {high} sa mataas na kaso.",
+      "note": "Ang bawat linya ay gitna ng {runs} simulation. Hindi kasama ang paglago mula sa pagtaas ng presyo: sa ganito kakaunting user sa simula, daan-daang ulit tumataas ang presyo sa modelo, at doon sasandal ang forecast.",
+      "appsTitle": "Ang palagay namin sa bawat app",
+      "appsLead": "Ilang tao ang nakakakuha ng unang XPI mula sa bawat app sa unang tatlong taon. Bahagi lang sa kanila ang nananatili. Sa base case, ipinapalagay namin na 3 sa 10 taong dala ng mas maliit na app ay nauna nang dumaan sa mas malaki, kaya walang nabibilang nang dalawang beses.",
+      "app": "App",
+      "starts": "Simula",
+      "caseLow": "Mababa",
+      "caseBase": "Base",
+      "caseHigh": "Mataas",
+      "startNow": "ngayon",
+      "startMonth": "buwan {n}",
+      "wallet": "Web wallet at mining",
+      "raptureUnit": "Binibilang bilang mga bagong user na nananatili kada taon sa bawat 100 user.",
+      "keeperUnit": "Binibilang bilang bawas sa mga umaalis na user.",
+      "why": {
+        "learngains": "Nagbabayad ng XPI sa mga nag-aaral. Galing sa business plan nito ang bilang ng mga nag-aaral.",
+        "xpiwin": "Mga laro at prediksiyon, hindi pa ganap na inilulunsad. Ipinapalagay namin na 1 sa 10 bisita ang nagbubukas ng wallet.",
+        "harold": "Chat bot para sa mga grupo. Ipinapalagay namin na 3 sa 100 miyembro ang nagbubukas ng wallet para sa tip.",
+        "fairclassifieds": "Lokal na bilihan. Pagpapalagay namin ang mga numero: opsyonal ang XPI roon, kaya kaunti lang ang nakakakuha ng una nilang XPI sa ganitong paraan.",
+        "walletWhy": "Mga taong kusang nakahanap ng wallet. Ipinapalagay namin na 1 sa 20 ang nagma-mine ng unang XPI sa browser.",
+        "rapture": "Umaabot sa mga tao sa labas ng network gamit ang karaniwang email.",
+        "padmaswap": "Isang palitan. Walang bagong taong dala pero nagbibigay ng dahilan para manatili.",
+        "topup": "Load at gift card. Walang bagong taong dala pero nagbibigay ng dahilan para manatili."
+      },
+      "learngains": "LearnGains ang may pinakamalaking epekto. Kung wala ito, humigit-kumulang {without} ang user sa base case pagkaraan ng tatlong taon sa halip na {base}.",
+      "xpiwin": "Hindi pa ganap na inilulunsad ang xpi.win, kaya hula pa lang ang mga numero nito hanggang doon. Kung magsisimula ito sa buwan 12, humigit-kumulang {later} ang user sa base case pagkaraan ng tatlong taon sa halip na {base}. Kung wala itong madala, {nobody}. Kung maabot nito ang mataas na kaso, {high}.",
+      "disclaimer": "Forecast ito mula sa isang simulation, hindi payo sa pamumuhunan at hindi pangako tungkol sa presyo o paglago."
     }
   },
   "wallets": {
@@ -1779,7 +1810,7 @@
       "eyebrow": "Palaguin ang Network",
       "heading": "Ang 1% buwanang patakaran sa pagbibigay",
       "intro": "Iba ang takbo ng Lotus kaysa sa karamihan ng asset: ang pagbibigay ng maliit na bahagi ng XPI mo sa mga kaibigan at kapitbahay ay nakakatulong mismo sa mga baryang itinabi mo. Bawat bagong wallet ay dagdag na taong puwede mong bayaran o magbayad sa iyo.",
-      "whyItWorks": "Sa aming 1,024-cohort na pandaigdigang simulation (sinusukat sa AVU, kung saan ang 1 AVU ay katumbas ng 1 kWh ng kuryente), ang pag-akay ng 1 o 2 bagong tao bawat buwan gamit ang humigit-kumulang 1% ng hawak mo ang tamang timpla. Nagbabahagi ka ng mga 10 hanggang 20% sa panahon ng bootstrap habang nananatili sa iyo ang 80 hanggang 90% ng mga coin mo, at napapaaga nito ang malawakang paggamit nang higit sa dalawang dekada.",
+      "whyItWorks": "Ito ang mga simulation sa likod ng aming Economic Rapture forecast, na may isang pagbabago: lahat ng may XPI na ay nagdadala ng mga bagong tao sa bilis na pipiliin mo. Sa 1 o 2 bagong tao bawat buwan, umaarangkada ang gitnang simulation sa pagitan ng {from} at {to}. Kung walang nagbibigay, halos walang umaarangkada. Ang pagbibigay ng 1% bawat buwan ay umaabot sa mga 11% ng coin mo sa isang taon.",
       "tabsAria": "Mga senaryo ng bilis ng pagbibigay",
       "recommendedBadge": "Pinakamainam",
       "tabs": {
@@ -1790,40 +1821,28 @@
       },
       "kpi": {
         "tipping": "Karaniwang paglipat",
-        "saved": "Mas maaga vs pagtatago",
+        "runs": "Mga simulation na umaarangkada, sa 100",
         "yr10": "Halaga sa Taon 10 (AVU)"
       },
       "scenarios": {
         "hoard": {
-          "tipping": "~2056",
-          "saved": "0 taon",
-          "yr10": "< 0.001 AVU",
-          "title": "Itabi ang 100% ng coin mo, maghintay ng tatlong dekada",
-          "body": "Kung uupuan ng mga naunang may hawak ang bawat coin at maghihintay na kusa na lang matutunan ng mga estranghero ang Lotus, uusad nang pagong ang adoption. Nasa iyo pa rin ang 100% ng hawak mo, pero sa Taon 10 ay mas mababa pa rin sa 0.001 AVU ang bawat XPI."
+          "title": "Itago ang 100% ng coin mo, at mananatiling maliit ang network",
+          "body": "Kung walang nagdadala ng iba, ang mga app at outreach lang ang nagdaragdag ng tao. Halos walang simulation na umaarangkada sa loob ng 60 taon, at sa taon 10 ang isang XPI ay {value} sa modelo."
         },
         "quarterly": {
-          "tipping": "~2043",
-          "saved": "13 taon mas maaga",
-          "yr10": "~0.005 AVU",
           "title": "Paminsan-minsang pagbibigay (mga 3 o 4 na tao kada taon)",
-          "body": "Ang pag-akay ng isang kaibigan bawat ilang buwan ay nakakabawas ng higit sa isang dekadang paghihintay. Ganoon pa man, aabutin pa rin hanggang unang bahagi ng 2040s bago umarangkada ang network, at halos buong unang dekada ay nasa ibaba ng 0.01 AVU ang hawak ng mga nauna."
+          "body": "Kung bawat isa ay nagdadala ng kaibigan kada ilang buwan, {runs} sa 100 simulation ang umaarangkada. Ang gitna ay inaabot hanggang mga {year}."
         },
         "monthly": {
-          "tipping": "~2031 hanggang 2034",
-          "saved": "Mas maaga nang 22 hanggang 25 taon",
-          "yr10": "~3.4 AVU",
           "title": "Magbigay ng ~1% ng hawak mo bawat buwan sa 1 o 2 bagong tao",
-          "body": "Mas mahalaga kung sino ang inaakay mo kaysa lakihan nang sobra ang bawat regalo. Ang paglalaan ng humigit-kumulang 1% kada buwan (mga 10 hanggang 20% kabuuan bago ang malawakang paggamit) ay nag-iiwan sa iyo ng 80 hanggang 90% ng coin mo habang hinihila ang pandaigdigang pagtanggap sa unang bahagi ng 2030s, na nagpapalapit ng lokal na kalakalan nang ilang dekada."
+          "body": "Mas mahalaga kung sino ang dinadala mo kaysa laki ng bawat regalo. Kung tuloy-tuloy ang lahat sa 1 o 2 bagong tao bawat buwan, umaarangkada ang gitnang simulation sa pagitan ng {from} at {to}, ilang dekadang mas maaga kaysa sa quarterly na bilis."
         },
         "heavy": {
-          "tipping": "~2030",
-          "saved": "26 taon mas maaga",
-          "yr10": "~3.3 AVU",
           "title": "Mabilis na pagbaba ng dagdag na balik lampas 2 kaibigan/buwan",
-          "body": "Ang pagdoble ng bilis mula 2 tungo sa 4 na bagong tao kada buwan ay nagpapaaga lang ng adoption nang mga 1.5 taon. Ang tuloy-tuloy na 1 o 2 kaibigan bawat buwan ay nakukuha na halos ang buong pakinabang nang hindi ka napapagod o nauubusan ng coin."
+          "body": "Ang paglipat mula 2 tungo sa 4 na bagong tao bawat buwan ay nagpapaaga lang ng pag-arangkada nang mga {years} taon. Ang tuloy-tuloy na 1 o 2 kaibigan bawat buwan ay nakakakuha na ng karamihan ng pakinabang nang hindi ka napapagod o nauubusan ng coin."
         }
       },
-      "footnote": "Galing sa mga simulation ang mga numerong ito, hindi payong pinansyal. Hindi kayang ipasok ng isang taong nagbibigay mag-isa ang 7 bilyong tao. Gumagana ito kapag ginawang sama-samang kaugalian ng mga naunang may hawak ang pagbibigay.",
+      "footnote": "Galing sa simulation ang mga numerong ito. Pagpapalagay ang bilis ng pagbibigay at ang bawat numero ng app. Forecast ito, hindi payong pinansyal at hindi pangako tungkol sa presyo. Hindi kayang magdala ng isang taong mag-isa ng isang bilyong tao. Gumagana ito kapag ginawang sama-samang ugali ng mga naunang may hawak ang pagbibigay.",
       "simLink": "Tuklasin ang live na pandaigdigang simulasyon"
     }
   },
@@ -3425,14 +3444,14 @@
       "eyebrow": "4 · Kaya Ba Talagang Manalo ng Tapat na Pera?",
       "title": "Hindi Kailangang Lumipat ang Lahat nang Sabay-Sabay",
       "lead": "Ang isang tapat na minorya ay simpleng maliit na bilog ng mga kapitbahay na kumikita, nagmimina, at gumagastos ng XPI kailanman nila kaya, pinapaboran ang mga tindahang tumatanggap ng XPI at nagbibigay ng panimulang balanse sa 1 o 2 kaibigan bawat buwan. Hindi tatanggihan ng mga praktikal na tindahan ang tuloy-tuloy na suki, kaya kapag kahit ilang porsyento lang ng isang bayan ang humiling magbayad ng XPI, idaragdag ito ng mga tindahan at susunod ang buong bayan.",
-      "prompt": "Pandaigdigang pagtanggap & halaga ng 1 XPI sa pagtawid ng adoption threshold (2027 → 2087)",
+      "prompt": "Forecast: mga taong gumagamit ng Lotus at halaga ng 1 XPI (2027 → 2087)",
       "xpiAcceptLabel": "Pandaigdigang Paggamit",
       "xpiAcceptSub": "Mga taong maaaring magbayad o mabayaran sa XPI",
       "bilateralLabel": "Halaga ng 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (2026 USD)",
       "argLabel": "Paglipat ng Pagtanggap",
-      "argSub": "Dahan-dahan, pagkatapos sabay-sabay",
-      "citation": "Eksaktong dataset mula sa Economic Rapture (app/data/economic-rapture-presets.json · 32-miner AVU equilibrium).",
+      "argSub": "{n} sa 100 simulation ang umaarangkada sa loob ng 60 taon",
+      "citation": "Parehong datos sa pahinang Economic Rapture: {runs} simulation mula sa {start} account, kasama ang mga app. Pagpapalagay ang bawat numero ng app. Forecast ito, hindi payo sa pamumuhunan.",
       "takeaway": "Hindi natin kailangang kumbinsihin muna ang buong bansa. Kapag sapat na dami ng karaniwang tao ang sabay-sabay na nakikipagkalakalan sa tapat na pera, mapipilitang sumabay sa atin ang natitirang bahagi ng ekonomiya.",
       "deepLink": "Suriin ang buong modelong Economic Rapture →",
       "chenowethTitle": "Patunay sa kasaysayan: ang 3.5% na tuntunin",

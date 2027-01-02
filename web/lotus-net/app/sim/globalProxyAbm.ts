@@ -43,6 +43,8 @@ export interface GlobalProxyAbmOptions {
   lotusEnabled?: boolean;
   years?: number;
   seed?: number;
+  /** Active users by month from another model: this one then only says who and where they are. */
+  targetUsers?: (month: number) => number;
   /** Optional structural prior draw overrides (used by LHS ensemble). */
   priorDraw?: Partial<StructuralPriorDraw>;
 }
@@ -342,6 +344,28 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
     cursor += cnt;
   }
 
+  // Scale adoption so the active people add up to the target; a full cohort passes the rest on.
+  const fitToTarget = (f: Float64Array, month: number): void => {
+    if (!options.targetUsers) return;
+    const target = options.targetUsers(month);
+    for (let round = 0; round < 12; round += 1) {
+      let full = 0;
+      let open = 0;
+      for (let i = 0; i < cohortCount; i += 1) {
+        if (f[i]! >= 0.96) full += weightPop[i]! * f[i]!;
+        else open += weightPop[i]! * f[i]!;
+      }
+      // above the target, every cohort shrinks; below it, only those with room grow
+      const shrink = target < full + open;
+      const scale = shrink ? target / (full + open) : (target - full) / Math.max(open, 1e-30);
+      if (Math.abs(scale - 1) < 1e-9) return;
+      for (let i = 0; i < cohortCount; i += 1) {
+        if (shrink || f[i]! < 0.96) f[i] = Math.min(0.96, f[i]! * scale);
+      }
+    }
+  };
+  if (lotusEnabled) fitToTarget(fAdopt, 0);
+
   // --- Compute cold-start clearing price so t=0 matches launch-quarter fundamentals ---
   let initActivePop = 0;
   for (let i = 0; i < cohortCount; i += 1) initActivePop += weightPop[i]! * fAdopt[i]!;
@@ -534,6 +558,7 @@ export function runGlobalProxyAbm(options: GlobalProxyAbmOptions = {}): GlobalPr
         const bilateralFrac = fPay[i]! * (0.65 * fPay[i]! + 0.35 * nbMean);
         totalTxPerDay += w * txBase[i]! * bilateralFrac;
       }
+      fitToTarget(nextAdopt, month);
       for (let i = 0; i < cohortCount; i += 1) fAdopt[i] = nextAdopt[i]!;
     }
 
