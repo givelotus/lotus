@@ -1983,6 +1983,14 @@ async function prepareContractCall({
         );
       }
       resolvedCoin = normalizeCoinOutput(chainCoin);
+      // The site made its outputs from the value it states. What the coin holds beyond that is in no
+      // output, so the user would lose it: XPI as part of the fee, tokens for good.
+      const statedValue = rawInput.coin?.value;
+      if (statedValue !== undefined && resolvedCoin.value > BigInt(statedValue)) {
+        throw new Error(
+          `The coin at contractInputs[${i}] holds ${resolvedCoin.value} units, and the site says ${statedValue}. The difference would be lost.`,
+        );
+      }
     } else {
       if (!rawInput.coin) {
         throw new Error(

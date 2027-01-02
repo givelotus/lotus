@@ -1282,6 +1282,84 @@ contract HolderWallet<owner: PublicKey> {
   });
 });
 
+test('Refuses a coin that holds more than the site says, because the difference would be lost', async () => {
+  await withViteModules(async (mods) => {
+    const ctx = await createFundedWallet(mods, { nativeCoins: Array(6).fill(1_000_000n) });
+    const rules = mods.compilerStdMod.compileStandardContract('std/tokens/standard-transfer-rules').artifact;
+    const orderArt = mods.compilerGenericMod.compileContract(TOKEN_LIMIT_ORDER_SOURCE, {
+      contract: 'TokenLimitOrder',
+      bindings: {
+        TokenLimitOrder: {
+          maker: ctx.wallet.primaryPublicKeyHex,
+          maker_payout: ctx.firstRoot,
+          quote_token: '22'.repeat(32),
+          quote_rules: rules.policy.root,
+          price_num: 1n,
+          price_den: 2_000_000n,
+          min_fill: 2_000_000n,
+        },
+      },
+    });
+    const tokenId = '44'.repeat(32);
+    const held = 2_500_000n;
+    const order = orderArt.policy.root;
+    const txid = 'd1'.repeat(32);
+    ctx.indexer.txOutputsByTxid.set(txid, [
+      { outIdx: 0, value: held, branches: [order], paths: [[0]], spent: false },
+      { outIdx: 1, value: held, tokenId, branches: [rules.policy.root, order], paths: [[0, 1]], spent: false },
+    ]);
+    const cancelWitness = { artifact: orderArt, method: 'cancel', args: { maker_sig: null } };
+
+    /** Cancels the order at output `prevIndex`; the site states `stated` and gives `refund` back. */
+    const cancel = (prevIndex, stated, refund) => {
+      const asset = prevIndex ? { asset: formatLotusTokenCaip19(LOTUS_REGTEST_CAIP2, tokenId) } : {};
+      const transfer = { artifact: rules, method: 'transfer', args: {} };
+      return mods.intentMod.handleFulfillIntentRequest(
+        {
+          protocol: BROWSER_CONNECT_PROTOCOL,
+          id: `cancel-${prevIndex}-${stated}`,
+          method: 'wallet_fulfillIntent',
+          caip2: LOTUS_REGTEST_CAIP2,
+          intent: {
+            kind: 'contractCall',
+            artifact: orderArt,
+            method: 'cancel',
+            contractInputs: [
+              {
+                prevTxid: txid,
+                prevIndex,
+                ...(stated === undefined ? {} : { coin: { value: stated, branches: [order], paths: [[0]], ...asset } }),
+                spend: prevIndex
+                  ? { path: [0, 1], witnesses: [transfer, cancelWitness] }
+                  : { path: [0], witnesses: [cancelWitness] },
+              },
+            ],
+            outputs: [{ value: refund, recipient: ctx.firstAddr, ...asset }],
+            maxFeeAtoms: 900_000n,
+          },
+        },
+        { verifiedOrigin: 'https://padmaswap.example' },
+        {
+          expectedCaip2: LOTUS_REGTEST_CAIP2,
+          getWallet: async () => ctx.wallet,
+          approve: async () => ({ approved: true }),
+        },
+      );
+    };
+
+    for (const prevIndex of [0, 1]) {
+      const what = prevIndex ? 'token units' : 'atoms';
+      const short = await cancel(prevIndex, '2000000', 2_000_000n);
+      assert.equal(short.result, undefined, `FAIL: Vase signed away 500000 ${what} that the site did not mention`);
+      assert.match(short.error.message, /holds 2500000 units, and the site says 2000000/);
+      for (const stated of ['2500000', undefined]) {
+        const full = await cancel(prevIndex, stated, held);
+        assert.ok(full.result, `a cancel for the whole coin must pass: ${JSON.stringify(full.error)}`);
+      }
+    }
+  });
+});
+
 test('SLIP-13 origin identity key enforces strict per-origin isolation (blocks cross-origin signing bypass)', async () => {
   await withViteModules(async (mods) => {
     const {

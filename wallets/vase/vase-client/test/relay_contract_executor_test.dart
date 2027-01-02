@@ -569,6 +569,96 @@ void main() {
     );
 
     test(
+      'refuses a coin that holds more than the site says, because the difference would be lost',
+      () async {
+        final holder = _buildHolderWalletArtifactJson(
+          HEX.encode(wallet.keys.receiveKey.key.xOnlyPublicKey),
+        );
+        final holderRoot = LotusContractArtifact.fromJson(holder).root;
+        final coin = V2Output.payment(BigInt.from(2500000), holderRoot);
+        final executor = RelayContractCallExecutor(
+          getWallet: () => wallet,
+          feePolicy: testFeePolicy,
+          seedBytesProvider: () => testSeedBytes,
+          resolveInputCoin: (_, _) async => coin,
+          approveContractCall: (_, _) async => true,
+        );
+        final relay = _InMemoryRelay();
+        final manager = RelaySessionManager(
+          clientFactory: ({required bool allowLocalhost}) => RelaySessionClient(
+            role: RelayRole.wallet,
+            allowLocalhost: allowLocalhost,
+            webSocketFactory: relay.connect,
+          ),
+        )..setRequestExecutor(executor.execute);
+        final session = await _establishSession(
+          relay: relay,
+          manager: manager,
+          attestationOverride: const DomainAttestedOrigin(
+            origin: 'https://app.padmaswap.com',
+            keyId: 'k1',
+          ),
+        );
+
+        Future<RelayRpcExecutionResult> spend(String stated, String refund) =>
+            manager.handleIncomingRequest(session.session, {
+              'jsonrpc': '2.0',
+              'id': 'spend-$stated',
+              'method': 'wallet_fulfillIntent',
+              'params': {
+                'caip2': constants.walletProfileId(wallet.network),
+                'broadcast': false,
+                'intent': {
+                  'kind': 'contractCall',
+                  'artifact': holder,
+                  'method': 'spend',
+                  'args': {'sig': null},
+                  'contractInputs': [
+                    {
+                      'prevTxid': 'ab' * 32,
+                      'prevIndex': 0,
+                      'coin': {
+                        'value': stated,
+                        'branches': [HEX.encode(holderRoot)],
+                        'paths': [
+                          [0],
+                        ],
+                      },
+                    },
+                  ],
+                  'outputs': [
+                    {
+                      'value': refund,
+                      'branches': [HEX.encode(holderRoot)],
+                      'paths': [
+                        [0],
+                      ],
+                    },
+                  ],
+                  'maxFeeAtoms': '900000',
+                },
+              },
+            });
+
+        final short = await spend('2000000', '2000000');
+        expect(
+          short.isOk,
+          isFalse,
+          reason: 'FAIL: the phone signs 500000 atoms away to the miner',
+        );
+        expect(
+          short.errorMessage,
+          contains('holds 2500000 units, and the site says 2000000'),
+        );
+        final full = await spend('2500000', '2400000');
+        expect(full.isOk, isTrue, reason: full.errorMessage);
+
+        await session.dapp.close();
+        await manager.revokeAll();
+      },
+    );
+
+    test(
       'enforces per-origin SLIP-13 identity-key signing isolation (matching PR #959)',
       () async {
         const padmaOrigin = 'https://app.padmaswap.com';

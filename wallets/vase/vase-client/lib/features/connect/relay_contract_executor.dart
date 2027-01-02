@@ -597,6 +597,19 @@ class RelayContractCallExecutor {
           'Burn output at contractInputs[$i] cannot be spent.',
         );
       }
+      // The site made its outputs from the value it states. What the coin holds
+      // beyond that is in no output, so the user would lose it: XPI as part of
+      // the fee, tokens for good.
+      final rawCoin = entry['coin'];
+      final statedValue = rawCoin is Map
+          ? _parseOptionalBigInt(rawCoin['value'])
+          : null;
+      if (statedValue != null && resolvedCoin.value > statedValue) {
+        throw _ContractCallRejection(
+          'The coin at contractInputs[$i] holds ${resolvedCoin.value} units, '
+          'and the site says $statedValue. The difference would be lost.',
+        );
+      }
 
       final rawSpend = entry['spend'];
       final List<int> selectedPath;

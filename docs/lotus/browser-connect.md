@@ -413,6 +413,10 @@ export type ContractCallTradePreview =
   paths.
 - An input without `spend` is the 0.2.0 shape: it runs the top-level artifact,
   method and args on the coin's single-branch path. Such calls still validate.
+- `coin` is what the site believes the input holds. The wallet reads the coin
+  itself and signs for what the chain says. It refuses the call when the coin
+  holds more than `coin.value`: the site made its outputs from that value, so the
+  difference would go to the miner.
 - `reads` are coins the call reads without spending; an outpoint appears at
   most once across `contractInputs` and `reads`.
 - `tradePreview` is display metadata. The wallet shows it beside the net asset
