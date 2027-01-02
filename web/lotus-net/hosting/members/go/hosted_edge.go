@@ -133,7 +133,10 @@ func parseDirectVisitorIP(r *http.Request) (netip.Addr, bool) {
 
 func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
 	var visitor netip.Addr
-	if _, ok := edge.upstreamHosts[r.Host]; ok {
+	_, isUpstreamHost := edge.upstreamHosts[r.Host]
+	isWalletDirect := edge.walletOrigin != nil && r.Host == edge.walletOrigin.Host &&
+		(strings.HasPrefix(r.URL.Path, "/api/auth/") || r.URL.Path == walletLinkPath)
+	if isUpstreamHost && (!isWalletDirect || len(r.Header.Values(hostedEdgeHeader)) > 0) {
 		secrets := r.Header.Values(hostedEdgeHeader)
 		visitors := r.Header.Values(hostedVisitorHeader)
 		if len(secrets) != 1 || len(secrets[0]) != 43 || len(visitors) != 1 || len(visitors[0]) > 45 {
@@ -148,7 +151,7 @@ func (edge *hostedEdge) authorize(r *http.Request) (netip.Addr, bool) {
 			return netip.Addr{}, false
 		}
 		visitor = parsed.Unmap()
-	} else if edge.isDirectHost(r.Host) {
+	} else if edge.isDirectHost(r.Host) || isWalletDirect {
 		parsed, ok := parseDirectVisitorIP(r)
 		if !ok {
 			return netip.Addr{}, false
