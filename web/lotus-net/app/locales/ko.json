@@ -4264,7 +4264,8 @@
       "label": "멤버십 섹션",
       "card": "카드 및 프로필",
       "support": "후원 및 Patreon",
-      "editions": "카드 에디션"
+      "editions": "카드 에디션",
+      "print": "카드 인쇄 및 주문"
     }
   },
   "genesisPage": {

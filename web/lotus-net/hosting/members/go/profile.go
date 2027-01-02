@@ -400,7 +400,7 @@ func validateProfilePayload(p memberProfilePayload) (memberProfilePayload, error
 		return memberProfilePayload{}, errors.New("Unknown card edition.")
 	}
 	avatarMode := strings.ToLower(strings.TrimSpace(p.AvatarMode))
-	if avatarMode == "" {
+	if avatarMode == "" || avatarMode == "seal" {
 		avatarMode = "lotus"
 	}
 	if _, ok := validAvatarModes[avatarMode]; !ok {
