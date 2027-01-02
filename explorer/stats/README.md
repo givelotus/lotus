@@ -42,10 +42,12 @@ Run `/tmp/lotus-stats init` with the schema owner DSN to initialize the
 database. For ingest, set `STATS_CHRONIK_ORIGIN` to the HTTP(S) origin of
 one native Chronik instance and run `/tmp/lotus-stats ingest`. The writer
 needs `USAGE` on `lotus_stats` and `SELECT, INSERT, UPDATE, DELETE` only on
-`state`, `blocks`, `daily`, `economic_hourly` and `economic_totals`. Keep
+`state`, `blocks`, `daily`, `economic_hourly` and `economic_totals`, plus
+`SELECT, UPDATE` on `address_state` and `SELECT, INSERT, UPDATE, DELETE, TRUNCATE`
+on `address_blocks`, `address_finders`, `address_balances` and `address_changes`. Keep
 reference observation ingestion credentials separate (see [sources.md](sources.md)). Run `/tmp/lotus-stats serve` with a separate DSN that has only
 `USAGE` on the schema and `SELECT` on `lotus_stats.state` and
-`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, height, timestamp_seconds, utc_hour, bits, gross_payout_atoms, subsidy_atoms, protocol_burn_atoms, output_burn_atoms, miner_atoms, staker_atoms, treasury_atoms, issued_total_atoms, protocol_burned_total_atoms, output_burned_total_atoms)` on `lotus_stats.blocks`, plus `SELECT` on `source_state`, `source_observations`,
+`lotus_stats.daily`, `lotus_stats.economic_hourly` and `lotus_stats.economic_totals`, plus column-level `SELECT (slot, height, timestamp_seconds, utc_hour, bits, gross_payout_atoms, subsidy_atoms, protocol_burn_atoms, output_burn_atoms, miner_atoms, staker_atoms, treasury_atoms, issued_total_atoms, protocol_burned_total_atoms, output_burned_total_atoms)` on `lotus_stats.blocks`, plus `SELECT` on the five `address_` tables, `source_state`, `source_observations`,
 and `source_health`. The API binds to `127.0.0.1:8091` by default.
 `STATS_HTTP_ADDR` can select another loopback address and port.
 
@@ -202,7 +204,68 @@ the default slate, the split becomes unknown until this function learns it.
 One pool block could be misread: a last worker without a pool fee after it, paid
 exactly a quarter of the block, looks like a staking reward.
 
+### Address balances
+
+[addresses.go](addresses.go) keeps what every address holds, because neither the
+node nor Chronik ranks addresses. `GET /api/v1/stats/addresses` reads the 100
+largest from an index, so its cost does not grow with the number of coins.
+
+`ingest` follows the served chain with a loop of its own. It reads each new
+block once from the node's `/block-txs/<hash>` and writes its changes in one
+transaction, so a reader sees a whole block or none of it. The changes of the
+last 512 blocks are kept: a reorganization subtracts them, and a longer one
+counts again from genesis. After every batch the sum of all balances must equal
+the circulating supply at that block, which `supply.go` works out from other
+facts. A block whose supply is not known yet waits for it, because nothing could
+check its balances.
+
+If the sums differ, nothing of the batch is stored and the count begins again at
+genesis, once (`address_state.mismatch_height` and `mismatch_version`). If that
+does not get past the same height either, the count stops: the log and the
+metric below say so, and the page shows no list. Both counts start from the same
+blocks, so find out which of `addresses.go` and `supply.go` is wrong, correct it
+and raise `addressCountVersion`. The next `ingest` then counts again by itself.
+If the fault was in the stored supply and the code is right, set
+`mismatch_version = 0` in `lotus_stats.address_state` instead.
+
+Up to 256 blocks are stored together. If that takes over 30 seconds, half as many
+are tried, and a single block may take as long as it needs. Transactions are read
+one input or output at a time, so the largest that consensus allows (32 MiB) does
+not need a large response in memory.
+
+With `STATS_METRICS_LISTEN` (for example `0.0.0.0:9090`), `ingest` serves
+`GET /metrics` on a port of its own, which no public route may reach. Two
+ingesters in one pod need two ports. Both gauges carry the chain's `profile`:
+
+- `lotus_explorer_address_count_blocks_behind`: blocks not counted yet.
+- `lotus_explorer_address_count_stopped`: 1 after the second mismatch.
+
+The ranking is read at most once in 10 seconds, however many pages ask for it.
+
+- Only native coins count, never token units. Burn outputs and the outputs of
+  the genesis block are not coins.
+- An address is the one branch of a plain output, as on the Explorer's address
+  pages. Every other coin, such as one that needs several branches or holds
+  contract state, goes to `other_atoms`.
+- `mined_atoms` is the part that came straight from a block reward.
+  `immature_atoms` is the part of it still too recent to spend.
+- The finder of a block is the only address its coinbase pays besides the
+  staking reward and the treasury. A block that pays several addresses is
+  `shared`: that is how a pool pays, but no block names a pool. Any shape
+  `splitCoinbase` does not know is `unknown`.
+
+The first count starts at genesis and `complete` is false until it reaches the
+tip: 416 mainnet blocks took less than 15 seconds. A relay in front of the node
+must let `GET /block-txs/<hash>` through.
+
 ### Upgrade and operational recovery
+
+`init` takes every right on the schema away and grants the ones it knows. The
+`init` of an older image therefore takes back the rights on tables added since.
+That happens if a pod of the old version is created again after the new one ran
+its `init`. The address list is then unavailable, and the other statistics go on.
+To repair it, run the `init` of the current image again, which restarting its pod
+does.
 
 Schema migration is idempotent via `stats init`, performed with the schema
 owner credentials before restarting the ingester. Plan a maintenance window for
@@ -224,7 +287,7 @@ bound to another chain, it asks the native source at `STATS_CHRONIK_ORIGIN` for
 the configured identity, with the same binding and block-one checks the
 ingester applies. If the source proves it, `init` deletes the rows derived from
 the old chain (`blocks`, `daily`, `economic_hourly` and `economic_totals`, both
-slots), resets `state` to the configured identity with `revision` and `attempt`
+slots, and the address balances), resets `state` to the configured identity with `revision` and `attempt`
 one higher, and logs what it discarded. Reference source observations are kept.
 If the source is unset, unreachable, not ready or serves any other chain,
 `init` changes nothing and fails with the identity error, so a mistaken

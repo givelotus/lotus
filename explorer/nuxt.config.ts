@@ -29,6 +29,10 @@ export default defineNuxtConfig({
     appManifest: false,
     // Inline import maps would violate the Explorer CSP (script-src 'self').
     entryImportMap: false,
+    // Fetch another page's code when its link is pointed at or focused, not when
+    // the link is seen: the tabs of the first page named 30 files, and on a slow
+    // line those held up its figures past the 5 seconds a request may take.
+    defaults: { nuxtLink: { prefetchOn: { visibility: false, interaction: true } } },
   },
   nitro: {
     preset: 'static',

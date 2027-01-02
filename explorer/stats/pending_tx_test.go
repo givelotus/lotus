@@ -166,6 +166,14 @@ func TestPendingRecordKinds(t *testing.T) {
 	if totals := txTotalsJSON(tx); totals["output_atoms"] != "7" || totals["fee_atoms"] != "30" {
 		t.Fatalf("totals: %v", totals)
 	}
+	// A mainnet message, as the node gives it: OP_RETURN before the burn output.
+	burn := mustHex("6a02a086010000000000" + "01" + strings.Repeat("00", 32) + "00")
+	if o, err := lotusOutputRecord(burn, 100_000, false); err != nil || !o.GetIsBurn() || o.GetValue() != 100_000 || len(o.GetPaths()) != 0 {
+		t.Fatalf("message output: %v %v", o, err)
+	}
+	if _, err := lotusOutputRecord(append([]byte{0x6a}, simple[:1]...), 0, false); err == nil {
+		t.Fatal("accepted a marked coin that is not a burn")
+	}
 	for end := range frame {
 		if _, err := lotusOutputRecord(frame[:end], 0, false); err == nil {
 			t.Fatalf("accepted %d of %d output bytes", end, len(frame))

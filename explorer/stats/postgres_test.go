@@ -133,6 +133,9 @@ GRANT CONNECT ON DATABASE lotus_stats_test TO lotus_stats_ingest, lotus_stats_re
 	if _, err := owner.db.Exec(ctx, `
 GRANT USAGE ON SCHEMA lotus_stats TO lotus_stats_ingest, lotus_stats_reader;
 GRANT SELECT, INSERT, UPDATE, DELETE ON lotus_stats.state, lotus_stats.blocks, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_ingest;
+GRANT SELECT, UPDATE ON lotus_stats.address_state TO lotus_stats_ingest;
+GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON `+addressTables+` TO lotus_stats_ingest;
+GRANT SELECT ON lotus_stats.address_state, `+addressTables+` TO lotus_stats_reader;
 GRANT SELECT ON lotus_stats.state, lotus_stats.daily, lotus_stats.economic_hourly, lotus_stats.economic_totals TO lotus_stats_reader;
 GRANT SELECT (slot, height, timestamp_seconds, utc_hour, bits, gross_payout_atoms, subsidy_atoms, protocol_burn_atoms, output_burn_atoms, miner_atoms, staker_atoms, treasury_atoms, issued_total_atoms, protocol_burned_total_atoms, output_burned_total_atoms) ON lotus_stats.blocks TO lotus_stats_reader;
 GRANT SELECT ON lotus_stats.source_state, lotus_stats.source_observations, lotus_stats.source_health TO lotus_stats_reader;
@@ -526,6 +529,8 @@ INSERT INTO lotus_stats.blocks(slot,height,hash,parent,timestamp_seconds,transac
 INSERT INTO lotus_stats.daily(slot,utc_day,blocks,transactions) SELECT 1,utc_day,blocks,transactions FROM lotus_stats.daily;
 INSERT INTO lotus_stats.economic_hourly SELECT (jsonb_populate_record(h, '{"slot":1}')).* FROM lotus_stats.economic_hourly h;
 INSERT INTO lotus_stats.economic_totals SELECT (jsonb_populate_record(e, '{"slot":1}')).* FROM lotus_stats.economic_totals e;
+INSERT INTO lotus_stats.address_balances VALUES ('other', 5, 0);
+UPDATE lotus_stats.address_state SET height = 3, total_atoms = 5, complete = true;
 `); err != nil {
 		t.Fatal(err)
 	}
@@ -632,6 +637,10 @@ SELECT (SELECT to_jsonb(s)::text FROM lotus_stats.state s),
 	got := snapshot()
 	if got.rows != [4]int64{} || got.sources != want.sources {
 		t.Fatalf("rebind kept chain rows or changed source observations: %+v", got)
+	}
+	var addressesKept bool
+	if err := admin.QueryRow(ctx, `SELECT complete OR height <> -1 OR EXISTS (SELECT FROM lotus_stats.address_balances) FROM lotus_stats.address_state`).Scan(&addressesKept); err != nil || addressesKept {
+		t.Fatalf("rebind kept the balances of the old chain: %v", err)
 	}
 	var revision, attempt int64
 	var fresh bool

@@ -177,11 +177,11 @@ let page_;
 async function verify(page, width, height, slow=false) {
   page_=page;
   await page.setViewportSize({width,height});
-  const errors=[],bad=[],api=[];
+  const errors=[],bad=[],api=[],code=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   page.on('response',response=>{if(response.status()>=400)bad.push(response.status()+': '+response.url());});
-  page.on('request',request=>{if(request.url().includes('/api/v1/explorer/'))api.push(new URL(request.url()));});
+  page.on('request',request=>{if(request.url().includes('/api/v1/explorer/'))api.push(new URL(request.url()));if(request.url().includes('/_nuxt/'))code.push(new URL(request.url()).pathname);});
   const noOverflow=async()=>{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Document overflow at '+width);
     assert.equal(await page.locator('.explorer-main').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Workspace overflow at '+width);
@@ -195,6 +195,9 @@ async function verify(page, width, height, slow=false) {
   await hashrate.waitFor();
   assert.match(await card.textContent(),/2.78e-14 USD\/XPI/);
   await page.locator('.stat-tile',{hasText:'Mempool'}).getByText('3 txs').waitFor();
+  // The code of the pages its links name waits until one is pointed at: on a slow
+  // line it would hold up the figures past the time a request may take.
+  assert.deepEqual(code.filter(name=>/\/(live|nodes|pool|addresses)\./.test(name)),[],'Other pages loaded with the first');
   assert.equal(await page.getByText(/Lotus testnet .* No real-money use/).isVisible(),true);
   assert.equal(api.filter(u=>['/api/v1/explorer/blocks','/api/v1/explorer/price','/api/v1/explorer/stats'].includes(u.pathname)).length,3);
   const cols=await page.locator('.analytics-grid').filter({has:card}).evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').filter(value=>parseFloat(value)>0).length);
