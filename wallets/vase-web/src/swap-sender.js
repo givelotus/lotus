@@ -8,7 +8,7 @@
 // - Which fee step waits, and since which block, is kept by `steps`, which Vase has on disk: a reload must not start the
 //   count again. Without an entry it begins from step 0 (nodes refuse steps below a waiting tx and report "already
 //   there" at the waiting one).
-// - Finds the user's own lock by the coin it spends (`lockInputs[0]`), whatever
+// - Finds the user's own lock by the largest coin it spends, whatever
 //   its txid is (survives Dogecoin / legacy txid malleability).
 // - Scans every spend of the user's own lock (blocks and mempool) for any
 //   32-byte sequence whose SHA-256 equals H.
@@ -16,7 +16,7 @@
 //   the first step the node accepts or already has. Steps up after 2 blocks
 //   unmined (or 1 day of blocks for an uncontested initiator refund where the
 //   secret was never revealed). Never steps up when a server is unreachable or
-//   independent servers disagree.
+//   independent servers disagree. A refusal is an answer with an HTTP status, never the words of an error.
 // - Signed claims are not a public secret. They are saved before they are sent, so Vase can hold them for a secret that
 //   nobody has seen. They are sent only when the secret is out: a server took one of them (`secretShownAtMs`), or the
 //   chain shows the secret. Otherwise `claimIsHeld` says that the reveal gate has to decide first.
@@ -73,36 +73,35 @@ export function isAlreadyKnownBroadcastError(err) {
 }
 
 /**
- * Whether an error indicates the server is unreachable, timed out, returned 5xx,
- * or independent public servers disagreed (quorum wait). On these errors the
- * sender MUST NOT step up to a higher fee; it reports the wait and retries.
+ * Whether no server said what it thinks of the transaction: the connection broke, the time ran out, the server is busy, or
+ * independent servers disagree. Then the sender MUST NOT step up to a higher fee; it reports the wait and retries.
+ * What a server answers keeps its HTTP status (`request` in `cross-chain-utxo.js`, `ChronikHttpError`). Without a status
+ * there was no answer. The words are not read: each browser has its own for a broken connection ("Failed to fetch",
+ * "Load failed"), and Node, where the tests run, has others.
  */
 export function isTransientOrQuorumError(err) {
   if (!err) return false;
-  if (err.code === 'server_quorum_wait' || err.isQuorumWait === true) return true;
   const status = Number(err.status ?? 0);
-  if (status >= 500 || status === 408 || isTooManyRequests(status)) return true;
-  const name = String(err.name ?? '');
-  if (name === 'AbortError' || name === 'TimeoutError') return true;
-  const msg = String(err.message ?? '').toLowerCase();
-  return (
-    msg.includes('fetch failed') ||
-    msg.includes('network') ||
-    msg.includes('econnrefused') ||
-    msg.includes('etimedout') ||
-    msg.includes('enotfound') ||
-    msg.includes('timeout') ||
-    msg.includes('aborted') ||
-    msg.includes('quorum') ||
-    msg.includes('servers disagree') ||
-    msg.includes('did not answer') ||
-    msg.includes('waiting for independent')
-  );
+  return !(status > 0) || status >= 500 || status === 408 || isTooManyRequests(status);
 }
 
-/** Whether a server got the transaction that it did not take: it gave an answer, or it let the time run out. */
-export const hadTransaction = (err) =>
-  Boolean(err?.hadTransaction || err?.status || ['AbortError', 'TimeoutError'].includes(err?.name));
+/**
+ * Whether a server may have the transaction that it did not take. Without an answer nobody knows, and a claim has the
+ * secret in it, so the answer is yes, unless `sendTx` knows better.
+ */
+export const hadTransaction = (err) => err?.hadTransaction ?? true;
+
+/** Runs `send`. When it fails, `hadTransaction` is false if the computer had no network before and after it. */
+export async function sendTx(send) {
+  const isOffline = () => globalThis.navigator?.onLine === false;
+  const wasOffline = isOffline();
+  try {
+    return await send();
+  } catch (err) {
+    if (wasOffline && isOffline() && !err.status) err.hadTransaction = false;
+    throw err;
+  }
+}
 
 /**
  * Whether a spend of a lock went through its claim branch, which only the key of the recipient opens. A refund has to
@@ -111,24 +110,34 @@ export const hadTransaction = (err) =>
  */
 export const isClaimSpend = (spend) => Boolean(spend?.spent) && spend.spendLocktime === 0;
 
+/** So many coins that the list of the address does not show are asked for one by one in a look. */
+const COINS_PER_LOOK = 10;
+
 /**
  * What became of the coins of a lock. One spent coin is enough to know: by the lock, or by another transaction, and then
  * the lock can never come. `free` are the coins that nothing spends. `isGone`: a coin is on no chain and in no mempool
  * any more, so the lock cannot come either, unless that coin comes back.
+ * The largest coin is asked first: it is the one that `takeBackLostLock` spends. `listUnspent` gives the ids
+ * (`txid:vout`) of all unspent coins of the address with one question: public servers answer some 100 an hour, and a lock
+ * can spend more coins than that.
  */
-export async function findLockSpend(coins, readSpend) {
-  const free = [];
-  let unspent = null;
-  let isGone = false;
-  for (const coin of coins) {
-    // The first one tells it nearly always. A server may not know the others any more.
-    const spend = await (unspent === null ? readSpend(coin) : readSpend(coin).catch(() => null));
+export async function findLockSpend(coins, readSpend, listUnspent = null) {
+  const idOf = ({ txid, vout }) => `${txid}:${Number(vout ?? 0)}`;
+  const [largest, ...others] = [...coins].sort((a, b) => Number(BigInt(b.valueAtoms ?? 0) - BigInt(a.valueAtoms ?? 0)));
+  const first = await readSpend(largest);
+  if (first?.spent) return { spend: first, free: [largest] };
+  const free = first?.isGone ? [] : [largest];
+  let isGone = Boolean(first?.isGone);
+  const listed = listUnspent && others.length > 0 ? await listUnspent().catch(() => new Set()) : new Set();
+  free.push(...others.filter((coin) => listed.has(idOf(coin))));
+  const unlisted = others.filter((coin) => !listed.has(idOf(coin)));
+  for (const coin of listUnspent ? unlisted.slice(0, COINS_PER_LOOK) : unlisted) {
+    const spend = await readSpend(coin).catch(() => null); // a server may not know it any more
     if (spend?.spent) return { spend, free: [coin] };
-    unspent ??= spend;
     if (spend?.isGone) isGone = true;
     else free.push(coin);
   }
-  return { spend: unspent, free, isGone };
+  return { spend: first, free, isGone };
 }
 
 /** The transactions of a fee ladder that spend this very lock: a record can have those of another coin as well. */
@@ -148,6 +157,7 @@ export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
  *       adds `agreedHeight`, the height that two servers confirm, or null
  *   - `findCoinSpend({ txid, vout, address, root, expectedLockScriptHex, expectedAmountAtoms })`:
  *       `{ spent, confirmed, confirmations, finalized?, spendTxid, lockVout, isGone? }`, `lockVout: null` when it is no lock
+ *   - `listUnspent(address)`: the ids `txid:vout` of its unspent coins, for a chain whose servers count the questions
  *   - `inspectLock({ address, root, expectedAmountAtoms, txid, vout })`: `{ found }`
  *   - `watchOutpointSpend({ txid, vout, address, root, expectedAmountAtoms, expectedHashLockHex })`:
  *       `{ spent, confirmed, confirmations, finalized?, spendTxid, preimageHex, spendTxRead, spendLocktime }`
@@ -295,7 +305,7 @@ export function createSwapSender({
       result.errors.push({ chain: parcel.ownChain, action: 'tip', error: err, message: err?.message ?? String(err) });
     }
 
-    // (1) Find the user's own lock via the coin that LOCK spends (`lockInputs[0]`),
+    // (1) Find the user's own lock via the largest coin that LOCK spends,
     //     whatever txid it has on chain.
     const lockCoins = Array.isArray(parcel.lockInputs) ? parcel.lockInputs : [];
     const firstInput = lockCoins[0];
@@ -311,7 +321,7 @@ export function createSwapSender({
           expectedLockAddress: parcel.ownLockAddress,
           expectedLockRoot: parcel.ownLockRoot,
           expectedAmountAtoms: parcel.ownAmountAtoms,
-        }));
+        }), ownAdapter.listUnspent && (() => ownAdapter.listUnspent(parcel.ownPayoutAddress)));
         // Two servers that lost the payment of this coin do not count against a lock that is there.
         const isCoinGone = isGone && !inputSpend?.spent && !(await ownAdapter.inspectLock({
           address: parcel.ownLockAddress, root: parcel.ownLockRoot, expectedAmountAtoms: parcel.ownAmountAtoms, txid: result.ownLockTxid, vout: result.ownLockVout,

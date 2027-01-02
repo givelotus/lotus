@@ -41,6 +41,7 @@ import {
 } from '../src/cross-chain-rpc.js';
 import * as foreignEndpointsMod from '../src/foreign-endpoints.js';
 import { openSwapNotice } from '../src/open-swaps.js';
+import { findLockSpend } from '../src/swap-sender.js';
 import {
   applyVasePairingBundleData,
   buildVaseStateBundleBytes,
@@ -1132,4 +1133,23 @@ test('L2 sender fee escalation, Dogecoin lock txid malleability, Device 2 uncond
   const bcyTip = await blockcypherClient.getTipInfo();
   assert.equal(bcyTip.height, 6523215);
   assert.equal((await blockcypherClient.broadcastTx('02000000')).txid, 'cc'.repeat(32));
+});
+
+test('L2 A3a: what became of the coins of a lock costs one list and one question for each coin that is not in it', async () => {
+  const coins = Array.from({ length: 150 }, (_, vout) => ({ txid: 'ab'.repeat(32), vout, valueAtoms: String(vout === 70 ? 9_000 : 1_000) }));
+  const look = async ({ spent = null, list }) => {
+    const asked = [];
+    const readSpend = async ({ vout }) => { asked.push(vout); return { spent: vout === spent, lockVout: vout === spent ? null : 0 }; };
+    return { ...await findLockSpend(coins, readSpend, list), asked };
+  };
+  const allBut = (vout) => async () => new Set(coins.filter((coin) => coin.vout !== vout).map((coin) => `${coin.txid}:${coin.vout}`));
+
+  const unsent = await look({ list: allBut(null) });
+  assert.deepEqual(unsent.asked, [70], 'only the largest coin, which a lock that never came is taken back with');
+  assert.equal(unsent.free.length, 150);
+  const lost = await look({ spent: 120, list: allBut(120) });
+  assert.deepEqual([lost.asked, lost.spend.spent, lost.free], [[70, 120], true, [coins[120]]], 'another payment of the user took a coin: the lock can never come');
+  const noList = await look({ list: async () => { throw new Error('too many coins'); } });
+  assert.ok(noList.asked.length <= 11, `${noList.asked.length} questions in one look`);
+  assert.equal(noList.free[0].vout, 70);
 });

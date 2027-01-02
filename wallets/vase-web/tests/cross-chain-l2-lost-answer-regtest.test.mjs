@@ -1,9 +1,10 @@
-// The lock of a swap when its servers refuse it, are busy or do not answer. Vase has saved the swap by then and goes on
+// What Vase does when a server refuses a transaction of a swap, is busy, or its answer is lost, in the words of the browsers.
+// First the lock. Vase has saved the swap by then and goes on
 // sending the lock, so a site that hears "failed" makes the user lock twice. And what starting a swap costs a user with
 // many small coins: the public servers answer some 100 questions an hour. On real nodes.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
+import { extractSecretFromHex, memoryStorage, startSwapWorld } from './l2-regtest-harness.mjs';
 
 const w = await startSwapWorld({ chains: ['bitcoin', 'bitcoincash', 'dogecoin'], loadExtra: [['pace', '/src/server-pace.js']] });
 const f = w.foreign.bitcoin;
@@ -146,14 +147,20 @@ check('L2 A3b: a Bitcoin Cash coin with a token pays no lock, whether the list o
   }
 });
 
+/** Coins of the same size for the user, as from many small payments. */
+async function giveSmallCoins(chain, each, count = 120) {
+  const n = w.foreign[chain];
+  const { scriptPubKey: lockingScriptHex } = await n.node.rpc('validateaddress', [w.alice.keys[chain].address]);
+  for (let i = 0; i < count; i += 1) { await w.payMany(chain, { lockingScriptHex }, [each]); if (i % 20 === 19) await n.mine(1); }
+}
+
 for (const [chain, each, amount, age] of [
   ['dogecoin', '1000000000', '160000000000', 300], ['dogecoin', '1000000000', '125000000000', 7], ['bitcoincash', '100000000', '11000000000', 110], ['bitcoincash', '100000000', '11000000000', 2],
 ]) {
   check(`L2 A3b: a user with 120 small coins, ${age} blocks old, starts a swap within what the servers of ${chain} answer for free`, async () => {
     const n = w.foreign[chain];
     const storage = memoryStorage();
-    const { scriptPubKey: lockingScriptHex } = await n.node.rpc('validateaddress', [w.alice.keys[chain].address]);
-    for (let i = 0; i < 120; i += 1) { await w.payMany(chain, { lockingScriptHex }, [each]); if (i % 20 === 19) await n.mine(1); }
+    await giveSmallCoins(chain, each);
     await n.mine(age);
     w.clock += 3600;
     const pace = w.M.pace.createServerPace({ now: w.now, wait: async () => {} });
@@ -163,5 +170,150 @@ for (const [chain, each, amount, age] of [
     for (const { control } of n.bridges) control.requestsLeft = Infinity;
     assert.ok(result?.broadcasted, `this user cannot start a swap after ${asked} questions: ${error?.message}`);
     await n.mine(1);
+  });
+}
+
+for (const [chain, each, amount, count] of [['dogecoin', '1000000000', '160000000000', 180], ['bitcoincash', '100000000', '11000000000', 120]]) {
+  check(`L2 A3a: a lock of more than 100 small coins that the busy servers of ${chain} did not take at once is sent a few minutes later`, async () => {
+    const n = w.foreign[chain];
+    const storage = memoryStorage();
+    await giveSmallCoins(chain, each, count);
+    await n.mine(7);
+    w.clock += 3600;
+    const pace = w.M.pace.createServerPace({ now: w.now, wait: async () => {} });
+    for (const { control } of n.bridges) Object.assign(control, { requestsLeft: 100, failBroadcast: 503 });
+    const swap = await askLock(storage, { chain, amount });
+    const { error } = await swap.press({ pace });
+    assert.match(error.message, MAY_BE_SENT);
+    for (const { control } of n.bridges) { control.requests.length = 0; control.failBroadcast = null; }
+    const { lockTxid, lockInputs } = swap.saved();
+    assert.ok(lockInputs.length > 100);
+    const isSent = async () => (await n.node.rpc('getrawmempool')).includes(lockTxid);
+    let minute = 0;
+    for (; minute < 15 && !(await isSent()); minute += 1) { w.clock += 60; await w.check(storage, { pace }); }
+    const asked = n.bridges.map(({ control }) => control.requests.length);
+    for (const { control } of n.bridges) control.requestsLeft = Infinity;
+    assert.ok(await isSent(), `the lock of this user is not sent after ${minute} minutes and ${asked} questions`);
+    await n.mine(1);
+  });
+}
+
+// What fetch throws when a connection breaks. Node has other words, and a fix that knew only those left the browsers out.
+const WORDS = { Chrome: 'Failed to fetch', Safari: 'Load failed', Firefox: 'NetworkError when attempting to fetch resource.' };
+const broken = (browser) => new TypeError(WORDS[browser]);
+const txOf = ({ body }) => {
+  const text = typeof body === 'string' ? body : Buffer.from(body).toString('hex');
+  return text.startsWith('{') ? (JSON.parse(text).data ?? JSON.parse(text).tx) : text;
+};
+/** The servers get each transaction, and the connection breaks before they answer. */
+function listening(hash, browser) {
+  const heard = { secret: null };
+  heard.fetchImpl = async (url, init) => {
+    if (init?.method !== 'POST') return fetch(url, init);
+    heard.secret ??= extractSecretFromHex(txOf(init), hash);
+    throw broken(browser);
+  };
+  return heard;
+}
+async function swapForCoins(chain, theirAmount) {
+  const storage = memoryStorage();
+  await w.mineLotus(1);
+  await w.alice.wallet.sync();
+  const swap = await w.aliceLocks({ storage, theirChain: chain, theirAmount });
+  return { storage, swap, lock: await w.malloryLocks(swap), saved: () => w.M.S.getSwapRecord(swap.hash, { storage }) };
+}
+
+for (const [browser, chain, theirAmount] of [['Chrome', 'bitcoin', '200000'], ['Safari', 'bitcoin', '200000'], ['Firefox', 'bitcoin', '200000'], ['Chrome', 'dogecoin', '90000000000']]) {
+  check(`L2 A3b: a ${chain} claim whose answer is lost in ${browser} is not held back after the computer slept`, async () => {
+    const n = w.foreign[chain];
+    const { storage, swap, lock } = await swapForCoins(chain, theirAmount);
+    const heard = listening(swap.hash, browser);
+    await w.check(storage, heard);
+    assert.ok(heard.secret, 'a server has the secret');
+    await w.at(swap.tB - 5 * 3600);
+    const { claimed } = await w.check(storage);
+    if (claimed.length === 0) { // what the other side does then
+      await w.at(swap.tB + 7200);
+      await w.check(storage);
+      await n.node.rpc('sendrawtransaction', [w.malloryRefunds(swap, lock, chain === 'dogecoin' ? 300000000n : 30000n).rawTxHex]);
+      await n.mine(1);
+      await w.malloryTakesXpi(swap, heard.secret);
+    }
+    assert.equal(claimed.length, 1, 'THEFT: Vase held a claim back whose secret a server had, and the other side has both coins in blocks');
+    await n.mine(1);
+    assert.equal((await n.node.rpc('getrawtransaction', [claimed[0].txid, true])).confirmations, 1);
+  });
+}
+
+check('L2 A3b: a claim that the site asks for and whose answer is lost in Chrome is not held back later', async () => {
+  const { storage, swap } = await swapForCoins('bitcoin', '200000');
+  const heard = listening(swap.hash, 'Chrome');
+  await w.call('lotus_htlcClaim', { chain: 'bitcoin', hashLockHex: swap.hash }, { storage, fetchImpl: heard.fetchImpl });
+  assert.ok(heard.secret, 'a server has the secret');
+  await w.at(swap.tB - 5 * 3600);
+  await w.check(storage);
+  assert.ok(await w.secretInMempool('bitcoin', swap.hash), 'Vase holds a claim back whose secret a server had');
+  await f.mine(1);
+});
+
+check('L2 A3b: a claim that a computer without a network could not send shows no secret shortly before their refund time', async (t) => {
+  const { storage, swap, saved } = await swapForCoins('bitcoin', '200000');
+  const real = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  t.after(() => Object.defineProperty(globalThis, 'navigator', real));
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { onLine: false } });
+  await w.check(storage, listening(swap.hash, 'Chrome'));
+  Object.defineProperty(globalThis, 'navigator', real);
+  assert.ok(saved().claimTxs.length > 0, 'the claim is signed');
+  await w.at(swap.tB - 1800);
+  await w.check(storage);
+  assert.equal(await w.secretInMempool('bitcoin', swap.hash), null, 'the secret never left the computer, and Vase shows it half an hour before their refund time');
+});
+
+for (const [kind, browser] of [['claim', 'Chrome'], ['refund', 'Safari']]) {
+  check(`L2 A3b: a ${kind} does not go through all fees because a connection breaks in ${browser}`, async () => {
+    const isClaim = kind === 'claim';
+    const storage = memoryStorage();
+    await w.mineLotus(1);
+    await w.alice.wallet.sync();
+    const swap = await w.aliceLocks({ storage, ...(isClaim ? { theirAmount: '400000' } : { chain: 'bitcoin', amount: '400000', theirChain: 'lotus' }) });
+    if (isClaim) await w.malloryLocks(swap);
+    else await w.at(swap.tA + 7200);
+    let posts = 0;
+    const fetchImpl = async (url, init) => {
+      if (init?.method !== 'POST' || (posts += 1) > 10) return fetch(url, init);
+      if (String(url).startsWith(f.bridges[1].url)) throw broken(browser);
+      return new Response('sendrawtransaction RPC error: {"code":-26,"message":"non-final"}', { status: 400 });
+    };
+    let sent;
+    for (let i = 0; i < 10 && !sent; i += 1) { [sent] = (await w.check(storage, { fetchImpl }))[isClaim ? 'claimed' : 'refunded']; w.clock += 60; }
+    await f.mine(1);
+    assert.equal(await btcDepth(sent.txid), 1);
+    const fee = Number(w.M.S.getSwapRecord(swap.hash, { storage })[isClaim ? 'claimTxs' : 'refundTxs'].find((tx) => tx.txid === sent.txid).feeAtoms);
+    assert.ok(fee < 5_000, `the user paid ${fee} of 400000 sats because a connection broke for a moment`);
+  });
+}
+
+for (const [name, error] of [['Chrome', broken('Chrome')], ['Safari', broken('Safari')], ['the Lotus client, which stops waiting,', new Error('Chronik request timed out after 30000ms')]]) {
+  check(`L2 A3b: an XPI claim does not go to the highest fee because ${name} loses one answer`, async () => {
+    const storage = memoryStorage();
+    await w.mineLotus(1);
+    await w.alice.wallet.sync();
+    const swap = await w.aliceLocks({ storage, chain: 'bitcoin', amount: '200000', theirChain: 'lotus', theirAmount: '50000000' });
+    const lock = await w.malloryLocks(swap);
+    const { chronik } = w.lotus;
+    const real = chronik.broadcastTx;
+    let asked = 0;
+    chronik.broadcastTx = async function once(...args) { if ((asked += 1) === 1) throw error; return real.apply(this, args); };
+    let claimed;
+    try {
+      ({ claimed } = await w.check(storage));
+      w.clock += 60;
+      if (claimed.length === 0) ({ claimed } = await w.check(storage));
+    } finally { chronik.broadcastTx = real; }
+    await w.mineLotus(1);
+    assert.ok((await chronik.output(lock.txid, 0)).output.spend, 'the claim is in a block');
+    const [lowest, ...higher] = w.M.S.getSwapRecord(swap.hash, { storage }).claimTxs;
+    const paid = [lowest, ...higher].find((tx) => tx.txid === claimed[0].txid);
+    assert.equal(paid.feeAtoms, lowest.feeAtoms, `the user paid ${paid.feeAtoms} XPI atoms of fee because one answer was lost`);
   });
 }

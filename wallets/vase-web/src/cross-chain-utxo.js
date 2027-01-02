@@ -60,7 +60,7 @@ import { CoreProto } from '@givelotus/chronik-client';
 import { DEFAULT_FOREIGN_ENDPOINTS, foreignEndpoints } from './foreign-endpoints.js';
 import { isTooManyRequests, sharedServerPace } from './server-pace.js';
 import { BLOCKS_PER_DAY } from './swap-policy.js';
-import { hadTransaction, isTransientOrQuorumError } from './swap-sender.js';
+import { hadTransaction, isTransientOrQuorumError, sendTx } from './swap-sender.js';
 
 // Minimal push-encoding opcodes for P2SH scriptSig / P2PKH funding scriptSig only.
 const OP_0 = 0x00;
@@ -3169,10 +3169,11 @@ export function createForeignChainClient({
     getTipInfo,
     getFeeRate,
     getUtxos,
+    listUnspent: async (address) => new Set((await getUtxos(address)).map((u) => `${u.txid}:${u.vout}`)),
     getFundingUtxos,
     withToken,
     lookupOutpoint,
-    broadcastTx,
+    broadcastTx: (rawTxHex, opts) => sendTx(() => broadcastTx(rawTxHex, opts)),
     getTx,
     getRawTxHex,
     readTx,
@@ -3510,6 +3511,12 @@ export function createQuorumForeignChainClient({
     return agreed;
   }
 
+  /** The unspent coins of an address that two servers show. */
+  async function listUnspent(address) {
+    const lists = (await queryAll((c) => c.listUnspent(address))).map((r) => r.value);
+    return new Set(lists.flatMap((list) => [...list]).filter((id) => lists.filter((list) => list.has(id)).length >= required));
+  }
+
   /**
    * The claims of a lock that only its address names, by what each server shows: a secret proves itself. Blockchair wants
    * a question for each transaction of an address, which anyone can fill with dust, so it is asked only when it is alone
@@ -3549,6 +3556,7 @@ export function createQuorumForeignChainClient({
     ...reads,
     broadcastTx,
     getFundingUtxos,
+    listUnspent,
     ...coinFacts(chain, readTx),
   };
   return Object.assign(client, { anyServer: { getTipInfo: readsOf(1).getTipInfo } });

@@ -102,7 +102,7 @@ import {
   signRefundLadder,
   takeBackLostLock,
 } from './swap-parcel.js';
-import { createSwapSender, hadTransaction, isTransientOrQuorumError, sendingKey } from './swap-sender.js';
+import { createSwapSender, hadTransaction, isTransientOrQuorumError, sendTx, sendingKey } from './swap-sender.js';
 import {
   EARLIER_LOCK_RE,
   legacyStepKey,
@@ -542,8 +542,8 @@ function createChainAdapter({ chain, getLotusChronik, makeForeignClient, lotusHt
       },
       async broadcastTx(rawTxHex) {
         const chronik = await getLotusChronik();
-        if (!chronik) throw new Error('No Lotus Chronik server is available.');
-        const res = await chronik.broadcastTx(hexToBytes(rawTxHex));
+        if (!chronik) throw Object.assign(new Error('No Lotus Chronik server is available.'), { hadTransaction: false });
+        const res = await sendTx(() => chronik.broadcastTx(hexToBytes(rawTxHex)));
         return { txid: res?.txid ?? '' };
       },
     };
@@ -553,6 +553,7 @@ function createChainAdapter({ chain, getLotusChronik, makeForeignClient, lotusHt
   return {
     getTipInfo: ({ anyServer = false } = {}) => (anyServer ? withAnyServer(client) : client).getTipInfo(),
     findCoinSpend: (args) => client.findCoinSpend(args),
+    listUnspent: client.listUnspent,
     watchOutpointSpend: ({ txid, vout, address, expectedAmountAtoms, expectedHashLockHex }) =>
       client.watchOutpointSpend({
         txid,
@@ -1099,7 +1100,7 @@ export async function syncOpenSwaps({
           swapId: parcel.swapId,
           chain: e.chain,
           action: e.action,
-          isQuorumWait: isTransientOrQuorumError(e.error),
+          isQuorumWait: Boolean(e.error?.isQuorumWait),
           message: e.message,
         });
       }
@@ -1166,7 +1167,7 @@ export async function syncOpenSwaps({
         swapId: parcel.swapId,
         chain: parcel.ownChain,
         action: 'check',
-        isQuorumWait: isTransientOrQuorumError(err),
+        isQuorumWait: Boolean(err?.isQuorumWait),
         message: err?.message ?? String(err),
       });
     }

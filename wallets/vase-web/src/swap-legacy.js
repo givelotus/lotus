@@ -205,10 +205,10 @@ export async function syncLegacySwaps({
     };
 
     /** The own lock is on no chain after its refund time: see `takeBackLostLock`. True once it can never be mined. */
-    const takeBack = async ({ readSpend, tipHeight }) => {
+    const takeBack = async ({ readSpend, listUnspent, tipHeight }) => {
       const lockCoins = lockCoinsOf(swap.lockInputs);
       if (lockCoins.length === 0) return false;
-      const { spend, free: coins, isGone = false } = await findLockSpend(lockCoins, readSpend);
+      const { spend, free: coins, isGone = false } = await findLockSpend(lockCoins, readSpend, listUnspent);
       if (isGone !== Boolean(swap.lockCoinGone?.isGone)) persistLegacyPatch(swapId, { lockCoinGone: { isGone, atMs: now() } }, storage);
       if (coins.length === 0) return false;
       if (spend.spent && spend.lockVout !== null) return false;
@@ -385,6 +385,7 @@ export async function syncLegacySwaps({
               if (isExpired && !spend.spent && !lockCheck.utxo) {
                 ownLockSpentDeep = isOwnSpendRead = await takeBack({
                   readSpend: (input) => client.findCoinSpend({ ...input, expectedLockAddress: address, expectedAmountAtoms: swap.amountAtoms }),
+                  listUnspent: client.listUnspent && (() => client.listUnspent(resolveLegacySigningKey(seed, lockChain, swapId, walletNetwork, swap.senderPubkeyHex).address)),
                   tipHeight: lockCheck.tipHeight,
                 });
               } else if (isExpired) {
