@@ -171,7 +171,7 @@ onMounted(loadOrders)
 
 <style scoped>
 .cco {
-  margin-block: 1.35rem;
+  margin-block: 0;
   padding: 1.15rem 1.25rem;
   border: 1px solid #d9cbe0;
   border-radius: 1rem;
@@ -189,7 +189,9 @@ onMounted(loadOrders)
 }
 .cco-options {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 0.85rem;
+  align-items: start;
 }
 .cco-box {
   padding: 0.9rem 1rem;

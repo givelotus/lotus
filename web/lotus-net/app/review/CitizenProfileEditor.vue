@@ -23,19 +23,19 @@ const handle = ref('')
 const displayName = ref('')
 const city = ref('')
 const bio = ref('')
-const publicEnabled = ref(false)
-const showReceiveAddress = ref(false)
+const publicEnabled = ref(true)
+const showReceiveAddress = ref(true)
 const links = ref([{ label: '', url: '' }])
 const publicUrl = ref('')
 const bindingReloadKey = ref(0)
 
-const avatarMode = ref('seal') // 'seal' | 'gravatar' | 'upload'
+const avatarMode = ref('lotus') // 'lotus' | 'gravatar' | 'upload'
 const avatarData = ref('')
-const serverAvatarMode = ref('seal')
+const serverAvatarMode = ref('lotus')
 const serverAvatarUrl = ref('')
 const gravatarUrl = ref('')
 const avatarTabs = computed(() => [
-  { value: 'seal', label: t('citizenProfileEditor.avatarSeal') },
+  { value: 'lotus', label: t('citizenProfileEditor.avatarSeal') },
   { value: 'gravatar', label: t('citizenProfileEditor.avatarGravatar') },
   { value: 'upload', label: t('citizenProfileEditor.avatarUpload') },
 ])
@@ -45,7 +45,7 @@ const backTabs = computed(() => [
 ])
 const backMode = ref('standard') // 'standard' | 'handout'
 const cardTagline = ref('')
-const acceptsXpi = ref(false)
+const acceptsXpi = ref(true)
 const showStamps = ref(false)
 const stamps = ref([])
 
@@ -80,16 +80,18 @@ function emitCurrent() {
 }
 
 function applyResponse(res) {
+  const hasSavedProfile = Boolean(res?.handle || res?.displayName || res?.updatedAt)
   handle.value = res?.handle || ''
   displayName.value = res?.displayName || ''
   city.value = res?.city || ''
   bio.value = res?.bio || ''
-  publicEnabled.value = Boolean(res?.publicEnabled)
-  showReceiveAddress.value = Boolean(res?.showReceiveAddress)
+  publicEnabled.value = hasSavedProfile ? Boolean(res?.publicEnabled) : true
+  showReceiveAddress.value = hasSavedProfile ? Boolean(res?.showReceiveAddress) : true
   publicUrl.value = res?.publicUrl || ''
   links.value = res?.links?.length ? res.links.map(l => ({ label: l.label, url: l.url })) : [{ label: '', url: '' }]
 
-  const mode = ['seal', 'gravatar', 'upload'].includes(res?.avatarMode) ? res.avatarMode : 'seal'
+  const rawMode = res?.avatarMode === 'seal' ? 'lotus' : res?.avatarMode
+  const mode = ['lotus', 'gravatar', 'upload'].includes(rawMode) ? rawMode : 'lotus'
   avatarMode.value = mode
   serverAvatarMode.value = mode
   serverAvatarUrl.value = res?.avatarUrl || ''
@@ -102,9 +104,27 @@ function applyResponse(res) {
 
   backMode.value = res?.backMode === 'handout' ? 'handout' : 'standard'
   cardTagline.value = res?.cardTagline || ''
-  acceptsXpi.value = Boolean(res?.acceptsXpi)
+  acceptsXpi.value = hasSavedProfile ? Boolean(res?.acceptsXpi) : true
   showStamps.value = Boolean(res?.showStamps)
   stamps.value = Array.isArray(res?.stamps) ? res.stamps : []
+}
+
+const linkPresets = [
+  { label: 'X', url: 'https://x.com/' },
+  { label: 'LinkedIn', url: 'https://www.linkedin.com/in/' },
+  { label: 'GitHub', url: 'https://github.com/' },
+  { label: 'Rapture', url: 'https://rapture.im/' },
+]
+
+function addPresetLink(preset) {
+  const emptyIdx = links.value.findIndex(item => !item.label.trim() && !item.url.trim())
+  if (emptyIdx >= 0) {
+    links.value[emptyIdx] = { label: preset.label, url: preset.url }
+    return
+  }
+  if (links.value.length < 8) {
+    links.value.push({ label: preset.label, url: preset.url })
+  }
 }
 
 function dataUrlByteLength(dataUrl) {
@@ -351,7 +371,17 @@ onMounted(loadProfile)
               <input v-model="item.url" type="url" :placeholder="t('citizenProfileEditor.linkUrlPlaceholder')" maxlength="300">
               <button type="button" class="cpe-rm" :aria-label="t('citizenProfileEditor.removeLinkAria')" @click="removeLink(idx)">×</button>
             </div>
-            <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">{{ t('citizenProfileEditor.addLink') }}</button>
+            <div class="cpe-link-actions">
+              <button v-if="links.length < 8" type="button" class="cpe-add" @click="addLink">{{ t('citizenProfileEditor.addLink') }}</button>
+              <button
+                v-for="preset in linkPresets"
+                v-show="links.length < 8 || links.some(item => !item.label.trim() && !item.url.trim())"
+                :key="preset.label"
+                type="button"
+                class="cpe-add cpe-preset"
+                @click="addPresetLink(preset)"
+              >+ {{ preset.label }}</button>
+            </div>
           </fieldset>
         </section>
       </div>
@@ -574,6 +604,16 @@ onMounted(loadProfile)
   font-size: 0.82rem;
   font-weight: 700;
   cursor: pointer;
+}
+.cpe-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.cpe-preset {
+  border-style: dashed;
+  color: #5a376c;
 }
 .cpe-actions {
   display: flex;

@@ -186,6 +186,7 @@ const patreonError = ref('')
 const membershipTab = ref('card')
 const membershipTabs = computed(() => [
   { value: 'card', label: t('citizensUi.membershipTabs.card') },
+  { value: 'print', label: t('citizensUi.membershipTabs.print') },
   { value: 'support', label: t('citizensUi.membershipTabs.support') },
   { value: 'editions', label: t('citizensUi.membershipTabs.editions') },
 ])
@@ -253,7 +254,7 @@ async function connectPatreon() {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    const result = await citizensFetch('/api/member/patreon/connect', { method: 'POST', retry: 0 })
+    const result = await citizensFetch('/api/member/patreon/connect', { method: 'POST', body: {}, retry: 0 })
     if (result?.authorizeUrl) location.assign(result.authorizeUrl)
   } catch (failure) {
     patreonError.value = failure.data?.message || failure.data?.error || 'Could not start Patreon connection.'
@@ -289,7 +290,7 @@ async function disconnectPatreon() {
   patreonError.value = ''
   patreonMessage.value = ''
   try {
-    patreon.value = await citizensFetch('/api/member/patreon/disconnect', { method: 'POST', retry: 0 })
+    patreon.value = await citizensFetch('/api/member/patreon/disconnect', { method: 'POST', body: {}, retry: 0 })
     patreonMessage.value = 'Patreon disconnected. Your Lotusia Citizens membership is unchanged.'
   } catch (failure) {
     patreonError.value = failure.data?.message || failure.data?.error || 'Could not disconnect Patreon.'
@@ -1398,6 +1399,8 @@ async function changeSponsorRecognition(show) {
         >{{ ed.edition }}</button>
       </div>
       <CitizenProfileEditor :preferred-edition="displayedEdition" @updated="citizenProfile = $event" />
+      </div>
+      <div v-show="membershipTab === 'print'" class="membership-print-panel">
       <CitizenCardOrder
         :edition="displayedEdition"
         :display-name="citizenProfile.displayName"
@@ -1998,8 +2001,8 @@ async function changeSponsorRecognition(show) {
   border-block-start: 0;
   letter-spacing: -0.015em;
 }
-.citizens-panel:focus:not(:focus-visible),
-.membership-panel:focus:not(:focus-visible) {
+.citizens-panel:focus,
+.membership-panel:focus {
   outline: none;
 }
 .membership-panel {
