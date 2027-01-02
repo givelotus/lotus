@@ -4,7 +4,7 @@ import { clearAuthMaterial, newAccountClient, inspectCloudWallets, walletCredent
 import { getStoredWalletName } from './device-pairing.js';
 import { resetTestnetBackupMessage } from './account-backup-network.js';
 import { inspectRecoveryInput } from './recovery-code.js';
-import { UiPasswordStrength, UiSelect } from '@givelotus/ui';
+import { UiPasswordStrength, UiSelect, UiSwitch } from '@givelotus/ui';
 import { PASSWORD_STRENGTH_PROPS } from './password-strength-labels.js';
 import { supportsPasskey } from '../../../sdk/typescript/lotus-account/index.mjs';
 
@@ -20,6 +20,7 @@ const signupTokenInput=ref('');
 const enrollToken=ref('');
 const enrollEmail=ref('');
 const signupPassword=ref('');
+const signupUpdates=ref(true);
 const signupConfirm=ref('');
 const legacyPassword=ref('');
 const recoveryCode=ref('');
@@ -477,7 +478,9 @@ function finishAccountSignup() {
     if (signupPassword.value.length < 12) throw new Error('Choose a password with at least 12 characters.');
     if (signupPassword.value !== signupConfirm.value) throw new Error('Passwords do not match.');
     const client = accountClient();
-    const created = await client.registerOpaque(signupPassword.value, { purpose: 'enroll', token: enrollToken.value });
+    const created = await client.registerOpaque(signupPassword.value, {
+      purpose: 'enroll', token: enrollToken.value, lotusUpdates: signupUpdates.value,
+    });
     try {
       check();
       await props.perform('create', {
@@ -593,6 +596,7 @@ onBeforeUnmount(()=>{dispose();releaseBusy(activeBusyOwner);});
           </div>
           <input id="lotus-signup-confirm" v-model="signupConfirm" name="confirm-new-password" type="password" required minlength="12" passwordrules="minlength: 12; required: lower; required: upper; required: digit;" autocomplete="new-password" :disabled="pending||busy" @change="signupConfirm = $event.target.value">
         </div>
+        <UiSwitch v-model="signupUpdates" :disabled="pending||busy" label="Send me Lotus Updates" description="Release news and ways to take part, by email. You can turn it off anytime." data-testid="lotus-signup-updates" />
         <div class="actions account-signin-actions">
           <button type="submit" data-testid="lotus-signup-finish" :disabled="pending||busy||signupPassword.length<12||signupPassword!==signupConfirm">Create Lotus account &amp; wallet</button>
         </div>
