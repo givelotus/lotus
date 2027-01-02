@@ -1602,7 +1602,7 @@ export async function handleCrossChainRpcRequest(
               try {
                 const { feeSats, selected } = planHtlcLock({ chain, network: walletNetwork, utxos, amountSats: amountAtoms, feeRateSatPerVbyte: foreignFeeRate });
                 const chosen = new Set(selected.map((u) => `${u.txid}:${u.vout}`));
-                return { utxos, feeSats, isPaidByWaitingSwap: utxos.some((u) => chosen.has(`${u.txid}:${u.vout}`) && isReplaceable(u)), isJustTaken: [...chosen].some((coin) => justTaken.has(coin)) };
+                return { utxos, chosen, feeSats, isPaidByWaitingSwap: utxos.some((u) => chosen.has(`${u.txid}:${u.vout}`) && isReplaceable(u)), isJustTaken: [...chosen].some((coin) => justTaken.has(coin)) };
               } catch (err) {
                 if (utxos === coins) throw err;
               }
@@ -1624,6 +1624,16 @@ export async function handleCrossChainRpcRequest(
           return txids;
         };
 
+        /** The coins that no node lets pay a lock yet, each with its blocks to wait: young mining rewards. */
+        const readUnripe = async (coins) => {
+          const blocksLeft = async ({ txid }) => {
+            const { confirmed, confirmations } = await foreignClient.getTxConfirmations(txid);
+            return confirmed ? foreignClient.blocksUntilSpendable(txid, confirmations) : 0;
+          };
+          const waits = await Promise.all(coins.map(async (coin) => [coin, await blocksLeft(coin).catch(() => 0)]));
+          return new Map(waits.filter(([, left]) => left > 0));
+        };
+
         // Both locks have to be deep before the secret may be shown, and that is open until `openVaseBeforeUnix`.
         const isTooShort = () =>
           openVaseBeforeUnix !== null && openVaseBeforeUnix < Math.floor(now() / 1000) + secondsUntilDeep(chain) + secondsUntilDeep(theirChain);
@@ -1631,13 +1641,25 @@ export async function handleCrossChainRpcRequest(
         /** What can change while the approval is open. */
         const readLockTerms = async () => {
           if (chain === 'lotus') return { isTooShort: isTooShort(), isPaidByWaitingSwap: false, feeSats: null };
-          const coins = await foreignClient.getFundingUtxos(localKey.address, amountAtoms);
+          let coins = await foreignClient.getFundingUtxos(localKey.address, amountAtoms);
           if (!Array.isArray(coins) || coins.length === 0) {
             throw new WalletConnectError('invalid_request', `No spendable ${chain} funding coins available at ${localKey.address}.`);
           }
-          const found = { coins, replaceable: await readReplaceable() };
-          const { feeSats, isPaidByWaitingSwap } = chooseLockCoins(found);
-          return { isTooShort: isTooShort(), isPaidByWaitingSwap, feeSats, ...found };
+          const replaceable = await readReplaceable();
+          for (let blocksLeft = 0; ; ) {
+            let choice;
+            try {
+              choice = chooseLockCoins({ coins, replaceable });
+            } catch (err) {
+              if (blocksLeft === 0) throw err;
+              throw new WalletConnectError('invalid_request', `The mining reward in Vase can pay a lock only after ${blocksLeft} more blocks, and the other ${chain} coins are not enough.`);
+            }
+            const { feeSats, isPaidByWaitingSwap, chosen } = choice;
+            const waiting = await readUnripe(coins.filter((u) => u.confirmed !== false && chosen.has(`${u.txid}:${u.vout}`)));
+            if (waiting.size === 0) return { isTooShort: isTooShort(), isPaidByWaitingSwap, feeSats, coins, replaceable };
+            blocksLeft = Math.max(blocksLeft, ...waiting.values());
+            coins = coins.filter((u) => !waiting.has(u));
+          }
         };
 
         // ONE approval screen showing normal gets, least gets, open-before deadline, and close-too-long warning.

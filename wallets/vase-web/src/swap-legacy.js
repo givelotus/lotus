@@ -332,15 +332,15 @@ export async function syncLegacySwaps({
           const address = swap.htlcAddress ?? htlc?.address ?? null;
           const redeemScript = swap.redeemScriptHex ?? htlc?.redeemScriptHex ?? null;
 
-          // If Vase <= 2.8 record had no lockTxid, look it up by address first. Only a coin in a block is written down:
-          // anyone can send one of the same amount, and it would hide who took the lock.
+          // If Vase <= 2.8 record had no lockTxid, look it up by address first. Only a coin in a block that can be spent is
+          // written down: anyone can send one of the same amount, and it would hide who took the lock.
           if (!lockTxid && address) {
             const found = await client.watchHtlcLock({
               address,
               expectedAmountSats: swap.amountAtoms,
               includeTipInfo: true,
             });
-            if (found.utxo?.confirmed) {
+            if (found.utxo?.confirmed && found.isGood) {
               lockTxid = found.utxo.txid;
               lockVout = found.utxo.vout;
               persistLegacyPatch(swapId, { lockTxid, lockVout, amountAtoms: found.utxo.valueSats }, storage);

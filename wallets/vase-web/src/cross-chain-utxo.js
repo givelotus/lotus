@@ -1230,6 +1230,7 @@ export async function inspectLotusHtlcLock({
       height: 0,
       confirmations: 0,
       finalized: false,
+      blocksUntilSpendable: 0,
       coin: {
         flags: 0,
         value: BigInt(rec.value),
@@ -2453,6 +2454,9 @@ export function createForeignChainClient({
     return /^.{8}(0001)?010{64}/.test(rawHex) ? blocksLeft : 0;
   }
 
+  /** Anyone who mines can pay a reward to the address of a lock, and nobody can spend it yet. Not knowing it holds nothing back. */
+  const canBeSpent = ({ txid, confirmations }) => blocksUntilSpendable(txid, Number(confirmations ?? 0)).then((left) => left === 0, () => true);
+
   /**
    * Every output that ever paid `address`, from the whole paginated address history,
    * and whether something spends it. Used when a server caps its UTXO list.
@@ -2754,7 +2758,7 @@ export function createForeignChainClient({
     txid = null,
     vout = null,
     includeTipInfo = true,
-    isGood = () => true,
+    isGood = canBeSpent,
     listOnly = false,
   }) {
     const exactSats = expectedAmountSats !== undefined ? toBigIntSats(expectedAmountSats, 'expectedAmountSats') : null;
@@ -3547,8 +3551,9 @@ export function lotusLockClient({ chronik, root, inspectLock = (query) => inspec
  * With a public secret: every coin that can be their lock, `{ coins, isSure }`. A list of coins proves nothing then. One
  * server can lie or refuse a long list, a claim that waits takes its coin out of every list, and anyone can send a coin
  * of the same amount and take it back before a block has it. So all of them are claimed: a claim of a coin that is not
- * there costs nothing. `isSure`: two servers show this coin of the lock in a block. It is the only one then, and no other
- * may be written down. `named`: the coins that the record or the site names.
+ * there costs nothing. `isSure`: two servers show this coin of the lock in a block, and it can be spent. It is the only one
+ * then, and no other may be written down. A mining reward that nobody can spend yet is never that one: the search for the
+ * lock goes on behind it. `named`: the coins that the record or the site names.
  */
 export async function findClaimableCoins(client, { address, expectedAmountSats, expectedHashLockHex, named = [] }) {
   const servers = client.servers ?? [client];
@@ -3559,7 +3564,9 @@ export async function findClaimableCoins(client, { address, expectedAmountSats, 
   const isSure = async (coin) => {
     const shown = await Promise.allSettled(servers.map(async (c) => {
       const { utxo } = await c.watchHtlcLock({ ...lock, txid: coin.txid, vout: coin.vout, listOnly: true, includeTipInfo: false });
-      const isThere = (utxo && idOf(utxo) === idOf(coin)) || (await c.watchOutpointSpend({ ...lock, txid: coin.txid, vout: coin.vout })).spent;
+      const isThere = utxo && idOf(utxo) === idOf(coin)
+        ? (utxo.blocksUntilSpendable ?? (await c.blocksUntilSpendable(utxo.txid, Number(utxo.confirmations ?? 0)))) === 0
+        : (await c.watchOutpointSpend({ ...lock, txid: coin.txid, vout: coin.vout })).spent;
       return isThere && (await c.txState(coin.txid)) === 'mined';
     }));
     return shown.filter((answer) => answer.value === true).length >= Math.min(2, servers.length);
@@ -3578,7 +3585,7 @@ export async function findClaimableCoins(client, { address, expectedAmountSats, 
   ]);
   const found = [
     ...claims.map(({ lockTxid, lockVout }) => coinOf(lockTxid, lockVout)),
-    ...lists.map((answer) => answer.value?.utxo).filter(Boolean), // the deepest one that it shows
+    ...lists.flatMap(({ value }) => [value?.utxo, value?.utxos?.[0]]).filter(Boolean), // the deepest one that can be spent, and the deepest one
   ].filter((coin) => !coins.has(idOf(coin)));
   for (const coin of found) {
     if (coins.has(idOf(coin))) continue;
