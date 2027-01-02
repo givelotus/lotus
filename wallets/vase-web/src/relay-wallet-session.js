@@ -65,6 +65,7 @@ import { defaultRelaySessionStore } from './relay-session-store.js';
 const DEFAULT_PING_INTERVAL_MS = 25_000;
 const DEFAULT_RATCHET_GRACE_MS = 30_000;
 const DEFAULT_PUBLISH_TTL_SEC = 300;
+const REFUSED_PUBLISH_RETRY_MS = 2_000;
 const DEFAULT_RECONNECT_BASE_DELAY_MS = 250;
 const DEFAULT_RECONNECT_MAX_DELAY_MS = 10_000;
 const DEFAULT_MAX_RECONNECT_WINDOW_MS = 15 * 60 * 1000;
@@ -87,9 +88,12 @@ function generateId(prefix = 'w') {
 }
 
 function serializeRelayJson(value) {
-  return JSON.stringify(value, (_key, val) =>
-    typeof val === 'bigint' ? val.toString(10) : val,
-  );
+  return JSON.stringify(value, (_key, val) => {
+    if (typeof val === 'bigint') return val.toString(10);
+    // `rawTx` as hex, like Vase Mobile. JSON writes each byte as `"123":45`, so an answer with a
+    // transaction of 3 KB was sent in parts, and a site with SDK 0.3.0 does not read parts.
+    return val instanceof Uint8Array ? bytesToHex(val) : val;
+  });
 }
 
 function concatBytes(...parts) {
@@ -307,6 +311,35 @@ export function createRelayWalletSession({
     ws.send(JSON.stringify(frame));
   }
 
+  // The relay keeps every message of a session for its TTL, acked or not, and refuses a new one while
+  // 32 messages or 256 KiB are kept. A refused answer is lost unless it is sent again: the payment
+  // is then mined and the site never learns it. Older messages expire, so there is room within a TTL.
+  const unconfirmedPublishes = new Map();
+
+  function publishSessionFrame(frame) {
+    unconfirmedPublishes.set(frame.id, { frame, until: now() + DEFAULT_PUBLISH_TTL_SEC * 1000 });
+    sendFrame(frame);
+  }
+
+  function handlePublishReply({ type, id, code }) {
+    const entry = unconfirmedPublishes.get(id);
+    if (!entry) return;
+    const refusedForNow = code === 'QUOTA_EXCEEDED' || code === 'RATE_LIMITED';
+    if (type === 'ok' || !refusedForNow || now() >= entry.until) {
+      unconfirmedPublishes.delete(id);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (closed) return;
+      if (ws?.readyState === 1) {
+        sendFrame(entry.frame);
+      } else {
+        outboundQueue.push(entry.frame);
+      }
+    }, REFUSED_PUBLISH_RETRY_MS);
+    timer?.unref?.();
+  }
+
   function zeroizePairingSecrets() {
     zeroize(symKeyBuf);
     symKeyBuf = undefined;
@@ -332,6 +365,7 @@ export function createRelayWalletSession({
     relayAuthKey = undefined;
     replayWindow.clear();
     seenRequestIds.clear();
+    unconfirmedPublishes.clear();
   }
 
   function getSnapshot() {
@@ -404,7 +438,7 @@ export function createRelayWalletSession({
       ttlSec: DEFAULT_PUBLISH_TTL_SEC,
     };
     if (ws && ws.readyState === 1) {
-      sendFrame(frame);
+      publishSessionFrame(frame);
     } else {
       outboundQueue.push(frame);
     }
@@ -1087,7 +1121,7 @@ export function createRelayWalletSession({
       startHeartbeat();
       while (outboundQueue.length > 0 && ws === sock && sock.readyState === 1 && !closed) {
         const frame = outboundQueue.shift();
-        if (frame) sendFrame(frame);
+        if (frame) publishSessionFrame(frame);
       }
     };
     sock.onmessage = (event) => {
@@ -1096,6 +1130,10 @@ export function createRelayWalletSession({
       try {
         frame = JSON.parse(event.data);
       } catch {
+        return;
+      }
+      if (frame?.type === 'ok' || frame?.type === 'error') {
+        handlePublishReply(frame);
         return;
       }
       if (!frame || frame.type !== 'message') return;

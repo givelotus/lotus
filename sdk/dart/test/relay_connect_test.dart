@@ -103,6 +103,9 @@ class _InMemoryRelayBroker {
   final Map<_FakeWebSocketChannel, Set<String>> subscriptions = {};
   final List<Map<String, Object?>> observedFrames = [];
 
+  /// The error code with which the relay refuses a published frame, or null.
+  String? Function(Map<String, Object?> frame) refuse = (_) => null;
+
   WebSocketChannel connect(Uri uri) {
     final ch = _FakeWebSocketChannel();
     connections.add(ch);
@@ -111,6 +114,7 @@ class _InMemoryRelayBroker {
       if (raw is! String) return;
       final frame = jsonDecode(raw) as Map<String, Object?>;
       observedFrames.add(frame);
+      if (raw.length > 65536) return; // The relay drops a larger frame.
       _handleFrame(ch, frame);
     });
     return ch;
@@ -144,6 +148,13 @@ class _InMemoryRelayBroker {
         subscriptions[ch]!.remove(topic);
         ch.deliverFromServer(jsonEncode({'type': 'ok', 'id': frame['id']}));
       case 'publish':
+        final code = refuse(frame);
+        if (code != null) {
+          ch.deliverFromServer(
+            jsonEncode({'type': 'error', 'id': frame['id'], 'code': code}),
+          );
+          return;
+        }
         final topic = frame['topic'] as String;
         final payload = frame['payload'] as String;
         final seq = (topicSeq[topic] ?? 0) + 1;
@@ -939,6 +950,79 @@ void main() {
         await dappRevokedFuture;
         expect(wallet.state, equals(RelaySessionState.revoked));
         expect(dapp.state, equals(RelaySessionState.revoked));
+      },
+    );
+
+    /// What a site gets for a payment that the wallet answers with a transaction of [bytes].
+    Future<Map<String, Object?>> answerOverRelay(
+      _InMemoryRelayBroker broker,
+      int bytes,
+    ) async {
+      final [dapp, wallet] = [
+        for (final role in [RelayRole.dapp, RelayRole.wallet])
+          RelaySessionClient(role: role, webSocketFactory: broker.connect),
+      ];
+      addTearDown(dapp.close);
+      addTearDown(wallet.close);
+      final pairing = await dapp.startPairing(
+        claimedOrigin: 'https://samples.lotus.net',
+        requestedChains: ['lotus:testnet'],
+        requestedMethods: ['wallet_fulfillIntent'],
+      );
+      final pending = await wallet.joinPairing(pairing.pairingUri);
+      await pending.approve(
+        approvedChains: ['lotus:testnet'],
+        approvedMethods: ['wallet_fulfillIntent'],
+      );
+      await pairing.settled;
+      final answer = dapp.onMessage.first;
+      try {
+        await wallet.sendJsonRpc({
+          'id': 'pay-1',
+          'result': {'txid': 'dd' * 32, 'rawTx': 'c8' * bytes},
+        });
+      } on Object catch (error) {
+        return {'error': '$error'};
+      }
+      return answer.timeout(
+        const Duration(seconds: 6),
+        onTimeout: () => {'nothing': true},
+      );
+    }
+
+    test('an answer with a large transaction reaches the site', () async {
+      // 23.9 KB is the largest that fits in one message, which older sites need.
+      for (final (bytes, messages) in [(23900, 1), (26000, 3), (60000, 5)]) {
+        final broker = _InMemoryRelayBroker();
+        final answer = await answerOverRelay(broker, bytes);
+        final result = answer['result'] as Map<String, Object?>?;
+        expect(
+          result?['txid'],
+          'dd' * 32,
+          reason:
+              'the payment of $bytes bytes is sent and the site gets $answer',
+        );
+        expect(result!['rawTx'], 'c8' * bytes);
+        final sent = broker.observedFrames.where((f) => f['type'] == 'publish');
+        expect(sent.length - 2, messages, reason: '$bytes bytes');
+      }
+    });
+
+    test(
+      'an answer that the relay refuses for lack of room is sent again',
+      () async {
+        for (final code in ['QUOTA_EXCEEDED', 'RATE_LIMITED']) {
+          var published = 0;
+          final broker = _InMemoryRelayBroker()
+            // Two messages of the pairing, then the second part of the answer.
+            ..refuse = (_) => ++published == 4 ? code : null;
+          final answer = await answerOverRelay(broker, 26000);
+          expect(
+            (answer['result'] as Map<String, Object?>?)?['txid'],
+            'dd' * 32,
+            reason: '$code: the payment is sent and the site gets $answer',
+          );
+        }
       },
     );
 

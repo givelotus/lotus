@@ -20,6 +20,15 @@ const Duration defaultRelayHeartbeatInterval = Duration(seconds: 25);
 /// Default message TTL in seconds (`300s` = 5 minutes).
 const int defaultRelayMessageTtlSec = 300;
 
+/// Largest plaintext that fits in one 65,536-byte relay frame after padding, encryption and base64url.
+const int relaySingleFrameMaxBytes = 48000;
+
+/// Bytes of a larger message carried by each part, as in the TypeScript SDK.
+const int relayChunkSliceBytes = 24576;
+
+/// Wait before a message that the relay refused for lack of room is sent again.
+const Duration relayRefusedRetryDelay = Duration(seconds: 2);
+
 /// Role of a peer in a `lotus-relay/v1` session.
 enum RelayRole { dapp, wallet }
 
@@ -236,6 +245,12 @@ class RelaySessionClient {
   int _cmdCounter = 0;
   DateTime? _lastPongAt;
 
+  // Published messages that the relay has not confirmed. It keeps every message of a topic for its
+  // TTL, acked or not, and refuses a new one while 32 messages or 256 KiB are kept. A refused answer
+  // is lost unless it is sent again: the payment is then mined and the site never learns it.
+  final Map<Object, ({Map<String, Object?> frame, DateTime until})>
+  _unconfirmed = {};
+
   RelaySessionState _state = RelaySessionState.idle;
   final StreamController<RelaySessionState> _stateController =
       StreamController<RelaySessionState>.broadcast();
@@ -261,6 +276,7 @@ class RelaySessionClient {
   RelayChannelCrypto? _channelCrypto;
   OriginAttestation? _originAttestation;
   final Set<String> _seenRequestIds = <String>{};
+  final Map<String, Map<int, Uint8List>> _partsByChunkId = {};
 
   RelaySessionClient({
     required this.role,
@@ -430,8 +446,73 @@ class RelaySessionClient {
       throw StateError('Cannot send JSON-RPC while session state is $_state');
     }
     final plaintext = Uint8List.fromList(utf8.encode(jsonEncode(payload)));
-    final envelope = await _channelCrypto!.encrypt(plaintext);
-    _publish(_sessionKeys!.sessionTopic, envelope, ttlSec: ttlSec);
+    for (final part in _relayParts(plaintext)) {
+      final envelope = await _channelCrypto!.encrypt(part);
+      _publish(_sessionKeys!.sessionTopic, envelope, ttlSec: ttlSec);
+    }
+  }
+
+  /// Splits a message that the relay would drop (a frame over 64 KiB) into `lotus_relay_chunk_v1`
+  /// parts, as `splitRelayPayloadIntoChunks` of the TypeScript SDK does. An answer with the signed
+  /// transaction of a payment from about 180 coins is that large.
+  ///
+  /// A message that fits stays whole: older sites do not read parts.
+  Iterable<Uint8List> _relayParts(Uint8List plaintext) sync* {
+    if (plaintext.length <= relaySingleFrameMaxBytes) {
+      yield plaintext;
+      return;
+    }
+    final id = '${_nextCmdId('chk')}-${DateTime.now().microsecondsSinceEpoch}';
+    final total = (plaintext.length / relayChunkSliceBytes).ceil();
+    for (var index = 0; index < total; index++) {
+      final start = index * relayChunkSliceBytes;
+      final end = min(start + relayChunkSliceBytes, plaintext.length);
+      yield Uint8List.fromList(
+        utf8.encode(
+          jsonEncode({
+            'type': 'lotus_relay_chunk_v1',
+            'chunkId': id,
+            'index': index,
+            'total': total,
+            'data': encodeBase64UrlNoPad(
+              Uint8List.sublistView(plaintext, start, end),
+            ),
+          }),
+        ),
+      );
+    }
+  }
+
+  /// Keeps one part of a large message; returns the whole message once every part is here.
+  /// The bounds are those of `RelayChunkAssembler` in the TypeScript SDK.
+  Uint8List? _joinRelayParts(Map<String, Object?> part) {
+    final {'chunkId': id, 'index': index, 'total': total, 'data': data} = part;
+    if (id is! String ||
+        index is! int ||
+        total is! int ||
+        data is! String ||
+        total < 2 ||
+        total > 256 ||
+        index < 0 ||
+        index >= total) {
+      return null;
+    }
+    final bytes = decodeBase64UrlNoPad(data);
+    if (bytes.length > relayChunkSliceBytes) return null;
+    if (!_partsByChunkId.containsKey(id) && _partsByChunkId.length >= 16) {
+      _partsByChunkId.remove(_partsByChunkId.keys.first);
+    }
+    final parts = _partsByChunkId.putIfAbsent(id, () => {});
+    parts[index] = bytes;
+    if (parts.length < total) return null;
+    _partsByChunkId.remove(id);
+    final whole = BytesBuilder(copy: false);
+    for (var i = 0; i < total; i++) {
+      final slice = parts[i];
+      if (slice == null) return null;
+      whole.add(slice);
+    }
+    return whole.takeBytes();
   }
 
   /// Triggers an immediate reconnect (e.g. on `AppLifecycleState.resumed` or `online`).
@@ -597,12 +678,35 @@ class RelaySessionClient {
     Uint8List wireEnvelope, {
     int ttlSec = defaultRelayMessageTtlSec,
   }) {
-    _sendFrame({
+    final id = _nextCmdId('pub');
+    final frame = <String, Object?>{
       'type': 'publish',
-      'id': _nextCmdId('pub'),
+      'id': id,
       'topic': topic,
       'payload': encodeBase64UrlNoPad(wireEnvelope),
       'ttlSec': ttlSec,
+    };
+    _unconfirmed[id] = (
+      frame: frame,
+      until: _clock().add(Duration(seconds: ttlSec)),
+    );
+    _sendFrame(frame);
+  }
+
+  void _handlePublishReply(Map<String, Object?> reply) {
+    final id = reply['id'];
+    final entry = _unconfirmed[id];
+    if (entry == null) return;
+    final code = reply['code'];
+    final refusedForNow = code == 'QUOTA_EXCEEDED' || code == 'RATE_LIMITED';
+    if (reply['type'] == 'ok' ||
+        !refusedForNow ||
+        !_clock().isBefore(entry.until)) {
+      _unconfirmed.remove(id);
+      return;
+    }
+    Timer(relayRefusedRetryDelay, () {
+      if (_unconfirmed.containsKey(id)) _sendFrame(entry.frame);
     });
   }
 
@@ -638,6 +742,10 @@ class RelaySessionClient {
     final type = decoded['type'];
     if (type == 'pong') {
       _lastPongAt = _clock();
+      return;
+    }
+    if (type == 'ok' || type == 'error') {
+      _handlePublishReply(decoded);
       return;
     }
     if (type != 'message') {
@@ -927,10 +1035,18 @@ class RelaySessionClient {
       return;
     }
 
-    final Object? decoded;
+    Object? decoded;
     try {
       decoded = jsonDecode(utf8.decode(result.envelope!.plaintext));
+      if (decoded is Map<String, Object?> &&
+          decoded['type'] == 'lotus_relay_chunk_v1') {
+        final whole = _joinRelayParts(decoded);
+        if (whole == null) return;
+        decoded = jsonDecode(utf8.decode(whole));
+      }
     } on FormatException {
+      return;
+    } on RelayUriException {
       return;
     }
     if (decoded is! Map<String, Object?>) return;
@@ -992,5 +1108,7 @@ class RelaySessionClient {
     _sessionKeys?.zeroize();
     _sessionKeys = null;
     _seenRequestIds.clear();
+    _unconfirmed.clear();
+    _partsByChunkId.clear();
   }
 }

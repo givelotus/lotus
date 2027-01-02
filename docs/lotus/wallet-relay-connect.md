@@ -154,6 +154,12 @@ All WebSocket text frames are UTF-8 JSON objects with a `type` discriminator.
 | Max message TTL (`ttlSec`) | `300` seconds (5 minutes) |
 | Ping/pong heartbeat interval | `25` seconds |
 
+An `ack` does not free the topic buffer: the relay keeps every message until its TTL ends. So a sender:
+
+- MUST publish a session message again when the relay refuses it with `QUOTA_EXCEEDED` or `RATE_LIMITED`. A refused answer to `wallet_fulfillIntent` is otherwise lost after the payment was broadcast, and the site reports a failure.
+- MUST split a message that does not fit in one frame into `lotus_relay_chunk_v1` parts (`type`, `chunkId`, `index`, `total`, and `data`: base64url of at most 24,576 bytes of the JSON).
+- SHOULD keep answers small, for example `rawTx` as hex, because SDK 0.3.0 does not join parts by itself.
+
 ---
 
 ## 4. Cryptographic Protocol (`lotus-relay/v1`)

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  LOTUS_TESTNET_CAIP2,
   RelayTransport,
   base64UrlDecode,
   base64UrlEncode,
@@ -43,7 +44,7 @@ function createMemoryStorage() {
 /**
  * In-memory blind WebSocket relay hub for end-to-end dapp <-> wallet tests.
  */
-function createMockBlindRelay({ duplicatePublish = () => false, onAck = () => {} } = {}) {
+function createMockBlindRelay({ duplicatePublish = () => false, refusePublish = () => '', onAck = () => {} } = {}) {
   const topics = new Map(); // topic -> [{ relaySeq, payload }]
   const subscribers = new Map(); // topic -> Set<socket>
   let seqCounter = 0;
@@ -83,6 +84,10 @@ function createMockBlindRelay({ duplicatePublish = () => false, onAck = () => {}
           return;
         }
         if (frame.type === 'publish') {
+          const code = refusePublish(frame);
+          const reply = code ? { type: 'error', id: frame.id, code } : { type: 'ok', id: frame.id };
+          queueMicrotask(() => sock.onmessage?.({ data: JSON.stringify(reply) }));
+          if (code) return;
           seqCounter += 1;
           const entry = { relaySeq: seqCounter, payload: frame.payload };
           if (!topics.has(frame.topic)) topics.set(frame.topic, []);
@@ -890,4 +895,88 @@ test('spoofed unattested relay session claiming https://xpi.win cannot silently 
   const dataSig = await attestedSession.signDataSig({ digestHex, domain: 'parlor/sra/v1' });
   assert.match(dataSig.signature, /^[0-9a-f]{128}$/);
   assert.equal(dataSig.origin, attestedOrigin);
+});
+
+// A site that pays over the relay, and everything the wallet and the site published on the session.
+async function payOverRelay(t, { rawTx, refusePublish }) {
+  const published = [];
+  const relay = createMockBlindRelay({
+    refusePublish(frame) {
+      published.push(frame);
+      return refusePublish?.(frame, published) ?? '';
+    },
+  });
+  const dapp = new RelayTransport({
+    claimedOrigin: 'https://shop.example',
+    requestedMethods: ['wallet_fulfillIntent'],
+    createWebSocket: relay.createWebSocket,
+    handshakeTimeoutMs: 2_000,
+  });
+  const manager = createRelaySessionManager({
+    sessionStore: createRelaySessionStore({ backend: createMemoryRelayStoreBackend() }),
+  });
+  t.after(async () => {
+    dapp.close();
+    await manager.revokeAll();
+  });
+  let sent = 0;
+  const wallet = {
+    planSend: async () => ({ fee: 1_000n }),
+    async sendNative() {
+      sent += 1;
+      return { txid: 'dd'.repeat(32), rawTx, broadcast: true };
+    },
+  };
+  const pending = createSessionFromTransport(dapp, { requestTimeoutMs: 8_000 });
+  manager.startPairingSession({
+    parsedPairing: parseRelayPairingUri(dapp.pairingUri),
+    createWebSocket: relay.createWebSocket,
+    onPropose: () => ({ approved: true }),
+    getOptions: () => ({
+      fulfillIntent: {
+        expectedCaip2: LOTUS_TESTNET_CAIP2,
+        getWallet: () => wallet,
+        allowanceStore: null,
+        approve: async () => ({ approved: true }),
+      },
+    }),
+  });
+  const session = await pending;
+  const answer = await session
+    .request({
+      method: 'wallet_fulfillIntent',
+      caip2: LOTUS_TESTNET_CAIP2,
+      intent: { kind: 'payment', recipient: 'txpi1qmerchantaddress', amountAtoms: '500000' },
+    })
+    .catch((error) => ({ error: error.message }));
+  return { answer, sent, frames: published.filter((f) => f.topic === dapp.sessionTopic) };
+}
+
+test('an answer with a transaction of 7 KB goes over the relay in one message', async (t) => {
+  const rawTx = new Uint8Array(7_361).fill(200);
+  const { answer, sent, frames } = await payOverRelay(t, { rawTx });
+  assert.equal(sent, 1);
+  assert.equal(answer.txid, 'dd'.repeat(32), `the site gets ${JSON.stringify(answer).slice(0, 200)}`);
+  // One request and one answer: sites with SDK 0.3.0 do not read an answer in parts.
+  assert.equal(frames.length, 2, `the payment took ${frames.length - 1} messages to answer`);
+  assert.equal(answer.rawTx, 'c8'.repeat(7_361));
+});
+
+test('an answer that the relay refuses for lack of room is sent again', { timeout: 15_000 }, async (t) => {
+  for (const code of ['QUOTA_EXCEEDED', 'RATE_LIMITED']) {
+    const { answer, sent, frames } = await payOverRelay(t, {
+      rawTx: new Uint8Array(40_000).fill(200),
+      // The third message of the session is the second part of the answer.
+      refusePublish: (frame, all) =>
+        frame.topic !== all[0].topic && all.indexOf(frame) === all.length - 1 &&
+        all.filter((f) => f.topic === frame.topic).length === 3 ? code : '',
+    });
+    assert.equal(sent, 1);
+    assert.equal(
+      answer.txid,
+      'dd'.repeat(32),
+      `${code}: the payment is sent and the site gets ${JSON.stringify(answer).slice(0, 200)}`,
+    );
+    assert.equal(new Set(frames.map((f) => f.id)).size, frames.length - 1, 'the same message is sent twice');
+  }
 });
