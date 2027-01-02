@@ -66,7 +66,8 @@ Account mail uses the transactional endpoint with per-recipient tracking
 consent set to false. Enable the corresponding Brevo account setting and
 check the delivered links in an approved test inbox before rollout. Keep
 the provider key outside the repository. Account mail creates no marketing
-subscription. The separate newsletter settings and opt-in control that.
+subscription. The sign-up forms offer Lotus Updates switched on, and the
+separate newsletter settings control them afterwards.
 [Brevo transactional mail](https://developers.brevo.com/docs/send-a-transactional-email)
 · [Brevo tracking configuration](https://help.brevo.com/hc/en-us/articles/37113920427922-About-email-tracking-pixels-and-the-CNIL-recommendation-in-Brevo)
 

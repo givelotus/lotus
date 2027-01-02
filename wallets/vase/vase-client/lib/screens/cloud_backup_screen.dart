@@ -39,6 +39,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
   final _signupConfirmController = TextEditingController();
   bool _obscurePassword = true;
   bool _obscureSignupPassword = true;
+  bool _lotusUpdates = true;
   bool _hasEnrollLink = false;
   bool _busy = false;
   String? _statusMessage;
@@ -261,6 +262,7 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
         token: token,
         password: password,
         seed: seed,
+        lotusUpdates: _lotusUpdates,
       );
       if (!mounted) return;
       _enrollTokenController.clear();
@@ -640,6 +642,19 @@ class _CloudBackupScreenState extends State<CloudBackupScreen> {
             labelText: 'Confirm Account Password',
             border: OutlineInputBorder(),
           ),
+        ),
+        SwitchListTile(
+          key: const ValueKey('cloud-backup-signup-updates'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Send me Lotus Updates'),
+          subtitle: const Text(
+            'Release news and ways to take part, by email. '
+            'You can turn it off anytime.',
+          ),
+          value: _lotusUpdates,
+          onChanged: canBackUp
+              ? (value) => setState(() => _lotusUpdates = value)
+              : null,
         ),
         const SizedBox(height: LotusTokens.space3),
         FilledButton.icon(
