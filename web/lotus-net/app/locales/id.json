@@ -972,7 +972,7 @@
   "raptureInfographic": {
     "eyebrow": "Lotus · rancangan moneter dalam gambar",
     "title": "Model Adopsi & Pasokan",
-    "sub": "Uang terbuka yang bisa Anda tambang di rumah sebelum pemain besar berdatangan. Adopsi merayap pelan bertahun-tahun, lalu melonjak serentak.",
+    "sub": "Uang terbuka yang bisa Anda tambang di rumah sebelum pemain besar datang. Dalam banyak simulasi, adopsi tumbuh pelan selama bertahun-tahun lalu melonjak. Dalam simulasi lain, lonjakan itu tidak pernah terjadi.",
     "open": "Lihat layar penuh",
     "highlight": {
       "free": "Tambang di komputer Anda sendiri sebelum ASIC khusus bermunculan.",
@@ -991,25 +991,27 @@
     },
     "stats": {
       "reserve": "XPI yang disisihkan bagi penambang awal, dengan separuhnya dibayarkan dalam sebelas tahun pertama.",
-      "window": "kapan lonjakan adopsi biasanya mulai terjadi di seluruh simulasi.",
+      "window": "kapan adopsi melonjak pada sepertiga simulasi tercepat dan sepertiga tengah.",
       "before": "kisaran nilai satu XPI sebelum satu juta orang memakai jaringan (< {usd} dalam USD 2026).",
-      "after": "titik stabil daya beli dalam kilowatt-jam (≈ {usd} dalam USD 2026, meski angka dolarnya terus naik seiring inflasi fiat)."
+      "after": "yang bisa dibeli dengan satu XPI di akhir simulasi tengah ({usd} dalam USD 2026). Ini hasil model, bukan janji."
     },
     "adoption": {
       "title": "Adopsi: perlahan, lalu serentak sekaligus",
       "early": "Awal ({year})",
       "typical": "Tipikal ({year})",
       "late": "Lambat ({year})",
-      "note": "Orang-orang yang bisa Anda bayar atau membayar Anda. Titik menandai momen adopsi melesat.",
-      "alt": "Grafik jumlah pengguna Lotus dalam tiga jalur simulasi. Ketiga kurva bertahan dekat nol selama bertahun-tahun sebelum melesat menuju {users} orang, menembus pada {early}, {typical}, atau {late}."
+      "note": "Orang yang bisa Anda bayar atau yang bisa membayar Anda: sepertiga tercepat, tengah, dan paling lambat dari semua simulasi, dengan aplikasi pada skenario dasar. Titik menandai saat adopsi melonjak.",
+      "alt": "Grafik jumlah pengguna Lotus selama enam puluh tahun pada sepertiga simulasi tercepat, tengah, dan paling lambat dengan aplikasi. Lonjakan: {early}, {typical}, {late}. Sepertiga tengah berakhir di sekitar {users} orang dengan aplikasi dan sekitar {none} tanpa aplikasi.",
+      "never": "tidak melonjak hingga {year}",
+      "noApps": "Tipikal, tanpa aplikasi"
     },
     "price": {
       "title": "Nilai satu XPI saat adopsi melesat",
       "early": "Awal",
       "typical": "Tipikal",
       "late": "Lambat",
-      "note": "Dihitung dalam AVU (1 AVU = 1 kWh ≈ {rate} dalam USD 2026). Mencakup pembakaran biaya plus pembakaran sukarela konservatif 0 hingga 0,5%/tahun, stabil di dekat {avu} ({usd} dalam USD 2026). Pada pembakaran sukarela 1 hingga 2%/tahun, penerbitan bersih mendekati nol atau menjadi deflasi. Setiap langkah kisi dikali sepuluh.",
-      "alt": "Grafik simulasi daya beli XPI dalam AVU pada skala logaritmik di mana setiap langkah dikalikan sepuluh. Satu XPI mulai jauh di bawah {start} dan mencapai sekitar {tip} selama peralihan adopsi tipikal. Dari sana ia memuncak dekat {peak} sebelum stabil di sekitar {settle}."
+      "note": "Dalam AVU (1 AVU = 1 kWh ≈ {rate} dalam USD 2026). Termasuk pembakaran biaya dan 0 hingga 0,5% pembakaran sukarela per tahun; pada 1 hingga 2% per tahun, penerbitan bersih mendekati nol atau menjadi negatif. Simulasi tipikal berakhir di sekitar {avu} ({usd} dalam USD 2026). Setiap langkah kisi dikalikan seratus.",
+      "alt": "Grafik simulasi daya beli XPI dalam AVU pada skala log dengan setiap langkah dikalikan seratus. Satu XPI mulai jauh di bawah {start}, dan simulasi tipikal berakhir di sekitar {end}."
     },
     "inflation": {
       "title": "Harga USD nominal saat inflasi & hiperinflasi dolar",
@@ -1017,15 +1019,15 @@
       "moderate": "3%/thn (USD historis)",
       "high": "8%/thn (inflasi tinggi)",
       "hyper": "50%/thn (hiperinflasi)",
-      "note": "Jalur tipikal yang dihitung dalam dolar AS nominal. Daya beli tetap kokoh di dekat {avu}, sementara inflasi dolar mendorong harga nominal lebih tinggi dan hiperinflasi melampaui batas grafik.",
-      "alt": "Grafik harga nominal dolar AS tipikal untuk satu XPI di bawah empat jalur inflasi. Pada tahun ke-40 ia mencapai sekitar {real} pada 0%, {moderate} pada 3%, {high} pada 8%, dan {hyper} pada 50% per tahun, sementara daya beli energi bertahan dekat {avu}."
+      "note": "Simulasi tipikal dalam dolar AS, dengan empat tingkat inflasi dolar. Di akhir simulasi itu, satu XPI bisa membeli sekitar {avu}.",
+      "alt": "Grafik harga dolar AS satu XPI pada simulasi tipikal dengan empat tingkat inflasi. Setelah enam puluh tahun, harganya sekitar {real} pada 0%, {moderate} pada 3%, {high} pada 8%, dan {hyper} pada 50% per tahun, dan dalam semua kasus bisa membeli sekitar {avu} energi."
     },
     "avu": {
       "title": "Apa itu AVU?",
       "eq": "1 AVU = 1 kWh listrik.",
       "def": "Arbitrary Value Unit (sekitar {rate} dalam USD 2026) mengukur nilai uang dalam kilowatt-jam listrik alih-alih kertas fiat yang terus tergerus. Setiap produk fisik butuh energi untuk dibuat, menjadikan kilowatt-jam penggaris yang jujur dan keras kepala.",
       "why": "Bank sentral mencetak dolar kapan pun politik menghendaki, padahal tak seorang pun bisa mencetak satu kilowatt-jam listrik. Lotus menambatkan suplai Proof-of-Work adaptifnya pada energi fisik dalam AVU. Sekalipun mata uang fiat dilanda inflasi berat atau runtuh, XPI menjaga daya belinya dalam energi sementara harga dolarnya menanjak.",
-      "tableCaption": "Harga stabil per XPI di Tahun 40 (2067)",
+      "tableCaption": "Harga per XPI setelah 60 tahun (2086), simulasi tipikal",
       "colScenario": "Inflasi USD",
       "colAvu": "Riil (AVU)",
       "colUsd": "USD nominal",
@@ -1102,13 +1104,14 @@
       "settle": {
         "name": "Stabil",
         "when": "Dekade-dekade sesudahnya",
-        "point1": "Daya beli bertahan dekat {price} ({usd} dalam USD 2026)",
+        "point1": "Satu XPI bisa membeli sekitar {price} di akhir simulasi tipikal ({usd} dalam USD 2026)",
         "point2": "Penerbitan bootstrap mereda perlahan sementara bagian ekor menjaga nilai AVU tetap tertambat dan mendanai keamanan berkelanjutan"
       }
     },
     "foot": {
       "lead": "Simulasi ilustratif, khusus untuk edukasi.",
-      "body": "Skenario dimodelkan berdasarkan aturan penerbitan yang disetujui pada 5 Desember 2026. Sekitar separuh simulasi adopsi sedang dan sepersepuluh simulasi cepat tidak pernah mencapai lepas landas. Simulasi yang tidak lepas landas tersebut tidak ditampilkan dalam grafik."
+      "body": "Dimodelkan dengan aturan penerbitan yang diterima pada 5 Desember 2026, tanpa pertumbuhan akibat kenaikan harga. Dengan pengaturan yang ditampilkan, {apps} dari 100 simulasi melonjak dalam 60 tahun dengan aplikasi dan {none} dari 100 tanpa aplikasi. Simulasi yang tidak pernah melonjak ikut ditampilkan dalam grafik.",
+      "takeoff": "Sebuah simulasi dianggap melonjak ketika mencapai 100 juta pengguna aktif dan pertumbuhan tercepatnya sudah lewat."
     },
     "page": {
       "title": "Model Adopsi & Pasokan",
@@ -1128,7 +1131,7 @@
       "body": "Saat dolar AS tergelincir, mata uang berbasis utang seperti euro, yuan, dan rubel ikut tergelincir. Kami membangun Lotus sebagai alternatif Proof-of-Work di luar sistem utang tersebut agar siapa pun bisa menyimpan dan membelanjakan uang tanpa meminta izin."
     },
     "live": {
-      "title": "Simulasi moneter refleksif langsung 21 jalur (arahkan kursor ke grafik)",
+      "title": "Simulasi interaktif (arahkan kursor ke grafik untuk melihat nilainya)",
       "play": "Putar",
       "pause": "Jeda",
       "minorityLabel": "Minoritas Berkomitmen XPI",
@@ -1138,7 +1141,6 @@
       "kpiTown": "Porsi Target 1 Miliar",
       "townAria": "Kisi adopsi langsung dari 150 agen lingkungan simulasi",
       "kpiGlobalShare": "Porsi 7M Populasi Global",
-      "noTipShort": "Tidak beralih",
       "noTipBadge": "Tidak ada peralihan global dalam 60 thn",
       "regime_slow": "Lambat",
       "regime_modest": "Moderat",
@@ -1148,17 +1150,46 @@
       "stratumDeveloped": "Maju",
       "pioneerZoom": "Pionir (~250K · zoom 10.000×)",
       "minerFleet": "Armada Penambang Diskrit",
-      "provenance": "ABM proksi global terstratifikasi · {cohorts} kohort + 32 penambang → 7,0M · {done}/{total} seed LHS · Model ilustratif, bukan ramalan."
+      "provenance": "Model yang sama dengan grafik: {runs} simulasi, {apps}% di antaranya melonjak dalam 60 tahun dengan aplikasi dan {none}% tanpa aplikasi. {cohorts} kelompok rumah tangga dan 32 penambang menunjukkan siapa yang memakai dan siapa yang menambang. Datanya adalah asumsi, bukan hasil pengukuran."
     },
-    "firstYears": {
-      "title": "Tiga tahun pertama, dengan dan tanpa aplikasi",
-      "lead": "Grafik jangka panjang dimulai dari setidaknya 2.000 pengguna aktif. Grafik ini dimulai dari {start} akun yang tercatat pada 31 Desember 2026 dan menunjukkan seberapa besar aplikasi bisa membantu.",
-      "high": "Dengan aplikasi, skenario tinggi",
-      "base": "Dengan aplikasi, skenario dasar",
+    "forecast": {
+      "title": "Perkiraan utama: dari {start} akun, dengan aplikasi",
+      "lead": "Pada 1 Januari 2027 ada {start} akun Lotus terverifikasi. Semua perkiraan di halaman ini dimulai dari sana, dengan penjangkauan tingkat sedang, dan menghitung orang yang mungkin dibawa oleh aplikasi. Setiap angka aplikasi adalah asumsi kami, bukan hasil pengukuran.",
+      "levelsCaption": "Jumlah tahun sampai separuh simulasi mencapai tiap ukuran, dan bagian simulasi yang mencapainya dalam 30 tahun.",
+      "users": "Pengguna aktif",
+      "share": "{pct} simulasi",
+      "chartTitle": "Tiga tahun pertama",
+      "high": "Aplikasi, skenario tinggi",
+      "base": "Aplikasi, skenario dasar",
       "none": "Tanpa aplikasi",
-      "note": "Median dari 96 simulasi dengan tingkat promosi sedang. LearnGains membayar XPI pertama kepada pelajar, dan Rapture menjangkau orang lewat email biasa. Pertumbuhan akibat kenaikan harga tidak dihitung. Jumlah orang yang dibawa aplikasi adalah asumsi kami sendiri sampai ada data pendaftaran nyata.",
       "axis": "Bulan dari sekarang",
-      "alt": "Grafik garis simulasi pengguna aktif selama tiga tahun. Setelah 36 bulan ada sekitar {none} tanpa aplikasi, {base} pada skenario dasar, dan {high} pada skenario tinggi."
+      "alt": "Grafik garis simulasi pengguna aktif selama tiga tahun. Setelah 36 bulan ada sekitar {none} tanpa aplikasi, {base} pada skenario dasar, dan {high} pada skenario tinggi.",
+      "note": "Setiap garis adalah nilai tengah dari {runs} simulasi. Pertumbuhan akibat kenaikan harga tidak dihitung: dengan pengguna awal sesedikit ini, harga dalam model naik ratusan kali lipat, dan perkiraan akan bergantung pada hal itu.",
+      "appsTitle": "Asumsi kami tentang tiap aplikasi",
+      "appsLead": "Berapa orang yang mendapat XPI pertama dari tiap aplikasi dalam tiga tahun pertama. Hanya sebagian yang bertahan. Pada skenario dasar, kami menganggap 3 dari 10 orang yang dibawa aplikasi lebih kecil sudah datang lewat aplikasi lebih besar, sehingga tidak ada yang dihitung dua kali.",
+      "app": "Aplikasi",
+      "starts": "Mulai",
+      "caseLow": "Rendah",
+      "caseBase": "Dasar",
+      "caseHigh": "Tinggi",
+      "startNow": "sekarang",
+      "startMonth": "bulan {n}",
+      "wallet": "Dompet web dan penambangan",
+      "raptureUnit": "Dihitung sebagai pengguna baru yang bertahan per tahun untuk setiap 100 pengguna.",
+      "keeperUnit": "Dihitung sebagai berkurangnya pengguna yang pergi.",
+      "why": {
+        "learngains": "Membayar orang dengan XPI untuk belajar. Jumlah pelajar berasal dari rencana bisnisnya.",
+        "xpiwin": "Gim dan prediksi, belum benar-benar diluncurkan. Kami menganggap 1 dari 10 pengunjung membuka dompet.",
+        "harold": "Bot obrolan untuk grup. Kami menganggap 3 dari 100 anggota membuka dompet demi tip.",
+        "fairclassifieds": "Jual beli lokal. Angkanya adalah asumsi kami: XPI bersifat opsional di sana, jadi sedikit orang yang mendapat XPI pertama lewat cara ini.",
+        "walletWhy": "Orang yang menemukan dompet sendiri. Kami menganggap 1 dari 20 menambang XPI pertama di peramban.",
+        "rapture": "Menjangkau orang di luar jaringan lewat email biasa.",
+        "padmaswap": "Tempat pertukaran. Tidak membawa orang baru, tetapi memberi alasan untuk bertahan.",
+        "topup": "Pulsa dan kartu hadiah. Tidak membawa orang baru, tetapi memberi alasan untuk bertahan."
+      },
+      "learngains": "LearnGains paling berpengaruh. Tanpanya, skenario dasar punya sekitar {without} pengguna setelah tiga tahun, bukan {base}.",
+      "xpiwin": "xpi.win belum benar-benar diluncurkan, jadi angkanya masih tebakan sampai saat itu. Jika mulai pada bulan ke-12, skenario dasar punya sekitar {later} pengguna setelah tiga tahun, bukan {base}. Jika tidak membawa siapa pun, {nobody}. Jika mencapai skenario tingginya, {high}.",
+      "disclaimer": "Ini perkiraan dari simulasi, bukan nasihat investasi dan bukan janji tentang harga atau pertumbuhan."
     }
   },
   "wallets": {
@@ -1779,7 +1810,7 @@
       "eyebrow": "Tumbuhkan Jaringan",
       "heading": "Aturan memberi 1% per bulan",
       "intro": "Lotus bekerja berbeda dari kebanyakan aset: memberikan sebagian kecil XPI Anda kepada teman dan tetangga justru membantu koin yang Anda simpan. Setiap dompet baru menambah satu orang lagi yang bisa Anda bayar atau membayar Anda.",
-      "whyItWorks": "Dalam simulasi global 1.024 kohort kami (diukur dalam AVU, di mana 1 AVU setara 1 kWh listrik), mengajak 1 atau 2 orang baru setiap bulan dengan sekitar 1% dari simpanan Anda adalah titik paling ideal. Anda membagikan sekitar 10 hingga 20% selama fase awal sambil tetap menyimpan 80 hingga 90% koin Anda, dan menarik adopsi luas maju lebih dari dua dekade.",
+      "whyItWorks": "Ini simulasi yang dipakai untuk perkiraan Economic Rapture kami, dengan satu perubahan: setiap orang yang sudah punya XPI mengajak orang baru dengan kecepatan yang Anda pilih. Dengan 1 atau 2 orang baru per bulan, simulasi yang di tengah lepas landas antara {from} dan {to}. Tanpa pemberian, hampir tidak ada yang lepas landas. Memberi 1% per bulan berjumlah sekitar 11% koin Anda dalam setahun.",
       "tabsAria": "Skenario kecepatan berbagi",
       "recommendedBadge": "Titik optimal",
       "tabs": {
@@ -1790,40 +1821,28 @@
       },
       "kpi": {
         "tipping": "Peralihan tipikal",
-        "saved": "Lebih cepat vs simpan",
+        "runs": "Simulasi yang lepas landas, dari 100",
         "yr10": "Nilai thn ke-10 (AVU)"
       },
       "scenarios": {
         "hoard": {
-          "tipping": "~2056",
-          "saved": "0 tahun",
-          "yr10": "< 0,001 AVU",
-          "title": "Simpan 100% koin Anda, tunggu tiga dekade",
-          "body": "Jika pemegang awal menahan setiap koin dan menunggu orang asing mempelajari Lotus sendiri, adopsi akan merangkak lambat. Anda tetap memegang 100% simpanan Anda, tetapi di Tahun ke-10 setiap XPI masih bernilai di bawah 0,001 AVU."
+          "title": "Simpan 100% koin Anda, dan jaringan tetap kecil",
+          "body": "Jika tidak ada yang mengajak orang lain, hanya aplikasi dan sosialisasi yang menambah orang. Hampir tidak ada simulasi yang lepas landas dalam 60 tahun, dan pada tahun ke-10 satu XPI bernilai {value} dalam model."
         },
         "quarterly": {
-          "tipping": "~2043",
-          "saved": "13 tahun lebih cepat",
-          "yr10": "~0,005 AVU",
           "title": "Berbagi santai (sekitar 3 atau 4 orang setahun)",
-          "body": "Mengajak satu teman setiap beberapa bulan memangkas waktu tunggu lebih dari satu dekade. Meski begitu, jaringan baru lepas landas pada awal 2040-an, dan pemegang awal menghabiskan sebagian besar dekade pertama di bawah 0,01 AVU."
+          "body": "Jika setiap orang mengajak satu teman tiap beberapa bulan, {runs} dari 100 simulasi lepas landas. Simulasi yang di tengah baru lepas landas sekitar {year}."
         },
         "monthly": {
-          "tipping": "~2031 hingga 2034",
-          "saved": "22 hingga 25 tahun lebih awal",
-          "yr10": "~3,4 AVU",
           "title": "Bagikan ~1% simpanan Anda tiap bulan ke 1 atau 2 orang baru",
-          "body": "Siapa yang Anda ajak jauh lebih penting daripada membuat setiap hadiah berukuran besar. Menyisihkan sekitar 1% per bulan (total sekitar 10 hingga 20% sebelum adopsi massal) menyisakan 80 hingga 90% koin di tangan Anda sembari menarik adopsi global ke awal 2030-an, menghadirkan perdagangan lokal puluhan tahun lebih cepat."
+          "body": "Siapa yang Anda ajak lebih penting daripada besarnya tiap pemberian. Jika semua orang terus mengajak 1 atau 2 orang baru per bulan, simulasi yang di tengah lepas landas antara {from} dan {to}, puluhan tahun lebih awal daripada kecepatan triwulanan."
         },
         "heavy": {
-          "tipping": "~2030",
-          "saved": "26 tahun lebih cepat",
-          "yr10": "~3,3 AVU",
           "title": "Hasil tambahan menyusut lewat 2 teman/bulan",
-          "body": "Menggandakan kecepatan dari 2 menjadi 4 orang baru per bulan hanya memajukan adopsi sekitar 1,5 tahun tambahan. Ritme stabil 1 atau 2 teman per bulan sudah memberi hampir seluruh manfaatnya tanpa membuat Anda kelelahan atau menguras simpanan."
+          "body": "Naik dari 2 menjadi 4 orang baru per bulan hanya memajukan lepas landas sekitar {years} tahun. Ritme stabil 1 atau 2 teman per bulan sudah memberi sebagian besar manfaatnya tanpa membuat Anda kelelahan atau menguras simpanan."
         }
       },
-      "footnote": "Angka-angka ini berasal dari simulasi, bukan nasihat keuangan. Satu orang yang berbagi sendirian tidak bisa mengajak 7 miliar orang. Cara ini berhasil ketika para pemegang awal menjadikan berbagi sebagai kebiasaan bersama.",
+      "footnote": "Angka-angka ini berasal dari simulasi. Kecepatan memberi dan setiap angka aplikasi adalah asumsi. Ini perkiraan, bukan nasihat keuangan dan bukan janji tentang harga. Satu orang yang memberi sendirian tidak bisa mengajak satu miliar orang. Cara ini berhasil ketika para pemegang awal menjadikan memberi sebagai kebiasaan bersama.",
       "simLink": "Jelajahi simulasi global langsung"
     }
   },
@@ -3425,14 +3444,14 @@
       "eyebrow": "4 · Bisakah Uang Jujur Benar-Benar Menang?",
       "title": "Tidak Perlu Semua Orang Beralih Sekaligus",
       "lead": "Minoritas berkomitmen hanyalah lingkaran kecil tetangga yang menghasilkan, menambang, dan membelanjakan XPI kapan pun memungkinkan, mengutamakan toko penerima XPI serta menghadiahkan saldo awal kepada 1 atau 2 teman setiap bulan. Toko yang fleksibel tidak akan menolak pelanggan tetap, jadi begitu beberapa persen warga kota meminta bayar pakai XPI, pedagang akan menambahkannya dan seluruh kota ikut menyusul.",
-      "prompt": "Adopsi global & nilai 1 XPI melintasi ambang adopsi (2027 → 2087)",
+      "prompt": "Perkiraan: jumlah pengguna Lotus dan nilai 1 XPI (2027 → 2087)",
       "xpiAcceptLabel": "Adopsi Global",
       "xpiAcceptSub": "Orang yang dapat membayar atau dibayar dalam XPI",
       "bilateralLabel": "Nilai 1 XPI",
       "bilateralSub": "1 AVU = 1 kWh ≈ 10¢ (USD 2026)",
       "argLabel": "Peralihan Adopsi",
-      "argSub": "Perlahan, lalu serentak",
-      "citation": "Kumpulan data persis dari Economic Rapture (app/data/economic-rapture-presets.json · keseimbangan AVU 32 penambang).",
+      "argSub": "{n} dari 100 simulasi lepas landas dalam 60 tahun",
+      "citation": "Data yang sama dengan halaman Economic Rapture: {runs} simulasi mulai dari {start} akun, termasuk aplikasi. Setiap angka aplikasi adalah asumsi. Ini perkiraan, bukan nasihat investasi.",
       "takeaway": "Kita tidak perlu meyakinkan seluruh negeri terlebih dahulu. Jika cukup banyak orang biasa bertransaksi bersama dengan uang yang jujur, sisa perekonomian akan datang menemui kita.",
       "deepLink": "Jelajahi model Economic Rapture selengkapnya →",
       "chenowethTitle": "Bukti sejarah: aturan 3,5%",

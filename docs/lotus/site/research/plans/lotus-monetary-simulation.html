@@ -362,7 +362,7 @@
 <li><strong>G2 (a large block costs more than it is worth).</strong> The fixed quadratic term is set in atoms. A block twice the design size burns 464,370 XPI on a quiet chain: 3.1 launch subsidies before, under half of one now. The subsidy branch still makes such a block burn a whole subsidy, so the rule holds with a margin of about one subsidy, not three. Whether to re-size <code>S_quad</code> is open and is the owner's.</li>
 <li><strong>G3 (a coinbase-only block stays affordable).</strong> The decayed burn that could break it falls from 4.5 <code>R_0</code> to 0.58 <code>R_0</code> (2.4 trillion XPI burned within about a day, with hash rate at the proof-of-work limit). Supply first exceeds that in about year 14, so the "holds at any hash rate" statement now covers about 14 years, not the whole bootstrap. The cheapest-attack figure there (1.8 <code>R_0</code>) is scaled from the old one, not re-searched.</li>
 </ul>
-<p><a href="#4b-when-the-tipping-point-could-come">When the tipping point could come</a> gives the timing forecast for a 21 December 2026 launch.</p>
+<p><a href="#4b-when-the-tipping-point-could-come">When the tipping point could come</a> gave the first timing forecast for a 21 December 2026 launch; <a href="#4e-the-main-forecast-from-the-accounts-that-exist-with-the-apps-1-january-2027">section 4e</a> holds the current one.</p>
 <p><strong>Superseded the same day (owner decision, 2026-12-05):</strong> <a href="#4c-a-moving-reference-for-work">a moving reference for work</a> replaces the fixed <code>W_g</code> in the tail, with <code>R_0</code> = 42 trillion XPI, <code>T_g</code> = 2,400,000 XPI and <code>k_ref</code> = 19. It removes the exposure to hardware leaps. That set, not the table above, is what the spec (P02, P05, P06), the reference model and the fee vectors now carry; the table above is the fixed-reference set it replaced.</p>
 <p>Two alternatives the owner may prefer:</p>
 <ul>
@@ -738,6 +738,7 @@
 <li><strong>Not re-reviewed.</strong> The IMPCD rounds in section 2 covered the model, not this grid or the two outputs added for it (bootstrap share and peak inflation).</li>
 </ul>
 <h2 id="4b-when-the-tipping-point-could-come">4b. When the tipping point could come</h2>
+<p><strong>No longer the published forecast.</strong> These runs start with 2,000 to 20,000 active users. lotus.net now starts from the accounts that exist, which moves the dates decades later: see <a href="#4e-the-main-forecast-from-the-accounts-that-exist-with-the-apps-1-january-2027">section 4e</a>.</p>
 <p>With the accepted constants (the moving-reference set of section 4c) and a launch on 21 December 2026, 96 draws per regime over 60 years (<code>lotus_monetary_rapture.py</code>; <code>rapture.json</code>, <code>milestones.json</code>, <code>rapture-paths.json</code>). The tipping point is the peak of the 12-month mean of new users per year, the inflection of the user curve. Ranges are 10th to 90th percentile among the paths that tip.</p>
 <div class="table-wrap"><table><thead><tr>
 <th>Regime, ceiling</th>
@@ -1136,41 +1137,146 @@ T_(n+1) = isqrt(T_g^2 * W_n // A_n)</code></pre>
 <li>The burn does not feed back into adoption or usage except through price, and the reachable population grows at a fixed rate whatever happens.</li>
 <li>The page's calendar curves keep the nine-month mean of the existing charts; the chart of price after the tipping point is drawn from the monthly medians as simulated.</li>
 </ul>
-<p><strong>Which run the files hold now.</strong> Since #208 (6 December 2026) <code>lotus_monetary_rapture.py</code> writes the baseline (no attention burn, fixed ceiling), and that is what the site's static charts show. That change did not regenerate <code>rapture.json</code> and <code>rapture-paths.json</code>, which kept the A + B run until 31 December 2026. Both now match the script. The A + B code is in commit <code>0ca59b3756</code>.</p>
-<h2 id="4e-the-apps-as-a-source-of-users-31-december-2026">4e. The apps as a source of users (31 December 2026)</h2>
-<p>Users in every run above come from gifting, outreach and word of mouth. None come from an app. <code>simulate()</code> now takes <code>app_seed</code>, the people a year who get a first XPI from an app that finds its own users, and <code>app_reach</code>, the lasting users each user brings a year through an app. Both are off by default, which reproduces earlier output exactly. <code>lotus_monetary_apps.py</code> uses them for LearnGains (the low, base and high learner counts of its business plan) and Rapture (guesses; no data yet). Games, trading, tips, top-ups and AI agents are still left out.</p>
-<p>Two findings shape how it is reported:</p>
+<p><strong>Which run the files hold now.</strong> Since #208 (6 December 2026) <code>lotus_monetary_rapture.py</code> writes the baseline (no attention burn, fixed ceiling), and the site's static charts showed it until section 4e replaced them. That change did not regenerate <code>rapture.json</code> and <code>rapture-paths.json</code>, which kept the A + B run until 31 December 2026. Both now match the script. The A + B code is in commit <code>0ca59b3756</code>.</p>
+<h2 id="4e-the-main-forecast-from-the-accounts-that-exist-with-the-apps-1-january-2027">4e. The main forecast: from the accounts that exist, with the apps (1 January 2027)</h2>
+<p>Every other section starts the network with 2,000 to 20,000 active users (the <code>n0</code> prior) and lets no app bring anyone in. lotus.net/economic-rapture no longer does. Its forecast starts from the 61 verified accounts counted on 1 January 2027 and counts the people the apps could bring. <code>lotus_monetary_apps.py</code> writes it to <code>apps.json</code>.</p>
+<p><strong>The account count is the only measurement. Every app number is an assumption.</strong> All of them are in one table at the top of <code>lotus_monetary_apps.py</code>, with a reason per row. When an app has real sign-up and retention numbers, replace its row, then run that script and <code>web/lotus-net/scripts/economic-rapture-data.mjs</code>.</p>
+<p>How the apps enter <code>simulate()</code> (all three inputs are off by default, which reproduces earlier output exactly):</p>
 <ul>
-<li><strong>The priors start the network with 2,000 to 20,000 active users.</strong> On 31 December 2026 there were 55 accounts, test accounts included.</li>
-<li><strong>From 55 users the price effect dominates.</strong> The modelled price rises hundreds of times over in three years, and rising prices bring in users. The headline therefore turns the price effect off.</li>
+<li><strong>Apps that find new people</strong> (<code>app_seed</code>): LearnGains, xpi.win, Harold, FairClassifieds, the web wallet and browser mining. Each has a start month, a reach at months 3, 12 and 24, and a share who get a first XPI (FairClassifieds: a curve of new people a month). Of those, the path's own gifting rate (2 to 25%) stay.</li>
+<li><strong>Rapture</strong> (<code>app_reach</code>): its users write to people outside the network, so it grows with the network.</li>
+<li><strong>Apps that keep people</strong> (<code>app_keep</code>): PadmaSwap and Lotus Top Up find nobody new. They lower baseline churn a little.</li>
+<li><strong>Nobody twice.</strong> At any moment the app that brings most counts in full, and every other one loses the overlap: the share of its people who already came through another app (50% low, 30% base, 20% high). Without overlap the base case has 4% more users in month 36; with 60% it has 4% fewer.</li>
+<li><strong>The price effect is off.</strong> From a few dozen users the modelled price rises hundreds of times over, and rising prices bring in users, so the forecast would rest on the price.</li>
 </ul>
-<p>Median active users, modest outreach, 1 billion ceiling, 96 draws:</p>
+<p>Median of 384 draws, 1 billion ceiling, modest outreach. "Never" means not within 30 years in the median run.</p>
 <div class="table-wrap"><table><thead><tr>
-<th>Months from launch</th>
+<th></th>
 <th>No apps</th>
-<th>Apps, base</th>
+<th>Apps, low</th>
+<th><strong>Apps, base</strong></th>
 <th>Apps, high</th>
 </tr></thead><tbody>
 <tr>
+<td>Users, month 12</td>
+<td>1,283</td>
+<td>1,535</td>
+<td><strong>2,617</strong></td>
+<td>8,848</td>
+</tr>
+<tr>
+<td>Users, month 36</td>
+<td>4,193</td>
+<td>7,281</td>
+<td><strong>25,364</strong></td>
+<td>182,592</td>
+</tr>
+<tr>
+<td>Years to 50 thousand (share within 30 years)</td>
+<td>18.2 (60%)</td>
+<td>11.1 (70%)</td>
+<td><strong>4.4 (94%)</strong></td>
+<td>2.0 (100%)</td>
+</tr>
+<tr>
+<td>Years to 250 thousand</td>
+<td>never (48%)</td>
+<td>23.1 (54%)</td>
+<td><strong>10.8 (78%)</strong></td>
+<td>3.4 (100%)</td>
+</tr>
+<tr>
+<td>Years to 1 million</td>
+<td>never (42%)</td>
+<td>never (47%)</td>
+<td><strong>17.2 (64%)</strong></td>
+<td>5.4 (100%)</td>
+</tr>
+<tr>
+<td>Takes off within 60 years</td>
+<td>43%</td>
+<td>47%</td>
+<td><strong>58%</strong></td>
+<td>100%</td>
+</tr>
+</tbody></table></div>
+<p>What moves the base case (users in month 36):</p>
+<div class="table-wrap"><table><thead><tr>
+<th>Change</th>
+<th>Users</th>
+<th>Against the base case</th>
+</tr></thead><tbody>
+<tr>
+<td>Without LearnGains</td>
+<td>7,498</td>
+<td>-70%</td>
+</tr>
+<tr>
+<td>Without Rapture</td>
+<td>24,015</td>
+<td>-5%</td>
+</tr>
+<tr>
+<td>Without xpi.win (it brings nobody)</td>
+<td>24,361</td>
+<td>-4%</td>
+</tr>
+<tr>
+<td>xpi.win starts in month 6, 12 or 24 instead of 3</td>
+<td>25,198, 24,893, 24,482</td>
+<td>-1%, -2%, -3%</td>
+</tr>
+<tr>
+<td>xpi.win reaches its high case</td>
+<td>41,247</td>
+<td>+63%</td>
+</tr>
+<tr>
+<td>Without Harold, the wallet, FairClassifieds</td>
+<td>24,740, 25,052, 25,062</td>
+<td>-1% to -2%</td>
+</tr>
+<tr>
+<td>Without Lotus Top Up, PadmaSwap</td>
+<td>25,257, 25,284</td>
+<td>less than -1%</td>
+</tr>
+</tbody></table></div>
+<p>So the base case is, for now, a forecast about LearnGains reaching its business plan. Rapture matters later: without it the median run needs 21.8 years to reach 1 million users instead of 17.2. xpi.win had not properly launched on 1 January 2027, so nothing about its use so far went into its row.</p>
+<p><strong>Gifting.</strong> The same runs with everybody on Lotus giving a fixed number of people a year their first XPI. lotus.net/gameplan shows this table.</p>
+<div class="table-wrap"><table><thead><tr>
+<th>People a year, each</th>
+<th>Takes off within 60 years</th>
+<th>Median takeoff</th>
+</tr></thead><tbody>
+<tr>
+<td>0</td>
+<td>0%</td>
+<td>never</td>
+</tr>
+<tr>
+<td>4</td>
+<td>64%</td>
+<td>2069</td>
+</tr>
+<tr>
 <td>12</td>
-<td>1,259</td>
-<td>2,713</td>
-<td>7,757</td>
+<td>95%</td>
+<td>2041</td>
 </tr>
 <tr>
 <td>24</td>
-<td>2,568</td>
-<td>11,750</td>
-<td>46,695</td>
+<td>100%</td>
+<td>2035</td>
 </tr>
 <tr>
-<td>36</td>
-<td>4,275</td>
-<td>31,037</td>
-<td>165,718</td>
+<td>48</td>
+<td>100%</td>
+<td>2034</td>
 </tr>
 </tbody></table></div>
-<p>Nearly all of the gain is LearnGains. Replace the inputs when there is real sign-up and retention data. All cases are in <code>apps.json</code>; lotus.net/economic-rapture draws the table above.</p>
+<p>The pace is an assumption about everybody, not one person. The size of a gift is not in the model.</p>
+<p><strong>One model on the page.</strong> The interactive part of the page used to run a separate model that took off in every run. It now runs a port of this one (<code>web/lotus-net/app/sim/raptureForecast.ts</code>); a test holds its takeoff shares within 8 points of the table above, in all three outreach settings. All charts include the runs that never take off.</p>
 <h2 id="5-pre-rapture-window">5. Pre-rapture window</h2>
 <p>!<a href="../monetary-sim/fan-regimes.svg">Fan charts</a></p>
 <p>Ceiling 1 billion users, 96 paths a regime; 10th / 50th / 90th percentile over the paths that take off. "Ignition" is the first month from which users grow for two straight years (1.07 years is the earliest the test can read, meaning from launch). "Rapture" is the peak of <code>dN/dt</code>.</p>
@@ -1556,11 +1662,11 @@ T_(n+1) = isqrt(T_g^2 * W_n // A_n)</code></pre>
 <p>From the repository root, with numpy:</p>
 <pre><code class="language-bash">python3 docs/lotus/tools/lotus_monetary_sim.py --selfcheck   # integer rules, exact vs float, reference package
 python3 docs/lotus/tools/lotus_monetary_sim.py               # fan-regimes.svg, pre-rapture.json
-python3 docs/lotus/tools/lotus_monetary_apps.py              # apps.json (section 4e, under a minute)
+python3 docs/lotus/tools/lotus_monetary_apps.py              # apps.json (section 4e, about 5 CPU-minutes)
 python3 docs/lotus/tools/lotus_monetary_sweep.py 24          # sweep.json, heatmap.svg (about 90 s on 8 cores)
 python3 docs/lotus/tools/lotus_monetary_scale.py             # scale.json (about 90 s)</code></pre>
 <p>Outputs are in <a href="../monetary-sim/"><code>../monetary-sim/</code></a>. Every random draw comes from a fixed seed. These scripts replace the prototype <code>lotus_reflexive_sim.py</code> and <code>lotus_consensus_sweep.py</code>, which used one parameter set per regime, a smooth 8%/yr hardware trend, and no selling pressure, shutdown hysteresis or ensemble.</p>
-<p><code>python3 docs/lotus/tools/lotus_monetary_rapture.py</code> writes the tipping-point timing and the published paths under each case of section 4d (a few minutes on 8 cores); <code>lotus_monetary_rapture_infographic.py</code> then rebuilds the infographic pages, and <code>node scripts/economic-rapture-data.mjs</code> in <code>web/lotus-net</code> the site's data.</p>
+<p><code>python3 docs/lotus/tools/lotus_monetary_rapture.py</code> writes the tipping-point timing and the published paths under each case of section 4d (a few minutes on 8 cores); <code>lotus_monetary_rapture_infographic.py</code> then rebuilds the infographic pages. The site's data comes from <code>lotus_monetary_apps.py</code>: run <code>node scripts/economic-rapture-data.mjs</code> in <code>web/lotus-net</code> after it.</p>
 <p>The revision adds two runs: <code>python3 docs/lotus/tools/lotus_monetary_sweep.py 24 --fine</code> (writes <code>sweep-fine.json</code> and <code>heatmap-fine.svg</code>, about two minutes) and <code>python3 docs/lotus/tools/lotus_monetary_scale.py 22 1000000 700</code> (stress of one constant set: <code>k_boot</code>, <code>B_0</code> and <code>T_g</code> in XPI).</p>
 <h2 id="references">References</h2>
 <ol>

@@ -12,7 +12,7 @@ import {
 } from "../sim/creditMoneyAbm";
 import { runDemandSurgeCoffeeSim } from "../sim/demandSurgeSim";
 import { USD_PER_AVU } from "../sim/avuMiningEquilibrium";
-import economicRapturePresets from "../data/economic-rapture-presets.json";
+import economicRapture from "../data/economic-rapture.json";
 
 const lp = useLocalizedHref();
 const { t } = useI18n({ useScope: "global" });
@@ -454,7 +454,7 @@ const slide4Chart = computed(() => {
   };
 });
 
-// Slide 5 interactive state: exact /economic-rapture/ global S-curve + log AVU price overlay (2027..2087, 60fps)
+// Slide 5 interactive state: the /economic-rapture/ forecast, users + log AVU price overlay (2027..2087, 60fps)
 type Slide5Scenario = "early" | "typical" | "late";
 const slide5Scenario = ref<Slide5Scenario>("typical");
 const slide5Year = ref<number>(2027);
@@ -533,22 +533,27 @@ function formatAvuShort(avu: number): string {
   return "<0.001 AVU";
 }
 
-const slide5Curves = economicRapturePresets.modest.curves;
+// The page's own curves, from the accounts that exist today in January 2027
+const slide5Curves = economicRapture.curves;
+const SLIDE5_MAX_USERS = 1e9;
+const slide5Takeoff = (name: Slide5Scenario) => {
+  const tip = slide5Curves[name].tip;
+  return tip === null ? t("raptureInfographic.adoption.never", { year: 2087 }) : String(Math.floor(tip));
+};
 
 const slide5Chart = computed(() => {
   const c = slide5Curves[slide5Scenario.value];
-  const tArr = c.t;
-  const usersArr = c.users.median;
-  const avuArr = c.price.map((usd: number) => Math.max(1e-5, usd / USD_PER_AVU));
+  const tArr = [2027, ...c.t];
+  const usersArr = [economicRapture.startUsers, ...c.users.median];
+  const avuArr = [c.price[0]!, ...c.price].map((usd: number) => usd / USD_PER_AVU);
   const log10AvuArr = avuArr.map((v: number) => Math.log10(v));
-  const n = tArr.length - 1; // 120 (0.5 yr steps from 2027 to 2087)
 
   const xAtYr = (yr: number) => 46 + ((yr - 2027) / 60) * 474;
-  const yUsers = (u: number) => 148 - (Math.max(0, Math.min(7e9, u)) / 7e9) * 122;
-  // Log10 scale from 1e-5 (-5) to 10 (+1) -> span of 6 decades
+  const yUsers = (u: number) => 148 - (Math.max(0, Math.min(SLIDE5_MAX_USERS, u)) / SLIDE5_MAX_USERS) * 122;
+  // Log10 scale from 1e-8 to 1 AVU
   const yAvu = (avu: number) => {
-    const logv = Math.max(-5, Math.min(1, Math.log10(Math.max(1e-5, avu))));
-    return 148 - ((logv + 5) / 6) * 122;
+    const logv = Math.max(-8, Math.min(0, Math.log10(avu)));
+    return 148 - ((logv + 8) / 8) * 122;
   };
 
   const fullAcceptPath = usersArr
@@ -559,8 +564,9 @@ const slide5Chart = computed(() => {
     .join(" ");
 
   const yr = Math.max(2027, Math.min(2087, slide5Year.value));
-  const pos = ((yr - 2027) / 60) * n;
-  const lo = Math.floor(pos);
+  const next = tArr.findIndex((x: number) => x > yr);
+  const lo = next < 0 ? tArr.length - 1 : next - 1;
+  const pos = next < 0 ? lo : lo + (yr - tArr[lo]!) / (tArr[next]! - tArr[lo]!);
   const curUsers = interpSeries(usersArr, pos);
   const curAvu = Math.pow(10, interpSeries(log10AvuArr, pos));
   const xEnd = xAtYr(yr);
@@ -583,11 +589,11 @@ const slide5Chart = computed(() => {
   const pricePath = pSegs.join(" ");
 
   const tipYr = c.tip;
-  const tipX = xAtYr(tipYr);
+  const tipX = tipYr === null ? null : xAtYr(tipYr);
 
   return {
     yr: Math.round(yr),
-    tipYear: Math.round(tipYr),
+    tipYear: slide5Takeoff(slide5Scenario.value),
     tipX,
     fullAcceptPath,
     fullPricePath,
@@ -599,7 +605,6 @@ const slide5Chart = computed(() => {
     priceYEnd,
     curUsersLabel: formatUsersShort(curUsers),
     curAvuLabel: formatAvuShort(curAvu),
-    yOneAvu: yAvu(1),
   };
 });
 
@@ -1205,7 +1210,7 @@ watch(currentSlide, (idx) => {
 
           <!-- Top dual-axis keys on either side -->
           <text x="46" y="14" text-anchor="start" class="tour-svg-key tour-svg-key--adopt">
-            ● Adoption ({{ slide5Chart.curUsersLabel }})
+            ● {{ t("tourPage.s5.xpiAcceptLabel") }} ({{ slide5Chart.curUsersLabel }})
           </text>
           <text x="520" y="14" text-anchor="end" class="tour-svg-key tour-svg-key--price">
             ■ 1 XPI ({{ slide5Chart.curAvuLabel }})
@@ -1213,31 +1218,30 @@ watch(currentSlide, (idx) => {
 
           <!-- Horizontal grid lines + 1 AVU equilibrium guide -->
           <line x1="46" y1="26" x2="520" y2="26" stroke="#ece6f1" stroke-width="1" />
-          <line x1="46" :y1="slide5Chart.yOneAvu" x2="520" :y2="slide5Chart.yOneAvu" stroke="#d8b5e3" stroke-width="1" stroke-dasharray="4 4" />
           <line x1="46" y1="87" x2="520" y2="87" stroke="#ece6f1" stroke-width="1" />
           <line x1="46" y1="148" x2="520" y2="148" stroke="#d9cfe0" stroke-width="1" />
 
           <!-- Vertical tipping-point marker -->
           <line
+            v-if="slide5Chart.tipX !== null"
             :x1="slide5Chart.tipX"
             y1="26"
-            :x2="slide5Chart.tipX"
+            :x2="slide5Chart.tipX ?? undefined"
             y2="148"
             stroke="#b5a3c4"
             stroke-width="1"
             stroke-dasharray="3 3"
           />
 
-          <!-- Left Y-axis: Global Adoption (0..7B) -->
-          <text x="40" y="30" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">7B</text>
-          <text x="40" y="91" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">3.5B</text>
+          <!-- Left Y-axis: Global Adoption (0..1B) -->
+          <text x="40" y="30" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">1B</text>
+          <text x="40" y="91" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">500M</text>
           <text x="40" y="151" text-anchor="end" class="tour-svg-tick tour-svg-tick--adopt">0</text>
 
-          <!-- Right Y-axis: 1 XPI in AVU (log scale 10^-5..10 AVU) -->
-          <text x="526" y="30" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">10 AVU</text>
-          <text x="526" :y="slide5Chart.yOneAvu + 4" text-anchor="start" class="tour-svg-tick tour-svg-tick--price tour-svg-tick--bold">1 AVU</text>
-          <text x="526" y="91" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">0.01</text>
-          <text x="526" y="151" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">10⁻⁵</text>
+          <!-- Right Y-axis: 1 XPI in AVU (log scale 10^-8..1 AVU) -->
+          <text x="526" y="30" text-anchor="start" class="tour-svg-tick tour-svg-tick--price tour-svg-tick--bold">1 AVU</text>
+          <text x="526" y="91" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">10⁻⁴</text>
+          <text x="526" y="151" text-anchor="start" class="tour-svg-tick tour-svg-tick--price">10⁻⁸</text>
 
           <!-- X-axis: 2027..2087 -->
           <text x="46" y="166" text-anchor="start" class="tour-svg-tick">2027</text>
@@ -1310,7 +1314,7 @@ watch(currentSlide, (idx) => {
             :class="{ 'tour-seg-btn--active': slide5Scenario === 'early' }"
             @click="slide5Scenario = 'early'"
           >
-            Early ({{ Math.round(slide5Curves.early.tip) }})
+            {{ t("raptureInfographic.adoption.early", { year: slide5Takeoff("early") }) }}
           </button>
           <button
             type="button"
@@ -1318,7 +1322,7 @@ watch(currentSlide, (idx) => {
             :class="{ 'tour-seg-btn--active': slide5Scenario === 'typical' }"
             @click="slide5Scenario = 'typical'"
           >
-            Typical ({{ Math.round(slide5Curves.typical.tip) }})
+            {{ t("raptureInfographic.adoption.typical", { year: slide5Takeoff("typical") }) }}
           </button>
           <button
             type="button"
@@ -1326,7 +1330,7 @@ watch(currentSlide, (idx) => {
             :class="{ 'tour-seg-btn--active': slide5Scenario === 'late' }"
             @click="slide5Scenario = 'late'"
           >
-            Late ({{ Math.round(slide5Curves.late.tip) }})
+            {{ t("raptureInfographic.adoption.late", { year: slide5Takeoff("late") }) }}
           </button>
         </div>
 
@@ -1344,10 +1348,10 @@ watch(currentSlide, (idx) => {
           <div class="tour-metric">
             <span class="tour-metric-label">{{ t("tourPage.s5.argLabel") }}</span>
             <strong class="tour-metric-val">{{ slide5Chart.tipYear }}</strong>
-            <span class="tour-metric-sub">{{ t("tourPage.s5.argSub") }}</span>
+            <span class="tour-metric-sub">{{ t("tourPage.s5.argSub", { n: economicRapture.takeoffPct }) }}</span>
           </div>
         </div>
-        <p class="tour-citation">{{ t("tourPage.s5.citation") }}</p>
+        <p class="tour-citation">{{ t("tourPage.s5.citation", { runs: economicRapture.runs, start: economicRapture.startUsers }) }}</p>
       </div>
 
       <div class="tour-precedent-box">

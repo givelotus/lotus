@@ -108,8 +108,9 @@ async function toggleFullscreen() {
         </button>
       </div>
     </div>
-    <EconomicRaptureInfographic />
-    <RaptureFirstYears />
+    <EconomicRaptureInfographic>
+      <RaptureForecast />
+    </EconomicRaptureInfographic>
 
     <section id="interactive-simulations" class="rapture-labs" aria-labelledby="rapture-labs-heading">
       <div class="rapture-labs-head">
