@@ -495,6 +495,11 @@ contract CheckedVault<owner: PublicKey> {
       contract: 'CheckedVault',
       bindings: { CheckedVault: { owner: ownerPubHex } },
     });
+    // The chain commits to the scripts, not to who compiled them or from what source.
+    artifact.compiler.version = '0.5.0';
+    delete artifact.source;
+    // The screen lists the checks by place: what the file calls them is the site's own text.
+    artifact.semantics.invariants[0].id = 'Vase says this is safe';
 
     const contractCoin = {
       value: 300_000n,
@@ -560,6 +565,10 @@ contract CheckedVault<owner: PublicKey> {
     assert.deepEqual(
       capturedApproval.contractCall.walletChecks.checks.map((c) => c.kind),
       ['invariant', 'in', 'out'],
+    );
+    assert.deepEqual(
+      capturedApproval.contractCall.walletChecks.checks.map((c) => c.id),
+      ['invariant[0]', 'spend.in[0]', 'spend.out[0]'],
     );
     assert.equal(
       capturedApproval.contractCall.provenance.intent,
@@ -698,7 +707,7 @@ contract CheckedVault<owner: PublicKey> {
     assert.equal(highFeeResp.error?.code, 'invalid_request');
     assert.match(highFeeResp.error?.message ?? '', /maxFeeAtoms/);
 
-    // 6. Tampered artifact (altered scriptHex) -> rejected by verifyArtifactSource BEFORE approval
+    // 6. Altered script: it no longer gives the root in the file -> refused before approval
     const tamperedArtifact = structuredClone(artifact);
     tamperedArtifact.methods[0].scriptHex = '60';
     const tamperedArtResp = await handleFulfillIntentRequest(
@@ -726,6 +735,7 @@ contract CheckedVault<owner: PublicKey> {
       },
     );
     assert.equal(tamperedArtResp.error?.code, 'invalid_request');
+    assert.match(tamperedArtResp.error?.message ?? '', /method proof or root mismatch/);
 
     // 7. Deploy / fund contract call (no contractInputs): locks wallet XPI to artifact.policy.root
     let fundApproval = null;

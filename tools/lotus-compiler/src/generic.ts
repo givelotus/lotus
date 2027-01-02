@@ -4291,17 +4291,24 @@ function verifyBuildGraph(artifact: ContractArtifact, contracts: Contract[], com
 
 /**
  * Recompile an artifact from its embedded source or linked program. The resulting scripts
- * must match the artifact's ABI, bindings and commitments.
+ * must match the artifact's ABI, bindings and commitments. Another compiler version may have
+ * built the artifact: everything but the version is compared.
  */
 export function verifyArtifactSource(artifact: ContractArtifact): void {
+  const version = artifact.compiler?.version;
+  try { compareWithSource(artifact); } catch (error) {
+    if (version === COMPILER_VERSION) throw error;
+    throw new Error(`${(error as Error).message} (built by compiler ${version ?? '?'}, checked with ${COMPILER_VERSION})`, { cause: error });
+  }
+}
+function compareWithSource(artifact: ContractArtifact): void {
   const s = artifact.source;
   const text = s && 'text' in s && typeof s.text === 'string' && typeof s.file === 'string';
   const linked = s && 'program' in s && s.program && Array.isArray(s.program.helpers) && Array.isArray(s.program.contracts);
   if (!s || (!text && !linked) || !s.bindings || typeof s.bindings !== 'object')
-    throw new Error('artifact has no source; recompile it with this compiler');
+    throw new Error('artifact has no source');
   const c = artifact.compiler;
-  if (!c || c.name !== COMPILER_NAME || c.version !== COMPILER_VERSION)
-    throw new Error(`artifact compiler ${c?.name ?? '?'} ${c?.version ?? '?'} is not this compiler (${COMPILER_NAME} ${COMPILER_VERSION})`);
+  if (c?.name !== COMPILER_NAME) throw new Error(`artifact compiler ${c?.name ?? '?'} is not ${COMPILER_NAME}`);
   const includeTemplateSlots = artifact.methods.some(m => m.templateSlots !== undefined);
   if (linked && includeTemplateSlots) throw new Error('linked templates are not supported');
   if (!linked && (artifact.build || artifact.links?.length)) {
@@ -4342,6 +4349,7 @@ export function verifyArtifactSource(artifact: ContractArtifact): void {
     }
     fresh = { ...fresh, ...(artifact.links ? { links: artifact.links } : {}), ...(artifact.build ? { build: artifact.build } : {}) };
   }
+  fresh = { ...fresh, compiler: { ...fresh.compiler!, version: c.version } };
   const keys = new Set([...Object.keys(fresh), ...Object.keys(artifact)]);
   for (const key of keys) {
     if (JSON.stringify((fresh as Record<string, unknown>)[key]) !== JSON.stringify((artifact as Record<string, unknown>)[key]))

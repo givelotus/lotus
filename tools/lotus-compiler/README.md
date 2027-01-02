@@ -17,7 +17,7 @@ Every commitment the compiler and its runtimes produce uses the node's tags,
 `Lotus/<name>` (branch leaves and roots, transaction ids, signing messages,
 package digests). Artifacts record this as `"commitmentProfile": "reset"`;
 compile options, call contexts and artifacts may omit the field or give that
-value, and any other value is rejected. Verification recompiles each bound
+value, and any other value is rejected. `verifyArtifactSource` recompiles each bound
 package instance and checks its constructor bindings, root, and linked roots.
 On-device instantiation of linked package templates is not supported.
 
@@ -163,7 +163,9 @@ Boolean `&&` and `||` short-circuit through P03 conditionals. This lets `input.i
 
 ### Artifact provenance and authentication
 
-Every schema 2 artifact records `compiler` (package name, version, edition and optimizer version) and `source`: the source text, file name and constructor values for a single-file build, or for a package build the linked program after import resolution together with the constructor values of every tree. The runtimes do not trust the rest of the artifact. Before planning a call, the TypeScript call runtime and transaction planner recompile `source` with the same compiler and options and reject the artifact unless every top-level field matches (`artifact does not match its source: <field>`). That covers the scripts, the argument order of every method, the displayed constructor bindings, the static resources and the policy root. An artifact without `source`, or from another compiler name or version, is rejected; recompile it. Package artifacts are recompiled from the embedded linked program, so a runtime check does not reread the package files or the lock. Each entry in `links` must name a root and method leaves that the embedded program computes; its `packageDigest` and the `build` graph are build metadata and are not recomputed. The Python runtime cannot recompile and checks only the artifact's structure and its proofs.
+Every schema 2 artifact records `compiler` (package name, version, edition and optimizer version) and `source`: the source text, file name and constructor values for a single-file build, or for a package build the linked program after import resolution together with the constructor values of every tree. The chain commits to the scripts only. Before planning a call, the runtimes check the artifact's structure and recompute every method's leaf, proof and the policy root from `scriptHex`; a changed script gives another root, which the coin does not have. They do not need `source` and take files from any compiler version. Names, displayed bindings, notices and wallet checks are the word of whoever supplies the file, and so is its source.
+
+`verifyArtifactSource(artifact)` is for developers and CI. It recompiles `source` with the same options and rejects the artifact unless every top-level field matches (`artifact does not match its source: <field>`): the scripts, the argument order of every method, the constructor bindings, the static resources and the policy root. Only the compiler version may differ; if something else differs too, the error names both versions. Package artifacts are recompiled from the embedded linked program, so the check does not reread the package files or the lock. Each entry in `links` must name a root and method leaves that the embedded program computes; its `packageDigest` and the `build` graph are build metadata and are not recomputed.
 
 ### Time locks: `check_lock` and `check_sequence`
 

@@ -89,6 +89,17 @@ test('profiles 4 to 6: key sizes are script errors, other signature sizes are fa
   assert.equal(err(() => plain(new Uint8Array(0), msg, new Uint8Array(32), 10))?.message, 'CHECKDATASIG algorithm');
 });
 
+test('a verifier passed to one run is used for that run only', () => {
+  setMlDsaVerifier(undefined);
+  const args = [new Uint8Array(2420), new Uint8Array(32), new Uint8Array(1312), vmNumber(4n)];
+  const run = (options) => evaluateScript(unhex('bd'), args, options);
+  const seen = [];
+  assert.ok(run({ mlDsaVerifier: (name) => { seen.push(name); return true; } }));
+  assert.deepEqual(seen, ['ML-DSA-44']);
+  assert.throws(() => run({ mlDsaVerifier: () => false }), VMError);
+  assert.throws(() => run(), UnsupportedFeature);
+});
+
 test('prices: 730, 1,150 and 2,000 in both forms; a nonconstant selector pays Ed25519', () => {
   // The same script under selector 4, 5 or 6 and under selector 0 (BIP340,
   // 320 in both forms) differs by the price alone.

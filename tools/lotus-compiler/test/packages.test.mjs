@@ -6,8 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { schnorr } from '@noble/curves/secp256k1';
-import { compileContract } from '../dist/generic.js';
-import { assertContractArtifact } from '../dist/call-runtime.js';
+import { compileContract, verifyArtifactSource } from '../dist/generic.js';
 import { hex, unhex } from '../dist/compiler.js';
 import { COMPILER_VERSION, compilePackage, generateLock, updateLock } from '../dist/packages.js';
 import { finalizeTransactionCall, prepareTransactionCall } from '../dist/transaction-runtime.js';
@@ -191,13 +190,13 @@ test('one compiler builds and spends local path packages with the node commitmen
       buildDigest: artifact.build.digest,
       methods: artifact.methods.map(({ name, leaf, proof }) => ({ name, leaf, proof })),
     }, expected.reset);
-    assertContractArtifact(JSON.parse(JSON.stringify(artifact)));
+    verifyArtifactSource(JSON.parse(JSON.stringify(artifact)));
     assert.deepEqual(spendPackage(artifact), expected.resetWire);
     assert.deepEqual(spendPackage(artifact, 'reset'), expected.resetWire);
     assert.throws(() => spendPackage(artifact, 'commissioned'), /unsupported commitment profile/);
     const badGraph = structuredClone(artifact);
     badGraph.build.modules[0].sourceDigest = '11'.repeat(32);
-    assert.throws(() => assertContractArtifact(badGraph), /build graph digest/);
+    assert.throws(() => verifyArtifactSource(badGraph), /build graph digest/);
     await assert.rejects(compilePackage(dir, { ...options, commitmentProfile: 'commissioned' }), /unsupported commitment profile/);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
@@ -218,15 +217,15 @@ test('linked artifacts verify the package identity and imported contract roots',
       },
     });
     assert.ok(artifact.links.length > 0);
-    assertContractArtifact(artifact);
+    verifyArtifactSource(artifact);
     const badPackage = structuredClone(artifact);
     badPackage.links[0].packageDigest = '12'.repeat(32);
-    assert.throws(() => assertContractArtifact(badPackage), /links and package identities/);
+    assert.throws(() => verifyArtifactSource(badPackage), /links and package identities/);
     const badRoot = structuredClone(artifact);
     badRoot.links[0].root = '34'.repeat(32);
-    assert.throws(() => assertContractArtifact(badRoot), /links/);
+    assert.throws(() => verifyArtifactSource(badRoot), /links/);
     const { links: _links, ...missingLinks } = artifact;
-    assert.throws(() => assertContractArtifact(missingLinks), /links/);
+    assert.throws(() => verifyArtifactSource(missingLinks), /links/);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 

@@ -135,7 +135,7 @@ contract C<k: Int> {
   assert.equal(code(() => compileContract('function view(view: Int): Int { return view; }\ncontract C { function spend(view: Int) { require(view(view) > 0); } }', { contract: 'C', bindings: { C: {} } })), 'compiled');
 });
 
-test('runView evaluates the published script and rejects an artifact whose view was altered', () => {
+test('runView evaluates the published script; verifyArtifactSource finds an altered view', () => {
   const a = vesting();
   assert.equal(runView(a, 'fully_vested_at', {}), 1107n);
   assert.equal(runView(a, 'claim_open', { value: 1000000n, height: 50n }), false);
@@ -146,7 +146,6 @@ test('runView evaluates the published script and rejects an artifact whose view 
   const tampered = structuredClone(a);
   const quote = tampered.views.find(v => v.name === 'fully_vested_at');
   quote.scriptHex = Buffer.from(encodeCallValue('Int', 1n)).toString('hex').replace(/^/, '10');
-  assert.throws(() => runView(tampered, 'fully_vested_at', {}), /does not match its source: views/);
   assert.throws(() => verifyArtifactSource(tampered), /views/);
   // A script failure is an error, not a value.
   const s = sale();
