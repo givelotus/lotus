@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Lotus (XPI) Wallets",
-    "metaDescription": "Open Vase Web in a browser to send and receive Lotus (XPI), or track Vase Mobile and Rapture as development moves forward.",
+    "metaDescription": "Open Vase Web in a browser to send and receive Lotus (XPI), get Vase for your phone and computer, or try the wallet in Rapture.",
     "status": "Self-custodial · open-source wallets",
     "heading": "Lotus wallets",
     "lead": "Your keys stay with you. Before you hit Send, the wallet checks the spending rules alongside exact outputs and fee caps so you actually know what you're signing.",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Open Vase Web local preview",
       "ctaLearnMore": "Learn how Vase works →"
     },
-    "otherLabel": "Additional wallets in development",
+    "otherLabel": "Other wallets",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "Vase on your phone",
@@ -3445,7 +3445,7 @@
       "lead": "Joining costs $0, with zero pre-mine and open participation from block one. Mine your first XPI on your own computer, or pick how you want to jump in:",
       "citizensTitle": "Join Citizens",
       "vaseTitle": "Get Vase Wallet",
-      "vaseSub": "Browser wallet (desktop & mobile PWA; native apps in dev)",
+      "vaseSub": "Browser wallet (desktop & mobile PWA), plus apps for Android, Mac, Windows and Linux",
       "gameplanTitle": "Read the Full Gameplan",
       "gameplanSub": "Step-by-step local & global roadmap",
       "devsTitle": "Audit the Open Code",
@@ -3563,7 +3563,7 @@
         "title": "Getting started with Vase (Web PWA & Mobile)",
         "body": "Vase is a self-custodial Lotus (XPI) wallet built for everyday spending across web, extensions, and mobile.",
         "webStep": "Web & Extension: visit wallet.lotus.net to create or restore a wallet. Install Vase as a standalone PWA or add the Chrome, Firefox, or Safari extension.",
-        "mobileStep": "Mobile (iOS & Android): open the app to land straight on the QR scanner. Swipe left for Contacts, or swipe right for Receive.",
+        "mobileStep": "Android app: open the app to land straight on the QR scanner. Swipe left for Contacts, or swipe right for Receive.",
         "securityStep": "Passkey unlock. Register Touch ID, Face ID, or a hardware security key next to your local wallet password."
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "One wallet, wherever you use it. Every file comes with a checksum on the downloads page.",
       "androidBody": "Download the app file and open it. Android asks you to allow the install, because the app is not in Google Play yet.",
       "iphoneHeading": "iPhone and iPad",
-      "iphoneBody": "The app is not in the App Store yet. Open wallet.lotus.net in Safari, tap Share, then {add}. Vase gets its own icon and opens like an app.",
+      "iphoneBody": "The app is not in the App Store yet. Open wallet.lotus.net in Safari, tap Share, then {add}. Vase gets its own icon and opens like an app. Create your wallet there. One made in Safari may not show up, so restore it with your Recovery Code.",
       "computerHeading": "Mac, Windows and Linux",
       "computerBody": "The desktop wallet, as an installer for your system.",
       "extensionHeading": "Browser extension",
-      "extensionBody": "Add Vase to Chrome from the Chrome Web Store. For Firefox and Safari, install it by hand from the downloads page until their stores list it.",
-      "extensionCta": "Firefox and Safari files"
+      "extensionBody": "Add Vase to Chrome from the Chrome Web Store. Firefox and Safari follow once their stores carry it. Until then, use Vase Web there."
     }
   },
   "privacyPage": {

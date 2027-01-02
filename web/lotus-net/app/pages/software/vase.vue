@@ -96,7 +96,7 @@ useHead({
           <h3>Android</h3>
           <p>{{ t("vasePage.get.androidBody") }}</p>
           <p class="get-actions">
-            <a class="btn-secondary" :href="androidFile?.url ?? downloadsUrl">{{ t("downloads.ctaPlatform", { platform: "Android" }) }}</a>
+            <a class="btn-secondary" :href="androidFile?.url ?? downloadsUrl">{{ androidFile ? t("downloads.ctaPlatform", { platform: "Android" }) : t("vasePage.ctaGet") }}</a>
           </p>
         </article>
         <article class="get-card">
@@ -110,7 +110,7 @@ useHead({
           <h3>{{ t("vasePage.get.computerHeading") }}</h3>
           <p>{{ t("vasePage.get.computerBody") }}</p>
           <p class="get-actions">
-            <a v-for="file in desktopFiles" :key="file.name" class="btn-secondary" :href="file.url">{{ platformLabel(file.platform) }}</a>
+            <a v-for="file in desktopFiles" :key="file.name" class="btn-secondary" :href="file.url" :aria-label="t('downloads.ctaPlatform', { platform: platformLabel(file.platform) })">{{ platformLabel(file.platform) }}</a>
             <NuxtLink v-if="!desktopFiles.length" class="btn-secondary" :to="downloadsUrl">{{ t("vasePage.ctaGet") }}</NuxtLink>
           </p>
         </article>
@@ -119,7 +119,6 @@ useHead({
           <p>{{ t("vasePage.get.extensionBody") }}</p>
           <p class="get-actions">
             <a class="btn-secondary" :href="chromeStoreUrl" target="_blank" rel="noopener noreferrer">Chrome Web Store ↗</a>
-            <NuxtLink :to="downloadsUrl">{{ t("vasePage.get.extensionCta") }}</NuxtLink>
           </p>
         </article>
       </div>

@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Billeteras de Lotus (XPI)",
-    "metaDescription": "Abre Vase Web en tu navegador para enviar y recibir Lotus (XPI), o sigue el avance de Vase Mobile y Rapture.",
+    "metaDescription": "Abre Vase Web en tu navegador para enviar y recibir Lotus (XPI), consigue Vase para tu teléfono y ordenador o prueba la cartera de Rapture.",
     "status": "Autocustodia · billeteras de código abierto",
     "heading": "Billeteras de Lotus",
     "lead": "Tus claves se quedan contigo. Antes de pulsar Enviar, la cartera comprueba las reglas de gasto junto con las salidas exactas y el límite de comisión para que sepas de verdad qué estás firmando.",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Abrir vista previa local de Vase Web",
       "ctaLearnMore": "Cómo funciona Vase →"
     },
-    "otherLabel": "Otras billeteras en desarrollo",
+    "otherLabel": "Otras billeteras",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "Vase en tu teléfono",
@@ -3445,7 +3445,7 @@
       "lead": "Unirse cuesta $0, con cero preminado y participación abierta desde el primer bloque. Mina tus primeros XPI en tu propia computadora o elige cómo quieres empezar:",
       "citizensTitle": "Únete a Citizens",
       "vaseTitle": "Obtén Vase Wallet",
-      "vaseSub": "Cartera web (PWA de escritorio y móvil; apps nativas en desarrollo)",
+      "vaseSub": "Cartera web (PWA de escritorio y móvil) y apps para Android, Mac, Windows y Linux",
       "gameplanTitle": "Lee la Hoja de ruta completa",
       "gameplanSub": "Plan paso a paso local y global",
       "devsTitle": "Audita el código abierto",
@@ -3563,7 +3563,7 @@
         "title": "Primeros pasos con Vase (Web PWA y móvil)",
         "body": "Vase es una cartera de Lotus (XPI) de autocustodia diseñada para el gasto diario en web, extensiones y móvil.",
         "webStep": "Web y extensión: entra en wallet.lotus.net para crear o restaurar una cartera. Instala Vase como PWA independiente o añade la extensión de Chrome, Firefox o Safari.",
-        "mobileStep": "Móvil (iOS y Android): abre la app para ir directo al escáner QR. Desliza a la izquierda para Contactos o a la derecha para Recibir.",
+        "mobileStep": "App para Android: abre la app para ir directo al escáner QR. Desliza a la izquierda para Contactos o a la derecha para Recibir.",
         "securityStep": "Desbloqueo con passkey. Registra Touch ID, Face ID o una llave de seguridad física junto a la contraseña local de tu cartera."
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "Una sola cartera, dondequiera que la uses. Cada archivo tiene su suma de verificación en la página de descargas.",
       "androidBody": "Descarga el archivo de la app y ábrelo. Android te pedirá permiso para instalarla, porque aún no está en Google Play.",
       "iphoneHeading": "iPhone y iPad",
-      "iphoneBody": "La app aún no está en la App Store. Abre wallet.lotus.net en Safari, toca Compartir y luego {add}. Vase tendrá su propio icono y se abrirá como una app.",
+      "iphoneBody": "La app aún no está en la App Store. Abre wallet.lotus.net en Safari, toca Compartir y luego {add}. Vase tendrá su propio icono y se abrirá como una app. Crea tu cartera ahí. Una creada en Safari puede no aparecer, así que restáurala con tu Código de Recuperación.",
       "computerHeading": "Mac, Windows y Linux",
       "computerBody": "La cartera de escritorio, con instalador para tu sistema.",
       "extensionHeading": "Extensión del navegador",
-      "extensionBody": "Añade Vase a Chrome desde la Chrome Web Store. En Firefox y Safari, instálala a mano desde la página de descargas hasta que sus tiendas la publiquen.",
-      "extensionCta": "Archivos para Firefox y Safari"
+      "extensionBody": "Añade Vase a Chrome desde la Chrome Web Store. Firefox y Safari llegarán cuando estén en sus tiendas. Hasta entonces, usa Vase Web."
     }
   },
   "privacyPage": {

@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Mga Wallet ng Lotus (XPI)",
-    "metaDescription": "Buksan ang Vase Web sa browser para magpadala at tumanggap ng Lotus (XPI), o subaybayan ang pag-usad ng Vase Mobile at Rapture.",
+    "metaDescription": "Buksan ang Vase Web sa browser para magpadala at tumanggap ng Lotus (XPI), kunin ang Vase para sa telepono at computer mo, o subukan ang wallet sa Rapture.",
     "status": "Sariling kustodiya · open-source na mga wallet",
     "heading": "Mga wallet ng Lotus",
     "lead": "Nananatili sa iyo ang mga susi mo. Bago ka pumindot ng Ipadala, sinusuri ng wallet ang mga panuntunan sa paggastos kasama ang eksaktong outputs at limitasyon sa bayarin para alam mo talaga ang pinipirmahan mo.",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Buksan ang Vase Web local preview",
       "ctaLearnMore": "Alamin kung paano gumagana ang Vase →"
     },
-    "otherLabel": "Iba pang wallet na ginagawa pa",
+    "otherLabel": "Iba pang wallet",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "Vase sa telepono mo",
@@ -3445,7 +3445,7 @@
       "lead": "Ang pagsali ay $0 ang gastos, walang pre-mine at bukas ang pakikilahok mula pa sa unang block. Minahin ang unang XPI mo sa sarili mong computer, o pumili kung paano mo gustong magsimula:",
       "citizensTitle": "Sumali sa Citizens",
       "vaseTitle": "Kunin ang Vase Wallet",
-      "vaseSub": "Browser wallet (desktop at mobile PWA; ginagawa pa ang mga native app)",
+      "vaseSub": "Browser wallet (desktop at mobile PWA), may mga app din para sa Android, Mac, Windows at Linux",
       "gameplanTitle": "Basahin ang Buong Plano",
       "gameplanSub": "Hakbang-hakbang na lokal & pandaigdigang gabay",
       "devsTitle": "Suriin ang Bukas na Code",
@@ -3563,7 +3563,7 @@
         "title": "Pagsisimula sa Vase (Web PWA at Mobile)",
         "body": "Ang Vase ay isang self-custodial na Lotus (XPI) wallet na ginawa para sa pang-araw-araw na paggastos sa web, mga extension, at mobile.",
         "webStep": "Web at Extension: pumunta sa wallet.lotus.net para gumawa o mag-restore ng wallet. I-install ang Vase bilang standalone PWA o idagdag ang extension sa Chrome, Firefox, o Safari.",
-        "mobileStep": "Mobile (iOS at Android): buksan ang app para dumiretso agad sa QR scanner. Mag-swipe pakaliwa para sa Mga Kontak, o pakanan para sa Tumanggap.",
+        "mobileStep": "Android app: buksan ang app para dumiretso agad sa QR scanner. Mag-swipe pakaliwa para sa Mga Kontak, o pakanan para sa Tumanggap.",
         "securityStep": "Pag-unlock gamit ang Passkey. Irehistro ang Touch ID, Face ID, o hardware security key kasabay ng lokal mong password ng wallet."
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "Isang wallet, saan mo man gamitin. May checksum ang bawat file sa pahina ng downloads.",
       "androidBody": "I-download ang file ng app at buksan ito. Hihingi ang Android ng pahintulot sa pag-install dahil wala pa ang app sa Google Play.",
       "iphoneHeading": "iPhone at iPad",
-      "iphoneBody": "Wala pa ang app sa App Store. Buksan ang wallet.lotus.net sa Safari, i-tap ang Share, tapos ang {add}. Magkakaroon ng sariling icon ang Vase at bubukas na parang app.",
+      "iphoneBody": "Wala pa ang app sa App Store. Buksan ang wallet.lotus.net sa Safari, i-tap ang Share, tapos ang {add}. Magkakaroon ng sariling icon ang Vase at bubukas na parang app. Doon gumawa ng wallet mo. Maaaring hindi lumabas ang ginawa sa Safari, kaya i-restore ito gamit ang Recovery Code mo.",
       "computerHeading": "Mac, Windows at Linux",
       "computerBody": "Ang desktop wallet, may installer para sa system mo.",
       "extensionHeading": "Extension sa browser",
-      "extensionBody": "Idagdag ang Vase sa Chrome mula sa Chrome Web Store. Para sa Firefox at Safari, mano-mano itong i-install mula sa pahina ng downloads hangga't wala pa ito sa mga store nila.",
-      "extensionCta": "Mga file para sa Firefox at Safari"
+      "extensionBody": "Idagdag ang Vase sa Chrome mula sa Chrome Web Store. Susunod ang Firefox at Safari kapag nasa mga store na nila ito. Hanggang doon, gamitin ang Vase Web."
     }
   },
   "privacyPage": {

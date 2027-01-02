@@ -39,7 +39,8 @@ Core protocol properties:
 ## 3. Wallets & Getting Started
 
 - **Vase Web Wallet** (https://wallet.lotus.net/): Runs directly in any modern browser with zero installation. Self-custodial—keys stay on your device, and every spending rule, output, and maximum fee is verified before signing.
-- **Vase Mobile** (iOS & Android) and **Rapture** (desktop/web messenger + wallet, https://rapture.im/) are in active development.
+- **Vase apps** (https://lotus.net/software/vase/#get): Android, macOS, Windows, Linux and a Chrome extension. On iPhone and iPad, add wallet.lotus.net to the home screen; there is no App Store app yet.
+- **Rapture** (https://rapture.im/): messenger for web and desktop with an XPI wallet.
 - **Public Testnet:** Test XPI has no cash value. Newcomers can receive a first gift from a friend in Vase Web or sign up for a free Citizens account at https://lotus.net/get-started/ to mine test XPI in the browser.
 
 ---

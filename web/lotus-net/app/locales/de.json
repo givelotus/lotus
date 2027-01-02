@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Lotus (XPI) Wallets",
-    "metaDescription": "Öffne Vase Web im Browser, um Lotus (XPI) zu senden und zu empfangen, oder verfolge die Entwicklung von Vase Mobile und Rapture.",
+    "metaDescription": "Öffne Vase Web im Browser, um Lotus (XPI) zu senden und zu empfangen, hol dir Vase für Handy und Computer oder probiere die Wallet in Rapture aus.",
     "status": "Selbstverwahrung · Open-Source-Wallets",
     "heading": "Lotus-Wallets",
     "lead": "Deine Schlüssel bleiben bei dir. Bevor du auf Senden klickst, prüft die Wallet Ausgaberegeln samt exakter Outputs und Gebührenobergrenzen, damit du wirklich weißt, was du signierst.",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Lokale Vase Web-Vorschau öffnen",
       "ctaLearnMore": "So funktioniert Vase →"
     },
-    "otherLabel": "Weitere Wallets in Entwicklung",
+    "otherLabel": "Weitere Wallets",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "Vase auf deinem Handy",
@@ -3445,7 +3445,7 @@
       "lead": "Der Einstieg kostet 0 $ – ohne Pre-Mine und mit offener Teilnahme ab Block eins. Mine deine ersten XPI auf deinem eigenen Computer oder wähle, wie du loslegen willst:",
       "citizensTitle": "Citizens beitreten",
       "vaseTitle": "Vase Wallet holen",
-      "vaseSub": "Browser-Wallet (Desktop- & Mobil-PWA; native Apps in Entwicklung)",
+      "vaseSub": "Browser-Wallet (Desktop- & Mobil-PWA) und Apps für Android, Mac, Windows und Linux",
       "gameplanTitle": "Vollständigen Fahrplan lesen",
       "gameplanSub": "Schritt-für-Schritt-Roadmap lokal & global",
       "devsTitle": "Offenen Code prüfen",
@@ -3563,7 +3563,7 @@
         "title": "Erste Schritte mit Vase (Web-PWA & Mobil)",
         "body": "Vase ist eine selbstverwahrte Lotus-(XPI)-Wallet für alltägliche Zahlungen im Web, als Erweiterung und mobil.",
         "webStep": "Web & Erweiterung: Besuche wallet.lotus.net, um eine Wallet zu erstellen oder wiederherzustellen. Installiere Vase als eigenständige PWA oder füge die Chrome-, Firefox- oder Safari-Erweiterung hinzu.",
-        "mobileStep": "Mobil (iOS & Android): Öffne die App und lande direkt im QR-Scanner. Wische nach links für Kontakte oder nach rechts für Empfangen.",
+        "mobileStep": "Android-App: Öffne die App und lande direkt im QR-Scanner. Wische nach links für Kontakte oder nach rechts für Empfangen.",
         "securityStep": "Passkey-Entsperrung. Registriere Touch ID, Face ID oder einen Hardware-Sicherheitsschlüssel neben deinem lokalen Wallet-Passwort."
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "Eine Wallet, egal wo du sie nutzt. Die Prüfsumme jeder Datei findest du auf der Download-Seite.",
       "androidBody": "Lade die App-Datei herunter und öffne sie. Android fragt, ob du die Installation erlaubst, weil die App noch nicht bei Google Play ist.",
       "iphoneHeading": "iPhone und iPad",
-      "iphoneBody": "Die App ist noch nicht im App Store. Öffne wallet.lotus.net in Safari, tippe auf „Teilen“ und dann auf „{add}“. Vase bekommt ein eigenes Symbol und öffnet sich wie eine App.",
+      "iphoneBody": "Die App ist noch nicht im App Store. Öffne wallet.lotus.net in Safari, tippe auf „Teilen“ und dann auf „{add}“. Vase bekommt ein eigenes Symbol und öffnet sich wie eine App. Lege deine Wallet dort an. Eine in Safari erstellte erscheint eventuell nicht; stelle sie dann mit deinem Wiederherstellungscode wieder her.",
       "computerHeading": "Mac, Windows und Linux",
       "computerBody": "Die Desktop-Wallet mit Installationsdatei für dein System.",
       "extensionHeading": "Browser-Erweiterung",
-      "extensionBody": "Füge Vase über den Chrome Web Store zu Chrome hinzu. Für Firefox und Safari installierst du die Erweiterung von Hand über die Download-Seite, bis sie in deren Stores steht.",
-      "extensionCta": "Dateien für Firefox und Safari"
+      "extensionBody": "Füge Vase über den Chrome Web Store zu Chrome hinzu. Firefox und Safari folgen, sobald deren Stores die Erweiterung führen. Bis dahin nutzt du dort Vase Web."
     }
   },
   "privacyPage": {

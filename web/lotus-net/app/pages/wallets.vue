@@ -13,7 +13,7 @@ const walletStructuredData = {
   '@type': 'SoftwareApplication',
   name: 'Vase Web Wallet',
   applicationCategory: 'FinanceApplication',
-  operatingSystem: 'Web, iOS, Android',
+  operatingSystem: 'Web, Android, macOS, Windows, Linux',
   url: 'https://wallet.lotus.net/',
   description: 'Self-custodial browser wallet for Lotus (XPI) digital cash with two-minute blocks and human-readable transaction verification.',
   offers: {

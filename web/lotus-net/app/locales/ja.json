@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Lotus (XPI) ウォレット",
-    "metaDescription": "ブラウザで Vase Web を開いて Lotus (XPI) を送受信。開発が進む Vase Mobile と Rapture の進捗も確認できます。",
+    "metaDescription": "ブラウザで Vase Web を開いて Lotus (XPI) を送受信。スマートフォンやパソコン用の Vase、Rapture のウォレットもあります。",
     "status": "セルフカストディ · オープンソースウォレット",
     "heading": "Lotus ウォレット",
     "lead": "鍵は常にあなたの手元にあります。送信を押す前に、ウォレットが支出ルール、正確な出力、手数料上限をまとめて確認するため、何に署名するのかを本当に把握できます。",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Vase Web ローカルプレビューを開く",
       "ctaLearnMore": "Vase の仕組みを見る →"
     },
-    "otherLabel": "開発中のその他のウォレット",
+    "otherLabel": "その他のウォレット",
     "mobile": {
       "badge": "Android・iPhone・iPad",
       "heading": "スマートフォンで使う Vase",
@@ -3445,7 +3445,7 @@
       "lead": "参加費は 0 ドル。プレマインゼロで、最初のブロックから誰でも参加できます。自分のコンピュータで最初の XPI を掘るか、好きな入口から飛び込もう：",
       "citizensTitle": "Citizens に参加",
       "vaseTitle": "Vase ウォレットを入手",
-      "vaseSub": "ブラウザウォレット（デスクトップ＆モバイル PWA／ネイティブアプリ開発中）",
+      "vaseSub": "ブラウザウォレット（デスクトップ＆モバイル PWA）と Android・Mac・Windows・Linux 用アプリ",
       "gameplanTitle": "計画の全文を読む",
       "gameplanSub": "地域から世界への段階的ロードマップ",
       "devsTitle": "公開コードを監査する",
@@ -3563,7 +3563,7 @@
         "title": "Vase の始め方（Web PWA ＆ モバイル）",
         "body": "Vase は、ウェブ、拡張機能、モバイルで日常の支払いに使えるセルフカストディ型 Lotus (XPI) ウォレットです。",
         "webStep": "ウェブ＆拡張機能: wallet.lotus.net にアクセスしてウォレットを作成または復元します。Vase を独立した PWA としてインストールするか、Chrome・Firefox・Safari 拡張機能を追加できます。",
-        "mobileStep": "モバイル（iOS・Android）: アプリを開くとそのまま QR スキャナーが起動します。左スワイプで連絡先、右スワイプで受取画面へ移動します。",
+        "mobileStep": "Android アプリ: アプリを開くとそのまま QR スキャナーが起動します。左スワイプで連絡先、右スワイプで受取画面へ移動します。",
         "securityStep": "パスキーロック解除。ローカルのウォレットパスワードと併せて、Touch ID、Face ID、またはハードウェアセキュリティキーを登録できます。"
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "どこで使っても同じウォレットです。各ファイルのチェックサムはダウンロードページにあります。",
       "androidBody": "アプリのファイルをダウンロードして開いてください。まだ Google Play にないため、Android がインストールの許可を求めます。",
       "iphoneHeading": "iPhone・iPad",
-      "iphoneBody": "アプリはまだ App Store にありません。Safari で wallet.lotus.net を開き、共有から「{add}」を選んでください。専用アイコンができ、アプリのように開けます。",
+      "iphoneBody": "アプリはまだ App Store にありません。Safari で wallet.lotus.net を開き、共有から「{add}」を選んでください。専用アイコンができ、アプリのように開けます。ウォレットはその中で作成してください。Safari で作ったものは表示されないことがあるため、その場合はリカバリーコードで復元します。",
       "computerHeading": "Mac・Windows・Linux",
       "computerBody": "デスクトップ版ウォレットです。お使いの OS 用のインストーラーがあります。",
       "extensionHeading": "ブラウザ拡張機能",
-      "extensionBody": "Chrome へは Chrome ウェブストアから追加できます。Firefox と Safari は、各ストアに掲載されるまでダウンロードページから手動でインストールします。",
-      "extensionCta": "Firefox・Safari 用ファイル"
+      "extensionBody": "Chrome へは Chrome ウェブストアから追加できます。Firefox と Safari は各ストアに掲載され次第ご利用いただけます。それまでは Vase Web をお使いください。"
     }
   },
   "privacyPage": {

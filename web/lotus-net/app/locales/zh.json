@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Lotus (XPI) 钱包",
-    "metaDescription": "在浏览器中打开 Vase Web 收发 Lotus (XPI)，或持续关注 Vase Mobile 与 Rapture 的开发进展。",
+    "metaDescription": "在浏览器中打开 Vase Web 收发 Lotus (XPI)，获取手机和电脑版 Vase，或试用 Rapture 内置的钱包。",
     "status": "自托管 · 开源钱包",
     "heading": "Lotus 钱包",
     "lead": "密钥始终掌握在你自己手里。点击发送前，钱包会同步核验花费规则、精确输出与手续费上限，让你清清楚楚知道自己签署的是什么。",
@@ -1182,7 +1182,7 @@
       "previewLocal": "打开 Vase Web 本地预览",
       "ctaLearnMore": "了解 Vase 的工作原理 →"
     },
-    "otherLabel": "更多开发中的钱包",
+    "otherLabel": "其他钱包",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "手机上的 Vase",
@@ -3445,7 +3445,7 @@
       "lead": "加入成本为 0 元，零预挖，从首个区块起开放参与。用自己的电脑挖出第一枚 XPI，或选择你喜欢的方式立即出发：",
       "citizensTitle": "加入 Citizens",
       "vaseTitle": "获取 Vase 钱包",
-      "vaseSub": "浏览器钱包（桌面与移动端 PWA；原生应用开发中）",
+      "vaseSub": "浏览器钱包（桌面与移动端 PWA），另有 Android、Mac、Windows 和 Linux 应用",
       "gameplanTitle": "阅读完整路线图",
       "gameplanSub": "循序渐进的本地与全球推进计划",
       "devsTitle": "审计开源代码",
@@ -3563,7 +3563,7 @@
         "title": "开始使用 Vase（Web PWA 与移动端）",
         "body": "Vase 是一款面向日常消费的自托管 Lotus (XPI) 钱包，覆盖网页、浏览器扩展和移动端。",
         "webStep": "网页版与扩展：访问 wallet.lotus.net 创建或恢复钱包。可将 Vase 安装为独立 PWA，或添加 Chrome、Firefox、Safari 浏览器扩展。",
-        "mobileStep": "移动端（iOS 与 Android）：打开应用即可直达二维码扫描器；左滑进入联系人，右滑进入收款。",
+        "mobileStep": "Android 应用：打开应用即可直达二维码扫描器；左滑进入联系人，右滑进入收款。",
         "securityStep": "通行密钥解锁：在本地钱包密码之外，注册 Touch ID、Face ID 或硬件安全密钥。"
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "同一个钱包，随处可用。每个文件的校验值都列在下载页面。",
       "androidBody": "下载应用文件并打开。应用尚未上架 Google Play，因此 Android 会请你允许安装。",
       "iphoneHeading": "iPhone 和 iPad",
-      "iphoneBody": "应用尚未上架 App Store。请用 Safari 打开 wallet.lotus.net，点按“共享”，再选择“{add}”。Vase 会有自己的图标，像应用一样打开。",
+      "iphoneBody": "应用尚未上架 App Store。请用 Safari 打开 wallet.lotus.net，点按“共享”，再选择“{add}”。Vase 会有自己的图标，像应用一样打开。请在其中创建钱包。在 Safari 里创建的钱包可能不会显示，此时请用恢复码恢复。",
       "computerHeading": "Mac、Windows 和 Linux",
       "computerBody": "桌面钱包，提供适合你系统的安装包。",
       "extensionHeading": "浏览器扩展",
-      "extensionBody": "从 Chrome 应用商店把 Vase 添加到 Chrome。Firefox 和 Safari 版在各自商店上架之前，请从下载页面手动安装。",
-      "extensionCta": "Firefox 和 Safari 文件"
+      "extensionBody": "从 Chrome 应用商店把 Vase 添加到 Chrome。Firefox 和 Safari 版将在各自商店上架后推出，在此之前请使用 Vase Web。"
     }
   },
   "privacyPage": {

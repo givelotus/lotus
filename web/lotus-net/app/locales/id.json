@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Dompet Lotus (XPI)",
-    "metaDescription": "Buka Vase Web di browser untuk mengirim dan menerima Lotus (XPI), atau pantau perkembangan Vase Mobile dan Rapture.",
+    "metaDescription": "Buka Vase Web di browser untuk mengirim dan menerima Lotus (XPI), dapatkan Vase untuk ponsel dan komputer, atau coba dompet di Rapture.",
     "status": "Kustodi mandiri · dompet sumber terbuka",
     "heading": "Dompet Lotus",
     "lead": "Kunci Anda tetap berada di tangan Anda. Sebelum Anda menekan Kirim, dompet memeriksa aturan pengeluaran beserta output pasti dan batas biaya agar Anda benar-benar tahu apa yang Anda tanda tangani.",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Buka pratinjau lokal Vase Web",
       "ctaLearnMore": "Pelajari cara kerja Vase →"
     },
-    "otherLabel": "Dompet tambahan dalam pengembangan",
+    "otherLabel": "Dompet lainnya",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "Vase di ponsel Anda",
@@ -3445,7 +3445,7 @@
       "lead": "Bergabung berbiaya $0, tanpa pre-mine dan partisipasi terbuka sejak blok pertama. Tambang XPI pertama Anda di komputer sendiri, atau pilih cara Anda ingin mulai:",
       "citizensTitle": "Gabung Citizens",
       "vaseTitle": "Dapatkan Vase Wallet",
-      "vaseSub": "Dompet peramban (PWA desktop & seluler; aplikasi native dalam pengembangan)",
+      "vaseSub": "Dompet peramban (PWA desktop & seluler), plus aplikasi untuk Android, Mac, Windows, dan Linux",
       "gameplanTitle": "Baca Rencana Aksi Lengkap",
       "gameplanSub": "Peta jalan langkah demi langkah lokal & global",
       "devsTitle": "Audit Kode Terbuka",
@@ -3563,7 +3563,7 @@
         "title": "Memulai dengan Vase (Web PWA & Seluler)",
         "body": "Vase adalah dompet Lotus (XPI) swakelola yang dirancang untuk belanja sehari-hari di web, ekstensi, dan ponsel.",
         "webStep": "Web & Ekstensi: kunjungi wallet.lotus.net untuk membuat atau memulihkan dompet. Pasang Vase sebagai PWA mandiri atau tambahkan ekstensi Chrome, Firefox, atau Safari.",
-        "mobileStep": "Ponsel (iOS & Android): buka aplikasi untuk langsung masuk ke pemindai QR. Geser ke kiri untuk Kontak, atau geser ke kanan untuk Terima.",
+        "mobileStep": "Aplikasi Android: buka aplikasi untuk langsung masuk ke pemindai QR. Geser ke kiri untuk Kontak, atau geser ke kanan untuk Terima.",
         "securityStep": "Buka kunci dengan Passkey. Daftarkan Touch ID, Face ID, atau kunci keamanan perangkat keras berdampingan dengan kata sandi dompet lokal Anda."
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "Satu dompet, di mana pun Anda memakainya. Checksum setiap file ada di halaman unduhan.",
       "androidBody": "Unduh file aplikasi lalu buka. Android akan meminta izin pemasangan karena aplikasi ini belum ada di Google Play.",
       "iphoneHeading": "iPhone dan iPad",
-      "iphoneBody": "Aplikasi ini belum ada di App Store. Buka wallet.lotus.net di Safari, ketuk Bagikan, lalu {add}. Vase akan punya ikon sendiri dan terbuka seperti aplikasi.",
+      "iphoneBody": "Aplikasi ini belum ada di App Store. Buka wallet.lotus.net di Safari, ketuk Bagikan, lalu {add}. Vase akan punya ikon sendiri dan terbuka seperti aplikasi. Buat dompet Anda di sana. Dompet yang dibuat di Safari mungkin tidak muncul, jadi pulihkan dengan Kode Pemulihan Anda.",
       "computerHeading": "Mac, Windows, dan Linux",
       "computerBody": "Dompet desktop, dengan penginstal untuk sistem Anda.",
       "extensionHeading": "Ekstensi browser",
-      "extensionBody": "Tambahkan Vase ke Chrome dari Chrome Web Store. Untuk Firefox dan Safari, pasang secara manual dari halaman unduhan sampai tersedia di toko masing-masing.",
-      "extensionCta": "File untuk Firefox dan Safari"
+      "extensionBody": "Tambahkan Vase ke Chrome dari Chrome Web Store. Firefox dan Safari menyusul setelah tersedia di toko masing-masing. Sementara itu, gunakan Vase Web."
     }
   },
   "privacyPage": {

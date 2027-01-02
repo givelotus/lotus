@@ -1163,7 +1163,7 @@
   },
   "wallets": {
     "pageTitle": "Portefeuilles Lotus (XPI)",
-    "metaDescription": "Ouvrez Vase Web dans un navigateur pour envoyer et recevoir des Lotus (XPI), ou suivez l’avancement de Vase Mobile et Rapture.",
+    "metaDescription": "Ouvrez Vase Web dans un navigateur pour envoyer et recevoir des Lotus (XPI), installez Vase sur votre téléphone et votre ordinateur, ou essayez le portefeuille de Rapture.",
     "status": "Auto-conservation · portefeuilles open source",
     "heading": "Portefeuilles Lotus",
     "lead": "Vos clés restent chez vous. Avant de cliquer sur Envoyer, le portefeuille vérifie les règles de dépense ainsi que les sorties exactes et le plafond de frais afin que vous sachiez réellement ce que vous signez.",
@@ -1182,7 +1182,7 @@
       "previewLocal": "Ouvrir l’aperçu local de Vase Web",
       "ctaLearnMore": "Comment fonctionne Vase →"
     },
-    "otherLabel": "Autres portefeuilles en développement",
+    "otherLabel": "Autres portefeuilles",
     "mobile": {
       "badge": "Android · iPhone · iPad",
       "heading": "Vase sur votre téléphone",
@@ -3445,7 +3445,7 @@
       "lead": "Rejoindre coûte 0 $, sans préminage et avec une participation ouverte dès le premier bloc. Minez vos premiers XPI sur votre propre ordinateur ou choisissez comment vous lancer :",
       "citizensTitle": "Rejoindre Citizens",
       "vaseTitle": "Obtenir Vase Wallet",
-      "vaseSub": "Portefeuille navigateur (PWA ordinateur et mobile ; applis natives en cours)",
+      "vaseSub": "Portefeuille navigateur (PWA ordinateur et mobile) et applis pour Android, Mac, Windows et Linux",
       "gameplanTitle": "Lire la Feuille de route complète",
       "gameplanSub": "Plan étape par étape local & mondial",
       "devsTitle": "Auditer le code ouvert",
@@ -3563,7 +3563,7 @@
         "title": "Démarrer avec Vase (Web PWA et Mobile)",
         "body": "Vase est un portefeuille Lotus (XPI) en garde autonome conçu pour les dépenses du quotidien sur le web, en extension et sur mobile.",
         "webStep": "Web et extension : rendez-vous sur wallet.lotus.net pour créer ou restaurer un portefeuille. Installez Vase en PWA autonome ou ajoutez l’extension Chrome, Firefox ou Safari.",
-        "mobileStep": "Mobile (iOS et Android) : ouvrez l’appli pour arriver directement sur le scanner QR. Glissez vers la gauche pour Contacts ou vers la droite pour Recevoir.",
+        "mobileStep": "Appli Android : ouvrez l’appli pour arriver directement sur le scanner QR. Glissez vers la gauche pour Contacts ou vers la droite pour Recevoir.",
         "securityStep": "Déverrouillage par passkey. Enregistrez Touch ID, Face ID ou une clé de sécurité matérielle en complément du mot de passe local de votre portefeuille."
       },
       "paymentCodes": {
@@ -4064,12 +4064,11 @@
       "intro": "Un seul portefeuille, partout où vous l’utilisez. La somme de contrôle de chaque fichier figure sur la page de téléchargement.",
       "androidBody": "Téléchargez le fichier de l’appli et ouvrez-le. Android vous demandera d’autoriser l’installation, car l’appli n’est pas encore sur Google Play.",
       "iphoneHeading": "iPhone et iPad",
-      "iphoneBody": "L’appli n’est pas encore sur l’App Store. Ouvrez wallet.lotus.net dans Safari, touchez Partager, puis « {add} ». Vase aura sa propre icône et s’ouvrira comme une appli.",
+      "iphoneBody": "L’appli n’est pas encore sur l’App Store. Ouvrez wallet.lotus.net dans Safari, touchez Partager, puis « {add} ». Vase aura sa propre icône et s’ouvrira comme une appli. Créez-y votre portefeuille. Un portefeuille créé dans Safari peut ne pas apparaître : restaurez-le avec votre code de récupération.",
       "computerHeading": "Mac, Windows et Linux",
       "computerBody": "Le portefeuille de bureau, avec un programme d’installation pour votre système.",
       "extensionHeading": "Extension de navigateur",
-      "extensionBody": "Ajoutez Vase à Chrome depuis le Chrome Web Store. Pour Firefox et Safari, installez-la à la main depuis la page de téléchargement en attendant sa publication dans leurs boutiques.",
-      "extensionCta": "Fichiers pour Firefox et Safari"
+      "extensionBody": "Ajoutez Vase à Chrome depuis le Chrome Web Store. Firefox et Safari suivront dès leur publication dans leurs boutiques. D’ici là, utilisez-y Vase Web."
     }
   },
   "privacyPage": {
