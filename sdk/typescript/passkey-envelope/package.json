@@ -1,7 +1,7 @@
 {
   "name": "@givelotus/passkey-envelope",
-  "version": "0.1.0",
-  "description": "Transport-free 2-layer DEK+KEK WebAuthn PRF & OPAQUE wallet envelope primitive with versioned PRF domain tags and optional WalletScope/AAD binding.",
+  "version": "0.2.0",
+  "description": "Transport-free 2-layer DEK+KEK WebAuthn PRF & OPAQUE wallet envelope primitive with versioned PRF domain tags, optional WalletScope/AAD binding, and a browser WebAuthn PRF adapter subpath.",
   "license": "MIT",
   "homepage": "https://lotus.net/developers/",
   "bugs": {
@@ -23,6 +23,16 @@
       "require": {
         "types": "./dist/cjs/index.d.ts",
         "default": "./dist/cjs/index.js"
+      }
+    },
+    "./browser": {
+      "import": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      },
+      "require": {
+        "types": "./dist/cjs/browser.d.ts",
+        "default": "./dist/cjs/browser.js"
       }
     }
   },
