@@ -16,29 +16,38 @@ import (
 //go:embed migrations/010_newsletter_resend_events.sql
 var newsletterResendEventsMigration string
 
+//go:embed migrations/030_update_blocks.sql
+var updateBlocksMigration string
+
 const resendNewsletterWebhookPath = "POST /api/member/webhooks/resend"
 
 type resendNewsletterBlock struct {
-	address, contact, reason string
-	happenedAt               time.Time
+	address, reason string
+	happenedAt      time.Time
 }
 
-var errResendNewsletterEvent = errors.New("invalid Resend contact event")
+var errResendNewsletterEvent = errors.New("invalid Resend event")
 
+// parseResendNewsletterBlock reads the events after which an address must get
+// no more updates. Every other event, or a temporary bounce, is an empty block.
 func parseResendNewsletterBlock(body []byte) (resendNewsletterBlock, error) {
 	var event struct {
 		Type      string    `json:"type"`
 		CreatedAt time.Time `json:"created_at"`
 		Data      struct {
-			ID           string `json:"id"`
-			Email        string `json:"email"`
-			Unsubscribed *bool  `json:"unsubscribed"`
+			Email        string   `json:"email"`
+			To           []string `json:"to"`
+			Unsubscribed *bool    `json:"unsubscribed"`
+			Bounce       struct {
+				Type string `json:"type"`
+			} `json:"bounce"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &event); err != nil || event.Type == "" {
 		return resendNewsletterBlock{}, errResendNewsletterEvent
 	}
-	block := resendNewsletterBlock{happenedAt: event.CreatedAt, address: normalizeEmail(event.Data.Email)}
+	block := resendNewsletterBlock{happenedAt: event.CreatedAt}
+	address := event.Data.Email
 	switch event.Type {
 	case "contact.updated":
 		if event.Data.Unsubscribed == nil {
@@ -47,16 +56,30 @@ func parseResendNewsletterBlock(body []byte) (resendNewsletterBlock, error) {
 		if !*event.Data.Unsubscribed {
 			return resendNewsletterBlock{}, nil
 		}
-		block.contact, block.reason = event.Data.ID, "unsubscribed"
+		block.reason = "unsubscribed"
 	case "contact.deleted":
-		block.contact, block.reason = event.Data.ID, "contact_deleted"
+		block.reason = "contact_deleted"
 	case "suppression.added":
 		block.reason = "suppressed"
+	case "email.bounced", "email.suppressed", "email.complained":
+		if event.Type == "email.bounced" && event.Data.Bounce.Type != "Permanent" {
+			return resendNewsletterBlock{}, nil
+		}
+		block.reason = "suppressed"
+		if event.Type == "email.complained" {
+			block.reason = "unsubscribed"
+		}
+		// Every message of ours has one plain recipient. Any other event is about
+		// mail that somebody else sent through the same provider account.
+		if len(event.Data.To) != 1 || normalizeEmail(event.Data.To[0]) == "" {
+			return resendNewsletterBlock{}, nil
+		}
+		address = event.Data.To[0]
 	default:
 		return resendNewsletterBlock{}, nil
 	}
-	if block.address == "" || block.happenedAt.IsZero() ||
-		(block.reason != "suppressed" && !resendSegmentIDPattern.MatchString(block.contact)) {
+	block.address = normalizeEmail(address)
+	if block.address == "" || block.happenedAt.IsZero() {
 		return resendNewsletterBlock{}, errResendNewsletterEvent
 	}
 	return block, nil

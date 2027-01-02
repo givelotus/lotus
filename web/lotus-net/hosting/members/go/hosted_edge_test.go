@@ -150,6 +150,14 @@ func TestCitizensHostedEdgeDirectAPIAndCORS(t *testing.T) {
 	if err := edge.configureDirectHosts("lotus.net"); err == nil {
 		t.Fatal("direct host equal to browserOrigin host must be rejected")
 	}
+	for range 20 {
+		if err := edge.configureDirectHosts("b.example.test,a.example.test,c.example.test"); err != nil {
+			t.Fatal(err)
+		}
+		if got := edge.apiOrigin(); got != "https://a.example.test" {
+			t.Fatal("several direct hosts must always give the same one, got", got)
+		}
+	}
 	if err := edge.configureDirectHosts(directHost); err != nil {
 		t.Fatalf("configureDirectHosts rejected valid host: %v", err)
 	}

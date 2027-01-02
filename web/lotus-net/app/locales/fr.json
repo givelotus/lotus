@@ -1549,19 +1549,19 @@
   },
   "updatesPage": {
     "metaTitle": "Actualités Lotus",
-    "metaDescription": "État en direct du testnet public et journal des changements de Lotus, couvrant Vase Web, Lotus Compiler édition 2026.2, les Contrats Standard et Chronik.",
+    "metaDescription": "État du réseau principal et journal des modifications de Lotus : Vase Web, Lotus Compiler édition 2026.2, contrats standard et Chronik.",
     "eyebrow": "En direct sur le réseau",
     "heading": "Actualités Lotus",
     "lead": "Nous construisons une monnaie pair-à-pair en toute transparence. Voici ce qui tourne aujourd’hui sur le réseau Lotus et ce qui vient d’être mis en ligne.",
     "manageEmailUpdates": "Gérer les mises à jour par e-mail",
     "milestone": {
       "label": "Jalon actuel",
-      "heading": "Testnet public",
+      "heading": "Réseau principal Lotus",
       "livePill": "En ligne",
-      "intro": "Le testnet public Lotus est ouvert à tous. Envoyez gratuitement des XPI de test ou compilez des contrats sur la pile de développement actuelle, et inspectez chaque bloc confirmé :",
+      "intro": "Le réseau Lotus est en service et ouvert à tous. Minez, envoyez et recevez des XPI, compilez des contrats avec les outils actuels et inspectez chaque bloc confirmé :",
       "vase": {
         "title": "Vase Web",
-        "body": "Portefeuille navigateur pour envoyer et recevoir gratuitement des XPI de test, affichant les sorties exactes et les frais avant toute signature.",
+        "body": "Portefeuille dans le navigateur pour envoyer et recevoir des XPI, avec les montants et frais exacts avant de signer.",
         "link": "Ouvrir Vase Web"
       },
       "compiler": {
@@ -1586,10 +1586,18 @@
       "rssLink": "Suivre les actualités par RSS"
     },
     "cta": {
-      "heading": "Essayer le testnet public",
-      "body": "Ouvrez Vase Web dans votre navigateur pour essayer un paiement, ou passez sur Lotusia pour suivre les prochaines versions et nous dire ce que vous voulez voir construit ensuite.",
+      "heading": "Essayez Lotus",
+      "body": "Ouvrez Vase Web dans votre navigateur pour faire un paiement, ou passez sur Lotusia pour suivre les prochaines versions et nous dire ce que vous voulez voir construit ensuite.",
       "getStarted": "Démarrer",
       "joinLotusia": "Rejoindre Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "Désactiver les Actualités Lotus",
+      "body": "Vous ne recevrez plus les Actualités Lotus par e-mail. Les e-mails concernant votre compte, comme la réinitialisation du mot de passe, continueront d’arriver.",
+      "button": "Me désinscrire",
+      "done": "C’est fait. Les Actualités Lotus sont désactivées. Vous pouvez les réactiver dans votre compte.",
+      "invalid": "Ce lien n’est pas valide. Ouvrez le dernier e-mail des Actualités Lotus et utilisez son lien, ou désactivez-les dans votre compte.",
+      "failed": "Cela n’a pas fonctionné. Réessayez."
     }
   },
   "writingPage": {
@@ -4111,7 +4119,7 @@
     "networkHeading": "Requêtes réseau et données publiques de la blockchain",
     "networkBody": "Pour consulter les soldes, récupérer l’historique des transactions et diffuser des transactions signées, Vase se connecte à des indexeurs Chronik et à des nœuds du réseau Lotus (points d’accès publics par défaut, ou votre propre nœud si configuré). Les transactions diffusées sur le réseau Lotus sont publiques et permanentes sur la blockchain. Les points d’accès réseau peuvent traiter temporairement des métadonnées de connexion telles que les adresses IP pour le routage et la prévention des abus.",
     "websiteHeading": "Site web et comptes facultatifs",
-    "websiteBody": "lotus.net enregistre localement dans votre navigateur la langue d’interface choisie. Si vous créez un compte Lotusia Citizens, nous conservons les informations que vous soumettez explicitement pour faire fonctionner ce service. Pour un compte, nous enregistrons aussi les jours où vous vous connectez, afin de compter combien de personnes reviennent. Un compte reçoit les actualités de Lotus par e-mail, sauf si vous les désactivez à l’inscription ou plus tard dans votre compte. Les personnes qui gèrent lotus.net peuvent voir l’adresse e-mail de chaque compte, son adresse XPI enregistrée, son choix concernant les e-mails d’actualités et le dernier jour où il s’est connecté.",
+    "websiteBody": "lotus.net enregistre localement dans votre navigateur la langue d’interface choisie. Si vous créez un compte Lotusia Citizens, nous conservons les informations que vous soumettez explicitement pour faire fonctionner ce service. Pour un compte, nous enregistrons aussi les jours où vous vous connectez, afin de compter combien de personnes reviennent. Un compte reçoit les actualités de Lotus par e-mail, sauf si vous les désactivez à l’inscription ou plus tard dans votre compte. Un service d’envoi d’e-mails les achemine. Nous enregistrons quelle actualité a été envoyée à chaque compte, et chaque e-mail contient un lien pour les désactiver sans se connecter. Les personnes qui gèrent lotus.net peuvent voir l’adresse e-mail de chaque compte et si elle est vérifiée, son adresse XPI enregistrée, son choix concernant les e-mails d’actualités, le jour de sa création et le dernier jour où il s’est connecté.",
     "contactHeading": "Questions et demandes liées à la confidentialité",
     "contactBody": "Si vous avez des questions concernant cette Politique de confidentialité ou la manière dont Lotus et Vase traitent les données, contactez-nous à {email} ou consultez notre {supportLink}.",
     "supportLinkLabel": "page d’assistance",
@@ -4509,6 +4517,65 @@
     "noMatch": "Personne ne correspond.",
     "loading": "Chargement…",
     "loadFailed": "Impossible de charger la liste.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "post": {
+      "write": "Écrire une actualité",
+      "all": "Toutes les actualités",
+      "draft": "Brouillon",
+      "published": "Publiée",
+      "title": "Titre",
+      "link": "Nom du lien",
+      "date": "Date",
+      "summary": "Résumé",
+      "body": "Texte",
+      "markdown": "Le résumé et le texte s’écrivent en Markdown :",
+      "save": "Enregistrer les modifications",
+      "saveDraft": "Enregistrer le brouillon",
+      "publish": "Publier",
+      "takeDown": "Retirer",
+      "test": "M’envoyer un test",
+      "delete": "Supprimer",
+      "deleteForGood": "Supprimer définitivement",
+      "cancel": "Annuler",
+      "saved": "Enregistré.",
+      "testSent": "Un test est en route vers {email}.",
+      "queued": "L’envoi a commencé. Messages : {count}.",
+      "sendHeading": "Envoyer par e-mail",
+      "recipients": "Personnes qui le recevront : {count}",
+      "send": "Envoyer à tout le monde",
+      "sendAsk": "Les e-mails partent immédiatement et ne peuvent pas être rappelés.",
+      "sendNow": "Envoyer maintenant",
+      "saveFirst": "Enregistrez vos modifications avant l’envoi.",
+      "preview": "Aperçu",
+      "signInAgain": "Se reconnecter",
+      "sent": "Envoyés",
+      "waiting": "En attente",
+      "skipped": "Ignorés (actualités désactivées)",
+      "failed": "Refusés",
+      "unknown": "Incertains",
+      "view": {
+        "page": "Page",
+        "email": "E-mail",
+        "plain": "Texte brut"
+      },
+      "problem": {
+        "incomplete": "Remplissez le titre, le nom du lien, la date, le résumé et le texte. Le nom du lien accepte des minuscules sans accent, des chiffres et des tirets.",
+        "slugTaken": "Une autre actualité utilise déjà ce nom de lien.",
+        "signInAgain": "Pour envoyer, il faut s’être connecté dans les 5 dernières minutes.",
+        "noEmail": "Votre compte n’a pas d’adresse e-mail pour recevoir un test.",
+        "mailRefused": "Le service d’e-mail n’a pas accepté le message. Réessayez.",
+        "nobodyLeft": "Toutes les personnes ayant activé les actualités ont déjà reçu celle-ci.",
+        "failed": "Cela n’a pas fonctionné. Réessayez.",
+        "bouncesMissing": "Les e-mails rejetés et les plaintes ne nous parviennent pas encore : il manque au service des comptes le secret pour les rapports du fournisseur d’e-mail (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Vous pouvez envoyer, mais tant qu’il n’est pas défini, les adresses en échec ou qui se plaignent continuent de recevoir les actualités.",
+        "tooLarge": "Cette actualité est trop longue pour être envoyée par e-mail. Raccourcissez-la.",
+        "savedElsewhere": "Entre-temps, cette actualité a été enregistrée ailleurs. Le formulaire affiche maintenant cette version."
+      },
+      "unsaved": "Modifications non enregistrées",
+      "discard": "Abandonner les modifications non enregistrées",
+      "linksDropped": "Affichés comme du texte, pas comme des liens : {links}. Un lien commence par https://, mailto: ou /.",
+      "offer": "Cette actualité a été enregistrée à nouveau après la rédaction de votre texte non enregistré. Vous voyez la version enregistrée.",
+      "useDraft": "Utiliser mon texte",
+      "keepSaved": "Garder la version enregistrée"
+    }
   }
 }

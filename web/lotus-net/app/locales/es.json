@@ -1549,19 +1549,19 @@
   },
   "updatesPage": {
     "metaTitle": "Novedades de Lotus",
-    "metaDescription": "Estado en vivo de la testnet pública y registro de cambios de Lotus, incluyendo Vase Web, Lotus Compiler edición 2026.2, Contratos Estándar y Chronik.",
+    "metaDescription": "Estado de la red principal y registro de cambios de Lotus: Vase Web, Lotus Compiler edición 2026.2, contratos estándar y Chronik.",
     "eyebrow": "En vivo en la red",
     "heading": "Novedades de Lotus",
     "lead": "Construimos dinero entre pares en abierto. Esto es lo que está funcionando hoy en la red Lotus y lo último que se puso en marcha.",
     "manageEmailUpdates": "Gestionar avisos por correo",
     "milestone": {
       "label": "Hito actual",
-      "heading": "Red de pruebas pública",
+      "heading": "Red principal de Lotus",
       "livePill": "Activo ahora",
-      "intro": "La testnet pública de Lotus está abierta a todo el mundo. Envía XPI de prueba gratis o compila contratos en el stack actual de desarrollo, e inspecciona cada bloque confirmado:",
+      "intro": "La red de Lotus está en marcha y abierta a todo el mundo. Mina, envía y recibe XPI, compila contratos con las herramientas actuales e inspecciona cada bloque confirmado:",
       "vase": {
         "title": "Vase Web",
-        "body": "Cartera de navegador para enviar y recibir XPI de prueba gratis, mostrando las salidas exactas y las comisiones antes de firmar.",
+        "body": "Cartera en el navegador para enviar y recibir XPI, con los importes y comisiones exactos antes de firmar.",
         "link": "Abrir Vase Web"
       },
       "compiler": {
@@ -1586,10 +1586,18 @@
       "rssLink": "Seguir novedades por RSS"
     },
     "cta": {
-      "heading": "Prueba la red de pruebas pública",
-      "body": "Abre Vase Web en tu navegador para probar un pago, o pásate por Lotusia para seguir los próximos lanzamientos y contarnos qué quieres que construyamos después.",
+      "heading": "Prueba Lotus",
+      "body": "Abre Vase Web en tu navegador para hacer un pago, o pásate por Lotusia para seguir los próximos lanzamientos y decirnos qué quieres que construyamos.",
       "getStarted": "Primeros pasos",
       "joinLotusia": "Únete a Lotusia"
+    },
+    "unsubscribe": {
+      "heading": "Desactivar las Novedades de Lotus",
+      "body": "Ya no recibirás las Novedades de Lotus por correo. Los correos sobre tu cuenta, como el cambio de contraseña, seguirán llegando.",
+      "button": "Darme de baja",
+      "done": "Listo. Las Novedades de Lotus están desactivadas. Puedes volver a activarlas en tu cuenta.",
+      "invalid": "Este enlace no es válido. Abre el correo más reciente de las Novedades de Lotus y usa su enlace, o desactívalas en tu cuenta.",
+      "failed": "No ha funcionado. Inténtalo de nuevo."
     }
   },
   "writingPage": {
@@ -4111,7 +4119,7 @@
     "networkHeading": "Consultas de red y datos públicos de la cadena de bloques",
     "networkBody": "Para consultar saldos, obtener el historial de transacciones y transmitir transacciones firmadas, Vase se conecta a indexadores Chronik y nodos de la red Lotus (nodos públicos por defecto o tu propio nodo si lo configuras). Las transacciones transmitidas a la red Lotus son públicas y permanentes en la cadena de bloques. Los servidores de red pueden procesar temporalmente metadatos de conexión, como direcciones IP, para el enrutamiento y la prevención de abusos.",
     "websiteHeading": "Sitio web y cuentas opcionales",
-    "websiteBody": "lotus.net guarda el idioma de interfaz seleccionado localmente en tu navegador. Si creas una cuenta de Lotusia Citizens, almacenamos la información que envíes explícitamente para operar ese servicio. Si tienes una cuenta, también registramos los días en que inicias sesión, para contar cuántas personas vuelven. Tu cuenta recibe por correo las Novedades de Lotus, salvo que las desactives al registrarte o más tarde en tu cuenta. Quienes administran lotus.net pueden ver el correo de cada cuenta, su dirección XPI guardada, si recibe novedades por correo y el último día en que inició sesión.",
+    "websiteBody": "lotus.net guarda el idioma de interfaz seleccionado localmente en tu navegador. Si creas una cuenta de Lotusia Citizens, almacenamos la información que envíes explícitamente para operar ese servicio. Si tienes una cuenta, también registramos los días en que inicias sesión, para contar cuántas personas vuelven. Tu cuenta recibe por correo las Novedades de Lotus, salvo que las desactives al registrarte o más tarde en tu cuenta. Un servicio de envío de correo las entrega. Registramos qué novedad se envió a cada cuenta, y cada correo incluye un enlace para desactivarlas sin iniciar sesión. Quienes administran lotus.net pueden ver el correo de cada cuenta y si está verificado, su dirección XPI guardada, si recibe novedades por correo, el día en que se creó y el último día en que inició sesión.",
     "contactHeading": "Preguntas y solicitudes de privacidad",
     "contactBody": "Si tienes preguntas sobre esta Política de privacidad o sobre cómo Lotus y Vase gestionan los datos, contáctanos en {email} o visita nuestra {supportLink}.",
     "supportLinkLabel": "página de soporte",
@@ -4509,6 +4517,65 @@
     "noMatch": "No hay coincidencias.",
     "loading": "Cargando…",
     "loadFailed": "No se pudo cargar la lista.",
-    "retry": "Reintentar"
+    "retry": "Reintentar",
+    "post": {
+      "write": "Escribir una novedad",
+      "all": "Todas las novedades",
+      "draft": "Borrador",
+      "published": "Publicada",
+      "title": "Título",
+      "link": "Nombre del enlace",
+      "date": "Fecha",
+      "summary": "Resumen",
+      "body": "Texto",
+      "markdown": "El resumen y el texto se escriben en Markdown:",
+      "save": "Guardar cambios",
+      "saveDraft": "Guardar borrador",
+      "publish": "Publicar",
+      "takeDown": "Retirar",
+      "test": "Enviarme una prueba",
+      "delete": "Eliminar",
+      "deleteForGood": "Eliminar definitivamente",
+      "cancel": "Cancelar",
+      "saved": "Guardado.",
+      "testSent": "Hay una prueba en camino a {email}.",
+      "queued": "El envío ha comenzado. Mensajes: {count}.",
+      "sendHeading": "Enviar por correo",
+      "recipients": "Personas que lo recibirán: {count}",
+      "send": "Enviar a todos",
+      "sendAsk": "Los correos salen de inmediato y no se pueden recuperar.",
+      "sendNow": "Enviar ahora",
+      "saveFirst": "Guarda los cambios antes de enviar.",
+      "preview": "Vista previa",
+      "signInAgain": "Iniciar sesión de nuevo",
+      "sent": "Enviados",
+      "waiting": "En espera",
+      "skipped": "Omitidos (novedades desactivadas)",
+      "failed": "Rechazados",
+      "unknown": "Sin confirmar",
+      "view": {
+        "page": "Página",
+        "email": "Correo",
+        "plain": "Texto sin formato"
+      },
+      "problem": {
+        "incomplete": "Completa el título, el nombre del enlace, la fecha, el resumen y el texto. El nombre del enlace admite minúsculas, cifras y guiones.",
+        "slugTaken": "Otra novedad ya usa este nombre de enlace.",
+        "signInAgain": "Para enviar debes haber iniciado sesión en los últimos 5 minutos.",
+        "noEmail": "Tu cuenta no tiene un correo al que enviar la prueba.",
+        "mailRefused": "El servicio de correo no aceptó el mensaje. Inténtalo de nuevo.",
+        "nobodyLeft": "Todas las personas con las novedades activadas ya tienen esta.",
+        "failed": "No ha funcionado. Inténtalo de nuevo.",
+        "bouncesMissing": "Los rebotes y las quejas aún no nos llegan: falta en el servicio de cuentas el secreto para los avisos del proveedor de correo (LOTUS_CITIZENS_RESEND_WEBHOOK_SECRET). Puedes enviar, pero hasta que esté configurado, las direcciones que fallen o se quejen seguirán recibiendo novedades.",
+        "tooLarge": "Esta novedad es demasiado larga para enviarla por correo. Acórtala.",
+        "savedElsewhere": "Mientras tanto, esta novedad se guardó desde otro lugar. El formulario muestra ahora esa versión."
+      },
+      "unsaved": "Cambios sin guardar",
+      "discard": "Descartar los cambios sin guardar",
+      "linksDropped": "Se muestran como texto, no como enlaces: {links}. Un enlace empieza por https://, mailto: o /.",
+      "offer": "Esta novedad se volvió a guardar después de que escribieras tu texto sin guardar. Estás viendo la versión guardada.",
+      "useDraft": "Usar mi texto",
+      "keepSaved": "Conservar la versión guardada"
+    }
   }
 }

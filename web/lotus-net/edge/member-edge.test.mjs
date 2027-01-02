@@ -45,13 +45,16 @@ async function withMockFetch(handler, fn) {
   }
 }
 
-test('_routes.json only intercepts homepages, /api/network-pulse, the Vase sign-in answer, /citizens/@*, and /samples/games routes', async () => {
+test('_routes.json only intercepts homepages, the updates page and feed, /api/network-pulse, the Vase sign-in answer, /citizens/@*, and /samples/games routes', async () => {
   const routes = JSON.parse(await readFile(new URL('./_routes.json', import.meta.url), 'utf8'))
   const locales = ['en', 'es', 'vi', 'th', 'tl', 'zh', 'ja', 'ko', 'id', 'pt', 'ru', 'fr', 'de', 'hi']
   assert.equal(routes.version, 1)
   assert.deepEqual(routes.include, [
     '/',
     ...locales.flatMap(code => [`/${code}`, `/${code}/`]),
+    '/updates/',
+    '/updates/feed.xml',
+    ...locales.map(code => `/${code}/updates/`),
     '/api/network-pulse',
     '/api/member/vase-auth/verify',
     '/citizens/@*',
@@ -1846,6 +1849,12 @@ test('forwards signed-in @handle binding and admin routes with Safari Origin: nu
     ['POST', '/api/v1/citizens/handles/me/bind'],
     ['DELETE', '/api/v1/citizens/handles/me/bind'],
     ['GET', '/api/v1/admin/people'],
+    ['GET', '/api/v1/admin/posts'],
+    ['PUT', '/api/v1/admin/posts'],
+    ['DELETE', '/api/v1/admin/posts'],
+    ['POST', '/api/v1/admin/posts/preview'],
+    ['POST', '/api/v1/admin/posts/test'],
+    ['POST', '/api/v1/admin/posts/send'],
   ]
   for (const [method, path] of routes) {
     let captured
@@ -1889,4 +1898,49 @@ test('redirects /samples/games/* directly to https://samples.lotus.net/games/* w
   )
   assert.equal(res.status, 302)
   assert.equal(res.headers.get('location'), 'https://samples.lotus.net/games/lobby?game=chess')
+})
+
+test('/updates/ and its feed carry the posts that are published now, and the built ones when those cannot be had', async () => {
+  let conditional = false
+  const page = '<div data-update-posts>built posts</div><p>$& rest</p>'
+  const env = configuredEnv({
+    LOTUS_CITIZENS_ORIGIN: undefined,
+    ASSETS: {
+      async fetch(request) {
+        conditional = request.headers.has('if-none-match')
+        const feed = new URL(request.url).pathname.endsWith('.xml')
+        return new Response(feed ? 'built feed' : page, { headers: { 'content-type': feed ? 'application/xml' : 'text/html; charset=utf-8', etag: '"built"' } })
+      },
+    },
+  })
+  const get = async (path, upstream, method = 'GET') => {
+    let asked = 0
+    const response = await withMockFetch(async (url, init) => {
+      asked++
+      assert.equal(String(url), 'https://citizens.lotus.net/api/v1/updates')
+      assert.equal(new Headers(init.headers).get('cookie'), null)
+      return upstream()
+    }, () => withMockHTMLRewriter(MockHTMLRewriter, () => worker.fetch(
+      new Request(SITE_ORIGIN + path, { method, headers: { cookie: 'a=b', 'if-none-match': '"built"' } }), env)))
+    return { response, text: await response.text(), asked }
+  }
+  const live = () => Response.json({ html: '<article id="new">$& now</article>', feed: '<?xml live' })
+
+  for (const path of ['/updates/', '/ja/updates/']) {
+    const { response, text } = await get(path, live)
+    assert.equal(text, '<div data-update-posts><article id="new">$& now</article></div><p>$& rest</p>')
+    assert.equal(conditional, false)
+    assert.equal(response.headers.get('etag'), null)
+    assert.equal(response.headers.get('cache-control'), 'public, max-age=60')
+  }
+  const feed = await get('/updates/feed.xml', live)
+  assert.equal(feed.text, '<?xml live')
+  assert.match(feed.response.headers.get('content-type'), /^application\/rss\+xml/)
+
+  for (const upstream of [() => { throw new Error('down') }, () => new Response('', { status: 503 }), () => new Response('<html>'), () => Response.json({ html: 1 })]) {
+    assert.equal((await get('/updates/', upstream)).text, page)
+    assert.equal((await get('/updates/feed.xml', upstream)).text, 'built feed')
+  }
+  for (const path of ['/updates/unsubscribe/', '/xx/updates/']) assert.equal((await get(path, live)).asked, 0)
+  assert.equal((await get('/updates/', live, 'HEAD')).asked, 0)
 })

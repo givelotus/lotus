@@ -100,6 +100,8 @@ func (s store) handler() http.Handler {
 	mux := http.NewServeMux()
 	active := make(chan struct{}, readConcurrency)
 	mux.HandleFunc("GET /api/v1/stats/economic", func(w http.ResponseWriter, r *http.Request) { s.serveEconomic(w, r, active) })
+	ranking := &rankingReader{read: s.topAddresses, now: time.Now}
+	mux.HandleFunc("GET "+addressStatsPath, func(w http.ResponseWriter, r *http.Request) { ranking.serve(w, r, active) })
 	s.registerSourceHandlers(mux, active)
 	mux.HandleFunc("GET /api/v1/stats/daily", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

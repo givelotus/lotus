@@ -132,6 +132,9 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		t.Fatal(err)
 	}
 	hosted.testFundsEnabled = true
+	if _, err := pool.Exec(ctx, updateBlocksMigration); err != nil {
+		t.Fatal(err)
+	}
 
 	mux := http.NewServeMux()
 	hosted.register(mux, pool)
@@ -381,43 +384,6 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		assertStatus(reply, http.StatusOK)
 	}
 	event := resendTestContactEvent(email, "contact.updated", "true")
-	receive(event, "msg_unknown")
-	if current := readPreference(); current != on {
-		t.Fatal("unrelated provider contact changed consent")
-	}
-	const emptySegment = `{"object":"list","data":[],"has_more":false}`
-	const fullSegment = `{"object":"list","data":[{"id":"` + segmentTestLotus + `"}],"has_more":false}`
-	contact := `{"object":"contact","id":"` + testResendContactID + `","email":"` + email + `","unsubscribed":false}`
-	clear := segmentFixtureStep{"GET", "/suppressions/" + email + "?", 404, ""}
-	found := segmentFixtureStep{"GET", "/contacts/" + email + "?", 200, contact}
-	list := "/contacts/" + testResendContactID + "/segments"
-	absent := segmentFixtureStep{"GET", list + "?limit=100", 200, emptySegment}
-	present := segmentFixtureStep{"GET", list + "?limit=100", 200, fullSegment}
-	projectionState := func(expectedID string, expectedApplied int) {
-		t.Helper()
-		var id string
-		var applied int
-		err := pool.QueryRow(ctx, `
-			SELECT COALESCE(resend_contact_id::text, ''), applied_revision
-			FROM citizens.newsletter_projection WHERE email = $1
-		`, email).Scan(&id, &applied)
-		if err != nil || id != expectedID || applied != expectedApplied {
-			t.Fatalf("unexpected binding or acknowledgement: id=%q revision=%d err=%v", id, applied, err)
-		}
-	}
-	runProjection := func(steps ...segmentFixtureStep) {
-		t.Helper()
-		handled, err := reconcileNewsletter(ctx, pool, fixtureSegmentScript(t, steps))
-		if err != nil || !handled {
-			t.Fatalf("project expected work: handled=%v err=%v", handled, err)
-		}
-	}
-	projectionState("", 0)
-	runProjection(clear, found)
-	projectionState(testResendContactID, 0)
-	runProjection(clear, found, absent, segmentFixtureStep{"POST", list + "/" + segmentTestLotus + "?", 200, "{}"},
-		present, clear, found)
-	projectionState(testResendContactID, 1)
 	receive(event, "msg_unsubscribe")
 	blocked := readPreference()
 	if blocked.Subscribed || blocked.NewsletterDelivery != "unsubscribed" || blocked.UpdatesSession == on.UpdatesSession {
@@ -438,72 +404,10 @@ func TestHostedRuntimeRoutesPostgreSQL(t *testing.T) {
 		t.Fatalf("expected one durable revocation, revision=%d receipts=%d err=%v", revision, receipts, err)
 	}
 
-	runProjection(found, present, segmentFixtureStep{"DELETE", list + "/" + segmentTestLotus + "?", 200, "{}"}, absent)
-	projectionState(testResendContactID, 2)
-
 	assertStatus(request("POST", requestResetPath, identity, true, nil), http.StatusOK)
 	reset := readMail("password-reset", "reset")
 	assertStatus(request("POST", resetPasswordPath, `{"token":"`+reset+`","newPassword":"next-disposable-password"}`, true, nil), http.StatusOK)
 	assertStatus(request("GET", "/api/member", "", true, cookie), http.StatusUnauthorized)
-
-	setChoice := func(address string, subscribed bool) {
-		t.Helper()
-		_, err := pool.Exec(ctx, `
-			INSERT INTO citizens.accounts (id,email,name,password_hash,created_at,email_verified_at)
-			VALUES (gen_random_uuid(),$1,'Newsletter fixture','unused',now(),now())
-			ON CONFLICT (email) DO NOTHING
-		`, address)
-		if err == nil {
-			_, err = pool.Exec(ctx, `
-				INSERT INTO citizens.newsletter_preferences
-				    (account_id,consent_email,email_verified_at,subscribed,consent_version,changed_at,revision)
-				SELECT id,email,email_verified_at,$2,'lotus-updates/1',now(),1
-				FROM citizens.accounts WHERE email = $1
-				ON CONFLICT (account_id) DO UPDATE SET subscribed = excluded.subscribed
-			`, address, subscribed)
-		}
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	const suppressedEmail = "before-binding@example.test"
-	setChoice(suppressedEmail, true)
-	runProjection(segmentFixtureStep{"GET", "/suppressions/" + suppressedEmail + "?", 200,
-		`{"object":"suppression","email":"` + suppressedEmail + `"}`})
-	var reason string
-	err = pool.QueryRow(ctx, `SELECT blocked_reason FROM citizens.newsletter_projection WHERE email = $1`, suppressedEmail).Scan(&reason)
-	if err != nil || reason != "suppressed" {
-		t.Fatalf("polled suppression was not saved: %q, %v", reason, err)
-	}
-	suppressedFound := segmentFixtureStep{"GET", "/contacts/" + suppressedEmail + "?", 200, strings.ReplaceAll(contact, email, suppressedEmail)}
-	runProjection(suppressedFound)
-
-	const lateEmail = "late-provider-add@example.test"
-	setChoice(lateEmail, true)
-	lateClear := segmentFixtureStep{"GET", "/suppressions/" + lateEmail + "?", 404, ""}
-	lateFound := segmentFixtureStep{"GET", "/contacts/" + lateEmail + "?", 200,
-		strings.ReplaceAll(strings.ReplaceAll(contact, email, lateEmail), testResendContactID, segmentTestOther)}
-	lateList := "/contacts/" + segmentTestOther + "/segments"
-	lateAbsent := segmentFixtureStep{"GET", lateList + "?limit=100", 200, emptySegment}
-	latePresent := segmentFixtureStep{"GET", lateList + "?limit=100", 200, fullSegment}
-	runProjection(lateClear, lateFound)
-	runProjection(lateClear, lateFound, lateAbsent, segmentFixtureStep{"POST", lateList + "/" + segmentTestLotus + "?", 500, ""})
-	setChoice(lateEmail, false)
-	runProjection(lateFound, lateAbsent)
-	var unsettled bool
-	var applied int
-	err = pool.QueryRow(ctx, `
-		SELECT resend_add_unsettled, applied_revision
-		FROM citizens.newsletter_projection WHERE email = $1
-	`, lateEmail).Scan(&unsettled, &applied)
-	if err != nil || !unsettled || applied != 0 {
-		t.Fatalf("off acknowledged an unresolved addition: %v, %d, %v", unsettled, applied, err)
-	}
-	if _, err := pool.Exec(ctx, "UPDATE citizens.newsletter_projection SET retry_at = now() WHERE email = $1", lateEmail); err != nil {
-		t.Fatal(err)
-	}
-	runProjection(lateFound, latePresent, segmentFixtureStep{"DELETE", lateList + "/" + segmentTestLotus + "?", 200, "{}"}, lateAbsent)
 
 	if _, err := pool.Exec(ctx, "UPDATE citizens.accounts SET email_verified_at = NULL WHERE email = $1", email); err != nil {
 		t.Fatal(err)

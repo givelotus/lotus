@@ -312,7 +312,7 @@ the same `LOTUS_MEMBER_DISTRIBUTION_CHECKPOINT` and
 node hosting/members/distribution-preview.mjs a-gameplan-for-the-first-meetup 1250000
 ```
 
-Use an issue ID from `app/data/updates.json` and an amount in whole atoms
+Use an issue ID (the part after `#` in a post's link on `/updates/`) and an amount in whole atoms
 per member. One XPI is one million atoms. The command checks the live
 Vase gateway for the exact private regtest instance, then counts members
 with a current verified email, a saved Lotus Updates opt-in for that
