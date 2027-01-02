@@ -375,11 +375,13 @@ function showMember(value) {
     stripeCheck.value = 'stored'
     sponsorChoice.value = ''
     customSponsorship.value = ''
+    patreon.value = null
   }
   member.value = value
   if (value) {
     serviceUnavailable.value = false
     signupEmail.value = ''
+    if (patreon.value === null) void loadPatreon()
   }
   subscribed.value = value?.subscribed ?? false
 }
