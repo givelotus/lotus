@@ -464,6 +464,7 @@ test('local passkeys are disabled on browser extension origins', async () => {
     assert.equal(isExtensionOriginProtocol('http:'), false);
     const prevLocation = Object.getOwnPropertyDescriptor(globalThis, 'location');
     const prevNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const prevSecureContext = Object.getOwnPropertyDescriptor(globalThis, 'isSecureContext');
     Object.defineProperty(globalThis, 'location', {
       value: { protocol: 'https:', hostname: 'wallet.lotus.net' },
       configurable: true,
@@ -474,13 +475,26 @@ test('local passkeys are disabled on browser extension origins', async () => {
       configurable: true,
       writable: true,
     });
+    Object.defineProperty(globalThis, 'isSecureContext', {
+      value: true,
+      configurable: true,
+      writable: true,
+    });
     try {
       assert.equal(supportsPasskey(), true);
+      Object.defineProperty(globalThis, 'isSecureContext', {
+        value: false,
+        configurable: true,
+        writable: true,
+      });
+      assert.equal(supportsPasskey(), false);
     } finally {
       if (prevLocation) Object.defineProperty(globalThis, 'location', prevLocation);
       else delete globalThis.location;
       if (prevNavigator) Object.defineProperty(globalThis, 'navigator', prevNavigator);
       else delete globalThis.navigator;
+      if (prevSecureContext) Object.defineProperty(globalThis, 'isSecureContext', prevSecureContext);
+      else delete globalThis.isSecureContext;
     }
   } finally {
     if (prevPkc) Object.defineProperty(globalThis, 'PublicKeyCredential', prevPkc);
