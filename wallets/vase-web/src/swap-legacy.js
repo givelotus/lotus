@@ -19,6 +19,7 @@ import { meetsHtlcConfirmationDepth } from '@givelotus/browser-connect/wallet';
 import {
   compileLotusHtlcContract,
   deriveHtlcContract,
+  findLotusCoinSpend,
   inspectLotusHtlcLock,
   readLotusTipInfo,
   watchLotusHtlcSpend,
@@ -29,11 +30,13 @@ import {
 } from './cross-chain-swap.js';
 import {
   SWAP_LEDGER_STORAGE_KEY,
+  firstLockInput,
   isV2Parcel,
   listLegacySwaps,
   readAllSwapEntries,
   signClaimLadder,
   signRefundLadder,
+  takeBackLostLock,
   writeRawMap,
 } from './swap-parcel.js';
 import { swapPair } from './open-swaps.js';
@@ -196,7 +199,23 @@ export async function syncLegacySwaps({
     const keepOutpoint = (cpKey, cp, { txid, vout }) => {
       if (cp.txid === txid && cp.vout === vout) return;
       const named = { ...cp, txid, vout };
-      persistLegacyPatch(swapId, cpKey === 'primary' ? { counterparty: named } : { moreLocks: { ...swap.moreLocks, [cpKey]: named } }, storage);
+      persistLegacyPatch(swapId, cpKey === 'primary' ? { counterparty: named } : { moreLocks: { ...readAllSwapEntries({ storage })[swapId]?.moreLocks, [cpKey]: named } }, storage);
+    };
+
+    /** The own lock is on no chain after its refund time: see `takeBackLostLock`. True once it can never be mined. */
+    const takeBack = async ({ readSpend, tipHeight }) => {
+      const coin = firstLockInput(swap.lockInputs);
+      if (!coin) return false;
+      const spend = await readSpend(coin);
+      if (spend.spent && spend.lockVout !== null) return false;
+      if (spend.confirmed) return meetsHtlcConfirmationDepth(lockChain, spend.confirmations, { finalized: Boolean(spend.finalized) });
+      const { secretKey, address } = resolveLegacySigningKey(seed, lockChain, swapId, walletNetwork, swap.senderPubkeyHex);
+      const txid = await takeBackLostLock({
+        key: legacyStepKey(swapId, 'takeBack'), chain: lockChain, network: walletNetwork, lockTxid, coin, amountAtoms: swap.amountAtoms,
+        waitingTxid: spend.spendTxid, secretKey, address, getWallet, sender, tipHeight, stepUpBlocks: CONTESTED_STEP_BLOCKS,
+      });
+      if (txid) refunded.push({ swapId, chain: lockChain, txid, role, legacy: true });
+      return false;
     };
 
     // ---------------------------------------------------------------------
@@ -257,7 +276,12 @@ export async function syncLegacySwaps({
                 if (!swap.lockTxid) persistLegacyPatch(swapId, { lockTxid, lockVout }, storage);
                 const tip = await readLotusTipInfo(chronik);
                 const isExpired = Number.isSafeInteger(refundLocktime) && tip.medianTimePast >= refundLocktime;
-                if (isExpired && compiled) {
+                if (isExpired && !spend.spent && !inspected.utxo) {
+                  ownLockSpentDeep = isOwnSpendRead = await takeBack({
+                    readSpend: (input) => findLotusCoinSpend(chronik, { ...input, expectedLockRoot: root, expectedAmountAtoms: swap.amountAtoms }),
+                    tipHeight: tip.height,
+                  });
+                } else if (isExpired && compiled) {
                   const key = resolveLegacySigningKey(seed, 'lotus', swapId, walletNetwork, swap.senderPubkeyHex);
                   const { destinationRoot } = resolveLotusDestination(wallet, walletNetwork, key);
                   const { txs } = signRefundLadder({
@@ -353,7 +377,12 @@ export async function syncLegacySwaps({
               const isExpired = isBlockHeightLock
                 ? lockCheck.tipHeight >= refundLocktime
                 : Number.isSafeInteger(refundLocktime) && lockCheck.medianTimePast >= refundLocktime;
-              if (isExpired) {
+              if (isExpired && !spend.spent && !lockCheck.utxo) {
+                ownLockSpentDeep = isOwnSpendRead = await takeBack({
+                  readSpend: (input) => client.findCoinSpend({ ...input, expectedLockAddress: address, expectedAmountAtoms: swap.amountAtoms }),
+                  tipHeight: lockCheck.tipHeight,
+                });
+              } else if (isExpired) {
                 const key = resolveLegacySigningKey(seed, lockChain, swapId, walletNetwork, swap.senderPubkeyHex);
                 const utxoWithToken = await client.withToken(coin);
                 const { txs } = signRefundLadder({

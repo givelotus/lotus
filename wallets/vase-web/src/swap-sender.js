@@ -22,11 +22,15 @@
 //   chain shows the secret. Otherwise `claimIsHeld` says that the reveal gate has to decide first.
 // - A server that got a claim and did not take it (`secretLeftAtMs`) may have passed the secret on. Until the other
 //   side's refund time the claims are sent like those of a public secret; after it only a secret that is surely out counts.
+//   The same while nobody knows whether one got it: `sendingKey` is written before the first claim is sent and taken
+//   away with the answer, so it is still there when the tab was closed in between.
 // - The blocks between two fee steps are those that two servers saw. What only one says counts once the time of so many
 //   blocks is over as well: a server that lies about the height must not make the user pay half of the coin.
 // - Once the secret is out nothing holds the claims back: one server that answers is enough to send and to raise them.
 // - Never reads "claimed" from another party's transaction: only a spend whose
 //   txid matches one of Vase's own signed CLAIM transactions counts as claimed.
+// - A lock that is on no chain after its refund time is taken back (`takeBackLock`): its coin goes to the user, so nobody
+//   can mine the lock any more, and the swap is over.
 // - Drops a parcel only when every output it can spend is spent deeply (`HTLC_CHAIN_DEPTHS`), or after 1 year when
 //   nothing of the user is in it any more.
 
@@ -104,6 +108,9 @@ export const hadTransaction = (err) =>
  */
 export const isClaimSpend = (spend) => Boolean(spend?.spent) && spend.spendLocktime === 0;
 
+/** In `steps` while the first claim of this swap is on its way to the servers and none has answered yet. */
+export const sendingKey = (hashLockHex) => `${hashLockHex}:sending`;
+
 /**
  * Create a portable, key-free swap sender instance.
  *
@@ -124,6 +131,7 @@ export function createSwapSender({
   onParcelSettled = null,
   onSecretShown = null,
   onOwnLockSeen = null,
+  takeBackLock = null,
   steps = new Map(),
 } = {}) {
   if (typeof getAdapter !== 'function') {
@@ -229,6 +237,7 @@ export function createSwapSender({
     // (1) Find the user's own lock via the coin that LOCK spends (`lockInputs[0]`),
     //     whatever txid it has on chain.
     const firstInput = Array.isArray(parcel.lockInputs) ? parcel.lockInputs[0] : null;
+    let lostLock = null;
     let isNeverSent = false; // its coin is unspent: no server can know the lock, and some answer that with an error
     if (firstInput?.txid) {
       try {
@@ -245,9 +254,11 @@ export function createSwapSender({
           // The coin of the lock went into another transaction: this lock can never come, and nothing of it is open.
           if (inputSpend.confirmed && isDeep(parcel.ownChain, inputSpend)) {
             result.settled = true;
+            steps.delete(`${hash}:takeBack`);
             await onParcelSettled?.(parcel, 'never_locked');
             return result;
           }
+          lostLock = { waitingTxid: inputSpend.confirmed ? null : inputSpend.spendTxid, isOver: inputSpend.confirmed };
           result.ownLockTxid = null;
         } else if (inputSpend?.spent && inputSpend.spendTxid) {
           result.ownLockOnChain = true;
@@ -264,6 +275,7 @@ export function createSwapSender({
         } else {
           // Coin not spent yet: check if lockTxid itself is known; if not and still safe to lock, resend LOCK.
           isNeverSent = true;
+          lostLock = { waitingTxid: null, isOver: false };
           const nowUnix = Math.floor(now() / 1000);
           const worseClock = Math.max(ownTip?.medianTimePast ?? 0, nowUnix);
           const resendCutoff = Number.isSafeInteger(parcel.theirRefundUnix)
@@ -285,6 +297,16 @@ export function createSwapSender({
         }
       } catch (err) {
         result.errors.push({ chain: parcel.ownChain, action: 'find_own_lock', error: err, message: err?.message ?? String(err) });
+      }
+    }
+
+    const isRefundTime = Boolean(ownTip) && ownTip.medianTimePast >= parcel.ownRefundUnix;
+    if (lostLock && !lostLock.isOver && isRefundTime) {
+      try {
+        const txid = await takeBackLock?.(parcel, { coin: firstInput, waitingTxid: lostLock.waitingTxid, tipHeight: ownTip.height });
+        if (txid) result.takenBackTxid = txid;
+      } catch (err) {
+        result.errors.push({ chain: parcel.ownChain, action: 'refund', error: err, message: err?.message ?? String(err) });
       }
     }
 
@@ -354,7 +376,7 @@ export function createSwapSender({
         }
       }
       const isBeforeTheirRefund = (unix) => unix < (parcel.theirRefundUnix ?? 0);
-      const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs) && isBeforeTheirRefund(now() / 1000);
+      const mayBeOut = !result.secretIsOut && Boolean(parcel.secretLeftAtMs || steps.get(sendingKey(hash))) && isBeforeTheirRefund(now() / 1000);
       if (!result.secretIsOut && !mayBeOut) {
         result.claimIsHeld = true;
       } else if (result.theirLockIsGone) {
@@ -391,7 +413,7 @@ export function createSwapSender({
     //      each try counts against the free limit of a server. Not while a block has a spend of the lock.
     //      An uncontested initiator refund (secret never revealed) waits 1 day of
     //      blocks between fee steps instead of 2 blocks (Design part 4(3)).
-    if (Array.isArray(parcel.refundTxs) && parcel.refundTxs.length > 0 && !ownLockIsGone && ownTip && ownTip.medianTimePast >= parcel.ownRefundUnix) {
+    if (Array.isArray(parcel.refundTxs) && parcel.refundTxs.length > 0 && !ownLockIsGone && isRefundTime) {
       const activeRefundTxs = parcel.refundTxs.filter(
         (tx) => !tx.lockTxid || tx.lockTxid === result.ownLockTxid,
       );
@@ -424,6 +446,7 @@ export function createSwapSender({
       result.settled = true;
       steps.delete(`${hash}:claim`);
       steps.delete(`${hash}:refund`);
+      steps.delete(sendingKey(hash));
       await onParcelSettled?.(parcel, allDeeplySpent ? 'deeply_spent' : 'nothing_left_after_one_year');
     }
 

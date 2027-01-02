@@ -485,6 +485,12 @@ function decodeDestinationScript(address, descriptor) {
   return lockingScript(decoded.value.destination);
 }
 
+/** An address of the user in the shape of a lock contract, for `buildAndSignHtlcLockTx`. */
+export function p2pkhContractOf({ chain, network = 'mainnet', address }) {
+  const script = decodeDestinationScript(address, resolveForeignChain(chain, network).descriptor);
+  return { address, lockingScript: script, lockingScriptHex: bytesToHex(script) };
+}
+
 function sighashSpecForChain(info, inputKind = 'htlc') {
   if (info.chain === 'bitcoin') {
     return {

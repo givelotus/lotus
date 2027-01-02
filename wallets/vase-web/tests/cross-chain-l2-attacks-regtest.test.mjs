@@ -514,3 +514,186 @@ check("L2 A3b: a user's lock is taken back also when Vase was closed for more th
   const still = await f.node.rpc('gettxout', [txid, Number(vout)]);
   assert.equal(still, null, `${still?.value} BTC of the user stay locked, and Vase forgot the swap`);
 });
+
+/** `fn` while no transaction of Alice's XPI wallet reaches a node. */
+async function withoutNetwork(fn) {
+  const { indexer } = w.alice.wallet;
+  const real = indexer.broadcast;
+  indexer.broadcast = async () => { throw new TypeError('fetch failed'); };
+  try { return await fn(); } finally { indexer.broadcast = real; }
+}
+const spendable = async () => { await w.alice.wallet.sync(); return BigInt((await w.alice.wallet.balance()).spendable); };
+const noticeOf = (storage) => w.M.O.openSwapNotice(w.M.S.listAllSwaps({ storage }), { now: w.now, storage });
+/** What the page asks for when it starts a swap, and the times of it. */
+async function lockRequest(storage, { chain = 'lotus', theirChain = 'bitcoin', amountAtoms = '5000000', counterpartyAmountAtoms = '200000' } = {}) {
+  const { swapId, hashLockHex } = (await w.call('lotus_htlcPrepareSecret', { chain }, { storage })).result;
+  const tB = w.clock + 24 * 3600, tA = w.clock + 48 * 3600;
+  return { tA, hash: hashLockHex, params: { terms: { swapId, chain, hashLockHex, amountAtoms, recipientPubkeyHex: w.mallory.pub(chain), refundTimeUnix: tA, responderChain: theirChain, responderRefundTimeUnix: tB, counterpartyAmountAtoms, counterpartySenderPubkeyHex: w.mallory.pub(theirChain) } } };
+}
+
+check('L2 A3b: an XPI lock that never left the computer does not keep the coin of the user for ever', async () => {
+  const storage = memoryStorage();
+  const before = await spendable();
+  const swap = await lockRequest(storage);
+  await withoutNetwork(() => w.call('lotus_htlcCreateLock', swap.params, { storage }));
+  await w.at(swap.tA + 7200);
+  for (let i = 0; i < 2; i += 1) { await w.check(storage); await w.mineLotus(6); }
+  const after = await spendable();
+  assert.ok(after >= before - 1_000_000n, `nothing is locked on the chain, but the wallet keeps ${before - after} atoms of the user back`);
+  await w.check(storage);
+  assert.ok(w.M.S.getSwapRecord(swap.hash, { storage }).settledAtMs, 'the swap is over');
+});
+
+check('L2 A3b: a tab that closes before the swap is saved does not keep the coin of the user for ever', async () => {
+  const storage = memoryStorage();
+  const before = await spendable();
+  const { wallet } = w.alice;
+  const sendOutputs = wallet.sendOutputs.bind(wallet);
+  const swap = await lockRequest(storage);
+  const isSigned = new Promise((signed) => {
+    wallet.sendOutputs = (params) => sendOutputs({ ...params, onSigned: () => { signed(); return new Promise(() => {}); } });
+  });
+  void w.call('lotus_htlcCreateLock', swap.params, { storage });
+  await isSigned;
+  delete wallet.sendOutputs;
+  wallet.inFlight.clear(); // Vase opens again
+  const realNow = Date.now;
+  Date.now = () => realNow() + 2 * 60_000;
+  try {
+    await spendable();
+    const after = await spendable();
+    assert.equal(w.M.S.getSwapRecord(swap.hash, { storage }), null);
+    assert.equal(after, before, `no swap knows the lock, but the wallet keeps ${before - after} atoms of the user back`);
+  } finally { Date.now = realNow; }
+});
+
+check('L2 A3b: a tab that closes while a server has the claim does not hold the claim back', async () => {
+  const storage = memoryStorage();
+  const swap = await w.aliceLocks({ storage });
+  const lock = await w.malloryLocks(swap);
+  let secret = null;
+  const closing = { ...storage, setItem: (key, value) => { if (!secret) storage.setItem(key, value); } };
+  await w.check(closing, { fetchImpl: async (url, init) => {
+    if (init?.method !== 'POST') return fetch(url, init);
+    secret ??= extractSecretFromHex(init.body, swap.hash);
+    throw new DOMException('no answer', 'TimeoutError');
+  } });
+  assert.ok(secret, 'a server has the secret');
+  await w.at(swap.tB - 3 * 3600);
+  const s = await w.check(storage);
+  if (s.claimed.length === 0) {
+    await w.at(swap.tB + 7200);
+    await takeBoth(swap, lock, secret);
+  }
+  assert.equal(s.claimed.length, 1, 'THEFT: Vase held a claim back that a server had when the tab closed');
+  await f.mine(1);
+  assert.equal(await mined(s.claimed[0].txid), 1);
+});
+
+for (const own of ['bitcoin', 'lotus']) {
+  check(`L2 A3b: the lost ${own} lock of an old swap cannot be mined once the other side has its coins back`, async () => {
+    const storage = memoryStorage();
+    const { wallet, keys } = w.alice;
+    const isLotus = own === 'lotus';
+    const theirChain = isLotus ? 'bitcoin' : 'lotus';
+    const swapId = `lost-${own}`;
+    const before = isLotus ? await spendable() : 0n;
+    const { hashLockHex: hash, preimageHex } = w.M.S.deriveSwapSecret(w.mallory.seed, swapId);
+    const tOwn = w.clock + 24 * 3600, tTheirs = w.clock + 48 * 3600;
+    const amountAtoms = isLotus ? '5000000' : '150000', theirAmount = isLotus ? '170000' : '3500000';
+    const mine = w.htlc({ chain: own, hash, refundTimeUnix: tOwn, sender: w.alice, recipient: w.mallory });
+    const theirs = await w.malloryLocks({ hash, tB: tTheirs, theirChain, theirAmount });
+    let lock;
+    if (isLotus) {
+      await withoutNetwork(() => wallet.sendOutputs({
+        outputs: [{ kind: 'spendable', value: BigInt(amountAtoms), root: mine.root }], broadcast: true, memoLabel: `htlc:${swapId}`,
+        onSigned: async ({ txid, rawTransactions }) => { lock = { txid, rawTxHex: rawTransactions[0], lockInputs: wallet.swapLockInputs(txid) }; },
+      }).catch(() => {}));
+    } else {
+      const { unspents } = await f.node.rpc('scantxoutset', ['start', [`addr(${keys.bitcoin.address})`]]);
+      const utxos = unspents.map((u) => ({ txid: u.txid, vout: u.vout, valueSats: String(Math.round(u.amount * 1e8)), confirmed: true }));
+      lock = w.M.U.buildAndSignHtlcLockTx({ chain: own, network: 'regtest', utxos, htlcContract: mine, amountSats: BigInt(amountAtoms), senderSecretKey: keys.bitcoin.secretKey, changeAddress: keys.bitcoin.address, feeRateSatPerVbyte: 5n });
+    }
+    w.M.S.savePendingSwap({
+      swapId, role: 'responder', foreignChain: 'bitcoin', lockChain: own, hashLockHex: hash, senderPubkeyHex: w.alice.pub(own), recipientPubkeyHex: w.mallory.pub(own),
+      ...(isLotus ? { lotusHtlcRoot: mine.root } : { htlcAddress: mine.address, redeemScriptHex: mine.redeemScriptHex }),
+      lockTxid: lock.txid, lockVout: 0, lockId: `${lock.txid}:0`, lockInputs: lock.lockInputs, amountAtoms, initiatorRefundUnix: tTheirs, responderRefundUnix: tOwn, state: 'responder_locked',
+      counterparty: { chain: theirChain, hashLockHex: hash, amountAtoms: theirAmount, senderPubkeyHex: w.mallory.pub(theirChain), recipientPubkeyHex: w.alice.pub(theirChain), refundTimeUnix: tTheirs, txid: theirs.txid, vout: theirs.vout },
+    }, { storage });
+    await w.at(tOwn + 7200);
+    for (let i = 0; i < 2; i += 1) { await w.check(storage); await f.mine(6); await w.mineLotus(6); }
+    await w.at(tTheirs + 7200);
+    let isLockMined;
+    if (isLotus) {
+      await w.lotus.chronik.broadcastTx(Buffer.from(lock.rawTxHex, 'hex')).catch(() => {});
+      await w.mineLotus(1);
+      isLockMined = Boolean((await w.lotus.chronik.output(lock.txid, 0).catch(() => null))?.output);
+    } else {
+      await f.node.rpc('sendrawtransaction', [lock.rawTxHex]).catch(() => {});
+      await f.mine(1);
+      isLockMined = (await mined(lock.txid).catch(() => 0)) > 0;
+      if (isLockMined) {
+        const key = w.mallory.keys.bitcoin;
+        const claim = w.M.U.buildAndSignHtlcClaimTx({ chain: own, network: 'regtest', utxo: { txid: lock.txid, vout: 0, valueSats: BigInt(amountAtoms) }, htlcScript: mine.redeemScript, preimageHex, recipientSecretKey: key.secretKey, destinationAddress: key.address, feeSats: 2000n });
+        await f.node.rpc('sendrawtransaction', [claim.rawTxHex]);
+        await f.mine(1);
+      }
+    }
+    assert.equal(isLockMined, false, 'THEFT: the old lock was mined after the other side had its coins back');
+    await w.check(storage);
+    assert.equal(noticeOf(storage), '', 'nothing of the user is locked any more');
+    if (isLotus) assert.ok(before - (await spendable()) < 1_000_000n, 'the coin of the lock is free');
+  });
+}
+
+check('L2 A3b: a Bitcoin lock that left the mempool does not ask the user to keep Vase open for a year', async () => {
+  const storage = memoryStorage();
+  const swap = await lockRequest(storage, { chain: 'bitcoin', theirChain: 'lotus', amountAtoms: '150000', counterpartyAmountAtoms: '5000000' });
+  const { txid } = (await w.call('lotus_htlcCreateLock', swap.params, { storage })).result;
+  await w.check(storage);
+  await w.at(swap.tA + 15 * 24 * 3600, { empty: true }); // a node drops what waited for two weeks
+  await f.node.rpc('sendtoaddress', [w.mallory.keys.bitcoin.address, 0.001], f.wallet);
+  assert.ok(!(await f.node.rpc('getrawmempool')).includes(txid));
+  for (let i = 0; i < 2; i += 1) { await w.check(storage); await f.mine(6); }
+  await w.check(storage);
+  assert.equal(noticeOf(storage), '', 'nothing of the user is locked, but Vase asks to be kept open');
+});
+
+check("L2 A3b: a payment of the user that spends the coin of a lost lock is left alone", async () => {
+  const storage = memoryStorage();
+  const swap = await lockRequest(storage, { chain: 'bitcoin', theirChain: 'lotus', amountAtoms: '150000', counterpartyAmountAtoms: '5000000' });
+  for (const b of f.bridges) b.control.failBroadcast = 400;
+  await w.call('lotus_htlcCreateLock', swap.params, { storage });
+  for (const b of f.bridges) b.control.failBroadcast = null;
+  const [coin] = w.M.S.getSwapRecord(swap.hash, { storage }).lockInputs;
+  await w.at(swap.tA + 7200);
+  const key = w.alice.keys.bitcoin;
+  const payment = w.M.U.buildAndSignHtlcLockTx({
+    chain: 'bitcoin', network: 'regtest', utxos: [{ txid: coin.txid, vout: coin.vout, valueSats: coin.valueAtoms, confirmed: true }],
+    htlcContract: w.htlc({ chain: 'bitcoin', hash: '11'.repeat(32), refundTimeUnix: swap.tA, sender: w.alice, recipient: w.mallory }),
+    amountSats: 30_000n, senderSecretKey: key.secretKey, changeAddress: key.address, feeRateSatPerVbyte: 1n, sequence: 1,
+  });
+  await f.node.rpc('sendrawtransaction', [payment.rawTxHex]);
+  for (let i = 0; i < 3; i += 1) { await w.check(storage); await f.mineEmpty(2); w.clock += 1200; }
+  assert.ok((await f.node.rpc('getrawmempool')).includes(payment.txid), 'Vase replaced a payment of the user');
+  await f.mine(6);
+  await w.check(storage);
+  assert.ok(w.M.S.getSwapRecord(swap.hash, { storage }).settledAtMs, 'the lock can never come, so the swap is over');
+});
+
+check('L2 A3b: an old swap with three locks of the other side raises the fee of every claim', async () => {
+  const storage = memoryStorage();
+  const { hashLockHex: hash, preimageHex } = w.M.S.deriveSwapSecret(w.mallory.seed, 'three-locks');
+  const refundTimeUnix = w.clock + 48 * 3600;
+  const amounts = ['150000', '160000', '170000'];
+  await w.payMany('bitcoin', w.htlc({ chain: 'bitcoin', hash, refundTimeUnix, sender: w.mallory, recipient: w.alice }), amounts);
+  await f.mine(6);
+  const [counterparty, second, third] = amounts.map((amountAtoms) => ({ chain: 'bitcoin', hashLockHex: hash, amountAtoms, senderPubkeyHex: w.mallory.pub('bitcoin'), recipientPubkeyHex: w.alice.pub('bitcoin'), refundTimeUnix }));
+  w.M.S.savePendingSwap({ swapId: 'three-locks', role: 'responder', foreignChain: 'bitcoin', lockChain: 'lotus', hashLockHex: hash, publicPreimageHex: preimageHex, state: 'counterparty_claimed', counterparty, moreLocks: { second, third } }, { storage });
+  const first = (await w.check(storage)).claimed.map(({ txid }) => txid);
+  assert.equal(new Set(first).size, 3, 'every lock is claimed');
+  for (let i = 0; i < 4; i += 1) { await f.mineEmpty(2); w.clock += 1200; await w.check(storage); }
+  const mempool = await f.node.rpc('getrawmempool');
+  assert.deepEqual(first.filter((txid) => mempool.includes(txid)), [], 'a claim of an old swap stays at the lowest fee for ever');
+  await f.mine(6);
+});

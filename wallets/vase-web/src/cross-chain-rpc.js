@@ -79,6 +79,7 @@ import {
   watchLotusHtlcSpend,
 } from './cross-chain-utxo.js';
 import {
+  BLOCKS_PER_DAY,
   CONTESTED_STEP_BLOCKS,
   UNCONFIRMED_SWAP_POLICY,
   computeFixedForeignFeeSteps,
@@ -98,8 +99,9 @@ import {
   saveParcel,
   signClaimLadder,
   signRefundLadder,
+  takeBackLostLock,
 } from './swap-parcel.js';
-import { createSwapSender, hadTransaction, isTransientOrQuorumError } from './swap-sender.js';
+import { createSwapSender, hadTransaction, isTransientOrQuorumError, sendingKey } from './swap-sender.js';
 import {
   EARLIER_LOCK_RE,
   legacyStepKey,
@@ -831,6 +833,9 @@ async function signSaveAndOfferV2Claim({
     const noteLeft = (left) => {
       if (hadTransaction(left) && !saved.secretLeftAtMs) noteParcel(parcel.hashLockHex, { secretLeftAtMs: now() }, { storage });
     };
+    // Before it is sent: the tab can close while a server has the secret and no answer came yet.
+    const steps = feeSteps({ storage });
+    steps.set(sendingKey(parcel.hashLockHex), { sentAtMs: now() });
     offered = await sender.offerLadder({
       key: `${parcel.hashLockHex}:claim`,
       chain: theirTerms.chain,
@@ -841,10 +846,12 @@ async function signSaveAndOfferV2Claim({
       mayBurnToken: true,
     }).catch((err) => {
       noteLeft(err);
+      steps.delete(sendingKey(parcel.hashLockHex));
       throw err;
     });
     if (!offered.acceptedTxid) noteLeft(offered);
     if (offered.acceptedTxid) noteParcel(parcel.hashLockHex, { secretShownAtMs: now() }, { storage });
+    steps.delete(sendingKey(parcel.hashLockHex));
   }
   return { parcel: saved, offered, txid: offered?.acceptedTxid ?? saved.claimTxs[0].txid };
 }
@@ -975,6 +982,14 @@ export async function syncOpenSwaps({
         { storage, verifyReadBack: true },
       );
     },
+    takeBackLock(parcel, { coin, waitingTxid, tipHeight }) {
+      const { ownChain: chain } = parcel;
+      const { secretKey, address } = resolveWalletSigningKey(seed, chain, parcel.swapId, walletNetwork, parcel.ownSenderPubkeyHex);
+      return takeBackLostLock({
+        key: `${parcel.hashLockHex}:takeBack`, chain, network: walletNetwork, lockTxid: parcel.lockTxid, coin, amountAtoms: parcel.ownAmountAtoms,
+        waitingTxid, secretKey, address, getWallet: loadWallet, sender, tipHeight, stepUpBlocks: BLOCKS_PER_DAY[chain],
+      });
+    },
     async onParcelSettled(parcel) {
       noteParcel(parcel.hashLockHex, { settledAtMs: now() }, { storage });
     },
@@ -1006,6 +1021,9 @@ export async function syncOpenSwaps({
 
       if (tick.refundOffered?.acceptedTxid) {
         refunded.push({ swapId: parcel.swapId, hashLockHex: parcel.hashLockHex, chain: parcel.ownChain, txid: tick.refundOffered.acceptedTxid });
+      }
+      if (tick.takenBackTxid) {
+        refunded.push({ swapId: parcel.swapId, hashLockHex: parcel.hashLockHex, chain: parcel.ownChain, txid: tick.takenBackTxid });
       }
       if (tick.claimOffered?.acceptedTxid) {
         claimed.push({ swapId: parcel.swapId, hashLockHex: parcel.hashLockHex, chain: parcel.theirChain, txid: tick.claimOffered.acceptedTxid });
